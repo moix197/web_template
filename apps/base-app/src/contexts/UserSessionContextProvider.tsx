@@ -1,5 +1,5 @@
 "use client";
-import { SessionProvider, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { createContext, useState, useEffect, ReactNode } from "react";
 
 const UserSessionDataContext = createContext<any>(null);
@@ -22,7 +22,7 @@ export default function UserSessionDataContainer({
 
 	return (
 		<UserSessionDataContext.Provider value={{ session, isLoading }}>
-			<SessionProvider>{children}</SessionProvider>
+			{children}
 		</UserSessionDataContext.Provider>
 	);
 }

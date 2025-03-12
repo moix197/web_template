@@ -54,7 +54,7 @@ export default function DashboardDataContainer({
 	async function getAllItems(category, data = null) {
 		if (!category) return;
 		const response = await getCall("/api/getData", { category, data });
-		catsAry.sets[category](response?.result?.value);
+		catsAry?.sets[category](response?.result?.value);
 		return response?.result?.value;
 	}
 
