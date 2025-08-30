@@ -1,6 +1,6 @@
 export { default } from "@moix197/auth/src/middleware";
 
-export const config = { matcher: ["/dashboard/:path*"] };
+export const config = { matcher: ["/dashboard/:path*", "/api/:path*"] };
 /*
 import authMiddleware, {
 	config as authConfig,

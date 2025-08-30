@@ -10,7 +10,7 @@ export default function UserSessionDataContainer({
 }: {
 	children: ReactNode;
 }) {
-	const { data: session, status } = useSession();
+	const { data: session, status, update } = useSession();
 	const [isLoading, setIsLoading] = useState(false);
 
 	useEffect(() => {
@@ -18,7 +18,7 @@ export default function UserSessionDataContainer({
 	}, [status]);
 
 	return (
-		<UserSessionDataContext.Provider value={{ session, isLoading }}>
+		<UserSessionDataContext.Provider value={{ session, isLoading, update }}>
 			{children}
 		</UserSessionDataContext.Provider>
 	);

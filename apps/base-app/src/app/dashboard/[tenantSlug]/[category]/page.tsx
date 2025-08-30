@@ -1,21 +1,31 @@
 "use client";
 import { useParams } from "next/navigation";
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { FaPlus } from "react-icons/fa";
-import Link from "next/link";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { ListSkeleton } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
+import { useTenantData } from "@moix197/workspaces";
 
 const CategoryPage = () => {
 	const { category } = useParams() as {
 		category: string;
 	};
-	const [data, setData] = useState<{ result: { value: any[] } } | null>(null);
 	const { config, isLoading } = useContext(DashboardDataContext);
-	useDashboardData(category, setData, false, null);
+	const { activeTenant } = useTenantData();
+	const categoryConfig = useMemo(() => config?.[category], [config, category]);
+
+	// Don’t render anything while deciding / or show a tiny placeholder
+	//
+
+	const [data, setData] = useState<{ result: { value: any[] } } | null>(null);
+	useDashboardData(categoryConfig ? category : null, setData, false, null);
+
+	if (!config || !categoryConfig) return <div>There's nothing here</div>;
+
+	//if (!config || !categoryConfig) return <div>There's nothing here</div>;
 
 	return (
 		<>
@@ -28,7 +38,9 @@ const CategoryPage = () => {
 						<div className="text-center mb-4 flex justify-end">
 							<SolidButton
 								className="!w-full md:!w-auto self-end"
-								href={`/dashboard/${category}/new`}
+								href={`/dashboard/${
+									activeTenant?.slug && activeTenant?.slug + "/"
+								}${category}/new`}
 							>
 								<span className="flex justify-center items-center">
 									<span className="mr-2">
@@ -43,7 +55,9 @@ const CategoryPage = () => {
 					<TableHover
 						data={data}
 						valuesToUse={config[category]?.itemsTable?.values}
-						itemUrl={`/dashboard/${category}/`}
+						itemUrl={`/dashboard${
+							activeTenant?.slug && "/" + activeTenant?.slug
+						}/${category}/`}
 					></TableHover>
 				) : (
 					<ListSkeleton></ListSkeleton>

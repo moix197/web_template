@@ -16,6 +16,8 @@
     "@moix197/text-editor": "*",
     "@moix197/dashboard": "*",
     "@moix197/book": "*",
+    "@moix197/helpers": "*",
+    "@moix197/workspaces": "*",
     "autoprefixer": "^10.4.19",
     "next": "*",
     "react": "*",

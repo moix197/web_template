@@ -22,6 +22,10 @@ const userSchema = new mongoose.Schema(
 			required: true,
 			default: "viewer",
 		},
+		lastSelectedTenantId: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "Tenant",
+		},
 	},
 	{ timestamps: true }
 );

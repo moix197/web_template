@@ -1,36 +1,49 @@
-import mongoose from "mongoose";
+import { Schema, model, models, Types } from "mongoose";
 
-const transactionSchema = new mongoose.Schema({
-	status: {
-		type: String,
-		enum: ["pending", "completed", "failed"],
-		required: true,
-		default: "pending",
-	},
-	transactionId: {
-		type: String,
-		required: true,
-		defautlt: "",
-	},
-	amount: {
-		type: mongoose.Schema.Types.Number,
-		required: true,
-		default: 0,
-	},
-	paymentId: {
-		type: mongoose.Schema.Types.ObjectId,
-		ref: "Payment",
-		required: true,
-	},
-	paymentMethod: {
-		type: mongoose.Schema.Types.ObjectId,
-		ref: "PaymentMethod",
-		default: null,
-	},
-});
+const TransactionSchema = new Schema(
+	{
+		tenantId: {
+			type: Types.ObjectId,
+			ref: "Tenant",
+			required: true,
+			index: true,
+		},
 
-const TransactionsModel =
-	mongoose.models.Transactions ||
-	mongoose.model("Transactions", transactionSchema);
+		status: {
+			type: String,
+			enum: ["pending", "completed", "failed"],
+			default: "pending",
+			required: true,
+		},
 
-export default TransactionsModel;
+		// gateway idempotency ref (from Stripe/MercadoPago/etc.)
+		transactionId: { type: String, required: true, default: "", index: true },
+
+		amount: { type: Number, required: true, default: 0 },
+		currency: { type: String, default: "USD" },
+
+		invoiceId: {
+			type: Types.ObjectId,
+			ref: "Invoice",
+			required: true,
+			index: true,
+		}, // rename from paymentId -> invoiceId
+
+		paymentMethod: {
+			type: Types.ObjectId,
+			ref: "PaymentMethod",
+			default: null,
+		},
+
+		meta: { type: Schema.Types.Mixed, default: {} }, // raw gateway payload
+	},
+	{ timestamps: true }
+);
+
+// Prevent duping same gateway transaction for same tenant
+TransactionSchema.index({ tenantId: 1, transactionId: 1 }, { unique: true });
+
+const TransactionModel =
+	models.Transaction || model("Transaction", TransactionSchema);
+
+export default TransactionModel;

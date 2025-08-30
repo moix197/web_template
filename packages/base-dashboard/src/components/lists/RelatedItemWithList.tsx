@@ -36,7 +36,10 @@ function RelatedItemWithList({
 		tempObj[relatedItem.relatedValue] = parentId;
 
 		const postItem = { data: tempObj, category };
-		const result = await postCall("/api/create", postItem);
+		const result = await postCall(
+			config[category]?.endpoints?.new || "/api/create",
+			postItem
+		);
 		showNotification(result);
 		reloadData();
 	}
@@ -57,7 +60,7 @@ function RelatedItemWithList({
 			existingValues={relatedItem.values}
 			arrayListItem={relatedItem}
 			useDrawerToUpdate={relatedItem.useDrawerToUpdate}
-			formValues={config[category]?.forms?.update?.values}
+			formValues={config[category]?.forms?.new}
 			isRelated={true}
 			newItemCb={createNew}
 		></ArrayList>

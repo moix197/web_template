@@ -11,8 +11,9 @@ import {
 	validateAmpleText,
 	validateEmail,
 } from "@moix197/validation";
-import { TextInput } from "flowbite-react";
+import { HelperText, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
+import { delay } from "../../../base-ui/src/utils/helpers";
 
 //prettier-ignore
 const theme = {
@@ -124,7 +125,7 @@ function InputText({
 	async function handleError(errorValue: any) {
 		if (error) return;
 		setError(errorValue.message);
-		//await delay(3000);
+		await delay(3000);
 		setError(null);
 	}
 
@@ -154,7 +155,7 @@ function InputText({
 	return (
 		<div>
 			<FormLabel>{label}</FormLabel>
-			<div className="flex">
+			<div className="flex flex-col relative">
 				<div
 					className={`input input-bordered flex items-center gap-2 grow ${
 						error ? "!border-red-400" : ""
@@ -162,16 +163,17 @@ function InputText({
 				>
 					<TextInput
 						theme={theme}
-						color="custom"
+						color={error ? "failure" : "custom"}
 						className="w-full"
 						addon={value != "" && clearBtn}
 						placeholder={placeholder}
 						value={!isChild ? value : value[childName]}
 						disabled={disable}
+						onBlur={() => setError("")}
 						onChange={(e) => {
 							let hasError = validate(e.target.value);
 							if (hasError) return;
-							let newVal = null;
+							let newVal: string = "";
 							newVal = e.target.value;
 
 							if (isChild) {
@@ -212,17 +214,14 @@ function InputText({
 							setValue(newVal);
 						}}
 					></TextInput>
-
-					{/*!disable && (
-						
-					)*/}
 				</div>
-			</div>
-
-			<div className="label pb-0 pt-1 justify-center">
-				<span className="label-text-alt text-red-400 text-[10px] h-2">
-					{` ${error ? error : ""}`}
-				</span>
+				{error && (
+					<div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
+						<HelperText className="text-xs uppercase !color-black">
+							{error}
+						</HelperText>
+					</div>
+				)}
 			</div>
 		</div>
 	);

@@ -1,55 +1,94 @@
 import { NotificationContainer } from "@moix197/notifications";
-import { UserSessionDataContainer } from "@moix197/auth";
 import { DashboardDataContainer } from "@moix197/dashboard";
 
 import paymentsMethodsConfig from "@/data/config/paymentMethods";
 import booksConfig from "@/data/config/books";
 import transactionsConfig from "@/data/config/transactions";
 import usersConfig from "@/data/config/users";
-import packagesConfig from "@/data/config/packages";
+import plansConfig from "@/data/config/plans";
 import paymentsConfig from "@/data/config/payments";
+import tenantsConfig from "./data/config/tenants";
+import userTenantsConfig from "./data/config/userTenants";
+import invitesConfig from "./data/config/invites";
+import subscriptionsConfig from "./data/config/subscriptions";
+
+import { TenantDataContainer } from "@moix197/workspaces";
+import { useParams } from "next/navigation";
 
 const dashboardConfig = {
-	categories: [
-		{
-			name: "paymentMethods",
-			config: paymentsMethodsConfig,
+	common: {
+		categories: [
+			{
+				name: "users",
+				config: usersConfig,
+			},
+			{
+				name: "tenants",
+				config: tenantsConfig,
+			},
+			{
+				name: "userTenants",
+				config: userTenantsConfig,
+			},
+			{
+				name: "invites",
+				config: invitesConfig,
+			},
+			{
+				name: "payments",
+				config: paymentsConfig,
+			},
+			{
+				name: "transactions",
+				config: transactionsConfig,
+			},
+			{
+				name: "paymentMethods",
+				config: paymentsMethodsConfig,
+			},
+			{
+				name: "plans",
+				config: plansConfig,
+			},
+			{
+				name: "subscriptions",
+				config: subscriptionsConfig,
+			},
+		],
+	},
+	weddings: {
+		categories: [
+			{
+				name: "books",
+				config: booksConfig,
+			},
+
+			// Add more categories as needed
+		],
+		apiEndpoints: {
+			getData: "/api/getData",
 		},
-		{
-			name: "books",
-			config: booksConfig,
-		},
-		{
-			name: "transactions",
-			config: transactionsConfig,
-		},
-		{
-			name: "users",
-			config: usersConfig,
-		},
-		{
-			name: "packages",
-			config: packagesConfig,
-		},
-		{
-			name: "payments",
-			config: paymentsConfig,
-		},
-		// Add more categories as needed
-	],
-	apiEndpoints: {
-		getData: "/api/getData",
+	},
+	gyms: {
+		categories: [],
 	},
 };
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
+	const { tenantSlug } = useParams();
+
 	return (
 		<NotificationContainer>
-			<UserSessionDataContainer>
-				<DashboardDataContainer config={dashboardConfig}>
+			<TenantDataContainer
+				DataHandlerContainer={DashboardDataContainer}
+				activeTenantSlug={tenantSlug}
+				configByTenant={dashboardConfig}
+			>
+				{children}
+			</TenantDataContainer>
+			{/*<DashboardDataContainer config={dashboardConfig}>
 					{children}
-				</DashboardDataContainer>
-			</UserSessionDataContainer>
+				</DashboardDataContainer>*/}
 		</NotificationContainer>
 	);
 }

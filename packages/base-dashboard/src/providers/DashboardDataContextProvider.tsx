@@ -1,57 +1,131 @@
-import { getCall } from "@moix197/base-ui";
-import { ReactNode } from "react";
-import { createContext, useState } from "react";
-import { mergeObjects } from "@moix197/base-ui";
+import {
+	ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { createContext } from "react";
+import { getCall, mergeObjects } from "@moix197/base-ui";
 
 const DashboardDataContext = createContext<any>(null);
 
 export type DashboardConfig = {
-	categories: {
-		name: string;
-		config: any; // You can make this more specific
-	}[];
-	apiEndpoints?: {
-		getData?: string;
-		// other endpoints
-	};
+	categories: { name: string; config: any }[];
+	apiEndpoints?: { getData?: string };
+};
+
+// STABLE default to avoid new array identity each render
+const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
+
+function arraysHaveSameMembers(a: string[], b: string[]) {
+	if (a.length !== b.length) return false;
+	const sa = new Set(a);
+	for (const x of b) if (!sa.has(x)) return false;
+	return true;
+}
+
+type DashboardProps = {
+	children: ReactNode;
+	config: DashboardConfig;
+	scopeKey?: string;
+	preserveCategories?: string[];
+	activeTenantId?: string;
+	/** NEW: emits tenants list once per scopeKey when available */
+	onTenantsReady?: (tenants: any, scopeKey?: string) => void;
 };
 
 function DashboardDataContainer({
 	children,
 	config,
-}: //customGetCall,
-{
-	children: ReactNode;
-	config: DashboardConfig;
-	//customGetCall?: (endpoint: string, params: any) => Promise<any>;
-}) {
+	scopeKey,
+	activeTenantId,
+	preserveCategories = DEFAULT_PRESERVE,
+	onTenantsReady,
+}: DashboardProps) {
 	const [isLoading, setIsLoading] = useState(false);
+	const [dataByCategory, setDataByCategory] = useState<Record<string, any>>({});
 
-	// Create state and setters for each category
-	const [categoryStates, setCategoryStates] = useState<Record<string, any>>({});
-	const categorySetters: Record<string, any> = {};
+	// Derive category names from config
+	const categoryNames = useMemo(
+		() => config.categories.map((c) => c.name),
+		[config]
+	);
 
-	// Initialize states and setters for each category
-	config.categories.forEach((cat) => {
-		const [state, setState] = useState(null);
-		categoryStates[cat.name] = state;
-		categorySetters[cat.name] = setState;
-	});
+	// Content-based keys (avoid identity churn)
+	const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
+	const preserveKey = useMemo(
+		() => [...preserveCategories].sort().join("|"),
+		[preserveCategories]
+	);
 
-	// Recreate your catsAry structure
-	const catsAry = {
-		data: categoryStates,
-		sets: categorySetters,
-	};
+	// Ensure shape matches config (add/remove keys), but only when needed
+	useEffect(() => {
+		setDataByCategory((prev) => {
+			const prevKeys = Object.keys(prev);
+			if (arraysHaveSameMembers(prevKeys, categoryNames)) {
+				return prev; // no change → avoid update loop
+			}
+			const next: Record<string, any> = {};
+			for (const name of categoryNames) next[name] = prev[name] ?? null;
+			return next;
+		});
+	}, [catKey]);
 
-	async function getAllItems(category: string, data = null) {
-		if (!category) return;
-		const response = await getCall("/api/getData", { category, data });
-		/* (customGetCall || defaultGetCall)(
-			config.apiEndpoints?.getData || "/api/getData",
-			{ category, data }
-		);*/
-		catsAry.sets[category](response?.result?.value);
+	// Selectively reset on tenant switch (preserve users/tenants)
+	useEffect(() => {
+		if (!scopeKey) return;
+		const preserveSet = new Set(preserveCategories);
+
+		setDataByCategory((prev) => {
+			let changed = false;
+			const next: Record<string, any> = {};
+			for (const name of categoryNames) {
+				const keep = preserveSet.has(name);
+				const desired = keep ? prev[name] ?? null : null;
+				if (prev[name] !== desired) changed = true;
+				next[name] = desired;
+			}
+			return changed ? next : prev;
+		});
+		setIsLoading(false);
+	}, [scopeKey, catKey, preserveKey]);
+
+	const setCategoryData = useCallback((category: string, valueOrFn: any) => {
+		setDataByCategory((prev) => {
+			const curr = prev[category];
+			const nextVal =
+				typeof valueOrFn === "function" ? valueOrFn(curr) : valueOrFn;
+			if (curr === nextVal) return prev;
+			return { ...prev, [category]: nextVal };
+		});
+	}, []);
+
+	// Protect against stale responses across tenant switches
+	const lastReqIdRef = useRef(0);
+
+	async function getAllItems(category: string, data: any = null) {
+		if (
+			!category ||
+			(!preserveCategories.includes(category) && !activeTenantId)
+		)
+			return;
+		const reqId = ++lastReqIdRef.current;
+		setIsLoading(true);
+
+		const response = await getCall("/api/getData", {
+			category,
+			activeTenantId: activeTenantId ? activeTenantId : null,
+		});
+
+		if (reqId !== lastReqIdRef.current) return; // ignore stale response
+		if (response.err) {
+			console.error("Error fetching data:", response.err);
+			return;
+		}
+		setCategoryData(category, response?.result?.value ?? null);
+		setIsLoading(false);
 		return response?.result?.value;
 	}
 
@@ -62,15 +136,13 @@ function DashboardDataContainer({
 		isError: boolean
 	) {
 		if (isError) return;
-
-		const newTempAry = [...catsAry.data[category]];
-
-		catsAry.data[category].map((item: any, index: number) => {
-			if (item._id == id) {
-				const updatedObj = mergeObjects(item, data);
-				newTempAry[index] = updatedObj;
-				catsAry.sets[category](newTempAry);
-			}
+		setCategoryData(category, (curr: any[] = []) => {
+			const list = curr || [];
+			const idx = list.findIndex((it: any) => it._id == id);
+			if (idx === -1) return list;
+			const next = list.slice();
+			next[idx] = mergeObjects(next[idx], data);
+			return next;
 		});
 	}
 
@@ -81,34 +153,42 @@ function DashboardDataContainer({
 		isError: boolean
 	) {
 		if (isError) return;
-		data._id = id;
-
-		// Initialize the array if it doesn't exist
-		if (!catsAry.data[category]) {
-			catsAry.sets[category]([]);
-		}
-
-		const newTempAry = catsAry.data[category]
-			? [...catsAry.data[category]]
-			: [];
-		newTempAry.unshift(data);
-		catsAry.sets[category](newTempAry);
+		setCategoryData(category, (curr: any[] = []) => [
+			{ ...data, _id: id },
+			...(curr || []),
+		]);
 	}
 
+	// ---- NEW: Emit tenants once per scopeKey when available ----
+	const emittedTenantsForKeyRef = useRef<string | null>(null);
+	const tenantsData = (dataByCategory as any)?.tenants;
+
+	useEffect(() => {
+		if (!onTenantsReady || !scopeKey) return;
+		if (tenantsData == null) return;
+		if (emittedTenantsForKeyRef.current === scopeKey) return; // already emitted for this tenant context
+		onTenantsReady(tenantsData, scopeKey);
+		emittedTenantsForKeyRef.current = scopeKey;
+	}, [onTenantsReady, scopeKey, tenantsData]);
+	// ------------------------------------------------------------
+
+	const ctxValue = useMemo(
+		() => ({
+			...dataByCategory,
+			config: config.categories.reduce((acc: Record<string, any>, cat) => {
+				acc[cat.name] = cat.config;
+				return acc;
+			}, {}),
+			isLoading,
+			getAllItems,
+			updateFrontData,
+			attachItemToFrontData,
+		}),
+		[dataByCategory, config, isLoading]
+	);
+
 	return (
-		<DashboardDataContext.Provider
-			value={{
-				...catsAry.data, // Spread all category data
-				config: config.categories.reduce((acc: Record<string, any>, cat) => {
-					acc[cat.name] = cat.config;
-					return acc;
-				}, {}),
-				updateFrontData,
-				attachItemToFrontData,
-				isLoading,
-				getAllItems,
-			}}
-		>
+		<DashboardDataContext.Provider value={ctxValue}>
 			{children}
 		</DashboardDataContext.Provider>
 	);

@@ -60,8 +60,8 @@ function FormDrawer({
 					activationToggle={updateValues?.hasSepareteActivationToggle}
 					activationList={updateValues?.activationList}
 					existingValues={item}
-					updateCb={(newItem: any) => {
-						cb && cb(newItem);
+					updateCb={async (newItem: any) => {
+						cb && (await cb(newItem));
 					}}
 				></GeneralTab>
 			</DrawerBasic>

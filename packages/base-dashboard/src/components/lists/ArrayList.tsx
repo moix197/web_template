@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { SolidButton } from "@moix197/base-ui";
+import { delay, SolidButton } from "@moix197/base-ui";
 import { FaPlus } from "react-icons/fa";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
@@ -17,6 +17,7 @@ interface ArrayListProps {
 	className?: string;
 	isRelated?: boolean;
 	newItemCb?: (item: any, category: string) => void;
+	updateCb: any;
 	useDrawerToUpdate?: boolean;
 }
 
@@ -26,6 +27,7 @@ function ArrayList({
 	existingValues = {},
 	formValues = [],
 	category = "",
+	updateCb,
 	className = "",
 	isRelated = false,
 	newItemCb,
@@ -43,8 +45,11 @@ function ArrayList({
 
 	async function addNewItem(parentName: string, newItem: any) {
 		setIsLoading(true);
-		const newValue = { ...componentValues };
-		newValue[parentName].push(newItem);
+
+		const newValue = {
+			...componentValues,
+			[parentName]: [...componentValues[parentName], newItem],
+		};
 
 		const postItem = {
 			data: newValue,
@@ -59,7 +64,41 @@ function ArrayList({
 		if (!result?.err) {
 			setComponentValues(newValue);
 		}
+
 		setIsLoading(false);
+	}
+
+	async function deleteItem(item) {
+		const updatedItem = { ...componentValues };
+
+		updatedItem[item.itemName] = updatedItem[item.itemName].filter(
+			(_, index) => index !== item.index
+		);
+
+		await updateCb(updatedItem, category, updatedItem._id);
+	}
+
+	async function moveItem(item, direction: "up" | "down") {
+		const updatedItem = { ...componentValues };
+		const arr = [...updatedItem[item.itemName]]; // clone array to avoid mutation
+		const index = item.index;
+
+		// Determine new index
+		const newIndex = direction === "up" ? index - 1 : index + 1;
+
+		// Ensure new index is within bounds
+		if (newIndex < 0 || newIndex >= arr.length) return; // can't move
+
+		// Swap the items
+		const temp = arr[index];
+		arr[index] = arr[newIndex];
+		arr[newIndex] = temp;
+
+		// Assign updated array
+		updatedItem[item.itemName] = arr;
+
+		// Update DB
+		await updateCb(updatedItem, category, updatedItem._id);
 	}
 
 	function setActiveItemCb(item: any, index: number) {
@@ -83,10 +122,10 @@ function ArrayList({
 								? arrayListItem.sectionTitleSingular
 								: config[category]?.data?.singularName
 						}
-						cb={(newItem: any) => {
+						cb={async (newItem: any) => {
 							newItemCb
-								? newItemCb(newItem, category)
-								: addNewItem(arrayListItem.name, newItem);
+								? await newItemCb(newItem, category)
+								: await addNewItem(arrayListItem.name, newItem);
 						}}
 					></FormModal>
 				) : (
@@ -95,7 +134,7 @@ function ArrayList({
 						isLoading={isLoading}
 						onClick={async () => {
 							newItemCb
-								? newItemCb(arrayListItem.newItem, category)
+								? await newItemCb(arrayListItem.newItem, category)
 								: await addNewItem(arrayListItem.name, arrayListItem.newItem);
 						}}
 					>
@@ -112,9 +151,13 @@ function ArrayList({
 						? componentValues[arrayListItem.name]
 						: componentValues
 				}
+				deleteItemCb={deleteItem}
+				moveItemCb={moveItem}
 				arrayListActiveItem={drawerValues[arrayListItem.name]?.activeItemValues}
 				indexValueName={arrayListItem?.itemsTable?.indexValueName}
+				quickMenuData={arrayListItem?.itemsTable?.quickMenu}
 				valuesToUse={arrayListItem?.itemsTable?.values}
+				itemName={arrayListItem?.name}
 				cb={setActiveItemCb}
 			></TableHover>
 			{useDrawerToUpdate && (

@@ -11,4 +11,4 @@ const { authHandler, authOptions } = createAuth({
 	},
 });
 
-export { authHandler as GET, authHandler as POST };
+export { authHandler as GET, authHandler as POST, authOptions };

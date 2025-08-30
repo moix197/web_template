@@ -31,7 +31,6 @@ function TextEditor({
 
 	useEffect(() => {
 		if (imageValue != "") {
-			console.log("imageValue", imageValue);
 			quillInstance?.insertEmbed(10, "image", imageValue);
 			setIsOpenModal(false);
 		}
@@ -88,7 +87,7 @@ function TextEditor({
 					value={value}
 					modules={modules}
 					onChange={setValue}
-					className={`aspect-[3/4] w-[430px] max-w-full bg-white ${className}`}
+					className={`aspect-[3/4] w-[430px] max-w-full bg-white ${className} text-black`}
 				/>
 			</div>
 			<ModalFileExplorer

@@ -1,10 +1,9 @@
 import { useEffect, useState, useMemo } from "react";
-//import { delay } from "@/utils/delay";
 import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
 import Toggle from "./Toggle";
-import { bulkValidate } from "@moix197/validation";
+import { validateFormAndLaunchActions } from "@moix197/validation";
 import InputMultiValue from "./InputMultiValue";
 import InputSelect from "./InputSelect";
 import InputTextArea from "./InputTextArea";
@@ -43,12 +42,13 @@ function BasicForm({
 	title = "",
 	btnText = "",
 	existingValues = {},
+	resetFormOnSubmit = {},
 	cb,
 	disabled = false,
 	importantText = "",
 }: BasicFormProps) {
+	//TODO NOT SETTING LOADING STATE AFTER HITTING SAVE BUTTON EITHER UPDATING OR CREATING NEW ITEM
 	const [isLoading, setIsLoading] = useState(false);
-	const [errorsAry, setErrorsAry] = useState([]);
 	const [validationValues, setValidationValues] = useState({});
 	const [formFields, setFormFields] = useState(formValues || []);
 	const { showNotification } = useNotifications();
@@ -94,35 +94,32 @@ function BasicForm({
 		}
 	}, [existingValues]);
 
-	async function checkValidation(errResult: any) {
-		if (errResult && errResult.length == 0 && cb) {
-			let response = await cb(state);
-			return response;
-		}
-
-		let messageToShow = [];
-
-		for (const item of errResult) {
-			if (errResult[0].err) {
-				messageToShow.push(`- ${item.name} ${item.result[0].message}\n`);
-			}
-		}
-
-		showNotification({
-			err: true,
-			message: messageToShow.join(""),
-			title: "Validation Error",
-		});
-	}
-
-	async function launchAction() {
+	async function submitForm() {
 		if (isLoading) return;
 		setIsLoading(true);
-		let errResult: any = bulkValidate(state, validationValues);
-		setErrorsAry(errResult);
-		////await delay(1000);
-		await checkValidation(errResult);
+		const errResult = await validateFormAndLaunchActions({
+			state,
+			validationValues,
+			successCb: cb,
+			errorCb: (errorObj) => showNotification(errorObj),
+		});
+
+		if (resetFormOnSubmit) {
+			resetForm();
+		}
 		setIsLoading(false);
+	}
+
+	function resetForm() {
+		formFields.forEach((item) => {
+			const key = item.name;
+			const newValue =
+				existingValues[key] ?? (item.defaultValue ? item.defaultValue : "");
+
+			if (setters[key]) {
+				setters[key](newValue);
+			}
+		});
 	}
 
 	return (
@@ -251,7 +248,7 @@ function BasicForm({
 				<SolidButton
 					className="mt-6"
 					onClick={() => {
-						launchAction();
+						submitForm();
 					}}
 					isLoading={isLoading}
 				>

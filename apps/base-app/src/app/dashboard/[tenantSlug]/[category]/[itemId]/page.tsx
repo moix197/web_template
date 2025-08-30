@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import React, { useContext, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
+import { useTenantData } from "@moix197/workspaces";
 
 function Dashboard() {
 	const { category, itemId } = useParams() as {
@@ -17,6 +18,7 @@ function Dashboard() {
 	const [existingValues, setExistingValues] = useState({});
 	const { showNotification } = useNotifications();
 	const { config, updateFrontData } = useContext(DashboardDataContext);
+	const { activeTenant } = useTenantData();
 
 	useDashboardData(category, setExistingValues, itemId);
 
@@ -24,11 +26,12 @@ function Dashboard() {
 		const postItem = {
 			data: formItem,
 			category: cat,
+			activeTenant: activeTenant || null,
 			id: item_id ? item_id : itemId,
 		};
 		const result = await postCall("/api/update", postItem);
-		showNotification(result);
 		updateFrontData(category, itemId, formItem, result.err);
+		showNotification(result);
 	}
 
 	return (
@@ -36,7 +39,7 @@ function Dashboard() {
 			{existingValues && (
 				<main className="flex-1  py-6 p-0 md:p-6 flex flex-wrap">
 					<div className="w-full text-center mb-8">
-						<TitleXl>Update {config[category].data.singularName}</TitleXl>
+						<TitleXl>Update {config[category]?.data?.singularName}</TitleXl>
 					</div>
 					<MainWithTabs
 						existingValues={existingValues}
@@ -44,8 +47,9 @@ function Dashboard() {
 						itemId={itemId}
 						updateCb={update}
 						config={config}
-						relatedItemsAry={config[category]["forms"]["update"]["related"]}
-						arrayListItems={config[category]["forms"]["update"]["arrayList"]}
+						activeTenantId={activeTenant?._id}
+						relatedItemsAry={config[category]?.forms?.update?.related}
+						arrayListItems={config[category]?.forms?.update?.arrayList}
 					></MainWithTabs>
 				</main>
 			)}

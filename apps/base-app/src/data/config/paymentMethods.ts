@@ -1,8 +1,11 @@
+import { FaMoneyCheckAlt } from "react-icons/fa";
+
 const paymentMethods = {
 	data: {
 		name: "paymentMethods",
 		singularName: "Payment Method",
 		pluralName: "Payment Methods",
+		icon: FaMoneyCheckAlt,
 	},
 	itemsTable: {
 		values: ["name", "isActive"],

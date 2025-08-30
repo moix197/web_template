@@ -28,6 +28,7 @@ function FileExplorer({
 	const [files, setFiles] = useState([]);
 	const path = usePathname();
 	//useDashboardData("fileSystem", setFiles, null, null);
+
 	useEffect(() => {
 		loadContentData();
 	}, []);

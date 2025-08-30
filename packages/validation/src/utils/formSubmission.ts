@@ -49,6 +49,7 @@ const validationsPerField: any = {
 		validateDateIsAfterToday,
 	],
 	paymentMethods: [],
+	boolean: [],
 	title: [validateEmptyString],
 	//admins: [validateMultiWalletAddress],
 	//walletsAry: [validateMultiWalletAddress],
@@ -74,6 +75,10 @@ const validationsPerField: any = {
 	status: [validateEmptyString, validateUserStatus],
 };
 
+//TODO: I WANT TO ADD ZOD OR OTHER VALIDATION
+// LIBRARY AS VALIDATION METHOD BUT
+//  THERE'S OTHER PRIORITIES, LEAVING THIS HERE FOR WHEN THE
+// TIME IS RIGHT
 function bulkValidate(itemsObj: any, validationValues: any) {
 	let errorsNow = [];
 	for (let key in itemsObj) {

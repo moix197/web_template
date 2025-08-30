@@ -1,15 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
+import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 
 interface TableProps {
 	data: any;
 	valuesToUse: string[];
 	indexValueName?: string;
 	itemUrl?: string;
+	quickMenuData?: string[];
+	itemName?: string;
 	cb?: (item: any, index: number) => void;
+	deleteItemCb?: (item: string) => void;
+	moveItemCb?: (item: string) => void;
 	arrayListActiveItem?: any;
 }
 
@@ -18,6 +23,10 @@ const TableHover = ({
 	valuesToUse,
 	indexValueName,
 	itemUrl,
+	itemName,
+	quickMenuData = [],
+	deleteItemCb,
+	moveItemCb,
 	cb,
 	arrayListActiveItem,
 }: TableProps) => {
@@ -60,9 +69,9 @@ const TableHover = ({
 
 	useEffect(() => {
 		if (indexValueName) {
-			setHeadKeys([...valuesToUse, indexValueName]);
+			setHeadKeys([indexValueName, ...valuesToUse]);
 		}
-	}, [indexValueName]);
+	}, [indexValueName, valuesToUse]);
 
 	return (
 		<>
@@ -74,16 +83,13 @@ const TableHover = ({
 						{headKeys.map((value, index) => {
 							return (
 								<div
-									className="bg-gray-900 text-secondary uppercase font-bold"
+									className="bg-gray-900 text-secondary uppercase font-bold text"
 									key={`table_head_${index}`}
 								>
 									{value == "isActive" ? "is active" : value}
 								</div>
 							);
 						})}
-						<div className="bg-gray-900 text-secondary">
-							<span className="sr-only">Edit</span>
-						</div>
 					</div>
 					<div className="flex flex-col  ">
 						{data?.length > 0 &&
@@ -100,7 +106,7 @@ const TableHover = ({
 											return (
 												<div
 													key={`table_items_inner_${index}_${i}`}
-													className="flex justify-between px-4 py-3 uppercase whitespace-nowrap font-medium text-secondary"
+													className="flex items-center justify-between px-4 py-3 uppercase whitespace-nowrap text-secondary text-sm"
 												>
 													<div className="flex sm:hidden items-center text-xs opacity-70">
 														{headKeys[i]}
@@ -112,6 +118,13 @@ const TableHover = ({
 														<TrueFalseWithIcons
 															value={item[value]}
 														></TrueFalseWithIcons>
+													)}
+													{value == "quickMenu" && (
+														<QuickMenuWithIcons
+															item={{ ...item, index, itemName }}
+															deleteItemCb={deleteItemCb || null}
+															moveItemCb={moveItemCb || null}
+														></QuickMenuWithIcons>
 													)}
 												</div>
 											);

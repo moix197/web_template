@@ -34,6 +34,24 @@ async function findOrCreateDocument(model: any, query: any, values: any) {
 
 	return findResult;
 }
+
+async function findSingleDocument(
+	model: any,
+	query = {},
+	sort = {},
+	populate?: any
+) {
+	await connectToDatabase();
+
+	let q = model.findOne(query);
+	if (sort && Object.keys(sort).length) q = q.sort(sort);
+	if (populate) q = q.populate(populate);
+
+	// ← plain JSON-ish object, no Mongoose internals
+	const doc = await q.lean();
+	return doc; // or null
+}
+
 async function findDocuments(model: any, query = {}, sort = {}) {
 	await connectToDatabase();
 	const documents = await model.find(query);
@@ -125,17 +143,25 @@ async function updateDocumentWithTransaction(values: any) {
 }
 
 async function deleteDocument(collectionName: any, filter: any) {
-	const { db, client } = (await connectToDatabase()) as any;
-	const collection = db.collection(collectionName);
-	const result = await collection.deleteOne(filter);
-	await client.close();
-	return result;
+	try {
+		const { db, client } = (await connectToDatabase()) as any;
+		const collection = db.collection(collectionName);
+		const result = await collection.deleteOne(filter);
+		await client.close();
+		return result;
+	} catch (error) {
+		return {
+			err: true,
+			error: error,
+		};
+	}
 }
 
 export {
 	insertDocument,
 	insertMultipleDocuments,
 	findDocuments,
+	findSingleDocument,
 	joinDocuments,
 	updateDocument,
 	deleteDocument,

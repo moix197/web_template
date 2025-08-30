@@ -1,8 +1,12 @@
+import { FaUsers } from "react-icons/fa6";
+
 const users = {
 	data: {
 		name: "users",
 		singularName: "user",
 		pluralName: "users",
+		icon: FaUsers,
+		hideFromNav: true,
 	},
 	itemsTable: {
 		values: ["email", "role"],
@@ -30,6 +34,7 @@ const users = {
 					validation: "text",
 					options: [
 						{ value: "banned", name: "banned" },
+						{ value: "owner", name: "owner" },
 						{ value: "viewer", name: "viewer" },
 					],
 				},

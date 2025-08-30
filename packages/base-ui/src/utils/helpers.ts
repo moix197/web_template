@@ -1,4 +1,9 @@
-async function getCall(url: string, params: Record<string, any> | null = null) {
+async function getCall(
+	url: string,
+	params: Record<string, any> | null = null,
+	method: "GET" | "DELETE" = "GET",
+	contentType = { "Content-Type": "application/json" }
+) {
 	let queryString = "";
 
 	if (params) {
@@ -6,8 +11,14 @@ async function getCall(url: string, params: Record<string, any> | null = null) {
 		queryString = `?${queryString}`;
 	}
 	try {
-		let response = await fetch(url + queryString);
-		let data = await response.json();
+		const response = await fetch(url + queryString, {
+			method,
+			headers: {
+				...contentType,
+			},
+		});
+
+		const data = await response.json();
 		return data;
 	} catch (error) {
 		return {
@@ -24,7 +35,7 @@ async function postCall(
 	contentType = { "Content-Type": "application/json" }
 ) {
 	try {
-		let response = await fetch(url, {
+		const response = await fetch(url, {
 			method: "POST",
 			headers: {
 				...contentType,
@@ -32,7 +43,7 @@ async function postCall(
 			body: type === "json" ? JSON.stringify(content) : String(content),
 		});
 
-		let data = await response.json();
+		const data = await response.json();
 		return data;
 	} catch (error) {
 		return {

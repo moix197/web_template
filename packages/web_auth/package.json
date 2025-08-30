@@ -18,7 +18,9 @@
     "dependencies": {
         "react": "*",
         "react-dom": "*",
-        "next-auth": "^4.24.10",
         "@moix197/base-ui": "*"
+    },
+    "peerDependencies": {
+        "next-auth": "^4.24.10"
     }
 }

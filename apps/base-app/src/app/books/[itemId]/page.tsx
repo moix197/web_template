@@ -17,7 +17,7 @@ export default function Home() {
 	async function getPagesData() {
 		const response = await getCall("/api/getData", {
 			category: "books",
-			data: JSON.stringify({ _id: itemId /*"67c8d0a1ccf83bfab23dc573"*/ }),
+			data: JSON.stringify({ _id: itemId }),
 		});
 
 		if (response?.result?.value) {

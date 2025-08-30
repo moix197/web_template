@@ -12,17 +12,19 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { IoIosArrowBack } from "react-icons/io";
-import { LogOutButton } from "@moix197/auth";
+import type { FC, SVGProps } from "react";
+import { WorkspacesSwitch } from "@moix197/workspaces";
+import { LogOutButton } from "@moix197/web_auth";
 
 //prettier-ignore
 const theme = {
     "root": {
-      "base": "h-full w-full",
+      "base": "h-full w-full overflow-visible",
       "collapsed": {
         "on": "",
         "off": ""
       },
-      "inner": "flex flex-col h-full w-full bg-gray-800 overflow-y-auto overflow-x-hidden rounded bg-gray-50 px-3 py-4 dark:bg-gray-800"
+      "inner": "flex flex-col h-full w-full bg-gray-800 rounded px-0 py-4 dark:bg-gray-800 overflow-visible"
     },
     "collapse": {
       "button": "group flex w-full items-center rounded-lg p-2 text-base font-normal text-gray-900 transition duration-75 hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700",
@@ -69,20 +71,20 @@ const theme = {
         "noIcon": "font-bold"
       },
       "content": {
-        "base": "flex-1 whitespace-nowrap px-3"
+        "base": "flex-1 text-xs whitespace-nowrap px-3"
       },
       "icon": {
         "base": "h-6 w-6 flex-shrink-0 text-gray-500 transition duration-75 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white",
         "active": "text-gray-700 dark:text-gray-100"
       },
       "label": "",
-      "listItem": ""
+      "listItem": "mb-0"
     },
     "items": {
-      "base": ""
+      "base": "mt-2"
     },
     "itemGroup": {
-      "base": "mt-4 space-y-2 border-t border-gray-200 pt-4 first:mt-0 first:border-t-0 first:pt-0 dark:border-gray-700"
+      "base": "flex flex-col px-2 mt-4  border-t border-gray-200 pt-4 first:mt-0 first:border-t-0 first:pt-0 dark:border-gray-700"
     },
     "logo": {
       "base": "mb-5 flex items-center pl-2.5",
@@ -97,12 +99,18 @@ const theme = {
 type NavItem = {
 	href?: string;
 	label: string;
+	icon?: FC<SVGProps<SVGSVGElement>>;
 	onClick?: () => void;
 };
 
 type SideNavProps = {
 	navItems: NavItem[];
 	title?: string;
+	workspaceData?: {
+		items?: [];
+		activeItem?: string | null;
+		cb: () => Promise<any>;
+	};
 	user?: {
 		name: string;
 		role: string;
@@ -117,6 +125,7 @@ type SideNavProps = {
 
 function SideNav({
 	navItems = [] as NavItem[],
+	workspaceData,
 	user,
 	title = "",
 	logo = { src: "", alt: "" },
@@ -128,11 +137,13 @@ function SideNav({
 		<>
 			<SolidButton
 				onClick={() => setIsOpen(!isOpen)}
-				className="md:hidden fixed bottom-4 right-4 z-50 w-auto p-3 rounded-full"
+				className={`md:hidden fixed bottom-4 left-4 z-50 p-1 w-12 h-12 rounded-full transition-translate duration-500 ${
+					isOpen ? "left-[calc(100%-70px)]" : ""
+				}`}
 			>
 				<IoIosArrowBack
-					className={`w-8 h-8 !p-0 transition-transform duration-500 ${
-						isOpen ? "rotate-180" : ""
+					className={`w-12 h-12 !p-0 transition-transform duration-500 ${
+						isOpen ? "" : "rotate-180"
 					}`}
 				/>
 			</SolidButton>
@@ -140,14 +151,15 @@ function SideNav({
 			<Sidebar
 				theme={theme}
 				aria-label="Sidebar with logo branding example"
-				className={`h-full fixed top-0 left-0 z-20 w-64 bg-gray-50 transition-transform transition-duration-300 dark:bg-gray-800 overflow-y-auto overflow-x-hidden rounded  ${className} ${
-					!isOpen ? "-translate-x-full md:translate-x-0" : ""
-				}`}
+				className={`h-full fixed top-0 left-0 z-20 w-64 bg-gray-50 transition-transform transition-duration-300 dark:bg-gray-800
+					 rounded  ${className} ${!isOpen ? "-translate-x-full md:translate-x-0" : ""}`}
 			>
-				{logo?.src && (
+				{logo?.src ? (
 					<SidebarLogo href="#" img={logo.src} imgAlt={logo.alt}>
 						{title && <div>{title}</div>}
 					</SidebarLogo>
+				) : (
+					title && <div className="p-2 text-lg font-bold">{title}</div>
 				)}
 				<SidebarItems>
 					<SidebarItemGroup>
@@ -157,14 +169,17 @@ function SideNav({
 									as={Link}
 									href={item.href}
 									key={`nav-item-${index}`}
+									className={`!cursor-pointer`}
+									icon={item?.icon}
 								>
 									{item.label}
 								</SidebarItem>
 							) : (
 								<SidebarItem
-									className="!cursor-pointer"
+									className={`!cursor-pointer`}
 									onClick={() => item?.onClick?.()}
 									key={`nav-item-${index}`}
+									icon={item?.icon}
 								>
 									{item.label}
 								</SidebarItem>
@@ -174,7 +189,15 @@ function SideNav({
 				</SidebarItems>
 				{user && (
 					<div className="flex-auto gap-4 flex-grow flex flex-col justify-end">
-						<div className="flex gap-2 uppercase">
+						<div>
+							<WorkspacesSwitch
+								noItemshref="/dashboard/tenants/new"
+								items={workspaceData?.items}
+								activeItem={workspaceData?.activeItem}
+								cb={workspaceData?.cb}
+							></WorkspacesSwitch>
+						</div>
+						<div className="flex gap-2 uppercase px-4">
 							<div>
 								<Avatar rounded img={user.image}></Avatar>
 							</div>
@@ -185,9 +208,7 @@ function SideNav({
 								<div className="text-xs font-thin">{user.role}</div>
 							</div>
 						</div>
-						<div className="w-full">
-							<LogOutButton></LogOutButton>
-						</div>
+						<div className="w-full">{<LogOutButton></LogOutButton>}</div>
 					</div>
 				)}
 			</Sidebar>
