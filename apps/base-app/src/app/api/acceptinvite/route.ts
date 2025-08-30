@@ -1,0 +1,73 @@
+import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { basicModels } from "@/data/models/models";
+import { requireUserWithRole } from "@moix197/web_auth";
+import { addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { checkDateIsAfterToday } from "@moix197/validation";
+import { updateItemFromDb } from "@moix197/db";
+import { hashToken } from "@moix197/helpers/src/utils";
+
+interface CreateRequestBody {
+	category: string;
+	data: Record<string, unknown>;
+}
+
+interface CreateResponse {
+	err?: boolean;
+	message: string;
+	value: {
+		_id?: string;
+		[key: string]: unknown;
+	};
+}
+
+async function accepInvite(req: Request): Promise<CreateResponse> {
+	const body = (await req.json()) as CreateRequestBody;
+	const { token, tenantId } = body;
+
+	const { userToken } = await requireUserWithRole({
+		req,
+		allowedSystemRoles: ["owner", "admin", "user"],
+		secret: process.env.NEXTAUTH_SECRET!,
+	});
+
+	const tokenHash = hashToken(token);
+
+	const inviteItem = await checkIfItemExistsOnDb({
+		category: "invites",
+		data: { tokenHash, tenantId, email: userToken.email, status: "pending" },
+		models: basicModels,
+		populate: {
+			path: "tenantId",
+		},
+	});
+
+	if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
+		throw new Error("The invitation is expired");
+	}
+
+	await addItemToDb({
+		category: "userTenants",
+		data: {
+			userId: userToken.id,
+			tenantId: inviteItem?.tenantId?._id,
+			role: inviteItem.role,
+			status: "active",
+		},
+		models: basicModels,
+	});
+	//TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
+
+	await updateItemFromDb({
+		id: inviteItem?._id,
+		category: "invites",
+		data: { status: "used" },
+		models: basicModels,
+	});
+
+	return {
+		message: `New item created successfully`,
+		value: { tenantSlug: inviteItem?.tenantId?.slug },
+	};
+}
+
+export const POST = apiHandler({ POST: accepInvite });

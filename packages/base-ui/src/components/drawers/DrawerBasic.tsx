@@ -77,7 +77,6 @@ function DrawerBasic({
 	};
 
 	useEffect(() => {
-		console.log("openDrawer", openDrawer);
 		if (openDrawer != isOpen) {
 			setIsOpen(openDrawer);
 		}

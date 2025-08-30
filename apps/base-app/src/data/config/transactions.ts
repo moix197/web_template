@@ -6,7 +6,7 @@ const transactions = {
 		hideFromNav: true,
 	},
 	itemsTable: {
-		values: ["status", "status", "transactionId"],
+		values: ["status", "transactionId"],
 		indexValueName: "",
 	},
 	forms: {

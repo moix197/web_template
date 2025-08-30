@@ -1,8 +1,12 @@
+import { GiWhiteBook } from "react-icons/gi";
+
 const books = {
 	data: {
 		name: "books",
 		singularName: "book",
 		pluralName: "books",
+		menuPosition: 1,
+		icon: GiWhiteBook,
 	},
 	itemsTable: {
 		values: ["name", "isActive"],
@@ -37,8 +41,9 @@ const books = {
 					sectionTitleSingular: "Page",
 					useDrawerToUpdate: true,
 					itemsTable: {
-						values: ["title", "type"],
+						values: ["title", "type", "quickMenu"],
 						indexValueName: "page",
+						quickMenu: ["delete"],
 					},
 					/*newItem: {
 						title: "My Title",
@@ -56,7 +61,7 @@ const books = {
 						{
 							name: "type",
 							label: "Page type",
-							defaultValue: { value: "page" },
+							defaultValue: "page",
 							type: "select",
 							validation: "text",
 							options: [
@@ -76,24 +81,6 @@ const books = {
 						},
 					],
 				},
-				/*{
-					name: "editors",
-					sectionTitle: "Editors",
-					itemsTable: {
-						values: ["email"],
-						indexValueName: "editor ",
-					},
-					useDrawerToUpdate: false,
-					values: [
-						{
-							name: "email",
-							label: "Email",
-							placeholder: "Enter the email here",
-							type: "text",
-							validation: "textAllowEmptyString",
-						},
-					],
-				},*/
 			],
 			values: [
 				{

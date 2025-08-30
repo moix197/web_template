@@ -56,8 +56,6 @@ async function getParentObjFromDb(
 		rootName: rootName,
 	};
 
-	console.log("fileSystemModel from config:", config.fileSystemModel);
-
 	const result = await config.findOrCreateDocument(
 		config.fileSystemModel,
 		contentObj,

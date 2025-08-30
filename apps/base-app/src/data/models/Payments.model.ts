@@ -2,16 +2,28 @@ import mongoose from "mongoose";
 
 const paymentSchema = new mongoose.Schema(
 	{
+		tenantId: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "Tenant",
+			required: true,
+			index: true,
+		},
 		package_id: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "Package", // Assuming this references a 'Package' model
 			default: null,
 		},
+		parentModel: {
+			type: String,
+			required: true,
+			// optional: restrict to allowed model names (keeps it safe)
+			enum: ["books", "weddings", "gymMemberships"],
+		},
 		parent_id: {
 			type: mongoose.Schema.Types.ObjectId,
-			ref: "Book", // Assuming this references a 'Book' model
 			required: true,
-			unique: true,
+			refPath: "parentModel",
+			index: true,
 		},
 		totalAmount: {
 			type: Number,
@@ -44,6 +56,11 @@ const paymentSchema = new mongoose.Schema(
 		default: [],
 	},
 	{ timestamps: true }
+);
+
+paymentSchema.index(
+	{ tenantId: 1, parentModel: 1, parent_id: 1 },
+	{ unique: true }
 );
 
 const PaymentModel =

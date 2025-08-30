@@ -9,7 +9,7 @@ import { GeneralTab } from "@moix197/dashboard";
 //prettier-ignore
 const theme = {
     "root": {
-      "base": "fixed inset-x-0 top-0 z-50 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
+      "base": "fixed inset-x-0 top-0 z-40 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
       "show": {
         "on": "flex bg-gray-900 bg-opacity-50 dark:bg-opacity-80",
         "off": "hidden"
@@ -88,12 +88,13 @@ function FormModal({ itemValues, category, cb, itemName }: FormModalProps) {
 					{itemValues && (
 						<GeneralTab
 							formValues={itemValues}
+							resetFormOnSubmit={true}
 							activationToggle={itemValues?.hasSepareteActivationToggle}
 							activationList={itemValues?.activationList}
 							category={category}
 							btnText="ADD"
-							updateCb={(newItem: any) => {
-								cb && cb(newItem);
+							updateCb={async (newItem: any) => {
+								cb && (await cb(newItem));
 							}}
 						></GeneralTab>
 					)}

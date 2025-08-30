@@ -1,29 +1,64 @@
 "use client";
-import React, { useContext, useState } from "react";
+import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
 import { SideNav } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
-import { DashboardDataContext } from "@moix197/dashboard";
+import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext } from "@/DashboardContext";
-import { UserSessionDataContext } from "@moix197/auth";
+import {
+	UserSessionDataContainer,
+	UserSessionDataContext,
+} from "@moix197/auth";
+import { FaHome } from "react-icons/fa";
+import { useRouter } from "next/navigation";
+import { useTenantData } from "@moix197/workspaces";
 
-function DashboardContent({ children }: { children: React.ReactNode }) {
+function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 	const { config } = useContext(DashboardDataContext);
 	const { session } = useContext(UserSessionDataContext);
+	const [workspaceData, setWorkspaceData] = useState(null);
+	const router = useRouter();
+	const { activeTenant } = useTenantData();
 
+	useDashboardData("tenants", setWorkspaceData, false, null);
+
+	useEffect(() => {
+		console.log("workspaceData", workspaceData);
+	}, [workspaceData]);
 	const navItems = [
-		{ href: "/dashboard", label: "Home" },
+		{
+			href: `/dashboard/${activeTenant?.slug}`,
+			label: "Home",
+			menuPosition: 0,
+			icon: FaHome,
+		},
 		...Object.entries(
 			config as Record<
 				string,
-				{ data: { hideFromNav?: boolean; pluralName?: string } }
+				{
+					data: {
+						hideFromNav?: boolean;
+						pluralName?: string;
+						menuPosition?: string;
+						icon?: FC<SVGProps<SVGSVGElement>>;
+					};
+				}
 			>
 		)
 			.filter(([_, value]) => !value.data.hideFromNav)
-			.map(([key, value]) => ({
-				href: `/dashboard/${key}`,
-				label: value.data.pluralName || key,
-			})),
-	];
+			.map(([key, value]) => {
+				return {
+					href: `/dashboard/${activeTenant?.slug}/${key}`,
+					label: value.data.pluralName || key,
+					menuPosition: value?.data?.menuPosition || "",
+					icon: value?.data?.icon || undefined,
+				};
+			}),
+	].sort((a, b) => {
+		const getOrder = (pos?: string | number) =>
+			pos === undefined || pos === "" ? Infinity : Number(pos);
+
+		return getOrder(a.menuPosition) - getOrder(b.menuPosition);
+	});
 
 	return (
 		<div className="flex h-screen bg-primary">
@@ -33,14 +68,22 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
 					session?.user
 						? {
 								name: session.user.name,
-								role: session.user.role,
-								image: session.user.image,
+								role: session?.user?.role, //session?.user?.role,
+								image: session?.user?.image,
 						  }
 						: undefined
 				}
-				title="LoveBook"
+				workspaceData={{
+					items: workspaceData || [],
+					activeItem: activeTenant?._id || null,
+					cb: async (tenant) => {
+						if (tenant?._id == activeTenant?._id) return;
+						router.push(`/dashboard/${tenant?.slug}`);
+					},
+				}}
+				title="WebApp"
 			/>
-			<main className="md:relative w-full bg-gray-900 p-2 w-full md:w-[calc(100%-250px)] md:left-[250px] md:p-6">
+			<main className="md:relative w-full bg-gray-900 p-2 md:w-[calc(100%-250px)] md:left-[250px] md:p-6">
 				{children}
 			</main>
 			<Notification />
@@ -54,8 +97,10 @@ export default function DashboardLayout({
 	children: React.ReactNode;
 }>) {
 	return (
-		<DashboardContext>
-			<DashboardContent>{children}</DashboardContent>
-		</DashboardContext>
+		<UserSessionDataContainer>
+			<DashboardContext>
+				<DashboardLayoutContent>{children}</DashboardLayoutContent>
+			</DashboardContext>
+		</UserSessionDataContainer>
 	);
 }

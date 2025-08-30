@@ -32,6 +32,7 @@ function apiHandler(handlers: Handlers) {
 				...result,
 			});
 		} catch (error) {
+			console.log("error", error);
 			const err = error as Error;
 			return NextResponse.json(
 				{

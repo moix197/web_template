@@ -220,7 +220,7 @@ function validateEmptyString(value: string) {
 
 	//I need to validate that the string is not empty but allow values like 0
 
-	if (value.length === 0) {
+	if (value?.length === 0) {
 		return {
 			err: true,
 			message: "value is empty",

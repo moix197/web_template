@@ -88,6 +88,7 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
 	category: string;
 	config: any;
 	updateCb: any;
+	activeTenantId: string;
 	relatedItemsAry: any[];
 	arrayListItems: any[];
 	itemId: string;
@@ -101,6 +102,7 @@ function MainWithTabs({
 	category,
 	config,
 	updateCb,
+	activeTenantId,
 	relatedItemsAry = [],
 	arrayListItems = [],
 	itemId,
@@ -132,10 +134,14 @@ function MainWithTabs({
 		setRelatedItems(newTempAry);
 	}
 
+	//TODO FIX THIS, ADDED CUSTOM CALL HERE FOR FAST DELIVERY
+	//BUT IT'S OBVIOUSLY WRONG, HAS TO PASS VALUES FROM DASHBOARD CONTEXT
+	//WE MAY EVEN BE ABLE TO IMPROVE THE LAYOUT AND LOADING TIMES WHILE DOING THIS
 	async function getItemValuesFromDb(item: any, cat: string) {
 		//setIsLoading(true);
 		const response = await getCall("/api/getData", {
 			category: cat,
+			activeTenantId: activeTenantId || null,
 			data: JSON.stringify(getRelatedItemObj(item)),
 		});
 		return response?.result?.value ? response.result.value : {};
@@ -180,6 +186,7 @@ function MainWithTabs({
 							category={category}
 							formValues={item.values}
 							existingValues={existingValues}
+							updateCb={updateCb}
 							useDrawerToUpdate={item.useDrawerToUpdate}
 						></ArrayList>
 					</TabItem>
@@ -191,7 +198,7 @@ function MainWithTabs({
 					return (
 						<TabItem
 							className="!w-full"
-							title={item.name}
+							title={config[item?.name]?.data?.pluralName}
 							key={`related_item${item.name}_${index}`}
 						>
 							<div className="w-full flex justify-between items-center">

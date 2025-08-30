@@ -62,7 +62,12 @@ async function uploadFile({
 	}
 }
 
-async function uploadFileToSupabase({ filePath, file }) {
+interface uploadFileToSupabase {
+	file: any;
+	filePath: string;
+}
+
+async function uploadFileToSupabase({ filePath, file }: uploadFileToSupabase) {
 	const supabase = getSupabaseClient();
 
 	const buffer = Buffer.from(await file.arrayBuffer());
@@ -79,7 +84,15 @@ async function uploadFileToSupabase({ filePath, file }) {
 	}
 }
 
-async function uploadFiletoFileSystem({ fullParentFolderPath, file }) {
+interface uploadFiletoFileSystem {
+	file: any;
+	fullParentFolderPath: string;
+}
+
+async function uploadFiletoFileSystem({
+	fullParentFolderPath,
+	file,
+}: uploadFiletoFileSystem) {
 	if (!fs.existsSync(fullParentFolderPath)) {
 		await fs.promises.mkdir(fullParentFolderPath, { recursive: true });
 	}

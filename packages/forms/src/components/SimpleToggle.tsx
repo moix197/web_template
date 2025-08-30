@@ -52,7 +52,7 @@ interface SimpleToggleProps {
 	name?: string;
 	keyToToggle?: string;
 	valueToUpdate?: any;
-	cb?: (newItem: any, other?: any) => void;
+	cb?: (newItem: any, other?: any) => Promise<void>;
 }
 
 function SimpleToggle({
@@ -73,19 +73,20 @@ function SimpleToggle({
 		setIsLoading(true);
 		if (isLoading) return;
 		let tempObj = {};
-		await delay(100);
-		await executeCb(givenValue);
-		setStatus(givenValue);
+		const result = await executeCb(givenValue);
+		if (result) {
+			setStatus(givenValue);
+		}
 		setIsLoading(false);
 	}
 
 	async function executeCb(val: any) {
 		if (!keyToToggle) {
-			cb && (await cb(name, val));
+			return cb && (await cb(name, val));
 		} else {
 			let newValue: any = {};
 			newValue[keyToToggle] = val;
-			cb && (await cb(newValue));
+			return cb && (await cb(newValue));
 		}
 	}
 

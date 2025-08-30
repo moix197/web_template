@@ -1,0 +1,70 @@
+// models/tenant.ts
+import { Schema, model, models, Types } from "mongoose";
+
+export type Industry = "wedding" | "gym" | "lovebook" | "custom";
+export type TenantStatus = "active" | "disabled";
+
+export interface TenantDoc {
+	_id: Types.ObjectId;
+	name: string;
+	slug: string; // unique url-safe id, e.g. "studio-azul"
+	isSystem: boolean;
+	industry: Industry;
+	configVersion: string; // e.g. "1.0.0"
+	plan: string; // e.g. "starter" | "pro"
+	status: TenantStatus; // active/disabled
+	allowedRoles?: string[]; // optional per-tenant role set/override
+	branding?: {
+		logoUrl?: string;
+		primaryColor?: string;
+	};
+	features?: string[]; // feature flags
+	createdByUser?: Types.ObjectId;
+	createdAt: Date;
+	updatedAt: Date;
+}
+
+const TenantSchema = new Schema<TenantDoc>(
+	{
+		name: { type: String, required: true, trim: true },
+		slug: {
+			type: String,
+			required: true,
+			lowercase: true,
+			trim: true,
+			match: [/^[a-z0-9-]+$/, "Slug must be URL-safe (a-z, 0-9, hyphen)."],
+		},
+		isSystem: {
+			type: Boolean,
+			default: false,
+		},
+		industry: {
+			type: String,
+			required: true,
+			enum: ["weddings", "gyms", "lovebooks", "custom"],
+		},
+		configVersion: { type: String, default: undefined },
+		plan: { type: String, default: "starter", index: true },
+		status: {
+			type: String,
+			enum: ["active", "disabled"],
+			default: "active",
+		},
+		allowedRoles: { type: [String], default: undefined },
+		branding: {
+			logoUrl: { type: String },
+			primaryColor: { type: String },
+		},
+		features: { type: [String], default: [] },
+		createdByUser: { type: Schema.Types.ObjectId, ref: "User" },
+	},
+	{ timestamps: true }
+);
+
+TenantSchema.index({ slug: 1 }, { unique: true });
+TenantSchema.index({ industry: 1 });
+TenantSchema.index({ status: 1 });
+
+const Tenant = models.Tenant || model<TenantDoc>("Tenant", TenantSchema);
+
+export default Tenant;

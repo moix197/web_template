@@ -1,0 +1,77 @@
+import mongoose, { Schema, Types } from "mongoose";
+
+const invoiceSchema = new Schema(
+	{
+		tenantId: {
+			type: Types.ObjectId,
+			ref: "Tenant",
+			required: true,
+			index: true,
+		},
+
+		// one_time for Book/Wedding etc; recurring for subscription periods
+		kind: {
+			type: String,
+			enum: ["one_time", "recurring"],
+			required: true,
+			index: true,
+		},
+
+		// what this invoice is for (polymorphic)
+		parentModel: { type: String, required: true },
+		parent_id: {
+			type: Types.ObjectId,
+			required: true,
+			refPath: "parentModel",
+			index: true,
+		},
+
+		// link to subscription for recurring invoices
+		subscriptionId: {
+			type: Types.ObjectId,
+			ref: "Subscription",
+			default: null,
+		},
+
+		// the billed period for recurring; null for one_time
+		periodStart: { type: Date, default: null },
+		periodEnd: { type: Date, default: null },
+
+		// amounts
+		amountDue: { type: Number, required: true }, // total due for this invoice
+		discount: { type: Number, default: 0 },
+		currency: { type: String, default: "USD" },
+
+		// status derived from transactions
+		status: {
+			type: String,
+			enum: ["pending", "paid", "void"],
+			default: "pending",
+			index: true,
+		},
+
+		// references to Transaction docs (your existing model)
+		transactions: [{ type: Types.ObjectId, ref: "Transaction" }],
+
+		notes: { type: String, default: "" },
+		meta: { type: Schema.Types.Mixed, default: {} },
+	},
+	{ timestamps: true }
+);
+
+// Uniqueness: one invoice per tenant+parent for one_time
+invoiceSchema.index(
+	{ tenantId: 1, kind: 1, parentModel: 1, parent_id: 1 },
+	{ unique: true, partialFilterExpression: { kind: "one_time" } }
+);
+
+// Uniqueness: one invoice per subscription per period (start timestamp)
+invoiceSchema.index(
+	{ tenantId: 1, kind: 1, subscriptionId: 1, periodStart: 1 },
+	{ unique: true, partialFilterExpression: { kind: "recurring" } }
+);
+
+const Invoice =
+	mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);
+
+export default Invoice;

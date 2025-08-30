@@ -9,6 +9,7 @@ interface GeneralTabProps {
 	category?: string;
 	config?: any;
 	updateCb: any;
+	resetFormOnSubmit: boolean;
 	formValues: any;
 	activationList: any[];
 	btnText?: string;
@@ -20,6 +21,7 @@ function GeneralTab({
 	category = "",
 	config,
 	updateCb,
+	resetFormOnSubmit = false,
 	formValues,
 	activationList,
 	btnText = "update",
@@ -46,6 +48,7 @@ function GeneralTab({
 				{
 					<BasicForm
 						formValues={formValues}
+						resetFormOnSubmit={resetFormOnSubmit}
 						existingValues={existingValues}
 						btnText={btnText}
 						cb={async (item: any) => {

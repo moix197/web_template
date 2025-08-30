@@ -10,7 +10,7 @@ import {
 	FooterLinkGroup,
 } from "flowbite-react";
 import { BsFacebook, BsInstagram, BsTwitter, BsWhatsapp } from "react-icons/bs";
-//TODO: solve the getThemeColors
+
 interface Props {
 	colorSchema?: string;
 	brand?:
