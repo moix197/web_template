@@ -1,3 +1,4 @@
+import { getAuthConfig } from "../../config";
 import { getSession, signIn } from "next-auth/react";
 
 async function updateSigningCredentials() {
@@ -5,4 +6,177 @@ async function updateSigningCredentials() {
 	//await signIn("credentials", { redirect: false });
 }
 
-export { updateSigningCredentials };
+// access.ts
+type Action = "create" | "read" | "update" | "delete";
+
+type Roles = {
+	systemRole?: string | null; // e.g. "owner" | "user"
+	tenantRole?: string | null; // e.g. "owner" | "admin" | "user" | "visitor"
+};
+
+type Allowed = string[] | undefined;
+
+const norm = (s?: string | null) => (s ?? "").toLowerCase().trim();
+
+function roleAllowed(allowed: Allowed, role?: string | null) {
+	if (!allowed || allowed.length === 0) return false;
+	const r = norm(role);
+	return allowed.includes("*") || allowed.map(norm).includes(r);
+}
+
+/**
+ * Read allowed roles for this category+action out of your config object.
+ * Your category config shape (from your example):
+ *   config[category].access.system[action]?: string[]
+ *   config[category].access.tenant[action]?: string[]
+ */
+function resolveAllowedRolesFromConfig(
+	configForCategory: any,
+	action: Action
+): { allowedSystemRoles: string[]; allowedTenantRoles: string[] } {
+	const sys = configForCategory?.access?.system?.[action] ?? [];
+	const ten = configForCategory?.access?.tenant?.[action] ?? [];
+	// Ensure arrays
+	return {
+		allowedSystemRoles: Array.isArray(sys) ? sys : [],
+		allowedTenantRoles: Array.isArray(ten) ? ten : [],
+	};
+}
+
+/**
+ * Decide which allow-lists to use:
+ *  - If explicit arrays are provided, use them.
+ *  - Else if a config is provided, read from config.
+ *  - Else return empty arrays (deny).
+ */
+function pickAllowedRoles({
+	explicitSystem,
+	explicitTenant,
+	configForCategory,
+	action,
+}: {
+	explicitSystem?: string[]; // from route params
+	explicitTenant?: string[]; // from route params
+	configForCategory?: any; // config[category]
+	action: Action;
+}) {
+	if (
+		(explicitSystem && explicitSystem.length) ||
+		(explicitTenant && explicitTenant.length)
+	) {
+		return {
+			allowedSystemRoles: explicitSystem ?? [],
+			allowedTenantRoles: explicitTenant ?? [],
+		};
+	}
+	if (configForCategory) {
+		return resolveAllowedRolesFromConfig(configForCategory, action);
+	}
+	return { allowedSystemRoles: [], allowedTenantRoles: [] };
+}
+
+function canDoCategory(
+	configForCategory: any,
+	action: "read" | "update",
+	roles: Roles
+) {
+	const sys = configForCategory?.access?.system?.[action] as
+		| string[]
+		| undefined;
+	const ten = configForCategory?.access?.tenant?.[action] as
+		| string[]
+		| undefined;
+	return (
+		roleAllowed(ten, roles.tenantRole) || roleAllowed(sys, roles.systemRole)
+	);
+}
+
+function resolveRoleTemplate(industry: string, roleKey: string) {
+	const config = getAuthConfig();
+	const roles = config.industryRoleRegistry[industry] || {};
+	return roles[roleKey] || null;
+}
+
+function expandPermissions(industry: string, roleKey: string): Set<string> {
+	const seen = new Set<string>();
+	const perms = new Set<string>();
+
+	function addRole(key: string) {
+		if (seen.has(key)) return;
+		seen.add(key);
+		const tpl = resolveRoleTemplate(industry, key);
+		if (!tpl) return;
+		tpl.inherits?.forEach(addRole);
+		tpl.permissions.forEach((p) => perms.add(p));
+	}
+
+	addRole(roleKey);
+	return perms;
+}
+
+// wildcard match: "plans:*" matches "plans:read", "plans:update"
+function matches(perm: string, required: string) {
+	if (perm === "*" || required === "*") return true;
+	const [a1, a2 = ""] = perm.split(":");
+	const [b1, b2 = ""] = required.split(":");
+	return (
+		(a1 === b1 || a1 === "*" || b1 === "*") &&
+		(a2 === b2 || a2 === "*" || b2 === "*")
+	);
+}
+
+function hasAll(perms: Set<string>, required: string[]) {
+	return required.every((req) =>
+		Array.from(perms).some((p) => matches(p, req))
+	);
+}
+
+function hasAny(perms: Set<string>, required: string[]) {
+	return required.some((req) => Array.from(perms).some((p) => matches(p, req)));
+}
+
+function hasAnyPerm(perms: Set<string>, candidates: string[]) {
+	const matches = (have: string, need: string) => {
+		if (have === "*" || need === "*") return true;
+		const [h1, h2 = ""] = have.split(":");
+		const [n1, n2 = ""] = need.split(":");
+		const segOk = (a: string, b: string) => a === b || a === "*" || b === "*";
+		return segOk(h1, n1) && segOk(h2, n2);
+	};
+	return candidates.some((need) =>
+		[...perms].some((have) => matches(have, need))
+	);
+}
+
+function getFieldWhitelist(
+	industry: string,
+	roleKey: string | null | undefined,
+	category: string,
+	action: "read" | "update" | "create" | "delete"
+): Set<string> | null {
+	if (!roleKey) return null;
+	const config = getAuthConfig();
+	const tpl = config.industryRoleRegistry[industry]?.[roleKey];
+	if (!tpl?.fieldPermissions) return null;
+
+	const fields = tpl.fieldPermissions[category]?.[action];
+	if (!fields || fields.length === 0) return null; // no cap
+	if (fields.includes("*" as any)) return new Set(["*"]); // no cap
+	return new Set(fields);
+}
+
+export {
+	updateSigningCredentials,
+	pickAllowedRoles,
+	resolveAllowedRolesFromConfig,
+	roleAllowed,
+	canDoCategory,
+	resolveRoleTemplate,
+	getFieldWhitelist,
+	expandPermissions,
+	hasAnyPerm,
+	hasAll,
+	hasAny,
+	type Roles,
+	type Action,
+};

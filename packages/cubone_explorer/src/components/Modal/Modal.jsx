@@ -1,4 +1,5 @@
-import { MdClose } from "react-icons/md";
+import { MdClose } from "@react-icons/all-files/md/MdClose";
+
 import { useEffect, useRef } from "react";
 import "./Modal.scss";
 

@@ -26,6 +26,7 @@ const config: Config = {
 				error: "#ff7171ff",
 				"error-strong": "#c22020ff",
 				success: "#A7F3D0",
+				"success-strong": "#064E3B",
 				successStrong: "#064E3B",
 			},
 			boxShadow: {
@@ -33,6 +34,9 @@ const config: Config = {
 				"black-sm": "2px 2px 9px 4px rgba(0,0,0,1)",
 				third: "0px -1px 12px -4px rgba(10,133,92,1)",
 				red: "0px -1px 12px -4px rgba(248,113,113,1)",
+			},
+			fill: {
+				third: "#1D4ED8",
 			},
 		},
 	},

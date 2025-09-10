@@ -13,6 +13,7 @@ interface GeneralTabProps {
 	formValues: any;
 	activationList: any[];
 	btnText?: string;
+	operationType: string;
 }
 
 function GeneralTab({
@@ -25,6 +26,7 @@ function GeneralTab({
 	formValues,
 	activationList,
 	btnText = "update",
+	operationType = "update",
 }: GeneralTabProps) {
 	return (
 		<div className="flex flex-wrap">
@@ -34,11 +36,12 @@ function GeneralTab({
 						value={existingValues?.isActive}
 						keyToToggle={"isActive"}
 						cb={async (item) => {
-							await updateCb(
+							const result = await updateCb(
 								item,
 								category,
 								existingValues?._id && existingValues?._id
 							);
+							return result;
 						}}
 					></SimpleToggle>
 				</SectionBorder>
@@ -51,12 +54,14 @@ function GeneralTab({
 						resetFormOnSubmit={resetFormOnSubmit}
 						existingValues={existingValues}
 						btnText={btnText}
+						operationType={operationType}
 						cb={async (item: any) => {
-							await updateCb(
+							const result = await updateCb(
 								item,
 								category,
 								existingValues?._id && existingValues?._id
 							);
+							return result;
 						}}
 					></BasicForm>
 				}
@@ -70,11 +75,12 @@ function GeneralTab({
 							categoryName={item}
 							className="flex-1"
 							cb={async (item: any) => {
-								await updateCb(
+								const result = await updateCb(
 									item,
 									category,
 									existingValues?._id && existingValues?._id
 								);
+								return result;
 							}}
 							title={`Update ${config[item]?.data?.pluralName} for  ${existingValues.name} ${config[category]?.data?.singularName}`}
 							existingValues={

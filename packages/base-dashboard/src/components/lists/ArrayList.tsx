@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
-import { delay, SolidButton } from "@moix197/base-ui";
-import { FaPlus } from "react-icons/fa";
+import { SolidButton } from "@moix197/base-ui";
+import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
@@ -18,6 +18,7 @@ interface ArrayListProps {
 	isRelated?: boolean;
 	newItemCb?: (item: any, category: string) => void;
 	updateCb: any;
+	activeTenantId: "string";
 	useDrawerToUpdate?: boolean;
 }
 
@@ -30,6 +31,7 @@ function ArrayList({
 	updateCb,
 	className = "",
 	isRelated = false,
+	activeTenantId,
 	newItemCb,
 	useDrawerToUpdate = false,
 }: ArrayListProps) {
@@ -55,17 +57,17 @@ function ArrayList({
 			data: newValue,
 			category,
 			id: newValue._id,
+			activeTenant: { _id: activeTenantId },
 		};
 
 		const result = await postCall("/api/update", postItem);
 
 		showNotification(result);
-
-		if (!result?.err) {
-			setComponentValues(newValue);
-		}
-
 		setIsLoading(false);
+
+		/*if (!result?.err) {
+			setComponentValues(newValue);
+		}*/
 	}
 
 	async function deleteItem(item) {
@@ -167,6 +169,8 @@ function ArrayList({
 					item={drawerValues[arrayListItem.name]?.activeItemValues}
 					resetValues={() => setDrawerValues({})}
 					cb={async (newItem: any) => {
+						//TODO REMOVE THIS LOGIC FROM HERE AND PASS IT TO THE COMPONENT ROOT IF NEEDED
+						//OR AS A CONFIG, WHAEVER ES BETTER
 						const tempAry = componentValues[arrayListItem.name]
 							? componentValues[arrayListItem.name]
 							: componentValues;
@@ -185,10 +189,12 @@ function ArrayList({
 							id: drawerValues[category]?.activeItemValues?._id
 								? drawerValues[category]?.activeItemValues?._id
 								: componentValues._id,
+							activeTenant: { _id: activeTenantId },
 						};
 
 						const result = await postCall("/api/update", postItem);
 						showNotification(result);
+						return result;
 					}}
 				></FormDrawer>
 			)}

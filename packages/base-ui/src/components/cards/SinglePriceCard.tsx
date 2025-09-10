@@ -1,8 +1,8 @@
 import { Card, Tooltip } from "flowbite-react";
-import { FaRegCheckCircle } from "react-icons/fa";
-import { IoIosCloseCircleOutline } from "react-icons/io";
+import { FaRegCheckCircle } from "@react-icons/all-files/fa/FaRegCheckCircle";
+import { IoIosCloseCircleOutline } from "@react-icons/all-files/io/IoIosCloseCircleOutline";
 import { SolidButton } from "../buttons/GeneralButtons";
-import { BsExclamationCircle } from "react-icons/bs";
+import { BsExclamationCircle } from "@react-icons/all-files/bs/BsExclamationCircle";
 
 interface Props {
 	className?: string | undefined;

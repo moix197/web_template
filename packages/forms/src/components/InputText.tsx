@@ -1,6 +1,4 @@
 import { useState } from "react";
-//import { delay } from "@/utils/delay";
-
 import {
 	validateNumbers,
 	validatePlainTextNumber,
@@ -13,12 +11,12 @@ import {
 } from "@moix197/validation";
 import { HelperText, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
-import { delay } from "../../../base-ui/src/utils/helpers";
+import { LoadingCont } from "@moix197/base-ui";
 
 //prettier-ignore
 const theme = {
 	"base": "flex",
-	"addon": "!order-last inline-flex items-center rounded-l-none rounded-r-lg border border-l-0 border-r-1  border-gray-500 !bg-gray-900 px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-600 dark:text-gray-400",
+	"addon": "!order-last inline-flex items-end px-0 rounded-l-none rounded-r-lg border border-l-0 border-r-1  border-gray-500 !bg-gray-900 px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-600 dark:text-gray-400",
 	"field": {
 	  "base": "relative w-full order-1",
 	  "icon": {
@@ -66,6 +64,7 @@ const theme = {
 
 interface InputTextProps {
 	value: any;
+	name: string;
 	setValue: any;
 	label?: string | null;
 	placeholder?: string;
@@ -79,10 +78,13 @@ interface InputTextProps {
 	multiValueValidation?: any;
 	disable?: boolean;
 	toolTipData?: string;
+	operationType?: string;
+	cb?: any;
 }
 
 function InputText({
 	value,
+	name,
 	setValue,
 	label = null,
 	placeholder,
@@ -94,11 +96,15 @@ function InputText({
 	setMultiValue = null,
 	isMultiValue = false,
 	multiValueValidation,
+	operationType,
 	disable = false,
+	cb,
 	toolTipData = "",
 }: InputTextProps) {
 	const [error, setError] = useState<string | null>(null);
 	const [success, setSuccess] = useState(false);
+	const [latestValue, setLatestValue] = useState(value);
+	const [isLoading, setIsLoading] = useState(false);
 	let validationFuncs: any = {
 		//wallet: validateWalletAddress,
 		//multiWallet: validateMultiWalletAddress,
@@ -122,10 +128,22 @@ function InputText({
 		return hasError.err;
 	}
 
+	async function updateOnMouseLeave() {
+		if (latestValue == value || operationType !== "update") return;
+		setIsLoading(true);
+		const tempObj = {};
+		tempObj[name] = value;
+
+		const response = await cb(tempObj);
+		setIsLoading(false);
+		if (!response.err) {
+			setLatestValue(value);
+		}
+	}
+
 	async function handleError(errorValue: any) {
 		if (error) return;
 		setError(errorValue.message);
-		await delay(3000);
 		setError(null);
 	}
 
@@ -161,15 +179,21 @@ function InputText({
 						error ? "!border-red-400" : ""
 					} ${success && "!border-third"}`}
 				>
+					<LoadingCont
+						isLoading={isLoading}
+						className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+					></LoadingCont>
 					<TextInput
 						theme={theme}
 						color={error ? "failure" : "custom"}
 						className="w-full"
-						addon={value != "" && clearBtn}
 						placeholder={placeholder}
 						value={!isChild ? value : value[childName]}
 						disabled={disable}
-						onBlur={() => setError("")}
+						onBlur={() => {
+							updateOnMouseLeave();
+							setError("");
+						}}
 						onChange={(e) => {
 							let hasError = validate(e.target.value);
 							if (hasError) return;

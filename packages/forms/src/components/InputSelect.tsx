@@ -2,6 +2,7 @@ import { Select } from "flowbite-react";
 import FormLabel from "./FormLabel";
 import { useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
+import { LoadingCont } from "@moix197/base-ui";
 
 //prettier-ignore
 const theme = {
@@ -25,6 +26,7 @@ const theme = {
 interface InputSelectProps {
 	value: any;
 	setValue: (value: any) => void;
+	name: string;
 	label?: string;
 	placeholder?: string;
 	children?: React.ReactNode;
@@ -35,10 +37,13 @@ interface InputSelectProps {
 	toolTipData?: string;
 	options?: any[];
 	keyToUseAsValue?: string;
+	operationType?: string;
+	cb?: any;
 }
 function InputSelect({
 	value,
 	setValue,
+	name,
 	label = "",
 	placeholder,
 	children = null,
@@ -47,16 +52,37 @@ function InputSelect({
 	setMultiValue,
 	isMultiValue = false,
 	toolTipData = "",
+	operationType,
 	options = [],
+	cb,
 	keyToUseAsValue = "_id",
 }: InputSelectProps) {
 	const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
+	const [latestValue, setLatestValue] = useState(value);
+	const [isLoading, setIsLoading] = useState(false);
 
 	useEffect(() => {
 		if (Object.prototype.toString.call(options) === "[object Array]") {
 			setOptionsToUse(options);
 		}
 	}, []);
+
+	/*useEffect(() => {
+		update();
+	}, [value]);*/
+
+	async function update(newValue) {
+		if (latestValue == newValue || operationType !== "update") return;
+		setIsLoading(true);
+		const tempObj = {};
+		tempObj[name] = newValue;
+
+		const response = await cb(tempObj);
+		setIsLoading(false);
+		if (!response.err) {
+			setLatestValue(newValue);
+		}
+	}
 
 	useDashboardData(options, setOptionsToUse);
 
@@ -67,7 +93,11 @@ function InputSelect({
 					<FormLabel>{label}</FormLabel>
 				</div>
 			)}
-			<div className="flex">
+			<div className="flex relative">
+				<LoadingCont
+					isLoading={isLoading}
+					className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+				></LoadingCont>
 				<Select
 					className="w-full text-secondary uppercase "
 					theme={theme}
@@ -90,6 +120,7 @@ function InputSelect({
 						}
 
 						setValue(e.target.value);
+						update(e.target.value);
 					}}
 					disabled={disable}
 				>

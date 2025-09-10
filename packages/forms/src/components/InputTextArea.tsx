@@ -24,12 +24,16 @@ interface InputTextAreaProps {
 	setValue: (value: string) => void;
 	label?: string;
 	placeholder?: string;
+	operationType?: string;
+	cb?: any;
 }
 
 function InputTextArea({
 	value,
 	setValue,
 	label,
+	operationType,
+	cb,
 	placeholder,
 }: InputTextAreaProps) {
 	const [textValue, setTextValue] = useState("");

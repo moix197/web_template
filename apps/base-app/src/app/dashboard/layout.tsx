@@ -5,10 +5,11 @@ import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext } from "@/DashboardContext";
 import {
+	AuthProvider,
 	UserSessionDataContainer,
 	UserSessionDataContext,
 } from "@moix197/auth";
-import { FaHome } from "react-icons/fa";
+import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 
@@ -21,9 +22,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
 	useDashboardData("tenants", setWorkspaceData, false, null);
 
-	useEffect(() => {
-		console.log("workspaceData", workspaceData);
-	}, [workspaceData]);
 	const navItems = [
 		{
 			href: `/dashboard/${activeTenant?.slug}`,
@@ -63,7 +61,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 	return (
 		<div className="flex h-screen bg-primary">
 			<SideNav
-				navItems={navItems}
+				navItems={activeTenant?._id ? navItems : []}
 				user={
 					session?.user
 						? {
@@ -91,16 +89,24 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 	);
 }
 
-export default function DashboardLayout({
-	children,
-}: Readonly<{
-	children: React.ReactNode;
-}>) {
+function DashboardLayoutAuthProvider({ children }) {
 	return (
 		<UserSessionDataContainer>
 			<DashboardContext>
 				<DashboardLayoutContent>{children}</DashboardLayoutContent>
 			</DashboardContext>
 		</UserSessionDataContainer>
+	);
+}
+
+export default function DashboardLayout({
+	children,
+}: Readonly<{
+	children: React.ReactNode;
+}>) {
+	return (
+		<AuthProvider>
+			<DashboardLayoutAuthProvider>{children}</DashboardLayoutAuthProvider>
+		</AuthProvider>
 	);
 }

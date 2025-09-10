@@ -10,9 +10,6 @@ function slugify(input: string): string {
 }
 
 function getByPath(source: any, path: string) {
-	console.log("source", source);
-	console.log("path", path);
-	console.log("source.userTenant._id", source.userTenant._id);
 	if (!source || typeof path !== "string") return undefined;
 	return path
 		.split(".")

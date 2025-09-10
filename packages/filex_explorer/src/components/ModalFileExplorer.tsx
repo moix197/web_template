@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileExplorer } from "./FileExplorer";
-import { TbArrowsExchange2 } from "react-icons/tb";
+import { CgArrowsExchangeAlt } from "@react-icons/all-files/cg/CgArrowsExchangeAlt";
 import { DrawerBasic, SolidButton } from "@moix197/base-ui";
 import { Image } from "@moix197/next-ui";
 
@@ -59,7 +59,7 @@ const ModalFileExplorer = ({
 							<div>
 								<SolidButton onClick={() => setIsModalOpen(true)}>
 									<span>change image</span>
-									<TbArrowsExchange2 className="ml-2 h-4 w-4"></TbArrowsExchange2>
+									<CgArrowsExchangeAlt className="ml-2 h-4 w-4"></CgArrowsExchangeAlt>
 								</SolidButton>
 							</div>
 						</div>

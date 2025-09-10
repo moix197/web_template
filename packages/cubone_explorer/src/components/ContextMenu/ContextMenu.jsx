@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FaChevronRight } from "react-icons/fa6";
+import { FaChevronRight } from "@react-icons/all-files/fa/FaChevronRight";
 import SubMenu from "./SubMenu";
 import "./ContextMenu.scss";
 

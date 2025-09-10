@@ -1,12 +1,18 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import ReactQuill, { Quill } from "react-quill-new";
 import BlotFormatter from "quill-blot-formatter";
 import "react-quill-new/dist/quill.snow.css";
 import { ModalFileExplorer } from "@moix197/file_explorer/client";
+import { debounce } from "@moix197/base-ui";
 
 Quill.register("modules/blotFormatter", BlotFormatter);
-//TODO fix duplicated toolbar and sometimes not showing at all
 
 interface TextEditorProps {
 	value: string;
@@ -14,6 +20,10 @@ interface TextEditorProps {
 	imageCategory: string;
 	useItemIdAsImageParent: boolean;
 	className?: string;
+	operationType?: "create" | "update";
+	cb: (payload: Record<string, any>) => Promise<{ err?: any }>;
+	name: string; // <— key to update in DB, e.g. "content"
+	autosaveDelayMs?: number; // default 1000
 }
 
 function TextEditor({
@@ -22,28 +32,62 @@ function TextEditor({
 	imageCategory,
 	useItemIdAsImageParent,
 	className = "",
+	operationType = "create",
+	cb,
+	name,
+	autosaveDelayMs = 1000,
 }: TextEditorProps) {
-	//const [value, setValue] = useState("");
 	const [isOpenModal, setIsOpenModal] = useState(false);
 	const [imageValue, setImageValue] = useState("");
 	const [quillInstance, setQuillInstance] = useState<any>(null);
-	const IMAGE_BASE_URL = process.env.NEXT_PUBLIC_IMAGE_BASE_URL!;
+	const [isLoading, setIsLoading] = useState(false);
+	const [latestValue, setLatestValue] = useState(value);
 
+	// debounce state/refs
+	const valueWhenChecked = useRef<string>(value);
+	const debounceCtx = useRef<{ timeoutId: any }>({ timeoutId: null });
+
+	// keep latest external value in sync (e.g., when parent loads content)
 	useEffect(() => {
-		if (imageValue != "") {
-			quillInstance?.insertEmbed(10, "image", imageValue);
-			setIsOpenModal(false);
-		}
+		setLatestValue(value);
+	}, [value]);
+
+	// insert selected image
+	useEffect(() => {
+		if (!imageValue) return;
+		const index = quillInstance?.getSelection?.()?.index ?? 0;
+		quillInstance?.insertEmbed(index, "image", imageValue);
+		quillInstance?.setSelection?.(index + 1, 0);
+		setIsOpenModal(false);
 	}, [imageValue, quillInstance]);
 
-	useEffect(() => {});
+	// clear timer on unmount
+	useEffect(() => {
+		return () => {
+			if (debounceCtx.current.timeoutId) {
+				clearTimeout(debounceCtx.current.timeoutId);
+			}
+		};
+	}, []);
+
+	const updateAfterDebounce = useCallback(async () => {
+		// only on "update" mode and only if content actually changed
+		if (operationType !== "update") return;
+		if (latestValue === value) return;
+
+		setIsLoading(true);
+		const payload: Record<string, any> = { [name]: value };
+		const response = await cb(payload);
+		setIsLoading(false);
+
+		if (!response?.err) setLatestValue(value);
+	}, [operationType, latestValue, value, cb, name]);
 
 	const modules = useMemo(
 		() => ({
 			clipboard: true,
 			toolbar: {
 				container: [
-					//[{ font: [] }],
 					[{ header: [1, 2, 3, 4, 5, 6, false] }],
 					["bold", "italic", "underline", "strike", "blockquote"],
 					[
@@ -57,27 +101,19 @@ function TextEditor({
 					["link", "video", "image", "formula"],
 				],
 				handlers: {
-					image: function (e: any) {
+					image: function () {
 						const that: any = this;
-						if (!quillInstance) {
-							setQuillInstance(that?.quill);
-						}
+						if (!quillInstance) setQuillInstance(that?.quill);
 						setIsOpenModal(true);
 					},
 				},
 			},
-
 			blotFormatter: {
-				// see config options below
-				overlay: {
-					style: {
-						border: "2px solid red",
-					},
-				},
+				overlay: { style: { border: "2px solid red" } },
 			},
 		}),
-		[]
-	); // Empty dependency array means this will be created once and never change
+		[quillInstance]
+	);
 
 	return (
 		<div>
@@ -86,17 +122,30 @@ function TextEditor({
 					theme="snow"
 					value={value}
 					modules={modules}
-					onChange={setValue}
+					onChange={(html: string) => {
+						setValue(html);
+						debounce(
+							valueWhenChecked,
+							html,
+							autosaveDelayMs,
+							updateAfterDebounce,
+							debounceCtx.current
+						);
+					}}
 					className={`aspect-[3/4] w-[430px] max-w-full bg-white ${className} text-black`}
 				/>
 			</div>
+
+			{/* tiny loading hint; optional */}
+			{isLoading && <div className="mt-2 text-xs text-gray-500">Saving…</div>}
+
 			<ModalFileExplorer
 				isOpenModal={isOpenModal}
 				setIsOpenModal={setIsOpenModal}
 				setValue={setImageValue}
 				imageCategory={imageCategory}
 				useItemIdAsImageParent={useItemIdAsImageParent}
-			></ModalFileExplorer>
+			/>
 		</div>
 	);
 }

@@ -1,4 +1,4 @@
-import { FaUsers } from "react-icons/fa6";
+import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 
 const users = {
 	data: {
@@ -7,6 +7,20 @@ const users = {
 		pluralName: "users",
 		icon: FaUsers,
 		hideFromNav: true,
+	},
+	access: {
+		system: {
+			create: ["owner"],
+			read: ["owner"],
+			update: ["owner"],
+			delete: ["owner"],
+		},
+		tenant: {
+			create: ["owner"],
+			read: ["owner"],
+			update: ["owner"],
+			delete: ["owner"],
+		},
 	},
 	itemsTable: {
 		values: ["email", "role"],

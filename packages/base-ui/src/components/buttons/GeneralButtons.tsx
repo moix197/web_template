@@ -5,18 +5,20 @@ import { Spinner } from "flowbite-react";
 import React, { useState } from "react";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
+import { LoadingCont } from "@moix197/base-ui";
 
 interface Props {
-	children: React.ReactNode;
+	children?: React.ReactNode;
 	href?: string;
 	className?: string;
 	color?: string;
+	spinner?: { size?: string; color?: string; className?: string };
 	spinnerColor?: string;
 	spinnerSize?: string;
 	disabled?: boolean;
 	isLoading?: boolean;
 	checkConfirmation?: boolean;
-	onClick?: (() => void) | (() => Promise<void>) | undefined;
+	onClick?: (() => void) | (() => Promise<void>) | undefined | null;
 }
 
 const SolidButton = ({
@@ -24,8 +26,11 @@ const SolidButton = ({
 	href,
 	className,
 	color = "primary",
-	spinnerColor = "info",
-	spinnerSize = "sm",
+	spinner = {
+		size: "sm",
+		color: "info",
+		className: "",
+	},
 	onClick = undefined,
 	disabled = false,
 	isLoading = false,
@@ -67,14 +72,14 @@ const SolidButton = ({
 				></ConfirmationModal>
 			)}
 			<Button {...buttonProps}>
-				{!isLoading ? (
-					children
-				) : (
-					<Spinner
-						size={spinnerSize}
-						color={spinnerColor}
-						aria-label="Loading Button"
-					></Spinner>
+				{children}
+				{isLoading && (
+					<LoadingCont
+						isLoading={isLoading}
+						size={spinner?.size || "sm"}
+						color={spinner?.color || undefined}
+						className={`absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${spinner?.className}`}
+					></LoadingCont>
 				)}
 			</Button>
 		</>

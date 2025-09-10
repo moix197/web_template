@@ -32,9 +32,11 @@ interface BasicFormProps {
 	title?: string;
 	btnText?: string;
 	existingValues?: any;
+	resetFormOnSubmit?: boolean;
 	cb?: any;
 	disabled?: boolean;
 	importantText?: string;
+	operationType: string;
 }
 
 function BasicForm({
@@ -42,10 +44,11 @@ function BasicForm({
 	title = "",
 	btnText = "",
 	existingValues = {},
-	resetFormOnSubmit = {},
+	resetFormOnSubmit,
 	cb,
 	disabled = false,
 	importantText = "",
+	operationType,
 }: BasicFormProps) {
 	//TODO NOT SETTING LOADING STATE AFTER HITTING SAVE BUTTON EITHER UPDATING OR CREATING NEW ITEM
 	const [isLoading, setIsLoading] = useState(false);
@@ -103,11 +106,10 @@ function BasicForm({
 			successCb: cb,
 			errorCb: (errorObj) => showNotification(errorObj),
 		});
-
-		if (resetFormOnSubmit) {
+		setIsLoading(false);
+		if (!errResult?.err && resetFormOnSubmit) {
 			resetForm();
 		}
-		setIsLoading(false);
 	}
 
 	function resetForm() {
@@ -138,17 +140,21 @@ function BasicForm({
 			)}
 			<div className="flex flex-wrap gap-4 items-center justify-center">
 				{formFields.map((item) => {
+					if (!state[item.name] && operationType == "update") return;
 					if (item.type == "text" || item.type == "number") {
 						return (
 							<SingleInputParent key={item.name}>
 								<InputText
 									value={state[item.name]}
+									name={item.name}
 									setValue={setters[item.name]}
 									label={item.label}
 									placeholder={item.placeholder}
 									validation={item.validation}
 									type={item.type}
 									disable={disabled}
+									operationType={operationType}
+									cb={cb}
 								></InputText>
 							</SingleInputParent>
 						);
@@ -183,10 +189,13 @@ function BasicForm({
 								<InputSelect
 									value={state[item.name]}
 									setValue={setters[item.name]}
+									name={item.name}
 									label={item.label}
 									placeholder={item.placeholder}
 									options={item.options}
 									disable={disabled}
+									cb={cb}
+									operationType={operationType}
 								></InputSelect>
 							</SingleInputParent>
 						);
@@ -213,6 +222,8 @@ function BasicForm({
 									setValue={setters[item.name]}
 									label={item.label}
 									placeholder={item.placeholder}
+									cb={cb}
+									operationType={operationType}
 								></InputTextArea>
 							</SingleInputParent>
 						);
@@ -225,6 +236,8 @@ function BasicForm({
 									setValue={setters[item.name]}
 									imageCategory={item.imageCategory}
 									useItemIdAsImageParent={item.useItemIdAsImageParent}
+									cb={cb}
+									operationType={operationType}
 								></TextEditor>
 							</SingleInputParent>
 						);
@@ -244,7 +257,7 @@ function BasicForm({
 					}
 				})}
 			</div>
-			{!disabled && (
+			{!disabled && operationType !== "update" && (
 				<SolidButton
 					className="mt-6"
 					onClick={() => {

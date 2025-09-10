@@ -56,7 +56,6 @@ async function sendWorkspaceInviteEmail({
 		html,
 	});
 
-	console.log("info", info);
 	// Nodemailer returns messageId & server response:
 	return { messageId: info.messageId, response: info.response };
 }

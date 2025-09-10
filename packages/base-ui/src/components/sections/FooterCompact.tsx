@@ -9,7 +9,10 @@ import {
 	FooterLink,
 	FooterLinkGroup,
 } from "flowbite-react";
-import { BsFacebook, BsInstagram, BsTwitter, BsWhatsapp } from "react-icons/bs";
+import { FaFacebook } from "@react-icons/all-files/fa/faFacebook";
+import { FaInstagram } from "@react-icons/all-files/fa/FaInstagram";
+import { FaTwitter } from "@react-icons/all-files/fa/FaTwitter";
+import { FaWhatsapp } from "@react-icons/all-files/fa/FaWhatsapp";
 
 interface Props {
 	colorSchema?: string;
@@ -52,13 +55,13 @@ const FooterCompact = ({
 	function getSocialIcon(value: string) {
 		switch (value) {
 			case "instagram":
-				return BsInstagram;
+				return FaInstagram;
 			case "twitter":
-				return BsTwitter;
+				return FaTwitter;
 			case "whatsapp":
-				return BsWhatsapp;
+				return FaWhatsapp;
 		}
-		return BsFacebook;
+		return FaFacebook;
 	}
 
 	return (

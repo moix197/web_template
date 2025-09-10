@@ -11,7 +11,7 @@ import {
 } from "flowbite-react";
 import Link from "next/link";
 import { useState } from "react";
-import { IoIosArrowBack } from "react-icons/io";
+import { IoIosArrowBack } from "@react-icons/all-files/io/IoIosArrowBack";
 import type { FC, SVGProps } from "react";
 import { WorkspacesSwitch } from "@moix197/workspaces";
 import { LogOutButton } from "@moix197/web_auth";
@@ -189,7 +189,7 @@ function SideNav({
 				</SidebarItems>
 				{user && (
 					<div className="flex-auto gap-4 flex-grow flex flex-col justify-end">
-						<div>
+						<div className={`${workspaceData?.items?.length < 1 && "px-4"}`}>
 							<WorkspacesSwitch
 								noItemshref="/dashboard/tenants/new"
 								items={workspaceData?.items}
@@ -208,7 +208,7 @@ function SideNav({
 								<div className="text-xs font-thin">{user.role}</div>
 							</div>
 						</div>
-						<div className="w-full">{<LogOutButton></LogOutButton>}</div>
+						<div className="w-full px-4">{<LogOutButton></LogOutButton>}</div>
 					</div>
 				)}
 			</Sidebar>

@@ -1,3 +1,4 @@
+import RealtimeDashboardBridge from "@/RealtimeDashboardBrige";
 import { createContext, useCallback, useMemo, useState } from "react";
 
 const TenantDataContext = createContext<any>(null);
@@ -60,6 +61,9 @@ function TenantDataContainer({
 					config={selectedConfig}
 					onTenantsReady={handleTenantsReady}
 				>
+					<RealtimeDashboardBridge
+						tenantId={activeTenant?._id || ""}
+					></RealtimeDashboardBridge>
 					{children}
 				</DataHandlerContainer>
 			) : (

@@ -1,4 +1,4 @@
-import { GiWhiteBook } from "react-icons/gi";
+import { GiWhiteBook } from "@react-icons/all-files/gi/GiWhiteBook";
 
 const books = {
 	data: {
@@ -7,6 +7,20 @@ const books = {
 		pluralName: "books",
 		menuPosition: 1,
 		icon: GiWhiteBook,
+	},
+	access: {
+		system: {
+			create: ["owner", "user"],
+			read: ["owner", "user"],
+			update: ["owner", "user"],
+			delete: ["owner"],
+		},
+		tenant: {
+			create: ["owner", "admin"],
+			read: ["owner", "admin", "user"],
+			update: ["owner", "admin"],
+			delete: ["owner"],
+		},
 	},
 	itemsTable: {
 		values: ["name", "isActive"],
@@ -25,14 +39,17 @@ const books = {
 				validation: "name",
 			},
 		],
+		read: {
+			values: [{ name: "name" }, { name: "pages" }, { name: "isActive" }],
+		},
 		update: {
 			hasSepareteActivationToggle: true,
 			related: [
-				{
+				/*{
 					name: "payments",
 					relatedValue: "parent_id",
 					passedValue: "_id",
-				},
+				},*/
 			],
 			arrayList: [
 				{

@@ -1,4 +1,4 @@
-import { FaArchive } from "react-icons/fa";
+import { FaArchive } from "@react-icons/all-files/fa/FaArchive";
 
 const plans = {
 	data: {
@@ -6,6 +6,20 @@ const plans = {
 		singularName: "Plan",
 		pluralName: "Plans",
 		icon: FaArchive,
+	},
+	access: {
+		system: {
+			create: ["owner", "user"],
+			read: ["owner", "user"],
+			update: ["owner", "user"],
+			delete: ["owner"],
+		},
+		tenant: {
+			create: ["owner", "admin"],
+			read: ["admin", "user"],
+			update: ["owner", "admin"],
+			delete: ["owner"],
+		},
 	},
 	itemsTable: {
 		values: ["name", "price", "isActive"],
@@ -91,6 +105,19 @@ const plans = {
 				validation: "text",
 			},*/
 		],
+		read: {
+			//TODO fix that this is required even if the vlaues is passed in the registry
+			//this should be only a backup in case there's no registry data
+			values: [
+				{ name: "name" },
+				{ name: "code" },
+				{ name: "price" },
+				{ name: "currency" },
+				{ name: "interval" },
+				{ name: "features" },
+				{ name: "isActive" },
+			],
+		},
 		update: {
 			hasSepareteActivationToggle: true,
 			//activationLists: ["paymentMethods"],
@@ -121,6 +148,7 @@ const plans = {
 						{
 							name: "status",
 							label: "Select a status",
+							defaultValue: "regular",
 							type: "select",
 							validation: "text",
 							options: [
@@ -139,6 +167,9 @@ const plans = {
 					placeholder: "Enter the plan	 name here",
 					type: "text",
 					validation: "name",
+					access: {
+						update: ["user", "owner"],
+					},
 				},
 				{
 					name: "code",

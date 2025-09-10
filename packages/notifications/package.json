@@ -21,7 +21,6 @@
         "flowbite-react": "*"
     },
     "devDependencies": {
-        "@tailwindcss/postcss": "*",
         "postcss": "*",
         "tailwindcss": "*"
     }

@@ -5,7 +5,7 @@ import { FileInput, Label } from "flowbite-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { SolidButton } from "../buttons/Buttons";
-import { TbArrowsExchange2 } from "react-icons/tb";
+import { CgArrowsExchangeAlt } from "@react-icons/all-files/cg/CgArrowsExchangeAlt";
 import useNotifications from "../../Hooks/useNotifications";
 
 export function FileUploadInput({ value, setValue, imageCat, label = null }) {
@@ -50,7 +50,7 @@ export function FileUploadInput({ value, setValue, imageCat, label = null }) {
 					<Image src={value} width="100" height="100"></Image>
 					<SolidButton onClick={() => setShowForm(true)}>
 						<span>change image</span>
-						<TbArrowsExchange2 className="ml-2 h-4 w-4"></TbArrowsExchange2>
+						<CgArrowsExchangeAlt className="ml-2 h-4 w-4"></CgArrowsExchangeAlt>
 					</SolidButton>
 				</div>
 			) : (

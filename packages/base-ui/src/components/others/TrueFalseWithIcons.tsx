@@ -1,5 +1,5 @@
-import { FaCheckCircle } from "react-icons/fa";
-import { FaCircleXmark } from "react-icons/fa6";
+import { FaCheckCircle } from "@react-icons/all-files/fa/FaCheckCircle";
+import { FaCircle } from "@react-icons/all-files/fa/FaCircle";
 
 function TrueFalseWithIcons({ value = false }) {
 	return (
@@ -7,7 +7,7 @@ function TrueFalseWithIcons({ value = false }) {
 			{value ? (
 				<FaCheckCircle className="w-6 h-6 text-green-500"></FaCheckCircle>
 			) : (
-				<FaCircleXmark className="w-6 h-6 text-red-500"></FaCircleXmark>
+				<FaCircle className="w-6 h-6 text-red-500"></FaCircle>
 			)}
 		</div>
 	);

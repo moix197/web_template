@@ -65,7 +65,9 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
 	});
 
 	return {
-		message: `New item created successfully`,
+		message: `You have sucessfully joined the ${
+			inviteItem?.tenantId?.name || ""
+		} workspace`,
 		value: { tenantSlug: inviteItem?.tenantId?.slug },
 	};
 }
