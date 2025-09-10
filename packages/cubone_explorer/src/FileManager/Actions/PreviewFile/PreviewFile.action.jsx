@@ -4,8 +4,8 @@ import Loader from "../../../components/Loader/Loader";
 import { useSelection } from "../../../contexts/SelectionContext";
 import Button from "../../../components/Button/Button";
 import { getDataSize } from "../../../utils/getDataSize";
-import { MdOutlineFileDownload } from "react-icons/md";
 import { useFileIcons } from "../../../hooks/useFileIcons";
+import { MdOutlineFileDownload } from "react-icons/md";
 import { FaRegFileAlt } from "react-icons/fa";
 import "./PreviewFile.action.scss";
 

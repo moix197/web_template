@@ -45,6 +45,7 @@ const invites = {
 				validation: "text",
 				defaultValue: "user",
 				options: [
+					{ value: "visitor", name: "Visitor" },
 					{ value: "user", name: "User" },
 					{ value: "admin", name: "Admin" },
 				],

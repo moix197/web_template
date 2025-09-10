@@ -188,6 +188,7 @@ function MainWithTabs({
 							existingValues={existingValues}
 							updateCb={updateCb}
 							useDrawerToUpdate={item.useDrawerToUpdate}
+							activeTenantId={activeTenantId}
 						></ArrayList>
 					</TabItem>
 				);
@@ -219,6 +220,7 @@ function MainWithTabs({
 									relatedItem={item}
 									parentId={itemId}
 									reloadData={setItems}
+									activeTenantId={activeTenantId}
 								></RelatedItemWithList>
 								{/*<RelatedItem item={item.values} category={item.name} />*/}
 							</div>

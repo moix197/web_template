@@ -36,12 +36,14 @@ function Dashboard() {
 			{config[category]?.forms && (
 				<main className="flex-1  p-6 ">
 					<BasicForm
+						operationType="create"
 						formValues={config[category]?.forms["new"]}
 						title={`Create New ${config[category]?.data?.singularName}`}
 						btnText={"Create"}
 						cb={async (item: any) => {
 							await createNew(item);
 						}}
+						resetFormOnSubmit={true}
 					></BasicForm>
 				</main>
 			)}

@@ -68,13 +68,10 @@ async function create(req: Request): Promise<CreateResponse> {
 	const { token, tokenHash } = generateInviteToken();
 	finalValues.tokenHash = tokenHash;
 
-	console.log("userTenant", userTenant);
-	console.log("finalValues", finalValues);
-
 	const email = await sendWorkspaceInviteEmail({
 		to: finalValues.email,
 		workspaceName: userTenant?.tenantId?.name || "Workspace",
-		approveUrl: `http://localhost:3000/dashboard/acceptInvite?tenantId=${finalValues.tenantId}&token=${token}`,
+		approveUrl: `http://localhost:3000/dashboard/acceptinvite?tenantId=${finalValues.tenantId}&token=${token}`,
 	});
 
 	if (!email?.messageId)

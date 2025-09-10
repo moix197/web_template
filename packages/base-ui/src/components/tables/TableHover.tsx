@@ -97,9 +97,9 @@ const TableHover = ({
 								return (
 									<div
 										key={`table_items_${index}`}
-										className={`p-3 sm:p-0 !bg-gray-900 sm:grid ${gridColumns}   ${
+										className={`p-3 sm:p-0  sm:grid ${gridColumns}   ${
 											activeItemIndex == index && "bg-blue-500"
-										} border-b border-gray-900 color-black dark:border-gray-600 dark:bg-gray-800 cursor-pointer hover:bg-gray-600 dark:hover:bg-gray-700`}
+										} border-b border-gray-900 color-black dark:border-gray-600 bg-gray-900 cursor-pointer hover:bg-gray-600`}
 										onClick={() => handleRowClick(item, index)}
 									>
 										{headKeys.map((value, i) => {

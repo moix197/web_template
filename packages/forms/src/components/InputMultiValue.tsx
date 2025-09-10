@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import InputText from "./InputText";
-import { IoCloseCircle } from "react-icons/io5";
+import { IoCloseCircle } from "@react-icons/all-files/io5/IoCloseCircle";
 import InputSelect from "./InputSelect";
 import FormLabel from "./FormLabel";
 

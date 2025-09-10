@@ -1,23 +1,23 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { updateItemFromDb } from "@moix197/db";
-import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+
+const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
+const WS_SECRET = process.env.WS_SECRET!;
 
 async function updateDataRoute(req: Request): Promise<any> {
 	const body = await req.json();
 
-	const { userTenant } = await requireUserWithRole({
+	const { userTenant, userToken } = await requireUserWithRole({
 		req,
-		allowedSystemRoles: ["owner", "user"],
-		//TODO UPDATE ROLES FOR EACH TENANT TO COME FROM SOME KIND OF CONFIG
-		//SO EACH TENANT CAN HAVE different access for each role
-		allowedTenantRoles: ["owner"],
-		models: basicModels,
-		category: "userTenants",
+		action: "update",
+		requiredPermissions: [`${body.category}:update`],
+		category: body.category,
 		data: { tenantId: body?.activeTenant?._id },
-		secret: process.env.NEXTAUTH_SECRET!,
 		populate: {
 			path: "tenantId",
 		},
@@ -26,12 +26,30 @@ async function updateDataRoute(req: Request): Promise<any> {
 	const activeTenantConfigs = getConfigByCategory(
 		userTenant?.tenantId?.industry
 	);
+	const cfgForCat = activeTenantConfigs[body.category];
+	const allowed = allowedFieldsForAction(
+		cfgForCat,
+		"update",
+		{
+			tenantRole: userTenant?.role,
+			systemRole: userToken?.role,
+		},
+		{
+			categoryName: body.category,
+			industry: userTenant?.tenantId?.industry,
+			tenantRoleKey: userTenant?.role,
+		}
+	);
+
+	const allDefs = cfgForCat?.forms?.update?.values ?? [];
+	const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
 	const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
 		configs: activeTenantConfigs,
 		category: body.category,
 		values: body.data,
-		validFields: activeTenantConfigs[body.category]?.forms["update"]?.values,
+		validFields: filteredDefs,
+		valueType: "update",
 	});
 
 	await updateItemFromDb({
@@ -40,6 +58,36 @@ async function updateDataRoute(req: Request): Promise<any> {
 		data: validatedValues,
 		models: basicModels,
 	});
+
+	const tenantId =
+		body?.activeTenant?._id ||
+		userTenant?.tenantId?._id ||
+		userTenant?.tenantId?.toString?.(); // pick whichever is present
+
+	// Tell the realtime server to fan out a small "patch" event
+	const resp = await fetch(`${REALTIME_URL}/broadcast`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"x-ws-secret": WS_SECRET,
+		},
+		body: JSON.stringify({
+			tenantId,
+			event: "category:itemUpdated",
+			payload: {
+				tenantId,
+				category: body.category,
+				id: body.id, // NOTE: your context uses _id string; keep same value
+				patch: validatedValues, // the fields that changed
+				updatedAt: new Date().toISOString(),
+			},
+		}),
+	});
+
+	if (!resp.ok) {
+		const text = await resp.text().catch(() => "");
+		console.error("[RT] broadcast failed:", resp.status, text);
+	}
 
 	return {
 		message: `${body.category} item UPDATED successfully`,

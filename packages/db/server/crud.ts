@@ -15,6 +15,7 @@ interface GetDataFromDbProps {
 	models: any;
 	activeTenantId: string;
 	populate?: any;
+	select?: any;
 }
 
 async function getDataFromDb({
@@ -22,6 +23,7 @@ async function getDataFromDb({
 	data,
 	models,
 	activeTenantId,
+	select,
 }: GetDataFromDbProps) {
 	let filter = {};
 	if (data) {
@@ -29,10 +31,15 @@ async function getDataFromDb({
 		transformObjectIds(filter);
 	}
 
-	const dataFromDb = await findDocuments(models[category], {
-		...filter,
-		tenantId: activeTenantId,
-	});
+	const dataFromDb = await findDocuments(
+		models[category],
+		{
+			...filter,
+			tenantId: activeTenantId,
+		},
+		{},
+		select
+	);
 
 	if (!dataFromDb) {
 		throw new Error("We couldn't get the data, please try again later");

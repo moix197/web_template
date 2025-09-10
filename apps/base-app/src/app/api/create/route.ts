@@ -22,14 +22,17 @@ interface CreateResponse {
 
 async function create(req: Request): Promise<CreateResponse> {
 	const body = (await req.json()) as CreateRequestBody;
-	const tenantIdObj = {
-		tenantId: body?.activeTenant?._id || body?.data?.tenantId,
-	};
+	const tenantIdObj: { tenantId?: string } = {};
+
+	const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+	if (activeTenantId) {
+		tenantIdObj.tenantId = activeTenantId;
+	}
 
 	const { userToken, userTenant } = await requireUserWithRole({
 		req,
 		allowedSystemRoles: ["owner", "user"],
-		allowedTenantRoles: body.category == "tenant" ? [] : ["owner"],
+		allowedTenantRoles: body.category == "tenants" ? [] : ["owner"],
 		models: basicModels,
 		category: "userTenants",
 		data: tenantIdObj,
@@ -40,7 +43,7 @@ async function create(req: Request): Promise<CreateResponse> {
 	});
 
 	const activeTenantConfigs = getConfigByCategory(
-		userTenant?.tenantId?.industry
+		userTenant?.tenantId?.industry || null
 	);
 
 	const tenantId =
@@ -55,8 +58,6 @@ async function create(req: Request): Promise<CreateResponse> {
 		validFields: activeTenantConfigs[body?.category]?.forms["new"],
 	});
 
-	console.log("validatedValues", validatedValues);
-
 	const finalValues = await runConfigActions({
 		config: activeTenantConfigs[body?.category]?.beforeNew,
 		values: { ...validatedValues, ...tenantId },
@@ -67,8 +68,6 @@ async function create(req: Request): Promise<CreateResponse> {
 	});
 
 	console.log("finalValues", finalValues);
-
-	return;
 	const insertedItem = await addItemToDb({
 		category: body.category,
 		data: finalValues,
@@ -88,7 +87,7 @@ async function create(req: Request): Promise<CreateResponse> {
 
 	return {
 		message: `New ${body.category} item created successfully`,
-		value: insertedItem,
+		value: finalValues,
 	};
 }
 

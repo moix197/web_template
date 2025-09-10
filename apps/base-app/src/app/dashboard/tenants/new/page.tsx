@@ -1,0 +1,52 @@
+"use client";
+import { BasicForm } from "@moix197/forms";
+import React, { useContext } from "react";
+import { postCall } from "@moix197/base-ui";
+import { useNotifications } from "@moix197/notifications";
+import { DashboardDataContext } from "@moix197/dashboard";
+import { useTenantData } from "@moix197/workspaces";
+import { useRouter } from "next/navigation";
+
+function NewTenantPage() {
+	const category = "tenants";
+	const { showNotification } = useNotifications();
+	const { getAllItems, config } = useContext(DashboardDataContext);
+	const { activeTenant } = useTenantData();
+	const router = useRouter();
+
+	async function createNew(formItem: object) {
+		const postItem = {
+			category,
+			activeTenant: activeTenant || null,
+			data: formItem,
+		};
+		const result = await postCall("/api/create", postItem);
+		showNotification(result);
+		if (!result.err) {
+			//attachItemToFrontData(category, result.value._id, formItem, result.err);
+			await getAllItems("tenants");
+			router.push(`/dashboard/${result?.value?.slug}`);
+		}
+
+		return result;
+	}
+
+	return (
+		<div>
+			{config[category]?.forms && (
+				<main className="flex-1  p-6 ">
+					<BasicForm
+						formValues={config[category]?.forms["new"]}
+						title={`Create New ${config[category]?.data?.singularName}`}
+						btnText={"Create"}
+						cb={async (item: any) => {
+							await createNew(item);
+						}}
+					></BasicForm>
+				</main>
+			)}
+		</div>
+	);
+}
+
+export default NewTenantPage;

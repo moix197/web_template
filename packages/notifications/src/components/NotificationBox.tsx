@@ -1,6 +1,6 @@
 import { Toast, ToastToggle } from "flowbite-react";
-import { useEffect } from "react";
-import { HiCheck, HiInformationCircle } from "react-icons/hi";
+import { HiCheck } from "@react-icons/all-files/hi/HiCheck";
+import { HiInformationCircle } from "@react-icons/all-files/hi/HiInformationCircle";
 
 const theme = {
 	root: {
@@ -32,14 +32,7 @@ function NotificationBox({ notification, dismiss }: NotificationBoxProps) {
 				notification.visible ? "translate-y-0 opacity-100" : "translate-y-60"
 			}`}
 		>
-			<Toast
-				theme={theme}
-				className={`!shadow-black min-w-[350px] border ${
-					notification.type == "error"
-						? "border-error-strong"
-						: "border-success"
-				}  flex mb-2 `}
-			>
+			<Toast theme={theme} className={`!shadow-black min-w-[350px] flex mb-2 `}>
 				<div
 					className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
 						notification.type == "error"
@@ -54,13 +47,11 @@ function NotificationBox({ notification, dismiss }: NotificationBoxProps) {
 						<HiCheck className="font-bold text-primary" />
 					)}
 				</div>
-				<div className="ml-3 text-md font-normal">
+				<div className="ml-3 text-sm font-normal">
 					{notification.title && (
 						<div
-							className={`text-sm font-bold uppercase ${
-								notification.type == "error"
-									? "text-error"
-									: "!text-successStrong"
+							className={`text-xs font-bold tracking-widest uppercase ${
+								notification.type == "error" ? "text-error" : "!text-success"
 							}`}
 						>
 							<span>{notification.title}</span>

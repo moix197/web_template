@@ -1,7 +1,7 @@
 "use client";
 import { useParams } from "next/navigation";
 import { useContext, useMemo, useState } from "react";
-import { FaPlus } from "react-icons/fa";
+import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { ListSkeleton } from "@moix197/base-ui";

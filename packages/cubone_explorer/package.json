@@ -16,7 +16,6 @@
     "url": "https://github.com/moix197/web_template.git"
   },
   "dependencies": {
-    "react-icons": "^5.4.0",
     "react-collapsed": "^4.2.0",
     "sass": "^1.77.6"
   },

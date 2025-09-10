@@ -19,7 +19,6 @@
         "react": "*",
         "react-dom": "*",
         "flowbite-react": "*",
-        "react-icons": "*",
         "@moix197/notifications": "*",
         "@moix197/base-ui": "*"
     },

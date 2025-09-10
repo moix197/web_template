@@ -15,6 +15,7 @@ interface RelatedItemWithListProps {
 	relatedItem: any;
 	parentId: any;
 	reloadData: any;
+	activeTenantId: string;
 }
 function RelatedItemWithList({
 	existingValues,
@@ -27,6 +28,7 @@ function RelatedItemWithList({
 	relatedItem,
 	parentId,
 	reloadData,
+	activeTenantId,
 }: RelatedItemWithListProps) {
 	const { showNotification } = useNotifications();
 
@@ -59,6 +61,7 @@ function RelatedItemWithList({
 			formValues={config[category]?.forms?.update?.values}
 			isRelated={true}
 			newItemCb={createNew}
+			activeTenantId={activeTenantId}
 		></ArrayList>
 	) : relatedItem?.values?.length > 0 ? (
 		<MainWithTabs

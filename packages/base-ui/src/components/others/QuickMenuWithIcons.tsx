@@ -1,18 +1,21 @@
-import { MdDeleteOutline } from "react-icons/md";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useState } from "react";
-import { ButtonGroup } from "flowbite-react";
-import { IoChevronUpOutline, IoChevronDownOutline } from "react-icons/io5";
+import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
+import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
+import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 
 function QuickMenuWithIcons({ item, deleteItemCb, moveItemCb }) {
 	const [delLoading, setdelLoading] = useState(false);
 	const [moveLoading, setMoveLoading] = useState(false);
 	return (
-		<div className="flex gap-3">
+		<div className="flex gap-2">
 			{moveItemCb && (
 				<SolidButton
-					className="py-0 px-2 !bg-gray-800 hover:!bg-gray-700"
-					spinnerSize="md"
+					className="py-2 px-2 h-[auto] !bg-gray-800 hover:!bg-gray-700"
+					spinner={{
+						className: `!bg-gray-800 `,
+						color: "info",
+					}}
 					isLoading={moveLoading}
 					onClick={async (e) => {
 						e.stopPropagation();
@@ -22,13 +25,16 @@ function QuickMenuWithIcons({ item, deleteItemCb, moveItemCb }) {
 						setMoveLoading(false);
 					}}
 				>
-					<IoChevronUpOutline className="h-6 w-6"></IoChevronUpOutline>
+					<IoChevronUpOutline className="h-4 w-4"></IoChevronUpOutline>
 				</SolidButton>
 			)}
 			{moveItemCb && (
 				<SolidButton
-					className="py-0 px-2 !bg-gray-800 hover:!bg-gray-700"
-					spinnerSize="md"
+					className="py-2 px-2 h-[auto] min-h-2 min-w-2  !bg-gray-800 hover:!bg-gray-700"
+					spinner={{
+						className: `!bg-gray-800 `,
+						color: "info",
+					}}
 					isLoading={moveLoading}
 					onClick={async (e) => {
 						e.stopPropagation();
@@ -38,12 +44,15 @@ function QuickMenuWithIcons({ item, deleteItemCb, moveItemCb }) {
 						setMoveLoading(false);
 					}}
 				>
-					<IoChevronDownOutline className="h-6 w-6"></IoChevronDownOutline>
+					<IoChevronDownOutline className="h-4 w-4"></IoChevronDownOutline>
 				</SolidButton>
 			)}
 			{deleteItemCb && (
 				<SolidButton
-					spinnerColor="primary"
+					spinner={{
+						className: `!bg-gray-800 `,
+						color: "info",
+					}}
 					checkConfirmation={true}
 					isLoading={delLoading}
 					onClick={async (e) => {
@@ -53,9 +62,9 @@ function QuickMenuWithIcons({ item, deleteItemCb, moveItemCb }) {
 						deleteItemCb && (await deleteItemCb(item));
 						setdelLoading(false);
 					}}
-					className="py-0 px-2 !bg-gray-800 hover:!bg-gray-700"
+					className="py-2 px-2 h-[auto] !bg-gray-800 hover:!bg-gray-700"
 				>
-					<MdDeleteOutline className="h-6 w-6" />
+					<AiOutlineDelete className="h-4 w-4" />
 				</SolidButton>
 			)}
 		</div>

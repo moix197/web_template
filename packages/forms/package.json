@@ -19,13 +19,11 @@
         "react": "*",
         "react-dom": "*",
         "flowbite-react": "*",
-        "react-icons": "*",
         "@moix197/validation": "*",
         "@moix197/base-ui": "*",
         "@moix197/dashboard": "*"
     },
     "devDependencies": {
-        "@tailwindcss/postcss": "*",
         "postcss": "*",
         "tailwindcss": "*"
     }

@@ -1,9 +1,8 @@
 "use client";
-import { Dropdown, DropdownItem } from "flowbite-react";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useMemo, useState } from "react";
-import { HiOutlineSwitchHorizontal } from "react-icons/hi";
-import { IoIosSettings } from "react-icons/io";
+import { HiOutlineSwitchHorizontal } from "@react-icons/all-files/hi/HiOutlineSwitchHorizontal";
+import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
 import { LoadingCont } from "../loaders/LoadingCont";
 
 function ValuesSwitcher({
@@ -22,7 +21,7 @@ function ValuesSwitcher({
 		return found?.name ?? itemsLabel;
 	}, [items, activeItem, itemsLabel]);
 
-	if (!items.length) {
+	if (!items.length && noItemshref) {
 		return <SolidButton href={noItemshref}>{noItemsLabel}</SolidButton>;
 	}
 
@@ -45,7 +44,7 @@ function ValuesSwitcher({
 							<div className="p-2 hover:bg-third rounded-md">
 								<IoIosSettings />
 							</div>
-							{items && (
+							{items?.length > 1 && (
 								<div
 									className={`p-2 hover:bg-third rounded-md ${
 										showSwitchItems && "bg-gray-700"

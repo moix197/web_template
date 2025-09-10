@@ -18,11 +18,9 @@
     "dependencies": {
         "react": "*",
         "react-dom": "*",
-        "flowbite-react": "*",
-        "react-icons": "*"
+        "flowbite-react": "*"
     },
     "devDependencies": {
-        "@tailwindcss/postcss": "*",
         "postcss": "*",
         "tailwindcss": "*"
     }

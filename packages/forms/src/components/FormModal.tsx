@@ -3,7 +3,7 @@
 import { Modal, ModalHeader, ModalBody } from "flowbite-react";
 import { useState } from "react";
 import { SolidButton } from "@moix197/base-ui";
-import { FaPlus } from "react-icons/fa";
+import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { GeneralTab } from "@moix197/dashboard";
 
 //prettier-ignore
@@ -93,6 +93,7 @@ function FormModal({ itemValues, category, cb, itemName }: FormModalProps) {
 							activationList={itemValues?.activationList}
 							category={category}
 							btnText="ADD"
+							operationType={"create"}
 							updateCb={async (newItem: any) => {
 								cb && (await cb(newItem));
 							}}

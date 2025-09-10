@@ -10,7 +10,7 @@ interface FormDrawerProps {
 	triggerBtnText?: string;
 	item?: any;
 	category?: string;
-	cb?: (newItem: any) => void;
+	cb?: (newItem: any) => Promise<void>;
 	updateValues?: any;
 	resetValues?: () => void;
 	title?: string;
@@ -61,7 +61,10 @@ function FormDrawer({
 					activationList={updateValues?.activationList}
 					existingValues={item}
 					updateCb={async (newItem: any) => {
-						cb && (await cb(newItem));
+						if (cb) {
+							const result = await cb(newItem);
+							return result;
+						}
 					}}
 				></GeneralTab>
 			</DrawerBasic>

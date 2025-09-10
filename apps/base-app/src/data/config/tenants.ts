@@ -3,7 +3,21 @@ const tenants = {
 		name: "tenants",
 		singularName: "workspace",
 		pluralName: "workspaces",
-		hideFromNav: false,
+		hideFromNav: true,
+	},
+	access: {
+		system: {
+			create: [],
+			read: [],
+			update: ["user"],
+			delete: [],
+		},
+		tenant: {
+			create: [],
+			read: [],
+			update: ["user"],
+			delete: [],
+		},
 	},
 	itemsTable: {
 		values: ["name", "industry", "isActive"],
@@ -26,7 +40,7 @@ const tenants = {
 			type: "newItem",
 			category: "userTenants",
 			insertedItemValues: {
-				tenantId: "_id",
+				tenantId: "id",
 			},
 			userValues: {
 				userId: "id",

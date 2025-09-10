@@ -1,4 +1,4 @@
-import { FaMoneyCheckAlt } from "react-icons/fa";
+import { FaMoneyCheckAlt } from "@react-icons/all-files/fa/FaMoneyCheckAlt";
 
 const paymentMethods = {
 	data: {

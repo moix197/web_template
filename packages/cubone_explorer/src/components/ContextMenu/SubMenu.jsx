@@ -1,4 +1,4 @@
-import { FaCheck } from "react-icons/fa6";
+import { FaCheck } from "@react-icons/all-files/fa/FaCheck";
 
 const SubMenu = ({ subMenuRef, list, position = "right" }) => {
   return (

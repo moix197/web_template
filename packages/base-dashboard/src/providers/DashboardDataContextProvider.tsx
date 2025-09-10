@@ -46,6 +46,7 @@ function DashboardDataContainer({
 }: DashboardProps) {
 	const [isLoading, setIsLoading] = useState(false);
 	const [dataByCategory, setDataByCategory] = useState<Record<string, any>>({});
+	const inflightRef = useRef<Set<string>>(new Set());
 
 	// Derive category names from config
 	const categoryNames = useMemo(
@@ -111,6 +112,14 @@ function DashboardDataContainer({
 			(!preserveCategories.includes(category) && !activeTenantId)
 		)
 			return;
+
+		// avoid overlapping calls for the same category/tenant
+		const key = `${category}::${activeTenantId || "none"}`;
+		if (inflightRef.current.has(key)) return;
+		// if we already have data for this category, don't fetch again
+		if (Array.isArray((dataByCategory as any)[category])) return;
+
+		inflightRef.current.add(key);
 		const reqId = ++lastReqIdRef.current;
 		setIsLoading(true);
 
@@ -119,16 +128,26 @@ function DashboardDataContainer({
 			activeTenantId: activeTenantId ? activeTenantId : null,
 		});
 
-		if (reqId !== lastReqIdRef.current) return; // ignore stale response
-		if (response.err) {
-			console.error("Error fetching data:", response.err);
-			return;
+		if (reqId !== lastReqIdRef.current) {
+			inflightRef.current.delete(key);
+			return; // ignore stale response
 		}
-		setCategoryData(category, response?.result?.value ?? null);
+		if (response?.err) {
+			console.error(
+				"Error fetching data:",
+				response.err?.message || response.err
+			);
+		} else {
+			setCategoryData(category, response?.result?.value ?? null);
+		}
+
 		setIsLoading(false);
+		inflightRef.current.delete(key);
+
+		// 🔇 IMPORTANT: remove the heavy log (it retains big objects in console memory)
+		// console.log("response", response);
 		return response?.result?.value;
 	}
-
 	function updateFrontData(
 		category: string,
 		id: string,

@@ -14,13 +14,13 @@ async function insertDocument(
 	if (!result) {
 		throw new Error(errorMessage);
 	}
-	return result;
+	return result.toObject({ getters: true, virtuals: true, versionKey: false });
 }
 
 //create a function that queries the database for documents with the same value I provide, if it does not exists it creates a new document
 async function findOrCreateDocument(model: any, query: any, values: any) {
 	await connectToDatabase();
-	const findResult = await model.findOne(query);
+	const findResult = await model?.findOne(query);
 	//now if document does not get a value, it means it does not exist, so we create a new document
 	if (!findResult) {
 		const newDocument = await new model(values);
@@ -52,10 +52,17 @@ async function findSingleDocument(
 	return doc; // or null
 }
 
-async function findDocuments(model: any, query = {}, sort = {}) {
+async function findDocuments(
+	model: any,
+	query = {},
+	sort = {},
+	select?: string | string[]
+) {
 	await connectToDatabase();
-	const documents = await model.find(query);
-	return documents;
+	let q = model.find(query);
+	if (sort && Object.keys(sort).length) q = q.sort(sort);
+	if (select) q = q.select(Array.isArray(select) ? select.join(" ") : select);
+	return await q.lean(); // return plain objects
 }
 
 async function updateDocument(
@@ -96,7 +103,7 @@ async function insertMultipleDocuments(
 
 async function joinDocuments(collectionName: any, pipeline: any) {
 	const { db } = (await connectToDatabase()) as any;
-	const collection = db.collection(collectionName);
+	const collection = db?.collection(collectionName);
 	const documents = await collection.aggregate(pipeline).toArray();
 	return documents;
 }

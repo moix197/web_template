@@ -1,5 +1,5 @@
 "use client";
-import { FaCirclePlay } from "react-icons/fa6";
+import { IoIosPlayCircle } from "@react-icons/all-files/io/IoIosPlayCircle";
 import { ImageSmoother } from "../images/ImageSmoother";
 import { useState } from "react";
 
@@ -33,7 +33,7 @@ const VideoWithReview = ({ className, title, text, href }: Props) => {
 							}`}
 						>
 							<ImageSmoother className="opacity-40"></ImageSmoother>
-							<FaCirclePlay className="w-16 h-16 md:w-48 md:h-48 z-10 hover:scale-110 transition-all"></FaCirclePlay>
+							<IoIosPlayCircle className="w-16 h-16 md:w-48 md:h-48 z-10 hover:scale-110 transition-all"></IoIosPlayCircle>
 						</div>
 						<div className="flex relative pb-[42.55%] pt-0 h-0 justify-center items-center">
 							{showVideo && (

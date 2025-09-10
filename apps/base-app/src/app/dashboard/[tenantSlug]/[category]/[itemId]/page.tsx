@@ -1,5 +1,4 @@
 "use client";
-
 import { useNotifications } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
@@ -32,6 +31,7 @@ function Dashboard() {
 		const result = await postCall("/api/update", postItem);
 		updateFrontData(category, itemId, formItem, result.err);
 		showNotification(result);
+		return result;
 	}
 
 	return (
