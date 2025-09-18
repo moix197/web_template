@@ -1,13 +1,13 @@
 import { useState } from "react";
 import {
-	validateNumbers,
-	validatePlainTextNumber,
-	validatePlainText,
-	validateDate,
-	validatePrice,
-	validateName,
-	validateAmpleText,
-	validateEmail,
+    validateNumbers,
+    validatePlainTextNumber,
+    validatePlainText,
+    validateDate,
+    validatePrice,
+    validateName,
+    validateAmpleText,
+    validateEmail,
 } from "@moix197/validation";
 import { HelperText, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
@@ -63,192 +63,203 @@ const theme = {
   }
 
 interface InputTextProps {
-	value: any;
-	name: string;
-	setValue: any;
-	label?: string | null;
-	placeholder?: string;
-	validation?: any;
-	type?: string;
-	isChild?: boolean;
-	childName?: string;
-	multiValue?: any;
-	setMultiValue?: any;
-	isMultiValue?: boolean;
-	multiValueValidation?: any;
-	disable?: boolean;
-	toolTipData?: string;
-	operationType?: string;
-	cb?: any;
+    value: any;
+    name: string;
+    setValue: any;
+    label?: string | null;
+    placeholder?: string;
+    validation?: any;
+    type?: string;
+    isChild?: boolean;
+    childName?: string;
+    multiValue?: any;
+    setMultiValue?: any;
+    isMultiValue?: boolean;
+    multiValueValidation?: any;
+    disable?: boolean;
+    toolTipData?: string;
+    operationType?: string;
+    cb?: any;
 }
 
 function InputText({
-	value,
-	name,
-	setValue,
-	label = null,
-	placeholder,
-	validation,
-	type = "text",
-	isChild = false,
-	childName = "",
-	multiValue = null,
-	setMultiValue = null,
-	isMultiValue = false,
-	multiValueValidation,
-	operationType,
-	disable = false,
-	cb,
-	toolTipData = "",
+    value,
+    name,
+    setValue,
+    label = null,
+    placeholder,
+    validation,
+    type = "text",
+    isChild = false,
+    childName = "",
+    multiValue = null,
+    setMultiValue = null,
+    isMultiValue = false,
+    multiValueValidation,
+    operationType,
+    disable = false,
+    cb,
+    toolTipData = "",
 }: InputTextProps) {
-	const [error, setError] = useState<string | null>(null);
-	const [success, setSuccess] = useState(false);
-	const [latestValue, setLatestValue] = useState(value);
-	const [isLoading, setIsLoading] = useState(false);
-	let validationFuncs: any = {
-		//wallet: validateWalletAddress,
-		//multiWallet: validateMultiWalletAddress,
-		text: validatePlainText,
-		number: validateNumbers,
-		alphanumeric: validatePlainTextNumber,
-		date: validateDate,
-		price: validatePrice,
-		name: validateName,
-		textAllowEmptyString: validateAmpleText,
-		email: validateEmail,
-	};
+    const [error, setError] = useState<string | null>(null);
+    const [success, setSuccess] = useState(false);
+    const [latestValue, setLatestValue] = useState(value);
+    const [isLoading, setIsLoading] = useState(false);
+    let validationFuncs: any = {
+        //wallet: validateWalletAddress,
+        //multiWallet: validateMultiWalletAddress,
+        text: validatePlainText,
+        number: validateNumbers,
+        alphanumeric: validatePlainTextNumber,
+        date: validateDate,
+        price: validatePrice,
+        name: validateName,
+        textAllowEmptyString: validateAmpleText,
+        email: validateEmail,
+    };
 
-	function validate(newValue: any, validationValue = validation) {
-		let hasError = validationFuncs[validationValue](newValue, true);
+    function validate(newValue: any, validationValue = validation) {
+        let hasError = validationFuncs[validationValue](newValue, true);
 
-		if (hasError.err) {
-			setSuccess(false);
-			handleError(hasError);
-		}
-		return hasError.err;
-	}
+        if (hasError.err) {
+            setSuccess(false);
+            handleError(hasError);
+        }
+        return hasError.err;
+    }
 
-	async function updateOnMouseLeave() {
-		if (latestValue == value || operationType !== "update") return;
-		setIsLoading(true);
-		const tempObj = {};
-		tempObj[name] = value;
+    async function updateOnMouseLeave() {
+        if (latestValue == value || operationType !== "update") return;
+        setIsLoading(true);
+        const tempObj = {};
 
-		const response = await cb(tempObj);
-		setIsLoading(false);
-		if (!response.err) {
-			setLatestValue(value);
-		}
-	}
+        /*if (isChild) {
+            tempObj[name] = {};
+            tempObj[name] = value;
+        } else {*/
+        tempObj[name] = value;
+        /*}*/
 
-	async function handleError(errorValue: any) {
-		if (error) return;
-		setError(errorValue.message);
-		setError(null);
-	}
+        console.log("tempObj", tempObj);
+        const response = await cb(tempObj);
+        setIsLoading(false);
+        if (!response.err) {
+            setLatestValue(value);
+        }
+    }
 
-	function selectVal(isChild: boolean) {
-		return !isChild ? value : value[childName];
-	}
+    async function handleError(errorValue: any) {
+        if (error) return;
+        setError(errorValue.message);
+        setError(null);
+    }
 
-	const clearBtn = (
-		<div
-			onClick={() => {
-				let newVal: any = "";
+    function selectVal(isChild: boolean) {
+        return !isChild ? value : value[childName];
+    }
 
-				if (isChild) {
-					newVal = value;
-					newVal[childName] = "";
-				}
-				setValue(newVal);
-			}}
-			className={`uppercase flex justify-center items-center text-[10px] hover:opacity-50 w-6 h-6 cursor-pointer text-red-400 ${
-				selectVal(isChild) == "" && "hidden"
-			}`}
-		>
-			clear
-		</div>
-	);
+    const clearBtn = (
+        <div
+            onClick={() => {
+                let newVal: any = "";
 
-	return (
-		<div>
-			<FormLabel>{label}</FormLabel>
-			<div className="flex flex-col relative">
-				<div
-					className={`input input-bordered flex items-center gap-2 grow ${
-						error ? "!border-red-400" : ""
-					} ${success && "!border-third"}`}
-				>
-					<LoadingCont
-						isLoading={isLoading}
-						className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
-					></LoadingCont>
-					<TextInput
-						theme={theme}
-						color={error ? "failure" : "custom"}
-						className="w-full"
-						placeholder={placeholder}
-						value={!isChild ? value : value[childName]}
-						disabled={disable}
-						onBlur={() => {
-							updateOnMouseLeave();
-							setError("");
-						}}
-						onChange={(e) => {
-							let hasError = validate(e.target.value);
-							if (hasError) return;
-							let newVal: string = "";
-							newVal = e.target.value;
+                if (isChild) {
+                    newVal = value;
+                    newVal[childName] = "";
+                }
+                setValue(newVal);
+            }}
+            className={`uppercase flex justify-center items-center text-[10px] hover:opacity-50 w-6 h-6 cursor-pointer text-red-400 ${
+                selectVal(isChild) == "" && "hidden"
+            }`}
+        >
+            clear
+        </div>
+    );
 
-							if (isChild) {
-								newVal = value;
-								newVal[childName] = e.target.value;
-							}
+    return (
+        <div>
+            <FormLabel>{label}</FormLabel>
+            <div className="flex flex-col relative">
+                <div
+                    className={`input input-bordered flex items-center gap-2 grow ${
+                        error ? "!border-red-400" : ""
+                    } ${success && "!border-third"}`}
+                >
+                    <LoadingCont
+                        isLoading={isLoading}
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    ></LoadingCont>
+                    <TextInput
+                        theme={theme}
+                        color={error ? "failure" : "custom"}
+                        className="w-full"
+                        placeholder={placeholder}
+                        value={!isChild ? value : value[childName]}
+                        disabled={disable}
+                        onBlur={() => {
+                            updateOnMouseLeave();
+                            setError("");
+                        }}
+                        onChange={(e) => {
+                            let hasError = validate(e.target.value);
+                            if (hasError) return;
+                            let newVal: any = "";
+                            newVal = e.target.value;
 
-							if (isMultiValue) {
-								const error = validationFuncs[multiValueValidation](
-									e.target.value
-								).err;
+                            if (isChild) {
+                                newVal = JSON.parse(JSON.stringify(value)); // Deep copy
+                                newVal[childName] = e.target.value;
+                            }
 
-								if (!error) {
-									const itemExists = multiValue.findIndex(
-										(item: any) => item === e.target.value
-									);
-									if (itemExists !== -1) {
-										handleError({
-											message: "That address is already an admin",
-										});
-										return;
-									}
+                            if (isMultiValue) {
+                                const error = validationFuncs[
+                                    multiValueValidation
+                                ](e.target.value).err;
 
-									let valAry = multiValue;
-									valAry.push(newVal);
-									setMultiValue(valAry);
-									setValue("");
-									return;
-								}
-							}
+                                if (!error) {
+                                    const itemExists = multiValue.findIndex(
+                                        (item: any) => item === e.target.value
+                                    );
+                                    if (itemExists !== -1) {
+                                        handleError({
+                                            message:
+                                                "That address is already an admin",
+                                        });
+                                        return;
+                                    }
 
-							if (type == "number" && newVal[newVal.length - 1] == ".") {
-								newVal = parseFloat(newVal).toFixed(1);
-							} else if (type == "number") {
-								newVal = parseFloat(newVal);
-							}
+                                    let valAry = multiValue;
+                                    valAry.push(newVal);
+                                    setMultiValue(valAry);
+                                    setValue("");
+                                    return;
+                                }
+                            }
 
-							setValue(newVal);
-						}}
-					></TextInput>
-				</div>
-				{error && (
-					<div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
-						<HelperText className="text-xs uppercase !color-black">
-							{error}
-						</HelperText>
-					</div>
-				)}
-			</div>
-		</div>
-	);
+                            if (
+                                type == "number" &&
+                                newVal[newVal.length - 1] == "."
+                            ) {
+                                newVal = parseFloat(newVal).toFixed(1);
+                            } else if (type == "number") {
+                                newVal = parseFloat(newVal);
+                            }
+
+                            setValue(newVal);
+                        }}
+                    ></TextInput>
+                </div>
+                {error && (
+                    <div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
+                        <HelperText className="text-xs uppercase !color-black">
+                            {error}
+                        </HelperText>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
 }
 
 export default InputText;

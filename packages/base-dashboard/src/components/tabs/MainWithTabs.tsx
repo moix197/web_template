@@ -81,154 +81,162 @@ const theme = {
   }
 
 interface MainWithTabsProps extends Omit<TabsProps, "children"> {
-	children?: ReactNode;
-	variant?: CustomTabStyles;
-	className?: string;
-	existingValues: any;
-	category: string;
-	config: any;
-	updateCb: any;
-	activeTenantId: string;
-	relatedItemsAry: any[];
-	arrayListItems: any[];
-	itemId: string;
+    children?: ReactNode;
+    variant?: CustomTabStyles;
+    className?: string;
+    existingValues: any;
+    category: string;
+    config: any;
+    updateCb: any;
+    activeTenantId: string;
+    relatedItemsAry: any[];
+    arrayListItems: any[];
+    itemId: string;
 }
 
 function MainWithTabs({
-	children,
-	variant = "default",
-	className = "",
-	existingValues,
-	category,
-	config,
-	updateCb,
-	activeTenantId,
-	relatedItemsAry = [],
-	arrayListItems = [],
-	itemId,
-	...props
+    children,
+    variant = "default",
+    className = "",
+    existingValues,
+    category,
+    config,
+    updateCb,
+    activeTenantId,
+    relatedItemsAry = [],
+    arrayListItems = [],
+    itemId,
+    ...props
 }: MainWithTabsProps) {
-	const [relatedItems, setRelatedItems] = useState([] as any[]);
+    const [relatedItems, setRelatedItems] = useState([] as any[]);
 
-	const getRelatedItemObj = (relatedItem: any) => {
-		let newTempObj = {} as Record<string, any>;
-		newTempObj[relatedItem.relatedValue] = itemId;
-		return newTempObj;
-	};
+    const getRelatedItemObj = (relatedItem: any) => {
+        let newTempObj = {} as Record<string, any>;
+        newTempObj[relatedItem.relatedValue] = itemId;
+        return newTempObj;
+    };
 
-	useEffect(() => {
-		if (!relatedItemsAry || relatedItemsAry?.length <= 0) return;
-		setItems();
-	}, [relatedItemsAry]);
+    useEffect(() => {
+        if (!relatedItemsAry || relatedItemsAry?.length <= 0) return;
+        setItems();
+    }, [relatedItemsAry]);
 
-	async function setItems() {
-		const newTempAry = await Promise.all(
-			relatedItemsAry?.map(async (item) => {
-				const newVal = await getItemValuesFromDb(item, item.name);
-				return {
-					...item,
-					values: newVal, //,
-				};
-			})
-		);
-		setRelatedItems(newTempAry);
-	}
+    async function setItems() {
+        const newTempAry = await Promise.all(
+            relatedItemsAry?.map(async (item, index) => {
+                const newVal = await getItemValuesFromDb(item, item.name);
+                return {
+                    ...item,
+                    values: newVal, //,
+                };
+            })
+        );
+        setRelatedItems(newTempAry);
+    }
 
-	//TODO FIX THIS, ADDED CUSTOM CALL HERE FOR FAST DELIVERY
-	//BUT IT'S OBVIOUSLY WRONG, HAS TO PASS VALUES FROM DASHBOARD CONTEXT
-	//WE MAY EVEN BE ABLE TO IMPROVE THE LAYOUT AND LOADING TIMES WHILE DOING THIS
-	async function getItemValuesFromDb(item: any, cat: string) {
-		//setIsLoading(true);
-		const response = await getCall("/api/getData", {
-			category: cat,
-			activeTenantId: activeTenantId || null,
-			data: JSON.stringify(getRelatedItemObj(item)),
-		});
-		return response?.result?.value ? response.result.value : {};
-		//setIsLoading(false);
-	}
+    //TODO FIX THIS, ADDED CUSTOM CALL HERE FOR FAST DELIVERY
+    //BUT IT'S OBVIOUSLY WRONG, HAS TO PASS VALUES FROM DASHBOARD CONTEXT
+    //WE MAY EVEN BE ABLE TO IMPROVE THE LAYOUT AND LOADING TIMES WHILE DOING THIS
+    async function getItemValuesFromDb(item: any, cat: string) {
+        //setIsLoading(true);
+        if (!activeTenantId) return;
 
-	return (
-		<Tabs
-			theme={theme}
-			aria-label="Tabs with underline"
-			variant={
-				arrayListItems.length == 0 && relatedItemsAry.length == 0
-					? "hiddenHeader"
-					: variant
-			}
-			className={`!w-full ${className}`}
-			{...props}
-		>
-			<TabItem active title="General">
-				<GeneralTab
-					existingValues={existingValues}
-					activationToggle={
-						config[category]?.forms?.update?.hasSepareteActivationToggle
-					}
-					formValues={config[category]?.forms?.update?.["values"]}
-					activationList={config[category]?.forms?.update?.["activationLists"]}
-					category={category}
-					config={config}
-					updateCb={updateCb}
-				/>
-			</TabItem>
+        const response = await getCall("/api/getData", {
+            category: cat,
+            activeTenantId: activeTenantId || null,
+            data: JSON.stringify(getRelatedItemObj(item)),
+        });
+        return response?.result?.value ? response.result.value : {};
+        //setIsLoading(false);
+    }
 
-			{arrayListItems?.map((item, index) => {
-				return (
-					<TabItem
-						className="!w-full"
-						title={item.sectionTitle}
-						key={`$array_list_item_${index}`}
-					>
-						<ArrayList
-							arrayListItem={item}
-							category={category}
-							formValues={item.values}
-							existingValues={existingValues}
-							updateCb={updateCb}
-							useDrawerToUpdate={item.useDrawerToUpdate}
-							activeTenantId={activeTenantId}
-						></ArrayList>
-					</TabItem>
-				);
-			})}
+    return (
+        <Tabs
+            theme={theme}
+            aria-label="Tabs with underline"
+            variant={
+                arrayListItems.length == 0 && relatedItemsAry.length == 0
+                    ? "hiddenHeader"
+                    : variant
+            }
+            className={`!w-full ${className}`}
+            {...props}
+        >
+            <TabItem active title="General">
+                <GeneralTab
+                    existingValues={existingValues}
+                    activationToggle={
+                        config[category]?.forms?.update
+                            ?.hasSepareteActivationToggle
+                    }
+                    formValues={config[category]?.forms?.update?.["values"]}
+                    activationList={
+                        config[category]?.forms?.update?.["activationLists"]
+                    }
+                    category={category}
+                    config={config}
+                    updateCb={updateCb}
+                />
+            </TabItem>
 
-			{relatedItems?.length > 0 &&
-				relatedItems.map((item, index) => {
-					return (
-						<TabItem
-							className="!w-full"
-							title={config[item?.name]?.data?.pluralName}
-							key={`related_item${item.name}_${index}`}
-						>
-							<div className="w-full flex justify-between items-center">
-								<RelatedItemWithList
-									existingValues={
-										item?.showAsArrayList ? item?.values : item?.values[0]
-									}
-									category={item?.name}
-									itemId={item?.values[0]?._id}
-									updateCb={updateCb}
-									config={config}
-									relatedItemsAry={
-										config[item.name]?.forms?.update?.related || []
-									}
-									arrayListItems={
-										config[item.name]?.forms?.update?.arrayList || []
-									}
-									relatedItem={item}
-									parentId={itemId}
-									reloadData={setItems}
-									activeTenantId={activeTenantId}
-								></RelatedItemWithList>
-								{/*<RelatedItem item={item.values} category={item.name} />*/}
-							</div>
-						</TabItem>
-					);
-				})}
-		</Tabs>
-	);
+            {arrayListItems?.map((item, index) => {
+                return (
+                    <TabItem
+                        className="!w-full"
+                        title={item.sectionTitle}
+                        key={`$array_list_item_${index}`}
+                    >
+                        <ArrayList
+                            arrayListItem={item}
+                            category={category}
+                            formValues={item.values}
+                            existingValues={existingValues}
+                            updateCb={updateCb}
+                            useDrawerToUpdate={item.useDrawerToUpdate}
+                            activeTenantId={activeTenantId}
+                        ></ArrayList>
+                    </TabItem>
+                );
+            })}
+            {relatedItems?.length > 0 &&
+                relatedItems.map((item, index) => {
+                    return (
+                        <TabItem
+                            className="!w-full"
+                            title={config[item?.name]?.data?.pluralName}
+                            key={`related_item${item.name}_${index}`}
+                        >
+                            <div className="w-full flex justify-between items-center">
+                                <RelatedItemWithList
+                                    existingValues={
+                                        item?.showAsArrayList
+                                            ? item?.values
+                                            : item?.values[0]
+                                    }
+                                    category={item?.name}
+                                    itemId={item?.values[0]?._id}
+                                    updateCb={updateCb}
+                                    config={config}
+                                    relatedItemsAry={
+                                        config[item.name]?.forms?.update
+                                            ?.related || []
+                                    }
+                                    arrayListItems={
+                                        config[item.name]?.forms?.update
+                                            ?.arrayList || []
+                                    }
+                                    relatedItem={item}
+                                    parentId={itemId}
+                                    reloadData={setItems}
+                                    activeTenantId={activeTenantId}
+                                ></RelatedItemWithList>
+                                {/*<RelatedItem item={item.values} category={item.name} />*/}
+                            </div>
+                        </TabItem>
+                    );
+                })}
+        </Tabs>
+    );
 }
 
 export { MainWithTabs };

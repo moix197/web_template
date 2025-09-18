@@ -15,68 +15,96 @@ import { DashboardDataContext } from "../providers/DashboardDataContextProvider"
  * @param individualItem     optional item _id to pick from the list
  * @param individualFilter   optional filter passed to getAllItems
  */
+
+function getNestedValue(obj: any, path: string) {
+    if (!path || path.indexOf(".") === -1) return obj[path];
+    return path.split(".").reduce((acc, key) => acc?.[key], obj);
+}
+
 export function useDashboardData(
-	category: string,
-	setData: (v: any) => void,
-	individualItem: string | null = null,
-	individualFilter: Record<string, any> | null = null
+    category: string,
+    setData: (v: any) => void,
+    individualItem: string | any | null = null,
+    individualFilter: Record<string, any> | null = null
 ) {
-	const ctx = useContext(DashboardDataContext);
-	if (!ctx) {
-		throw new Error(
-			"useDashboardData must be used within DashboardDataContainer"
-		);
-	}
+    const ctx = useContext(DashboardDataContext);
+    if (!ctx) {
+        throw new Error(
+            "useDashboardData must be used within DashboardDataContainer"
+        );
+    }
 
-	// Track the latest request to avoid setting state from stale calls
-	const reqIdRef = useRef(0);
+    // Track the latest request to avoid setting state from stale calls
+    const reqIdRef = useRef(0);
 
-	useEffect(() => {
-		if (typeof category !== "string" || !category) return;
+    useEffect(() => {
+        if (typeof category !== "string" || !category) return;
 
-		// Pull current context slice once
-		const slice = ctx[category];
+        // Pull current context slice once
+        //const slice = ctx[category];
+        const slice = getNestedValue(ctx, category);
 
-		// Helper to apply the correct shape to consumer's setData
-		const apply = (val: any) => {
-			if (individualItem && Array.isArray(val)) {
-				const found = val.find((it: any) => it?._id === individualItem) ?? null;
-				setData(found);
-			} else {
-				setData(val ?? null);
-			}
-		};
+        // Helper to apply the correct shape to consumer's setData
+        const apply = (val: any) => {
+            if (individualItem && Array.isArray(val)) {
+                const found =
+                    val.find((item: any) => {
+                        if (typeof individualItem == "string") {
+                            return item?._id === individualItem;
+                        } else if (isObject(individualItem)) {
+                            return (
+                                item[Object.keys(individualItem)[0]] ==
+                                individualItem[Object.keys(individualItem)[0]]
+                            );
+                        }
+                    }) ?? null;
 
-		// If we already have data in context, use it immediately
-		if (slice !== undefined && slice !== null) {
-			apply(slice);
-			return;
-		}
+                setData(found);
+            } else {
+                setData(val ?? null);
+            }
+        };
 
-		// Otherwise, fetch via the context's scoped getter
-		let cancelled = false;
-		const currentReq = ++reqIdRef.current;
+        //TODO UPDATE THIS TO THE isObject in the helpers mdoule
+        //once the nodemailer issue is resolved
+        function isObject(objValue: any) {
+            return (
+                objValue &&
+                typeof objValue === "object" &&
+                objValue.constructor === Object
+            );
+        }
 
-		(async () => {
-			// IMPORTANT: only fetch through context.getAllItems so tenant scoping rules apply
-			const fetched = await ctx.getAllItems(category, individualFilter);
-			if (cancelled) return;
-			if (currentReq !== reqIdRef.current) return; // stale
-			apply(fetched);
-		})();
+        // If we already have data in context, use it immediately
+        if (slice !== undefined && slice !== null) {
+            apply(slice);
+            return;
+        }
 
-		return () => {
-			cancelled = true;
-		};
-		// Only re-run when these change; don't depend on the whole ctx object
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [
-		category,
-		ctx.getAllItems,
-		individualItem,
-		individualFilter,
-		ctx[category],
-	]);
+        // Otherwise, fetch via the context's scoped getter
+        let cancelled = false;
+        const currentReq = ++reqIdRef.current;
+
+        (async () => {
+            // IMPORTANT: only fetch through context.getAllItems so tenant scoping rules apply
+            const fetched = await ctx.getAllItems(category, individualFilter);
+            if (cancelled) return;
+            if (currentReq !== reqIdRef.current) return; // stale
+            apply(fetched);
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+        // Only re-run when these change; don't depend on the whole ctx object
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        category,
+        ctx.getAllItems,
+        individualItem,
+        individualFilter,
+        ctx[category],
+    ]);
 }
 
 /*

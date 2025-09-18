@@ -1,38 +1,54 @@
-import mongoose from "mongoose";
+// models/PaymentMethod.ts
+import { Schema, model, models, Types } from "mongoose";
 
-const paymentMethodSchema = new mongoose.Schema(
-	{
-		tenantId: {
-			type: mongoose.Schema.Types.ObjectId,
-			ref: "Tenant",
-			required: true,
-			index: true,
-		},
-		name: {
-			type: String,
-			required: true,
-		},
-		accountName: {
-			type: String,
-			required: true,
-		},
-		logo: {
-			type: [String], // Array of strings (for storing URLs or image paths)
-			required: true,
-		},
-		isActive: {
-			type: Boolean,
-			default: false,
-		},
-	},
-	{ timestamps: true } // Optionally add timestamps for createdAt and updatedAt
+const PaymentMethodSchema = new Schema(
+    {
+        tenantId: {
+            type: Types.ObjectId,
+            ref: "Tenant",
+            required: true,
+            index: true,
+        },
+        paymentCustomerId: {
+            type: Types.ObjectId,
+            ref: "PaymentCustomer",
+            required: true,
+            index: true,
+        },
+
+        provider: {
+            type: String,
+            enum: ["mercadopago", "paypal"],
+            required: true,
+            index: true,
+        },
+
+        // token/id from provider (never store real card numbers)
+        providerPaymentMethodId: { type: String, required: true, index: true },
+
+        // optional display fields
+        type: {
+            type: String,
+            enum: ["card", "account_money", "paypal", "bank"],
+            required: true,
+        },
+        brand: { type: String, default: null },
+        last4: { type: String, default: null },
+        expMonth: { type: Number, default: null },
+        expYear: { type: Number, default: null },
+
+        defaultFor: [{ type: String, enum: ["one_time", "recurring"] }],
+        reusable: { type: Boolean, default: true },
+
+        meta: { type: Schema.Types.Mixed, default: {} },
+    },
+    { timestamps: true }
 );
 
-// Ensure the unique constraint on the "name" field
-paymentMethodSchema.index({ name: 1 }, { unique: true });
+PaymentMethodSchema.index(
+    { tenantId: 1, provider: 1, providerPaymentMethodId: 1 },
+    { unique: true }
+);
 
-const PaymentMethodModel =
-	mongoose.models.PaymentMethod ||
-	mongoose.model("PaymentMethod", paymentMethodSchema);
-
-export default PaymentMethodModel;
+export default models.PaymentMethod ||
+    model("PaymentMethod", PaymentMethodSchema);

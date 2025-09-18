@@ -1,119 +1,131 @@
 import { config } from "../../config";
 import { getToken } from "next-auth/jwt";
 import {
-	Action,
-	canDoCategory,
-	expandPermissions,
-	getFieldWhitelist,
-	hasAll,
-	hasAnyPerm,
-	pickAllowedRoles,
-	roleAllowed,
-	Roles,
+    Action,
+    canDoCategory,
+    expandPermissions,
+    getFieldWhitelist,
+    hasAll,
+    hasAnyPerm,
+    pickAllowedRoles,
+    roleAllowed,
+    Roles,
 } from "./helpers";
 
 type RequireParams = {
-	req: Request;
+    req: Request;
 
-	// OPTION A: old way (explicit arrays)
-	allowedSystemRoles?: string[];
-	allowedTenantRoles?: string[];
-	requiredPermissions?: string[];
+    // OPTION A: old way (explicit arrays)
+    allowedSystemRoles?: string[];
+    allowedTenantRoles?: string[];
+    requiredPermissions?: string[];
 
-	// OPTION B: config-driven (pass your per-category config and action)
-	configsForCategory?: any; // e.g., activeTenantConfigs[category]
-	action?: Action; // "create" | "read" | "update" | "delete"
+    // OPTION B: config-driven (pass your per-category config and action)
+    configsForCategory?: any; // e.g., activeTenantConfigs[category]
+    action?: Action; // "create" | "read" | "update" | "delete"
 
-	// membership lookup
-	category: string; // typically "userTenants"
-	models?: any;
-	data?: { tenantId?: string }; // expect tenantId here
-	secret?: string;
-	populate?: any;
-	checkIfItemExistsOnDb?: (args: any) => Promise<any>; // injected to keep this util pure
+    // membership lookup
+    category: string; // typically "userTenants"
+    models?: any;
+    data?: { tenantId?: string }; // expect tenantId here
+    secret?: string;
+    populate?: any;
+    checkIfItemExistsOnDb?: (args: any) => Promise<any>; // injected to keep this util pure
 };
 
 async function requireUserWithRole({
-	req,
-	allowedSystemRoles = [],
-	allowedTenantRoles = [],
-	requiredPermissions,
-	configsForCategory = config.basicConfigs,
-	action = "read",
-	category,
-	models = config.basicModels,
-	data,
-	secret = config.secret,
-	populate,
-	checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
+    req,
+    allowedSystemRoles = [],
+    allowedTenantRoles = [],
+    requiredPermissions,
+    configsForCategory = config.basicConfigs,
+    action = "read",
+    category,
+    models = config.basicModels,
+    data,
+    secret = config.secret,
+    populate,
+    checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
 }: RequireParams) {
-	const token: any = await getToken({ req, secret });
-	const systemRole = token?.role ?? null;
+    const token: any = await getToken({ req, secret });
+    const systemRole = token?.role ?? null;
 
-	// Decide allow-lists (explicit wins; else config; else empty)
-	const { allowedSystemRoles: sysAllowed, allowedTenantRoles: tenAllowed } =
-		pickAllowedRoles({
-			explicitSystem: allowedSystemRoles,
-			explicitTenant: allowedTenantRoles,
-			configForCategory: configsForCategory[category],
-			action,
-		});
+    // Decide allow-lists (explicit wins; else config; else empty)
+    const { allowedSystemRoles: sysAllowed, allowedTenantRoles: tenAllowed } =
+        pickAllowedRoles({
+            explicitSystem: allowedSystemRoles,
+            explicitTenant: allowedTenantRoles,
+            configForCategory: configsForCategory[category],
+            action,
+        });
 
-	// -------- System role gate (if configured) --------
-	if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
-		throw new Error("You don't have the required system permissions.");
-	}
+    // -------- System role gate (if configured) --------
+    if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
+        throw new Error("You don't have the required system permissions.");
+    }
 
-	// If no tenant allow-list given, we stop here (system-only access).
-	// If tenant list is provided, we must validate tenant membership and role.
-	let userTenant: any = null;
-	let tenantRole: string | null = null;
+    // If no tenant allow-list given, we stop here (system-only access).
+    // If tenant list is provided, we must validate tenant membership and role.
+    // Look up this user's membership for the tenant
 
-	if (tenAllowed.length > 0) {
-		const tid = data?.tenantId;
-		if (typeof tid !== "string" || !tid) {
-			throw new Error("We could not find the workspace related to this user.");
-		}
+    let userTenant: any = null;
+    let tenantRole: string | null = null;
 
-		if (!checkIfItemExistsOnDb) {
-			throw new Error(
-				"Server misconfiguration: missing checkIfItemExistsOnDb."
-			);
-		}
+    if (tenAllowed.length > 0 || requiredPermissions?.length > 0) {
+        userTenant = await checkIfItemExistsOnDb({
+            category: "userTenants",
+            models,
+            data: { ...data, userId: token?.id },
+            populate,
+        });
+    }
 
-		// Look up this user's membership for the tenant
-		userTenant = await checkIfItemExistsOnDb({
-			category: "userTenants",
-			models,
-			data: { ...data, userId: token?.id },
-			populate,
-		});
+    if (tenAllowed.length > 0) {
+        const tid = data?.tenantId;
+        if (typeof tid !== "string" || !tid) {
+            throw new Error(
+                "We could not find the workspace related to this user."
+            );
+        }
 
-		tenantRole = userTenant?.role ?? null;
+        if (!checkIfItemExistsOnDb) {
+            throw new Error(
+                "Server misconfiguration: missing checkIfItemExistsOnDb."
+            );
+        }
 
-		if (!roleAllowed(tenAllowed, tenantRole) && !requiredPermissions?.length) {
-			throw new Error(
-				"You don't have the required permissions in this workspace."
-			);
-		}
-	}
+        tenantRole = userTenant?.role ?? null;
 
-	if (requiredPermissions?.length) {
-		const industry = userTenant?.tenantId?.industry;
-		if (!industry) throw new Error("Missing industry for permission check.");
-		const roleKey = userTenant?.role; // from your membership
-		const permSet = expandPermissions(industry, roleKey);
-		if (!hasAll(permSet, requiredPermissions)) {
-			throw new Error("You don't have the required permissions.");
-		}
-	}
+        if (
+            tenAllowed.length > 0 &&
+            !roleAllowed(tenAllowed, tenantRole) &&
+            !requiredPermissions?.length
+        ) {
+            throw new Error(
+                "You don't have the required permissions in this workspace."
+            );
+        }
+    }
 
-	return {
-		userToken: token,
-		userTenant,
-		roles: { systemRole, tenantRole },
-		enforced: { system: sysAllowed, tenant: tenAllowed, action },
-	};
+    if (requiredPermissions?.length) {
+        const industry = userTenant?.tenantId?.industry;
+        if (!industry)
+            throw new Error("Missing industry for permission check.");
+        const roleKey = userTenant?.role; // from your membership
+        const permSet = expandPermissions(industry, roleKey);
+        if (!hasAll(permSet, requiredPermissions)) {
+            throw new Error(
+                "You don't have the required permissions to access the data"
+            );
+        }
+    }
+
+    return {
+        userToken: token,
+        userTenant,
+        roles: { systemRole, tenantRole },
+        enforced: { system: sysAllowed, tenant: tenAllowed, action },
+    };
 }
 
 /**
@@ -122,73 +134,85 @@ async function requireUserWithRole({
  */
 
 function allowedFieldsForAction(
-	configForCategory: any,
-	action: Action,
-	roles: Roles,
-	opts: {
-		categoryName: string;
-		industry: string;
-		tenantRoleKey?: string | null;
-	}
+    configForCategory: any,
+    action: Action,
+    roles: Roles,
+    opts: {
+        categoryName: string;
+        industry: string;
+        tenantRoleKey?: string | null;
+    }
 ) {
-	const { categoryName, industry, tenantRoleKey } = opts;
+    const { categoryName, industry, tenantRoleKey } = opts;
 
-	const defs = configForCategory?.forms?.[action]?.values ?? [];
-	const perms = expandPermissions(industry, tenantRoleKey);
-	const base = new Set<string>();
+    const formValues = configForCategory?.forms?.[action]?.values ?? [];
+    const perms = expandPermissions(industry, tenantRoleKey);
+    const base = new Set<string>();
 
-	for (const f of defs) {
-		const fieldRoleList = f?.access?.[action] as string[] | undefined;
-		const explicitPerms = f?.access?.[`${action}Perms` as const] as
-			| string[]
-			| undefined;
+    for (const formValue of formValues) {
+        const fieldRoleList = formValue?.access?.[action] as
+            | string[]
+            | undefined;
+        const explicitPerms = formValue?.access?.[`${action}Perms` as const] as
+            | string[]
+            | undefined;
 
-		const cfgPass = fieldRoleList
-			? roleAllowed(fieldRoleList, roles.tenantRole)
-			: canDoCategory(configForCategory, action, roles);
+        const cfgPass = fieldRoleList
+            ? roleAllowed(fieldRoleList, roles.tenantRole)
+            : canDoCategory(configForCategory, action, roles);
 
-		const implicitPerms = [
-			`${categoryName}.fields:${f.name}:${action}`,
-			`${categoryName}.fields:${f.name}:*`,
-			`${categoryName}:${action}`,
-			`${categoryName}:*`,
-			`*`,
-		];
-		const permPass = hasAnyPerm(
-			perms,
-			explicitPerms?.length ? explicitPerms : implicitPerms
-		);
+        const implicitPerms = [
+            `${categoryName}.fields:${formValue.name}:${action}`,
+            `${categoryName}.fields:${formValue.name}:*`,
+            `${categoryName}:${action}`,
+            `${categoryName}:*`,
+            `*`,
+        ];
+        const permPass = hasAnyPerm(
+            perms,
+            explicitPerms?.length ? explicitPerms : implicitPerms
+        );
 
-		if (cfgPass || permPass) base.add(f.name);
-	}
+        if (cfgPass || permPass) base.add(formValue.name);
+    }
 
-	// Optional virtual toggle
-	if (
-		action === "update" &&
-		configForCategory?.forms?.update?.hasSepareteActivationToggle
-	) {
-		const togRoles =
-			configForCategory?.forms?.update?.activationAccess?.update ??
-			configForCategory?.access?.tenant?.update ??
-			[];
-		const rolePass = roleAllowed(togRoles, roles.tenantRole);
-		const permPass = hasAnyPerm(perms, [
-			`${categoryName}.fields:isActive:update`,
-			`${categoryName}:${action}`,
-			`${categoryName}:*`,
-			`*`,
-		]);
-		if (rolePass || permPass) base.add("isActive");
-	}
+    // Optional virtual toggle
+    if (
+        action === "update" &&
+        configForCategory?.forms?.update?.hasSepareteActivationToggle
+    ) {
+        const togRoles =
+            configForCategory?.forms?.update?.activationAccess?.update ??
+            configForCategory?.access?.tenant?.update ??
+            [];
 
-	// --- APPLY FIELD CAP (whitelist) from registry ---
-	const cap = getFieldWhitelist(industry, tenantRoleKey, categoryName, action);
-	if (!cap || cap.has("*")) return base; // no cap
+        const rolePass = roleAllowed(togRoles, roles.tenantRole);
+        const permPass = hasAnyPerm(perms, [
+            `${categoryName}.fields:isActive:update`,
+            `${categoryName}.fields:isActive:*`,
+            `${categoryName}:${action}`,
+            `${categoryName}:*`,
+            `*`,
+        ]);
+        if (rolePass || permPass) base.add("isActive");
+    }
 
-	// intersect
-	const out = new Set<string>();
-	for (const name of base) if (cap.has(name)) out.add(name);
-	return out;
+    // --- APPLY FIELD CAP (whitelist) from registry ---
+
+    const cap = getFieldWhitelist(
+        industry,
+        tenantRoleKey,
+        categoryName,
+        action
+    );
+
+    if (!cap || cap.has("*")) return base; // no cap
+
+    // intersect
+    const out = new Set<string>();
+    for (const name of base) if (cap.has(name)) out.add(name);
+
+    return out;
 }
 
 export { requireUserWithRole, allowedFieldsForAction };

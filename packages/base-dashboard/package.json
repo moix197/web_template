@@ -20,7 +20,8 @@
         "react-dom": "*",
         "flowbite-react": "*",
         "@moix197/notifications": "*",
-        "@moix197/base-ui": "*"
+        "@moix197/base-ui": "*",
+        "@moix197/helpers": "*"
     },
     "devDependencies": {
         "tailwindcss": "*"

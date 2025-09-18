@@ -1,50 +1,202 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-	content: [
-		"./packages/**/*.{js,ts,jsx,tsx}",
-		".flowbite-react\\class-list.json",
-	],
-	theme: {
-		extend: {
-			height: {
-				screen: "100svh",
-			},
-			backgroundImage: {
-				paperBg: "url(/images/bg/paper_bg.jpg)",
-				leatherBg: "url(/images/bg/leather_bg.png)",
-				"gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
-				"gradient-conic":
-					"conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
-			},
-			colors: {
-				primary: "#111827",
-				"primary-600": "#111827",
-				secondary: "#fff",
-				third: "#1D4ED8",
-				thirdDark: "#1E3A8A",
-				error: "#ff7171ff",
-				"error-strong": "#c22020ff",
-				success: "#A7F3D0",
-				"success-strong": "#064E3B",
-				successStrong: "#064E3B",
-			},
-			boxShadow: {
-				black: "0px -1px 20px 10px rgba(0,0,0,1)",
-				"black-sm": "2px 2px 9px 4px rgba(0,0,0,1)",
-				third: "0px -1px 12px -4px rgba(10,133,92,1)",
-				red: "0px -1px 12px -4px rgba(248,113,113,1)",
-			},
-			fill: {
-				third: "#1D4ED8",
-			},
-		},
-	},
-	plugins: [
-		function ({ addVariant }: { addVariant: Function }) {
-			addVariant("child", "& > *");
-			addVariant("child-hover", "& > *:hover");
-		},
-	],
+    content: [
+        "./packages/**/*.{js,ts,jsx,tsx}",
+        ".flowbite-react\\class-list.json",
+    ],
+    theme: {
+        extend: {
+            height: {
+                screen: "100svh",
+            },
+            backgroundImage: {
+                paperBg: "url(/images/bg/paper_bg.jpg)",
+                leatherBg: "url(/images/bg/leather_bg.png)",
+                "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
+                "gradient-conic":
+                    "conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
+            },
+            colors: {
+                primary: "#111827",
+                "primary-600": "#111827",
+                secondary: "#fff",
+                third: "#1D4ED8",
+                thirdDark: "#1E3A8A",
+                "third-dark": "#1E3A8A",
+                error: "#ff7171ff",
+                "error-strong": "#c22020ff",
+                success: "#A7F3D0",
+                "success-strong": "#064E3B",
+                successStrong: "#064E3B",
+            },
+            boxShadow: {
+                black: "0px -1px 20px 10px rgba(0,0,0,1)",
+                "black-sm": "2px 2px 9px 4px rgba(0,0,0,1)",
+                third: "0px -1px 12px -4px rgba(10,133,92,1)",
+                red: "0px -1px 12px -4px rgba(248,113,113,1)",
+            },
+            fill: {
+                third: "#1D4ED8",
+            },
+            keyframes: {
+                // === Fades ===
+                fade_in: {
+                    "0%": { opacity: 0 },
+                    "100%": { opacity: 1 },
+                },
+                fade_out: {
+                    "0%": { opacity: 1 },
+                    "100%": { opacity: 0 },
+                },
+                fade_in_up: {
+                    "0%": { transform: "translateY(20px)", opacity: 0 },
+                    "100%": { transform: "translateY(0)", opacity: 1 },
+                },
+
+                // === Slides ===
+                slide_up: {
+                    "0%": { transform: "translateY(100%)", opacity: 0 },
+                    "100%": { transform: "translateY(0)", opacity: 1 },
+                },
+                slide_down: {
+                    "0%": { transform: "translateY(-100%)", opacity: 0 },
+                    "100%": { transform: "translateY(0)", opacity: 1 },
+                },
+                slide_in_left: {
+                    "0%": { transform: "translateX(-100%)", opacity: 0 },
+                    "100%": { transform: "translateX(0)", opacity: 1 },
+                },
+                slide_in_right: {
+                    "0%": { transform: "translateX(100%)", opacity: 0 },
+                    "100%": { transform: "translateX(0)", opacity: 1 },
+                },
+
+                // === Scale / Pop ===
+                pop: {
+                    "0%": { transform: "scale(0.8)", opacity: 0 },
+                    "100%": { transform: "scale(1)", opacity: 1 },
+                },
+                bounce_in: {
+                    "0%": { transform: "scale(0.5)", opacity: 0 },
+                    "60%": { transform: "scale(1.1)", opacity: 1 },
+                    "100%": { transform: "scale(1)", opacity: 1 },
+                },
+
+                // === Wiggles / Shakes ===
+                wiggle: {
+                    "0%, 100%": { transform: "rotate(-3deg)" },
+                    "50%": { transform: "rotate(3deg)" },
+                },
+                shake: {
+                    "0%, 100%": { transform: "translateX(0)" },
+                    "20%": { transform: "translateX(-5px)" },
+                    "40%": { transform: "translateX(5px)" },
+                    "60%": { transform: "translateX(-5px)" },
+                    "80%": { transform: "translateX(5px)" },
+                },
+
+                // === Rotations ===
+                spin_in: {
+                    "0%": { transform: "rotate(-180deg)", opacity: 0 },
+                    "100%": { transform: "rotate(0)", opacity: 1 },
+                },
+                flip: {
+                    "0%": { transform: "rotateY(90deg)", opacity: 0 },
+                    "100%": { transform: "rotateY(0)", opacity: 1 },
+                },
+
+                // === Pulse / Heart ===
+                heartbeat: {
+                    "0%, 100%": { transform: "scale(1)" },
+                    "25%": { transform: "scale(1.1)" },
+                    "50%": { transform: "scale(0.95)" },
+                    "75%": { transform: "scale(1.05)" },
+                },
+
+                heartbeat_stop: {
+                    "0%, 100%": { transform: "scale(1)" },
+                    "13%": { transform: "scale(1.03)" },
+                    "26%": { transform: "scale(0.98)" },
+                    "39%": { transform: "scale(1.03)" },
+                    "52%": { transform: "scale(1)" },
+                },
+
+                // === Shimmer (Skeleton loader) ===
+                shimmer: {
+                    "0%": { backgroundPosition: "-200px 0" },
+                    "100%": { backgroundPosition: "200px 0" },
+                },
+
+                // Floating (good for icons or avatars)
+                float: {
+                    "0%, 100%": { transform: "translateY(0)" },
+                    "50%": { transform: "translateY(-6px)" },
+                },
+                // Swing (good for tooltips or hanging items)
+                swing: {
+                    "20%": { transform: "rotate(15deg)" },
+                    "40%": { transform: "rotate(-10deg)" },
+                    "60%": { transform: "rotate(5deg)" },
+                    "80%": { transform: "rotate(-5deg)" },
+                    "100%": { transform: "rotate(0deg)" },
+                },
+                // Zoom in background (useful for modals)
+                zoom_in: {
+                    "0%": { transform: "scale(0.9)", opacity: 0 },
+                    "100%": { transform: "scale(1)", opacity: 1 },
+                },
+                // Zoom out
+                zoom_out: {
+                    "0%": { transform: "scale(1)", opacity: 1 },
+                    "100%": { transform: "scale(0.9)", opacity: 0 },
+                },
+
+                rotate_quarter_and_pause: {
+                    "0%, 100%": { transform: "rotate(180deg)" },
+                    "25%": { transform: "rotate(45deg)" },
+                    "50%": { transform: "rotate(90deg)" },
+                    "75%": { transform: "rotate(135deg)" },
+                },
+            },
+            animation: {
+                fade_in: "fade_in 0.5s ease-in forwards",
+                fade_out: "fade_out 0.5s ease-out forwards",
+                fade_in_up: "fade_in_up 0.5s ease-out forwards",
+
+                slide_up: "slide_up 0.2s ease-out forwards",
+                slide_down: "slide_down 0.4s ease-out forwards",
+                slide_in_left: "slide_in_left 0.4s ease-out forwards",
+                slide_in_right: "slide_in_right 0.4s ease-out forwards",
+
+                pop: "pop 0.3s ease-out forwards",
+                bounce_in: "bounce_in 0.3s ease-out forwards",
+
+                wiggle: "wiggle 0.5s ease-in-out infinite",
+                rotate_quarter_and_pause:
+                    "rotate_quarter_and_pause 10s steps(4, end) infinite",
+                shake: "shake 0.4s ease-in-out",
+
+                spin_in: "spin_in 0.6s ease-out forwards",
+                flip: "flip 0.6s ease-out forwards",
+
+                heartbeat: "heartbeat 1.2s ease-in-out infinite",
+                heartbeat_stop: "heartbeat_stop 2s ease-in-out infinite",
+                shimmer: "shimmer 1.5s linear infinite",
+
+                float: "float 3s ease-in-out infinite",
+                swing: "swing 1s ease-in-out",
+                zoom_in: "zoom_in 0.4s ease-out forwards",
+                zoom_out: "zoom_out 0.4s ease-out forwards",
+                // NOTE the "s" in 0.5s and the steps()
+            },
+        },
+    },
+    plugins: [
+        function ({ addVariant }: { addVariant: Function }) {
+            addVariant("child", "& > *");
+            addVariant("child-hover", "& > *:hover");
+        },
+    ],
 };
 export default config;

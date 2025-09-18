@@ -4,73 +4,80 @@ import { createContext, useCallback, useMemo, useState } from "react";
 const TenantDataContext = createContext<any>(null);
 
 function TenantDataContainer({
-	children,
-	configByTenant,
-	activeTenantSlug, // slug in the URL (source of truth)
-	DataHandlerContainer,
+    children,
+    configByTenant,
+    activeTenantSlug, // slug in the URL (source of truth)
+    DataHandlerContainer,
 }: {
-	children: React.ReactNode;
-	configByTenant: Record<string, any>;
-	activeTenantSlug: string;
-	DataHandlerContainer: React.ComponentType<{
-		config: any;
-		children: React.ReactNode;
-		scopeKey?: string;
-		onTenantsReady?: (tenants: any, scopeKey?: string) => void;
-	}>;
+    children: React.ReactNode;
+    configByTenant: Record<string, any>;
+    activeTenantSlug: string;
+    DataHandlerContainer: React.ComponentType<{
+        config: any;
+        children: React.ReactNode;
+        scopeKey?: string;
+        onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+    }>;
 }) {
-	// Start empty; will be populated once tenants arrive from Dashboard
-	const [activeTenantIndustry, setActiveTenantIndustry] = useState<string>("");
-	const [activeTenant, setActiveTenant] = useState<any>(null);
+    // Start empty; will be populated once tenants arrive from Dashboard
+    const [activeTenantIndustry, setActiveTenantIndustry] =
+        useState<string>("");
+    const [activeTenant, setActiveTenant] = useState<any>(null);
 
-	// Receive tenants list ONCE per scopeKey from Dashboard and resolve industry via slug
-	const handleTenantsReady = useCallback(
-		(tenants: any[]) => {
-			if (!Array.isArray(tenants)) return;
+    // Receive tenants list ONCE per scopeKey from Dashboard and resolve industry via slug
+    const handleTenantsReady = useCallback(
+        (tenants: any[]) => {
+            if (!Array.isArray(tenants)) return;
 
-			const matchBySlug = tenants.find(
-				(t: any) => String(t?.slug) === String(activeTenantSlug)
-			);
-			setActiveTenant(matchBySlug || null);
-			const nextIndustry: string = matchBySlug?.industry || "";
+            const matchBySlug = tenants.find(
+                (t: any) => String(t?.slug) === String(activeTenantSlug)
+            );
+            setActiveTenant(matchBySlug || null);
+            const nextIndustry: string = matchBySlug?.industry || "";
 
-			if (nextIndustry && nextIndustry !== activeTenantIndustry) {
-				setActiveTenantIndustry(nextIndustry);
-			}
-		},
-		[activeTenantSlug, activeTenantIndustry]
-	);
+            if (nextIndustry && nextIndustry !== activeTenantIndustry) {
+                setActiveTenantIndustry(nextIndustry);
+            }
+        },
+        [activeTenantSlug, activeTenantIndustry]
+    );
 
-	const selectedConfig = useMemo(() => {
-		const common = configByTenant.common?.categories || [];
-		const byIndustry =
-			activeTenantIndustry && configByTenant[activeTenantIndustry]?.categories
-				? configByTenant[activeTenantIndustry].categories
-				: [];
-		return { categories: [...common, ...byIndustry] };
-	}, [configByTenant, activeTenantIndustry]);
+    const selectedConfig = useMemo(() => {
+        const common = configByTenant.common?.categories || [];
+        const byIndustry =
+            activeTenantIndustry &&
+            configByTenant[activeTenantIndustry]?.categories
+                ? configByTenant[activeTenantIndustry].categories
+                : [];
+        return { categories: [...common, ...byIndustry] };
+    }, [configByTenant, activeTenantIndustry]);
 
-	return (
-		<TenantDataContext.Provider
-			value={{ activeTenantIndustry, setActiveTenantIndustry, activeTenant }}
-		>
-			{selectedConfig ? (
-				<DataHandlerContainer
-					activeTenantId={activeTenant?._id || ""}
-					scopeKey={activeTenantSlug} // if you prefer, you can later swap this to tenantId
-					config={selectedConfig}
-					onTenantsReady={handleTenantsReady}
-				>
-					<RealtimeDashboardBridge
-						tenantId={activeTenant?._id || ""}
-					></RealtimeDashboardBridge>
-					{children}
-				</DataHandlerContainer>
-			) : (
-				<div>No config found for tenant: {activeTenantIndustry}</div>
-			)}
-		</TenantDataContext.Provider>
-	);
+    return (
+        <TenantDataContext.Provider
+            value={{
+                activeTenantIndustry,
+                setActiveTenantIndustry,
+                activeTenant,
+                activeTenantSlug,
+            }}
+        >
+            {selectedConfig ? (
+                <DataHandlerContainer
+                    activeTenantId={activeTenant?._id || ""}
+                    scopeKey={activeTenantSlug} // if you prefer, you can later swap this to tenantId
+                    config={selectedConfig}
+                    onTenantsReady={handleTenantsReady}
+                >
+                    <RealtimeDashboardBridge
+                        tenantId={activeTenant?._id || ""}
+                    ></RealtimeDashboardBridge>
+                    {children}
+                </DataHandlerContainer>
+            ) : (
+                <div>No config found for tenant: {activeTenantIndustry}</div>
+            )}
+        </TenantDataContext.Provider>
+    );
 }
 
 export { TenantDataContainer, TenantDataContext };

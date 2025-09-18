@@ -6,7 +6,7 @@ import { LoadingCont } from "@moix197/base-ui";
 
 //prettier-ignore
 const theme = {
-	"base": "flex",
+	"base": "flex cursor-pointer",
 	"addon": "inline-flex items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-600 dark:text-gray-400",
 	"field": {
 	  "select": {
@@ -24,128 +24,159 @@ const theme = {
   }
 
 interface InputSelectProps {
-	value: any;
-	setValue: (value: any) => void;
-	name: string;
-	label?: string;
-	placeholder?: string;
-	children?: React.ReactNode;
-	disable?: boolean;
-	multiValue?: any;
-	setMultiValue?: (value: any) => void;
-	isMultiValue?: boolean;
-	toolTipData?: string;
-	options?: any[];
-	keyToUseAsValue?: string;
-	operationType?: string;
-	cb?: any;
+    value: any;
+    setValue: (value: any) => void;
+    name: string;
+    label?: string;
+    placeholder?: string;
+    children?: React.ReactNode;
+    disable?: boolean;
+    multiValue?: any;
+    setMultiValue?: (value: any) => void;
+    isMultiValue?: boolean;
+    toolTipData?: string;
+    options?: any[];
+    keyToUseAsValue?: string;
+    keyToDisplay?: string;
+    operationType?: string;
+    setExtraValueFromOptions?: any;
+    setters?: any;
+    cb?: any;
 }
 function InputSelect({
-	value,
-	setValue,
-	name,
-	label = "",
-	placeholder,
-	children = null,
-	disable = false,
-	multiValue = null,
-	setMultiValue,
-	isMultiValue = false,
-	toolTipData = "",
-	operationType,
-	options = [],
-	cb,
-	keyToUseAsValue = "_id",
+    value,
+    setValue,
+    name,
+    label = "",
+    placeholder,
+    children = null,
+    disable = false,
+    multiValue = null,
+    setMultiValue,
+    isMultiValue = false,
+    toolTipData = "",
+    operationType,
+    options = [],
+    cb,
+    keyToUseAsValue = "_id",
+    setExtraValueFromOptions = [],
+    setters,
+    keyToDisplay = "name",
 }: InputSelectProps) {
-	const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
-	const [latestValue, setLatestValue] = useState(value);
-	const [isLoading, setIsLoading] = useState(false);
+    const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
+    const [latestValue, setLatestValue] = useState(value);
+    const [isLoading, setIsLoading] = useState(false);
 
-	useEffect(() => {
-		if (Object.prototype.toString.call(options) === "[object Array]") {
-			setOptionsToUse(options);
-		}
-	}, []);
+    useEffect(() => {
+        if (Object.prototype.toString.call(options) === "[object Array]") {
+            setOptionsToUse(options);
+        }
+    }, []);
 
-	/*useEffect(() => {
-		update();
-	}, [value]);*/
+    async function update(newValue, labelValue) {
+        if (latestValue == newValue || operationType !== "update") return;
+        setIsLoading(true);
+        const tempObj = {};
+        tempObj[name] = newValue;
 
-	async function update(newValue) {
-		if (latestValue == newValue || operationType !== "update") return;
-		setIsLoading(true);
-		const tempObj = {};
-		tempObj[name] = newValue;
+        if (setExtraValueFromOptions) {
+            for (const item of setExtraValueFromOptions) {
+                tempObj[item?.key] = labelValue;
+            }
+        }
 
-		const response = await cb(tempObj);
-		setIsLoading(false);
-		if (!response.err) {
-			setLatestValue(newValue);
-		}
-	}
+        const response = await cb(tempObj);
+        setIsLoading(false);
+        if (!response.err) {
+            setLatestValue(newValue);
+        }
+    }
 
-	useDashboardData(options, setOptionsToUse);
+    function setValueForExtraOptions(value) {
+        //we can expand this by adding data attributes with diffent values but we have no time now, so just using the label value at this point.
+        for (const item of setExtraValueFromOptions) {
+            setters[item?.key](value);
+        }
+    }
 
-	return (
-		<div className="mb-1">
-			{label && (
-				<div>
-					<FormLabel>{label}</FormLabel>
-				</div>
-			)}
-			<div className="flex relative">
-				<LoadingCont
-					isLoading={isLoading}
-					className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
-				></LoadingCont>
-				<Select
-					className="w-full text-secondary uppercase "
-					theme={theme}
-					value={value}
-					color="custom"
-					onChange={(e) => {
-						if (isMultiValue) {
-							const itemExists = multiValue.findIndex(
-								(item: any) => item === e.target.value
-							);
-							if (itemExists !== -1) {
-								//handleError({ message: "That address is already an admin" });
-								return;
-							}
+    //TODO PASS THE OPTIONS FROM THE MAIN APP PARENT DONE TO USE
+    //DOING THIS BECAUSE IS QUICK AND THERE'S OTHER STUFF TO
+    //PRIORITIZE NOW
+    useDashboardData(options, setOptionsToUse);
 
-							let valAry = multiValue;
-							valAry.push(e.target.value);
-							setMultiValue && setMultiValue(valAry);
-							return;
-						}
+    return (
+        <div className="mb-1">
+            {label && (
+                <div>
+                    <FormLabel>{label}</FormLabel>
+                </div>
+            )}
+            <div className="flex relative ">
+                <LoadingCont
+                    isLoading={isLoading}
+                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                ></LoadingCont>
+                <Select
+                    className="w-full text-secondary uppercase "
+                    theme={theme}
+                    value={value}
+                    color="custom"
+                    onChange={(e) => {
+                        if (isMultiValue) {
+                            const itemExists = multiValue.findIndex(
+                                (item: any) => item === e.target.value
+                            );
+                            if (itemExists !== -1) {
+                                //handleError({ message: "That address is already an admin" });
+                                return;
+                            }
 
-						setValue(e.target.value);
-						update(e.target.value);
-					}}
-					disabled={disable}
-				>
-					<option value="default" className="!bg-gray-900" disabled>
-						{placeholder}
-					</option>
+                            let valAry = multiValue;
+                            valAry.push(e.target.value);
+                            setMultiValue && setMultiValue(valAry);
+                            return;
+                        }
 
-					{optionsToUse &&
-						optionsToUse.map((item, index) => {
-							return (
-								<option
-									value={
-										item[keyToUseAsValue] ? item[keyToUseAsValue] : item.value
-									}
-									className="!bg-gray-900"
-									key={`${item._id}_${index}`}
-								>
-									{item.name}
-								</option>
-							);
-						})}
-				</Select>
-			</div>
-		</div>
-	);
+                        if (operationType !== "update") {
+                            setValueForExtraOptions(
+                                e.target.selectedOptions[0].innerHTML
+                            );
+                        }
+                        setValue(e.target.value);
+                        update(
+                            e.target.value,
+                            e.target.selectedOptions[0].innerHTML
+                        );
+                    }}
+                    disabled={disable}
+                >
+                    <option
+                        value="default"
+                        className="!bg-gray-900"
+                        disabled
+                    ></option>
+
+                    {optionsToUse &&
+                        optionsToUse.map((item, index) => {
+                            return (
+                                <option
+                                    onClick={() => alert("oka")}
+                                    value={
+                                        item[keyToUseAsValue]
+                                            ? item[keyToUseAsValue]
+                                            : item.value
+                                    }
+                                    className="!bg-gray-900 uppercase"
+                                    key={`${item._id}_${index}`}
+                                >
+                                    {item[keyToDisplay]}
+                                </option>
+                            );
+                        })}
+                </Select>
+            </div>
+        </div>
+    );
 }
 
 export default InputSelect;

@@ -10,63 +10,67 @@ const { Schema, model, models, Types } = mongoose;
  * owner of the tenant has to pay for them (e.g. "Free", "Pro", "Enterprise").
  */
 const planSchema = new Schema(
-	{
-		// Who owns this plan?
-		tenantId: {
-			type: Types.ObjectId,
-			ref: "Tenant",
-			default: null,
-			index: true,
-		},
+    {
+        // Who owns this plan?
+        tenantId: {
+            type: Types.ObjectId,
+            ref: "Tenant",
+            default: null,
+            index: true,
+        },
 
-		// Catalog fields
-		code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug
-		name: { type: String, required: true },
-		desc: { type: String, default: "" },
+        // Catalog fields
+        code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug
+        name: { type: String, required: true },
+        desc: { type: String, default: "" },
 
-		// Pricing/interval
-		price: { type: Number, required: true },
-		currency: { type: String, default: "USD" },
-		interval: {
-			type: String,
-			enum: ["day", "week", "month", "year", "unlimited"],
-			default: "unlimited",
-		},
-		intervalCount: { type: Number, default: 1 }, // every N intervals
-		isActive: { type: Boolean, default: true, index: true },
+        // Pricing/interval
+        price: { type: Number, required: true },
+        currency: { type: String, default: "USD" },
+        interval: {
+            type: String,
+            enum: ["day", "week", "month", "year", "unlimited"],
+            default: "unlimited",
+        },
+        intervalCount: { type: Number, default: 1 }, // every N intervals
+        isActive: { type: Boolean, default: true, index: true },
 
-		// Optional: tenant-defined payment method restrictions
-		paymentMethods: [{ type: Types.ObjectId, ref: "PaymentMethod" }],
+        // Optional: tenant-defined payment method restrictions
+        paymentMethods: [{ type: Types.ObjectId, ref: "PaymentMethod" }],
+        ownerType: {
+            type: String,
+            enum: ["system", "tenant"],
+            default: "tenant",
+        },
+        targetType: {
+            type: String,
+            enum: ["tenant", "user", "customer"],
+            default: "customer",
+        },
+        // “Features”/entitlements; for system plans this is where you put limits
+        features: [
+            {
+                description: { type: String },
+                status: {
+                    type: String,
+                    enum: ["highlight", "regular", "deEmphasize"],
+                    default: "regular",
+                },
+                isActive: { type: Boolean, default: true },
+            },
+        ],
 
-		// “Features”/entitlements; for system plans this is where you put limits
-		features: [
-			{
-				description: { type: String },
-				status: {
-					type: String,
-					enum: ["highlight", "regular", "deEmphasize"],
-					default: "regular",
-				},
-				isActive: { type: Boolean, default: true },
-			},
-		],
+        // System-plan entitlements (limits/flags your app enforces)
+        entitlements: [{ type: String }], // ["payments",
+        limits: { type: Schema.Types.Mixed, default: () => ({}) }, // flexible bag
 
-		// System-plan entitlements (limits/flags your app enforces)
-		entitlements: {
-			maxUsers: { type: Number, default: 1 },
-			maxTenants: { type: Number, default: 1 },
-			features: [{ type: String }], // ["payments","api_access",...]
-			limits: { type: Schema.Types.Mixed, default: {} }, // flexible bag
-		},
-
-		meta: { type: Schema.Types.Mixed, default: {} },
-	},
-	{ timestamps: true }
+        meta: { type: Schema.Types.Mixed, default: () => ({}) },
+    },
+    { timestamps: true }
 );
 
 // Uniqueness per owner scope (same code/name can exist for different tenants or for system)
-planSchema.index({ ownerType: 1, ownerId: 1, code: 1 }, { unique: true });
-planSchema.index({ ownerType: 1, ownerId: 1, name: 1 }, { unique: true });
+planSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });
 
 const Plan = models.Plan || model("Plan", planSchema);
 
