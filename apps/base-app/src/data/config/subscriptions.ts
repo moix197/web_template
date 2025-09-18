@@ -1,37 +1,46 @@
 const subscriptions = {
-	data: {
-		name: "subscriptions",
-		singularName: "Subscription",
-		pluralName: "Subscriptions",
-		hideFromNav: true,
-	},
-	itemsTable: {
-		values: ["name", "totalAmount"],
-		indexValueName: "",
-	},
-	forms: {
-		new: [],
-		update: {
-			related: [
-				{
-					name: "transactions",
-					relatedValue: "paymentId",
-					passedValue: "_id",
-					showAsArrayList: true,
-					useDrawerToUpdate: true,
-					itemsTable: {
-						values: ["transactionId", "amount", "status"],
-					},
-					/*newItem: {
+    data: {
+        name: "subscriptions",
+        singularName: "Subscription",
+        pluralName: "Subscriptions",
+        hideFromNav: true,
+    },
+    itemsTable: {
+        values: ["name", "totalAmount"],
+        indexValueName: "",
+    },
+    forms: {
+        new: [],
+        read: {
+            values: [
+                { name: "isActive" },
+                { name: "price" },
+                { name: "currency" },
+                { name: "interval" },
+                { name: "status" },
+            ],
+        },
+        update: {
+            /* related: [
+                {*/
+            /*name: "transactions",
+                    relatedValue: "paymentId",
+                    passedValue: "_id",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: ["transactionId", "amount", "status"],
+                    },*/
+            /*newItem: {
 						amount: "0",
 						paymentMethod: null,
 						status: "pending",
 						transactionId: "0f",
 					},*/
-				},
-			],
+            /*},
+            ],*/
 
-			/*arrayList: [
+            /*arrayList: [
 				{
 					name: "transactions",
 					sectionTitle: "Transactions",
@@ -47,49 +56,69 @@ const subscriptions = {
 				},
 			],*/
 
-			values: [
-				{
-					name: "totalAmount",
-					label: "total Amount",
-					placeholder: "Enter the final Amount",
-					type: "text",
-					validation: "price",
-				},
-				{
-					name: "parts",
-					label: "Divide the payment in parts",
-					placeholder: "Enter the number of parts here",
-					type: "number",
-					validation: "number",
-				},
-				{
-					name: "status",
-					label: "Select the status",
-					type: "select",
-					validation: "text",
-					options: [
-						{ value: "pending", name: "Pending" },
-						{ value: "paid", name: "Paid" },
-						{ value: "unpaid", name: "Unpaid" },
-					],
-				},
-				{
-					name: "discount",
-					label: "Discount",
-					placeholder: "Enter your discount percentage here",
-					type: "number",
-					validation: "price",
-				},
-				{
-					name: "notes",
-					label: "Payment notes",
-					placeholder: "Enter your payment notes here",
-					type: "textarea",
-					validation: "textAllowEmptyString",
-				},
-			],
-		},
-	},
+            values: [
+                {
+                    name: "plans",
+                    label: "Plan",
+                    type: "select",
+                    validation: "text",
+                    options: "system.plans",
+                },
+                {
+                    name: "price",
+                    label: "Price",
+                    placeholder: "Subscription price",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "currency",
+                    label: "Currency",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "usd", name: "USD" },
+                        { value: "eur", name: "EUR" },
+                        { value: "gbp", name: "GBP" },
+                        { value: "ars", name: "ARS" },
+                    ],
+                },
+
+                {
+                    name: "interval",
+                    label: "Interval",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "day", name: "day" },
+                        { value: "week", name: "week" },
+                        { value: "month", name: "month" },
+                        { value: "year", name: "year" },
+                        { value: "unlimited", name: "unlimited" },
+                    ],
+                },
+                {
+                    name: "status",
+                    label: "Select the status",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "active", name: "Active" },
+                        { value: "paused", name: "Paused" },
+                        { value: "canceled", name: "Canceled" },
+                    ],
+                },
+
+                /*{
+                    name: "notes",
+                    label: "Payment notes",
+                    placeholder: "Enter your payment notes here",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },*/
+            ],
+        },
+    },
 };
 
 export default subscriptions;

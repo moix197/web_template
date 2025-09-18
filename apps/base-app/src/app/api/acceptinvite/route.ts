@@ -7,69 +7,77 @@ import { updateItemFromDb } from "@moix197/db";
 import { hashToken } from "@moix197/helpers/src/utils";
 
 interface CreateRequestBody {
-	category: string;
-	data: Record<string, unknown>;
+    category: string;
+    data: Record<string, unknown>;
 }
 
 interface CreateResponse {
-	err?: boolean;
-	message: string;
-	value: {
-		_id?: string;
-		[key: string]: unknown;
-	};
+    err?: boolean;
+    message: string;
+    value: {
+        _id?: string;
+        [key: string]: unknown;
+    };
 }
 
 async function accepInvite(req: Request): Promise<CreateResponse> {
-	const body = (await req.json()) as CreateRequestBody;
-	const { token, tenantId } = body;
+    const body = (await req.json()) as CreateRequestBody;
+    const { token, tenantId } = body;
 
-	const { userToken } = await requireUserWithRole({
-		req,
-		allowedSystemRoles: ["owner", "admin", "user"],
-		secret: process.env.NEXTAUTH_SECRET!,
-	});
+    const { userToken } = await requireUserWithRole({
+        req,
+        allowedSystemRoles: ["owner", "user"],
+        category: "invites",
+        secret: process.env.NEXTAUTH_SECRET!,
+        data: { tenantId: tenantId },
+    });
 
-	const tokenHash = hashToken(token);
+    const tokenHash = hashToken(token);
 
-	const inviteItem = await checkIfItemExistsOnDb({
-		category: "invites",
-		data: { tokenHash, tenantId, email: userToken.email, status: "pending" },
-		models: basicModels,
-		populate: {
-			path: "tenantId",
-		},
-	});
+    const inviteItem = await checkIfItemExistsOnDb({
+        category: "invites",
+        data: {
+            tokenHash,
+            tenantId,
+            account: userToken.account,
+            status: "pending",
+        },
+        models: basicModels,
+        populate: {
+            path: "tenantId",
+        },
+    });
 
-	if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
-		throw new Error("The invitation is expired");
-	}
+    if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
+        throw new Error("The invitation is expired");
+    }
 
-	await addItemToDb({
-		category: "userTenants",
-		data: {
-			userId: userToken.id,
-			tenantId: inviteItem?.tenantId?._id,
-			role: inviteItem.role,
-			status: "active",
-		},
-		models: basicModels,
-	});
-	//TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
+    await addItemToDb({
+        category: "userTenants",
+        data: {
+            userId: userToken.id,
+            tenantId: inviteItem?.tenantId?._id,
+            role: inviteItem.role,
+            displayName: inviteItem.account,
+            status: "active",
+        },
+        models: basicModels,
+    });
+    //TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
 
-	await updateItemFromDb({
-		id: inviteItem?._id,
-		category: "invites",
-		data: { status: "used" },
-		models: basicModels,
-	});
+    await updateItemFromDb({
+        id: inviteItem?._id,
+        category: "invites",
+        data: { status: "used" },
+        models: basicModels,
+    });
 
-	return {
-		message: `You have sucessfully joined the ${
-			inviteItem?.tenantId?.name || ""
-		} workspace`,
-		value: { tenantSlug: inviteItem?.tenantId?.slug },
-	};
+    return {
+        message: `You have sucessfully joined the ${
+            inviteItem?.tenantId?.name || ""
+        } workspace`,
+        value: { tenantSlug: inviteItem?.tenantId?.slug },
+    };
 }
 
 export const POST = apiHandler({ POST: accepInvite });

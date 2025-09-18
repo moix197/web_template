@@ -10,89 +10,94 @@ const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
 const WS_SECRET = process.env.WS_SECRET!;
 
 async function updateDataRoute(req: Request): Promise<any> {
-	const body = await req.json();
+    const body = await req.json();
 
-	const { userTenant, userToken } = await requireUserWithRole({
-		req,
-		action: "update",
-		requiredPermissions: [`${body.category}:update`],
-		category: body.category,
-		data: { tenantId: body?.activeTenant?._id },
-		populate: {
-			path: "tenantId",
-		},
-	});
+    const { userTenant, userToken } = await requireUserWithRole({
+        req,
+        action: "update",
+        allowedSystemRoles: ["owner", "user"],
+        requiredPermissions: [`${body.category}:update`],
+        category: "userTenants",
+        data: { tenantId: body?.activeTenant?._id },
+        populate: {
+            path: "tenantId",
+        },
+    });
 
-	const activeTenantConfigs = getConfigByCategory(
-		userTenant?.tenantId?.industry
-	);
-	const cfgForCat = activeTenantConfigs[body.category];
-	const allowed = allowedFieldsForAction(
-		cfgForCat,
-		"update",
-		{
-			tenantRole: userTenant?.role,
-			systemRole: userToken?.role,
-		},
-		{
-			categoryName: body.category,
-			industry: userTenant?.tenantId?.industry,
-			tenantRoleKey: userTenant?.role,
-		}
-	);
+    const activeTenantConfigs = getConfigByCategory(
+        userTenant?.tenantId?.industry
+    );
+    const cfgForCat = activeTenantConfigs[body.category];
+    const allowed = allowedFieldsForAction(
+        cfgForCat,
+        "update",
+        {
+            tenantRole: userTenant?.role,
+            systemRole: userToken?.role,
+        },
+        {
+            categoryName: body.category,
+            industry: userTenant?.tenantId?.industry,
+            tenantRoleKey: userTenant?.role,
+        }
+    );
 
-	const allDefs = cfgForCat?.forms?.update?.values ?? [];
-	const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
+    const allDefs = cfgForCat?.forms?.update?.values ?? [];
+    const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
-	const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
-		configs: activeTenantConfigs,
-		category: body.category,
-		values: body.data,
-		validFields: filteredDefs,
-		valueType: "update",
-	});
+    console.log("-----------------------------------");
+    console.log("filteredDefs", filteredDefs);
+    console.log("-----------------------------------");
 
-	await updateItemFromDb({
-		id: body.id,
-		category: body.category,
-		data: validatedValues,
-		models: basicModels,
-	});
+    const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
+        configs: activeTenantConfigs,
+        category: body.category,
+        values: body.data,
+        validFields: filteredDefs,
+        valueType: "update",
+    });
 
-	const tenantId =
-		body?.activeTenant?._id ||
-		userTenant?.tenantId?._id ||
-		userTenant?.tenantId?.toString?.(); // pick whichever is present
+    await updateItemFromDb({
+        id: body.id,
+        category: body.category,
+        data: validatedValues,
+        models: basicModels,
+    });
 
-	// Tell the realtime server to fan out a small "patch" event
-	const resp = await fetch(`${REALTIME_URL}/broadcast`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"x-ws-secret": WS_SECRET,
-		},
-		body: JSON.stringify({
-			tenantId,
-			event: "category:itemUpdated",
-			payload: {
-				tenantId,
-				category: body.category,
-				id: body.id, // NOTE: your context uses _id string; keep same value
-				patch: validatedValues, // the fields that changed
-				updatedAt: new Date().toISOString(),
-			},
-		}),
-	});
+    const tenantId =
+        body?.activeTenant?._id ||
+        userTenant?.tenantId?._id ||
+        userTenant?.tenantId?.toString?.(); // pick whichever is present
 
-	if (!resp.ok) {
-		const text = await resp.text().catch(() => "");
-		console.error("[RT] broadcast failed:", resp.status, text);
-	}
+    // Tell the realtime server to fan out a small "patch" event
+    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "x-ws-secret": WS_SECRET,
+        },
+        body: JSON.stringify({
+            tenantId,
+            event: "category:itemUpdated",
+            payload: {
+                tenantId,
+                category: body.category,
+                id: body.id, // NOTE: your context uses _id string; keep same value
+                patch: validatedValues, // the fields that changed
+                updatedAt: new Date().toISOString(),
+            },
+        }),
+    });
 
-	return {
-		message: `${body.category} item UPDATED successfully`,
-		//value: insertItem,
-	};
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => "");
+        console.error("[RT] broadcast failed:", resp.status, text);
+    }
+
+    return {
+        message: `${body.category} item UPDATED successfully`,
+        //value: insertItem,
+    };
 }
 
 export const POST = apiHandler({ POST: updateDataRoute });

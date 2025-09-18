@@ -8,47 +8,52 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 
 function Dashboard() {
-	const { category } = useParams() as {
-		category: string;
-	};
-	const { showNotification } = useNotifications();
-	const { config, attachItemToFrontData } = useContext(DashboardDataContext);
-	const { activeTenant } = useTenantData();
+    const { category } = useParams() as {
+        category: string;
+    };
+    const { showNotification } = useNotifications();
+    const { config, attachItemToFrontData } = useContext(DashboardDataContext);
+    const { activeTenant } = useTenantData();
 
-	async function createNew(formItem: object) {
-		const postItem = {
-			category,
-			activeTenant: activeTenant || null,
-			data: formItem,
-		};
-		const result = await postCall("/api/create", postItem);
-		showNotification(result);
+    async function createNew(formItem: object) {
+        const postItem = {
+            category,
+            activeTenant: activeTenant || null,
+            data: formItem,
+        };
+        const result = await postCall("/api/create", postItem);
+        showNotification(result);
 
-		if (!result.err) {
-			attachItemToFrontData(category, result.value._id, formItem, result.err);
-		}
+        if (!result.err) {
+            attachItemToFrontData(
+                category,
+                result.value._id,
+                formItem,
+                result.err
+            );
+        }
 
-		return result;
-	}
+        return result;
+    }
 
-	return (
-		<div>
-			{config[category]?.forms && (
-				<main className="flex-1  p-6 ">
-					<BasicForm
-						operationType="create"
-						formValues={config[category]?.forms["new"]}
-						title={`Create New ${config[category]?.data?.singularName}`}
-						btnText={"Create"}
-						cb={async (item: any) => {
-							await createNew(item);
-						}}
-						resetFormOnSubmit={true}
-					></BasicForm>
-				</main>
-			)}
-		</div>
-	);
+    return (
+        <div>
+            {config[category]?.forms && (
+                <main className="flex-1  p-6 ">
+                    <BasicForm
+                        operationType="create"
+                        formValues={config[category]?.forms["new"]}
+                        title={`Create New ${config[category]?.data?.singularName}`}
+                        btnText={"Create"}
+                        cb={async (item: any) => {
+                            return await createNew(item);
+                        }}
+                        resetFormOnSubmit={true}
+                    ></BasicForm>
+                </main>
+            )}
+        </div>
+    );
 }
 
 export default Dashboard;

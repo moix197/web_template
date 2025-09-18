@@ -2,70 +2,94 @@ import { Schema, model, models, Types } from "mongoose";
 
 // Subscription (recurring only)
 const subscriptionSchema = new Schema(
-	{
-		tenantId: {
-			type: Types.ObjectId,
-			ref: "Tenant",
-			required: true,
-			index: true,
-		},
+    {
+        tenantId: {
+            type: Types.ObjectId,
+            ref: "Tenant",
+            required: true,
+            index: true,
+        },
 
-		// what’s being billed (polymorphic target)
-		parentModel: {
-			type: String,
-			required: true,
-			enum: ["tenants", "books", "weddings", "gymMemberships" /*...*/],
-		},
+        // what’s being billed (polymorphic target)
+        parentModel: {
+            type: String,
+            required: true,
+            enum: ["tenants", "books", "weddings", "gymMemberships" /*...*/],
+        },
 
-		parent_id: {
-			type: Types.ObjectId,
-			required: true,
-			refPath: "parentModel",
-			index: true,
-		},
+        ownerType: {
+            type: String,
+            required: true,
+            enum: ["tenant", "user", "customer"],
+            default: "customer",
+        },
 
-		// plan snapshot
-		planId: { type: Types.ObjectId, ref: "Plan", required: true, index: true },
-		price: { type: Number, required: true, default: 0 }, // copy from plan at subscribe time
-		currency: {
-			type: String,
-			default: "usd",
-			enum: ["usd", "eur", "gbp", "ars"],
-		},
-		interval: {
-			type: String,
-			enum: ["day", "week", "month", "year", "unlimited"],
-			default: "unlimited",
-			required: true,
-		},
-		intervalCount: { type: Number, default: 1 },
+        parent_id: {
+            type: Types.ObjectId,
+            required: true,
+            refPath: "parentModel",
+            index: true,
+        },
 
-		// payer & state
-		billingAccountUserId: {
-			type: Types.ObjectId,
-			ref: "User",
-			required: true,
-			index: true,
-		},
-		status: {
-			type: String,
-			enum: ["active", "paused", "canceled"],
-			default: "active",
-			index: true,
-		},
-		startAt: { type: Date, default: Date.now },
-		cancelAt: { type: Date, default: null },
-		currentPeriodStart: { type: Date },
-		currentPeriodEnd: { type: Date },
-	},
-	{ timestamps: true }
+        // plan snapshot
+        planId: {
+            type: Types.ObjectId,
+            ref: "Plan",
+            required: true,
+            index: true,
+        },
+        price: { type: Number, required: true, default: 0 }, // copy from plan at subscribe time
+        currency: {
+            type: String,
+            default: "usd",
+            enum: ["usd", "eur", "gbp", "ars"],
+        },
+        interval: {
+            type: String,
+            enum: ["day", "week", "month", "year", "unlimited"],
+            default: "month",
+            required: true,
+        },
+        intervalCount: { type: Number, default: 1 },
+
+        appliedEntitlements: [{ type: String }], // ["payments","api_access",...]
+
+        appliedLimits: {
+            type: Schema.Types.Mixed,
+            default: () => ({}), // flexible bag
+        },
+
+        // payer & state
+        billingAccountUserId: {
+            type: Types.ObjectId,
+            ref: "User",
+            required: true,
+            index: true,
+        },
+        status: {
+            type: String,
+            enum: ["active", "paused", "canceled"],
+            default: "active",
+            index: true,
+        },
+        startAt: { type: Date, default: Date.now },
+        cancelAt: { type: Date, default: null },
+        currentPeriodStart: { type: Date, default: Date.now },
+        currentPeriodEnd: { type: Date },
+    },
+    { timestamps: true }
 );
 
 subscriptionSchema.index(
-	{ tenantId: 1, parentModel: 1, parent_id: 1 },
-	{ unique: true }
+    { tenantId: 1, parentModel: 1, parent_id: 1 },
+    { unique: true }
 );
+subscriptionSchema.pre(/^find/, function (next) {
+    this.populate({ path: "planId", select: "name" });
+    next();
+});
+
 const Subscription =
-	models.Subscription || model("Subscription", subscriptionSchema);
+    models.Subscription || model("Subscription", subscriptionSchema);
 
 export default Subscription;

@@ -1,89 +1,107 @@
 "use client";
 
-import { Button } from "flowbite-react";
-import { Spinner } from "flowbite-react";
 import React, { useState } from "react";
+import { Button } from "flowbite-react";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
 import { LoadingCont } from "@moix197/base-ui";
 
+interface SpinnerOpts {
+    size?: "xs" | "sm" | "md" | "lg";
+    color?: string;
+    className?: string;
+}
+
 interface Props {
-	children?: React.ReactNode;
-	href?: string;
-	className?: string;
-	color?: string;
-	spinner?: { size?: string; color?: string; className?: string };
-	spinnerColor?: string;
-	spinnerSize?: string;
-	disabled?: boolean;
-	isLoading?: boolean;
-	checkConfirmation?: boolean;
-	onClick?: (() => void) | (() => Promise<void>) | undefined | null;
+    children?: React.ReactNode;
+    href?: string;
+    className?: string;
+    /** keep for API compat; not used because we disable Flowbite variants */
+    color?: string;
+    spinner?: SpinnerOpts;
+    disabled?: boolean;
+    isLoading?: boolean;
+    checkConfirmation?: boolean;
+    onClick?: (
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+    ) => void | Promise<void> | null;
 }
 
 const SolidButton = ({
-	children,
-	href,
-	className,
-	color = "primary",
-	spinner = {
-		size: "sm",
-		color: "info",
-		className: "",
-	},
-	onClick = undefined,
-	disabled = false,
-	isLoading = false,
-	checkConfirmation = false,
+    children,
+    href,
+    className = "",
+    color, // ignored on purpose
+    spinner = { size: "sm", color: "info", className: "" },
+    onClick = undefined,
+    disabled = false,
+    isLoading = false,
+    checkConfirmation = false,
 }: Props) => {
-	const [isConfirmationModalOpen, setIsConfirmationModalOpen] = useState(false);
+    const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
+        useState(false);
 
-	const buttonProps = {
-		className: `flex uppercase !cursor-pointer w-full bg-third hover:third-dark !ring-0 ${className}`,
-		color: "blue" as const,
-		...(href ? { as: Link, href } : {}),
-		...(onClick && !href
-			? {
-					onClick: (e) => {
-						if (!disabled && !isLoading && !checkConfirmation) {
-							onClick(e);
-						} else if (!disabled && !isLoading && checkConfirmation) {
-							e.preventDefault();
-							e.stopPropagation();
-							setIsConfirmationModalOpen(true);
-						}
-					},
-			  }
-			: {}),
-	};
+    const handleClick = async (
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+    ) => {
+        if (disabled || isLoading) return;
 
-	return (
-		<>
-			{checkConfirmation && (
-				<ConfirmationModal
-					isOpen={isConfirmationModalOpen}
-					isLoading={isLoading}
-					onClose={(e) => {
-						e.preventDefault();
-						e.stopPropagation();
-						setIsConfirmationModalOpen(false);
-					}}
-					onConfirm={onClick}
-				></ConfirmationModal>
-			)}
-			<Button {...buttonProps}>
-				{children}
-				{isLoading && (
-					<LoadingCont
-						isLoading={isLoading}
-						size={spinner?.size || "sm"}
-						color={spinner?.color || undefined}
-						className={`absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${spinner?.className}`}
-					></LoadingCont>
-				)}
-			</Button>
-		</>
-	);
+        if (checkConfirmation) {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsConfirmationModalOpen(true);
+            return;
+        }
+
+        if (onClick) {
+            await onClick(e);
+        }
+    };
+
+    const base =
+        "cursor-pointer relative flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
+    const defaults = "bg-third hover:bg-third-dark";
+    const finalClassName = `${base} ${defaults} ${className}`;
+
+    const buttonProps = {
+        className: finalClassName,
+        color: "none" as const,
+        onClick: handleClick,
+        ...(href ? { as: Link, href } : {}),
+        disabled: disabled || isLoading,
+        "aria-busy": isLoading || undefined,
+    };
+
+    return (
+        <>
+            {checkConfirmation && (
+                <ConfirmationModal
+                    isOpen={isConfirmationModalOpen}
+                    isLoading={isLoading}
+                    onClose={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsConfirmationModalOpen(false);
+                    }}
+                    onConfirm={onClick as any}
+                />
+            )}
+
+            <Button {...buttonProps}>
+                {children}
+                {isLoading && (
+                    <LoadingCont
+                        isLoading
+                        size={spinner?.size || "sm"}
+                        color={spinner?.color || undefined}
+                        className={`absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${
+                            spinner?.className || ""
+                        }`}
+                    />
+                )}
+            </Button>
+        </>
+    );
 };
 
 export { SolidButton };

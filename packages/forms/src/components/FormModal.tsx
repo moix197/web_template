@@ -62,53 +62,61 @@ const theme = {
   }
 
 interface FormModalProps {
-	itemValues: any;
-	category?: string;
-	cb?: (newItem: any) => void;
-	itemName?: string;
+    itemValues: any;
+    category?: string;
+    cb?: (newItem: any) => void;
+    itemName?: string;
 }
 
 function FormModal({ itemValues, category, cb, itemName }: FormModalProps) {
-	const [openModal, setOpenModal] = useState(false);
+    const [openModal, setOpenModal] = useState(false);
 
-	return (
-		<div className="w-full flex justify-end">
-			<SolidButton
-				className="md:w-auto self-end"
-				onClick={() => setOpenModal(true)}
-			>
-				<span className="flex justify-center items-center">
-					<span className="mr-2">Add New {itemName && itemName}</span>{" "}
-					<FaPlus className="w-4 h-4"></FaPlus>
-				</span>
-			</SolidButton>
-			<Modal theme={theme} show={openModal} onClose={() => setOpenModal(false)}>
-				<ModalHeader className="uppercase">New {itemName} form</ModalHeader>
-				<ModalBody>
-					{itemValues && (
-						<GeneralTab
-							formValues={itemValues}
-							resetFormOnSubmit={true}
-							activationToggle={itemValues?.hasSepareteActivationToggle}
-							activationList={itemValues?.activationList}
-							category={category}
-							btnText="ADD"
-							operationType={"create"}
-							updateCb={async (newItem: any) => {
-								cb && (await cb(newItem));
-							}}
-						></GeneralTab>
-					)}
-				</ModalBody>
-				{/*<Modal.Footer>
+    return (
+        <div className="w-full flex justify-end">
+            <SolidButton
+                className="md:w-auto self-end group"
+                onClick={() => setOpenModal(true)}
+            >
+                <span className="flex justify-center items-center">
+                    <span className="mr-2">Add New {itemName && itemName}</span>
+                    <FaPlus className="w-4 h-4 inline-block group-hover:animate-wiggle" />
+                </span>
+            </SolidButton>
+            <Modal
+                theme={theme}
+                show={openModal}
+                onClose={() => setOpenModal(false)}
+            >
+                <ModalHeader className="uppercase">
+                    New {itemName} form
+                </ModalHeader>
+                <ModalBody>
+                    {itemValues && (
+                        <GeneralTab
+                            formValues={itemValues}
+                            resetFormOnSubmit={true}
+                            activationToggle={
+                                itemValues?.hasSepareteActivationToggle
+                            }
+                            activationList={itemValues?.activationList}
+                            category={category}
+                            btnText="ADD"
+                            operationType={"create"}
+                            updateCb={async (newItem: any) => {
+                                cb && (await cb(newItem));
+                            }}
+                        ></GeneralTab>
+                    )}
+                </ModalBody>
+                {/*<Modal.Footer>
 					<Button onClick={() => setOpenModal(false)}>I accept</Button>
 					<Button color="gray" onClick={() => setOpenModal(false)}>
 						Decline
 					</Button>
 				</Modal.Footer>*/}
-			</Modal>
-		</div>
-	);
+            </Modal>
+        </div>
+    );
 }
 
 export default FormModal;

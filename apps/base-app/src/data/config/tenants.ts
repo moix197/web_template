@@ -1,130 +1,226 @@
 const tenants = {
-	data: {
-		name: "tenants",
-		singularName: "workspace",
-		pluralName: "workspaces",
-		hideFromNav: true,
-	},
-	access: {
-		system: {
-			create: [],
-			read: [],
-			update: ["user"],
-			delete: [],
-		},
-		tenant: {
-			create: [],
-			read: [],
-			update: ["user"],
-			delete: [],
-		},
-	},
-	itemsTable: {
-		values: ["name", "industry", "isActive"],
-		indexValueName: "",
-	},
-	beforeNew: [
-		{
-			type: "addValue",
-			modifiedValues: [
-				{
-					name: "slug",
-					rule: "slug",
-					valueToUse: "name",
-				},
-			],
-		},
-	],
-	afterNew: [
-		{
-			type: "newItem",
-			category: "userTenants",
-			insertedItemValues: {
-				tenantId: "id",
-			},
-			userValues: {
-				userId: "id",
-			},
-			staticValues: {
-				role: "owner",
-				status: "active",
-			},
-		},
-		{
-			type: "newItem",
-			category: "subscriptions",
-			insertedItemValues: {
-				parent_id: "_id",
-			},
-			userValues: {
-				billingAccountUserId: "id",
-			},
-			staticValues: {
-				status: "active",
-				tenantId: "68a662c86ce9aca92a31a7f0",
-				parentModel: "tenants",
-				planId: "68a7b3f107704b0037cd489c", // Replace with actual FREE TIER plan ID
-			},
-		},
-	],
-	forms: {
-		defaultValues: {
-			isActive: false,
-			isSystem: false,
-		},
-		new: [
-			{
-				name: "name",
-				label: "Workspace name",
-				placeholder: "Enter your workspace name here",
-				type: "text",
-				validation: "name",
-			},
-			{
-				name: "industry",
-				label: "Industry",
-				type: "select",
-				validation: "text",
-				defaultValue: "weddings",
-				options: [
-					{ value: "weddings", name: "Weddings" },
-					{ value: "gyms", name: "Gyms" },
-				],
-			},
-		],
-		update: {
-			hasSepareteActivationToggle: true,
-			related: [
-				{
-					name: "userTenants",
-					relatedValue: "tenantId",
-					passedValue: "_id",
-					showAsArrayList: true,
+    data: {
+        name: "tenants",
+        singularName: "workspace",
+        pluralName: "workspaces",
+        hideFromNav: true,
+    },
+    /*access: { you can handle access from here if needed
+        system: {
+            create: [],
+            read: ["owner"],
+            update: ["user"],
+            delete: [],
+        },
+        tenant: {
+            create: [],
+            read: ["owner"],
+            update: ["user"],
+            delete: [],
+        },
+    },*/
+    itemsTable: {
+        values: ["name", "industry", "isActive"],
+        indexValueName: "",
+    },
+    beforeNew: [
+        {
+            type: "addValue",
+            modifiedValues: [
+                {
+                    name: "slug",
+                    rule: "slug",
+                    valueToUse: "name",
+                },
+            ],
+        },
+    ],
+    afterNew: [
+        {
+            type: "newItem",
+            category: "userTenants",
+            insertedItemValues: {
+                tenantId: "id",
+            },
+            userValues: {
+                userId: "id",
+                displayName: "account",
+            },
+            staticValues: {
+                role: "owner",
+                status: "active",
+            },
+        },
+        {
+            type: "newItem",
+            category: "subscriptions",
+            insertedItemValues: {
+                parent_id: "_id",
+            },
+            userValues: {
+                billingAccountUserId: "id",
+                displayName: "account",
+            },
+            staticValues: {
+                status: "active",
+                tenantId: process.env.SYSTEM_TENANT_ID, //Replace with the actual system Tenant id
+                parentModel: "tenants",
+                ownerType: "tenant",
+                planId: process.env.SYSTEM_DEFAULT_PLAN_ID, // Replace with actual FREE TIER plan ID
+            },
+            fromDbValues: [
+                {
+                    name: "plans",
+                    data: { _id: process.env.SYSTEM_DEFAULT_PLAN_ID },
+                    valuesToUse: [
+                        {
+                            key: "appliedEntitlements",
+                            value: "entitlements",
+                        },
+                        {
+                            key: "appliedLimits",
+                            value: "limits",
+                        },
+                        {
+                            key: "price",
+                            value: "price",
+                        },
+                        {
+                            key: "currency",
+                            value: "currency",
+                        },
+                        {
+                            key: "interval",
+                            value: "interval",
+                        },
+                        {
+                            key: "intervalCount",
+                            value: "intervalCount",
+                        },
+                    ],
+                },
+            ],
+        },
 
-					useDrawerToUpdate: true,
-					itemsTable: {
-						values: ["role", "status"],
-					},
-					//TODO ADD REST OF THE DATA HERE
-				},
-				{
-					name: "invites",
-					relatedValue: "tenantId",
-					passedValue: "_id",
-					showAsArrayList: true,
-					itemsTable: {
-						values: ["email", "role", "status"],
-					},
-				},
-				{
-					name: "subscriptions",
-					relatedValue: "parent_id",
-					showAsArrayList: true,
-					passedValue: "_id",
-				},
-			],
-			values: [
-				/*{
+        //leave not usable for now
+        //we'll integrate in the future when
+        //we offer api usage and things like that
+        /*{
+            type: "newItem",
+            category: "usage",
+            insertedItemValues: {
+                targetId: "id",
+            },
+            staticValues: {
+                tenantId: "68c367deb37612b8b5dbcc1f", //Replace with the actual system Tenant id
+                ownerType: "system",
+                targetType: "tenant",
+                key:"storageMB",
+                used: 0,
+            },
+        },*/
+    ],
+    forms: {
+        defaultValues: {
+            isActive: false,
+            isSystem: false,
+        },
+        new: [
+            {
+                name: "name",
+                label: "Workspace name",
+                placeholder: "Enter your workspace name here",
+                type: "text",
+                validation: "name",
+            },
+            {
+                name: "industry",
+                label: "Industry",
+                type: "select",
+                validation: "text",
+                defaultValue: "weddings",
+                options: [
+                    { value: "weddings", name: "Weddings" },
+                    { value: "gyms", name: "Gyms" },
+                ],
+            },
+        ],
+        update: {
+            //hasSepareteActivationToggle: true,
+            related: [
+                {
+                    name: "userTenants",
+                    relatedValue: "tenantId",
+                    passedValue: "_id",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "email",
+                                value: "displayName",
+                                className: "!col-span-4",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                                className: "!col-span-1 sm:justify-center",
+                            },
+                            {
+                                key: "status",
+                                value: "status",
+                                className: "!col-span-1 sm:justify-center",
+                            },
+                        ],
+                    },
+                    //TODO ADD REST OF THE DATA HERE
+                },
+                {
+                    name: "invites",
+                    relatedValue: "tenantId",
+                    passedValue: "_id",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "email",
+                                value: "account",
+                                className: "!col-span-5",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                                className: "sm:justify-center !col-span-1",
+                            },
+                            {
+                                key: "status",
+                                value: "status",
+                                className: "sm:justify-center !col-span-1",
+                            },
+                            {
+                                key: "expires",
+                                type: "date",
+                                value: "expiresAt",
+                                className: "sm:justify-center !col-span-1",
+                            },
+                        ],
+                    },
+                },
+                {
+                    name: "subscriptions",
+                    relatedValue: "parent_id",
+                    passedValue: "_id",
+                },
+            ],
+            values: [
+                {
+                    name: "isActive",
+                    statusLabels: ["active", "inactive"],
+                    type: "updateToggle",
+                    validation: "boolean",
+                },
+                /*{
 					name: "plan",
 					label: "Active Plan",
 					type: "select",
@@ -134,9 +230,9 @@ const tenants = {
 						{ value: "Premium", name: "Premium" },
 					],
 				},*/
-			],
-		},
-	},
+            ],
+        },
+    },
 };
 
 export default tenants;

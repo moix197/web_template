@@ -1,16 +1,16 @@
 import { FaCheckCircle } from "@react-icons/all-files/fa/FaCheckCircle";
-import { FaCircle } from "@react-icons/all-files/fa/FaCircle";
+import { IoCloseCircle } from "@react-icons/all-files/io5/IoCloseCircle";
 
 function TrueFalseWithIcons({ value = false }) {
-	return (
-		<div>
-			{value ? (
-				<FaCheckCircle className="w-6 h-6 text-green-500"></FaCheckCircle>
-			) : (
-				<FaCircle className="w-6 h-6 text-red-500"></FaCircle>
-			)}
-		</div>
-	);
+    return (
+        <div>
+            {value ? (
+                <FaCheckCircle className="w-6 h-6 text-green-500 animate-bounce_in"></FaCheckCircle>
+            ) : (
+                <IoCloseCircle className="w-6 h-6 text-red-500 animate-bounce_in"></IoCloseCircle>
+            )}
+        </div>
+    );
 }
 
 export { TrueFalseWithIcons };

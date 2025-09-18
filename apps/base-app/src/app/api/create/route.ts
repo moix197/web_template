@@ -5,90 +5,95 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { runConfigActions } from "@moix197/helpers";
+import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 
 interface CreateRequestBody {
-	category: string;
-	data: Record<string, unknown>;
+    category: string;
+    data: Record<string, unknown>;
 }
 
 interface CreateResponse {
-	err?: boolean;
-	message: string;
-	value: {
-		_id?: string;
-		[key: string]: unknown;
-	};
+    err?: boolean;
+    message: string;
+    value: {
+        _id?: string;
+        [key: string]: unknown;
+    };
 }
 
 async function create(req: Request): Promise<CreateResponse> {
-	const body = (await req.json()) as CreateRequestBody;
-	const tenantIdObj: { tenantId?: string } = {};
+    const body = (await req.json()) as CreateRequestBody;
+    const tenantIdObj: { tenantId?: string } = {};
 
-	const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
-	if (activeTenantId) {
-		tenantIdObj.tenantId = activeTenantId;
-	}
+    const skippedCategories = ["tenants", "users", "userTenants"];
 
-	const { userToken, userTenant } = await requireUserWithRole({
-		req,
-		allowedSystemRoles: ["owner", "user"],
-		allowedTenantRoles: body.category == "tenants" ? [] : ["owner"],
-		models: basicModels,
-		category: "userTenants",
-		data: tenantIdObj,
-		secret: process.env.NEXTAUTH_SECRET!,
-		populate: {
-			path: "tenantId",
-		},
-	});
+    const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+    if (activeTenantId) {
+        tenantIdObj.tenantId = activeTenantId;
+    }
 
-	const activeTenantConfigs = getConfigByCategory(
-		userTenant?.tenantId?.industry || null
-	);
+    const { userToken, userTenant } = await requireUserWithRole({
+        req,
+        allowedSystemRoles: ["owner", "user", "viewer"],
+        requiredPermissions:
+            body?.category == "tenants" ? [] : [`${body?.category}:create`],
+        models: basicModels,
+        action: "create",
+        category: "userTenants",
+        data: { ...tenantIdObj },
+        secret: process.env.NEXTAUTH_SECRET!,
+        populate: {
+            path: "tenantId",
+        },
+    });
 
-	const tenantId =
-		body.category !== "tenants" && body.category !== "usertenants"
-			? tenantIdObj
-			: {};
+    const activeTenantConfigs = getConfigByCategory(
+        userTenant?.tenantId?.industry || null
+    );
 
-	const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
-		configs: activeTenantConfigs,
-		category: body.category,
-		values: body.data,
-		validFields: activeTenantConfigs[body?.category]?.forms["new"],
-	});
+    const tenantId =
+        body.category !== "tenants" && body.category !== "usertenants"
+            ? tenantIdObj
+            : {};
 
-	const finalValues = await runConfigActions({
-		config: activeTenantConfigs[body?.category]?.beforeNew,
-		values: { ...validatedValues, ...tenantId },
-		user: {
-			...userToken,
-			userTenant: { ...((userTenant && userTenant) || {}) },
-		},
-	});
+    const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
+        configs: activeTenantConfigs,
+        category: body.category,
+        values: body.data,
+        validFields: activeTenantConfigs[body?.category]?.forms["new"],
+    });
 
-	console.log("finalValues", finalValues);
-	const insertedItem = await addItemToDb({
-		category: body.category,
-		data: finalValues,
-		models: basicModels,
-	});
+    const finalValues = await runConfigActions({
+        config: activeTenantConfigs[body?.category]?.beforeNew,
+        values: { ...validatedValues, ...tenantId },
+        user: {
+            ...userToken,
+            userTenant: { ...((userTenant && userTenant) || {}) },
+        },
+    });
 
-	await runConfigActions({
-		config: activeTenantConfigs[body?.category]?.afterNew,
-		values: insertedItem,
-		user: {
-			...userToken,
-			userTenant: { ...((userTenant && userTenant) || {}) },
-		},
-		cb: addItemToDb,
-		models: basicModels,
-	});
+    const insertedItem = await addItemToDb({
+        category: body.category,
+        data: finalValues,
+        models: basicModels,
+    });
 
-	return {
-		message: `New ${body.category} item created successfully`,
-		value: finalValues,
-	};
+    await runConfigActions({
+        config: activeTenantConfigs[body?.category]?.afterNew,
+        values: insertedItem,
+        user: {
+            ...userToken,
+            userTenant: { ...((userTenant && userTenant) || {}) },
+        },
+        cb: addItemToDb,
+        getCb: checkIfItemExistsOnDb,
+        models: basicModels,
+    });
+
+    return {
+        message: `New ${body.category} item created successfully`,
+        value: finalValues,
+    };
 }
 
 export const POST = apiHandler({ POST: create });
