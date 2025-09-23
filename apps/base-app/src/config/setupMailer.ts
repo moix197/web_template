@@ -1,4 +1,4 @@
-import { setMailConfig } from "@moix197/helpers";
+import { setMailConfig } from "@moix197/mailer";
 
 function setupMailer() {
 	setMailConfig({

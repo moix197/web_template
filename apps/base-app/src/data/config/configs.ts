@@ -9,6 +9,10 @@ import tenants from "./tenants";
 import userTenants from "./userTenants";
 import invites from "./invites";
 import merchantAccounts from "./merchantAccount";
+import checkoutSessions from "./checkoutSessions";
+import contacts from "./contacts";
+import expenses from "./expenses";
+import expensesModels from "./expensesModels";
 
 const basicConfigs = {
     books,
@@ -22,6 +26,10 @@ const basicConfigs = {
     userTenants,
     subscriptions,
     invites,
+    checkoutSessions,
+    contacts,
+    expenses,
+    expensesModels,
 };
 
 const dashboardConfig = {
@@ -31,11 +39,15 @@ const dashboardConfig = {
         userTenants,
         invites,
         payments,
+        contacts,
         //paymentMethods,
         merchantAccounts,
         subscriptions,
         transactions,
         plans,
+        checkoutSessions,
+        expenses,
+        expensesModels,
     },
     weddings: { books },
     system: { books },

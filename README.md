@@ -4,6 +4,21 @@
 
 A modular Next.js-based monorepo template with reusable packages for building web applications.
 
+## 📋 Quick Start
+
+```bash
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
+
+# Build for production
+npm run build
+```
+
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
 ## Project Structure
 
 //pretier-ignore
@@ -236,12 +251,22 @@ Alternative file management system:
 
 #### forms
 
-Form handling with:
+Comprehensive form handling system with:
 
-- Input components
-- Validation
-- Multi-step forms
-- File uploads
+- **Input Components**: Text, number, email, password, textarea
+- **Select Components**:
+  - Basic select dropdown
+  - Searchable select with filtering
+  - Multi-select searchable with chips
+- **Date Components**: Flexible date picker with multiple view modes
+  - Full date selection (day/month/year)
+  - Year-only selection
+  - Month-only selection
+  - Month-year combination
+- **Advanced Components**: Radio buttons, toggles, file uploads
+- **Validation**: Real-time and blur-based validation
+- **Multi-step forms**: Wizard-style form progression
+- **Auto-generation**: Forms generated from configuration objects
 
 #### next-ui
 
@@ -305,29 +330,370 @@ Authentication system:
 - Configure theme in `tailwind.config.ts`
 - Follows design system conventions
 
-## Contributing
+## API Documentation
 
-We welcome contributions to this project! Here are some guidelines:
+### Data Configuration API
 
-1. **Adding New Features**
+The system uses JSON configuration files to automatically generate forms, tables, and CRUD operations. Each entity is defined by a configuration object.
 
-   - New features should typically be added as separate packages in the `packages` directory
-   - This maintains the modular architecture and makes features reusable
-   - Follow the existing package structure and patterns
+#### Basic Configuration Structure
 
-2. **Development Process**
+```typescript
+const entityConfig = {
+    data: {
+        name: "collection_name",           // Database collection
+        singularName: "Display Name",     // Singular form for UI
+        pluralName: "Display Names",      // Plural form for UI
+        hideFromNav: boolean             // Hide from navigation
+    },
 
-   - Fork the repository
-   - Create a feature branch
-   - Add your new package or modify existing ones
-   - Ensure all tests pass
-   - Submit a pull request
+    itemsTable: {
+        values: ["field1", "field2"],     // Columns to display in table
+        indexValueName: "field"          // Field for indexing
+    },
 
-3. **Code Style**
-   - Follow the existing code style
-   - Use TypeScript for type safety
-   - Add proper documentation
-   - Include tests for new features
+    forms: {
+        new: [/* form fields */],         // Create form configuration
+        update: {                        // Update form configuration
+            values: [/* form fields */],
+            related: [/* related entities */]
+        }
+    }
+}
+```
+
+#### Form Field Types
+
+```typescript
+// Text Input
+{
+    name: "fieldName",
+    label: "Display Label",
+    type: "text",
+    validation: "name|email|text",
+    placeholder: "Enter value..."
+}
+
+// Select Dropdown
+{
+    name: "fieldName",
+    label: "Display Label",
+    type: "select",
+    options: [
+        { value: "option1", name: "Option 1" },
+        { value: "option2", name: "Option 2" }
+    ]
+}
+
+// Toggle Switch
+{
+    name: "fieldName",
+    type: "updateToggle",
+    statusLabels: ["active", "inactive"]
+}
+
+// Date Picker with Multiple Views
+{
+    name: "fieldName",
+    label: "Display Label",
+    type: "date",
+    dateView: "full|year|month|month-year",  // Controls date format
+    placeholder: "Select date...",
+    minDate: new Date(2000, 0, 1),          // Optional: minimum date
+    maxDate: new Date(2030, 11, 31),        // Optional: maximum date
+    autoHide: true,                         // Auto-close after selection
+    weekStart: 1                            // Week start (1=Monday, 0=Sunday)
+}
+
+// Searchable Select with Filter
+{
+    name: "fieldName",
+    label: "Display Label",
+    type: "searchableSelect",
+    options: "categoryName",                // Dynamic from database
+    keyToUseAsValue: "_id",
+    keyToDisplay: "name",
+    placeholder: "Search and select..."
+}
+
+// Multi-Select with Search
+{
+    name: "fieldName",
+    label: "Display Label",
+    type: "multiSearchableSelect",
+    options: "categoryName",                // Dynamic from database
+    validation: "text",                     // Validates each selected item
+    keyToUseAsValue: "_id",
+    keyToDisplay: "name",
+    placeholder: "Select multiple options..."
+}
+```
+
+#### Lifecycle Hooks
+
+```typescript
+// Before creating new item
+beforeNew: [
+    {
+        type: "addValue",
+        modifiedValues: [
+            {
+                name: "slug",
+                rule: "slug",
+                valueToUse: "name"
+            }
+        ]
+    }
+]
+
+// After creating new item
+afterNew: [
+    {
+        type: "newItem",
+        category: "targetConfig",
+        insertedItemValues: { targetField: "sourceField" },
+        userValues: { userId: "id" },
+        staticValues: { status: "active" }
+    }
+]
+```
+
+#### Related Data Configuration
+
+```typescript
+related: [
+    {
+        name: "configName",              // Target configuration
+        relatedValue: "foreignKey",     // Foreign key field
+        passedValue: "localField",      // Local field to match
+        showAsArrayList: true,          // Display as list
+        useDrawerToUpdate: true,        // Edit in drawer
+        itemsTable: {
+            values: [
+                {
+                    key: "displayName",
+                    value: "dataField",
+                    className: "!col-span-4"
+                }
+            ]
+        }
+    }
+]
+```
+
+### Environment Variables
+
+```env
+# Database
+DB_NAME=your_database_name
+DB_CONN_STRING=mongodb://localhost:27017
+
+# Authentication
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+
+# File Storage
+UPLOADS_ROOT_PATH=/path/to/uploads
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_key
+
+# System Configuration
+SYSTEM_TENANT_ID=system_tenant_id
+SYSTEM_DEFAULT_PLAN_ID=default_plan_id
+
+# Payment Encryption (Required for secure credential storage)
+PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key-here
+PAYMENT_ENCRYPTION_SALT=your-encryption-salt-here
+```
+
+### Payment Credentials Security
+
+The system automatically encrypts sensitive payment credentials using AES-256-GCM encryption:
+
+**How it works:**
+- Credentials are encrypted before saving to database
+- Each tenant gets tenant-specific encryption (additional security layer)
+- Automatic decryption when reading from database
+- Your forms and config work unchanged - encryption is transparent
+
+**Required for payment providers:**
+- Mercado Pago: `mp_access_token`, `mp_user_id`
+- PayPal: `pp_client_id`, `pp_client_secret`, `pp_merchant_id`
+
+**Security features:**
+- AES-256-GCM encryption with authentication
+- Tenant-specific key derivation
+- PBKDF2 key strengthening (100,000 iterations)
+- Graceful fallback if decryption fails
+
+### Payment API Endpoints
+
+#### Create Checkout Session
+
+**Endpoint:** `POST /api/payments/checkout`
+
+**Authentication:** Required (user must have `payments:create` permission)
+
+**Request Body:**
+```typescript
+{
+    provider: "mercadopago",           // Payment provider
+    amount: number,                   // Amount in currency units
+    currency: string,                 // Currency code (e.g., "ARS", "USD")
+    kind: "one_time" | "recurring",   // Payment type
+    successUrl: string,               // Redirect URL on success
+    cancelUrl: string,                // Redirect URL on cancel
+    invoiceId?: string,               // Optional invoice ID
+    subscriptionId?: string,          // Optional subscription ID
+    description?: string,             // Payment description
+    customerEmail?: string            // Customer email (defaults to user email)
+}
+```
+
+**Response:**
+```typescript
+{
+    message: "Checkout session created successfully",
+    data: {
+        sessionId: string,            // Internal session ID
+        approvalUrl: string           // URL to redirect user for payment
+    }
+}
+```
+
+**Usage Example:**
+```typescript
+const response = await fetch('/api/payments/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+        provider: "mercadopago",
+        amount: 100.00,
+        currency: "ARS",
+        kind: "one_time",
+        successUrl: "https://myapp.com/success",
+        cancelUrl: "https://myapp.com/cancel",
+        description: "Premium subscription"
+    })
+});
+
+const { data } = await response.json();
+// Redirect user to data.approvalUrl
+window.location.href = data.approvalUrl;
+```
+
+#### MercadoPago Webhook Handler
+
+**Endpoint:** `POST /api/webhooks/mercadopago`
+
+**Authentication:** None (external webhook)
+
+**Features:**
+- Receives payment notifications from MercadoPago
+- Automatically creates/updates transactions (idempotent)
+- Updates invoice status (pending/paid/void)
+- Updates checkout session status
+- Broadcasts real-time updates to frontend
+- Multi-tenant support (finds correct tenant automatically)
+
+**Webhook Configuration in MercadoPago:**
+```
+Notification URL: https://yourdomain.com/api/webhooks/mercadopago
+Events: payment.updated
+```
+
+**Required Environment Variables:**
+```env
+# MercadoPago Integration
+MERCADOPAGO_WEBHOOK_URL=https://yourdomain.com/api/webhooks/mercadopago
+WEBHOOK_BASE_URL=https://yourdomain.com
+
+# Realtime Server (for broadcasting payment updates)
+REALTIME_URL=http://localhost:4001
+WS_SECRET=your-websocket-secret
+```
+
+#### Payment Flow Overview
+
+1. **Create Checkout Session:**
+   - Frontend calls `/api/payments/checkout`
+   - Backend creates MercadoPago preference
+   - Returns approval URL for user redirection
+
+2. **User Payment:**
+   - User completes payment on MercadoPago
+   - MercadoPago sends webhook to `/api/webhooks/mercadopago`
+
+3. **Webhook Processing:**
+   - Validates payment details
+   - Creates/updates transaction record
+   - Updates invoice status
+   - Broadcasts real-time update to frontend
+
+4. **Frontend Updates:**
+   - Receives real-time payment status via WebSocket
+   - Updates UI automatically without page refresh
+
+#### Real-time Payment Events
+
+The system broadcasts payment events via the realtime-server:
+
+**Event:** `payment:statusUpdated`
+```typescript
+{
+    tenantId: string,
+    transactionId: string,
+    invoiceId: string,
+    paymentStatus: "pending" | "completed" | "failed",
+    invoiceStatus: "pending" | "paid" | "void",
+    updatedAt: string
+}
+```
+
+**Frontend Integration:**
+```typescript
+// Listen for payment updates
+socket.on('payment:statusUpdated', (data) => {
+    if (data.invoiceId === currentInvoiceId) {
+        updatePaymentStatus(data.paymentStatus);
+        if (data.invoiceStatus === 'paid') {
+            showSuccessMessage();
+        }
+    }
+});
+```
+
+### Package Configuration
+
+To configure a new package, create a setup file in `/apps/base-app/src/config/`:
+
+```typescript
+// setupNewPackage.ts
+import { setPackageConfig } from "@package/name";
+
+function setupNewPackage() {
+    setPackageConfig({
+        // Package-specific configuration
+        customModel: yourModel,
+        environment: "production"
+    });
+}
+
+export { setupNewPackage };
+```
+
+Then add to `setupAllModules.ts`:
+
+```typescript
+import { setupNewPackage } from "./setupNewPackage";
+
+function setupAllModules() {
+    setupFileExplorer();
+    setupAuth();
+    setupMailer();
+    setupNewPackage(); // Add new package
+}
+```
 
 ## Deployment
 

@@ -70,6 +70,8 @@ async function create(req: Request): Promise<CreateResponse> {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
+        getCb: checkIfItemExistsOnDb,
+        models: basicModels,
     });
 
     const insertedItem = await addItemToDb({

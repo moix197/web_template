@@ -2,7 +2,7 @@
 import { BasicForm } from "@moix197/forms";
 import { useParams } from "next/navigation";
 import React, { useContext } from "react";
-import { postCall } from "@moix197/base-ui";
+import { postCall, SectionBorder } from "@moix197/base-ui";
 import { useNotifications } from "@moix197/notifications";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
@@ -39,7 +39,7 @@ function Dashboard() {
     return (
         <div>
             {config[category]?.forms && (
-                <main className="flex-1  p-6 ">
+                <SectionBorder>
                     <BasicForm
                         operationType="create"
                         formValues={config[category]?.forms["new"]}
@@ -50,7 +50,7 @@ function Dashboard() {
                         }}
                         resetFormOnSubmit={true}
                     ></BasicForm>
-                </main>
+                </SectionBorder>
             )}
         </div>
     );

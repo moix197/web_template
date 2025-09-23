@@ -22,3 +22,4 @@ export { ImageSmoother } from "./src/components/images/ImageSmoother";
 export { SolidButton } from "./src/components/buttons/GeneralButtons";
 export { ListSkeleton } from "./src/components/skeletons/ListSekeleton";
 export * from "./src/components/others/ValuesSwitcher";
+export { DataFilter } from "./src/components/filters/DataFilter";

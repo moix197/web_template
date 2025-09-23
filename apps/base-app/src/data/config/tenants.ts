@@ -212,6 +212,32 @@ const tenants = {
                     relatedValue: "parent_id",
                     passedValue: "_id",
                 },
+                {
+                    name: "merchantAccounts",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    relatedValue: "tenantId",
+                    passedValue: "_id",
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "provider",
+                                value: "provider",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "mode",
+                                value: "mode",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "status",
+                                value: "status",
+                                className: "sm:justify-center",
+                            },
+                        ],
+                    },
+                },
             ],
             values: [
                 {

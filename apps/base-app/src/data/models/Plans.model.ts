@@ -1,3 +1,4 @@
+// models/Plan.model.ts (or .js)
 import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 
@@ -5,9 +6,6 @@ const { Schema, model, models, Types } = mongoose;
  * One model for both:
  * - System plans (ownerType: "system", ownerId: null)
  * - Tenant plans/packages (ownerType: "tenant", ownerId: <tenantId>)
- * Tenants can create their own plans (e.g. "Pro", "Business", etc.) for their users to subscribe to.
- * The system has it's own plans that are offered to the tenants and the
- * owner of the tenant has to pay for them (e.g. "Free", "Pro", "Enterprise").
  */
 const planSchema = new Schema(
     {
@@ -25,12 +23,15 @@ const planSchema = new Schema(
         desc: { type: String, default: "" },
 
         // Pricing/interval
-        price: { type: Number, required: true },
-        currency: { type: String, default: "USD" },
+        price: { type: Number, required: true }, // major units (e.g., 99.99)
+        discount: { type: Number, default: 0, min: 0, max: 100 },
+        tax: { type: Number, default: 0, min: 0, max: 100 },
+
+        currency: { type: String, default: "USD", uppercase: true },
         interval: {
             type: String,
-            enum: ["day", "week", "month", "year", "unlimited"],
-            default: "unlimited",
+            enum: ["once", "day", "week", "month", "year", "unlimited"],
+            default: "once",
         },
         intervalCount: { type: Number, default: 1 }, // every N intervals
         isActive: { type: Boolean, default: true, index: true },
@@ -47,6 +48,7 @@ const planSchema = new Schema(
             enum: ["tenant", "user", "customer"],
             default: "customer",
         },
+
         // “Features”/entitlements; for system plans this is where you put limits
         features: [
             {
@@ -61,17 +63,21 @@ const planSchema = new Schema(
         ],
 
         // System-plan entitlements (limits/flags your app enforces)
-        entitlements: [{ type: String }], // ["payments",
-        limits: { type: Schema.Types.Mixed, default: () => ({}) }, // flexible bag
-
+        entitlements: [{ type: String }],
+        limits: { type: Schema.Types.Mixed, default: () => ({}) },
         meta: { type: Schema.Types.Mixed, default: () => ({}) },
     },
     { timestamps: true }
 );
 
-// Uniqueness per owner scope (same code/name can exist for different tenants or for system)
+// Uniqueness per owner scope (same code can exist per owner)
 planSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });
 
-const Plan = models.Plan || model("Plan", planSchema);
+/** Convenience: expose price in cents without changing your existing API */
+planSchema.virtual("priceCents").get(function () {
+    const p = this.price ?? 0;
+    return Math.round(p * 100);
+});
 
+const Plan = models.Plan || model("Plan", planSchema);
 export default Plan;

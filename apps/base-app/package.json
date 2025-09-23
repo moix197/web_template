@@ -19,6 +19,8 @@
         "@moix197/helpers": "*",
         "@moix197/workspaces": "*",
         "@moix197/realtime-server": "*",
+        "@moix197/payments": "*",
+        "@moix197/mailer": "*",
         "autoprefixer": "^10.4.19",
         "next": "*",
         "react": "*",

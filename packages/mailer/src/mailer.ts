@@ -1,5 +1,5 @@
-import nodemailer from "nodemailer";
-import { getMailConfig } from "../..";
+import * as nodemailer from "nodemailer";
+import { getMailConfig } from "./config";
 
 function getMailer() {
     const { mailUser, mailPassword } = getMailConfig();
@@ -35,7 +35,7 @@ async function sendWorkspaceInviteEmail({
 
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
-      <h2>You’ve been invited to join <span style="color:#3b82f6">${escapeHtml(
+      <h2>You've been invited to join <span style="color:#3b82f6">${escapeHtml(
           workspaceName
       )}</span></h2>
       <p>The workspace owner approved your request. Click the button below to join.</p>
@@ -45,14 +45,14 @@ async function sendWorkspaceInviteEmail({
         </a>
       </p>
       <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-      <p style="color:#6b7280;font-size:12px">If the button doesn’t work, paste this link in your browser:<br>${approveUrl}</p>
+      <p style="color:#6b7280;font-size:12px">If the button doesn't work, paste this link in your browser:<br>${approveUrl}</p>
     </div>
   `;
 
     const info = await transporter.sendMail({
         from,
         to,
-        subject: `You’re invited to join ${workspaceName}`,
+        subject: `You're invited to join ${workspaceName}`,
         html,
     });
 

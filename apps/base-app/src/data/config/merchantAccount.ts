@@ -5,6 +5,7 @@ const merchantAccount = {
         name: "merchantAccounts",
         singularName: "Payment Provider",
         pluralName: "Payment Providers",
+        hideFromNav: true,
         icon: FaMoneyCheckAlt,
     },
     itemsTable: {
@@ -34,6 +35,7 @@ const merchantAccount = {
                 { name: "provider" },
                 { name: "mode" },
                 { name: "status" },
+                { name: "tenantId" },
                 { name: "credentials" },
             ],
         },
@@ -58,7 +60,7 @@ const merchantAccount = {
         ],
         update: {
             values: [
-                //TODO THE FIRST THREE VALUES HERE
+                //TODO THE FIRST VALUE HERE
                 //ARE JUST A HACK, I NEED THEM TO
                 //SET THE STATES AUTOMATICALLY
                 //LATER WE NEED TO FIX THE RADIO CHILDREN TO BE ABLE

@@ -5,6 +5,8 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { runConfigActions } from "@moix197/helpers";
+import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 
 const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
 const WS_SECRET = process.env.WS_SECRET!;
@@ -45,10 +47,6 @@ async function updateDataRoute(req: Request): Promise<any> {
     const allDefs = cfgForCat?.forms?.update?.values ?? [];
     const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
-    console.log("-----------------------------------");
-    console.log("filteredDefs", filteredDefs);
-    console.log("-----------------------------------");
-
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
@@ -57,10 +55,21 @@ async function updateDataRoute(req: Request): Promise<any> {
         valueType: "update",
     });
 
+    const finalValues = await runConfigActions({
+        config: activeTenantConfigs[body?.category]?.forms?.update?.beforeNew,
+        values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
+        user: {
+            ...userToken,
+            userTenant: { ...((userTenant && userTenant) || {}) },
+        },
+        getCb: checkIfItemExistsOnDb,
+        models: basicModels,
+    });
+
     await updateItemFromDb({
         id: body.id,
         category: body.category,
-        data: validatedValues,
+        data: finalValues,
         models: basicModels,
     });
 

@@ -7,15 +7,20 @@ import {
     SidebarItems,
     SidebarItemGroup,
     SidebarItem,
+    SidebarCollapse,
     Avatar,
 } from "flowbite-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
+import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
+import { FaMinus } from "@react-icons/all-files/fa/FaMinus";
 import { IoIosArrowBack } from "@react-icons/all-files/io/IoIosArrowBack";
+import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
 import type { FC, SVGProps } from "react";
 import { WorkspacesSwitch } from "@moix197/workspaces";
 import { LogOutButton } from "@moix197/web_auth";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 
 //prettier-ignore
 const theme = {
@@ -28,25 +33,25 @@ const theme = {
       "inner": "flex flex-col h-full w-full bg-gray-800 rounded px-0 py-4 dark:bg-gray-800 overflow-visible"
     },
     "collapse": {
-      "button": "group flex w-full items-center rounded-lg p-2 text-base font-normal text-gray-900 transition duration-75 hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700",
+      "button": "group flex w-full items-center rounded-lg p-2 text-base font-normal text-gray-900 transition duration-75 hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700 cursor-pointer",
       "icon": {
-        "base": "h-6 w-6 text-gray-500 transition duration-75 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white",
+        "base": "h-5 w-5 text-gray-500 transition duration-75 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white",
         "open": {
           "off": "",
           "on": "text-gray-900"
         }
       },
       "label": {
-        "base": "ml-3 flex-1 whitespace-nowrap text-left",
+        "base": "uppercase font-bold text-sm ml-3 flex-1 whitespace-nowrap text-left cursor-pointer",
         "icon": {
-          "base": "h-6 w-6 transition delay-0 ease-in-out",
+          "base": "h-5 w-5 transition delay-0 ease-in-out",
           "open": {
             "on": "rotate-180",
             "off": ""
           }
         }
       },
-      "list": "space-y-2 py-2"
+      "list": "space-y-2 py-2 pb-0"
     },
     "cta": {
       "base": "mt-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-700 justify-self-end",
@@ -85,7 +90,7 @@ const theme = {
       "base": "mt-2"
     },
     "itemGroup": {
-      "base": "flex flex-col px-2 mt-4  border-t border-gray-200 pt-4 first:mt-0 first:border-t-0 first:pt-0 dark:border-gray-700"
+      "base": "flex flex-col px-2 mt-3  border-t border-gray-200 pt-4 first:mt-0 first:border-t-0 first:pt-0 dark:border-gray-700"
     },
     "logo": {
       "base": "mb-5 flex items-center pl-2.5",
@@ -135,6 +140,12 @@ function SideNav({
 }: SideNavProps) {
     const [isOpen, setIsOpen] = useState(false);
     const params = useParams();
+    const pathName = usePathname();
+
+    const lastSegment = useMemo(
+        () => pathName.split("/").filter(Boolean).pop() ?? "",
+        [pathName]
+    );
 
     return (
         <>
@@ -167,6 +178,53 @@ function SideNav({
                     )
                 )}
                 <SidebarItems>
+                    {workspaceData?.items?.length > 0 && (
+                        <SidebarItemGroup className="!my-0">
+                            <SidebarCollapse
+                                icon={RiCheckboxMultipleBlankFill}
+                                label="Workspaces"
+                            >
+                                {workspaceData?.items.map((item) => {
+                                    return (
+                                        <SidebarItem
+                                            as={Link}
+                                            key={`workspace_menu_item_${item._id}`}
+                                            href={item.url}
+                                            active={
+                                                params?.tenantSlug ===
+                                                item.label
+                                                    .split(" ")
+                                                    .join("-")
+                                                    .toLowerCase()
+                                            }
+                                        >
+                                            {item.label}
+                                        </SidebarItem>
+                                    );
+                                })}
+                                <SidebarItemGroup className="!my-0 !mt-4 !pt-4">
+                                    {workspaceData?.activeItem && (
+                                        <SidebarItem
+                                            as={Link}
+                                            icon={IoIosSettings}
+                                            href={`/dashboard/${workspaceData?.activeItem?.slug}/manage`}
+                                            active={lastSegment === "manage"}
+                                        >
+                                            manage workspace
+                                        </SidebarItem>
+                                    )}
+                                    <SidebarItem
+                                        as={Link}
+                                        icon={FaPlus}
+                                        href={`/dashboard/workspaces/new`}
+                                        active={lastSegment === "new"}
+                                    >
+                                        create new workspace
+                                    </SidebarItem>
+                                </SidebarItemGroup>
+                            </SidebarCollapse>
+                        </SidebarItemGroup>
+                    )}
                     <SidebarItemGroup>
                         {navItems.map((item: NavItem, index: number) =>
                             item?.href ? (
@@ -202,7 +260,7 @@ function SideNav({
                 </SidebarItems>
                 {user && (
                     <div className="flex-auto gap-4 flex-grow flex flex-col justify-end">
-                        <div
+                        {/*<div
                             className={`${
                                 workspaceData?.items?.length < 1 && "px-4"
                             }`}
@@ -214,7 +272,7 @@ function SideNav({
                                 activeItem={workspaceData?.activeItem}
                                 cb={workspaceData?.cb}
                             ></WorkspacesSwitch>
-                        </div>
+                        </div>*/}
                         <div className="flex gap-2 uppercase px-4">
                             <div>
                                 <Avatar rounded img={user.image}></Avatar>

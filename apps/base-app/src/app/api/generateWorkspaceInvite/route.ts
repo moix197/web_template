@@ -4,8 +4,8 @@ import { addItemToDb } from "@moix197/db";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { runConfigActions, sendWorkspaceInviteEmail } from "@moix197/helpers";
-import { generateInviteToken } from "@moix197/helpers/src/utils";
+import { runConfigActions, generateInviteToken } from "@moix197/helpers";
+import { sendWorkspaceInviteEmail } from "@moix197/mailer";
 
 interface CreateRequestBody {
     category: string;

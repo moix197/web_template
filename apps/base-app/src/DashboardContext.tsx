@@ -3,6 +3,7 @@ import { DashboardDataContainer } from "@moix197/dashboard";
 
 import paymentsMethodsConfig from "@/data/config/paymentMethods";
 import booksConfig from "@/data/config/books";
+import projectsConfig from "@/data/config/projects";
 import transactionsConfig from "@/data/config/transactions";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
@@ -12,6 +13,8 @@ import tenantsConfig from "./data/config/tenants";
 import userTenantsConfig from "./data/config/userTenants";
 import invitesConfig from "./data/config/invites";
 import subscriptionsConfig from "./data/config/subscriptions";
+import contactsConfig from "./data/config/contacts";
+import expensesConfig from "./data/config/expenses";
 
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
@@ -44,8 +47,16 @@ const dashboardConfig = {
                 config: transactionsConfig,
             },
             {
+                name: "contacts",
+                config: contactsConfig,
+            },
+            {
                 name: "plans",
                 config: plansConfig,
+            },
+            {
+                name: "expenses",
+                config: expensesConfig,
             },
             {
                 name: "merchantAccounts",
@@ -62,6 +73,10 @@ const dashboardConfig = {
             {
                 name: "books",
                 config: booksConfig,
+            },
+            {
+                name: "projects",
+                config: projectsConfig,
             },
 
             // Add more categories as needed

@@ -15,6 +15,7 @@ interface GetDataFromDbProps {
     models: any;
     populate?: any;
     select?: any;
+    skipNotFound?: boolean;
 }
 
 async function getDataFromDb({
@@ -95,6 +96,7 @@ async function checkIfItemExistsOnDb({
     data,
     models,
     populate,
+    skipNotFound = false,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -109,7 +111,7 @@ async function checkIfItemExistsOnDb({
         populate
     );
 
-    if (!dataFromDb) {
+    if (!dataFromDb && !skipNotFound) {
         throw new Error(
             "The item doesn't exists in the DB, please contact a system admin"
         );

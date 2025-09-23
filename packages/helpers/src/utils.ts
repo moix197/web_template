@@ -19,6 +19,32 @@ function getByPath(source: any, path: string) {
         );
 }
 
+function setNestedValue(obj: any, path: string, value: any): void {
+    if (!obj || typeof path !== "string") return;
+
+    const keys = path.split(".");
+    const lastKey = keys.pop();
+
+    if (!lastKey) return;
+
+    // Navigate to the parent object, creating nested objects as needed
+    let current = obj;
+    for (const key of keys) {
+        if (current[key] === null || current[key] === undefined) {
+            current[key] = {};
+        }
+        current = current[key];
+    }
+
+    // Set the value at the final key
+    current[lastKey] = value;
+}
+
+function getNestedValue(obj: any, path: string) {
+    if (!path || path.indexOf(".") === -1) return obj?.[path];
+    return path.split(".").reduce((acc, key) => acc?.[key], obj);
+}
+
 function checkIfMongooseObjAndReturnIt(values: any) {
     // heuristic: Mongoose docs have .toObject()
     return values && typeof values.toObject === "function"
@@ -49,12 +75,105 @@ function isObject(objValue: any) {
     );
 }
 
+// Encryption utilities for sensitive data
+function deriveEncryptionKey(
+    masterKey: string,
+    salt: string,
+    tenantId?: string
+): Buffer {
+    const saltWithTenant = tenantId ? `${salt}_${tenantId}` : salt;
+    return crypto.pbkdf2Sync(masterKey, saltWithTenant, 100000, 32, "sha256");
+}
+
+function encryptCredentials(
+    credentials: object,
+    masterKey: string,
+    salt: string,
+    tenantId?: string
+): string {
+    if (!credentials || Object.keys(credentials).length === 0) return "";
+
+    try {
+        const key = deriveEncryptionKey(masterKey, salt, tenantId);
+        const iv = crypto.randomBytes(12); // 96-bit IV for GCM
+
+        // ensure Buffer key (if deriveEncryptionKey returns hex string)
+        const keyBuf = Buffer.isBuffer(key)
+            ? key
+            : Buffer.from(key as any, "hex");
+
+        const cipher = crypto.createCipheriv("aes-256-gcm", keyBuf, iv);
+        cipher.setAAD(Buffer.from(tenantId || "default"));
+
+        const credentialsString = JSON.stringify(credentials);
+        let encrypted = cipher.update(credentialsString, "utf8", "hex");
+        encrypted += cipher.final("hex");
+
+        const authTag = cipher.getAuthTag();
+
+        return `${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted}`;
+    } catch (error) {
+        console.error("Encryption error:", error);
+        throw new Error("Failed to encrypt credentials");
+    }
+}
+
+function decryptCredentials(
+    encryptedData: string,
+    masterKey: string,
+    salt: string,
+    tenantId?: string
+): object {
+    if (!encryptedData || encryptedData.trim() === "") {
+        return {};
+    }
+
+    try {
+        const parts = encryptedData.split(":");
+        if (parts.length !== 3) {
+            throw new Error("Invalid encrypted data format");
+        }
+
+        const iv = Buffer.from(parts[0], "hex");
+        const authTag = Buffer.from(parts[1], "hex");
+        const encrypted = parts[2];
+
+        const key = deriveEncryptionKey(masterKey, salt, tenantId);
+        const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+        decipher.setAAD(Buffer.from(tenantId || "default"));
+        decipher.setAuthTag(authTag);
+
+        let decrypted = decipher.update(encrypted, "hex", "utf8");
+        decrypted += decipher.final("utf8");
+
+        return JSON.parse(decrypted);
+    } catch (error) {
+        console.error("Decryption error:", error);
+        // Return empty object if decryption fails - allows graceful degradation
+        return {};
+    }
+}
+
+function isEncrypted(data: any): boolean {
+    return (
+        typeof data === "string" &&
+        data.includes(":") &&
+        data.split(":").length === 3
+    );
+}
+
 export {
     slugify,
     getByPath,
+    getNestedValue,
+    setNestedValue,
     checkIfMongooseObjAndReturnIt,
     generateInviteToken,
     hashToken,
     timingSafeEqual,
     isObject,
+    deriveEncryptionKey,
+    encryptCredentials,
+    decryptCredentials,
+    isEncrypted,
 };

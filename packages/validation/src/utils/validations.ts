@@ -106,6 +106,41 @@ function pickAllowed(obj: Record<string, any>, allowed: string[]) {
     return out;
 }
 
+// Convert string dates back to Date objects for fields with type "date"
+function convertStringDatesToDateObjects(
+    values: Record<string, any>,
+    fieldDefs: FieldDef[]
+): Record<string, any> {
+    const converted = { ...values };
+
+    for (const field of fieldDefs) {
+        // Check if field is a date field (either validation or type property)
+        const isDateField = field.validation === "date" || (field as any).type === "date";
+
+        if (isDateField && values[field.name]) {
+            const value = values[field.name];
+            // Convert string to Date object if it's a string
+            if (typeof value === "string" && value.trim() !== "") {
+                let date: Date;
+
+                // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
+                if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                    const [year, month, day] = value.split('-').map(Number);
+                    date = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+                } else {
+                    date = new Date(value);
+                }
+
+                if (!isNaN(date.getTime())) {
+                    converted[field.name] = date;
+                }
+            }
+        }
+    }
+
+    return converted;
+}
+
 function validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs,
     category,
@@ -205,7 +240,10 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     if (k in filteredItem) toValidate[k] = filteredItem[k];
                 }
 
-                const errs = bulkValidate(toValidate, itemValidationMap) || [];
+                // Convert string dates to Date objects for array items
+                const convertedItem = convertStringDatesToDateObjects(toValidate, section.values || []);
+
+                const errs = bulkValidate(convertedItem, itemValidationMap) || [];
                 if (errs.length > 0) {
                     const msg = buildErrorMessageFromArray(
                         errs.map((e: any) =>
@@ -216,7 +254,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     );
                     arrayErrors.push(msg);
                 } else {
-                    cleaned.push(filteredItem);
+                    cleaned.push(convertedItem);
                 }
             });
 
@@ -246,11 +284,14 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
             validationMap.isActive = "boolean"; // accept { isActive: true/false }
         }
 
-        const errs = bulkValidate(providedTop, validationMap) || [];
+        // Convert string dates to Date objects before validation
+        const convertedTop = convertStringDatesToDateObjects(providedTop, validFields);
+
+        const errs = bulkValidate(convertedTop, validationMap) || [];
         if (errs.length > 0) {
             topErrors = buildErrorMessageFromArray(errs);
         } else {
-            topResult = providedTop;
+            topResult = convertedTop;
         }
     }
 

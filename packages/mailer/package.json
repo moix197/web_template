@@ -1,0 +1,20 @@
+{
+  "name": "@moix197/mailer",
+  "version": "0.0.1",
+  "description": "Email functionality for workspace invitations and notifications",
+  "main": "index.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.0",
+    "typescript": "^5.0.0"
+  },
+  "peerDependencies": {
+    "@moix197/helpers": "*"
+  }
+}

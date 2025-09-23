@@ -1,0 +1,235 @@
+import { useState, useEffect } from "react";
+import { Datepicker } from "flowbite-react";
+import FormLabel from "./FormLabel";
+import { LoadingCont } from "@moix197/base-ui";
+
+interface InputDateProps {
+    value: any;
+    setValue: (value: any) => void;
+    name: string;
+    label?: string;
+    placeholder?: string;
+    disable?: boolean;
+    operationType?: string;
+    cb?: any;
+    dateView?: "full" | "month" | "year" | "month-year";
+    minDate?: Date;
+    maxDate?: Date;
+    autoHide?: boolean;
+    weekStart?: number;
+}
+
+function InputDate({
+    value,
+    setValue,
+    name,
+    label = "",
+    placeholder = "Select date...",
+    disable = false,
+    operationType,
+    cb,
+    minDate,
+    maxDate,
+    autoHide = true,
+    weekStart = 1, // Monday as default
+}: InputDateProps) {
+    const [latestValue, setLatestValue] = useState(value);
+    const [isLoading, setIsLoading] = useState(false);
+    const [selectedDate, setSelectedDate] = useState<Date | null>();
+
+    useEffect(() => {
+        // Convert value to Date if it's a string
+        if (value) {
+            let dateValue: Date;
+
+            if (typeof value === "string") {
+                // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
+                if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                    const [year, month, day] = value.split("-").map(Number);
+                    dateValue = new Date(
+                        Date.UTC(year, month - 1, day, 12, 0, 0)
+                    );
+                } else {
+                    // For full datetime strings, parse normally but ensure it represents the correct date
+                    dateValue = new Date(value);
+                }
+            } else {
+                dateValue = value;
+            }
+
+            setSelectedDate(dateValue);
+        } else {
+            setSelectedDate(null);
+        }
+    }, [value]);
+
+    async function update(newValue: Date | null) {
+        if (latestValue === newValue || operationType !== "update") return;
+        setIsLoading(true);
+        const tempObj = {};
+
+        // For UTC dates, we can safely use toISOString to get YYYY-MM-DD
+        // Since the date is already in UTC, this will give us the correct calendar date
+        tempObj[name] = newValue ? newValue.toISOString().split("T")[0] : null;
+
+        const response = await cb(tempObj);
+        setIsLoading(false);
+        if (!response.err) {
+            setLatestValue(newValue);
+        }
+    }
+
+    function handleDateChange(date: Date | null) {
+        setSelectedDate(date);
+
+        // Convert to UTC date at noon to avoid timezone issues
+        // Using noon (12:00) ensures that timezone conversions don't shift the date
+        const utcDate = date
+            ? new Date(
+                  Date.UTC(
+                      date.getFullYear(),
+                      date.getMonth(),
+                      date.getDate(),
+                      12,
+                      0,
+                      0
+                  )
+              )
+            : null;
+
+        setValue(utcDate);
+        update(utcDate);
+    }
+
+    return (
+        (selectedDate || operationType !== "update") && (
+            <div className="mb-1">
+                {label && (
+                    <div>
+                        <FormLabel>{label}</FormLabel>
+                    </div>
+                )}
+                <div className="flex relative">
+                    <LoadingCont
+                        isLoading={isLoading}
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    />
+                    <div className="w-full">
+                        <Datepicker
+                            value={selectedDate}
+                            onChange={handleDateChange}
+                            placeholder={placeholder}
+                            disabled={disable}
+                            autoHide={autoHide}
+                            minDate={minDate}
+                            maxDate={maxDate}
+                            showClearButton={!disable}
+                            showTodayButton={!disable}
+                            weekStart={0}
+                            theme={{
+                                root: {
+                                    base: "relative",
+                                    input: {
+                                        base: "block w-full rounded-lg border border-gray-500 px-4 py-2.5 text-sm text-secondary focus:border-cyan-500 focus:ring-cyan-500 border-gray-600 bg-primary text-secondary placeholder-gray-400 focus:border-cyan-500 focus:ring-cyan-500 uppercase p-0 ",
+                                        field: {
+                                            input: {
+                                                base: "block w-full border-0 !bg-primary p-0 text-sm text-secondary  placeholder-gray-400 focus:outline-none uppercase",
+                                            },
+                                        },
+                                    },
+                                },
+                                popup: {
+                                    root: {
+                                        base: "absolute top-10 z-50 block pt-2",
+                                        inline: "relative top-0 z-auto",
+                                        inner: "inline-block rounded-lg bg-gray-800 p-4 shadow-lg border border-gray-600",
+                                    },
+                                    header: {
+                                        base: "",
+                                        title: "px-2 py-3 text-center font-semibold text-white",
+                                        selectors: {
+                                            base: "mb-2 flex justify-between",
+                                            button: {
+                                                base: "rounded-lg bg-gray-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500",
+                                                prev: "",
+                                                next: "",
+                                                view: "",
+                                            },
+                                        },
+                                    },
+                                    view: {
+                                        base: "p-1",
+                                    },
+                                    footer: {
+                                        base: "mt-2 flex space-x-2",
+                                        button: {
+                                            base: "w-full rounded-lg px-3 py-2 text-center text-sm font-medium focus:ring-4 focus:ring-cyan-300",
+                                            today: "bg-cyan-700 text-white hover:bg-cyan-800",
+                                            clear: "border border-gray-600 bg-gray-700 text-white hover:bg-gray-600",
+                                        },
+                                    },
+                                },
+                                views: {
+                                    days: {
+                                        header: {
+                                            base: "mb-1 grid grid-cols-7",
+                                            title: "h-6 text-center text-sm font-medium leading-6 text-gray-400",
+                                        },
+                                        items: {
+                                            base: "grid w-64 grid-cols-7",
+                                            item: {
+                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
+                                                selected:
+                                                    "bg-cyan-700 text-white hover:bg-cyan-600",
+                                                disabled:
+                                                    "text-gray-500 cursor-not-allowed",
+                                            },
+                                        },
+                                    },
+                                    months: {
+                                        items: {
+                                            base: "grid w-64 grid-cols-4",
+                                            item: {
+                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
+                                                selected:
+                                                    "bg-cyan-700 text-white hover:bg-cyan-600",
+                                                disabled:
+                                                    "text-gray-500 cursor-not-allowed",
+                                            },
+                                        },
+                                    },
+                                    years: {
+                                        items: {
+                                            base: "grid w-64 grid-cols-4",
+                                            item: {
+                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
+                                                selected:
+                                                    "bg-cyan-700 text-white hover:bg-cyan-600",
+                                                disabled:
+                                                    "text-gray-500 cursor-not-allowed",
+                                            },
+                                        },
+                                    },
+                                    decades: {
+                                        items: {
+                                            base: "grid w-64 grid-cols-4",
+                                            item: {
+                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
+                                                selected:
+                                                    "bg-cyan-700 text-white hover:bg-cyan-600",
+                                                disabled:
+                                                    "text-gray-500 cursor-not-allowed",
+                                            },
+                                        },
+                                    },
+                                },
+                            }}
+                        />
+                    </div>
+                </div>
+            </div>
+        )
+    );
+}
+
+export default InputDate;

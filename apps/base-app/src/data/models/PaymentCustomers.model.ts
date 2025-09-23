@@ -9,9 +9,9 @@ const PaymentCustomerSchema = new Schema(
             required: true,
             index: true,
         },
-        userId: {
+        customerId: {
             type: Types.ObjectId,
-            ref: "User",
+            ref: "Customer",
             required: true,
             index: true,
         },

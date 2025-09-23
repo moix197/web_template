@@ -1,0 +1,100 @@
+// models/Expense.model.ts
+import mongoose from "mongoose";
+const { Schema, model, models, Types } = mongoose;
+
+const expenseSchema = new Schema(
+    {
+        tenantId: {
+            type: Types.ObjectId,
+            ref: "Tenant",
+            index: true,
+            required: true,
+        },
+
+        // 🔗 Polymorphic owner (optional = global expense)
+        parentModel: { type: String, index: true }, // e.g., "Book", "Wedding", "Dog"
+        parent_id: {
+            type: Types.ObjectId,
+            refPath: "parentModel",
+            index: true,
+        },
+
+        // Optional provenance to the plan that spawned this cost
+        planId: { type: Types.ObjectId, ref: "Plan", index: true },
+
+        // Money snapshot
+        title: { type: String, required: true, trim: true },
+        amount: { type: Number, required: true, min: 0 },
+        currency: {
+            type: String,
+            required: true,
+            uppercase: true,
+            minlength: 3,
+            maxlength: 3,
+            enum: ["ARS", "USD"],
+        },
+        cadence: {
+            type: String,
+            enum: ["one_time", "per_hour", "per_unit", "monthly", "annual"],
+            required: true,
+        },
+        quantity: { type: Number, default: 1, min: 0 },
+        vendor: { type: Types.ObjectId, ref: "Contact", index: true }, // optional
+        vendorName: { type: String, trim: true }, // snapshot for audit/UX
+        category: { type: String, trim: true }, // e.g., "labor","gear","travel","marketing"
+        variable: { type: Boolean, default: false },
+        notes: { type: String, trim: true },
+        tags: { type: [String], default: [] },
+
+        // Template provenance
+        source: {
+            type: String,
+            enum: ["manual", "template"],
+            default: "manual",
+            index: true,
+        },
+        originTemplateId: {
+            type: Types.ObjectId,
+            ref: "ExpenseTemplate",
+            index: true,
+        },
+
+        // Posting controls
+        status: {
+            type: String,
+            enum: ["pending", "posted", "void"],
+            default: "posted",
+            index: true,
+        },
+        incurredAt: { type: Date, required: true, index: true }, // when it applies
+
+        periodMonth: {
+            type: String,
+            required: true,
+            index: true,
+            match: [/^\d{4}-(0[1-9]|1[0-2])$/, "periodMonth must be 'YYYY-MM'"],
+        },
+        meta: { type: Schema.Types.Mixed, default: () => ({}) },
+    },
+    { timestamps: true }
+);
+
+// Validation: if one of parentModel/parent_id is provided, both must be provided
+expenseSchema.pre("validate", function (next) {
+    const hasModel = !!this.parentModel;
+    const hasId = !!this.parent_id;
+    if (hasModel !== hasId) {
+        return next(
+            new Error("Both parentModel and parent_id are required together.")
+        );
+    }
+    next();
+});
+
+// Helpful compound indexes for reporting
+expenseSchema.index({ tenantId: 1, periodMonth: 1, status: 1 });
+expenseSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1, status: 1 });
+expenseSchema.index({ tenantId: 1, category: 1, periodMonth: 1, status: 1 });
+
+const Expense = models.Expense || model("Expense", expenseSchema);
+export default Expense;

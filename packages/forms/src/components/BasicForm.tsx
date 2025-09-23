@@ -6,6 +6,9 @@ import Toggle from "./Toggle";
 import { validateFormAndLaunchActions } from "@moix197/validation";
 import InputMultiValue from "./InputMultiValue";
 import InputSelect from "./InputSelect";
+import InputSelectSearchable from "./InputSelectSearchable";
+import InputMultiSelectSearchable from "./InputMultiSelectSearchable";
+import InputDate from "./InputDate";
 import InputTextArea from "./InputTextArea";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
@@ -106,6 +109,7 @@ function BasicForm({
     async function submitForm() {
         if (isLoading) return;
         setIsLoading(true);
+        console.log("validationValues", validationValues);
         const errResult = await validateFormAndLaunchActions({
             state,
             validationValues,
@@ -219,6 +223,78 @@ function BasicForm({
                                     }
                                     setters={setters}
                                 ></InputSelect>
+                            </SingleInputParent>
+                        );
+                    } else if (item.type == "searchableSelect") {
+                        return (
+                            <SingleInputParent key={item.name}>
+                                <InputSelectSearchable
+                                    value={state[item.name]}
+                                    setValue={setters[item.name]}
+                                    name={item.name}
+                                    label={item.label}
+                                    placeholder={item.placeholder}
+                                    options={item.options}
+                                    disable={disabled}
+                                    cb={cb}
+                                    keyToUseAsValue={item?.keyToUseAsValue}
+                                    optionsFilter={item?.optionsFilter}
+                                    keyToDisplay={item?.keyToDisplay}
+                                    operationType={operationType}
+                                    setExtraValueFromOptions={
+                                        item?.setExtraValueFromOptions
+                                    }
+                                    setters={setters}
+                                ></InputSelectSearchable>
+                            </SingleInputParent>
+                        );
+                    } else if (item.type == "multiSearchableSelect") {
+                        return (
+                            <SingleInputParent
+                                className="w-full"
+                                key={item.name}
+                            >
+                                <InputMultiSelectSearchable
+                                    value={state[item.name] || []}
+                                    setValue={setters[item.name]}
+                                    name={item.name}
+                                    label={item.label}
+                                    placeholder={item.placeholder}
+                                    options={item.options}
+                                    disable={disabled}
+                                    cb={cb}
+                                    keyToUseAsValue={item?.keyToUseAsValue}
+                                    keyToDisplay={item?.keyToDisplay}
+                                    operationType={operationType}
+                                    setExtraValueFromOptions={
+                                        item?.setExtraValueFromOptions
+                                    }
+                                    setters={setters}
+                                    validation={item?.validation}
+                                ></InputMultiSelectSearchable>
+                            </SingleInputParent>
+                        );
+                    } else if (item.type == "date") {
+                        return (
+                            <SingleInputParent
+                                className="w-full"
+                                key={item.name}
+                            >
+                                <InputDate
+                                    value={state[item.name]}
+                                    setValue={setters[item.name]}
+                                    name={item.name}
+                                    label={item.label}
+                                    placeholder={item.placeholder}
+                                    disable={disabled}
+                                    cb={cb}
+                                    operationType={operationType}
+                                    dateView={item?.dateView}
+                                    minDate={item?.minDate}
+                                    maxDate={item?.maxDate}
+                                    autoHide={item?.autoHide}
+                                    weekStart={item?.weekStart}
+                                ></InputDate>
                             </SingleInputParent>
                         );
                     } else if (item.type == "multiValue") {
