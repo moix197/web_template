@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
+import { Badge } from "flowbite-react";
 
 interface TableProps {
     data: any;
@@ -89,16 +90,14 @@ const TableHover = ({
     return (
         <>
             {data?.length > 0 ? (
-                <div className="w-full">
+                <div className="w-full border border-gray-700 rounded-lg bg-gray-800">
                     <div
-                        className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-600`}
+                        className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700`}
                     >
                         {headKeys.map((value, index) => {
                             return (
                                 <div
-                                    className={`col-span-2 bg-gray-900 text-secondary uppercase font-bold text text-center tracking-wider border-r border-gray-500 last:border-0 ${
-                                        index % 2 == 0 && "bg-[#181e29d9]"
-                                    } ${value?.className}`}
+                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${value?.className}`}
                                     key={`table_head_${index}`}
                                 >
                                     {value?.label ? value?.label : value?.key}
@@ -115,10 +114,10 @@ const TableHover = ({
                                         style={{
                                             animationDelay: `${index * 0.1}s`,
                                         }}
-                                        className={`opacity-0 animate-slide_up p-3 sm:p-0  sm:grid ${gridColumns}   ${
+                                        className={`opacity-0 animate-pop rounded p-3 sm:p-0  sm:grid ${gridColumns}   ${
                                             activeItemIndex == index &&
                                             "bg-blue-500"
-                                        } border-b border-gray-900 color-black dark:border-gray-600 bg-gray-900 cursor-pointer group`}
+                                        } color-black cursor-pointer group border-b last:border-b-0 border-gray-700`}
                                         onClick={() =>
                                             handleRowClick(item, index)
                                         }
@@ -127,12 +126,7 @@ const TableHover = ({
                                             return (
                                                 <div
                                                     key={`table_items_inner_${index}_${i}`}
-                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase whitespace-nowrap text-secondary text-sm ${
-                                                        i % 2 == 0 &&
-                                                        "bg-[#181e29d9]"
-                                                    } group-hover:bg-gray-600 ${
-                                                        value?.className
-                                                    }`}
+                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary sm:border-x sm:first:border-l-0 sm:last:border-r-0 border-gray-700 group-hover:bg-gray-600 whitespace-nowrap overflow-hidden text-ellipsis ${value?.className}`}
                                                 >
                                                     <div className="flex sm:hidden items-center text-xs opacity-70">
                                                         {value?.label
@@ -142,12 +136,25 @@ const TableHover = ({
                                                     {(!value?.type ||
                                                         value?.type ==
                                                             "text") && (
-                                                        <span className="tracking-wide text-sm">
+                                                        <span className="tracking-wide text-xs">
                                                             {getNestedValue(
                                                                 item,
                                                                 value.value
                                                             )}
                                                         </span>
+                                                    )}
+                                                    {value?.type == "badge" && (
+                                                        <div className="w-full flex justify-center">
+                                                            <Badge
+                                                                size="xs"
+                                                                color="gray"
+                                                            >
+                                                                {getNestedValue(
+                                                                    item,
+                                                                    value.value
+                                                                )}
+                                                            </Badge>
+                                                        </div>
                                                     )}
                                                     {value?.type ==
                                                     "indexValueName"
@@ -190,6 +197,10 @@ const TableHover = ({
                                                             moveItemCb={
                                                                 moveItemCb ||
                                                                 null
+                                                            }
+                                                            itemIndex={index}
+                                                            itemsLength={
+                                                                data.length
                                                             }
                                                         ></QuickMenuWithIcons>
                                                     )}

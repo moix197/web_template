@@ -13,6 +13,12 @@ import UserTenant from "./UserTenants";
 import MerchantAccountsModel from "./MerchantAccounts.model";
 import CheckoutSessionModel from "./CheckoutSession.model";
 import PaymentCustomersModel from "./PaymentCustomers.model";
+import Contact from "./Contact.model";
+import Expense from "./Expense.model";
+import ExpenseTemplate from "./ExpenseTemplate.model";
+import Project from "./Project.model";
+import Task from "./Task.model";
+import Comment from "./Comment.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -31,6 +37,12 @@ const basicModels = {
     merchantAccounts: MerchantAccountsModel,
     checkoutSession: CheckoutSessionModel,
     paymentCustomers: PaymentCustomersModel,
+    contacts: Contact,
+    expenses: Expense,
+    expensesTemplate: ExpenseTemplate,
+    projects: Project,
+    tasks: Task,
+    comments: Comment,
     //usage: Usage,
 };
 

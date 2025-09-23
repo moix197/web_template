@@ -40,13 +40,16 @@ const TransactionSchema = new Schema(
             required: true,
             index: true,
         },
-        payerUserId: {
+        payerCustomerId: {
             type: Types.ObjectId,
-            ref: "User",
+            ref: "Customer",
             required: true,
             index: true,
         },
-
+        payerEmail: {
+            type: String,
+            required: true,
+        },
         // link the vaulted token (industry: PaymentMethod) actually used
         paymentMethodId: {
             type: Types.ObjectId,

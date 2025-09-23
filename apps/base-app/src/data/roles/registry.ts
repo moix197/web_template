@@ -35,6 +35,7 @@ export const industryRoleRegistry: Record<
                 "userTenants:*",
                 "invites:*",
                 "subscriptions:*",
+                "merchantAccounts:*",
             ],
             fieldPermissions: {
                 userTenants: {
@@ -68,7 +69,9 @@ export const industryRoleRegistry: Record<
                 "invites:*",
                 "subscriptions:*",
                 "books:*",
+                "contacts:*",
                 "merchantAccounts:*",
+                "expenses:*",
             ],
         },
         admin: {

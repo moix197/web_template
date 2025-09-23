@@ -11,16 +11,16 @@ const CheckoutSessionSchema = new Schema(
         },
 
         kind: { type: String, enum: ["one_time", "recurring"], required: true },
-        invoiceId: {
-            type: Types.ObjectId,
-            ref: "Invoice",
-            default: null,
+        targetModel: {
+            type: String,
+            required: true,
+            enum: ["Invoice", "Subscription"],
             index: true,
         },
-        subscriptionId: {
+        targetId: {
             type: Types.ObjectId,
-            ref: "Subscription",
-            default: null,
+            required: true,
+            refPath: "targetModel",
             index: true,
         },
 

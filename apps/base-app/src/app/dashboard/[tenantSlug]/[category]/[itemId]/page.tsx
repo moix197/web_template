@@ -34,14 +34,18 @@ function Dashboard() {
         return result;
     }
 
+    const Icon = config[category]?.data?.icon;
     return (
         <div>
             {existingValues && (
-                <main className="flex-1  py-6 p-0 md:p-6 flex flex-wrap">
-                    <div className="w-full text-center mb-8">
+                <main className="flex-1  py-6 p-0 md:px-6 md:py-0 flex flex-wrap">
+                    <div className="w-full flex justify-center items-center uppercase mb-8 gap-2  ">
                         <TitleXl>
                             Update {config[category]?.data?.singularName}
                         </TitleXl>
+                        <div className="animate-pop">
+                            {Icon && <Icon size={25} />}
+                        </div>
                     </div>
                     <MainWithTabs
                         existingValues={existingValues}

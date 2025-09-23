@@ -1,0 +1,280 @@
+import { Dropdown, DropdownItem, TextInput } from "flowbite-react";
+import FormLabel from "./FormLabel";
+import { useEffect, useState } from "react";
+import { useDashboardData } from "@moix197/dashboard";
+import { LoadingCont } from "@moix197/base-ui";
+import { HiChevronDown, HiCheck } from "react-icons/hi2";
+
+//prettier-ignore
+const theme = {
+    "arrowIcon": "ml-2 h-4 w-4",
+    "content": "py-1 focus:outline-none",
+    "floating": {
+        "animation": "transition-opacity",
+        "arrow": {
+            "base": "absolute z-10 h-2 w-2 rotate-45",
+            "style": {
+                "dark": "bg-gray-900 dark:bg-gray-700",
+                "light": "bg-white",
+                "auto": "bg-white dark:bg-gray-700",
+            },
+            "placement": "-4px",
+        },
+        "base": "bg-gray-800 z-10 !min-w-min w-full  w-fit divide-y divide-gray-100 rounded shadow focus:outline-none",
+        "content": "py-1 text-sm text-white dark:text-gray-200",
+        "divider": "my-1 h-px bg-gray-100 dark:bg-gray-600",
+        "header": "block px-4 py-2 text-sm text-white dark:text-gray-200",
+        "hidden": "invisible opacity-0",
+        "item": {
+            "container": "",
+            "base": "flex items-center justify-start py-2 px-4 text-sm text-white cursor-pointer w-full hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-600 focus:outline-none dark:focus:bg-gray-600",
+            "icon": "mr-2 h-4 w-4",
+        },
+        "style": {
+            "dark": "bg-gray-800 text-white dark:bg-gray-800",
+            "light": "border border-gray-200 bg-gray-800 text-white",
+            "auto": "border border-gray-200 bg-gray-800 text-white dark:border-none dark:bg-gray-800 dark:text-white",
+        },
+        "target": "w-fit",
+    },
+    "inlineWrapper": "flex items-center",
+};
+
+const triggerTheme = {
+    base: "flex cursor-pointer items-center justify-between rounded-lg border border-gray-500 bg-primary px-4 py-2.5 text-center text-sm font-medium text-secondary focus:outline-none focus:ring-4 focus:ring-cyan-300 dark:border-gray-600 dark:bg-primary dark:text-secondary dark:focus:ring-cyan-800",
+    inline: "flex items-center justify-center py-2 px-4 text-sm font-medium text-white focus:outline-none bg-gray-800 rounded-lg border border-gray-200 hover:bg-gray-800 hover:text-cyan-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-800",
+};
+
+interface InputSelectSearchableProps {
+    value: any;
+    setValue: (value: any) => void;
+    name: string;
+    label?: string;
+    placeholder?: string;
+    children?: React.ReactNode;
+    disable?: boolean;
+    multiValue?: any;
+    setMultiValue?: (value: any) => void;
+    isMultiValue?: boolean;
+    toolTipData?: string;
+    options?: any[];
+    keyToUseAsValue?: string;
+    keyToDisplay?: string;
+    operationType?: string;
+    optionsFilter?: string;
+    setExtraValueFromOptions?: any;
+    setters?: any;
+    cb?: any;
+}
+
+function InputSelectSearchable({
+    value,
+    setValue,
+    name,
+    label = "",
+    placeholder = "Select an option...",
+    children = null,
+    disable = false,
+    multiValue = null,
+    setMultiValue,
+    isMultiValue = false,
+    toolTipData = "",
+    operationType,
+    options = [],
+    cb,
+    optionsFilter,
+    keyToUseAsValue = "_id",
+    setExtraValueFromOptions = [],
+    setters,
+    keyToDisplay = "name",
+}: InputSelectSearchableProps) {
+    const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
+    const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
+    const [latestValue, setLatestValue] = useState(value);
+    const [isLoading, setIsLoading] = useState(false);
+    const [searchText, setSearchText] = useState("");
+    const [selectedOption, setSelectedOption] = useState<any>(null);
+
+    useEffect(() => {
+        if (Object.prototype.toString.call(options) === "[object Array]") {
+            setOptionsToUse(options);
+            setFilteredOptions(options);
+        }
+    }, [options]);
+
+    useEffect(() => {
+        // Filter options based on search text
+        if (!optionsToUse) return;
+        const filtered = optionsToUse.filter((option) => {
+            if (
+                optionsFilter &&
+                !option[optionsFilter?.key].includes(optionsFilter?.value)
+            ) {
+                return null;
+            }
+
+            return option[keyToDisplay]
+                ?.toString()
+                .toLowerCase()
+                .includes(searchText.toLowerCase());
+        });
+        setFilteredOptions(filtered);
+    }, [searchText, optionsToUse, keyToDisplay]);
+
+    useEffect(() => {
+        // Find and set the selected option when value changes
+        if (!optionsToUse) return;
+        const selected = optionsToUse.find(
+            (option) =>
+                option[keyToUseAsValue] === value || option.value === value
+        );
+        setSelectedOption(selected);
+    }, [value, optionsToUse, keyToUseAsValue]);
+
+    async function update(newValue, labelValue) {
+        if (latestValue == newValue || operationType !== "update") return;
+        setIsLoading(true);
+        const tempObj = {};
+        tempObj[name] = newValue;
+
+        if (setExtraValueFromOptions) {
+            for (const item of setExtraValueFromOptions) {
+                tempObj[item?.key] = labelValue;
+            }
+        }
+
+        const response = await cb(tempObj);
+        setIsLoading(false);
+        if (!response.err) {
+            setLatestValue(newValue);
+        }
+    }
+
+    function setValueForExtraOptions(value) {
+        if (!value) return;
+        for (const item of setExtraValueFromOptions) {
+            setters[item?.key](value);
+        }
+    }
+
+    function handleOptionSelect(option) {
+        const optionValue = option[keyToUseAsValue] || option.value;
+        const optionLabel = option[keyToDisplay];
+
+        if (isMultiValue) {
+            const itemExists = multiValue.findIndex(
+                (item: any) => item === optionValue
+            );
+            if (itemExists !== -1) {
+                return;
+            }
+
+            let valAry = multiValue;
+            valAry.push(optionValue);
+            setMultiValue && setMultiValue(valAry);
+            return;
+        }
+
+        if (operationType !== "update") {
+            setValueForExtraOptions(optionLabel);
+        }
+        setValue(optionValue);
+        setSelectedOption(option);
+        setSearchText(""); // Clear search after selection
+        update(optionValue, optionLabel);
+    }
+
+    function handleSearchInputChange(event) {
+        event.stopPropagation();
+        setSearchText(event.target.value);
+    }
+
+    useDashboardData(options, setOptionsToUse);
+
+    return (
+        <div className="mb-1">
+            {label && (
+                <div>
+                    <FormLabel>{label}</FormLabel>
+                </div>
+            )}
+            <div className="flex relative">
+                <LoadingCont
+                    isLoading={isLoading}
+                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                />
+                <div className="w-full">
+                    <Dropdown
+                        theme={theme}
+                        dismissOnClick={false}
+                        renderTrigger={() => (
+                            <div
+                                className={`${triggerTheme.base} w-full ${
+                                    disable
+                                        ? "opacity-50 cursor-not-allowed"
+                                        : ""
+                                }`}
+                            >
+                                <span className="truncate text-left flex-1 uppercase">
+                                    {selectedOption
+                                        ? selectedOption[keyToDisplay]
+                                        : placeholder}
+                                </span>
+                                <HiChevronDown className="h-4 w-4 ml-2 flex-shrink-0 text-gray-400 " />
+                            </div>
+                        )}
+                        placement="bottom"
+                    >
+                        <div className="p-2 border-b border-gray-200 dark:border-gray-600">
+                            <TextInput
+                                type="text"
+                                placeholder="Search options..."
+                                value={searchText}
+                                onChange={handleSearchInputChange}
+                                onKeyDown={(e) => e.stopPropagation()}
+                                className="w-full"
+                                sizing="sm"
+                            />
+                        </div>
+                        <div className="max-h-60 overflow-y-auto">
+                            {filteredOptions.length > 0 ? (
+                                filteredOptions.map((option, index) => {
+                                    const optionValue =
+                                        option[keyToUseAsValue] || option.value;
+                                    const isSelected = optionValue === value;
+
+                                    return (
+                                        <DropdownItem
+                                            key={`${
+                                                option._id || index
+                                            }_${index}`}
+                                            onClick={() =>
+                                                handleOptionSelect(option)
+                                            }
+                                            className="relative"
+                                        >
+                                            <div className="flex items-center justify-between w-full">
+                                                <span className="uppercase">
+                                                    {option[keyToDisplay]}
+                                                </span>
+                                                {isSelected && (
+                                                    <HiCheck className="h-4 w-4 text-cyan-600" />
+                                                )}
+                                            </div>
+                                        </DropdownItem>
+                                    );
+                                })
+                            ) : (
+                                <DropdownItem className="text-gray-500 italic">
+                                    No options found
+                                </DropdownItem>
+                            )}
+                        </div>
+                    </Dropdown>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export default InputSelectSearchable;

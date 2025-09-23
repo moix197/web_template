@@ -26,7 +26,8 @@ const books = {
         //values: ["name", "isActive"],
         values: [
             { key: "name", value: "name" },
-            { key: "Status", value: "status" },
+            { key: "client", value: "contactDisplay" },
+            { key: "Status", value: "status", type: "badge" },
             { key: "Asignee", value: "ownerDisplay", className: "!col-span-3" },
             {
                 key: "Live",
@@ -50,6 +51,31 @@ const books = {
                 visibility: "private",
                 status: "preparation",
             },
+            fromDbValues: [
+                {
+                    name: "plans",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "plan",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "priceCents",
+                            value: "price",
+                        },
+                        {
+                            key: "currency",
+                            value: "currency",
+                        },
+                        {
+                            key: "billingInterval",
+                            value: "interval",
+                        },
+                    ],
+                },
+            ],
         },
     ],
     forms: {
@@ -57,10 +83,15 @@ const books = {
             values: [
                 { name: "name" },
                 { name: "ownerDisplay" },
+                { name: "owner" },
                 { name: "status" },
                 { name: "pages" },
+                { name: "userTenants" },
+                { name: "plan" },
                 { name: "participants" },
                 { name: "isActive" },
+                { name: "contact" },
+                { name: "contactDisplay" },
             ],
         },
         defaultValues: {
@@ -73,6 +104,20 @@ const books = {
                 placeholder: "Enter the book name here",
                 type: "text",
                 validation: "name",
+            },
+            {
+                name: "plan",
+                label: "Choose a plan",
+                type: "searchableSelect",
+                validation: "text",
+                options: "plans",
+            },
+            {
+                name: "customers",
+                label: "Choose a plan",
+                type: "searchableSelect",
+                validation: "text",
+                options: "plans",
             },
         ],
         update: {
@@ -182,7 +227,7 @@ const books = {
                         {
                             name: "subjectId",
                             label: "user",
-                            type: "select",
+                            type: "searchableSelect",
                             validation: "text",
                             keyToUseAsValue: "_id",
                             keyToDisplay: "displayName",
@@ -223,13 +268,50 @@ const books = {
                     validation: "boolean",
                 },
                 {
+                    name: "contact",
+                    label: "customer",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "email",
+                    optionsFilter: {
+                        key: "roles",
+                        value: "customer",
+                    },
+                    setExtraValueFromOptions: [
+                        {
+                            key: "contactDisplay",
+                            value: "email",
+                        },
+                    ],
+                    options: "contacts",
+                },
+                {
+                    name: "contactDisplay",
+                    type: "setFromExistingField",
+                    setFrom: "contact",
+                    validation: "text",
+                },
+                {
                     name: "owner",
-                    label: "Asignee",
-                    type: "select",
+                    label: "Asignee status",
+                    type: "searchableSelect",
                     validation: "text",
                     keyToUseAsValue: "_id",
                     keyToDisplay: "displayName",
+                    setExtraValueFromOptions: [
+                        {
+                            key: "ownerDisplay",
+                            value: "displayName",
+                        },
+                    ],
                     options: "userTenants",
+                },
+                {
+                    name: "ownerDisplay",
+                    type: "setFromExistingField",
+                    setFrom: "owner",
+                    validation: "text",
                 },
                 {
                     name: "name",
@@ -241,7 +323,7 @@ const books = {
                 {
                     name: "status",
                     label: "Book status",
-                    type: "select",
+                    type: "searchableSelect",
                     validation: "text",
                     options: [
                         { value: "on hold", name: "On Hold" },
@@ -261,6 +343,15 @@ const books = {
                             name: "done",
                         },
                     ],
+                },
+                {
+                    name: "plan",
+                    label: "Plan",
+                    type: "select",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "code",
+                    options: "plans",
                 },
             ],
         },

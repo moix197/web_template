@@ -1,6 +1,6 @@
+// models/Book.model.ts
 import mongoose from "mongoose";
 
-// Define the schema directly inside the bookSchema
 const bookSchema = new mongoose.Schema(
     {
         tenantId: {
@@ -9,14 +9,50 @@ const bookSchema = new mongoose.Schema(
             required: true,
             index: true,
         },
-        name: {
-            type: String,
+        plan: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Plan",
+            required: true,
+            index: true,
+        },
+
+        contact: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Contact",
             required: true,
         },
-        isActive: {
-            type: Boolean,
-            default: false,
+        contactDisplay: { type: String, required: true },
+
+        // 💰 Price snapshot for this job (contracted amount)
+        priceCents: { type: Number, required: true }, // set from plan.priceCents by default
+        currency: {
+            type: String,
+            required: true,
+            uppercase: true,
+            default: "USD",
         },
+        billingInterval: {
+            type: String,
+            enum: ["once", "day", "week", "month", "year", "unlimited"],
+            default: "once",
+            required: true,
+        },
+
+        // Optional quick breakdown (keep 0 if you track these only on invoices)
+        discountCents: { type: Number, default: 0, min: 0, max: 100 },
+        taxCents: { type: Number, default: 0, min: 0, max: 100 },
+
+        // 🔗 Financial docs
+        invoiceId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Invoice",
+            index: true,
+        },
+        paymentId: { type: mongoose.Schema.Types.ObjectId, ref: "Payment" }, // optional legacy/direct-pay
+
+        // Your existing fields
+        name: { type: String, required: true },
+        isActive: { type: Boolean, default: false },
         status: {
             type: String,
             required: true,
@@ -34,22 +70,10 @@ const bookSchema = new mongoose.Schema(
             ],
             default: "preparation",
         },
-        createdBy: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "UserTenant",
-        },
-        createdByDisplay: {
-            type: String,
-            required: true,
-        },
-        owner: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "UserTenant",
-        },
-        ownerDisplay: {
-            type: String,
-            required: true,
-        },
+        createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "UserTenant" },
+        createdByDisplay: { type: String, required: true },
+        owner: { type: mongoose.Schema.Types.ObjectId, ref: "UserTenant" },
+        ownerDisplay: { type: String, required: true },
         visibility: {
             type: String,
             enum: ["private", "tenant", "public"],
@@ -68,66 +92,32 @@ const bookSchema = new mongoose.Schema(
                     enum: ["user", "team"],
                     default: "user",
                 },
-                role: { type: String }, // "assignee", "collaborator", "viewer" etc.
-                displayName: {
-                    type: String,
-                    required: true,
-                },
+                role: { type: String },
+                displayName: { type: String, required: true },
             },
         ],
-        paymentId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Payment",
-        },
         pages: [
             {
-                title: {
-                    type: String,
-                    required: true,
-                },
+                title: { type: String, required: true },
                 type: {
                     type: String,
                     enum: ["frontCover", "backCover", "page"],
                     required: true,
                 },
-                content: {
-                    type: String,
-                    required: true,
-                },
+                content: { type: String, required: true },
             },
         ],
     },
     { timestamps: true }
 );
 
-// Always scope by tenant
+// Indexes (yours + a couple for finance)
 bookSchema.index({ tenantId: 1 });
-
-// Fast owner/creator lookups within a tenant
 bookSchema.index({ tenantId: 1, owner: 1 });
 bookSchema.index({ tenantId: 1, createdBy: 1 });
-
-// Visibility filters (useful for tenant-wide/public views)
 bookSchema.index({ tenantId: 1, visibility: 1 });
-
-// Participants (array of subdocs) — two targeted multikey indexes
-// 1) user participants
-bookSchema.index({
-    tenantId: 1,
-    "participants.subjectType": 1,
-    "participants.subjectId": 1,
-});
-// 2) team participants
-// (kept separate so $or queries can use either branch efficiently)
-// NOTE: this is actually covered by the one above since it includes subjectType,
-// but keeping the single composite is enough; you do NOT need a second index.
-
-// If you frequently filter by isActive too:
 bookSchema.index({ tenantId: 1, isActive: 1 });
-
-// You already have this:
-bookSchema.index({ paymentId: 1 });
+bookSchema.index({ invoiceId: 1 }); // fast lookup from invoice to job
 
 const BookModel = mongoose.models.Book || mongoose.model("Book", bookSchema);
-
 export default BookModel;

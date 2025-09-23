@@ -4,6 +4,8 @@ const config: Config = {
     content: [
         "./packages/**/*.{js,ts,jsx,tsx}",
         ".flowbite-react\\class-list.json",
+        "node_modules/flowbite-react/**/*.{js,ts,jsx,tsx}",
+        "node_modules/flowbite/**/*.{js,ts,jsx,tsx}",
     ],
     theme: {
         extend: {

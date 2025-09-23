@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import {
     checkIfMongooseObjAndReturnIt,
     generateInviteToken,
@@ -34,6 +35,28 @@ const ruleFunctions: Record<string, RuleFn> = {
     },
 
     userId: ({ user }) => user?.id,
+
+    dateToYearMonthString: ({ workingValues, valueToUse }) => {
+        if (!valueToUse) return undefined;
+        const source = workingValues[valueToUse];
+        if (!source) return undefined;
+
+        let date: Date;
+        if (source instanceof Date) {
+            date = source;
+        } else if (typeof source === "string") {
+            date = new Date(source);
+        } else {
+            return undefined;
+        }
+
+        if (isNaN(date.getTime())) return undefined;
+
+        // Use UTC methods to avoid timezone shifts for date-only values
+        const year = date.getUTCFullYear();
+        const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+        return `${year}-${month}`;
+    },
 
     // add more configs here as you need them…
 };
@@ -72,7 +95,7 @@ async function buildValuesFromConfig(
     },
     workingValues: Record<string, unknown>,
     user?: any,
-    getCb: (any) => Promise<any>,
+    getCb?: (any) => Promise<any>,
     models?: any
 ) {
     //TODO remove models from here after injecting it into the DB package
@@ -133,13 +156,22 @@ async function buildValuesFromConfig(
 
     if (ruleConfig.fromDbValues?.length) {
         for (const item of ruleConfig.fromDbValues) {
+            const tempData = item?.data || {};
+            if (item?.dynamicData) {
+                for (const dataitem of item.dynamicData) {
+                    tempData[dataitem?.key] = workingValues[dataitem?.value];
+                }
+            }
             const result = await getCb({
                 category: item.name,
-                daat: item.data,
+                data: tempData,
                 models,
+                skipNotFound: item?.skipNotFound || false,
             });
-            for (const value of item.valuesToUse) {
-                output[value?.key] = result[value?.value];
+            if (result) {
+                for (const value of item.valuesToUse) {
+                    output[value?.key] = result[value?.value];
+                }
             }
         }
     }
@@ -156,7 +188,7 @@ async function runConfigActions(options: {
         data: Record<string, unknown>;
         models: any;
     }) => Promise<any>;
-    getCb?: () => Promise<any>;
+    getCb: () => Promise<any>;
     models?: any;
 }) {
     const { config, values, user, cb, getCb, models } = options;

@@ -3,6 +3,7 @@ import FormLabel from "./FormLabel";
 import { useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { LoadingCont } from "@moix197/base-ui";
+import { getNestedValue, setNestedValue } from "@moix197/helpers";
 
 //prettier-ignore
 const theme = {
@@ -73,7 +74,7 @@ function InputSelect({
         }
     }, []);
 
-    async function update(newValue, labelValue) {
+    async function update(newValue, selectedOption) {
         if (latestValue == newValue || operationType !== "update") return;
         setIsLoading(true);
         const tempObj = {};
@@ -81,7 +82,17 @@ function InputSelect({
 
         if (setExtraValueFromOptions) {
             for (const item of setExtraValueFromOptions) {
-                tempObj[item?.key] = labelValue;
+                // Extract value from selected option using nested path if specified
+                const valueToSet = item?.value
+                    ? getNestedValue(selectedOption, item.value)
+                    : selectedOption.innerHTML; // fallback to label for backward compatibility
+
+                // Set value using nested path if specified
+                if (item?.key.includes('.')) {
+                    setNestedValue(tempObj, item.key, valueToSet);
+                } else {
+                    tempObj[item?.key] = valueToSet;
+                }
             }
         }
 
@@ -92,10 +103,26 @@ function InputSelect({
         }
     }
 
-    function setValueForExtraOptions(value) {
-        //we can expand this by adding data attributes with diffent values but we have no time now, so just using the label value at this point.
+    function setValueForExtraOptions(selectedOption) {
         for (const item of setExtraValueFromOptions) {
-            setters[item?.key](value);
+            // Extract value from selected option using nested path if specified
+            const valueToSet = item?.value
+                ? getNestedValue(selectedOption, item.value)
+                : selectedOption.innerHTML; // fallback to label for backward compatibility
+
+            // Use nested setter if available, otherwise use direct setter
+            if (item?.key.includes('.')) {
+                // For nested paths, we need to handle setter differently
+                // This assumes setters can handle nested updates or we create a temporary object
+                const tempObj = {};
+                setNestedValue(tempObj, item.key, valueToSet);
+                // If the form framework expects nested updates, this might need adjustment
+                if (setters[item?.key]) {
+                    setters[item?.key](valueToSet);
+                }
+            } else {
+                setters[item?.key](valueToSet);
+            }
         }
     }
 
@@ -138,14 +165,21 @@ function InputSelect({
                         }
 
                         if (operationType !== "update") {
-                            setValueForExtraOptions(
-                                e.target.selectedOptions[0].innerHTML
+                            // Find the selected option object from optionsToUse
+                            const selectedOption = optionsToUse.find(
+                                option => (option[keyToUseAsValue] || option.value) === e.target.value
                             );
+                            setValueForExtraOptions(selectedOption || { innerHTML: e.target.selectedOptions[0].innerHTML });
                         }
                         setValue(e.target.value);
+
+                        // Find the selected option object for update function
+                        const selectedOption = optionsToUse.find(
+                            option => (option[keyToUseAsValue] || option.value) === e.target.value
+                        );
                         update(
                             e.target.value,
-                            e.target.selectedOptions[0].innerHTML
+                            selectedOption || { innerHTML: e.target.selectedOptions[0].innerHTML }
                         );
                     }}
                     disabled={disable}
@@ -160,7 +194,6 @@ function InputSelect({
                         optionsToUse.map((item, index) => {
                             return (
                                 <option
-                                    onClick={() => alert("oka")}
                                     value={
                                         item[keyToUseAsValue]
                                             ? item[keyToUseAsValue]

@@ -60,11 +60,15 @@ const subscriptionSchema = new Schema(
         },
 
         // payer & state
-        billingAccountUserId: {
+        billingAccountCustomerId: {
             type: Types.ObjectId,
-            ref: "User",
+            ref: "Customer",
             required: true,
             index: true,
+        },
+        billToEmail: {
+            type: String,
+            required: true,
         },
         status: {
             type: String,

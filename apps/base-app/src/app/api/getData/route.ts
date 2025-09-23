@@ -10,7 +10,7 @@ import Tenant from "@/data/models/Tenants.model";
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
     const paramsObject = Object.fromEntries(searchParams.entries());
-    const { category, data, activeTenantId } = paramsObject;
+    const { category, data, activeTenantId, filters } = paramsObject;
     let dataFromDb;
 
     const skippedCategoriesFromTenantRole = [
@@ -58,8 +58,44 @@ async function getDataRoute(req: Request): Promise<any> {
 
     const select = [...readAllowed, "_id"].join(" ");
 
+    // Parse filters from URL parameters
+    let filterQuery = {};
+    console.log("🛠️ API getData - Raw filters:", filters);
+
+    if (filters) {
+        try {
+            const parsedFilters = JSON.parse(filters);
+            console.log("📊 Parsed filters:", parsedFilters);
+
+            // Build MongoDB query from filters
+            Object.keys(parsedFilters).forEach((key) => {
+                const filterValue = parsedFilters[key];
+                if (filterValue && filterValue.trim() !== "") {
+                    // Use regex for partial string matching (case-insensitive)
+                    filterQuery[key] = { $regex: filterValue, $options: "i" };
+                }
+            });
+
+            console.log("🔍 Generated filterQuery:", filterQuery);
+        } catch (e) {
+            console.warn("Invalid filters format:", e);
+        }
+    }
+
     if (category == "tenants") {
         dataFromDb = await getTenantsForUser(userToken.id);
+        // Apply filters to tenants result if needed
+        /*if (Object.keys(filterQuery).length > 0) {
+            dataFromDb = dataFromDb.filter((item) => {
+                return Object.keys(filterQuery).every((key) => {
+                    const regex = new RegExp(
+                        filterQuery[key].$regex,
+                        filterQuery[key].$options
+                    );
+                    return regex.test(item[key] || "");
+                });
+            });
+        }*/
     } else if (category == "subscriptions") {
         const finalData = JSON.parse(data);
 
@@ -70,7 +106,7 @@ async function getDataRoute(req: Request): Promise<any> {
 
         dataFromDb = await getDataFromDb({
             category,
-            data: userOrOwner,
+            data: { ...userOrOwner, ...filterQuery },
             models: basicModels,
             select,
         });
@@ -80,6 +116,7 @@ async function getDataRoute(req: Request): Promise<any> {
             data: {
                 tenantId: activeTenantId,
                 ...(typeof data === "string" ? JSON.parse(data) : data),
+                ...filterQuery,
             },
             models: basicModels,
             select,

@@ -118,7 +118,16 @@ function InputText({
         email: validateEmail,
     };
 
-    function validate(newValue: any, validationValue = validation) {
+    function validate(
+        newValue: any,
+        validationValue = validation,
+        isBlurEvent = false
+    ) {
+        // Skip email validation on typing, only validate on blur
+        if (validationValue === "email" && !isBlurEvent) {
+            return false;
+        }
+
         let hasError = validationFuncs[validationValue](newValue, true);
 
         if (hasError.err) {
@@ -140,7 +149,6 @@ function InputText({
         tempObj[name] = value;
         /*}*/
 
-        console.log("tempObj", tempObj);
         const response = await cb(tempObj);
         setIsLoading(false);
         if (!response.err) {
@@ -197,9 +205,19 @@ function InputText({
                         placeholder={placeholder}
                         value={!isChild ? value : value[childName]}
                         disabled={disable}
-                        onBlur={() => {
+                        onBlur={(e) => {
+                            // Validate emails on blur
+                            if (validation === "email") {
+                                validate(e.target.value, validation, true);
+                            }
                             updateOnMouseLeave();
-                            setError("");
+                            // Only clear error if it's not an email validation or if email is valid
+                            if (
+                                validation !== "email" ||
+                                !validateEmail(e.target.value).err
+                            ) {
+                                setError("");
+                            }
                         }}
                         onChange={(e) => {
                             let hasError = validate(e.target.value);

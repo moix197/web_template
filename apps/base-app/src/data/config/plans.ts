@@ -42,6 +42,25 @@ const plans = {
 		},
 	],*/
     forms: {
+        read: {
+            //TODO fix that this is required even if the vlaues is passed in the registry
+            //this should be only a backup in case there's no registry data
+            values: [
+                //TODO ADD THE ENTITLEMENTS AND LIMITS
+                //TO THE UPDATE FORM
+                { name: "name" },
+                { name: "code" },
+                { name: "price" },
+                { name: "tax" },
+                { name: "discount" },
+                { name: "currency" },
+                { name: "interval" },
+                { name: "features" },
+                { name: "entitlements" },
+                { name: "limits" },
+                { name: "isActive" },
+            ],
+        },
         defaultValues: {
             isActive: false,
             discount: 0,
@@ -71,6 +90,20 @@ const plans = {
                 validation: "price",
             },
             {
+                name: "tax",
+                label: "Plan tax",
+                placeholder: "Enter the plan tax here",
+                type: "number",
+                validation: "number",
+            },
+            {
+                name: "discount",
+                label: "Plan discount",
+                placeholder: "Enter the plan discount here",
+                type: "number",
+                validation: "number",
+            },
+            {
                 name: "currency",
                 label: "Currency",
                 placeholder: "Select the pla currency",
@@ -91,10 +124,12 @@ const plans = {
                 type: "select",
                 validation: "text",
                 options: [
+                    { value: "once", name: "once" },
                     { value: "day", name: "Day" },
                     { value: "week", name: "Week" },
                     { value: "month", name: "Month" },
                     { value: "year", name: "Year" },
+                    { value: "unlimited", name: "unlimited" },
                 ],
             },
 
@@ -114,23 +149,7 @@ const plans = {
 				validation: "text",
 			},*/
         ],
-        read: {
-            //TODO fix that this is required even if the vlaues is passed in the registry
-            //this should be only a backup in case there's no registry data
-            values: [
-                //TODO ADD THE ENTITLEMENTS AND LIMITS
-                //TO THE UPDATE FORM
-                { name: "name" },
-                { name: "code" },
-                { name: "price" },
-                { name: "currency" },
-                { name: "interval" },
-                { name: "features" },
-                { name: "entitlements" },
-                { name: "limits" },
-                { name: "isActive" },
-            ],
-        },
+
         update: {
             //hasSepareteActivationToggle: true,
             //activationLists: ["paymentMethods"],
@@ -209,6 +228,20 @@ const plans = {
                     validation: "price",
                 },
                 {
+                    name: "tax",
+                    label: "Plan tax %",
+                    placeholder: "Enter the plan tax here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "discount",
+                    label: "Plan discount %",
+                    placeholder: "Enter the plan discount here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
                     name: "currency",
                     label: "Currency",
                     placeholder: "Select the pla currency",
@@ -224,9 +257,10 @@ const plans = {
                     name: "interval",
                     label: "Interval",
                     placeholder: "Select the interval of your plan",
-                    type: "select",
+                    type: "searchableSelect",
                     validation: "text",
                     options: [
+                        { value: "once", name: "once" },
                         { value: "day", name: "Day" },
                         { value: "week", name: "Week" },
                         { value: "month", name: "Month" },

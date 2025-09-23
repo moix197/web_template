@@ -26,16 +26,24 @@ const invoiceSchema = new Schema(
             index: true,
         },
 
-        payerUserId: {
+        payerCustomerId: {
             type: Types.ObjectId,
-            ref: "User",
+            ref: "Customer",
             required: true,
             index: true,
         },
+        billToName: {
+            type: String,
+            required: true,
+        },
+        billToEmail: {
+            type: String,
+            required: true,
+        },
         provider: {
             type: String,
-            enum: ["mercadopago", "paypal", null],
-            default: null,
+            enum: ["mercadopago", "paypal"],
+            default: undefined,
         },
 
         // link to subscription for recurring invoices
