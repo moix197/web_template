@@ -16,14 +16,6 @@ const CategoryPage = () => {
     const { config, isLoading } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
-    // Track component renders for books category
-    if (category === "books") {
-        console.log("🏗️ CategoryPage render for books", {
-            timestamp: Date.now(),
-            isLoading,
-            hasConfig: !!config
-        });
-    }
     const categoryConfig = useMemo(
         () => config?.[category],
         [config, category]
@@ -33,26 +25,21 @@ const CategoryPage = () => {
     const [filters, setFilters] = useState<Record<string, any>>({});
     const [data, setData] = useState<any[] | null>(null);
 
-    // Track filter state changes for books
-    if (category === "books") {
-        console.log("🎛️ Current filter state for books:", {
-            filters: JSON.stringify(filters),
-            dataLength: Array.isArray(data) ? data.length : typeof data
-        });
-    }
-
     // Generate filter fields from table configuration (before any conditional returns)
     const filterFields = useMemo(() => {
         if (!categoryConfig?.itemsTable?.values) return [];
 
         return categoryConfig.itemsTable.values
-            .filter((field: any) => field.type !== "isActive" && field.type !== "quickMenu")
+            .filter(
+                (field: any) =>
+                    field.type !== "isActive" && field.type !== "quickMenu"
+            )
             .map((field: any) => ({
                 name: field.value,
                 label: field.key || field.label || field.value,
                 type: "text",
                 validation: "text",
-                placeholder: `Filter by ${field.key || field.value}...`
+                placeholder: `Filter by ${field.key || field.value}...`,
             }));
     }, [categoryConfig]);
 
@@ -60,48 +47,47 @@ const CategoryPage = () => {
     const [expectingFilteredData, setExpectingFilteredData] = useState(false);
 
     // Create a filter-aware setData wrapper to prevent realtime overwrites
-    const handleSetData = useCallback((newData: any) => {
-        const hasActiveFilters = Object.keys(filters).length > 0 &&
-            Object.values(filters).some(value => value && value.toString().trim() !== '');
+    const handleSetData = useCallback(
+        (newData: any) => {
+            const hasActiveFilters =
+                Object.keys(filters).length > 0 &&
+                Object.values(filters).some(
+                    (value) => value && value.toString().trim() !== ""
+                );
 
-        console.log('📝 handleSetData called:', {
-            newData: newData?.length || 'non-array',
-            hasActiveFilters,
-            expectingFilteredData,
-            filters
-        });
+            // Always accept data when we're expecting filtered results
+            if (expectingFilteredData) {
+                setData(newData);
+                setExpectingFilteredData(false);
+                return;
+            }
 
-        // Always accept data when we're expecting filtered results
-        if (expectingFilteredData) {
-            console.log('✅ Setting expected filtered data');
-            setData(newData);
-            setExpectingFilteredData(false);
-            return;
-        }
-
-        // Only accept realtime updates when no filters are active
-        if (!hasActiveFilters) {
-            console.log('✅ Setting realtime data (no filters)');
-            setData(newData);
-        } else {
-            console.log('🚫 Ignoring realtime update while filters are active');
-        }
-    }, [filters, expectingFilteredData]);
+            // Only accept realtime updates when no filters are active
+            if (!hasActiveFilters) {
+                setData(newData);
+            }
+        },
+        [filters, expectingFilteredData]
+    );
 
     // All useCallback hooks must be before conditional returns
-    const handleFiltersChange = useCallback((newFilters: Record<string, any>) => {
-        const hasNewActiveFilters = Object.keys(newFilters).length > 0 &&
-            Object.values(newFilters).some(value => value && value.toString().trim() !== '');
+    const handleFiltersChange = useCallback(
+        (newFilters: Record<string, any>) => {
+            const hasNewActiveFilters =
+                Object.keys(newFilters).length > 0 &&
+                Object.values(newFilters).some(
+                    (value) => value && value.toString().trim() !== ""
+                );
 
-        console.log('🔄 Filters changing:', { newFilters, hasNewActiveFilters });
+            // Set flag to expect filtered data when filters are applied
+            if (hasNewActiveFilters) {
+                setExpectingFilteredData(true);
+            }
 
-        // Set flag to expect filtered data when filters are applied
-        if (hasNewActiveFilters) {
-            setExpectingFilteredData(true);
-        }
-
-        setFilters(newFilters);
-    }, []);
+            setFilters(newFilters);
+        },
+        []
+    );
 
     const handleClearFilters = useCallback(() => {
         setFilters({});
@@ -113,7 +99,7 @@ const CategoryPage = () => {
         handleSetData,
         false,
         null,
-        filters  // Always pass filters object, let hook handle empty filters
+        filters // Always pass filters object, let hook handle empty filters
     );
 
     if (!config || !categoryConfig) return <div>There's nothing here</div>;

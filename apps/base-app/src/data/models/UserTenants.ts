@@ -6,7 +6,7 @@ export interface UserTenantDoc {
     _id: Types.ObjectId;
     userId: Types.ObjectId; // ref User
     tenantId: Types.ObjectId; // ref Tenant
-    displayName: string;
+    display: { name?: string; email?: string; phone?: string };
     role: string; // validated against allowed roles elsewhere
     status: MembershipStatus; // invited|active
     createdAt: Date;
@@ -25,10 +25,7 @@ const UserTenantSchema = new Schema<UserTenantDoc>(
             ref: "Tenant",
             required: true,
         },
-        displayName: {
-            type: String,
-            required: true,
-        },
+        display: { name: String, email: String },
         role: { type: String, required: true, trim: true },
         status: {
             type: String,
@@ -42,7 +39,7 @@ const UserTenantSchema = new Schema<UserTenantDoc>(
 // Prevent duplicate membership
 UserTenantSchema.index({ userId: 1, tenantId: 1 }, { unique: true });
 
-UserTenantSchema.index({ tenantId: 1, displayName: 1 }, { unique: true }); // per-tenant unique
+UserTenantSchema.index({ tenantId: 1, "display.email": 1 }, { unique: true }); // per-tenant unique
 
 const UserTenant =
     models.UserTenant || model<UserTenantDoc>("UserTenant", UserTenantSchema);

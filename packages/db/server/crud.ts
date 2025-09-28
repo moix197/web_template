@@ -5,9 +5,11 @@ import {
     insertDocument,
     joinDocuments,
     updateDocument,
+    insertMultipleDocumentsWithTransaction,
 } from "../utils/crud";
 import { transformObjectIds } from "../utils/helpers";
 import { ObjectId } from "mongodb";
+import { buildVisibilityQuery, buildMembershipBasedVisibilityQuery, VisibilityContext, VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
 
 interface GetDataFromDbProps {
     category: string;
@@ -16,6 +18,9 @@ interface GetDataFromDbProps {
     populate?: any;
     select?: any;
     skipNotFound?: boolean;
+    modelKey?: string;
+    visibilityContext?: VisibilityContext;
+    visibilityConfig?: VisibilityConfig;
 }
 
 async function getDataFromDb({
@@ -24,6 +29,9 @@ async function getDataFromDb({
     models,
     populate,
     select,
+    modelKey,
+    visibilityContext,
+    visibilityConfig,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -31,11 +39,42 @@ async function getDataFromDb({
         transformObjectIds(filter);
     }
 
+    // Apply visibility filtering if context and config are provided
+    if (visibilityContext && visibilityConfig) {
+        try {
+            // Use membership-based visibility query for better performance
+            const visibilityQuery = await buildMembershipBasedVisibilityQuery(
+                visibilityContext,
+                category,
+                models
+            );
+
+            // Merge visibility query with existing filter
+            if (Object.keys(visibilityQuery).length > 0) {
+                if (Object.keys(filter).length > 0) {
+                    filter = { $and: [filter, visibilityQuery] };
+                } else {
+                    filter = visibilityQuery;
+                }
+            }
+        } catch (error) {
+            console.error('Failed to apply membership-based visibility:', error);
+            // Fallback to basic visibility query
+            const visibilityQuery = buildVisibilityQuery(visibilityConfig, visibilityContext, category);
+            if (Object.keys(visibilityQuery).length > 0) {
+                if (Object.keys(filter).length > 0) {
+                    filter = { $and: [filter, visibilityQuery] };
+                } else {
+                    filter = visibilityQuery;
+                }
+            }
+        }
+    }
+
+    const actualModelKey = modelKey || category;
     const dataFromDb = await findDocuments(
-        models[category],
-        {
-            ...filter,
-        },
+        models[actualModelKey],
+        filter,
         {},
         select,
         populate
@@ -54,6 +93,7 @@ interface UpdateItemFromDbProps {
     data: any;
     models: any;
     filterValues?: any | undefined;
+    modelKey?: string;
 }
 async function updateItemFromDb({
     id,
@@ -61,9 +101,11 @@ async function updateItemFromDb({
     data,
     models,
     filterValues = {},
+    modelKey,
 }: UpdateItemFromDbProps) {
+    const actualModelKey = modelKey || category;
     const updatedItem = await updateDocument(
-        models[category],
+        models[actualModelKey],
         { _id: new ObjectId(id), ...filterValues },
         data
     );
@@ -80,9 +122,11 @@ interface AddItemToDbProps {
     data: any;
     models: any;
     populate?: any;
+    modelKey?: string;
 }
-async function addItemToDb({ category, data, models }: AddItemToDbProps) {
-    const insertItem = await insertDocument(models[category], data);
+async function addItemToDb({ category, data, models, modelKey }: AddItemToDbProps) {
+    const actualModelKey = modelKey || category;
+    const insertItem = await insertDocument(models[actualModelKey], data);
 
     if (!insertItem) {
         throw new Error("Failed to create the item.");
@@ -91,12 +135,59 @@ async function addItemToDb({ category, data, models }: AddItemToDbProps) {
     return insertItem;
 }
 
+interface AddItemsWithTransactionProps {
+    operations: Array<{
+        type: 'insert' | 'update';
+        category: string;
+        data?: any;
+        filter?: any;
+        update?: any;
+        modelKey?: string;
+    }>;
+    models: any;
+}
+
+async function addItemsWithTransaction({ operations, models }: AddItemsWithTransactionProps) {
+    // Prepare operations for the transaction function
+    const preparedOperations = operations.map(operation => {
+        const actualModelKey = operation.modelKey || operation.category;
+
+        if (operation.type === 'insert') {
+            return {
+                type: 'insert',
+                category: operation.category,
+                model: models[actualModelKey],
+                data: operation.data
+            };
+        } else if (operation.type === 'update') {
+            return {
+                type: 'update',
+                category: operation.category,
+                collection: models[actualModelKey],
+                filter: operation.filter,
+                update: operation.update
+            };
+        }
+
+        throw new Error(`Unknown operation type: ${operation.type}`);
+    });
+
+    const result = await insertMultipleDocumentsWithTransaction(preparedOperations);
+
+    if (result.err) {
+        throw new Error(`Transaction failed: ${result.error?.message || 'Unknown error'}`);
+    }
+
+    return result.results;
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
     models,
     populate,
     skipNotFound = false,
+    modelKey,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -104,8 +195,9 @@ async function checkIfItemExistsOnDb({
         transformObjectIds(filter);
     }
 
+    const actualModelKey = modelKey || category;
     const dataFromDb = await findSingleDocument(
-        models[category],
+        models[actualModelKey],
         filter,
         {},
         populate
@@ -216,6 +308,7 @@ export {
     getDataFromDb,
     updateItemFromDb,
     addItemToDb,
+    addItemsWithTransaction,
     checkIfItemExistsOnDb,
     getTenantsForUser,
 };

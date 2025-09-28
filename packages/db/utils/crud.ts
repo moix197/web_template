@@ -1,6 +1,7 @@
 // Existing imports and connectToDatabase function...
 
 import { connectToDatabase } from "./connection";
+import { flattenUpdateObject } from "@moix197/helpers";
 
 async function insertDocument(
     model: any,
@@ -64,7 +65,6 @@ async function findDocuments(
     populate?: any
 ) {
     await connectToDatabase();
-    console.log("query", query);
     let q = model.find(query);
     if (sort && Object.keys(sort).length) q = q.sort(sort);
     if (select) q = q.select(Array.isArray(select) ? select.join(" ") : select);
@@ -81,15 +81,24 @@ async function updateDocument(
     session = null // Optional session for transactions
 ) {
     try {
-        let updateField = { $set: update };
+        let updateField;
 
         // If customUpdateField is provided, use it instead of $set
         if (customUpdateField) {
             updateField = customUpdateField;
+        } else {
+            // Flatten nested update objects to use MongoDB dot notation
+            // This prevents overwriting entire nested objects and allows partial updates
+            // Example: { event: { location: { name: "value" } } } becomes { "event.location.name": "value" }
+            const flattenedUpdate = flattenUpdateObject(update);
+            updateField = { $set: flattenedUpdate };
         }
 
         // Use Mongoose model to update
-        const result = await model.updateOne(filter, updateField, { session });
+        const result = await model.updateOne(filter, updateField, {
+            session,
+            runValidators: true,
+        });
 
         return result;
     } catch (error) {
@@ -157,6 +166,75 @@ async function updateDocumentWithTransaction(values: any) {
     }
 }
 
+async function insertMultipleDocumentsWithTransaction(operations: any[]) {
+    const { client, db } = (await connectToDatabase()) as any;
+    const session = client.startSession();
+    try {
+        session.startTransaction({
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" },
+        });
+
+        let results = [];
+        for (const operation of operations) {
+            let result;
+
+            if (operation.type === "insert") {
+                // Create new document
+                const newDocument = new operation.model(operation.data);
+                result = await newDocument.save({ session });
+                if (!result) {
+                    throw new Error(
+                        `Failed to insert document in ${operation.category}`
+                    );
+                }
+                // Store result with operation info for reference
+                results.push({
+                    category: operation.category,
+                    id: result._id,
+                    data: result.toObject({
+                        getters: true,
+                        virtuals: true,
+                        versionKey: false,
+                    }),
+                });
+            } else if (operation.type === "update") {
+                // Update existing document
+                result = await updateDocument(
+                    operation.collection,
+                    operation.filter,
+                    operation.update,
+                    null,
+                    session
+                );
+                if (!result || result.modifiedCount === 0) {
+                    throw new Error(
+                        `Failed to update document in ${operation.category}`
+                    );
+                }
+                results.push({
+                    category: operation.category,
+                    modifiedCount: result.modifiedCount,
+                });
+            }
+        }
+
+        await session.commitTransaction();
+        session.endSession();
+        return {
+            err: false,
+            results,
+        };
+    } catch (error) {
+        await session.abortTransaction();
+        session.endSession();
+        return {
+            err: true,
+            error: error,
+        };
+    }
+}
+
 async function deleteDocument(collectionName: any, filter: any) {
     try {
         const { db, client } = (await connectToDatabase()) as any;
@@ -181,5 +259,6 @@ export {
     updateDocument,
     deleteDocument,
     updateDocumentWithTransaction,
+    insertMultipleDocumentsWithTransaction,
     findOrCreateDocument,
 };

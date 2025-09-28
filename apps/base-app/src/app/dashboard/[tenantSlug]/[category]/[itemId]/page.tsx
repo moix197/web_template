@@ -4,7 +4,7 @@ import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
 import { useParams } from "next/navigation";
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
@@ -21,15 +21,55 @@ function Dashboard() {
 
     useDashboardData(category, setExistingValues, itemId);
 
-    async function update(formItem: object, cat: string, item_id: string) {
+    async function update(
+        formItem: object,
+        cat: string,
+        item_id: string,
+        arrayContext?: { arrayName: string; index: number },
+        finalValues?: any
+    ) {
+        let processedFormItem = formItem;
+        // Handle fieldList array updates
+
+        if (arrayContext && finalValues) {
+            // Get the existing array
+            const existingArray = finalValues[arrayContext.arrayName];
+            if (existingArray && existingArray[arrayContext.index]) {
+                // Merge the partial update with the existing array item
+                const existingItem = existingArray[arrayContext.index];
+                const updatedItem = { ...existingItem, ...formItem };
+
+                // Handle nested object merging (like location.name)
+                for (const [key, value] of Object.entries(
+                    formItem as Record<string, any>
+                )) {
+                    if (
+                        typeof value === "object" &&
+                        value !== null &&
+                        !Array.isArray(value)
+                    ) {
+                        updatedItem[key] = { ...existingItem[key], ...value };
+                    }
+                }
+
+                // Create new array with updated item
+                const newArray = [...existingArray];
+                newArray[arrayContext.index] = updatedItem;
+
+                // Set the processed form item to update the entire array
+                processedFormItem = { [arrayContext.arrayName]: newArray };
+            }
+        }
+
         const postItem = {
-            data: formItem,
+            data: processedFormItem,
             category: cat,
             activeTenant: activeTenant || null,
             id: item_id ? item_id : itemId,
         };
+
         const result = await postCall("/api/update", postItem);
-        updateFrontData(category, itemId, formItem, result.err);
+        updateFrontData(category, itemId, processedFormItem, result.err);
         showNotification(result);
         return result;
     }

@@ -1,25 +1,21 @@
 import { Schema, model, models, Types } from "mongoose";
+import { getNextSeqId } from "@moix197/db";
+import { basicModels } from "./models";
 
-export type ProjectStage =
-    | "lead"
-    | "booked"
-    | "pre_production"
-    | "production"
-    | "post"
-    | "delivered"
-    | "archived";
 export type ProjectPriority = "low" | "normal" | "high" | "urgent";
 
 export interface ProjectDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
+    seqId: number;
     industry: string; // e.g. "wedding_videography"
     title: string;
     code?: string;
-    clientId?: Types.ObjectId; // ref Client
+    plan?: Types.ObjectId; // ref Client
+    client?: Types.ObjectId; // ref Client
     clientDisplay?: { name?: string; email?: string; phone?: string };
 
-    stage: ProjectStage;
+    stage: String;
     priority: ProjectPriority;
     status: "active" | "on_hold" | "cancelled" | "completed";
 
@@ -39,24 +35,30 @@ export interface ProjectDoc {
     marginPct?: number; // ((agreedTotal - costTotal)/agreedTotal)*100
 
     // assignments
-    ownerId?: Types.ObjectId; // ref UserTenant
+    owner?: Types.ObjectId; // ref UserTenant
     ownerDisplay?: { name?: string; email?: string };
     assignees?: Array<{
         subjectId: Types.ObjectId; // UserTenant or Team
-        subjectModel: "UserTenant" | "Team";
+        subjectModel: {
+            type: String;
+            enum: ["UserTenant", "Team"];
+            default: "UserTenant";
+        };
         display?: { name?: string; email?: string };
         role?: string;
     }>;
 
+
     // link to industry-specific doc (optional)
-    bookingModel?: string; // e.g., "WeddingBooking"
-    bookingId?: Types.ObjectId;
+    dataModel?: string; // e.g., "WeddingBooking"
+    data?: Types.ObjectId;
 
     tags?: string[];
     notes?: string;
 
     createdBy?: Types.ObjectId; // ref UserTenant
     createdByDisplay?: { name?: string; email?: string };
+    visibility: string;
 
     createdAt: Date;
     updatedAt: Date;
@@ -70,25 +72,25 @@ const ProjectSchema = new Schema<ProjectDoc>(
             required: true,
             index: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
+
         industry: { type: String, required: true, index: true },
         title: { type: String, required: true, trim: true },
         code: { type: String, trim: true, index: true },
 
-        clientId: { type: Schema.Types.ObjectId, ref: "Contact" },
+        plan: {
+            type: Schema.Types.ObjectId,
+            ref: "Plan",
+            required: true,
+            index: true,
+        },
+        client: { type: Schema.Types.ObjectId, ref: "Contact" },
         clientDisplay: { name: String, email: String, phone: String },
 
         stage: {
             type: String,
-            enum: [
-                "lead",
-                "booked",
-                "pre_production",
-                "production",
-                "post",
-                "delivered",
-                "archived",
-            ],
-            default: "lead",
+
+            default: "planing",
             index: true,
         },
         priority: {
@@ -108,7 +110,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
         eventDate: Date,
         dueAt: Date,
 
-        currency: { type: String, default: "USD" },
+        currency: { type: String, enum: ["USD", "ARS"], default: "USD" },
         packageName: String,
         agreedTotal: { type: Number, default: 0 },
         paidTotal: { type: Number, default: 0 },
@@ -116,7 +118,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
         balanceDue: { type: Number, default: 0 },
         marginPct: Number,
 
-        ownerId: {
+        owner: {
             type: Schema.Types.ObjectId,
             ref: "UserTenant",
             index: true,
@@ -128,6 +130,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
                 subjectModel: {
                     type: String,
                     enum: ["UserTenant", "Team"],
+                    default: "UserTenant",
                     required: true,
                 },
                 display: { name: String, email: String },
@@ -135,11 +138,18 @@ const ProjectSchema = new Schema<ProjectDoc>(
             },
         ],
 
-        bookingModel: { type: String },
-        bookingId: { type: Schema.Types.ObjectId },
+
+        dataModel: { type: String },
+        data: { type: Schema.Types.ObjectId, refPath: "dataModel" },
 
         tags: [{ type: String, trim: true }],
         notes: { type: String, trim: true },
+
+        visibility: {
+            type: String,
+            required: true,
+            default: "private",
+        },
 
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
@@ -151,6 +161,38 @@ const ProjectSchema = new Schema<ProjectDoc>(
 ProjectSchema.index({ tenantId: 1, industry: 1, stage: 1 });
 ProjectSchema.index({ tenantId: 1, eventDate: 1 });
 ProjectSchema.index({ tenantId: 1, code: 1 }, { unique: false });
+ProjectSchema.index({ tenantId: 1, seqId: 1 });
+
+ProjectSchema.methods = {
+    recomputeFinance(this: ProjectDoc) {
+        const agreed = this.agreedTotal ?? 0;
+        const paid = this.paidTotal ?? 0;
+        const cost = this.costTotal ?? 0;
+        this.balanceDue = Math.max(0, agreed - paid);
+        this.marginPct = agreed > 0 ? ((agreed - cost) / agreed) * 100 : 0;
+    },
+};
+
+// Pre-save hook to generate seqId for new documents
+ProjectSchema.pre("validate", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "projects",
+                counterModel: basicModels.counters,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(
+            new Error(`Failed to generate seqId for project: ${errorMessage}`)
+        );
+    }
+});
 
 const Project = models.Project || model<ProjectDoc>("Project", ProjectSchema);
 

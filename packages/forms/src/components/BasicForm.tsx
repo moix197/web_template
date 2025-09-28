@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
@@ -17,6 +17,7 @@ import { useNotifications } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import React from "react";
 import { SimpleToggle } from "./SimpleToggle";
+import { setNestedValue, getNestedValue } from "@moix197/helpers";
 
 const TextEditor = dynamic(
     () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
@@ -54,7 +55,6 @@ function BasicForm({
     importantText = "",
     operationType,
 }: BasicFormProps) {
-    //TODO NOT SETTING LOADING STATE AFTER HITTING SAVE BUTTON EITHER UPDATING OR CREATING NEW ITEM
     const [isLoading, setIsLoading] = useState(false);
     const [validationValues, setValidationValues] = useState({});
     const [formFields, setFormFields] = useState(formValues || []);
@@ -65,10 +65,12 @@ function BasicForm({
         const settersObj: any = {};
         formFields.forEach((item) => {
             settersObj[item.name] = (value: any) =>
-                setState((prevState: any) => ({
-                    ...prevState,
-                    [item.name]: value,
-                }));
+                setState((prevState: any) => {
+                    const newState = { ...prevState };
+                    // Use setNestedValue to handle both flat and nested field names
+                    setNestedValue(newState, item.name, value);
+                    return newState;
+                });
         });
         return settersObj;
     }, [formFields]);
@@ -76,12 +78,23 @@ function BasicForm({
     const [state, setState] = useState(() => {
         const initialState: any = {};
         formFields.forEach((item) => {
-            initialState[item?.name] = item.defaultValue
-                ? item.defaultValue
-                : "";
+            const defaultVal = item.defaultValue ? item.defaultValue : "";
+            // Use setNestedValue to handle nested field names in initial state
+            setNestedValue(initialState, item?.name, defaultVal);
         });
         return initialState;
     });
+
+    // Use ref to track current state for useEffect
+    const stateRef = useRef(state);
+
+    // Track previous existingValues to detect transitions
+    const prevExistingValuesRef = useRef(existingValues);
+
+    // Update ref whenever state changes
+    useEffect(() => {
+        stateRef.current = state;
+    }, [state]);
 
     useEffect(() => {
         setFormFields(formValues || []);
@@ -99,17 +112,42 @@ function BasicForm({
     }, [formFields, setters]);
 
     useEffect(() => {
-        for (let key in existingValues) {
+        // Handle both flat and nested field names for existing values
+        formFields.forEach((field) => {
+            const key = field.name;
             if (setters[key]) {
-                setters[key](existingValues[key]);
+                // Use getNestedValue to properly extract nested values like "event.location.name"
+                const value = getNestedValue(existingValues, key);
+                const currentValue = getNestedValue(stateRef.current, key);
+
+                if (value !== undefined && value !== currentValue) {
+                    setters[key](value);
+                } else if (
+                    // Only reset when transitioning FROM having values TO empty
+                    prevExistingValuesRef.current &&
+                    Object.keys(prevExistingValuesRef.current).length > 0 &&
+                    (!existingValues ||
+                        Object.keys(existingValues).length === 0) &&
+                    currentValue !== ""
+                ) {
+                    // Only reset if current value is not already empty/default
+                    const defaultVal = field.defaultValue
+                        ? field.defaultValue
+                        : "";
+                    if (currentValue !== defaultVal) {
+                        setters[key](defaultVal);
+                    }
+                }
             }
-        }
-    }, [existingValues]);
+        });
+
+        // Update ref after processing
+        prevExistingValuesRef.current = existingValues;
+    }, [existingValues, setters, formFields]);
 
     async function submitForm() {
         if (isLoading) return;
         setIsLoading(true);
-        console.log("validationValues", validationValues);
         const errResult = await validateFormAndLaunchActions({
             state,
             validationValues,
@@ -127,8 +165,9 @@ function BasicForm({
     function resetForm() {
         formFields.forEach((item) => {
             const key = item.name;
+            // Use getNestedValue to get existing value for nested field names
             const newValue =
-                existingValues[key] ??
+                getNestedValue(existingValues, key) ??
                 (item.defaultValue ? item.defaultValue : "");
 
             if (setters[key]) {
@@ -157,7 +196,7 @@ function BasicForm({
                         return (
                             <SingleInputParent key={item.name}>
                                 <InputText
-                                    value={state[item.name]}
+                                    value={getNestedValue(state, item.name)}
                                     name={item.name}
                                     setValue={setters[item.name]}
                                     label={item.label}
@@ -281,7 +320,7 @@ function BasicForm({
                                 key={item.name}
                             >
                                 <InputDate
-                                    value={state[item.name]}
+                                    value={getNestedValue(state, item.name)}
                                     setValue={setters[item.name]}
                                     name={item.name}
                                     label={item.label}
@@ -324,7 +363,8 @@ function BasicForm({
                                 key={item.name}
                             >
                                 <InputTextArea
-                                    value={state[item.name]}
+                                    value={getNestedValue(state, item.name)}
+                                    name={item.name}
                                     setValue={setters[item.name]}
                                     label={item.label}
                                     placeholder={item.placeholder}

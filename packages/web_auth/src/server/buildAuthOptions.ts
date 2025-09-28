@@ -55,9 +55,6 @@ export function buildAuthOptions({
                 return session;
             },
             async signIn({ profile }: { profile: any }) {
-                console.log("*************************************");
-                console.log("profile", profile);
-                console.log("*************************************");
                 const emailDomain = profile?.email?.split("@")[1];
                 if (emailDomain !== "gmail.com") return false;
 
@@ -71,9 +68,6 @@ export function buildAuthOptions({
                     }
                 );
 
-                console.log("----------------------------------");
-                console.log("userDbData", userDbData);
-                console.log("----------------------------------");
                 //return userDbData.role === "owner";
                 return true;
             },

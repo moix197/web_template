@@ -2,6 +2,7 @@ import { SimpleToggleList } from "@moix197/forms";
 import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
+import { ArrayList } from "../lists/ArrayList";
 
 interface GeneralTabProps {
     existingValues?: any;
@@ -14,6 +15,9 @@ interface GeneralTabProps {
     activationList: any[];
     btnText?: string;
     operationType: string;
+    fieldList?: any[];
+    activeTenantId?: string;
+    sourceConfig?: string;
 }
 
 function GeneralTab({
@@ -27,6 +31,9 @@ function GeneralTab({
     activationList,
     btnText = "update",
     operationType = "update",
+    fieldList = [],
+    activeTenantId = "",
+    sourceConfig,
 }: GeneralTabProps) {
     return (
         <div className="flex flex-wrap">
@@ -66,6 +73,61 @@ function GeneralTab({
                     ></BasicForm>
                 }
             </SectionBorder>
+
+            {/* Render fieldList ArrayList components inline */}
+            {fieldList?.length > 0 &&
+                fieldList.map((item, index) => {
+                    // Create a wrapper callback that includes array context for fieldList updates
+                    const fieldListUpdateCb = async (
+                        formItem: any,
+                        cat: string,
+                        item_id: string,
+                        arrayIndex?: number
+                    ) => {
+                        // If we have an arrayIndex, this is a fieldList array item update
+                        if (arrayIndex !== undefined) {
+                            const arrayContext = {
+                                arrayName: item.name,
+                                index: arrayIndex,
+                            };
+                            return await updateCb(
+                                formItem,
+                                cat,
+                                item_id,
+                                arrayContext,
+                                existingValues
+                            );
+                        } else {
+                            // Regular update without array context
+                            return await updateCb(formItem, cat, item_id);
+                        }
+                    };
+
+                    return (
+                        <SectionBorder
+                            key={`fieldList_${item.name}_${index}`}
+                            className="w-full mt-4"
+                        >
+                            <div className="mb-4">
+                                <h4 className="text-md font-medium text-secondary capitalize">
+                                    {item.sectionTitle || item.name}
+                                </h4>
+                            </div>
+                            <ArrayList
+                                arrayListItem={item}
+                                category={category}
+                                formValues={item.values}
+                                existingValues={existingValues}
+                                updateCb={fieldListUpdateCb}
+                                useDrawerToUpdate={
+                                    item.useDrawerToUpdate || false
+                                }
+                                activeTenantId={activeTenantId}
+                                sourceConfig={sourceConfig}
+                            />
+                        </SectionBorder>
+                    );
+                })}
 
             {activationList?.length > 0 &&
                 activationList.map((item, index) => {

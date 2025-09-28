@@ -20,7 +20,7 @@ function validateAmpleText(value: string) {
         };
     }
 
-    const textRegex = /^[a-zA-Z0-9-_.,/@\s]+$/;
+    const textRegex = /^[a-zA-Z0-9-:_.,/@\s\\n]+$/;
     let isValid = textRegex.test(value);
     return {
         err: !isValid,

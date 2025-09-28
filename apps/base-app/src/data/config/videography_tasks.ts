@@ -1,0 +1,530 @@
+import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
+import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
+import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
+
+const videography_tasks = {
+    data: {
+        name: "videography_tasks",
+        model: "tasks",
+        singularName: "Task",
+        pluralName: "Tasks",
+        icon: FaTasks,
+    },
+    itemsTable: {
+        values: [
+            { key: "title", value: "title" },
+            {
+                key: "dueAt",
+                value: "dueAt",
+                type: "date",
+                className: "sm:justify-center",
+            },
+            { key: "kind", value: "kind", className: "sm:justify-center" },
+            { key: "status", value: "status", className: "sm:justify-center" },
+            {
+                key: "priority",
+                value: "priority",
+                className: "sm:justify-center",
+            },
+        ],
+    },
+
+    beforeNew: [
+        //TODO FIX SO THIS CAN BE FIRED FROM THE RELATED CONFIG IN THE PROJECTS CONFIG DOC
+        {
+            type: "addValue",
+            staticValues: {
+                kind: "video_task",
+            },
+            userValues: {
+                createdBy: "userTenant._id",
+                "createdByDisplay.email": "userTenant.display.email",
+                "createdByDisplay.name": "userTenant.display.name",
+            },
+            fromDbValues: [
+                {
+                    name: "projects",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "projectId",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "projectTitle",
+                            value: "title",
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+
+    forms: {
+        read: {
+            values: [
+                { name: "title" },
+                { name: "kind" },
+                { name: "status" },
+                { name: "priority" },
+                { name: "description" },
+                { name: "projectId" },
+                { name: "dueAt" },
+                { name: "estimateMin" },
+                { name: "actualMin" },
+                { name: "assignees" },
+                { name: "checklist" },
+                { name: "attachments" },
+                { name: "event" },
+                { name: "seqId" },
+            ],
+        },
+        new: [
+            {
+                name: "title",
+                label: "Task Title",
+                placeholder: "e.g., Shoot wedding ceremony",
+                type: "text",
+                validation: "name",
+            },
+            {
+                name: "projectId",
+                label: "Project",
+                type: "searchableSelect",
+                validation: "text",
+                keyToUseAsValue: "_id",
+                keyToDisplay: "title",
+                options: "projects",
+            },
+            {
+                name: "kind",
+                label: "Task Type",
+                type: "select",
+                validation: "text",
+                defaultValue: "shoot",
+                options: [
+                    { value: "pre_production", name: "Pre-Production" },
+                    { value: "shoot", name: "Shoot/Filming" },
+                    { value: "edit", name: "Video Editing" },
+                    { value: "color_grade", name: "Color Grading" },
+                    { value: "audio_mix", name: "Audio Mix" },
+                    { value: "graphics", name: "Graphics/Animation" },
+                    { value: "review", name: "Client Review" },
+                    { value: "delivery", name: "Final Delivery" },
+                    { value: "backup", name: "Backup/Archive" },
+                ],
+            },
+
+            {
+                name: "priority",
+                label: "Priority",
+                type: "select",
+                validation: "text",
+                defaultValue: "normal",
+                options: [
+                    { value: "low", name: "Low" },
+                    { value: "normal", name: "Normal" },
+                    { value: "high", name: "High" },
+                    { value: "urgent", name: "Urgent" },
+                ],
+            },
+            {
+                name: "status",
+                label: "Status",
+                type: "select",
+                defaultValue: "todo",
+                validation: "text",
+                options: [
+                    { value: "todo", name: "To Do" },
+                    { value: "in_progress", name: "In Progress" },
+                    { value: "blocked", name: "Blocked" },
+                    { value: "review", name: "Under Review" },
+                    { value: "done", name: "Done" },
+                    { value: "canceled", name: "Canceled" },
+                ],
+            },
+            {
+                name: "dueAt",
+                label: "Due Date",
+                type: "date",
+                validation: "date",
+                placeholder: "Select deadline",
+            },
+            {
+                name: "estimateMin",
+                label: "Estimated Time (minutes)",
+                type: "number",
+                validation: "number",
+                placeholder: "e.g., 480 for 8 hours",
+            },
+            // Event details for shoots
+            {
+                name: "event.startAt",
+                label: "Start Date/Time",
+                type: "date",
+                validation: "date",
+                placeholder: "When does this task start?",
+            },
+            {
+                name: "event.endAt",
+                label: "End Date/Time",
+                type: "date",
+                dateView: "full",
+                validation: "date",
+                placeholder: "When does this task end?",
+            },
+            {
+                name: "event.location.name",
+                label: "Location Name",
+                type: "text",
+                validation: "textAllowEmptyString",
+                placeholder: "e.g., St. Mary's Church, Bride's Home",
+            },
+            {
+                name: "event.location.address",
+                label: "Address",
+                type: "text",
+                validation: "textAllowEmptyString",
+                placeholder: "Full address for GPS",
+            },
+            {
+                name: "description",
+                label: "Description",
+                placeholder:
+                    "Detailed task description, shot requirements, notes...",
+                type: "textarea",
+                validation: "text",
+            },
+            // Assignment
+            /*{
+                name: "assignees",
+                label: "Assigned Team Members",
+                type: "multiSelectSearchable",
+                validation: "text",
+                keyToUseAsValue: "_id",
+                keyToDisplay: "displayName",
+                options: "userTenants",
+            },*/
+            // Checklist for equipment/requirements
+            /*{
+                name: "checklist",
+                label: "Task Checklist",
+                type: "arrayList",
+                validation: "text",
+                placeholder: "Add checklist items (equipment, shots, requirements...)",
+                arrayItemFields: [
+                    {
+                        name: "label",
+                        label: "Checklist Item",
+                        type: "text",
+                        validation: "text",
+                        placeholder: "e.g., Camera battery charged, Backup memory cards",
+                    },
+                    {
+                        name: "done",
+                        label: "Completed",
+                        type: "toggle",
+                        validation: "boolean",
+                        defaultValue: false,
+                    },
+                ],
+            },*/
+        ],
+
+        update: {
+            /*beforeUpdate: [
+                {
+                    type: "addValue",
+                    triggerFields: ["projectId"],
+                    fromDbValues: [
+                        {
+                            name: "projects",
+                            dynamicData: [
+                                {
+                                    key: "_id",
+                                    value: "projectId",
+                                },
+                            ],
+                            valuesToUse: [
+                                {
+                                    key: "projectTitle",
+                                    value: "title",
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],*/
+            values: [
+                {
+                    name: "title",
+                    label: "Task Title",
+                    placeholder: "e.g., Shoot wedding ceremony",
+                    type: "text",
+                    validation: "name",
+                },
+                /*{
+                    name: "projectId",
+                    label: "Project",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "title",
+                    options: "projects",
+                },*/
+                {
+                    name: "kind",
+                    label: "Task Type",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "pre_production", name: "Pre-Production" },
+                        { value: "shoot", name: "Shoot/Filming" },
+                        { value: "edit", name: "Video Editing" },
+                        { value: "color_grade", name: "Color Grading" },
+                        { value: "audio_mix", name: "Audio Mix" },
+                        { value: "graphics", name: "Graphics/Animation" },
+                        { value: "review", name: "Client Review" },
+                        { value: "delivery", name: "Final Delivery" },
+                        { value: "backup", name: "Backup/Archive" },
+                    ],
+                },
+
+                {
+                    name: "priority",
+                    label: "Priority",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "low", name: "Low" },
+                        { value: "normal", name: "Normal" },
+                        { value: "high", name: "High" },
+                        { value: "urgent", name: "Urgent" },
+                    ],
+                },
+                {
+                    name: "status",
+                    label: "Status",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "todo", name: "To Do" },
+                        { value: "in_progress", name: "In Progress" },
+                        { value: "blocked", name: "Blocked" },
+                        { value: "review", name: "Under Review" },
+                        { value: "done", name: "Done" },
+                        { value: "canceled", name: "Canceled" },
+                    ],
+                },
+                {
+                    name: "dueAt",
+                    label: "Due Date",
+                    type: "date",
+                    validation: "date",
+                },
+                {
+                    name: "estimateMin",
+                    label: "Estimated Time (minutes)",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "actualMin",
+                    label: "Actual Time (minutes)",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "event.startAt",
+                    label: "Start Date/Time",
+                    type: "date",
+                    dateView: "full",
+                    validation: "date",
+                },
+                {
+                    name: "event.endAt",
+                    label: "End Date/Time",
+                    type: "date",
+                    dateView: "full",
+                    validation: "date",
+                },
+                {
+                    name: "event.location.name",
+                    label: "Location Name",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "event.location.address",
+                    label: "Address",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "assignees",
+                    label: "Assigned Team Members",
+                    type: "multiSelectSearchable",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "displayName",
+                    options: "userTenants",
+                },
+                {
+                    name: "description",
+                    label: "Description",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+
+                /*{
+                    name: "attachments",
+                    label: "File Attachments",
+                    type: "arrayList",
+                    validation: "text",
+                    arrayItemFields: [
+                        {
+                            name: "name",
+                            label: "File Name",
+                            type: "text",
+                            validation: "text",
+                        },
+                        {
+                            name: "url",
+                            label: "File URL",
+                            type: "text",
+                            validation: "text",
+                        },
+                        {
+                            name: "kind",
+                            label: "File Type",
+                            type: "select",
+                            validation: "text",
+                            options: [
+                                { value: "raw", name: "Raw Footage" },
+                                { value: "proxy", name: "Proxy/Preview" },
+                                { value: "final", name: "Final Export" },
+                                { value: "audio", name: "Audio File" },
+                                { value: "graphics", name: "Graphics/Assets" },
+                                {
+                                    value: "reference",
+                                    name: "Reference Material",
+                                },
+                                { value: "doc", name: "Document" },
+                            ],
+                        },
+                    ],
+                },*/
+            ],
+            arrayList: [
+                {
+                    name: "assignees",
+                    sectionTitle: "Task Assignees",
+                    sectionTitleSingular: "Assignee",
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "Assignee #",
+                                type: "indexValueName",
+                                className: "sm:justify-center !col-span-1",
+                            },
+                            {
+                                key: "Name",
+                                value: "display.name",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
+                    values: [
+                        {
+                            name: "subjectId",
+                            label: "Team Member",
+                            type: "searchableSelect",
+                            validation: "text",
+                            keyToUseAsValue: "_id",
+                            keyToDisplay: "display.email",
+                            options: "userTenants",
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    visibility: {
+        rules: {
+            private: {
+                allowedRoles: [],
+                allowCreator: true,
+                allowOwner: true,
+                allowAssignees: true,
+                allowTenantOwner: true,
+            },
+            public: {
+                allowedRoles: ["*"],
+                allowCreator: true,
+                allowOwner: true,
+                allowAssignees: true,
+                allowTenantOwner: true,
+            },
+            production_team: {
+                allowedRoles: ["owner", "admin", "videographer", "editor"],
+                allowCreator: true,
+                allowOwner: true,
+                allowAssignees: true,
+                allowTenantOwner: true,
+            },
+            client_review: {
+                allowedRoles: ["owner", "admin"],
+                allowCreator: true,
+                allowOwner: true,
+                allowAssignees: false,
+                allowTenantOwner: true,
+            },
+        },
+        availableOptions: [
+            "private",
+            "public",
+            "hidden",
+            "production_team",
+            "client_review",
+        ],
+        defaultVisibility: "private",
+    } as VisibilityConfig,
+
+    // Access mirroring configuration - mirrors task access to parent projects
+    accessMirroring: {
+        enabled: true,
+        triggers: ["assignees"],
+        targets: [
+            {
+                category: "projects", // Mirror task access to projects
+                relationField: "projectId", // task.projectId → projects._id
+                strategy: "direct",
+                mirrorFields: ["assignees"],
+            },
+            {
+                category: "weddings", // Mirror task access to projects
+                relationField: "projectId", // task.projectId → projects._id
+                strategy: "indirect",
+                matchField: "projectId",
+                mirrorFields: ["assignees"],
+            },
+            // Could add more targets like weddings if needed:
+            // {
+            //     category: "weddings",
+            //     relationField: "projectId",
+            //     strategy: "indirect", // Find weddings where wedding.projectId = task.projectId
+            //     matchField: "projectId",
+            //     mirrorFields: ["assignees", "createdBy"]
+            // }
+        ],
+    } as AccessMirroringConfig,
+};
+
+export default videography_tasks;

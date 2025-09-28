@@ -1,4 +1,5 @@
 import { bulkValidate } from "./formSubmission";
+import { getNestedValue, setNestedValue } from "@moix197/helpers";
 
 interface validateFormAndLaunchActionsProps {
     state: any;
@@ -22,7 +23,6 @@ async function validateFormAndLaunchActions({
 
     if (errResult?.length == 0 && successCb) {
         const response = await successCb(state);
-        console.log("response", response);
         return response;
     }
 
@@ -86,23 +86,29 @@ function buildErrorMessageFromArray(errResult: any[]) {
 
 type FieldDef = { name: string; validation: string };
 type ArraySection = { name: string; values: FieldDef[] };
+type FieldListSection = { name: string; values: FieldDef[] };
 type FormsDef = {
     values?: FieldDef[];
     arrayList?: ArraySection[];
-};
-
-type FieldDef = { name: string; validation: string };
-type ArraySection = { name: string; values: FieldDef[] };
-type FormsDef = {
-    values?: FieldDef[];
-    arrayList?: ArraySection[];
+    fieldList?: FieldListSection[];
 };
 
 // Small helpers
 function pickAllowed(obj: Record<string, any>, allowed: string[]) {
     const out: Record<string, any> = {};
-    for (const k of allowed)
-        if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = obj[k];
+    for (const k of allowed) {
+        // Handle both flat and nested field names
+        // For nested fields like "event.location.name", use getNestedValue
+        // For flat fields, fallback to direct property access
+        const value = getNestedValue(obj, k);
+        if (value !== undefined) {
+            // Use setNestedValue to maintain the nested structure in output
+            setNestedValue(out, k, value);
+        } else if (Object.prototype.hasOwnProperty.call(obj, k)) {
+            // Fallback for flat fields that getNestedValue might not handle
+            out[k] = obj[k];
+        }
+    }
     return out;
 }
 
@@ -115,24 +121,32 @@ function convertStringDatesToDateObjects(
 
     for (const field of fieldDefs) {
         // Check if field is a date field (either validation or type property)
-        const isDateField = field.validation === "date" || (field as any).type === "date";
+        const isDateField =
+            field.validation === "date" || (field as any).type === "date";
 
-        if (isDateField && values[field.name]) {
-            const value = values[field.name];
-            // Convert string to Date object if it's a string
-            if (typeof value === "string" && value.trim() !== "") {
-                let date: Date;
+        if (isDateField) {
+            // Use getNestedValue to handle both flat and nested field names
+            const value = getNestedValue(values, field.name);
 
-                // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
-                if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-                    const [year, month, day] = value.split('-').map(Number);
-                    date = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-                } else {
-                    date = new Date(value);
-                }
+            if (value) {
+                // Convert string to Date object if it's a string
+                if (typeof value === "string" && value.trim() !== "") {
+                    let date: Date;
 
-                if (!isNaN(date.getTime())) {
-                    converted[field.name] = date;
+                    // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                        const [year, month, day] = value.split("-").map(Number);
+                        date = new Date(
+                            Date.UTC(year, month - 1, day, 12, 0, 0)
+                        );
+                    } else {
+                        date = new Date(value);
+                    }
+
+                    if (!isNaN(date.getTime())) {
+                        // Use setNestedValue to maintain nested structure
+                        setNestedValue(converted, field.name, date);
+                    }
                 }
             }
         }
@@ -162,8 +176,13 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     const allowIsActiveToggle =
         !!configs[category]?.forms?.[valueType]?.hasSepareteActivationToggle;
     const arrayList: ArraySection[] = formDef?.arrayList || [];
+    const fieldList: FieldListSection[] = formDef?.fieldList || [];
+
+    // Combine arrayList and fieldList for unified processing
+    const allArraySections = [...arrayList, ...fieldList];
+
     const sectionByName = new Map<string, ArraySection>(
-        arrayList.map((s) => [s.name, s])
+        allArraySections.map((s) => [s.name, s])
     );
 
     // ------------------------------------------------------------
@@ -220,6 +239,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 },
                 {} as Record<string, any>
             );
+
             // enforce technical fields when present
             itemValidationMap["_id"] = "objectId";
             itemValidationMap["isActive"] = "boolean";
@@ -229,21 +249,18 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
 
             items.forEach((raw, idx) => {
                 const it = raw ?? {};
-                const filteredItem = Object.keys(it).reduce((acc, k) => {
-                    if (allowedItemKeys.has(k)) acc[k] = it[k];
-                    return acc;
-                }, {} as Record<string, any>);
 
                 // validate only present keys defined in the map
-                const toValidate: Record<string, any> = {};
-                for (const k of Object.keys(itemValidationMap)) {
-                    if (k in filteredItem) toValidate[k] = filteredItem[k];
-                }
+                const filteredItem = pickAllowed(it, allowedItemKeys);
 
                 // Convert string dates to Date objects for array items
-                const convertedItem = convertStringDatesToDateObjects(toValidate, section.values || []);
+                const convertedItem = convertStringDatesToDateObjects(
+                    filteredItem,
+                    section.values || []
+                );
 
-                const errs = bulkValidate(convertedItem, itemValidationMap) || [];
+                const errs =
+                    bulkValidate(convertedItem, itemValidationMap) || [];
                 if (errs.length > 0) {
                     const msg = buildErrorMessageFromArray(
                         errs.map((e: any) =>
@@ -275,23 +292,38 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         Array.isArray(validFields) &&
         validFields.length > 0
     ) {
-        const validationMap = validFields.reduce((acc, f) => {
-            acc[f.name] = f.validation;
-            return acc;
-        }, {} as Record<string, any>);
+        // Only create validation rules for fields that are actually provided
 
-        if (allowIsActiveToggle) {
+        const validationMap = validFields
+            .filter((f) => f.name in providedTop)
+            .reduce((acc, f) => {
+                acc[f.name] = f.validation;
+                return acc;
+            }, {} as Record<string, any>);
+
+        if (allowIsActiveToggle && "isActive" in providedTop) {
             validationMap.isActive = "boolean"; // accept { isActive: true/false }
         }
 
         // Convert string dates to Date objects before validation
-        const convertedTop = convertStringDatesToDateObjects(providedTop, validFields);
+        const convertedTop = convertStringDatesToDateObjects(
+            providedTop,
+            validFields
+        );
 
-        const errs = bulkValidate(convertedTop, validationMap) || [];
+        // Apply the same pattern as array validation - use pickAllowed to get unflattened structure
+        // This ensures bulkValidate receives properly structured nested data
+        const unflattenedData = pickAllowed(
+            convertedTop,
+            Object.keys(validationMap)
+        );
+
+        // Use the unflattened data with the validation map (same pattern as array validation)
+        const errs = bulkValidate(unflattenedData, validationMap) || [];
         if (errs.length > 0) {
             topErrors = buildErrorMessageFromArray(errs);
         } else {
-            topResult = convertedTop;
+            topResult = convertedTop; // Keep the nested structure in the result
         }
     }
 

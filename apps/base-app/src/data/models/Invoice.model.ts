@@ -1,4 +1,6 @@
 import mongoose, { Schema, Types } from "mongoose";
+import Counter from "./Counter.model";
+import { getNextSeqId } from "@moix197/db";
 
 const invoiceSchema = new Schema(
     {
@@ -8,6 +10,7 @@ const invoiceSchema = new Schema(
             required: true,
             index: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
 
         // one_time for Book/Wedding etc; recurring for subscription periods
         kind: {
@@ -90,6 +93,30 @@ invoiceSchema.index(
     { tenantId: 1, kind: 1, subscriptionId: 1, periodStart: 1 },
     { unique: true, partialFilterExpression: { kind: "recurring" } }
 );
+
+// Index for seqId
+invoiceSchema.index({ tenantId: 1, seqId: 1 });
+
+// Pre-save hook to generate seqId for new documents
+invoiceSchema.pre("save", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "invoices",
+                counterModel: Counter,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(
+            new Error(`Failed to generate seqId for invoice: ${errorMessage}`)
+        );
+    }
+});
 
 const Invoice =
     mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);

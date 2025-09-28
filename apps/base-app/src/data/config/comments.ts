@@ -1,4 +1,4 @@
-const projects = {
+const comments = {
     data: {
         name: "projects",
         singularName: "Project",
@@ -23,12 +23,14 @@ const projects = {
         },
         new: [
             {
-                name: "",
-                label: "",
-                placeholder: "",
-                type: "",
-                validation: "",
+                name: "title",
+                label: "Title",
+                placeholder: "Enter your title here",
+                type: "text",
+                validation: "text",
             },
         ],
     },
 };
+
+export default comments;

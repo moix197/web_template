@@ -1,0 +1,74 @@
+import { Schema, models, model, Document, Types } from "mongoose";
+
+export interface IMembership extends Document {
+    scope: "tasks" | "projects" | "weddings" | string;
+    scopeId: Types.ObjectId;
+    userId: Types.ObjectId;
+    tenantId: Types.ObjectId;
+    direct: boolean; // true = direct assignment, false = inherited
+    taskCount: number; // reference counter for inherited access
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const MembershipSchema = new Schema<IMembership>(
+    {
+        scope: {
+            type: String,
+            required: true,
+            enum: ["tasks", "projects", "weddings"], // Can be extended for other categories
+        },
+        scopeId: {
+            type: Schema.Types.ObjectId,
+            required: true,
+            refPath: "scope", // Dynamic reference based on scope
+        },
+        userId: {
+            type: Schema.Types.ObjectId,
+            required: true,
+            ref: "UserTenant",
+        },
+        tenantId: {
+            type: Schema.Types.ObjectId,
+            required: true,
+            ref: "Tenant",
+        },
+        direct: {
+            type: Boolean,
+            required: true,
+            default: false,
+        },
+        taskCount: {
+            type: Number,
+            required: true,
+            default: 0,
+            min: 0,
+        },
+    },
+    {
+        timestamps: true,
+        collection: "memberships",
+    }
+);
+
+// Indexes for performance
+MembershipSchema.index({ userId: 1, tenantId: 1 }); // Get all user memberships
+MembershipSchema.index({ scope: 1, scopeId: 1, tenantId: 1 }); // Get all scope memberships
+MembershipSchema.index({ userId: 1, scope: 1, tenantId: 1 }); // Get user memberships by scope
+MembershipSchema.index(
+    { tenantId: 1, scope: 1, scopeId: 1, userId: 1 },
+    { unique: true }
+); // Unique constraint
+
+// Compound index for efficient access checks
+MembershipSchema.index({
+    tenantId: 1,
+    userId: 1,
+    scope: 1,
+    scopeId: 1,
+});
+
+const Membership =
+    models.Membership || model<IMembership>("Membership", MembershipSchema);
+
+export default Membership;

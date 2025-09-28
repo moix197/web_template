@@ -1,4 +1,6 @@
 import { Schema, model, models, Types } from "mongoose";
+import { basicModels } from "./models";
+import { getNextSeqId } from "@moix197/db";
 
 export type TaskStatus =
     | "todo"
@@ -14,6 +16,7 @@ export interface TaskDoc {
     tenantId: Types.ObjectId;
     projectId: Types.ObjectId; // ref Project
     parentTaskId?: Types.ObjectId; // ref Task (subtask)
+    seqId: number;
 
     // Keep this a free string. Validation/allowed values come from your industry config.
     kind?: string; // e.g. "shoot", "edit", "inspection", "consult", ...
@@ -57,8 +60,8 @@ export interface TaskDoc {
         subjectId: Types.ObjectId; // UserTenant or Team
         subjectModel: "UserTenant" | "Team";
         display?: { name?: string; email?: string };
-        role?: string; // "lead_videographer","editor","technician", ...
     }>;
+
 
     // Checklist
     checklist?: Array<{
@@ -83,7 +86,7 @@ export interface TaskDoc {
     // Audit
     createdBy?: Types.ObjectId; // UserTenant
     createdByDisplay?: { name?: string; email?: string };
-
+    visibility: string;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -102,13 +105,11 @@ const TaskSchema = new Schema<TaskDoc>(
             required: true,
             index: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
-
         kind: { type: String, trim: true, index: true },
-
         title: { type: String, required: true, trim: true },
         description: { type: String, trim: true },
-
         status: {
             type: String,
             enum: [
@@ -131,11 +132,9 @@ const TaskSchema = new Schema<TaskDoc>(
 
         estimateMin: Number,
         actualMin: Number,
-
         startAt: Date,
         dueAt: Date,
         completedAt: Date,
-
         event: {
             timezone: String,
             startAt: Date,
@@ -147,16 +146,20 @@ const TaskSchema = new Schema<TaskDoc>(
                 room: String,
             },
             contacts: [
-                { name: String, role: String, phone: String, email: String },
+                {
+                    contactId: { type: Schema.Types.ObjectId, ref: "Contact" },
+                    role: String,
+                    display: { name: String, email: String, phone: String },
+                },
             ],
         },
-
         assignees: [
             {
                 subjectId: { type: Schema.Types.ObjectId, required: true },
                 subjectModel: {
                     type: String,
                     enum: ["UserTenant", "Team"],
+                    default: "UserTenant",
                     required: true,
                 },
                 display: { name: String, email: String },
@@ -172,13 +175,15 @@ const TaskSchema = new Schema<TaskDoc>(
                 doneAt: Date,
             },
         ],
-
         attachments: [
             { name: String, url: String, size: Number, kind: String },
         ],
-
+        visibility: {
+            type: String,
+            required: true,
+            default: "private",
+        },
         custom: { type: Schema.Types.Mixed },
-
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
     },
@@ -190,6 +195,27 @@ TaskSchema.index({ tenantId: 1, projectId: 1, status: 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
 TaskSchema.index({ tenantId: 1, "assignees.subjectId": 1 });
+TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
+TaskSchema.index({ tenantId: 1, seqId: 1 });
+
+// Pre-save hook to generate seqId for new documents
+TaskSchema.pre("validate", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "tasks",
+                counterModel: basicModels.counters,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(new Error(`Failed to generate seqId for task: ${errorMessage}`));
+    }
+});
 
 const Task = models.Task || model<TaskDoc>("Task", TaskSchema);
 

@@ -67,9 +67,6 @@ MerchantAccountSchema.pre("save", function (next) {
                 salt,
                 doc.tenantId.toString()
             );
-            console.log(
-                `Encrypted credentials for tenant ${doc.tenantId}, provider ${doc.provider}`
-            );
         } catch (error) {
             console.error("Encryption failed:", error);
             return next(error);
@@ -123,10 +120,6 @@ MerchantAccountSchema.pre(
                         masterKey,
                         salt,
                         existingDoc.tenantId.toString()
-                    );
-
-                    console.log(
-                        `Encrypted credentials for tenant ${existingDoc.tenantId} via update operation`
                     );
                 } catch (error) {
                     console.error("Encryption failed during update:", error);

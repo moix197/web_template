@@ -3,6 +3,8 @@ import { useState } from "react";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
+import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
+import { useNotifications } from "@moix197/notifications";
 
 function QuickMenuWithIcons({
     item,
@@ -10,10 +12,94 @@ function QuickMenuWithIcons({
     moveItemCb,
     itemsLength = 0,
     itemIndex = 0,
+    customActions = [],
+    // New props for custom action context
+    sourceConfig,
+    sourceField,
+    category,
+    config,
+    existingValues,
+    activeTenantId,
 }) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
-    console.log("itemIndex", itemIndex);
+    const [customLoading, setCustomLoading] = useState({});
+    const { showNotification } = useNotifications();
+
+    // Helper function to transform segment data to task data based on config
+    function transformSegmentToTaskData(segmentData, hookConfig) {
+        const transformedData = {};
+
+        // Use configurable field mapping if available
+        if (hookConfig.valuesToUseForNewItem) {
+            hookConfig.valuesToUseForNewItem.forEach((mapping) => {
+                if (mapping.dynamicVariablesValue) {
+                    mapping.staticValue = renderTemplate(
+                        mapping.dynamicVariablesValue,
+                        [segmentData, existingValues]
+                    );
+                }
+
+                if (mapping.staticValue !== undefined) {
+                    // Handle static values like { keyForNewItem: 'status', staticValue: 'todo' }
+                    setNestedValue(
+                        transformedData,
+                        mapping.keyForNewItem,
+                        mapping.staticValue
+                    );
+                } else if (mapping.keyToGetValueFrom) {
+                    // Handle field mapping like { keyForNewItem: 'event.startAt', keyToGetValueFrom: 'startAt' }
+                    const value = getNestedValue(
+                        mapping.useDataFromParent
+                            ? existingValues
+                            : segmentData,
+                        mapping.keyToGetValueFrom
+                    );
+                    if (value !== undefined) {
+                        setNestedValue(
+                            transformedData,
+                            mapping.keyForNewItem,
+                            value
+                        );
+                    }
+                }
+            });
+        }
+
+        return transformedData;
+    }
+
+    function renderTemplate(
+        template: string,
+        sources: Record<string, any>[]
+    ): string {
+        return template.replace(/\{([^}]+)\}/g, (_, path) => {
+            for (const src of sources) {
+                const value = getNestedValue(src, path);
+                if (value !== undefined) return String(value);
+            }
+            return ""; // if not found in any object
+        });
+    }
+
+    // Helper to get nested values (e.g., location.name)
+    function getNestedValue(obj, path) {
+        if (!path || !obj) return undefined;
+        return path.split(".").reduce((current, key) => current?.[key], obj);
+    }
+
+    // Helper to set nested values
+    function setNestedValue(obj, path, value) {
+        if (!path) return;
+        const keys = path.split(".");
+        const lastKey = keys.pop();
+        const target = keys.reduce((current, key) => {
+            if (!(key in current)) current[key] = {};
+            return current[key];
+        }, obj);
+        target[lastKey] = value;
+    }
+
     return (
         <div className="flex gap-2">
             {moveItemCb && itemsLength > 1 && itemIndex > 0 && (
@@ -54,6 +140,127 @@ function QuickMenuWithIcons({
                     <IoChevronDownOutline className="h-4 w-4"></IoChevronDownOutline>
                 </SolidButton>
             )}
+
+            {/* Custom Actions */}
+            {customActions?.length > 0 &&
+                customActions.map((action, actionIndex) => {
+                    return (
+                        <SolidButton
+                            key={`custom_action_${actionIndex}`}
+                            spinner={{
+                                className: `bg-gray-900`,
+                                color: "info",
+                            }}
+                            confirmationData={{
+                                titleText: action?.confirmModal?.titleText,
+                                confirmText: action?.confirmModal?.confirmText,
+                                closeText: action?.confirmModal?.closeText,
+                            }}
+                            checkConfirmation={true}
+                            isLoading={customLoading[actionIndex] || false}
+                            onClick={async (e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setCustomLoading((prev) => ({
+                                    ...prev,
+                                    [actionIndex]: true,
+                                }));
+
+                                try {
+                                    if (action.hookType) {
+                                        // Get the hook configuration to transform the data
+                                        const configName =
+                                            action.sourceConfig ||
+                                            sourceConfig ||
+                                            category;
+                                        const hookConfig =
+                                            config?.[configName]
+                                                ?.customActionHooks?.[
+                                                action.hookType
+                                            ];
+
+                                        if (!hookConfig) {
+                                            throw new Error(
+                                                `Hook config '${action.hookType}' not found in '${configName}'`
+                                            );
+                                        }
+
+                                        // Transform segment data to task data
+                                        const transformedTaskData =
+                                            transformSegmentToTaskData(
+                                                item,
+                                                hookConfig
+                                            );
+
+                                        // Make API call with transformed data
+                                        const response = await fetch(
+                                            "/api/create",
+                                            {
+                                                method: "POST",
+                                                headers: {
+                                                    "Content-Type":
+                                                        "application/json",
+                                                },
+                                                body: JSON.stringify({
+                                                    category:
+                                                        action.targetCategory ||
+                                                        "tasks",
+                                                    data: transformedTaskData,
+                                                    activeTenant: {
+                                                        _id: activeTenantId,
+                                                    },
+                                                }),
+                                            }
+                                        );
+
+                                        if (!response.ok) {
+                                            throw new Error(
+                                                `Failed to execute custom action: ${response.statusText}`
+                                            );
+                                        }
+
+                                        const result = await response.json();
+                                        // Show success notification
+                                        showNotification({
+                                            err: false,
+                                            message: `${action.label} completed successfully!`,
+                                        });
+                                    } else if (action.onClick) {
+                                        // Legacy onClick approach
+                                        await action.onClick(item, itemIndex);
+                                    }
+                                } catch (error) {
+                                    console.error(
+                                        `Error executing custom action:`,
+                                        error
+                                    );
+                                    showNotification({
+                                        err: true,
+                                        message: `Error: ${error.message}`,
+                                    });
+                                }
+
+                                setCustomLoading((prev) => ({
+                                    ...prev,
+                                    [actionIndex]: false,
+                                }));
+                            }}
+                            className="py-2 px-2 h-[auto] bg-blue-900 hover:bg-blue-700 hover:animate-wiggle"
+                            title={action.title || action.label}
+                        >
+                            {action.icon ? (
+                                typeof action.icon === "function" ? (
+                                    <action.icon className="h-4 w-4" />
+                                ) : (
+                                    action.icon
+                                )
+                            ) : (
+                                <FaTasks className="h-4 w-4" />
+                            )}
+                        </SolidButton>
+                    );
+                })}
+
             {deleteItemCb && (
                 <SolidButton
                     spinner={{

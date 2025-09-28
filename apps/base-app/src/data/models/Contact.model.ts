@@ -1,6 +1,8 @@
 // models/Contact.model.ts
 import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
+import Counter from "./Counter.model";
+import { getNextSeqId } from "@moix197/db";
 
 const EmailSchema = new Schema(
     {
@@ -49,6 +51,7 @@ const contactSchema = new Schema(
             required: true,
             index: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
 
         // Individual or Organization
         kind: {
@@ -149,14 +152,36 @@ const contactSchema = new Schema(
 // Search indexes
 contactSchema.index({ tenantId: 1, roles: 1, isActive: 1 });
 contactSchema.index({ tenantId: 1, displayName: 1 });
-contactSchema.index({ tenantId: 1, "emails.address": 1 });
+contactSchema.index({ tenantId: 1, email: 1 });
 contactSchema.index({ tenantId: 1, "phones.number": 1 });
+contactSchema.index({ tenantId: 1, seqId: 1 });
 
 // Optional full-text for quick search
 contactSchema.index({
     displayName: "text",
-    "emails.address": "text",
+    email: "text",
     "phones.number": "text",
+});
+
+// Pre-save hook to generate seqId for new documents
+contactSchema.pre("save", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "contacts",
+                counterModel: Counter,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(
+            new Error(`Failed to generate seqId for contact: ${errorMessage}`)
+        );
+    }
 });
 
 const Contact = models.Contact || model("Contact", contactSchema);

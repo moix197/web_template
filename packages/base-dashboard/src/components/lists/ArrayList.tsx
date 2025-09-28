@@ -13,13 +13,15 @@ interface ArrayListProps {
     arrayListItem: any;
     existingValues: any;
     formValues: any[];
+
     category: string;
     className?: string;
     isRelated?: boolean;
     newItemCb?: (item: any, category: string) => void;
     updateCb: any;
-    activeTenantId: "string";
+    activeTenantId: string;
     useDrawerToUpdate?: boolean;
+    sourceConfig?: string;
 }
 
 function ArrayList({
@@ -33,6 +35,7 @@ function ArrayList({
     isRelated = false,
     activeTenantId,
     newItemCb,
+    sourceConfig,
     useDrawerToUpdate = false,
 }: ArrayListProps) {
     const { showNotification } = useNotifications();
@@ -49,8 +52,6 @@ function ArrayList({
     async function addNewItem(parentName: string, newItem: any) {
         setIsLoading(true);
 
-        console.log("componentValues", componentValues);
-        console.log("parentName", parentName);
         const newValue = {
             ...componentValues,
             [parentName]: [...componentValues[parentName], newItem],
@@ -164,6 +165,8 @@ function ArrayList({
                 }
                 deleteItemCb={deleteItem}
                 moveItemCb={moveItem}
+                //TODO UPDATE itemUrl so items open in it's own page
+                //itemUrl={useDrawerToUpdate ? null : `dashboard/`}
                 arrayListActiveItem={
                     drawerValues[arrayListItem.name]?.activeItemValues
                 }
@@ -172,6 +175,13 @@ function ArrayList({
                 valuesToUse={arrayListItem?.itemsTable?.values}
                 itemName={arrayListItem?.name}
                 cb={setActiveItemCb}
+                customActions={arrayListItem?.customActions || []}
+                sourceConfig={sourceConfig || category}
+                sourceField={arrayListItem?.name}
+                category={category}
+                config={config}
+                existingValues={existingValues}
+                activeTenantId={activeTenantId}
             ></TableHover>
             {useDrawerToUpdate && (
                 <FormDrawer
@@ -182,32 +192,20 @@ function ArrayList({
                     cb={async (newItem: any) => {
                         //TODO REMOVE THIS LOGIC FROM HERE AND PASS IT TO THE COMPONENT ROOT IF NEEDED
                         //OR AS A CONFIG, WHAEVER ES BETTER
-                        const tempAry = componentValues[arrayListItem.name]
-                            ? componentValues[arrayListItem.name]
-                            : componentValues;
 
-                        tempAry[
-                            drawerValues[arrayListItem.name].activeItemIndex
-                        ] = mergeObjects(
-                            tempAry[
-                                drawerValues[arrayListItem.name].activeItemIndex
-                            ],
-                            newItem
-                        );
-                        let tempObj = {} as Record<string, any>;
-                        tempObj[arrayListItem.name] = tempAry;
+                        const activeIndex =
+                            drawerValues[arrayListItem.name].activeItemIndex;
 
-                        const postItem = {
-                            data: isRelated ? newItem : tempObj,
+                        // Use the passed updateCb with array index context
+                        const result = await updateCb(
+                            newItem,
                             category,
-                            id: drawerValues[category]?.activeItemValues?._id
-                                ? drawerValues[category]?.activeItemValues?._id
-                                : componentValues._id,
-                            activeTenant: { _id: activeTenantId },
-                        };
+                            isRelated
+                                ? componentValues[activeIndex]?._id
+                                : componentValues?._id,
+                            activeIndex // Pass the array index as the 4th parameter
+                        );
 
-                        const result = await postCall("/api/update", postItem);
-                        showNotification(result);
                         return result;
                     }}
                 ></FormDrawer>

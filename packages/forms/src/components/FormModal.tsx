@@ -11,7 +11,7 @@ const theme = {
     "root": {
       "base": "fixed inset-x-0 top-0 z-40 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
       "show": {
-        "on": "flex bg-gray-900 bg-opacity-50 dark:bg-opacity-80",
+        "on": "flex bg-gray-900/80 cursor",
         "off": "hidden"
       },
       "sizes": {
@@ -85,6 +85,7 @@ function FormModal({ itemValues, category, cb, itemName }: FormModalProps) {
             <Modal
                 theme={theme}
                 show={openModal}
+                dismissible
                 onClose={() => setOpenModal(false)}
             >
                 <ModalHeader className="uppercase">

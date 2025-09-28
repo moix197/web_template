@@ -3,7 +3,9 @@ import { DashboardDataContainer } from "@moix197/dashboard";
 
 import paymentsMethodsConfig from "@/data/config/paymentMethods";
 import booksConfig from "@/data/config/books";
-import projectsConfig from "@/data/config/projects";
+import videography_projects from "@/data/config/videography_projects";
+import videography_tasks from "@/data/config/videography_tasks";
+import weddings from "@/data/config/weddings";
 import transactionsConfig from "@/data/config/transactions";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
@@ -76,7 +78,15 @@ const dashboardConfig = {
             },
             {
                 name: "projects",
-                config: projectsConfig,
+                config: videography_projects,
+            },
+            {
+                name: "tasks",
+                config: videography_tasks,
+            },
+            {
+                name: "weddings",
+                config: weddings,
             },
 
             // Add more categories as needed

@@ -1,6 +1,8 @@
 // models/Plan.model.ts (or .js)
 import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
+import Counter from "./Counter.model";
+import { getNextSeqId } from "@moix197/db";
 
 /**
  * One model for both:
@@ -16,6 +18,7 @@ const planSchema = new Schema(
             default: null,
             index: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
 
         // Catalog fields
         code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug
@@ -72,11 +75,31 @@ const planSchema = new Schema(
 
 // Uniqueness per owner scope (same code can exist per owner)
 planSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });
+planSchema.index({ tenantId: 1, seqId: 1 });
 
 /** Convenience: expose price in cents without changing your existing API */
 planSchema.virtual("priceCents").get(function () {
     const p = this.price ?? 0;
     return Math.round(p * 100);
+});
+
+// Pre-save hook to generate seqId for new documents
+planSchema.pre("save", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "plans",
+                counterModel: Counter,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(new Error(`Failed to generate seqId for plan: ${errorMessage}`));
+    }
 });
 
 const Plan = models.Plan || model("Plan", planSchema);

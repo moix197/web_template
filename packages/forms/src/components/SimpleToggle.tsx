@@ -86,7 +86,6 @@ function SimpleToggle({
         } else {
             let newValue: any = {};
             newValue[keyToToggle] = val;
-            console.log("newValue", newValue);
             return cb && (await cb(newValue));
         }
     }

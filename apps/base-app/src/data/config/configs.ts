@@ -13,6 +13,11 @@ import checkoutSessions from "./checkoutSessions";
 import contacts from "./contacts";
 import expenses from "./expenses";
 import expensesModels from "./expensesModels";
+import videography_projects from "./videography_projects";
+import videography_tasks from "./videography_tasks";
+import weddings from "./weddings";
+import tasks from "./tasks";
+import comments from "./comments";
 
 const basicConfigs = {
     books,
@@ -30,6 +35,11 @@ const basicConfigs = {
     contacts,
     expenses,
     expensesModels,
+    videography_projects,
+    videography_tasks,
+    weddings,
+    tasks,
+    comments,
 };
 
 const dashboardConfig = {
@@ -48,8 +58,15 @@ const dashboardConfig = {
         checkoutSessions,
         expenses,
         expensesModels,
+        tasks,
+        comments,
     },
-    weddings: { books },
+    weddings: {
+        books,
+        projects: videography_projects,
+        tasks: videography_tasks,
+        weddings,
+    },
     system: { books },
     gyms: { transactions },
 };

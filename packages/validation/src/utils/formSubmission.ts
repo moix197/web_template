@@ -15,6 +15,7 @@ import {
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
+import { getNestedValue } from "@moix197/helpers";
 
 interface ValidationResponse {
     err: boolean;
@@ -31,11 +32,11 @@ const validationsPerField: any = {
     text: [validateEmptyString, validateAmpleText],
     textAllowEmptyString: [validateAmpleText],
     parts: [validateEmptyString, validateNumbers],
-    number: [validateEmptyString, validateNumbers],
+    number: [validateNumbers],
     letters: [validateEmptyString, validatePlainText],
     relativeURL: [validateRelativeURL],
     email: [validateEmptyString, validateEmail],
-    date: [validateEmptyString, validateDate],
+    date: [validateDate],
     launch: [
         validateEmptyString,
         validateDateIsCompleted,
@@ -50,8 +51,9 @@ const validationsPerField: any = {
         validateDateIsAfterToday,
     ],
     paymentMethods: [],
-    boolean: [],
-    title: [validateEmptyString],
+    //TODO FIX BOOLEAN VALIDATION TO ACTUALLY CHECK IF IT'S A BOOLEAN
+    boolean: [validateEmptyString],
+    title: [validateEmptyString, validateAmpleText],
     //admins: [validateMultiWalletAddress],
     //walletsAry: [validateMultiWalletAddress],
     redeem: [validateRedemType],
@@ -68,7 +70,7 @@ const validationsPerField: any = {
     initialAmount: [validateEmptyString, validatePrice],
     teamId: [validateEmptyString],
     vaultId: [validateEmptyString],
-    objectId: [validateEmptyString, checkObjectId],
+    objectId: [validateEmptyString],
     availableAmount: [validateEmptyString, validateNumbers],
     toBuyAmount: [validateEmptyString, validatePrice],
     lockedAmount: [validateEmptyString, validatePrice],
@@ -82,8 +84,15 @@ const validationsPerField: any = {
 // TIME IS RIGHT
 function bulkValidate(itemsObj: any, validationValues: any) {
     let errorsNow = [];
-    for (let key in itemsObj) {
-        let result = validate(key, itemsObj[key], itemsObj, validationValues);
+
+    // CRITICAL FIX: Iterate through validation rules, not data object keys
+    // This ensures nested fields like "event.location.name" get validated
+    for (let fieldName in validationValues) {
+        // Extract the actual value using the field name (supports dot notation)
+        const value = getNestedValue(itemsObj, fieldName);
+
+        // Validate the field
+        let result = validate(fieldName, value, itemsObj, validationValues);
         if (result.err) {
             errorsNow.push(result);
         }
@@ -99,8 +108,53 @@ function validate(key: any, value: any, items: any, validationValues: any) {
         result: [],
     };
 
-    //let validResult = validationsPerField[key](value);
-    for (const itemFunc of validationsPerField[validationValues[key]]) {
+    // Check if validation type exists for this field
+    const validationType = validationValues[key];
+    if (!validationType) {
+        // SECURITY CHECK: Determine if this is a parent object of nested fields
+        const isParentOfNestedFields = Object.keys(validationValues).some(
+            (fieldName) => fieldName.startsWith(key + ".")
+        );
+
+        if (isParentOfNestedFields) {
+            // This is a parent object (e.g., "event") that contains nested fields (e.g., "event.location.name")
+            // Parent validation is handled by its children, so skip validation
+
+            return obj; // Return with err: false since this is legitimately handled by children
+        } else {
+            // This field has no validation rules and is not a parent of nested fields
+            // This could be a security risk - all fields should have validation
+            console.error(
+                `SECURITY WARNING: Field "${key}" has no validation rules and is not a parent of nested fields`
+            );
+            obj.err = true;
+            obj.result.push({
+                err: true,
+                message: `Field "${key}" is missing validation rules and is not a nested parent object`,
+            });
+            return obj;
+        }
+    }
+
+    // Get validation functions array with defensive fallback
+    const validationFunctions = validationsPerField[validationType] || [];
+    if (validationFunctions.length === 0) {
+        console.error(
+            `SECURITY WARNING: No validation functions found for validation type: ${validationType}`
+        );
+        // CRITICAL SECURITY FIX: Never return { err: false } for unvalidated fields
+        // This was a major security flaw - returning obj with err: false meant "validation passed"
+        // when the field was never actually validated
+        obj.err = true;
+        obj.result.push({
+            err: true,
+            message: `Missing validation rules for type "${validationType}"`,
+        });
+        return obj;
+    }
+
+    // Execute validation functions
+    for (const itemFunc of validationFunctions) {
         if (!itemFunc) continue;
         let response: any = itemFunc(value, items);
         if (response?.err) {

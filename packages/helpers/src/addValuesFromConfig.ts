@@ -3,6 +3,7 @@ import {
     checkIfMongooseObjAndReturnIt,
     generateInviteToken,
     getByPath,
+    setNestedValue,
     slugify,
 } from "./utils";
 
@@ -58,7 +59,36 @@ const ruleFunctions: Record<string, RuleFn> = {
         return `${year}-${month}`;
     },
 
+    appendText: ({ workingValues, valueToUse, params }) => {
+        if (!valueToUse) return undefined;
+        const source = workingValues[valueToUse];
+        if (typeof source !== "string") return undefined;
+        const appendValue = params?.appendValue || "";
+        return source + appendValue;
+    },
+
     // add more configs here as you need them…
+};
+
+// Helper function to interpolate template strings with segment data
+function interpolateString(template: string, data: Record<string, any>): string {
+    if (!template) return "";
+
+    return template.replace(/\{([^}]+)\}/g, (match, path) => {
+        const value = getByPath(data, path.trim());
+        return value !== undefined ? String(value) : match;
+    });
+}
+
+// Helper function to calculate end time from start time and duration in hours
+function calculateEndTime(startAt: Date | string, hours: number): Date | undefined {
+    if (!startAt || typeof hours !== "number") return undefined;
+
+    const start = startAt instanceof Date ? startAt : new Date(startAt);
+    if (isNaN(start.getTime())) return undefined;
+
+    const ms = hours * 60 * 60 * 1000;
+    return new Date(start.getTime() + ms);
 };
 
 // ---------- one builder to rule them all ----------
@@ -101,7 +131,7 @@ async function buildValuesFromConfig(
     //TODO remove models from here after injecting it into the DB package
     const output: Record<string, unknown> = {};
 
-    // 1) from workingValues (inserted or pre-insert) — supports nested paths
+    // 1) from workingValues (inserted or pre-insert) — supports nested paths for both keys and values
     if (ruleConfig.insertedItemValues) {
         for (const [fieldName, mapping] of Object.entries(
             ruleConfig.insertedItemValues
@@ -111,11 +141,14 @@ async function buildValuesFromConfig(
                     ? getByPath(workingValues, mapping)
                     : mapping;
 
-            if (resolved !== undefined) output[fieldName] = resolved;
+            if (resolved !== undefined) {
+                // Use setNestedValue to support dot notation in fieldName
+                setNestedValue(output, fieldName, resolved);
+            }
         }
     }
 
-    // 2) from user context (supports nested paths if you choose to pass dot paths)
+    // 2) from user context (supports nested paths for both keys and values)
     if (ruleConfig.userValues) {
         for (const [fieldName, mapping] of Object.entries(
             ruleConfig.userValues
@@ -124,7 +157,10 @@ async function buildValuesFromConfig(
                 typeof mapping === "string"
                     ? getByPath(user, mapping)
                     : mapping;
-            if (resolved !== undefined) output[fieldName] = resolved;
+            if (resolved !== undefined) {
+                // Use setNestedValue to support dot notation in fieldName
+                setNestedValue(output, fieldName, resolved);
+            }
         }
     }
 
@@ -170,7 +206,11 @@ async function buildValuesFromConfig(
             });
             if (result) {
                 for (const value of item.valuesToUse) {
-                    output[value?.key] = result[value?.value];
+                    const resolvedValue = getByPath(result, value?.value);
+                    if (resolvedValue !== undefined) {
+                        // Use setNestedValue to support dot notation in key
+                        setNestedValue(output, value?.key, resolvedValue);
+                    }
                 }
             }
         }
@@ -182,26 +222,65 @@ async function buildValuesFromConfig(
 async function runConfigActions(options: {
     config: any[] | undefined;
     values: Record<string, unknown>;
+    changedFields?: string[];
     user?: any;
     cb?: (args: {
         category: string;
         data: Record<string, unknown>;
         models: any;
     }) => Promise<any>;
+    transactionCb?: (operations: any[]) => Promise<any>;
     getCb: () => Promise<any>;
     models?: any;
+    mainOperation?: {
+        type: 'insert';
+        category: string;
+        data: any;
+        modelKey?: string;
+    };
 }) {
-    const { config, values, user, cb, getCb, models } = options;
+    const { config, values, changedFields, user, cb, transactionCb, getCb, models, mainOperation } = options;
 
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
 
     if (!Array.isArray(config) || config.length === 0) {
+        // If no config but we have a main operation, execute it
+        if (mainOperation && cb) {
+            const result = await cb({
+                category: mainOperation.category,
+                data: mainOperation.data,
+                models,
+            });
+            return result || resultValues;
+        }
         return resultValues;
+    }
+
+    // First pass: handle addValue operations and collect database operations
+    const dbOperations = [];
+
+    // Add main operation as first operation if provided
+    if (mainOperation) {
+        dbOperations.push({
+            type: mainOperation.type,
+            category: mainOperation.category,
+            data: mainOperation.data,
+            modelKey: mainOperation.modelKey,
+            isMainOperation: true
+        });
     }
 
     for (const modType of config) {
         if (!modType?.type) continue;
+
+        // Check if this hook should run based on changed fields
+        if (modType.triggerFields && changedFields) {
+            const shouldRun = modType.triggerFields.some((field: string) =>
+                changedFields.includes(field)
+            );
+            if (!shouldRun) continue; // Skip this hook
+        }
 
         // Build the values this config wants to apply/create
         const computed = await buildValuesFromConfig(
@@ -226,15 +305,216 @@ async function runConfigActions(options: {
                 );
                 continue;
             }
-            // Create a separate record (works in before or after)
             if (typeof computed === "object" && !Array.isArray(computed)) {
-                await cb({
+                // Pre-resolve insertedItemValues that reference the main operation
+                let finalData = { ...computed };
+
+                if (modType.insertedItemValues) {
+                    Object.entries(modType.insertedItemValues).forEach(([key, value]) => {
+                        if (value === '_id' && mainOperation) {
+                            // Reference to main operation's _id - use the pre-generated ID
+                            finalData[key] = resultValues._id;
+                        } else if (typeof value === 'string' && value.startsWith('_')) {
+                            // Reference to some field from resultValues
+                            const fieldName = value.substring(1);
+                            if (resultValues[fieldName] !== undefined) {
+                                finalData[key] = resultValues[fieldName];
+                            }
+                        }
+                    });
+                }
+
+                dbOperations.push({
+                    type: 'insert',
                     category: modType.category,
-                    data: computed,
-                    models,
+                    data: finalData,
+                    modelKey: modType.modelKey,
+                    originalConfig: modType
                 });
             }
             continue;
+        }
+
+        if (modType?.type === "updateItem") {
+            if (!cb || !models) {
+                console.warn(
+                    "[runConfigActions] 'updateItem' skipped: cb/models not provided."
+                );
+                continue;
+            }
+
+            // Pre-resolve update data and insertedItemValues
+            let updateData = { ...computed };
+
+            // Add static values
+            if (modType.staticValues) {
+                Object.assign(updateData, modType.staticValues);
+            }
+
+            // Resolve insertedItemValues references
+            if (modType.insertedItemValues) {
+                Object.entries(modType.insertedItemValues).forEach(([key, value]) => {
+                    if (value === '_id' && mainOperation) {
+                        updateData[key] = resultValues._id;
+                    } else if (typeof value === 'string' && value.endsWith('Id')) {
+                        // This will be resolved later from transaction results
+                        updateData[key] = { _placeholder: value };
+                    }
+                });
+            }
+
+            dbOperations.push({
+                type: 'update',
+                category: modType.category,
+                filter: modType.itemId === '_id' ? { _id: resultValues._id } : { _id: modType.itemId },
+                update: updateData,
+                modelKey: modType.modelKey,
+                originalConfig: modType
+            });
+            continue;
+        }
+
+        if (modType?.type === "segmentTaskSync") {
+            if (!cb || !models) {
+                console.warn(
+                    "[runConfigActions] 'segmentTaskSync' skipped: cb/models not provided."
+                );
+                continue;
+            }
+
+            // Create tasks based on segment data and task templates
+            if (modType.taskTemplates?.length > 0) {
+                for (const template of modType.taskTemplates) {
+                    // Build task data from template and segment
+                    const taskData: any = {
+                        tenantId: resultValues.tenantId,
+                        projectId: resultValues.projectId,
+                        kind: template.kind,
+                        title: interpolateString(template.title, resultValues),
+                        description: template.description ? interpolateString(template.description, resultValues) : undefined,
+                        priority: template.priority || "normal",
+                        estimateMin: template.estimateMin,
+                        status: "todo",
+                        // Sync event data from segment
+                        event: {
+                            startAt: resultValues.startAt,
+                            endAt: calculateEndTime(resultValues.startAt, resultValues.hours),
+                            timezone: resultValues.timezone,
+                            location: resultValues.location ? {
+                                name: resultValues.location.name,
+                                address: resultValues.location.address,
+                                room: resultValues.location.room,
+                                geo: resultValues.location.geo
+                            } : undefined,
+                            contacts: resultValues.contacts || []
+                        },
+                        // Store segment reference for future sync
+                        custom: {
+                            segmentId: resultValues._id,
+                            segmentKind: resultValues.kind,
+                            syncFields: modType.syncFields || ["startAt", "endAt", "location", "contacts"]
+                        },
+                        visibility: "private"
+                    };
+
+                    // Add to database operations
+                    dbOperations.push({
+                        type: 'insert',
+                        category: 'tasks',
+                        data: taskData,
+                        modelKey: 'tasks',
+                        isSegmentTask: true
+                    });
+                }
+            }
+            continue;
+        }
+    }
+
+    // Execute database operations
+    if (dbOperations.length === 0) {
+        return resultValues;
+    }
+
+    // If there are multiple operations OR we have a main operation, use transaction; otherwise, use existing single-item approach
+    if ((dbOperations.length > 1 || mainOperation) && transactionCb) {
+        // Separate insert and update operations
+        const insertOps = dbOperations.filter(op => op.type === 'insert');
+        const updateOps = dbOperations.filter(op => op.type === 'update');
+
+        // Execute insert operations first to get IDs
+        let insertResults = [];
+        if (insertOps.length > 0) {
+            insertResults = await transactionCb(insertOps);
+        }
+
+        // Create a map of results for reference resolution
+        const resultMap = new Map();
+        let mainOperationResult = null;
+
+        insertResults.forEach((result: any, index: number) => {
+            const operation = insertOps[index];
+            resultMap.set(`${operation.category}Id`, result.id);
+
+            // Store main operation result for return value
+            if (operation.isMainOperation) {
+                mainOperationResult = result.data;
+                // Also map the main operation ID for cross-references
+                resultMap.set('_id', result.id);
+            }
+        });
+
+        // If we have a main operation, update resultValues with its result
+        if (mainOperationResult) {
+            Object.assign(resultValues, mainOperationResult);
+        }
+
+        // Execute update operations with resolved references
+        for (const operation of updateOps) {
+            const updateData = { ...operation.update };
+
+            // Resolve any placeholder values from insert operation results
+            Object.keys(updateData).forEach(key => {
+                if (updateData[key] && typeof updateData[key] === 'object' && updateData[key]._placeholder) {
+                    const placeholderValue = updateData[key]._placeholder;
+                    if (resultMap.has(placeholderValue)) {
+                        updateData[key] = resultMap.get(placeholderValue);
+                    }
+                }
+            });
+
+            // Execute the update
+            await cb({
+                category: operation.category,
+                data: updateData,
+                models,
+                isUpdate: true,
+                filter: operation.filter
+            });
+        }
+    } else {
+        // Single operation or no transaction support - use existing approach
+        for (const operation of dbOperations) {
+            if (operation.type === 'insert') {
+                await cb({
+                    category: operation.category,
+                    data: operation.data,
+                    models,
+                });
+            } else if (operation.type === 'update') {
+                const updateData = { ...operation.update };
+                if (operation.staticValues) {
+                    Object.assign(updateData, operation.staticValues);
+                }
+
+                await cb({
+                    category: operation.category,
+                    data: updateData,
+                    models,
+                    isUpdate: true,
+                    filter: operation.filter
+                });
+            }
         }
     }
 

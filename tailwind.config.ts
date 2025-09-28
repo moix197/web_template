@@ -35,6 +35,7 @@ const config: Config = {
             boxShadow: {
                 black: "0px -1px 20px 10px rgba(0,0,0,1)",
                 "black-sm": "2px 2px 9px 4px rgba(0,0,0,1)",
+                "black-xs": "0px 0px 8px 0px rgba(0,0,0,1)",
                 third: "0px -1px 12px -4px rgba(10,133,92,1)",
                 red: "0px -1px 12px -4px rgba(248,113,113,1)",
             },

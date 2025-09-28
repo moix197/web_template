@@ -44,7 +44,8 @@ const tenants = {
             },
             userValues: {
                 userId: "id",
-                displayName: "account",
+                "display.name": "name",
+                "display.email": "account",
             },
             staticValues: {
                 role: "owner",
@@ -58,8 +59,9 @@ const tenants = {
                 parent_id: "_id",
             },
             userValues: {
-                billingAccountUserId: "id",
-                displayName: "account",
+                billingAccountCustomerId: "id",
+                "billToDisplay.name": "name",
+                "billToDisplay.email": "account",
             },
             staticValues: {
                 status: "active",
@@ -76,6 +78,10 @@ const tenants = {
                         {
                             key: "appliedEntitlements",
                             value: "entitlements",
+                        },
+                        {
+                            key: "planName",
+                            value: "name",
                         },
                         {
                             key: "appliedLimits",
@@ -157,8 +163,12 @@ const tenants = {
                     itemsTable: {
                         values: [
                             {
+                                key: "name",
+                                value: "display.name",
+                            },
+                            {
                                 key: "email",
-                                value: "displayName",
+                                value: "display.email",
                                 className: "!col-span-4",
                             },
                             {
@@ -184,7 +194,7 @@ const tenants = {
                     itemsTable: {
                         values: [
                             {
-                                key: "email",
+                                key: "invited email",
                                 value: "account",
                                 className: "!col-span-5",
                             },

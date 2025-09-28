@@ -71,13 +71,16 @@ export const industryRoleRegistry: Record<
                 "books:*",
                 "contacts:*",
                 "merchantAccounts:*",
+                "projects:*",
+                "tasks:*",
                 "expenses:*",
+                "weddings:*",
             ],
         },
         admin: {
             key: "admin",
             label: "Admin",
-            permissions: ["books:*", "plans:*"],
+            permissions: ["tasks:read", "books:*", "plans:*"],
             fieldPermissions: {
                 books: {
                     read: ["name", "isActive"],
@@ -88,7 +91,12 @@ export const industryRoleRegistry: Record<
         videographer: {
             key: "videographer",
             label: "Videographer",
-            permissions: ["assets:read", "projects:update"],
+            permissions: ["tasks:read", "projects:read", "weddings:read"],
+            fieldPermissions: {
+                projects: {
+                    read: ["title"],
+                },
+            },
         },
         editor: {
             key: "editor",
@@ -96,16 +104,26 @@ export const industryRoleRegistry: Record<
             permissions: ["assets:read", "projects:update"],
         },
         user: {
-            key: "USER",
-            label: "USER",
+            key: "user",
+            label: "user",
             permissions: [
                 "tenants:read",
-                "plans:read",
                 "invites:read",
                 "invites:update",
-                "books:read",
+                "projects:read",
+                "plans:read",
+                "weddings:read",
+                "tasks:*",
                 //TODO ONGOING BOOKS NOT SHOWING FOR ROLE USER
             ],
+            fieldPermissions: {
+                projects: {
+                    read: ["title", "plan"],
+                },
+                plans: {
+                    read: ["_id", "name"],
+                },
+            },
         },
     },
     gyms: {

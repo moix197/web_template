@@ -141,7 +141,7 @@ function DataFilter({
                                                 value
                                             )
                                         }
-                                        validation={field.validation || "text"}
+                                        validation={"textAllowEmptyString"}
                                         type={field.type || "text"}
                                     />
                                 </div>
