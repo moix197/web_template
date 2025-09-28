@@ -1,8 +1,14 @@
-export { getDataFromDb, updateItemFromDb, addItemToDb } from "./server/crud";
+export { getNextSeqId } from "./utils/seqId";
+export {
+    getDataFromDb,
+    updateItemFromDb,
+    addItemToDb,
+    addItemsWithTransaction,
+} from "./server/crud";
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
 export { connectToDatabase } from "./utils/connection";
 export {
-	findOrCreateDocument,
-	findDocuments,
-	insertDocument,
+    findOrCreateDocument,
+    findDocuments,
+    insertDocument,
 } from "./utils/crud";

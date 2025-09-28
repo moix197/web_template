@@ -40,6 +40,34 @@ function setNestedValue(obj: any, path: string, value: any): void {
     current[lastKey] = value;
 }
 
+function flattenUpdateObject(obj: any, prefix = ""): Record<string, any> {
+    const flattened: Record<string, any> = {};
+
+    for (const key in obj) {
+        if (obj.hasOwnProperty(key)) {
+            const value = obj[key];
+            const newKey = prefix ? `${prefix}.${key}` : key;
+
+            // If value is a plain object (not null, not array, not Date, not special objects)
+            if (
+                value &&
+                typeof value === "object" &&
+                !Array.isArray(value) &&
+                !(value instanceof Date) &&
+                value.constructor === Object
+            ) {
+                // Recursively flatten nested object
+                Object.assign(flattened, flattenUpdateObject(value, newKey));
+            } else {
+                // Direct assignment for primitive values, arrays, dates, etc.
+                flattened[newKey] = value;
+            }
+        }
+    }
+
+    return flattened;
+}
+
 function getNestedValue(obj: any, path: string) {
     if (!path || path.indexOf(".") === -1) return obj?.[path];
     return path.split(".").reduce((acc, key) => acc?.[key], obj);
@@ -167,6 +195,7 @@ export {
     getByPath,
     getNestedValue,
     setNestedValue,
+    flattenUpdateObject,
     checkIfMongooseObjAndReturnIt,
     generateInviteToken,
     hashToken,

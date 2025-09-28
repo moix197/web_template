@@ -1,6 +1,8 @@
 // models/Expense.model.ts
 import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
+import Counter from "./Counter.model";
+import { getNextSeqId } from "@moix197/db";
 
 const expenseSchema = new Schema(
     {
@@ -10,6 +12,7 @@ const expenseSchema = new Schema(
             index: true,
             required: true,
         },
+        seqId: { type: Number, index: true, unique: true, required: true },
 
         // 🔗 Polymorphic owner (optional = global expense)
         parentModel: { type: String, index: true }, // e.g., "Book", "Wedding", "Dog"
@@ -40,7 +43,7 @@ const expenseSchema = new Schema(
         },
         quantity: { type: Number, default: 1, min: 0 },
         vendor: { type: Types.ObjectId, ref: "Contact", index: true }, // optional
-        vendorName: { type: String, trim: true }, // snapshot for audit/UX
+        vendorDisplay: { name: String, email: String, phone: String }, // snapshot for audit/UX
         category: { type: String, trim: true }, // e.g., "labor","gear","travel","marketing"
         variable: { type: Boolean, default: false },
         notes: { type: String, trim: true },
@@ -95,6 +98,28 @@ expenseSchema.pre("validate", function (next) {
 expenseSchema.index({ tenantId: 1, periodMonth: 1, status: 1 });
 expenseSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1, status: 1 });
 expenseSchema.index({ tenantId: 1, category: 1, periodMonth: 1, status: 1 });
+expenseSchema.index({ tenantId: 1, seqId: 1 });
+
+// Pre-save hook to generate seqId for new documents
+expenseSchema.pre("save", async function (next) {
+    try {
+        // Only generate seqId for new documents
+        if (this.isNew && !this.seqId) {
+            this.seqId = await getNextSeqId({
+                tenantId: this.tenantId,
+                category: "expenses",
+                counterModel: Counter,
+            });
+        }
+        next();
+    } catch (error) {
+        const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+        next(
+            new Error(`Failed to generate seqId for expense: ${errorMessage}`)
+        );
+    }
+});
 
 const Expense = models.Expense || model("Expense", expenseSchema);
 export default Expense;

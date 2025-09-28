@@ -58,7 +58,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
             userId: userToken.id,
             tenantId: inviteItem?.tenantId?._id,
             role: inviteItem.role,
-            displayName: inviteItem.account,
+            display: { email: inviteItem.account, name: userToken.name },
             status: "active",
         },
         models: basicModels,

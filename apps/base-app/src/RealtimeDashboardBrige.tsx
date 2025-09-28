@@ -43,12 +43,30 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             ctx.updateFrontData(category, id, patch, false);
         };
 
+        const onCreated = (p: any) => {
+            console.log("[WS] category:itemCreated:", p);
+            const { category, id, item } = p;
+
+            const list = (ctx as any)?.[category];
+            if (!Array.isArray(list)) {
+                // fetch once if not loaded is fine
+                ctx.getAllItems?.(category);
+                return;
+            }
+            // local add only; do NOT call your write API here
+            ctx.attachItemToFrontData(category, id, item, false);
+        };
+
         // ensure single binding for this handler
         socket.off("category:itemUpdated", onUpdated);
         socket.on("category:itemUpdated", onUpdated);
 
+        socket.off("category:itemCreated", onCreated);
+        socket.on("category:itemCreated", onCreated);
+
         return () => {
             socket.off("category:itemUpdated", onUpdated);
+            socket.off("category:itemCreated", onCreated);
             socket.off("connect", onConnect);
             socket.off("connect_error", onConnErr);
             socket.off("disconnect", onDisconnect);

@@ -22,6 +22,7 @@ interface Props {
     disabled?: boolean;
     isLoading?: boolean;
     checkConfirmation?: boolean;
+    confirmationData?: any;
     onClick?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
@@ -37,6 +38,11 @@ const SolidButton = ({
     disabled = false,
     isLoading = false,
     checkConfirmation = false,
+    confirmationData = {
+        titleText: null,
+        confirmText: null,
+        closeText: null,
+    },
 }: Props) => {
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
         useState(false);
@@ -78,6 +84,9 @@ const SolidButton = ({
                 <ConfirmationModal
                     isOpen={isConfirmationModalOpen}
                     isLoading={isLoading}
+                    titleText={confirmationData?.titleText}
+                    confirmText={confirmationData?.confirmText}
+                    closeText={confirmationData?.closeText}
                     onClose={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

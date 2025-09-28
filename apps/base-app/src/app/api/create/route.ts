@@ -1,11 +1,20 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { addItemToDb } from "@moix197/db";
+import {
+    addItemToDb,
+    addItemsWithTransaction,
+    updateItemFromDb,
+} from "@moix197/db";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { runConfigActions } from "@moix197/helpers";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { ObjectId } from "mongodb";
+import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+
+const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
+const WS_SECRET = process.env.WS_SECRET!;
 
 interface CreateRequestBody {
     category: string;
@@ -31,7 +40,6 @@ async function create(req: Request): Promise<CreateResponse> {
     if (activeTenantId) {
         tenantIdObj.tenantId = activeTenantId;
     }
-
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner", "user", "viewer"],
@@ -56,6 +64,10 @@ async function create(req: Request): Promise<CreateResponse> {
             ? tenantIdObj
             : {};
 
+    console.log("----------------------------------------");
+    console.log("body", body);
+    console.log("----------------------------------------");
+
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
@@ -74,27 +86,106 @@ async function create(req: Request): Promise<CreateResponse> {
         models: basicModels,
     });
 
-    const insertedItem = await addItemToDb({
-        category: body.category,
-        data: finalValues,
-        models: basicModels,
-    });
+    const modelKey = activeTenantConfigs[body.category]?.data?.model;
 
-    await runConfigActions({
+    // Pre-generate the _id for the main operation so related items can reference it
+    const preGeneratedId = new ObjectId();
+    const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
+
+    // Wrapper function to handle both insert and update operations
+    const operationCallback = async (args: any) => {
+        if (args.isUpdate) {
+            // For update operations, use updateItemFromDb
+            const { category, data, models, filter } = args;
+            const modelKey = args.modelKey || category;
+            const itemId = filter._id;
+
+            return await updateItemFromDb({
+                id: itemId.toString(),
+                category,
+                data,
+                models,
+                modelKey,
+            });
+        } else {
+            // For insert operations, use addItemToDb
+            return await addItemToDb(args);
+        }
+    };
+
+    // Execute all operations atomically - main project + afterNew hooks
+
+    const resultValues = await runConfigActions({
         config: activeTenantConfigs[body?.category]?.afterNew,
-        values: insertedItem,
+        values: finalValuesWithId,
         user: {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
-        cb: addItemToDb,
+        cb: operationCallback,
+        transactionCb: (operations) =>
+            addItemsWithTransaction({ operations, models: basicModels }),
         getCb: checkIfItemExistsOnDb,
         models: basicModels,
+        mainOperation: {
+            type: "insert",
+            category: body.category,
+            data: finalValuesWithId,
+            modelKey,
+        },
     });
+
+    const insertedItem = resultValues;
+
+    // Run access mirroring hook after successful creation
+    try {
+        await runAccessMirroringHook(
+            "create",
+            insertedItem,
+            body.category,
+            activeTenantConfigs[body.category],
+            basicModels
+        );
+    } catch (error) {
+        console.error(`Failed to run access mirroring hook for ${body.category}:`, error);
+        // Don't fail the request if mirroring fails
+    }
+
+    // Get the tenant ID for webhook broadcasting
+    const webhookTenantId =
+        body?.activeTenant?._id ||
+        userTenant?.tenantId?._id ||
+        userTenant?.tenantId?.toString?.() ||
+        tenantId?.tenantId; // Use existing tenantId object
+
+    // Tell the realtime server to fan out a "create" event
+    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "x-ws-secret": WS_SECRET,
+        },
+        body: JSON.stringify({
+            tenantId: webhookTenantId,
+            event: "category:itemCreated",
+            payload: {
+                tenantId: webhookTenantId,
+                category: body.category,
+                id: insertedItem._id?.toString(), // The newly created item ID
+                item: insertedItem, // Full created item data
+                createdAt: new Date().toISOString(),
+            },
+        }),
+    });
+
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => "");
+        console.error("[RT] broadcast failed:", resp.status, text);
+    }
 
     return {
         message: `New ${body.category} item created successfully`,
-        value: finalValues,
+        value: insertedItem,
     };
 }
 

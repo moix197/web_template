@@ -7,6 +7,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { runConfigActions } from "@moix197/helpers";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
 const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
 const WS_SECRET = process.env.WS_SECRET!;
@@ -14,6 +15,7 @@ const WS_SECRET = process.env.WS_SECRET!;
 async function updateDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
+    console.log("body", body);
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "update",
@@ -55,9 +57,13 @@ async function updateDataRoute(req: Request): Promise<any> {
         valueType: "update",
     });
 
+    const changedFields = Object.keys(body.data);
+
     const finalValues = await runConfigActions({
-        config: activeTenantConfigs[body?.category]?.forms?.update?.beforeNew,
+        config: activeTenantConfigs[body?.category]?.forms?.update
+            ?.beforeUpdate,
         values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
+        changedFields,
         user: {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
@@ -66,12 +72,49 @@ async function updateDataRoute(req: Request): Promise<any> {
         models: basicModels,
     });
 
+    const modelKey = activeTenantConfigs[body.category]?.data?.model;
+
+    // Get the old document before updating for membership cleanup
+    const oldDoc = await checkIfItemExistsOnDb({
+        category: body.category,
+        data: { _id: body.id },
+        models: basicModels,
+        modelKey,
+    });
+
     await updateItemFromDb({
         id: body.id,
         category: body.category,
         data: finalValues,
         models: basicModels,
+        modelKey,
     });
+
+    // Run access mirroring hook after successful update
+    try {
+        // Get the updated document for mirroring
+        const updatedDoc = await checkIfItemExistsOnDb({
+            category: body.category,
+            data: { _id: body.id },
+            models: basicModels,
+            modelKey,
+        });
+
+        if (updatedDoc) {
+            await runAccessMirroringHook(
+                "update",
+                updatedDoc,
+                body.category,
+                activeTenantConfigs[body.category],
+                basicModels,
+                Object.keys(validatedValues), // Pass changed fields
+                oldDoc // Pass old document for cleanup
+            );
+        }
+    } catch (error) {
+        console.error(`Failed to run access mirroring hook for ${body.category}:`, error);
+        // Don't fail the request if mirroring fails
+    }
 
     const tenantId =
         body?.activeTenant?._id ||

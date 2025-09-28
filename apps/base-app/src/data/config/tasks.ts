@@ -1,4 +1,4 @@
-const projects = {
+const tasks = {
     data: {
         name: "projects",
         singularName: "Project",
@@ -32,3 +32,5 @@ const projects = {
         ],
     },
 };
+
+export default tasks;

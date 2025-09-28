@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { LoadingCont } from "@moix197/base-ui";
 import { HiChevronDown, HiCheck } from "react-icons/hi2";
+import { getNestedValue } from "@moix197/helpers";
 
 //prettier-ignore
 const theme = {
@@ -113,7 +114,7 @@ function InputSelectSearchable({
                 return null;
             }
 
-            return option[keyToDisplay]
+            return getNestedValue(option, keyToDisplay)
                 ?.toString()
                 .toLowerCase()
                 .includes(searchText.toLowerCase());
@@ -159,7 +160,7 @@ function InputSelectSearchable({
 
     function handleOptionSelect(option) {
         const optionValue = option[keyToUseAsValue] || option.value;
-        const optionLabel = option[keyToDisplay];
+        const optionLabel = getNestedValue(option, keyToDisplay);
 
         if (isMultiValue) {
             const itemExists = multiValue.findIndex(
@@ -217,7 +218,10 @@ function InputSelectSearchable({
                             >
                                 <span className="truncate text-left flex-1 uppercase">
                                     {selectedOption
-                                        ? selectedOption[keyToDisplay]
+                                        ? getNestedValue(
+                                              selectedOption,
+                                              keyToDisplay
+                                          )
                                         : placeholder}
                                 </span>
                                 <HiChevronDown className="h-4 w-4 ml-2 flex-shrink-0 text-gray-400 " />
@@ -255,7 +259,10 @@ function InputSelectSearchable({
                                         >
                                             <div className="flex items-center justify-between w-full">
                                                 <span className="uppercase">
-                                                    {option[keyToDisplay]}
+                                                    {getNestedValue(
+                                                        option,
+                                                        keyToDisplay
+                                                    )}
                                                 </span>
                                                 {isSelected && (
                                                     <HiCheck className="h-4 w-4 text-cyan-600" />

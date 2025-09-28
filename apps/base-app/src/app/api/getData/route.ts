@@ -6,6 +6,10 @@ import { requireUserWithRole } from "@moix197/web_auth";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import Tenant from "@/data/models/Tenants.model";
+import {
+    mergeVisibilityConfig,
+    VisibilityContext,
+} from "@moix197/helpers/src/visibilitySystem";
 
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
@@ -58,14 +62,33 @@ async function getDataRoute(req: Request): Promise<any> {
 
     const select = [...readAllowed, "_id"].join(" ");
 
+    // Prepare visibility filtering
+    let visibilityContext: VisibilityContext | undefined;
+    let visibilityConfig = undefined;
+
+    // Check if category supports visibility and user has appropriate context
+    const categoryConfig = activeTenantConfigs[category];
+    if (categoryConfig?.visibility && userTenant?.tenantId) {
+        visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
+
+        // Check if user is tenant owner
+        const isTenantOwner =
+            userTenant?.role === "owner" || userToken?.role === "owner";
+
+        visibilityContext = {
+            userId: userTenant._id,
+            userRole: userTenant?.role || userToken?.role || "user",
+            tenantId: userTenant.tenantId._id || userTenant.tenantId,
+            isTenantOwner,
+        };
+    }
+
     // Parse filters from URL parameters
     let filterQuery = {};
-    console.log("🛠️ API getData - Raw filters:", filters);
 
     if (filters) {
         try {
             const parsedFilters = JSON.parse(filters);
-            console.log("📊 Parsed filters:", parsedFilters);
 
             // Build MongoDB query from filters
             Object.keys(parsedFilters).forEach((key) => {
@@ -75,8 +98,6 @@ async function getDataRoute(req: Request): Promise<any> {
                     filterQuery[key] = { $regex: filterValue, $options: "i" };
                 }
             });
-
-            console.log("🔍 Generated filterQuery:", filterQuery);
         } catch (e) {
             console.warn("Invalid filters format:", e);
         }
@@ -104,13 +125,18 @@ async function getDataRoute(req: Request): Promise<any> {
                 ? { ...finalData }
                 : { tenantId: activeTenantId };
 
+        const modelKey = activeTenantConfigs[category]?.data?.model;
         dataFromDb = await getDataFromDb({
             category,
             data: { ...userOrOwner, ...filterQuery },
             models: basicModels,
             select,
+            modelKey,
+            visibilityContext,
+            visibilityConfig,
         });
     } else {
+        const modelKey = activeTenantConfigs[category]?.data?.model;
         dataFromDb = await getDataFromDb({
             category,
             data: {
@@ -120,6 +146,9 @@ async function getDataRoute(req: Request): Promise<any> {
             },
             models: basicModels,
             select,
+            modelKey,
+            visibilityContext,
+            visibilityConfig,
         });
     }
 

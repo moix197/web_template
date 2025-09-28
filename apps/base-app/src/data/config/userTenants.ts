@@ -13,7 +13,7 @@ const userTenants = {
         read: {
             values: [
                 { name: "role" },
-                { name: "displayName" },
+                { name: "display" },
                 { name: "status" },
                 { name: "userId" },
             ],

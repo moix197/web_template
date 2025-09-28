@@ -41,7 +41,8 @@ const invites = {
             ],
             userValues: {
                 createdBy: "userTenant._id",
-                createdByDisplay: "userTenant.displayName",
+                "createdByDisplay.name": "userTenant.display.name",
+                "createdByDisplay.email": "userTenant.display.email",
             },
             staticValues: {
                 status: "pending",

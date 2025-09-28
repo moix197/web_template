@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Datepicker } from "flowbite-react";
 import FormLabel from "./FormLabel";
 import { LoadingCont } from "@moix197/base-ui";
+import { setNestedValue } from "@moix197/helpers";
 
 interface InputDateProps {
     value: any;
@@ -68,9 +69,10 @@ function InputDate({
         setIsLoading(true);
         const tempObj = {};
 
+        // Use setNestedValue to support both flat and nested field names
         // For UTC dates, we can safely use toISOString to get YYYY-MM-DD
-        // Since the date is already in UTC, this will give us the correct calendar date
-        tempObj[name] = newValue ? newValue.toISOString().split("T")[0] : null;
+        const dateValue = newValue ? newValue.toISOString().split("T")[0] : null;
+        setNestedValue(tempObj, name, dateValue);
 
         const response = await cb(tempObj);
         setIsLoading(false);

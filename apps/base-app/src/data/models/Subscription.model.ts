@@ -38,11 +38,15 @@ const subscriptionSchema = new Schema(
             required: true,
             index: true,
         },
+        planName: {
+            type: String,
+            required: true,
+        },
         price: { type: Number, required: true, default: 0 }, // copy from plan at subscribe time
         currency: {
             type: String,
-            default: "usd",
-            enum: ["usd", "eur", "gbp", "ars"],
+            default: "USD",
+            enum: ["USD", "ARS", "EUR"],
         },
         interval: {
             type: String,
@@ -66,10 +70,7 @@ const subscriptionSchema = new Schema(
             required: true,
             index: true,
         },
-        billToEmail: {
-            type: String,
-            required: true,
-        },
+        billToDisplay: { name: String, email: String, phone: String },
         status: {
             type: String,
             enum: ["active", "paused", "canceled"],

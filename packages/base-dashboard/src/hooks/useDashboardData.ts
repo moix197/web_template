@@ -23,9 +23,16 @@ export function useDashboardData(
     }
 
     const reqIdRef = useRef(0);
+    const lastCategoryRef = useRef<string>("");
 
     useEffect(() => {
         if (typeof category !== "string" || !category) return;
+
+        // Reset request ID when category changes to prevent race conditions
+        if (lastCategoryRef.current !== category) {
+            reqIdRef.current = 0;
+            lastCategoryRef.current = category;
+        }
 
         const slice = getNestedValue(ctx, category);
 
@@ -34,7 +41,10 @@ export function useDashboardData(
                 const found =
                     val.find((item: any) => {
                         if (typeof individualItem == "string") {
-                            return item?._id === individualItem;
+                            return (
+                                item?._id === individualItem ||
+                                item?.seqId == individualItem
+                            );
                         } else if (isObject(individualItem)) {
                             return (
                                 item[Object.keys(individualItem)[0]] ==
@@ -84,8 +94,8 @@ export function useDashboardData(
         category,
         ctx.getAllItems,
         individualItem,
-        individualFilter,
-        filters,
+        JSON.stringify(individualFilter),
+        JSON.stringify(filters),
         ctx[category],
     ]);
 }

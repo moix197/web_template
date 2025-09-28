@@ -5,6 +5,7 @@ import { ArrayList } from "@moix197/dashboard";
 import { getCall } from "@moix197/base-ui";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
+import { useDashboardData } from "../../hooks/useDashboardData";
 
 //prettier-ignore
 const theme = {
@@ -108,47 +109,24 @@ function MainWithTabs({
     itemId,
     ...props
 }: MainWithTabsProps) {
-    const [relatedItems, setRelatedItems] = useState([] as any[]);
+    // Create hooks for each related item category
+    const relatedItemsData = relatedItemsAry.map((relatedItem) => {
+        const [data, setData] = useState(null);
+        const filter = { [relatedItem.relatedValue]: itemId };
 
-    const getRelatedItemObj = (relatedItem: any) => {
-        let newTempObj = {} as Record<string, any>;
-        newTempObj[relatedItem.relatedValue] = itemId;
-        return newTempObj;
+        useDashboardData(relatedItem.name, setData, null, filter);
+
+        return {
+            ...relatedItem,
+            values: data || [],
+        };
+    });
+
+    const getAdditionalFormValues = () => {
+        // Return only the main category form values
+        // Related items with showAtMain: true will have their own separate GeneralTab sections
+        return config[category]?.forms?.update?.["values"] || [];
     };
-
-    useEffect(() => {
-        if (!relatedItemsAry || relatedItemsAry?.length <= 0) return;
-        setItems();
-    }, [relatedItemsAry]);
-
-    async function setItems() {
-        const newTempAry = await Promise.all(
-            relatedItemsAry?.map(async (item, index) => {
-                const newVal = await getItemValuesFromDb(item, item.name);
-                return {
-                    ...item,
-                    values: newVal, //,
-                };
-            })
-        );
-        setRelatedItems(newTempAry);
-    }
-
-    //TODO FIX THIS, ADDED CUSTOM CALL HERE FOR FAST DELIVERY
-    //BUT IT'S OBVIOUSLY WRONG, HAS TO PASS VALUES FROM DASHBOARD CONTEXT
-    //WE MAY EVEN BE ABLE TO IMPROVE THE LAYOUT AND LOADING TIMES WHILE DOING THIS
-    async function getItemValuesFromDb(item: any, cat: string) {
-        //setIsLoading(true);
-        if (!activeTenantId) return;
-
-        const response = await getCall("/api/getData", {
-            category: cat,
-            activeTenantId: activeTenantId || null,
-            data: JSON.stringify(getRelatedItemObj(item)),
-        });
-        return response?.result?.value ? response.result.value : {};
-        //setIsLoading(false);
-    }
 
     return (
         <Tabs
@@ -169,14 +147,64 @@ function MainWithTabs({
                         config[category]?.forms?.update
                             ?.hasSepareteActivationToggle
                     }
-                    formValues={config[category]?.forms?.update?.["values"]}
+                    formValues={getAdditionalFormValues()}
                     activationList={
                         config[category]?.forms?.update?.["activationLists"]
+                    }
+                    fieldList={
+                        config[category]?.forms?.update?.["fieldList"] || []
                     }
                     category={category}
                     config={config}
                     updateCb={updateCb}
+                    sourceConfig={category}
+                    activeTenantId={activeTenantId}
                 />
+
+                {/* Render separate sections for showAtMain related items */}
+                {relatedItemsData?.length > 0 &&
+                    relatedItemsData
+                        .filter((item) => item.showAtMain === true)
+                        .map((item, index) => {
+                            return (
+                                <div
+                                    key={`showAtMain_${item.name}_${index}`}
+                                    className="mt-6 border-t border-gray-600 pt-6"
+                                >
+                                    <h3 className="text-lg font-semibold mb-4 text-secondary">
+                                        {config[item.name]?.data
+                                            ?.singularName || item.name}
+                                    </h3>
+                                    <GeneralTab
+                                        existingValues={item.values?.[0] || {}}
+                                        activationToggle={
+                                            config[item.name]?.forms?.update
+                                                ?.hasSepareteActivationToggle ||
+                                            false
+                                        }
+                                        formValues={
+                                            config[item.name]?.forms?.update
+                                                ?.values || []
+                                        }
+                                        activationList={
+                                            config[item.name]?.forms?.update?.[
+                                                "activationLists"
+                                            ] || []
+                                        }
+                                        fieldList={
+                                            config[item.name]?.forms?.update?.[
+                                                "fieldList"
+                                            ] || []
+                                        }
+                                        category={item.name}
+                                        config={config}
+                                        updateCb={updateCb}
+                                        sourceConfig={item.name}
+                                        activeTenantId={activeTenantId}
+                                    />
+                                </div>
+                            );
+                        })}
             </TabItem>
 
             {arrayListItems?.map((item, index) => {
@@ -198,8 +226,9 @@ function MainWithTabs({
                     </TabItem>
                 );
             })}
-            {relatedItems?.length > 0 &&
-                relatedItems.map((item, index) => {
+            {relatedItemsData?.length > 0 &&
+                relatedItemsData.map((item, index) => {
+                    if (item?.showAtMain) return;
                     return (
                         <TabItem
                             className="!w-full"
@@ -227,7 +256,6 @@ function MainWithTabs({
                                     }
                                     relatedItem={item}
                                     parentId={itemId}
-                                    reloadData={setItems}
                                     activeTenantId={activeTenantId}
                                 ></RelatedItemWithList>
                                 {/*<RelatedItem item={item.values} category={item.name} />*/}

@@ -115,7 +115,7 @@ async function requireUserWithRole({
         const permSet = expandPermissions(industry, roleKey);
         if (!hasAll(permSet, requiredPermissions)) {
             throw new Error(
-                "You don't have the required permissions to access the data"
+                "You don't have the required permissions to perform that action"
             );
         }
     }

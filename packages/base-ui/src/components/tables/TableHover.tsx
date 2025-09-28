@@ -17,6 +17,22 @@ interface TableProps {
     deleteItemCb?: (item: string) => void;
     moveItemCb?: (item: string) => void;
     arrayListActiveItem?: any;
+    customActions?: Array<{
+        label: string;
+        title?: string;
+        icon?: React.ReactNode;
+        onClick?: (item: any, index: number) => Promise<void>;
+        hookType?: string;
+        targetCategory?: string;
+        sourceConfig?: string;
+        sourceField?: string;
+    }>;
+    sourceConfig?: string;
+    sourceField?: string;
+    category?: string;
+    config?: any;
+    existingValues?: any;
+    activeTenantId?: string;
 }
 
 const TableHover = ({
@@ -30,6 +46,13 @@ const TableHover = ({
     moveItemCb,
     cb,
     arrayListActiveItem,
+    customActions = [],
+    sourceConfig,
+    sourceField,
+    category,
+    config,
+    existingValues,
+    activeTenantId,
 }: TableProps) => {
     const router = useRouter();
     const [headKeys, setHeadKeys] = useState(valuesToUse);
@@ -45,7 +68,7 @@ const TableHover = ({
     function handleRowClick(item: any, index: number) {
         setActiveItemIndex(index);
         setLastClickedItem;
-        itemUrl && router.push(`${itemUrl}${item._id}`);
+        itemUrl && router.push(`${itemUrl}${item?.seqId || item._id}`);
         cb && cb(item, index);
     }
 
@@ -126,9 +149,9 @@ const TableHover = ({
                                             return (
                                                 <div
                                                     key={`table_items_inner_${index}_${i}`}
-                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary sm:border-x sm:first:border-l-0 sm:last:border-r-0 border-gray-700 group-hover:bg-gray-600 whitespace-nowrap overflow-hidden text-ellipsis ${value?.className}`}
+                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary sm:border-x sm:first:border-l-0 sm:last:border-r-0 border-gray-700 group-hover:bg-gray-600 overflow-ellipsis text-xs ${value?.className}`}
                                                 >
-                                                    <div className="flex sm:hidden items-center text-xs opacity-70">
+                                                    <div className="flex sm:hidden items-center  opacity-70">
                                                         {value?.label
                                                             ? value?.label
                                                             : value?.key}
@@ -136,7 +159,7 @@ const TableHover = ({
                                                     {(!value?.type ||
                                                         value?.type ==
                                                             "text") && (
-                                                        <span className="tracking-wide text-xs">
+                                                        <span className="tracking-wide ">
                                                             {getNestedValue(
                                                                 item,
                                                                 value.value
@@ -201,6 +224,23 @@ const TableHover = ({
                                                             itemIndex={index}
                                                             itemsLength={
                                                                 data.length
+                                                            }
+                                                            customActions={
+                                                                customActions
+                                                            }
+                                                            sourceConfig={
+                                                                sourceConfig
+                                                            }
+                                                            sourceField={
+                                                                sourceField
+                                                            }
+                                                            category={category}
+                                                            config={config}
+                                                            activeTenantId={
+                                                                activeTenantId
+                                                            }
+                                                            existingValues={
+                                                                existingValues
                                                             }
                                                         ></QuickMenuWithIcons>
                                                     )}

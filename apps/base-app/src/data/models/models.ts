@@ -19,6 +19,9 @@ import ExpenseTemplate from "./ExpenseTemplate.model";
 import Project from "./Project.model";
 import Task from "./Task.model";
 import Comment from "./Comment.model";
+import Wedding from "./Weddings.model";
+import Counter from "./Counter.model";
+import Membership from "./Membership.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -43,6 +46,9 @@ const basicModels = {
     projects: Project,
     tasks: Task,
     comments: Comment,
+    weddings: Wedding,
+    counters: Counter,
+    memberships: Membership,
     //usage: Usage,
 };
 

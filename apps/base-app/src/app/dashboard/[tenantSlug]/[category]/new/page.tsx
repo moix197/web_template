@@ -25,12 +25,12 @@ function Dashboard() {
         showNotification(result);
 
         if (!result.err) {
-            attachItemToFrontData(
+            /*attachItemToFrontData(
                 category,
                 result.value._id,
                 formItem,
                 result.err
-            );
+            );*/
         }
 
         return result;

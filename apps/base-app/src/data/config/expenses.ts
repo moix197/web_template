@@ -33,6 +33,27 @@ const expenses = {
                     valueToUse: "incurredAt",
                 },
             ],
+            fromDbValues: [
+                {
+                    name: "contacts",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "vendor",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "vendorDisplay.name",
+                            value: "displayName",
+                        },
+                        {
+                            key: "vendorDisplay.email",
+                            value: "email",
+                        },
+                    ],
+                },
+            ],
         },
     ],
     forms: {
@@ -63,7 +84,7 @@ const expenses = {
                 label: "amount",
                 placeholder: "Enter your amount here",
                 type: "number",
-                validation: "number",
+                validation: "price",
             },
             {
                 name: "cadence",
@@ -121,20 +142,20 @@ const expenses = {
                     key: "roles",
                     value: "vendor",
                 },
-                setExtraValueFromOptions: [
+                /*setExtraValueFromOptions: [
                     {
-                        key: "vendorName",
+                        key: "vendorDisplay.email",
                         value: "email",
                     },
-                ],
+                ],*/
                 options: "contacts",
             },
-            {
-                name: "vendorName",
+            /*{
+                name: "vendorEmail",
                 type: "setFromExistingField",
                 setFrom: "vendor",
                 validation: "text",
-            },
+            },*/
             {
                 name: "incurredAt",
                 label: "Apply expense to month",
@@ -153,6 +174,27 @@ const expenses = {
                             valueToUse: "incurredAt",
                         },
                     ],
+                    fromDbValues: [
+                        {
+                            name: "contacts",
+                            dynamicData: [
+                                {
+                                    key: "_id",
+                                    value: "vendor",
+                                },
+                            ],
+                            valuesToUse: [
+                                {
+                                    key: "vendorDisplay.name",
+                                    value: "displayName",
+                                },
+                                {
+                                    key: "vendorDisplay.email",
+                                    value: "email",
+                                },
+                            ],
+                        },
+                    ],
                 },
             ],
             values: [
@@ -168,7 +210,7 @@ const expenses = {
                     label: "amount",
                     placeholder: "Enter your amount here",
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "cadence",
@@ -226,19 +268,7 @@ const expenses = {
                         key: "roles",
                         value: "vendor",
                     },
-                    setExtraValueFromOptions: [
-                        {
-                            key: "vendorName",
-                            value: "email",
-                        },
-                    ],
                     options: "contacts",
-                },
-                {
-                    name: "vendorName",
-                    type: "setFromExistingField",
-                    setFrom: "vendor",
-                    validation: "text",
                 },
                 {
                     name: "incurredAt",

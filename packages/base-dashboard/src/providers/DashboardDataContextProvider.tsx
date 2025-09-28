@@ -129,7 +129,7 @@ function DashboardDataContainer({
         []
     );
 
-    const lastReqIdRef = useRef(0);
+    const lastReqIdRef = useRef<Map<string, number>>(new Map());
     const lastSystemReqIdRef = useRef(0);
 
     const getAllItems = useCallback(
@@ -169,7 +169,8 @@ function DashboardDataContainer({
             }
 
             inflightRef.current.add(key);
-            const reqId = ++lastReqIdRef.current;
+            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
+            lastReqIdRef.current.set(category, currentReqId);
             setIsLoading(true);
 
             const requestParams: any = {
@@ -181,7 +182,7 @@ function DashboardDataContainer({
 
             const response = await getCall("/api/getData", requestParams);
 
-            if (reqId !== lastReqIdRef.current) {
+            if (currentReqId !== lastReqIdRef.current.get(category)) {
                 inflightRef.current.delete(key);
                 return;
             }

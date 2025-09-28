@@ -37,7 +37,7 @@ const InviteSchema = new Schema<InviteDoc>(
         },
         expiresAt: { type: Date, required: true, index: true },
         createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
-        createdByDisplay: { type: String, required: true },
+        createdByDisplay: { name: String, email: String },
     },
     { timestamps: true }
 );

@@ -1,6 +1,9 @@
-import { Label, Textarea } from "flowbite-react";
+import { Label, Textarea, HelperText } from "flowbite-react";
 import { useState } from "react";
 import FormLabel from "./FormLabel";
+import { LoadingCont } from "@moix197/base-ui";
+import { setNestedValue } from "@moix197/helpers";
+import { validateAmpleText } from "@moix197/validation";
 
 //prettier-ignore
 const theme = {
@@ -20,43 +23,110 @@ const theme = {
   }
 
 interface InputTextAreaProps {
-	value: string;
-	setValue: (value: string) => void;
-	label?: string;
-	placeholder?: string;
-	operationType?: string;
-	cb?: any;
+    value: string;
+    name: string;
+    setValue: (value: string) => void;
+    label?: string;
+    placeholder?: string;
+    operationType?: string;
+    cb?: any;
+    validation?: any;
+    disable?: boolean;
 }
 
 function InputTextArea({
-	value,
-	setValue,
-	label,
-	operationType,
-	cb,
-	placeholder,
+    value,
+    name,
+    setValue,
+    label,
+    operationType,
+    cb,
+    placeholder,
+    validation,
+    disable = false,
 }: InputTextAreaProps) {
-	const [textValue, setTextValue] = useState("");
+    const [error, setError] = useState<string | null>(null);
+    const [success, setSuccess] = useState(false);
+    const [latestValue, setLatestValue] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
 
-	return (
-		<div>
-			<FormLabel>{label}</FormLabel>
-			<div className="flex">
-				<Textarea
-					theme={theme}
-					color="custom"
-					onChange={(e) => {
-						/*let result = e.target.value
-						.split("\n")
-						.filter((item) => item !== "");
-					*/ setValue(e.target.value);
-					}}
-					value={value}
-					placeholder={placeholder}
-				></Textarea>
-			</div>
-		</div>
-	);
+    function validate(newValue: any, validationValue = validation) {
+        if (!validationValue) return false;
+
+        let hasError = validateAmpleText(newValue, true);
+
+        if (hasError.err) {
+            setSuccess(false);
+            handleError(hasError);
+        }
+        return hasError.err;
+    }
+
+    async function updateOnMouseLeave() {
+        // Only proceed if we have an update operation and the value has actually changed
+        if (operationType !== "update" || latestValue === value) return;
+
+        setIsLoading(true);
+        const tempObj = {};
+
+        // Use setNestedValue to support both flat and nested field names
+        // For example: "event.location.name" becomes { event: { location: { name: "value" } } }
+        setNestedValue(tempObj, name, value);
+
+        const response = await cb(tempObj);
+        setIsLoading(false);
+        if (!response.err) {
+            setLatestValue(value);
+        }
+    }
+
+    async function handleError(errorValue: any) {
+        if (error) return;
+        setError(errorValue.message);
+        setTimeout(() => setError(null), 3000);
+    }
+
+    return (
+        <div>
+            <FormLabel>{label}</FormLabel>
+            <div className="flex flex-col relative">
+                <div
+                    className={`input input-bordered flex items-center gap-2 grow ${
+                        error ? "!border-red-400" : ""
+                    } ${success && "!border-third"}`}
+                >
+                    <LoadingCont
+                        isLoading={isLoading}
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    ></LoadingCont>
+                    <Textarea
+                        theme={theme}
+                        color={error ? "failure" : "custom"}
+                        className="w-full"
+                        disabled={disable}
+                        onBlur={(e) => {
+                            updateOnMouseLeave();
+                            setError("");
+                        }}
+                        onChange={(e) => {
+                            let hasError = validate(e.target.value);
+                            if (hasError) return;
+                            setValue(e.target.value);
+                        }}
+                        value={value}
+                        placeholder={placeholder}
+                    ></Textarea>
+                </div>
+                {error && (
+                    <div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
+                        <HelperText className="text-xs uppercase !color-black">
+                            {error}
+                        </HelperText>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
 }
 
 export default InputTextArea;
