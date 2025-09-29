@@ -105,9 +105,8 @@ export function buildVisibilityQuery(
             ? new Types.ObjectId(context.userId)
             : context.userId;
 
-    // Access check: user can see items where they are:
-    // - creator, owner, or direct assignee (no more mirrored fields needed)
-    // - OR have membership for this specific item (handled by membership lookup)
+    // Access check: user can see items where they have membership
+    // Direct fields (assignees, createdBy, owner) are preserved for UI display only
     return {
         $or: [
             { createdBy: userId },
@@ -125,8 +124,8 @@ export function buildVisibilityQuery(
 }
 
 /**
- * Build visibility query using memberships collection (more efficient for large datasets)
- * This replaces the complex mirrored field checking with a simple membership lookup
+ * Build visibility query using memberships collection (unified access control)
+ * Uses membership table as single source of truth for access control
  */
 export async function buildMembershipBasedVisibilityQuery(
     context: VisibilityContext,
@@ -151,23 +150,9 @@ export async function buildMembershipBasedVisibilityQuery(
             tenantId: context.tenantId
         }).distinct('scopeId');
 
-        // Return query that matches:
-        // 1. Direct access (creator, owner, assignee)
-        // 2. OR membership-based access
+        // Membership-only access control - single source of truth
         return {
-            $or: [
-                { createdBy: userId },
-                { owner: userId },
-                {
-                    assignees: {
-                        $elemMatch: {
-                            subjectId: userId,
-                            subjectModel: "UserTenant"
-                        }
-                    }
-                },
-                { _id: { $in: memberships } } // Items with membership access
-            ]
+            _id: { $in: memberships }
         };
     } catch (error) {
         console.error('Failed to build membership-based visibility query:', error);

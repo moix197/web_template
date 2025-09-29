@@ -5,6 +5,9 @@ import {
     bulkUpsertMemberships,
     bulkRemoveMemberships,
     syncMembershipsForUpdate,
+    createDirectMemberships,
+    syncDirectMemberships,
+    removeDirectMemberships,
     MembershipData
 } from "./membershipOperations";
 
@@ -262,7 +265,58 @@ export async function buildRemovalOperationsForUpdate(
 }
 
 /**
- * Build all membership operations (direct and indirect)
+ * Create direct memberships for the source document itself
+ */
+export async function createSourceDocumentMemberships(
+    sourceDoc: MirrorableDocument,
+    sourceCategory: string,
+    config: AccessMirroringConfig,
+    models: any,
+    operation: "add" | "remove" | "update" = "update",
+    oldDoc?: MirrorableDocument,
+    changedFields?: string[]
+): Promise<void> {
+    if (!config.enabled) return;
+
+    try {
+        if (operation === "add") {
+            // Create direct memberships for the source document
+            await createDirectMemberships(
+                sourceDoc,
+                sourceCategory,
+                sourceDoc.tenantId,
+                models,
+                config.triggers
+            );
+        } else if (operation === "update" && oldDoc) {
+            // Sync direct memberships when fields change
+            await syncDirectMemberships(
+                oldDoc,
+                sourceDoc,
+                sourceCategory,
+                sourceDoc.tenantId,
+                models,
+                changedFields || [],
+                config.triggers
+            );
+        } else if (operation === "remove") {
+            // Remove all direct memberships for the source document
+            await removeDirectMemberships(
+                sourceDoc,
+                sourceCategory,
+                sourceDoc.tenantId,
+                models,
+                config.triggers
+            );
+        }
+    } catch (error) {
+        console.error(`Failed to manage direct memberships for ${sourceCategory} ${sourceDoc._id}:`, error);
+    }
+}
+
+/**
+ * Build all membership operations (direct and indirect mirroring only)
+ * Direct memberships for the source document are handled separately by runDirectMembershipHook
  */
 export async function buildAllMembershipOperations(
     sourceDoc: MirrorableDocument,
@@ -270,21 +324,22 @@ export async function buildAllMembershipOperations(
     config: AccessMirroringConfig,
     models: any,
     operation: "add" | "remove" | "update" = "update",
-    oldDoc?: MirrorableDocument
+    oldDoc?: MirrorableDocument,
+    changedFields?: string[]
 ): Promise<MembershipOperation[]> {
     const operations: MembershipOperation[] = [];
 
-    // For update operations, first build removal operations for users that were removed
+    // For update operations, build removal operations for users that were removed from mirrored targets
     if (operation === "update" && oldDoc) {
         const removalOperations = await buildRemovalOperationsForUpdate(oldDoc, sourceDoc, sourceCategory, config, models);
         operations.push(...removalOperations);
     }
 
-    // Get direct operations for current users (existing functionality)
+    // Get direct mirroring operations for current users (mirroring to target categories)
     const directOperations = buildMembershipOperations(sourceDoc, sourceCategory, config, operation);
     operations.push(...directOperations);
 
-    // Get indirect operations for current users (existing functionality)
+    // Get indirect mirroring operations for current users (mirroring to target categories)
     const indirectOperations = await buildIndirectMembershipOperations(sourceDoc, sourceCategory, config, models, operation);
     operations.push(...indirectOperations);
 

@@ -15,7 +15,9 @@ const WS_SECRET = process.env.WS_SECRET!;
 async function updateDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
+    console.log("-------------------------");
     console.log("body", body);
+    console.log("-------------------------");
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "update",
@@ -112,7 +114,10 @@ async function updateDataRoute(req: Request): Promise<any> {
             );
         }
     } catch (error) {
-        console.error(`Failed to run access mirroring hook for ${body.category}:`, error);
+        console.error(
+            `Failed to run access mirroring hook for ${body.category}:`,
+            error
+        );
         // Don't fail the request if mirroring fails
     }
 

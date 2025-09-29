@@ -5,6 +5,11 @@ import {
     applyMembershipOperations,
     cleanupMembershipAccess
 } from "./accessMirroring";
+import {
+    createDirectMemberships,
+    syncDirectMemberships,
+    removeDirectMemberships
+} from "./membershipOperations";
 
 /**
  * Hook to execute after document creation - creates memberships for targets
@@ -47,7 +52,7 @@ export async function afterUpdateMirroringHook(
     }
 
     try {
-        const operations = await buildAllMembershipOperations(doc, category, config, models, "update", oldDoc);
+        const operations = await buildAllMembershipOperations(doc, category, config, models, "update", oldDoc, changedFields);
         await applyMembershipOperations(operations, models, doc.tenantId, oldDoc);
     } catch (error) {
         console.error(`Failed to update memberships after updating ${category} ${doc._id}:`, error);
@@ -90,6 +95,57 @@ export function getAccessMirroringConfig(config: any): AccessMirroringConfig | n
 }
 
 /**
+ * Create direct memberships for any category (regardless of mirroring config)
+ */
+export async function runDirectMembershipHook(
+    operation: "create" | "update" | "delete",
+    doc: MirrorableDocument,
+    category: string,
+    models: any,
+    changedFields?: string[],
+    oldDoc?: MirrorableDocument,
+    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+): Promise<void> {
+    try {
+        switch (operation) {
+            case "create":
+                await createDirectMemberships(
+                    doc,
+                    category,
+                    doc.tenantId,
+                    models,
+                    triggerFields
+                );
+                break;
+            case "update":
+                if (oldDoc) {
+                    await syncDirectMemberships(
+                        oldDoc,
+                        doc,
+                        category,
+                        doc.tenantId,
+                        models,
+                        changedFields || [],
+                        triggerFields
+                    );
+                }
+                break;
+            case "delete":
+                await removeDirectMemberships(
+                    doc,
+                    category,
+                    doc.tenantId,
+                    models,
+                    triggerFields
+                );
+                break;
+        }
+    } catch (error) {
+        console.error(`Failed to manage direct memberships for ${category} ${doc._id}:`, error);
+    }
+}
+
+/**
  * Universal mirroring hook that can be added to any lifecycle
  */
 export async function runAccessMirroringHook(
@@ -101,6 +157,10 @@ export async function runAccessMirroringHook(
     changedFields?: string[],
     oldDoc?: MirrorableDocument
 ): Promise<void> {
+    // ALWAYS create direct memberships for the base document
+    await runDirectMembershipHook(operation, doc, category, models, changedFields, oldDoc);
+
+    // Then handle access mirroring if configured
     const mirroringConfig = getAccessMirroringConfig(categoryConfig);
     if (!mirroringConfig) return;
 

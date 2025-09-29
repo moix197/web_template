@@ -301,6 +301,27 @@ const videography_projects = {
                         },
                     ],
                 },
+                {
+                    type: "addValue",
+                    triggerFields: ["assignees"],
+                    fromDbValues: [
+                        {
+                            name: "userTenants", // Collection to query
+                            arrayField: "assignees", // ✨ Array field to enrich
+                            matchKey: "subjectId", // ✨ Match on subjectId
+                            valuesToUse: [
+                                {
+                                    key: "display.name", // ✨ Add to each assignee
+                                    value: "display.name", // ✨ From UserTenant record
+                                },
+                                {
+                                    key: "display.email",
+                                    value: "display.email",
+                                },
+                            ],
+                        },
+                    ],
+                },
             ],
             related: [
                 {
@@ -364,12 +385,13 @@ const videography_projects = {
                             {
                                 key: "Name",
                                 value: "display.name",
+                                className: "col-span-3",
                             },
                             {
                                 key: "Actions",
                                 value: "actions",
                                 type: "quickMenu",
-                                className: "!col-span-2 sm:justify-center",
+                                className: "sm:justify-center",
                             },
                         ],
                     },
