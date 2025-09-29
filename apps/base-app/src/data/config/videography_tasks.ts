@@ -233,29 +233,29 @@ const videography_tasks = {
         ],
 
         update: {
-            /*beforeUpdate: [
+            beforeUpdate: [
                 {
                     type: "addValue",
-                    triggerFields: ["projectId"],
+                    triggerFields: ["assignees"],
                     fromDbValues: [
                         {
-                            name: "projects",
-                            dynamicData: [
-                                {
-                                    key: "_id",
-                                    value: "projectId",
-                                },
-                            ],
+                            name: "userTenants", // Collection to query
+                            arrayField: "assignees", // ✨ Array field to enrich
+                            matchKey: "subjectId", // ✨ Match on subjectId
                             valuesToUse: [
                                 {
-                                    key: "projectTitle",
-                                    value: "title",
+                                    key: "display.name", // ✨ Add to each assignee
+                                    value: "display.name", // ✨ From UserTenant record
+                                },
+                                {
+                                    key: "display.email",
+                                    value: "display.email",
                                 },
                             ],
                         },
                     ],
                 },
-            ],*/
+            ],
             values: [
                 {
                     name: "title",

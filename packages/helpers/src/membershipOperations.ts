@@ -59,7 +59,7 @@ export async function upsertMembership(
             userId: membershipData.userId,
             tenantId: membershipData.tenantId,
             direct: membershipData.direct || false,
-            taskCount: membershipData.direct ? 0 : increment,
+            taskCount: increment, // Both direct and mirrored start with proper count
         });
 
         await newMembership.save();
@@ -272,4 +272,136 @@ export async function syncMembershipsForUpdate(
             direct: isDirect
         }, models, 1);
     }
+}
+
+/**
+ * Create direct memberships for a document's assignees, owner, and createdBy
+ */
+export async function createDirectMemberships(
+    doc: any,
+    scope: string,
+    tenantId: Types.ObjectId | string,
+    models: any,
+    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+): Promise<void> {
+    if (!doc._id) {
+        throw new Error("Document must have an _id to create memberships");
+    }
+
+    // Create memberships for each trigger field
+    for (const field of triggerFields) {
+        const userIds = extractUserIdsFromField(doc, field);
+
+        for (const userId of userIds) {
+            await upsertMembership({
+                scope,
+                scopeId: doc._id,
+                userId,
+                tenantId,
+                direct: true, // This is direct access
+                taskCount: 1 // Direct memberships need proper reference counting
+            }, models, 1); // Start with count of 1 for direct memberships
+        }
+    }
+}
+
+/**
+ * Sync direct memberships when document fields change
+ */
+export async function syncDirectMemberships(
+    oldDoc: any,
+    newDoc: any,
+    scope: string,
+    tenantId: Types.ObjectId | string,
+    models: any,
+    changedFields: string[],
+    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+): Promise<void> {
+    if (!newDoc._id) {
+        throw new Error("Document must have an _id to sync memberships");
+    }
+
+    // Only process fields that both changed and are trigger fields
+    const relevantFields = changedFields.filter(field =>
+        triggerFields.some(trigger => field === trigger || field.startsWith(`${trigger}.`))
+    );
+
+    for (const trigger of triggerFields) {
+        const hasRelevantChange = relevantFields.some(field =>
+            field === trigger || field.startsWith(`${trigger}.`)
+        );
+
+        if (!hasRelevantChange) continue;
+
+        const oldUserIds = oldDoc ? extractUserIdsFromField(oldDoc, trigger) : [];
+        const newUserIds = extractUserIdsFromField(newDoc, trigger);
+
+        // Sync memberships for this field
+        await syncMembershipsForUpdate(
+            scope,
+            newDoc._id,
+            tenantId,
+            oldUserIds,
+            newUserIds,
+            models,
+            true // isDirect = true
+        );
+
+        // Add memberships for new users
+        const oldIds = oldUserIds.map(id => id.toString());
+        const newUsers = newUserIds.filter(userId =>
+            !oldIds.includes(userId.toString())
+        );
+
+        for (const userId of newUsers) {
+            await upsertMembership({
+                scope,
+                scopeId: newDoc._id,
+                userId,
+                tenantId,
+                direct: true,
+                taskCount: 1
+            }, models, 1);
+        }
+    }
+}
+
+/**
+ * Remove all direct memberships for a document
+ */
+export async function removeDirectMemberships(
+    doc: any,
+    scope: string,
+    tenantId: Types.ObjectId | string,
+    models: any,
+    triggerFields: string[] = ["assignees", "owner", "createdBy"]
+): Promise<void> {
+    if (!doc._id) {
+        throw new Error("Document must have an _id to remove memberships");
+    }
+
+    // Remove all direct memberships for this document
+    const MembershipModel = models.memberships;
+    if (!MembershipModel) {
+        throw new Error("Membership model not found");
+    }
+
+    await MembershipModel.deleteMany({
+        scope,
+        scopeId: doc._id,
+        tenantId,
+        direct: true
+    });
+}
+
+/**
+ * Extract user IDs from a document field (handles assignees array, owner, createdBy)
+ */
+function extractUserIdsFromField(doc: any, field: string): Types.ObjectId[] {
+    if (field === "assignees" && Array.isArray(doc.assignees)) {
+        return doc.assignees.map((assignee: any) => assignee.subjectId);
+    } else if ((field === "owner" || field === "createdBy") && doc[field]) {
+        return [doc[field] as Types.ObjectId];
+    }
+    return [];
 }

@@ -1,11 +1,11 @@
 import { Schema, models, model, Document, Types } from "mongoose";
 
 export interface IMembership extends Document {
-    scope: "tasks" | "projects" | "weddings" | string;
+    scope: string; // Any category name (e.g., "tasks", "projects", "weddings", "videography_tasks", etc.)
     scopeId: Types.ObjectId;
     userId: Types.ObjectId;
     tenantId: Types.ObjectId;
-    direct: boolean; // true = direct assignment, false = inherited
+    direct: boolean; // true = direct assignment, false = inherited/mirrored
     taskCount: number; // reference counter for inherited access
     createdAt: Date;
     updatedAt: Date;
@@ -16,7 +16,7 @@ const MembershipSchema = new Schema<IMembership>(
         scope: {
             type: String,
             required: true,
-            enum: ["tasks", "projects", "weddings"], // Can be extended for other categories
+            // No enum restriction - allows any category name for flexibility
         },
         scopeId: {
             type: Schema.Types.ObjectId,

@@ -91,6 +91,70 @@ function calculateEndTime(startAt: Date | string, hours: number): Date | undefin
     return new Date(start.getTime() + ms);
 };
 
+// Helper function to batch enrich array fields with database data
+async function batchEnrichArrayField(
+    workingValues: Record<string, unknown>,
+    arrayField: string,
+    matchKey: string,
+    collectionName: string,
+    valuesToUse: Array<{ key: string; value: string }>,
+    getCb: (args: any) => Promise<any>,
+    models: any
+): Promise<void> {
+    const arrayData = workingValues[arrayField];
+    if (!Array.isArray(arrayData) || arrayData.length === 0) {
+        return;
+    }
+
+    // Extract unique IDs from the array items
+    const uniqueIds = [...new Set(
+        arrayData
+            .map(item => item[matchKey])
+            .filter(id => id) // Remove undefined/null values
+    )];
+
+    if (uniqueIds.length === 0) {
+        return;
+    }
+
+    // Batch fetch records for all IDs
+    const fetchedRecords = new Map();
+
+    for (const id of uniqueIds) {
+        try {
+            const result = await getCb({
+                category: collectionName,
+                data: { _id: id },
+                models,
+                skipNotFound: true
+            });
+            if (result) {
+                fetchedRecords.set(id.toString(), result);
+            }
+        } catch (error) {
+            console.warn(`Failed to fetch ${collectionName} record for ID ${id}:`, error);
+        }
+    }
+
+    // Enrich each array item with the fetched data
+    for (const arrayItem of arrayData) {
+        const itemId = arrayItem[matchKey];
+        if (!itemId) continue;
+
+        const record = fetchedRecords.get(itemId.toString());
+        if (!record) continue;
+
+        // Apply each value mapping to the array item
+        for (const valueMapping of valuesToUse) {
+            const resolvedValue = getByPath(record, valueMapping.value);
+            if (resolvedValue !== undefined) {
+                // Use setNestedValue to support dot notation in key
+                setNestedValue(arrayItem, valueMapping.key, resolvedValue);
+            }
+        }
+    }
+}
+
 // ---------- one builder to rule them all ----------
 /**
  * Builds a payload object from:
@@ -110,7 +174,13 @@ async function buildValuesFromConfig(
         staticValues?: Record<string, any>;
         fromDbValues?: Array<{
             name: string;
-            data: Record<string, any>;
+            data?: Record<string, any>;
+            dynamicData?: Array<{ key: string; value: string }>;
+            skipNotFound?: boolean;
+            // Array enrichment support
+            arrayField?: string;        // Target array field to enrich (e.g., "assignees")
+            matchKey?: string;          // Field in array items to match against (e.g., "subjectId")
+            batchLookup?: boolean;      // Enable batch processing for efficiency
             valuesToUse: Array<{
                 key: string;
                 value: string;
@@ -192,24 +262,44 @@ async function buildValuesFromConfig(
 
     if (ruleConfig.fromDbValues?.length) {
         for (const item of ruleConfig.fromDbValues) {
-            const tempData = item?.data || {};
-            if (item?.dynamicData) {
-                for (const dataitem of item.dynamicData) {
-                    tempData[dataitem?.key] = workingValues[dataitem?.value];
+            // Check if this is array enrichment mode
+            if (item.arrayField && item.matchKey) {
+                // Array enrichment: enrich an array field with database data
+                // First, ensure the array field is copied to output
+                if (workingValues[item.arrayField] && !output[item.arrayField]) {
+                    output[item.arrayField] = JSON.parse(JSON.stringify(workingValues[item.arrayField]));
                 }
-            }
-            const result = await getCb({
-                category: item.name,
-                data: tempData,
-                models,
-                skipNotFound: item?.skipNotFound || false,
-            });
-            if (result) {
-                for (const value of item.valuesToUse) {
-                    const resolvedValue = getByPath(result, value?.value);
-                    if (resolvedValue !== undefined) {
-                        // Use setNestedValue to support dot notation in key
-                        setNestedValue(output, value?.key, resolvedValue);
+                // Then enrich the array in output
+                await batchEnrichArrayField(
+                    output,
+                    item.arrayField,
+                    item.matchKey,
+                    item.name,
+                    item.valuesToUse,
+                    getCb,
+                    models
+                );
+            } else {
+                // Original single record lookup mode (unchanged for backward compatibility)
+                const tempData = item?.data || {};
+                if (item?.dynamicData) {
+                    for (const dataitem of item.dynamicData) {
+                        tempData[dataitem?.key] = workingValues[dataitem?.value];
+                    }
+                }
+                const result = await getCb({
+                    category: item.name,
+                    data: tempData,
+                    models,
+                    skipNotFound: item?.skipNotFound || false,
+                });
+                if (result) {
+                    for (const value of item.valuesToUse) {
+                        const resolvedValue = getByPath(result, value?.value);
+                        if (resolvedValue !== undefined) {
+                            // Use setNestedValue to support dot notation in key
+                            setNestedValue(output, value?.key, resolvedValue);
+                        }
                     }
                 }
             }
