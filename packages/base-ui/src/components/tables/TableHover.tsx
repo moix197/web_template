@@ -137,19 +137,18 @@ const TableHover = ({
                                         style={{
                                             animationDelay: `${index * 0.1}s`,
                                         }}
-                                        className={`opacity-0 animate-pop rounded p-3 sm:p-0  sm:grid ${gridColumns}   ${
-                                            activeItemIndex == index &&
-                                            "bg-blue-500"
-                                        } color-black cursor-pointer group border-b last:border-b-0 border-gray-700`}
-                                        onClick={() =>
-                                            handleRowClick(item, index)
-                                        }
+                                        className={`opacity-0 animate-pop rounded p-3 sm:p-0  sm:grid ${gridColumns} color-black   border-b last:border-b-0 border-gray-700`}
+                                        onClick={() => {
+                                            //handleRowClick(item, index);
+                                        }}
                                     >
                                         {headKeys.map((value, i) => {
                                             return (
                                                 <div
                                                     key={`table_items_inner_${index}_${i}`}
-                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary sm:border-x sm:first:border-l-0 sm:last:border-r-0 border-gray-700 group-hover:bg-gray-600 overflow-ellipsis text-xs ${value?.className}`}
+                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary 
+                                                        sm:border-r  sm:last:border-r-0
+                                                         border-gray-700  overflow-ellipsis text-xs ${value?.className}`}
                                                 >
                                                     <div className="flex sm:hidden items-center  opacity-70">
                                                         {value?.label
@@ -205,6 +204,7 @@ const TableHover = ({
                                                             }
                                                         ></TrueFalseWithIcons>
                                                     )}
+
                                                     {value?.type ==
                                                         "quickMenu" && (
                                                         <QuickMenuWithIcons
@@ -212,6 +212,12 @@ const TableHover = ({
                                                                 ...item,
                                                                 index,
                                                                 itemName,
+                                                            }}
+                                                            editItemCb={() => {
+                                                                handleRowClick(
+                                                                    item,
+                                                                    index
+                                                                );
                                                             }}
                                                             deleteItemCb={
                                                                 deleteItemCb ||

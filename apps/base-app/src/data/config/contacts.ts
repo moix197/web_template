@@ -32,6 +32,12 @@ const contacts = {
                 value: "isActive",
                 className: "!col-span-1 sm:justify-center",
             },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
     beforeNew: [

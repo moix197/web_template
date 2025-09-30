@@ -6,8 +6,9 @@ import { getClientSocket } from "./utils/getClientSocket";
 type Props = { tenantId?: string | null };
 export default function RealtimeDashboardBridge({ tenantId }: Props) {
     const ctx = useContext(DashboardDataContext);
-    if (!ctx) return null;
+
     useEffect(() => {
+        if (!ctx) return;
         if (!tenantId) return;
 
         const socket = getClientSocket();

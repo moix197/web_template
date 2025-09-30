@@ -4,11 +4,13 @@ import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutlin
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
+import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { useNotifications } from "@moix197/notifications";
 
 function QuickMenuWithIcons({
     item,
     deleteItemCb,
+    editItemCb,
     moveItemCb,
     itemsLength = 0,
     itemIndex = 0,
@@ -20,6 +22,7 @@ function QuickMenuWithIcons({
     config,
     existingValues,
     activeTenantId,
+    display,
 }) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
@@ -102,44 +105,80 @@ function QuickMenuWithIcons({
 
     return (
         <div className="flex gap-2">
-            {moveItemCb && itemsLength > 1 && itemIndex > 0 && (
+            {editItemCb && (
                 <SolidButton
+                    onClick={editItemCb}
+                    popoverText="Edit"
                     className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
-                    spinner={{
-                        className: `!bg-gray-900 `,
-                        color: "info",
-                    }}
-                    isLoading={moveLoading}
-                    onClick={async (e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        setMoveLoading(true);
-                        moveItemCb && (await moveItemCb(item, "up"));
-                        setMoveLoading(false);
-                    }}
                 >
-                    <IoChevronUpOutline className="h-4 w-4"></IoChevronUpOutline>
+                    <MdEdit className="h-4 w-4 " />
                 </SolidButton>
             )}
-            {moveItemCb && itemsLength > 1 && itemsLength - 1 !== itemIndex && (
+            {deleteItemCb && (
                 <SolidButton
-                    className="py-2 px-2 h-[auto] min-h-2 min-w-2  bg-gray-900 hover:bg-gray-700 group hover:animate-wiggle"
                     spinner={{
-                        className: `!bg-gray-900 `,
+                        className: `bg-gray-900`,
                         color: "info",
                     }}
-                    isLoading={moveLoading}
+                    popoverText="Delete"
+                    checkConfirmation={true}
+                    isLoading={delLoading}
                     onClick={async (e) => {
                         e.stopPropagation();
                         e.preventDefault();
-                        setMoveLoading(true);
-                        moveItemCb && (await moveItemCb(item, "down"));
-                        setMoveLoading(false);
+                        setdelLoading(true);
+                        deleteItemCb && (await deleteItemCb(item));
+                        setdelLoading(false);
                     }}
+                    className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
                 >
-                    <IoChevronDownOutline className="h-4 w-4"></IoChevronDownOutline>
+                    <AiOutlineDelete className="h-4 w-4 " />
                 </SolidButton>
             )}
+            {display?.moveItem &&
+                moveItemCb &&
+                itemsLength > 1 &&
+                itemIndex > 0 && (
+                    <SolidButton
+                        className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
+                        spinner={{
+                            className: `!bg-gray-900 `,
+                            color: "info",
+                        }}
+                        isLoading={moveLoading}
+                        onClick={async (e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            setMoveLoading(true);
+                            moveItemCb && (await moveItemCb(item, "up"));
+                            setMoveLoading(false);
+                        }}
+                    >
+                        <IoChevronUpOutline className="h-4 w-4"></IoChevronUpOutline>
+                    </SolidButton>
+                )}
+            {display?.moveItem &&
+                moveItemCb &&
+                itemsLength > 1 &&
+                itemsLength - 1 !== itemIndex && (
+                    <SolidButton
+                        className="py-2 px-2 h-[auto] min-h-2 min-w-2  bg-gray-900 hover:bg-gray-700 group hover:animate-wiggle"
+                        spinner={{
+                            className: `!bg-gray-900 `,
+                            color: "info",
+                        }}
+                        isLoading={moveLoading}
+                        onClick={async (e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            setMoveLoading(true);
+                            moveItemCb && (await moveItemCb(item, "down"));
+                            setMoveLoading(false);
+                        }}
+                    >
+                        <IoChevronDownOutline className="h-4 w-4"></IoChevronDownOutline>
+                    </SolidButton>
+                )}
 
             {/* Custom Actions */}
             {customActions?.length > 0 &&
@@ -147,6 +186,7 @@ function QuickMenuWithIcons({
                     return (
                         <SolidButton
                             key={`custom_action_${actionIndex}`}
+                            popoverText={action?.popoverText}
                             spinner={{
                                 className: `bg-gray-900`,
                                 color: "info",
@@ -260,27 +300,6 @@ function QuickMenuWithIcons({
                         </SolidButton>
                     );
                 })}
-
-            {deleteItemCb && (
-                <SolidButton
-                    spinner={{
-                        className: `bg-gray-900`,
-                        color: "info",
-                    }}
-                    checkConfirmation={true}
-                    isLoading={delLoading}
-                    onClick={async (e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        setdelLoading(true);
-                        deleteItemCb && (await deleteItemCb(item));
-                        setdelLoading(false);
-                    }}
-                    className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
-                >
-                    <AiOutlineDelete className="h-4 w-4 " />
-                </SolidButton>
-            )}
         </div>
     );
 }

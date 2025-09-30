@@ -19,6 +19,12 @@ const videography_projects = {
             { key: "client", value: "clientDisplay.name" },
             { key: "stage", value: "stage", className: "sm:justify-center" },
             { key: "status", value: "status", className: "sm:justify-center" },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
     beforeNew: [
@@ -364,6 +370,12 @@ const videography_projects = {
                                 value: "dueAt",
                                 type: "date",
                                 className: "sm:justify-center",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
                             },
                         ],
                     },

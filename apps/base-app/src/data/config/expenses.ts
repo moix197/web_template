@@ -21,6 +21,12 @@ const expenses = {
                 className: "!col-span-1 justify-center",
             },
             { key: "status", value: "status", type: "badge" },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
     beforeNew: [

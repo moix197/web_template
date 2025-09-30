@@ -17,6 +17,12 @@ const weddings = {
             { key: "event date", value: "eventDate", type: "date" },
             { key: "coverage hours", value: "coverageHours" },
             { key: "segments", value: "segments.length" },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
     beforeNew: [
@@ -178,12 +184,13 @@ const weddings = {
                         {
                             label: "Create Tasks",
                             title: "Create tasks for this segment",
+                            popoverText: "Create session task",
                             icon: FaTasks,
                             hookType: "segmentTaskSync",
                             confirmModal: {
                                 active: true,
                                 titleText:
-                                    "Are you sure you want to create task with the same information as this session?",
+                                    "Are you sure you want to create a task using this session data?",
                                 confirmText: "Yes, I'm sure",
                                 closeText: "Cancel",
                             },
@@ -311,39 +318,45 @@ const weddings = {
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
-                allowTenantOwner: true
+                allowTenantOwner: true,
             },
             public: {
                 allowedRoles: ["*"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
-                allowTenantOwner: true
+                allowTenantOwner: true,
             },
             client_only: {
                 allowedRoles: ["owner", "admin"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: false,
-                allowTenantOwner: true
+                allowTenantOwner: true,
             },
             vendor_access: {
                 allowedRoles: ["owner", "admin", "videographer", "editor"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
-                allowTenantOwner: true
+                allowTenantOwner: true,
             },
             internal_only: {
                 allowedRoles: ["owner", "admin"],
                 allowCreator: true,
                 allowOwner: false,
                 allowAssignees: false,
-                allowTenantOwner: true
-            }
+                allowTenantOwner: true,
+            },
         },
-        availableOptions: ["private", "public", "client_only", "vendor_access", "internal_only"],
-        defaultVisibility: "private"
+        availableOptions: [
+            "private",
+            "public",
+            "client_only",
+            "vendor_access",
+            "internal_only",
+        ],
+        defaultVisibility: "private",
     } as VisibilityConfig,
 
     // Custom action hooks - can be used by any field list in this config
@@ -420,9 +433,9 @@ const weddings = {
                 category: "projects", // Mirror wedding access to projects
                 relationField: "projectId", // wedding.projectId → projects._id
                 strategy: "direct",
-                mirrorFields: ["assignees", "owner", "createdBy"]
-            }
-        ]
+                mirrorFields: ["assignees", "owner", "createdBy"],
+            },
+        ],
     } as AccessMirroringConfig,
 };
 
