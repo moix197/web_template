@@ -95,7 +95,7 @@ const CategoryPage = () => {
 
     // Use filters in dashboard data hook
     useDashboardData(
-        categoryConfig ? category : null,
+        categoryConfig ? category : "",
         handleSetData,
         false,
         null,

@@ -14,8 +14,8 @@ interface TableProps {
     quickMenuData?: string[];
     itemName?: string;
     cb?: (item: any, index: number) => void;
-    deleteItemCb?: (item: string) => void;
-    moveItemCb?: (item: string) => void;
+    deleteItemCb?: (item: any) => void;
+    moveItemCb?: (item: any, direction?: "up" | "down") => void | Promise<void>;
     arrayListActiveItem?: any;
     customActions?: Array<{
         label: string;
@@ -118,12 +118,13 @@ const TableHover = ({
                         className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700`}
                     >
                         {headKeys.map((value, index) => {
+                            const val = value as any;
                             return (
                                 <div
-                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${value?.className}`}
+                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${typeof val === 'object' && val ? val?.className : ''}`}
                                     key={`table_head_${index}`}
                                 >
-                                    {value?.label ? value?.label : value?.key}
+                                    {typeof val === 'object' && val ? (val?.label ? val?.label : val?.key) : val}
                                 </div>
                             );
                         })}
@@ -143,29 +144,30 @@ const TableHover = ({
                                         }}
                                     >
                                         {headKeys.map((value, i) => {
+                                            const val = value as any;
                                             return (
                                                 <div
                                                     key={`table_items_inner_${index}_${i}`}
-                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary 
+                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary
                                                         sm:border-r  sm:last:border-r-0
-                                                         border-gray-700  overflow-ellipsis text-xs ${value?.className}`}
+                                                         border-gray-700  overflow-ellipsis text-xs ${val?.className || ''}`}
                                                 >
                                                     <div className="flex sm:hidden items-center  opacity-70">
-                                                        {value?.label
-                                                            ? value?.label
-                                                            : value?.key}
+                                                        {val?.label
+                                                            ? val?.label
+                                                            : val?.key}
                                                     </div>
-                                                    {(!value?.type ||
-                                                        value?.type ==
+                                                    {(!val?.type ||
+                                                        val?.type ==
                                                             "text") && (
                                                         <span className="tracking-wide ">
                                                             {getNestedValue(
                                                                 item,
-                                                                value.value
+                                                                val.value
                                                             )}
                                                         </span>
                                                     )}
-                                                    {value?.type == "badge" && (
+                                                    {val?.type == "badge" && (
                                                         <div className="w-full flex justify-center">
                                                             <Badge
                                                                 size="xs"
@@ -173,39 +175,39 @@ const TableHover = ({
                                                             >
                                                                 {getNestedValue(
                                                                     item,
-                                                                    value.value
+                                                                    val.value
                                                                 )}
                                                             </Badge>
                                                         </div>
                                                     )}
-                                                    {value?.type ==
+                                                    {val?.type ==
                                                     "indexValueName"
                                                         ? `${
-                                                              value?.value || ""
+                                                              val?.value || ""
                                                           } ${index + 1}`
-                                                        : item[value]}
-                                                    {value.type == "date" && (
+                                                        : item[val]}
+                                                    {val.type == "date" && (
                                                         <div>
                                                             {new Date(
                                                                 getNestedValue(
                                                                     item,
-                                                                    value.value
+                                                                    val.value
                                                                 )
                                                             ).toLocaleDateString()}
                                                         </div>
                                                     )}
-                                                    {value?.type ==
+                                                    {val?.type ==
                                                         "isActive" && (
                                                         <TrueFalseWithIcons
                                                             value={
                                                                 item[
-                                                                    value?.value
+                                                                    val?.value
                                                                 ]
                                                             }
                                                         ></TrueFalseWithIcons>
                                                     )}
 
-                                                    {value?.type ==
+                                                    {val?.type ==
                                                         "quickMenu" && (
                                                         <QuickMenuWithIcons
                                                             item={{
@@ -248,6 +250,7 @@ const TableHover = ({
                                                             existingValues={
                                                                 existingValues
                                                             }
+                                                            display={null}
                                                         ></QuickMenuWithIcons>
                                                     )}
                                                 </div>

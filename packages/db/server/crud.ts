@@ -11,7 +11,7 @@ import { transformObjectIds } from "../utils/helpers";
 import { ObjectId } from "mongodb";
 import { buildVisibilityQuery, buildMembershipBasedVisibilityQuery, VisibilityContext, VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
 
-interface GetDataFromDbProps {
+export interface GetDataFromDbProps {
     category: string;
     data: any;
     models: any;

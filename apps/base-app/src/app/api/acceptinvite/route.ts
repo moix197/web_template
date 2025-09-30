@@ -9,6 +9,8 @@ import { hashToken } from "@moix197/helpers/src/utils";
 interface CreateRequestBody {
     category: string;
     data: Record<string, unknown>;
+    token: string;
+    tenantId: string;
 }
 
 interface CreateResponse {

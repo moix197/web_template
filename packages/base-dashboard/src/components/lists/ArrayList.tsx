@@ -74,7 +74,7 @@ function ArrayList({
 		}*/
     }
 
-    async function deleteItem(item) {
+    async function deleteItem(item: any) {
         const updatedItem = { ...componentValues };
 
         updatedItem[item.itemName] = updatedItem[item.itemName].filter(

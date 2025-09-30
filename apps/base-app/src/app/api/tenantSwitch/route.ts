@@ -15,6 +15,8 @@ async function switchTenantFunc(req: Request): Promise<any> {
 		allowedSystemRoles: ["owner", "user"],
 		//allowedTenantRoles: ["owner"],
 		secret: process.env.NEXTAUTH_SECRET!,
+		category: "userTenants",
+		models: basicModels,
 	});
 
 	const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
@@ -26,7 +28,7 @@ async function switchTenantFunc(req: Request): Promise<any> {
 
 	const itemExists = await checkIfItemExistsOnDb({
 		category: "userTenants",
-		data: { ...validatedValues, userId: user.id },
+		data: { ...validatedValues, userId: user.userToken.id },
 		models: basicModels,
 	});
 
@@ -36,7 +38,7 @@ async function switchTenantFunc(req: Request): Promise<any> {
 		);
 
 	const updatedItem = await updateItemFromDb({
-		id: user?.id,
+		id: user?.userToken?.id,
 		category: "users",
 		data: { lastSelectedTenantId: validatedValues.tenantId },
 		models: basicModels,

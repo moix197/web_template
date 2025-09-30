@@ -386,7 +386,7 @@ function BasicForm({
                                     }
                                     cb={cb}
                                     name={item.name}
-                                    operationType={operationType}
+                                    operationType={operationType as "create" | "update"}
                                 ></TextEditor>
                             </SingleInputParent>
                         );

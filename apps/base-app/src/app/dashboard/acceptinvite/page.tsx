@@ -3,11 +3,11 @@ import { postCall } from "@moix197/base-ui";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useNotifications } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
-import { useContext, useState } from "react";
+import { useContext, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardDataContext } from "@moix197/base-dashboard";
 
-function AcceptInvitePage() {
+function AcceptInviteContent() {
     const [isLoading, setIsLoading] = useState(false);
     const searchParams = useSearchParams();
     const token = searchParams.get("token");
@@ -41,6 +41,14 @@ function AcceptInvitePage() {
                 isLoading={isLoading}
             ></ConfirmationModal>
         </>
+    );
+}
+
+function AcceptInvitePage() {
+    return (
+        <Suspense fallback={<div>Loading...</div>}>
+            <AcceptInviteContent />
+        </Suspense>
     );
 }
 

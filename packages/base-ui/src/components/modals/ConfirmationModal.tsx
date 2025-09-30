@@ -134,7 +134,6 @@ function ConfirmationModal({
                                     className="!cursor-pointer"
                                     color="alternative"
                                     onClick={onClose}
-                                    isLoading={isLoading}
                                 >
                                     {closeText}
                                 </Button>

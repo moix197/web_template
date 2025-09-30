@@ -1,5 +1,5 @@
 // MercadoPago provider integration
-import { MercadoPago, Preference } from "mercadopago";
+import MercadoPago, { Preference } from "mercadopago";
 import type {
     MercadoPagoCredentials,
     CreateCheckoutSessionParams,
@@ -75,7 +75,7 @@ export class MercadoPagoProvider {
      */
     async getPaymentDetails(paymentId: string): Promise<MercadoPagoPaymentData> {
         try {
-            const payment = await this.client.payment.get({
+            const payment = await (this.client as any).payment.get({
                 id: paymentId,
             });
 
