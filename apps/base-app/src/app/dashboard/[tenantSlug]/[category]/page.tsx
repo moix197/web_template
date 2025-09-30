@@ -102,7 +102,7 @@ const CategoryPage = () => {
         filters // Always pass filters object, let hook handle empty filters
     );
 
-    if (!config || !categoryConfig) return <div>There's nothing here</div>;
+    if (!config || !categoryConfig) return <div>There&apos;s nothing here</div>;
 
     const Icon = config[category]?.data?.icon;
 

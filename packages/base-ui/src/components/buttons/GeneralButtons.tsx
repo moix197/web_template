@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button } from "flowbite-react";
+import { Button, Popover } from "flowbite-react";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
+import { CustomPopover } from "../popovers/CustomPopover";
 import { LoadingCont } from "@moix197/base-ui";
 
 interface SpinnerOpts {
@@ -23,6 +24,7 @@ interface Props {
     isLoading?: boolean;
     checkConfirmation?: boolean;
     confirmationData?: any;
+    popoverText?: string;
     onClick?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
@@ -43,9 +45,14 @@ const SolidButton = ({
         confirmText: null,
         closeText: null,
     },
+    popoverText,
 }: Props) => {
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
         useState(false);
+    const [showPopover, setShowPopover] = useState(false);
+    const [longPressTimer, setLongPressTimer] = useState<NodeJS.Timeout | null>(
+        null
+    );
 
     const handleClick = async (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
@@ -64,8 +71,29 @@ const SolidButton = ({
         }
     };
 
+    const handleTouchStart = (e: React.TouchEvent) => {
+        if (disabled || isLoading || !popoverText) return;
+
+        const timer = setTimeout(() => {
+            setShowPopover(true);
+        }, 1000);
+        setLongPressTimer(timer);
+    };
+
+    const handleTouchEnd = (e: React.TouchEvent) => {
+        if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            setLongPressTimer(null);
+        }
+
+        // Hide popover after a short delay
+        if (showPopover) {
+            setTimeout(() => setShowPopover(false), 2000);
+        }
+    };
+
     const base =
-        "cursor-pointer relative flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
+        "cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
     const defaults = "bg-third hover:bg-third-dark";
     const finalClassName = `${base} ${defaults} ${className}`;
 
@@ -95,20 +123,28 @@ const SolidButton = ({
                     onConfirm={onClick as any}
                 />
             )}
-
-            <Button {...buttonProps}>
-                {children}
-                {isLoading && (
-                    <LoadingCont
-                        isLoading
-                        size={spinner?.size || "sm"}
-                        color={spinner?.color || undefined}
-                        className={`absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${
-                            spinner?.className || ""
-                        }`}
-                    />
+            <div
+                className="relative group"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+            >
+                <Button {...buttonProps}>
+                    {children}
+                    {isLoading && (
+                        <LoadingCont
+                            isLoading
+                            size={spinner?.size || "sm"}
+                            color={spinner?.color || undefined}
+                            className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${
+                                spinner?.className || ""
+                            }`}
+                        />
+                    )}
+                </Button>
+                {popoverText && (
+                    <CustomPopover content={popoverText} show={showPopover} />
                 )}
-            </Button>
+            </div>
         </>
     );
 };

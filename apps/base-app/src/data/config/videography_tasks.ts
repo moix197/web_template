@@ -26,6 +26,12 @@ const videography_tasks = {
                 value: "priority",
                 className: "sm:justify-center",
             },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
 

@@ -31,6 +31,12 @@ const plans = {
                 value: "isActive",
                 className: "justify-center !col-span-1",
             },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+            },
         ],
     },
     /*beforeNew: [
