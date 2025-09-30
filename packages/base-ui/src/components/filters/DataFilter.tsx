@@ -1,11 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import {
-    FaFilter,
-    FaTimes,
-    FaSearch,
-} from "@react-icons/all-files/fa/FaFilter";
+import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
 import { Button, Card } from "flowbite-react";

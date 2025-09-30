@@ -12,7 +12,7 @@ import { useContext, useEffect, useState } from "react";
 
 function OptionsPage() {
     const { tenantSlug } = useParams() as { tenantSlug: string };
-    const [existingValues, setExistingValues] = useState({});
+    const [existingValues, setExistingValues] = useState<any>({});
     const { showNotification } = useNotifications();
     const { config, updateFrontData } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();

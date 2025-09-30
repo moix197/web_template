@@ -9,7 +9,10 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { runConfigActions } from "@moix197/helpers";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import {
+    checkIfItemExistsOnDb,
+    type GetDataFromDbProps,
+} from "@moix197/db/server/crud";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
@@ -19,6 +22,7 @@ const WS_SECRET = process.env.WS_SECRET!;
 interface CreateRequestBody {
     category: string;
     data: Record<string, unknown>;
+    activeTenant?: { _id?: string };
 }
 
 interface CreateResponse {
@@ -38,7 +42,7 @@ async function create(req: Request): Promise<CreateResponse> {
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
     if (activeTenantId) {
-        tenantIdObj.tenantId = activeTenantId;
+        tenantIdObj.tenantId = activeTenantId as string;
     }
     const { userToken, userTenant } = await requireUserWithRole({
         req,
@@ -64,29 +68,27 @@ async function create(req: Request): Promise<CreateResponse> {
             ? tenantIdObj
             : {};
 
-    console.log("----------------------------------------");
-    console.log("body", body);
-    console.log("----------------------------------------");
+    const categoryConfig = activeTenantConfigs[body?.category];
 
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
         values: body.data,
-        validFields: activeTenantConfigs[body?.category]?.forms["new"],
+        validFields: categoryConfig?.forms?.["new"],
     });
 
     const finalValues = await runConfigActions({
-        config: activeTenantConfigs[body?.category]?.beforeNew,
+        config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
         user: {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
-        getCb: checkIfItemExistsOnDb,
+        getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
     });
 
-    const modelKey = activeTenantConfigs[body.category]?.data?.model;
+    const modelKey = categoryConfig?.data?.model;
 
     // Pre-generate the _id for the main operation so related items can reference it
     const preGeneratedId = new ObjectId();
@@ -116,7 +118,7 @@ async function create(req: Request): Promise<CreateResponse> {
     // Execute all operations atomically - main project + afterNew hooks
 
     const resultValues = await runConfigActions({
-        config: activeTenantConfigs[body?.category]?.afterNew,
+        config: categoryConfig?.afterNew,
         values: finalValuesWithId,
         user: {
             ...userToken,
@@ -125,7 +127,7 @@ async function create(req: Request): Promise<CreateResponse> {
         cb: operationCallback,
         transactionCb: (operations) =>
             addItemsWithTransaction({ operations, models: basicModels }),
-        getCb: checkIfItemExistsOnDb,
+        getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
         mainOperation: {
             type: "insert",
@@ -143,11 +145,14 @@ async function create(req: Request): Promise<CreateResponse> {
             "create",
             insertedItem,
             body.category,
-            activeTenantConfigs[body.category],
+            categoryConfig,
             basicModels
         );
     } catch (error) {
-        console.error(`Failed to run access mirroring hook for ${body.category}:`, error);
+        console.error(
+            `Failed to run access mirroring hook for ${body.category}:`,
+            error
+        );
         // Don't fail the request if mirroring fails
     }
 

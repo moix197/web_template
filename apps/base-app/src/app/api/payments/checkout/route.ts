@@ -14,6 +14,8 @@ interface CheckoutRequestBody {
     merchantAccountId: string;
     invoiceId?: string;
     subscriptionId?: string;
+    kind?: string;
+    provider?: string;
 }
 
 interface CheckoutResponse {
@@ -54,7 +56,7 @@ async function createCheckoutSession(req: Request): Promise<CheckoutResponse> {
         configs: activeTenantConfigs,
         category: "checkoutSessions",
         values: body,
-        validFields: activeTenantConfigs["checkoutSessions"]?.forms["new"],
+        validFields: activeTenantConfigs["checkoutSessions"]?.forms?.["new"],
     });
 
     // SECURITY: Get authoritative data from database, not frontend

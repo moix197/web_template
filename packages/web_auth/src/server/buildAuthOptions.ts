@@ -54,7 +54,8 @@ export function buildAuthOptions({
                 session.user.account = sessionUser?.account;
                 return session;
             },
-            async signIn({ profile }: { profile: any }) {
+            async signIn(params: any) {
+                const { profile } = params;
                 const emailDomain = profile?.email?.split("@")[1];
                 if (emailDomain !== "gmail.com") return false;
 

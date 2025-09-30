@@ -113,10 +113,10 @@ type SideNavProps = {
     navItems: NavItem[];
     title?: string;
     workspaceData?: {
-        items?: [];
-        configItems?: [];
-        activeItem?: string | null;
-        cb: () => Promise<any>;
+        items?: { _id: string; label: string; url: string }[];
+        configItems?: { label: string; url: string }[];
+        activeItem?: any;
+        cb: (item: any) => Promise<any>;
     };
     user?: {
         name: string;

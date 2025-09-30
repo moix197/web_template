@@ -39,6 +39,7 @@ function NewTenantPage() {
                         formValues={config[category]?.forms["new"]}
                         title={`Create New ${config[category]?.data?.singularName}`}
                         btnText={"Create"}
+                        operationType="new"
                         cb={async (item: any) => {
                             await createNew(item);
                         }}
