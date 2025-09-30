@@ -25,6 +25,7 @@ interface Props {
     checkConfirmation?: boolean;
     confirmationData?: any;
     popoverText?: string;
+    title?: string;
     onClick?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
@@ -46,6 +47,7 @@ const SolidButton = ({
         closeText: null,
     },
     popoverText,
+    title,
 }: Props) => {
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
         useState(false);
@@ -134,7 +136,7 @@ const SolidButton = ({
                         <LoadingCont
                             isLoading
                             size={spinner?.size || "sm"}
-                            color={spinner?.color || undefined}
+                            color={(spinner?.color as any) || undefined}
                             className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${
                                 spinner?.className || ""
                             }`}

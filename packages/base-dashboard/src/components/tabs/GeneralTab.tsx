@@ -10,11 +10,11 @@ interface GeneralTabProps {
     category?: string;
     config?: any;
     updateCb: any;
-    resetFormOnSubmit: boolean;
+    resetFormOnSubmit?: boolean;
     formValues: any;
     activationList: any[];
     btnText?: string;
-    operationType: string;
+    operationType?: string;
     fieldList?: any[];
     activeTenantId?: string;
     sourceConfig?: string;

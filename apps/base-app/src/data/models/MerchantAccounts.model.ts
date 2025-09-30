@@ -69,7 +69,7 @@ MerchantAccountSchema.pre("save", function (next) {
             );
         } catch (error) {
             console.error("Encryption failed:", error);
-            return next(error);
+            return next(error as any);
         }
     }
 
@@ -80,7 +80,7 @@ MerchantAccountSchema.pre("save", function (next) {
 MerchantAccountSchema.pre(
     ["updateOne", "findOneAndUpdate", "updateMany"],
     async function (next) {
-        const update = this.getUpdate();
+        const update = this.getUpdate() as any;
 
         // Check if credentials are being updated
         if (update && update.$set && update.$set.credentials) {
@@ -123,7 +123,7 @@ MerchantAccountSchema.pre(
                     );
                 } catch (error) {
                     console.error("Encryption failed during update:", error);
-                    return next(error);
+                    return next(error as any);
                 }
             }
         }

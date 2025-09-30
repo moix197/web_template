@@ -16,7 +16,7 @@ import { useTenantData } from "@moix197/workspaces";
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { config } = useContext(DashboardDataContext);
     const { session } = useContext(UserSessionDataContext);
-    const [workspaceData, setWorkspaceData] = useState(null);
+    const [workspaceData, setWorkspaceData] = useState<any>(null);
     const router = useRouter();
     const { activeTenant } = useTenantData();
 
@@ -73,7 +73,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }
                 workspaceData={{
                     items:
-                        workspaceData?.map((item) => ({
+                        workspaceData?.map((item: any) => ({
                             _id: item?._id,
                             label: item?.name,
                             url: `/dashboard/${item?.slug}`,
@@ -107,7 +107,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
 }
 
-function DashboardLayoutAuthProvider({ children }) {
+function DashboardLayoutAuthProvider({ children }: { children: React.ReactNode }) {
     return (
         <UserSessionDataContainer>
             <DashboardContext>

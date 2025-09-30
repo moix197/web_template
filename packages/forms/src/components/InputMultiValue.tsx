@@ -75,6 +75,7 @@ function InputMultiValue({
 			)}
 
 			<InputText
+				name=""
 				value={inpuTextValue}
 				setValue={setInputTextValue}
 				placeholder={placeholder}

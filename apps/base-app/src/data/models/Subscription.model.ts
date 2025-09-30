@@ -90,7 +90,7 @@ subscriptionSchema.index(
     { unique: true }
 );
 subscriptionSchema.pre(/^find/, function (next) {
-    this.populate({ path: "planId", select: "name" });
+    (this as any).populate({ path: "planId", select: "name" });
     next();
 });
 

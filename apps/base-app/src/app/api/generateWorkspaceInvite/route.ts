@@ -6,10 +6,12 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { runConfigActions, generateInviteToken } from "@moix197/helpers";
 import { sendWorkspaceInviteEmail } from "@moix197/mailer";
+import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 
 interface CreateRequestBody {
     category: string;
     data: Record<string, unknown>;
+    activeTenant?: { _id?: string };
 }
 
 interface CreateResponse {
@@ -24,7 +26,7 @@ interface CreateResponse {
 async function create(req: Request): Promise<CreateResponse> {
     const body = (await req.json()) as CreateRequestBody;
     const tenantIdObj = {
-        tenantId: body?.activeTenant?._id || body?.data?.tenantId,
+        tenantId: (body?.activeTenant?._id || body?.data?.tenantId) as string,
     };
 
     const { userToken, userTenant } = await requireUserWithRole({
@@ -49,20 +51,24 @@ async function create(req: Request): Promise<CreateResponse> {
             ? tenantIdObj
             : {};
 
+    const categoryConfig = activeTenantConfigs[body?.category];
+
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
         values: body.data,
-        validFields: activeTenantConfigs[body?.category]?.forms["new"],
+        validFields: categoryConfig?.forms?.["new"],
     });
 
     const finalValues = await runConfigActions({
-        config: activeTenantConfigs[body?.category]?.beforeNew,
+        config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
         user: {
             ...userToken,
             userTenant: { ...((userTenant && userTenant) || {}) },
         },
+        getCb: checkIfItemExistsOnDb as any,
+        models: basicModels,
     });
 
     const { token, tokenHash } = generateInviteToken();

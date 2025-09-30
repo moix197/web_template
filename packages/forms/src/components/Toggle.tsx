@@ -55,6 +55,7 @@ function Toggle({
                             return (
                                 <InputText
                                     key={`${childItem.name}_child_val`}
+                                    name={childItem.name}
                                     value={value}
                                     setValue={setValue}
                                     label={childItem.label}

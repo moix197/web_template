@@ -129,7 +129,7 @@ function InputSelect({
     //TODO PASS THE OPTIONS FROM THE MAIN APP PARENT DONE TO USE
     //DOING THIS BECAUSE IS QUICK AND THERE'S OTHER STUFF TO
     //PRIORITIZE NOW
-    useDashboardData(options, setOptionsToUse);
+    useDashboardData(typeof options === 'string' ? options : '', setOptionsToUse);
 
     return (
         <div className="mb-1">

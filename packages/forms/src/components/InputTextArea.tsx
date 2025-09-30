@@ -53,7 +53,7 @@ function InputTextArea({
     function validate(newValue: any, validationValue = validation) {
         if (!validationValue) return false;
 
-        let hasError = validateAmpleText(newValue, true);
+        let hasError = validateAmpleText(newValue);
 
         if (hasError.err) {
             setSuccess(false);

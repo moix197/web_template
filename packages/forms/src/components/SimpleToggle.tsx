@@ -52,7 +52,7 @@ interface SimpleToggleProps {
     name?: string;
     keyToToggle?: string;
     valueToUpdate?: any;
-    cb?: (newItem: any, other?: any) => Promise<void>;
+    cb?: (newItem: any, other?: any) => Promise<any>;
 }
 
 function SimpleToggle({

@@ -17,6 +17,12 @@ async function getDataRoute(req: Request): Promise<any> {
     const { category, data, activeTenantId, filters } = paramsObject;
     let dataFromDb;
 
+    console.log("------------------------------");
+    console.log("category", category);
+    console.log("data", data);
+    console.log("filters", filters);
+    console.log("------------------------------");
+
     const skippedCategoriesFromTenantRole = [
         "tenants",
         /*"users",
@@ -67,7 +73,7 @@ async function getDataRoute(req: Request): Promise<any> {
     let visibilityConfig = undefined;
 
     // Check if category supports visibility and user has appropriate context
-    const categoryConfig = activeTenantConfigs[category];
+    const categoryConfig = cfgForCat;
     if (categoryConfig?.visibility && userTenant?.tenantId) {
         visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
 
@@ -84,7 +90,7 @@ async function getDataRoute(req: Request): Promise<any> {
     }
 
     // Parse filters from URL parameters
-    let filterQuery = {};
+    let filterQuery: Record<string, any> = {};
 
     if (filters) {
         try {
@@ -93,9 +99,15 @@ async function getDataRoute(req: Request): Promise<any> {
             // Build MongoDB query from filters
             Object.keys(parsedFilters).forEach((key) => {
                 const filterValue = parsedFilters[key];
-                if (filterValue && filterValue.trim() !== "") {
-                    // Use regex for partial string matching (case-insensitive)
-                    filterQuery[key] = { $regex: filterValue, $options: "i" };
+                if (filterValue && typeof filterValue === "string" && filterValue.trim() !== "") {
+                    // Check if it looks like an ObjectId (24 hex chars) or other ID field
+                    if (key.toLowerCase().includes("id") && /^[0-9a-fA-F]{24}$/.test(filterValue)) {
+                        // Use exact match for ID fields
+                        filterQuery[key] = filterValue;
+                    } else {
+                        // Use regex for partial string matching (case-insensitive)
+                        filterQuery[key] = { $regex: filterValue, $options: "i" };
+                    }
                 }
             });
         } catch (e) {
@@ -125,7 +137,7 @@ async function getDataRoute(req: Request): Promise<any> {
                 ? { ...finalData }
                 : { tenantId: activeTenantId };
 
-        const modelKey = activeTenantConfigs[category]?.data?.model;
+        const modelKey = cfgForCat?.data?.model;
         dataFromDb = await getDataFromDb({
             category,
             data: { ...userOrOwner, ...filterQuery },
@@ -136,7 +148,7 @@ async function getDataRoute(req: Request): Promise<any> {
             visibilityConfig,
         });
     } else {
-        const modelKey = activeTenantConfigs[category]?.data?.model;
+        const modelKey = cfgForCat?.data?.model;
         dataFromDb = await getDataFromDb({
             category,
             data: {

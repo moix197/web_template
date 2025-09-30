@@ -14,7 +14,7 @@ function Dashboard() {
         category: string;
         itemId: string;
     };
-    const [existingValues, setExistingValues] = useState({});
+    const [existingValues, setExistingValues] = useState<any>({});
     const { showNotification } = useNotifications();
     const { config, updateFrontData } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -90,7 +90,7 @@ function Dashboard() {
                     <MainWithTabs
                         existingValues={existingValues}
                         category={category}
-                        itemId={itemId}
+                        itemId={existingValues?._id}
                         updateCb={update}
                         config={config}
                         activeTenantId={activeTenant?._id}

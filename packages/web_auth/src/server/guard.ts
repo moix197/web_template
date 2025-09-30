@@ -47,7 +47,7 @@ async function requireUserWithRole({
     populate,
     checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
 }: RequireParams) {
-    const token: any = await getToken({ req, secret });
+    const token: any = await getToken({ req: req as any, secret });
     const systemRole = token?.role ?? null;
 
     // Decide allow-lists (explicit wins; else config; else empty)
@@ -159,7 +159,7 @@ function allowedFieldsForAction(
 
         const cfgPass = fieldRoleList
             ? roleAllowed(fieldRoleList, roles.tenantRole)
-            : canDoCategory(configForCategory, action, roles);
+            : canDoCategory(configForCategory, action as "read" | "update", roles);
 
         const implicitPerms = [
             `${categoryName}.fields:${formValue.name}:${action}`,

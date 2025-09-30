@@ -7,6 +7,8 @@ function WorkspacesSwitch({ noItemshref, items, configItems, cb, activeItem }) {
             items={items}
             configItems={configItems}
             cb={cb}
+            noItemsLabel={""}
+            noItemshref={noItemshref}
         ></ValuesSwitcher>
     ) : (
         <div></div>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 function DashboardPage() {
-    const [workspaceData, setWorkspaceData] = useState([]);
+    const [workspaceData, setWorkspaceData] = useState<any[]>([]);
     useDashboardData("tenants", setWorkspaceData, false, null);
     const router = useRouter();
 

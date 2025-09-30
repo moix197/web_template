@@ -107,9 +107,12 @@ function InputSelectSearchable({
         // Filter options based on search text
         if (!optionsToUse) return;
         const filtered = optionsToUse.filter((option) => {
+            const filter = optionsFilter as any;
             if (
-                optionsFilter &&
-                !option[optionsFilter?.key].includes(optionsFilter?.value)
+                filter &&
+                typeof filter === 'object' &&
+                filter?.key &&
+                !option[filter?.key].includes(filter?.value)
             ) {
                 return null;
             }
@@ -190,7 +193,7 @@ function InputSelectSearchable({
         setSearchText(event.target.value);
     }
 
-    useDashboardData(options, setOptionsToUse);
+    useDashboardData(typeof options === 'string' ? options : '', setOptionsToUse);
 
     return (
         <div className="mb-1">

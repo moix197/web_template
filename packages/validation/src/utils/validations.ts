@@ -251,7 +251,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 const it = raw ?? {};
 
                 // validate only present keys defined in the map
-                const filteredItem = pickAllowed(it, allowedItemKeys);
+                const filteredItem = pickAllowed(it, Array.from(allowedItemKeys));
 
                 // Convert string dates to Date objects for array items
                 const convertedItem = convertStringDatesToDateObjects(

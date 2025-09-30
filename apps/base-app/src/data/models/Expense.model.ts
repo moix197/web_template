@@ -106,7 +106,7 @@ expenseSchema.pre("save", async function (next) {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
             this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
+                tenantId: this.tenantId as any,
                 category: "expenses",
                 counterModel: Counter,
             });

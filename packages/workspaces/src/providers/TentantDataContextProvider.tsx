@@ -16,6 +16,7 @@ function TenantDataContainer({
         config: any;
         children: React.ReactNode;
         scopeKey?: string;
+        activeTenantId?: string;
         onTenantsReady?: (tenants: any, scopeKey?: string) => void;
     }>;
 }) {
