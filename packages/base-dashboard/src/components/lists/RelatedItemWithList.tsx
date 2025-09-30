@@ -15,7 +15,7 @@ interface RelatedItemWithListProps {
     itemId: string;
     relatedItem: any;
     parentId: string;
-    reloadData: any;
+    reloadData?: any;
     activeTenantId: string;
 }
 

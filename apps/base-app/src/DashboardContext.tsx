@@ -107,7 +107,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         <NotificationContainer>
             <TenantDataContainer
                 DataHandlerContainer={DashboardDataContainer}
-                activeTenantSlug={tenantSlug}
+                activeTenantSlug={tenantSlug as string}
                 configByTenant={dashboardConfig}
             >
                 {children}

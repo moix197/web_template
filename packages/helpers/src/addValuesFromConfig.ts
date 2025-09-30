@@ -488,15 +488,15 @@ async function runConfigActions(options: {
                         // Sync event data from segment
                         event: {
                             startAt: resultValues.startAt,
-                            endAt: calculateEndTime(resultValues.startAt, resultValues.hours),
+                            endAt: calculateEndTime(resultValues.startAt as string | Date, resultValues.hours as number),
                             timezone: resultValues.timezone,
                             location: resultValues.location ? {
-                                name: resultValues.location.name,
-                                address: resultValues.location.address,
-                                room: resultValues.location.room,
-                                geo: resultValues.location.geo
+                                name: (resultValues.location as any).name,
+                                address: (resultValues.location as any).address,
+                                room: (resultValues.location as any).room,
+                                geo: (resultValues.location as any).geo
                             } : undefined,
-                            contacts: resultValues.contacts || []
+                            contacts: (resultValues.contacts as any) || []
                         },
                         // Store segment reference for future sync
                         custom: {
@@ -574,7 +574,7 @@ async function runConfigActions(options: {
             });
 
             // Execute the update
-            await cb({
+            await (cb as any)({
                 category: operation.category,
                 data: updateData,
                 models,
@@ -597,7 +597,7 @@ async function runConfigActions(options: {
                     Object.assign(updateData, operation.staticValues);
                 }
 
-                await cb({
+                await (cb as any)({
                     category: operation.category,
                     data: updateData,
                     models,

@@ -71,11 +71,13 @@ const dashboardConfig = {
     gyms: { transactions },
 };
 
-function getConfigByCategory(tenantIndustry: string) {
+import type { DashboardConfigs } from "@/types/configs";
+
+function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
     return {
         ...dashboardConfig.common,
-        ...(tenantIndustry ? dashboardConfig[tenantIndustry] : {}),
-    };
+        ...(tenantIndustry ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig] : {}),
+    } as DashboardConfigs;
 }
 
 export { basicConfigs, getConfigByCategory };

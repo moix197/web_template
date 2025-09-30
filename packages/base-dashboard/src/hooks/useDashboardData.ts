@@ -52,6 +52,7 @@ export function useDashboardData(
                             );
                         }
                     }) ?? null;
+
                 setData(found);
             } else {
                 setData(val ?? null);
@@ -66,9 +67,15 @@ export function useDashboardData(
             );
         }
 
-        const hasFilters = Object.keys(filters || {})?.length > 0;
+        const mergedFilters = { ...individualFilter, ...filters };
+        const hasFilters = Object.keys(mergedFilters || {})?.length > 0;
 
-        if (slice !== undefined && slice !== null && !hasFilters) {
+        if (
+            slice !== undefined &&
+            slice !== null &&
+            !hasFilters &&
+            !individualItem
+        ) {
             apply(slice);
             return;
         }
@@ -80,7 +87,7 @@ export function useDashboardData(
             const fetched = await ctx.getAllItems(
                 category,
                 individualFilter,
-                filters
+                mergedFilters
             );
             if (cancelled) return;
             if (currentReq !== reqIdRef.current) return;

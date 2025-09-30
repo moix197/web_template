@@ -30,10 +30,10 @@ type DashboardProps = {
     children: ReactNode;
     config: DashboardConfig;
     scopeKey?: string;
-    preserveCategories?: string[];
+    preserveCategories?: readonly string[];
     activeTenantId?: string;
     onTenantsReady?: (tenants: any, scopeKey?: string) => void;
-    preloadSystemCategories?: string[];
+    preloadSystemCategories?: readonly string[];
 };
 
 function DashboardDataContainer({
@@ -144,15 +144,18 @@ function DashboardDataContainer({
             )
                 return;
 
+            // Merge individualFilter (data) with filters
+            const mergedFilters = { ...data, ...filters };
+
             const hasActiveFilters =
-                filters &&
-                Object.keys(filters).length > 0 &&
-                Object.values(filters).some(
+                mergedFilters &&
+                Object.keys(mergedFilters).length > 0 &&
+                Object.values(mergedFilters).some(
                     (value) => value && value.toString().trim() !== ""
                 );
 
             const filterKey = hasActiveFilters
-                ? JSON.stringify(filters)
+                ? JSON.stringify(mergedFilters)
                 : "none";
             const key = `${category}::${
                 activeTenantId || "none"
@@ -178,7 +181,7 @@ function DashboardDataContainer({
                 activeTenantId: activeTenantId ? activeTenantId : null,
             };
             if (hasActiveFilters)
-                requestParams.filters = JSON.stringify(filters);
+                requestParams.filters = JSON.stringify(mergedFilters);
 
             const response = await getCall("/api/getData", requestParams);
 
