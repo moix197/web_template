@@ -10,10 +10,11 @@ import {
     FooterLinkGroup,
     FooterTitle,
 } from "flowbite-react";
+/*
 import { FaFacebook } from "@react-icons/all-files/fa/FaFacebook";
 import { FaInstagram } from "@react-icons/all-files/fa/FaInstagram";
 import { FaTwitter } from "@react-icons/all-files/fa/FaTwitter";
-
+*/
 interface Props {
     colorSchema?: string;
     brand?:
@@ -52,7 +53,7 @@ const WebFooter = ({
     items = undefined,
     socials = undefined,
 }: Props) => {
-    function getSocialIcon(value: string) {
+    /*function getSocialIcon(value: string) {
         switch (value) {
             case "instagram":
                 return FaInstagram;
@@ -60,7 +61,7 @@ const WebFooter = ({
                 return FaTwitter;
         }
         return FaFacebook;
-    }
+    }*/
 
     return (
         <Footer container className={`rounded-none flex !justify-center`}>
@@ -117,7 +118,7 @@ const WebFooter = ({
                             year={legal?.year}
                         />
                     )}
-                    {socials && (
+                    {/*socials && (
                         <div className="mt-4 flex space-x-6 sm:mt-0 sm:justify-center">
                             {socials.map((item) => (
                                 <FooterIcon
@@ -127,7 +128,7 @@ const WebFooter = ({
                                 />
                             ))}
                         </div>
-                    )}
+                    )*/}
                 </div>
             </div>
         </Footer>
