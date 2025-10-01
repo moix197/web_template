@@ -53,7 +53,7 @@ jobs:
           port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
             # Navigate to staging application directory
-            cd ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
+            cd ${{ secrets.SERVER_PATH || '/home/deploy-staging/web_template' }}
 
             # Pull latest changes from develop branch
             echo "📥 Pulling latest code from develop branch..."
