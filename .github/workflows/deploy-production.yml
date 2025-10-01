@@ -1,0 +1,70 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type "DEPLOY" to confirm production deployment'
+        required: true
+        type: string
+      reason:
+        description: 'Reason for deployment'
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    name: Build and Deploy to Production
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://your-production-url.com
+
+    steps:
+      - name: Validate deployment confirmation
+        run: |
+          if [ "${{ github.event.inputs.confirmation }}" != "DEPLOY" ]; then
+            echo "❌ Deployment cancelled: confirmation must be 'DEPLOY' (case-sensitive)"
+            echo "You entered: ${{ github.event.inputs.confirmation }}"
+            exit 1
+          fi
+          echo "✅ Deployment confirmed"
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run postinstall
+        run: npm run postinstall
+
+      - name: Build production
+        run: npm run build
+        env:
+          NODE_ENV: production
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+
+      - name: Log deployment
+        run: |
+          echo "Deployment triggered by: ${{ github.actor }}"
+          echo "Reason: ${{ github.event.inputs.reason }}"
+          echo "Commit: ${{ github.sha }}"
+
+      # Add your actual deployment steps here
+      # Examples:
+      # - Deploy to Vercel: vercel deploy --prod
+      # - Deploy to Railway: railway up
+      # - Deploy to VPS via PM2: ssh and pm2 reload
+
+      - name: Deployment placeholder
+        run: |
+          echo "🚀 Ready to deploy to production"
+          echo "Add your deployment commands here (Vercel, Railway, PM2, etc.)"
