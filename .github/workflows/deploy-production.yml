@@ -88,7 +88,7 @@ jobs:
 
             # Reload PM2 processes
             echo "🔄 Reloading PM2 processes..."
-            pm2 reload ecosystem.config.js --update-env
+            pm2 reload ecosystem.production.config.js --update-env
 
             # Show PM2 status
             pm2 status
