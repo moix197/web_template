@@ -8,6 +8,8 @@
 npm run dev          # Start development server
 npm run build        # Build all apps and packages
 npm run lint         # Run ESLint (only before packaging)
+pm2 start ecosystem.config.js  # Start production processes
+pm2 reload ecosystem.config.js # Reload processes (zero-downtime)
 ```
 
 ## Architecture
@@ -525,3 +527,71 @@ When a videographer is assigned to a task:
 - Leverages existing `removeMembership()` logic for proper cleanup
 - Handles both direct and indirect mirroring strategies
 - Maintains data consistency across access control system
+
+## Deployment & CI/CD
+
+### Server Environments
+- **Production**: `/home/deploy-prod` - Deploys from `main` branch
+- **Staging**: `/home/deploy-staging` - Deploys from `develop` branch
+
+### GitHub Actions Workflows
+
+**CI Workflow** (`ci.yml`)
+- Runs on all pushes/PRs to `main` and `develop`
+- Validates code: lint, build, test, security audit
+- Does NOT deploy - validation only
+
+**Production Deployment** (`deploy-production.yml`)
+- **Manual trigger only** - Click "Run workflow" in GitHub Actions
+- **Safety confirmation** - Must type "DEPLOY" exactly
+- **Requires deployment reason** for audit trail
+- Deploys to `/home/deploy-prod`
+- Runs: git pull, npm ci, build, PM2 reload
+
+**Staging Deployment** (`deploy-staging.yml`)
+- **Auto-deploys** on push to `develop` branch
+- Deploys to `/home/deploy-staging`
+- Same process as production but automatic
+
+### Required GitHub Secrets
+Add these in: `Repository Settings → Secrets and variables → Actions`
+
+```
+SSH_PRIVATE_KEY    # Full contents of your SSH private key
+SERVER_HOST        # Server IP address
+SERVER_USER        # SSH username (e.g., ubuntu, deploy)
+SERVER_PORT        # Optional: SSH port (defaults to 22)
+SERVER_PATH        # Optional: Custom deployment path (overrides defaults)
+TURBO_TOKEN        # Optional: Turborepo remote cache token
+TURBO_TEAM         # Optional: Turborepo team name
+```
+
+### PM2 Process Management
+Uses `ecosystem.config.js` for zero-downtime deployments:
+- **web-app**: Next.js application (port 3000)
+- **realtime-server**: WebSocket server
+
+```bash
+pm2 start ecosystem.config.js     # Start all processes
+pm2 reload ecosystem.config.js    # Zero-downtime reload
+pm2 status                         # Check process status
+pm2 logs                          # View logs
+```
+
+### Deployment Flow
+1. **Develop features** on `develop` branch
+2. **Push to develop** → Auto-deploys to staging
+3. **Test on staging** environment
+4. **Merge to main** → Does NOT auto-deploy
+5. **Manual production deploy**:
+   - Go to GitHub Actions → "Deploy to Production"
+   - Click "Run workflow"
+   - Type "DEPLOY" + reason
+   - Approve and run
+
+### Safety Features
+- ✅ Production requires manual trigger + confirmation
+- ✅ No accidental deployments from git push
+- ✅ Full audit trail (who, when, why)
+- ✅ CI validates all code before merge
+- ✅ PM2 enables zero-downtime reloads
