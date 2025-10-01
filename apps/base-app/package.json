@@ -21,6 +21,9 @@
         "@moix197/realtime-server": "*",
         "@moix197/payments": "*",
         "@moix197/mailer": "*",
+        "@moix197/forms": "*",
+        "@moix197/next-ui": "*",
+        "@moix197/validation": "*",
         "autoprefixer": "^10.4.19",
         "next": "*",
         "react": "*",
@@ -28,10 +31,7 @@
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "*",
         "postcss": "*",
-        "flowbite-react": "*",
-        "@moix197/forms": "*",
-        "@moix197/next-ui": "*",
-        "@moix197/validation": "*"
+        "flowbite-react": "*"
     },
     "devDependencies": {
         "@types/mongoose": "^5.11.97",
