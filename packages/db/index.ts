@@ -4,6 +4,7 @@ export {
     updateItemFromDb,
     addItemToDb,
     addItemsWithTransaction,
+    checkIfItemExistsOnDb,
 } from "./server/crud";
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
 export { connectToDatabase } from "./utils/connection";
