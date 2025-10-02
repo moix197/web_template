@@ -130,6 +130,11 @@ function QuickMenuWithIcons({
                         deleteItemCb && (await deleteItemCb(item));
                         setdelLoading(false);
                     }}
+                    confirmationData={{
+                        titleText: "Are you sure you want to delete this item?",
+                        confirmText: "Yes, I'm sure",
+                        closeText: "No, cancel",
+                    }}
                     className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
                 >
                     <AiOutlineDelete className="h-4 w-4 " />

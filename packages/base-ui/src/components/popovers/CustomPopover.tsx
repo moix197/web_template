@@ -21,7 +21,7 @@ function CustomPopover({
         >
             {content}
             {/* Arrow pointer */}
-            <span className="absolute top-full  w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-gray-900"></span>
+            <span className="absolute top-[calc(100%-3px)] left-1/2 -translate-x-1/2 w-2 h-2 rotate-45 bg-gray-900 border-r border-b border-third"></span>
         </span>
     );
 }
