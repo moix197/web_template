@@ -7,7 +7,6 @@ const bookSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
-            index: true,
         },
         plan: {
             type: mongoose.Schema.Types.ObjectId,
@@ -46,7 +45,6 @@ const bookSchema = new mongoose.Schema(
         invoiceId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Invoice",
-            index: true,
         },
         paymentId: { type: mongoose.Schema.Types.ObjectId, ref: "Payment" }, // optional legacy/direct-pay
 

@@ -163,7 +163,6 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
             type: Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
-            index: true,
         },
         projectId: {
             type: Schema.Types.ObjectId,
@@ -171,9 +170,9 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
             required: true,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, unique: true, required: true },
 
-        eventDate: { type: Date, required: true, index: true }, // auto-set from segments
+        eventDate: { type: Date, required: true }, // auto-set from segments
 
         timezone: String,
         city: String,

@@ -48,7 +48,6 @@ export interface ProjectDoc {
         role?: string;
     }>;
 
-
     // link to industry-specific doc (optional)
     dataModel?: string; // e.g., "WeddingBooking"
     data?: Types.ObjectId;
@@ -70,13 +69,12 @@ const ProjectSchema = new Schema<ProjectDoc>(
             type: Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
-            index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, unique: true, required: true },
 
-        industry: { type: String, required: true, index: true },
+        industry: { type: String, required: true },
         title: { type: String, required: true, trim: true },
-        code: { type: String, trim: true, index: true },
+        code: { type: String, trim: true },
 
         plan: {
             type: Schema.Types.ObjectId,
@@ -91,7 +89,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
             type: String,
 
             default: "planing",
-            index: true,
         },
         priority: {
             type: String,
@@ -137,7 +134,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
                 role: { type: String, trim: true },
             },
         ],
-
 
         dataModel: { type: String },
         data: { type: Schema.Types.ObjectId, refPath: "dataModel" },

@@ -8,7 +8,8 @@
     "scripts": {
         "build": "turbo run build",
         "dev": "turbo run dev --parallel",
-        "postinstall": "flowbite-react patch && flowbite-react register"
+        "postinstall": "flowbite-react patch && flowbite-react register",
+        "seed:system": "npm run seed:system --workspace=apps/base-app"
     },
     "pipeline": {
         "build": {
