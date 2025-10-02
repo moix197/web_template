@@ -25,12 +25,7 @@ const userTenants = {
                     label: "Role",
                     type: "select",
                     validation: "text",
-                    options: [
-                        { value: "viewer", name: "Viewer" },
-                        { value: "member", name: "Member" },
-                        { value: "admin", name: "Admin" },
-                        { value: "owner", name: "Owner" },
-                    ],
+                    options: "roles",
                 },
                 {
                     name: "status",

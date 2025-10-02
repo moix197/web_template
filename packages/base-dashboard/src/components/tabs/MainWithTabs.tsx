@@ -113,12 +113,7 @@ function MainWithTabs({
     const relatedItemsData = relatedItemsAry.map((relatedItem) => {
         const [data, setData] = useState(null);
         const filter = { [relatedItem.relatedValue]: itemId };
-        /*
-        console.log("---------------------------------------------");
-        console.log("category", relatedItem.name);
-        console.log("filter", filter);
-        console.log("---------------------------------------------");
-        */
+
         useDashboardData(relatedItem.name, setData, null, filter);
 
         return {

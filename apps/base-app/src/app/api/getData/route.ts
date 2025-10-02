@@ -5,23 +5,17 @@ import { getTenantsForUser } from "@moix197/db/server/crud";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import Tenant from "@/data/models/Tenants.model";
 import {
     mergeVisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
+import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
     const paramsObject = Object.fromEntries(searchParams.entries());
     const { category, data, activeTenantId, filters } = paramsObject;
     let dataFromDb;
-
-    console.log("------------------------------");
-    console.log("category", category);
-    console.log("data", data);
-    console.log("filters", filters);
-    console.log("------------------------------");
 
     const skippedCategoriesFromTenantRole = [
         "tenants",
@@ -99,14 +93,24 @@ async function getDataRoute(req: Request): Promise<any> {
             // Build MongoDB query from filters
             Object.keys(parsedFilters).forEach((key) => {
                 const filterValue = parsedFilters[key];
-                if (filterValue && typeof filterValue === "string" && filterValue.trim() !== "") {
+                if (
+                    filterValue &&
+                    typeof filterValue === "string" &&
+                    filterValue.trim() !== ""
+                ) {
                     // Check if it looks like an ObjectId (24 hex chars) or other ID field
-                    if (key.toLowerCase().includes("id") && /^[0-9a-fA-F]{24}$/.test(filterValue)) {
+                    if (
+                        key.toLowerCase().includes("id") &&
+                        /^[0-9a-fA-F]{24}$/.test(filterValue)
+                    ) {
                         // Use exact match for ID fields
                         filterQuery[key] = filterValue;
                     } else {
                         // Use regex for partial string matching (case-insensitive)
-                        filterQuery[key] = { $regex: filterValue, $options: "i" };
+                        filterQuery[key] = {
+                            $regex: filterValue,
+                            $options: "i",
+                        };
                     }
                 }
             });
@@ -115,7 +119,11 @@ async function getDataRoute(req: Request): Promise<any> {
         }
     }
 
-    if (category == "tenants") {
+    if (category == "roles") {
+        // Return role options for the user's tenant industry
+
+        dataFromDb = getRoleOptionsForIndustry(userTenant?.tenantId?.industry);
+    } else if (category == "tenants") {
         dataFromDb = await getTenantsForUser(userToken.id);
         // Apply filters to tenants result if needed
         /*if (Object.keys(filterQuery).length > 0) {
@@ -130,7 +138,7 @@ async function getDataRoute(req: Request): Promise<any> {
             });
         }*/
     } else if (category == "subscriptions") {
-        const finalData = JSON.parse(data);
+        const finalData = JSON.parse(filters);
 
         const userOrOwner =
             finalData?.parent_id == activeTenantId
