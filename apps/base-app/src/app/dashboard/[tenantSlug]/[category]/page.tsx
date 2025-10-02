@@ -149,14 +149,19 @@ const CategoryPage = () => {
                         onClearFilters={handleClearFilters}
                     />
                 )}
-
                 {!isLoading ? (
                     <TableHover
                         data={data}
                         valuesToUse={config[category]?.itemsTable?.values}
+                        category={category}
+                        config={config}
+                        customActions={
+                            config[category]?.itemsTable?.customActions
+                        }
                         itemUrl={`/dashboard${
                             activeTenant?.slug && "/" + activeTenant?.slug
                         }/${category}/`}
+                        activeTenantId={activeTenant?._id}
                     ></TableHover>
                 ) : (
                     <ListSkeleton></ListSkeleton>

@@ -218,6 +218,7 @@ function QuickMenuWithIcons({
                                             action.sourceConfig ||
                                             sourceConfig ||
                                             category;
+
                                         const hookConfig =
                                             config?.[configName]
                                                 ?.customActionHooks?.[
@@ -258,18 +259,11 @@ function QuickMenuWithIcons({
                                             }
                                         );
 
-                                        if (!response.ok) {
-                                            throw new Error(
-                                                `Failed to execute custom action: ${response.statusText}`
-                                            );
-                                        }
-
                                         const result = await response.json();
+
+                                        console.log("result", result);
                                         // Show success notification
-                                        showNotification({
-                                            err: false,
-                                            message: `${action.label} completed successfully!`,
-                                        });
+                                        showNotification(result);
                                     } else if (action.onClick) {
                                         // Legacy onClick approach
                                         await action.onClick(item, itemIndex);

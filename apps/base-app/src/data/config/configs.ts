@@ -18,6 +18,7 @@ import videography_tasks from "./videography_tasks";
 import weddings from "./weddings";
 import tasks from "./tasks";
 import comments from "./comments";
+import interests from "./interests";
 
 const basicConfigs = {
     books,
@@ -40,6 +41,7 @@ const basicConfigs = {
     weddings,
     tasks,
     comments,
+    interests,
 };
 
 const dashboardConfig = {
@@ -66,6 +68,7 @@ const dashboardConfig = {
         projects: videography_projects,
         tasks: videography_tasks,
         weddings,
+        interests,
     },
     system: { books },
     gyms: { transactions },
@@ -76,7 +79,9 @@ import type { DashboardConfigs } from "@/types/configs";
 function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
     return {
         ...dashboardConfig.common,
-        ...(tenantIndustry ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig] : {}),
+        ...(tenantIndustry
+            ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig]
+            : {}),
     } as DashboardConfigs;
 }
 

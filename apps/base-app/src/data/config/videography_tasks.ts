@@ -1,4 +1,5 @@
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
+import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
 import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
 import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
@@ -31,6 +32,22 @@ const videography_tasks = {
                 value: "actions",
                 type: "quickMenu",
                 className: "!col-span-2 sm:justify-center",
+            },
+        ],
+        customActions: [
+            {
+                label: "Show Interest",
+                title: "Express interest in working on this task",
+                popoverText: "Show interest",
+                icon: FaHandPaper,
+                hookType: "showInterest",
+                targetCategory: "interests",
+                confirmModal: {
+                    active: true,
+                    titleText: "Show your interest in this task?",
+                    confirmText: "Yes, I'm interested",
+                    closeText: "Cancel",
+                },
             },
         ],
     },
@@ -270,6 +287,30 @@ const videography_tasks = {
                     type: "text",
                     validation: "name",
                 },
+                {
+                    name: "visibility",
+                    label: "visibility",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        {
+                            value: "private",
+                            name: "private",
+                        },
+                        {
+                            value: "public",
+                            name: "public",
+                        },
+                        {
+                            value: "videographers",
+                            name: "videographers",
+                        },
+                        {
+                            value: "admin_team",
+                            name: "admin team",
+                        },
+                    ],
+                },
                 /*{
                     name: "projectId",
                     label: "Project",
@@ -485,8 +526,15 @@ const videography_tasks = {
                 allowAssignees: true,
                 allowTenantOwner: true,
             },
-            client_review: {
+            admin_team: {
                 allowedRoles: ["owner", "admin"],
+                allowCreator: true,
+                allowOwner: true,
+                allowAssignees: false,
+                allowTenantOwner: true,
+            },
+            videographers: {
+                allowedRoles: ["owner", "admin", "videographer"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: false,
@@ -497,8 +545,9 @@ const videography_tasks = {
             "private",
             "public",
             "hidden",
+            "videographers",
             "production_team",
-            "client_review",
+            "admin_team",
         ],
         defaultVisibility: "private",
     } as VisibilityConfig,
@@ -531,6 +580,32 @@ const videography_tasks = {
             // }
         ],
     } as AccessMirroringConfig,
+
+    // Custom action hooks configuration
+    customActionHooks: {
+        showInterest: {
+            type: "newItem",
+            category: "interests",
+            staticValues: {
+                status: "pending",
+                scope: "tasks",
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId._id",
+                userTenantId: "userTenant._id",
+            },
+            valuesToUseForNewItem: [
+                {
+                    keyForNewItem: "scopeId",
+                    keyToGetValueFrom: "_id",
+                },
+                {
+                    keyForNewItem: "scope",
+                    staticValue: "tasks",
+                },
+            ],
+        },
+    },
 };
 
 export default videography_tasks;

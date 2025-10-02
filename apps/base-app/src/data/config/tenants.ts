@@ -181,6 +181,12 @@ const tenants = {
                                 value: "status",
                                 className: "!col-span-1 sm:justify-center",
                             },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "sm:justify-center",
+                            },
                         ],
                     },
                     //TODO ADD REST OF THE DATA HERE
