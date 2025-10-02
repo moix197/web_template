@@ -101,7 +101,7 @@ expenseSchema.index({ tenantId: 1, category: 1, periodMonth: 1, status: 1 });
 expenseSchema.index({ tenantId: 1, seqId: 1 });
 
 // Pre-save hook to generate seqId for new documents
-expenseSchema.pre("save", async function (next) {
+expenseSchema.pre("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {

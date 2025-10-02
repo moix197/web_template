@@ -18,7 +18,7 @@ const planSchema = new Schema(
             default: null,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true },
+        seqId: { type: Number, index: true, unique: true, required: true },
 
         // Catalog fields
         code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug
@@ -84,7 +84,7 @@ planSchema.virtual("priceCents").get(function () {
 });
 
 // Pre-save hook to generate seqId for new documents
-planSchema.pre("save", async function (next) {
+planSchema.pre("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {

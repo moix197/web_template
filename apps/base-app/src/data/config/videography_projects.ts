@@ -196,7 +196,7 @@ const videography_projects = {
                 keyToDisplay: "email",
                 optionsFilter: {
                     key: "roles",
-                    value: "vendor",
+                    value: "customer",
                 },
                 options: "contacts",
             },
