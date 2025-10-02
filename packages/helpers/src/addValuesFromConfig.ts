@@ -293,8 +293,14 @@ async function buildValuesFromConfig(
                         tempData[dataitem?.key] = workingValues[dataitem?.value];
                     }
                 }
+
+                // Support dynamic category names like "{scope}" using interpolateString
+                const categoryName = item.name.includes('{')
+                    ? interpolateString(item.name, workingValues)
+                    : item.name;
+
                 const result = await getCb({
-                    category: item.name,
+                    category: categoryName,
                     data: tempData,
                     models,
                     skipNotFound: item?.skipNotFound || false,
@@ -624,4 +630,4 @@ async function runConfigActions(options: {
     return resultValues;
 }
 
-export { buildValuesFromConfig, runConfigActions };
+export { buildValuesFromConfig, runConfigActions, interpolateString };

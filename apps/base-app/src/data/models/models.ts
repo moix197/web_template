@@ -22,6 +22,7 @@ import Comment from "./Comment.model";
 import Wedding from "./Weddings.model";
 import Counter from "./Counter.model";
 import Membership from "./Membership.model";
+import Interest from "./Interest.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -49,6 +50,7 @@ const basicModels = {
     weddings: Wedding,
     counters: Counter,
     memberships: Membership,
+    interests: Interest,
     //usage: Usage,
 };
 

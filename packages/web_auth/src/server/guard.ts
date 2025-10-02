@@ -113,6 +113,7 @@ async function requireUserWithRole({
             throw new Error("Missing industry for permission check.");
         const roleKey = userTenant?.role; // from your membership
         const permSet = expandPermissions(industry, roleKey);
+
         if (!hasAll(permSet, requiredPermissions)) {
             throw new Error(
                 "You don't have the required permissions to perform that action"
@@ -159,7 +160,11 @@ function allowedFieldsForAction(
 
         const cfgPass = fieldRoleList
             ? roleAllowed(fieldRoleList, roles.tenantRole)
-            : canDoCategory(configForCategory, action as "read" | "update", roles);
+            : canDoCategory(
+                  configForCategory,
+                  action as "read" | "update",
+                  roles
+              );
 
         const implicitPerms = [
             `${categoryName}.fields:${formValue.name}:${action}`,

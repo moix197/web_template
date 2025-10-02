@@ -3,6 +3,41 @@
 ## Project Overview
 **Base Template Monorepo** - A data-driven Next.js monorepo template with auto-generated CRUD operations, forms, and UI components.
 
+## Quick Reference - Read This First
+
+### Before Writing ANY Code
+1. ✅ **Check `@moix197/helpers`** - Reuse existing utility functions
+2. ✅ **Use existing hooks** - `addValue`, `newItem`, `updateItem` only
+3. ✅ **Validate everything** - Always use `validateValuesFromDataModelAndReturnOnlyValidOnes`
+4. ✅ **Keep routes clean** - Put logic in hooks and helpers, not route handlers
+5. ❌ **Never hardcode** - Use config-driven patterns
+6. ❌ **Never trust frontend** - Always validate on backend
+
+### Most Common Helpers
+```typescript
+// From @moix197/helpers
+import {
+    getByPath,           // Get nested values: getByPath(obj, "user.email")
+    setNestedValue,      // Set nested values
+    interpolateString,   // Replace {field} with values
+    runConfigActions     // Execute lifecycle hooks
+} from "@moix197/helpers";
+```
+
+### Most Common Hook Pattern
+```typescript
+beforeNew: [{
+    type: "addValue",
+    staticValues: { status: "pending" },
+    userValues: { createdBy: "userTenant._id" },
+    fromDbValues: [{
+        name: "projects",  // or "{scope}" for dynamic
+        dynamicData: [{ key: "_id", value: "projectId" }],
+        valuesToUse: [{ key: "title", value: "title" }]
+    }]
+}]
+```
+
 ## Quick Commands
 ```bash
 npm run dev          # Start development server
@@ -113,6 +148,209 @@ beforeNew: [{
         }]
     }]
 }]
+```
+
+## Lifecycle Hooks System
+
+### CRITICAL: Always Reuse Existing Hook Types
+**NEVER create new hook types in `addValuesFromConfig.ts`** - always use existing generic hooks:
+- `addValue` - Add/merge values (static, user context, from DB)
+- `newItem` - Create related items
+- `updateItem` - Update related items
+
+### Available Hook Types
+
+#### 1. `addValue` - Add/Merge Values
+Adds or merges values into the current item data. **Most commonly used hook.**
+
+```typescript
+beforeNew: [{
+    type: "addValue",
+    staticValues: {
+        status: "pending",
+        kind: "video_task"
+    },
+    userValues: {
+        createdBy: "userTenant._id",
+        "createdBy.email": "userTenant.display.email"
+    },
+    fromDbValues: [{
+        name: "projects",  // Collection to query
+        dynamicData: [{ key: "_id", value: "projectId" }],  // Query filter
+        valuesToUse: [{ key: "projectTitle", value: "title" }]  // Extract values
+    }]
+}]
+```
+
+**Dynamic Collection Names** (NEW):
+```typescript
+fromDbValues: [{
+    name: "{scope}",  // Uses value from scope field
+    dynamicData: [{ key: "_id", value: "scopeId" }],
+    skipNotFound: false,  // Throws error if not found
+    valuesToUse: []  // Just validate existence
+}]
+```
+
+#### 2. `newItem` - Create Related Items
+Creates new items in other collections during lifecycle events.
+
+```typescript
+afterUpdate: [{
+    type: "newItem",
+    condition: {
+        path: "status",
+        equals: "accepted"
+    },
+    category: "memberships",
+    staticValues: {
+        direct: true,
+        status: "active"
+    },
+    insertedItemValues: {
+        scope: "scope",           // Copy from current item
+        scopeId: "scopeId",
+        userId: "userId"
+    }
+}]
+```
+
+#### 3. `updateItem` - Update Related Items
+Updates existing items in other collections.
+
+```typescript
+afterUpdate: [{
+    type: "updateItem",
+    category: "projects",
+    filter: { _id: "projectId" },
+    data: {
+        lastUpdated: new Date()
+    }
+}]
+```
+
+### Custom Action Hooks
+
+Define reusable actions triggered from UI buttons. **Use existing hooks, don't hardcode!**
+
+```typescript
+customActionHooks: {
+    showInterest: {
+        type: "newItem",  // ← Existing hook type
+        category: "interests",
+        staticValues: {
+            status: "pending",
+            scope: "tasks"
+        },
+        userValues: {
+            tenantId: "userTenant.tenantId._id",
+            userTenantId: "userTenant._id"
+        },
+        valuesToUseForNewItem: [
+            {
+                keyForNewItem: "scopeId",
+                keyToGetValueFrom: "_id"
+            },
+            {
+                keyForNewItem: "scope",
+                staticValue: "tasks"  // Can set static values
+            }
+        ]
+    }
+}
+```
+
+**Frontend Integration:**
+```typescript
+itemsTable: {
+    customActions: [{
+        label: "Show Interest",
+        icon: FaHandPaper,
+        hookType: "showInterest",  // References customActionHooks key
+        targetCategory: "interests",
+        confirmModal: {
+            active: true,
+            titleText: "Show your interest?",
+            confirmText: "Yes",
+            closeText: "Cancel"
+        }
+    }]
+}
+```
+
+### Hook Execution Flow
+
+1. **Frontend** (`QuickMenuWithIcons`):
+   - User clicks custom action button
+   - Transforms data using `valuesToUseForNewItem`
+   - Merges `staticValues` from hook config
+   - Sends to `/api/create`
+
+2. **Backend** (`/api/create`):
+   - Validates data against target category's `forms.new`
+   - Runs target category's `beforeNew` hooks
+   - Creates item with validated + merged values
+   - Runs `afterNew` hooks
+
+### Hook Rules
+
+1. ✅ **DO**: Reuse existing hook types (`addValue`, `newItem`, `updateItem`)
+2. ✅ **DO**: Use `fromDbValues` for database lookups and validation
+3. ✅ **DO**: Use `{fieldName}` syntax for dynamic collection names
+4. ❌ **DON'T**: Create new hardcoded hook types in backend
+5. ❌ **DON'T**: Put business logic in route handlers - use hooks
+6. ❌ **DON'T**: Skip validation - always validate user input
+
+## Helper Functions - ALWAYS Reuse Before Creating
+
+### Core Principle
+**Before writing ANY utility function, check if it exists in `@moix197/helpers`!**
+
+### Essential Helpers Reference
+
+**From `helpers/src/utils.ts`:**
+```typescript
+import {
+    getByPath,          // Get nested object values: getByPath(obj, "user.email")
+    setNestedValue,     // Set nested values: setNestedValue(obj, "user.email", "x@y.com")
+    slugify,            // Convert strings to URL-safe slugs
+    flattenUpdateObject // Flatten nested objects for MongoDB updates
+} from "@moix197/helpers";
+```
+
+**From `helpers/src/addValuesFromConfig.ts`:**
+```typescript
+import {
+    interpolateString,  // Replace {fieldName} with values: interpolateString("Hello {name}", data)
+    runConfigActions,   // Execute lifecycle hooks
+} from "@moix197/helpers";
+```
+
+### When to Create New Helpers
+
+Only create new helpers if:
+1. ✅ Functionality doesn't exist in `@moix197/helpers`
+2. ✅ Will be reused in 3+ places
+3. ✅ Is a pure function (no side effects)
+4. ✅ Has a single, clear responsibility
+
+**Process:**
+1. Check `packages/helpers/src/` for existing functions
+2. If similar exists, extend it rather than duplicate
+3. Add to `utils.ts` and export
+4. Document with JSDoc comments
+
+### Example: Reusing interpolateString
+
+```typescript
+// ❌ BAD: Reimplementing interpolation
+function replaceValues(template: string, data: any) {
+    return template.replace(/\{([^}]+)\}/g, (_, key) => data[key]);
+}
+
+// ✅ GOOD: Using existing helper
+import { interpolateString } from "@moix197/helpers";
+const result = interpolateString("Hello {user.name}", data);
 ```
 
 ## Development Patterns
@@ -247,10 +485,12 @@ weddings: {
 ## Development Guidelines
 
 ### Code Quality
-- **ALWAYS REUSE EXISTING CODE**: Check for similar functionality before creating new
+- **ALWAYS REUSE EXISTING CODE**: Check `@moix197/helpers` before writing ANY utility function
+- **Check Existing Hooks**: Use `addValue`, `newItem`, `updateItem` - never create new hook types
 - **Descriptive Naming**: Use clear, self-documenting names
 - **Config-Driven**: Pass configs to packages, avoid hard-coding
 - **Security First**: Always validate user input, never trust frontend data
+- **No Messy Routes**: Keep route handlers clean - use hooks and helpers for logic
 
 ### Package Structure
 - **New Features = New Packages**: Each major feature gets its own package
@@ -296,112 +536,60 @@ weddings: {
 - **Config not showing**: Verify category name matches config name
 - **Multi-config issues**: Ensure `model` field points to correct collection
 
-## Custom Actions for Field Lists
+## Backend Validation with fromDbValues
 
-**Use Case**: Execute backend operations from field list UI (e.g., creating tasks from wedding segments)
+### Dynamic Collection Validation
+Use `{fieldName}` syntax to validate against dynamic collections:
 
-**Architecture**: Custom actions use a `hookType` identifier that triggers backend hooks via API calls, maintaining proper security and validation.
-
-### ❌ WRONG: Never execute backend code on frontend
 ```typescript
-customActions: [{
-    label: "Create Tasks",
-    onClick: async (item) => {
-        // This tries to run backend code on frontend - WILL FAIL
-        await runConfigActions(...);
-    }
+beforeNew: [{
+    type: "addValue",
+    fromDbValues: [{
+        name: "{scope}",  // Dynamic: uses value from scope field
+        dynamicData: [{ key: "_id", value: "scopeId" }],
+        skipNotFound: false,  // Throws error if item doesn't exist
+        valuesToUse: []  // Just validate, don't extract values
+    }]
 }]
 ```
 
-### ✅ CORRECT: Use hookType for backend operations
+**Security Benefit**: Prevents users from creating records with fake/invalid foreign keys.
+
+**Example Use Case**: Validate that `scopeId` actually exists in the `scope` collection before creating an Interest record.
+
+### fromDbValues Features
+
+**Static Collection:**
 ```typescript
-customActions: [{
-    label: "Create Tasks",
-    title: "Create tasks for this segment",
-    icon: FaTasks,
-    hookType: "segmentTaskSync", // References backend hook
+fromDbValues: [{
+    name: "projects",  // Hardcoded collection
+    dynamicData: [{ key: "_id", value: "projectId" }],
+    valuesToUse: [{ key: "projectTitle", value: "title" }]
 }]
 ```
 
-### Complete Custom Action Flow
-
-**1. Config Structure**: Define custom actions with `hookType`
+**Dynamic Collection:**
 ```typescript
-// In weddings.ts config
-forms: {
-    update: {
-        fieldList: [{
-            name: "segments",
-            customActions: [{
-                label: "Create Tasks",
-                icon: FaTasks,
-                hookType: "segmentTaskSync",
-            }]
-        }]
-    }
-},
-segmentHooks: {
-    segmentTaskSync: {
-        type: "segmentTaskSync",
-        taskTemplates: [{
-            kind: "shoot",
-            title: "Shoot {kind} session",
-            description: "Capture {kind} at {location.name}",
-            priority: "high",
-            estimateMin: 120,
-        }],
-        syncFields: ["startAt", "endAt", "location"]
-    }
-}
+fromDbValues: [{
+    name: "{scope}",  // Uses scope field value
+    dynamicData: [{ key: "_id", value: "scopeId" }],
+    valuesToUse: []
+}]
 ```
 
-**2. Frontend Handling**: `QuickMenuWithIcons` detects `hookType` and makes API call
+**Array Enrichment:**
 ```typescript
-if (action.hookType) {
-    // Makes secure API call to backend
-    const response = await fetch("/api/create", {
-        method: "POST",
-        body: JSON.stringify({
-            customActionType: action.hookType,
-            relatedItemData: item, // The segment data
-            category: "tasks",
-            data: {}
-        })
-    });
-}
+fromDbValues: [{
+    name: "userTenants",
+    arrayField: "assignees",  // Array to enrich
+    matchKey: "subjectId",    // Field in array items
+    batchLookup: true,
+    valuesToUse: [
+        { key: "display.name", value: "display.name" },
+        { key: "display.email", value: "display.email" }
+    ]
+}]
 ```
-
-**3. Backend Processing**: `/api/create` route handles custom actions
-```typescript
-if (body.customActionType) {
-    const customConfig = getCustomActionConfig(body.customActionType);
-    // Executes hook with proper authentication & validation
-    await runConfigActions({
-        config: [customConfig],
-        values: body.relatedItemData,
-        user: userToken,
-        cb: operationCallback, // Actually creates database records
-        models: basicModels
-    });
-}
-```
-
-### Security Features
-- ✅ **Authentication**: All custom actions go through `requireUserWithRole`
-- ✅ **Validation**: Backend validates all data before processing
-- ✅ **Permission Checks**: Users need appropriate permissions for target category
-- ✅ **Tenant Isolation**: Actions respect tenant boundaries
-
-### Supported Hook Types
-- `segmentTaskSync`: Creates tasks from wedding segments with templates
-- *Extensible*: Add new hook types to `runConfigActions` as needed
-
-### Custom Action Rules
-1. **NEVER** put backend code in `onClick` functions in configs
-2. **ALWAYS** use `hookType` to reference backend hooks
-3. **DEFINE** hooks in config's `segmentHooks` or similar sections
-4. **ENSURE** proper permissions exist for the target category (e.g., `tasks:create`)
-5. **TEST** custom actions thoroughly as they bypass normal form validation
 
 ## Access Control System
 
