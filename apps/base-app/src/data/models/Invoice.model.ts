@@ -98,7 +98,7 @@ invoiceSchema.index(
 invoiceSchema.index({ tenantId: 1, seqId: 1 });
 
 // Pre-save hook to generate seqId for new documents
-invoiceSchema.pre("save", async function (next) {
+invoiceSchema.pre("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {

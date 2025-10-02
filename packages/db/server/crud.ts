@@ -9,7 +9,12 @@ import {
 } from "../utils/crud";
 import { transformObjectIds } from "../utils/helpers";
 import { ObjectId } from "mongodb";
-import { buildVisibilityQuery, buildMembershipBasedVisibilityQuery, VisibilityContext, VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
+import {
+    buildVisibilityQuery,
+    buildMembershipBasedVisibilityQuery,
+    VisibilityContext,
+    VisibilityConfig,
+} from "@moix197/helpers/src/visibilitySystem";
 
 export interface GetDataFromDbProps {
     category: string;
@@ -58,9 +63,16 @@ async function getDataFromDb({
                 }
             }
         } catch (error) {
-            console.error('Failed to apply membership-based visibility:', error);
+            console.error(
+                "Failed to apply membership-based visibility:",
+                error
+            );
             // Fallback to basic visibility query
-            const visibilityQuery = buildVisibilityQuery(visibilityConfig, visibilityContext, category);
+            const visibilityQuery = buildVisibilityQuery(
+                visibilityConfig,
+                visibilityContext,
+                category
+            );
             if (Object.keys(visibilityQuery).length > 0) {
                 if (Object.keys(filter).length > 0) {
                     filter = { $and: [filter, visibilityQuery] };
@@ -124,7 +136,12 @@ interface AddItemToDbProps {
     populate?: any;
     modelKey?: string;
 }
-async function addItemToDb({ category, data, models, modelKey }: AddItemToDbProps) {
+async function addItemToDb({
+    category,
+    data,
+    models,
+    modelKey,
+}: AddItemToDbProps) {
     const actualModelKey = modelKey || category;
     const insertItem = await insertDocument(models[actualModelKey], data);
 
@@ -137,7 +154,7 @@ async function addItemToDb({ category, data, models, modelKey }: AddItemToDbProp
 
 interface AddItemsWithTransactionProps {
     operations: Array<{
-        type: 'insert' | 'update';
+        type: "insert" | "update";
         category: string;
         data?: any;
         filter?: any;
@@ -147,35 +164,42 @@ interface AddItemsWithTransactionProps {
     models: any;
 }
 
-async function addItemsWithTransaction({ operations, models }: AddItemsWithTransactionProps) {
+async function addItemsWithTransaction({
+    operations,
+    models,
+}: AddItemsWithTransactionProps) {
     // Prepare operations for the transaction function
-    const preparedOperations = operations.map(operation => {
+    const preparedOperations = operations.map((operation) => {
         const actualModelKey = operation.modelKey || operation.category;
 
-        if (operation.type === 'insert') {
+        if (operation.type === "insert") {
             return {
-                type: 'insert',
+                type: "insert",
                 category: operation.category,
                 model: models[actualModelKey],
-                data: operation.data
+                data: operation.data,
             };
-        } else if (operation.type === 'update') {
+        } else if (operation.type === "update") {
             return {
-                type: 'update',
+                type: "update",
                 category: operation.category,
                 collection: models[actualModelKey],
                 filter: operation.filter,
-                update: operation.update
+                update: operation.update,
             };
         }
 
         throw new Error(`Unknown operation type: ${operation.type}`);
     });
 
-    const result = await insertMultipleDocumentsWithTransaction(preparedOperations);
+    const result = await insertMultipleDocumentsWithTransaction(
+        preparedOperations
+    );
 
     if (result.err) {
-        throw new Error(`Transaction failed: ${result.error?.message || 'Unknown error'}`);
+        throw new Error(
+            `Transaction failed: ${result.error?.message || "Unknown error"}`
+        );
     }
 
     return result.results;
@@ -205,7 +229,7 @@ async function checkIfItemExistsOnDb({
 
     if (!dataFromDb && !skipNotFound) {
         throw new Error(
-            "The item doesn't exists in the DB, please contact a system admin"
+            `The item doesn't exists in the, please contact a system admin`
         );
     }
 

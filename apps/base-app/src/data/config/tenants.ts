@@ -40,7 +40,7 @@ const tenants = {
             type: "newItem",
             category: "userTenants",
             insertedItemValues: {
-                tenantId: "id",
+                tenantId: "_id",
             },
             userValues: {
                 userId: "id",

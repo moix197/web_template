@@ -164,7 +164,7 @@ contactSchema.index({
 });
 
 // Pre-save hook to generate seqId for new documents
-contactSchema.pre("save", async function (next) {
+contactSchema.pre("validate", async function (next) {
     try {
         // Only generate seqId for new documents
         if (this.isNew && !this.seqId) {
