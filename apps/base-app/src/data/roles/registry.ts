@@ -76,6 +76,7 @@ export const industryRoleRegistry: Record<
                 "expenses:*",
                 "weddings:*",
                 "interests:*",
+                "roles:*",
             ],
         },
         admin: {

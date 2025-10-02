@@ -36,7 +36,7 @@ interface InputSelectProps {
     setMultiValue?: (value: any) => void;
     isMultiValue?: boolean;
     toolTipData?: string;
-    options?: any[];
+    options?: any[] | string;
     keyToUseAsValue?: string;
     keyToDisplay?: string;
     operationType?: string;
@@ -74,6 +74,12 @@ function InputSelect({
         }
     }, []);
 
+    useEffect(() => {
+        if (options == "roles") {
+            console.log("optionsTouse", optionsToUse);
+        }
+    }, [optionsToUse]);
+
     async function update(newValue, selectedOption) {
         if (latestValue == newValue || operationType !== "update") return;
         setIsLoading(true);
@@ -88,7 +94,7 @@ function InputSelect({
                     : selectedOption.innerHTML; // fallback to label for backward compatibility
 
                 // Set value using nested path if specified
-                if (item?.key.includes('.')) {
+                if (item?.key.includes(".")) {
                     setNestedValue(tempObj, item.key, valueToSet);
                 } else {
                     tempObj[item?.key] = valueToSet;
@@ -111,7 +117,7 @@ function InputSelect({
                 : selectedOption.innerHTML; // fallback to label for backward compatibility
 
             // Use nested setter if available, otherwise use direct setter
-            if (item?.key.includes('.')) {
+            if (item?.key.includes(".")) {
                 // For nested paths, we need to handle setter differently
                 // This assumes setters can handle nested updates or we create a temporary object
                 const tempObj = {};
@@ -129,7 +135,10 @@ function InputSelect({
     //TODO PASS THE OPTIONS FROM THE MAIN APP PARENT DONE TO USE
     //DOING THIS BECAUSE IS QUICK AND THERE'S OTHER STUFF TO
     //PRIORITIZE NOW
-    useDashboardData(typeof options === 'string' ? options : '', setOptionsToUse);
+    useDashboardData(
+        typeof options === "string" ? options : "",
+        setOptionsToUse
+    );
 
     return (
         <div className="mb-1">
@@ -167,19 +176,31 @@ function InputSelect({
                         if (operationType !== "update") {
                             // Find the selected option object from optionsToUse
                             const selectedOption = optionsToUse.find(
-                                option => (option[keyToUseAsValue] || option.value) === e.target.value
+                                (option) =>
+                                    (option[keyToUseAsValue] ||
+                                        option.value) === e.target.value
                             );
-                            setValueForExtraOptions(selectedOption || { innerHTML: e.target.selectedOptions[0].innerHTML });
+                            setValueForExtraOptions(
+                                selectedOption || {
+                                    innerHTML:
+                                        e.target.selectedOptions[0].innerHTML,
+                                }
+                            );
                         }
                         setValue(e.target.value);
 
                         // Find the selected option object for update function
                         const selectedOption = optionsToUse.find(
-                            option => (option[keyToUseAsValue] || option.value) === e.target.value
+                            (option) =>
+                                (option[keyToUseAsValue] || option.value) ===
+                                e.target.value
                         );
                         update(
                             e.target.value,
-                            selectedOption || { innerHTML: e.target.selectedOptions[0].innerHTML }
+                            selectedOption || {
+                                innerHTML:
+                                    e.target.selectedOptions[0].innerHTML,
+                            }
                         );
                     }}
                     disabled={disable}

@@ -161,6 +161,7 @@ function DashboardDataContainer({
                 activeTenantId || "none"
             }::${filterKey}`;
 
+            console.log("----------------------");
             if (inflightRef.current.has(key)) return;
 
             const cached = Array.isArray(dataByCategoryRef.current?.[category])
