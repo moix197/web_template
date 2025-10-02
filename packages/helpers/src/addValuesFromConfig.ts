@@ -7,6 +7,12 @@ import {
     slugify,
 } from "./utils";
 
+// ---------- types ----------
+type Condition = {
+    path: string;      // e.g., "userTenant.tenantId.isSystem"
+    equals: any;       // value to match
+};
+
 // ---------- rule functions (simple, pure) ----------
 type RuleFn = (args: {
     workingValues: Record<string, unknown>; // the object we're basing values on
@@ -363,6 +369,13 @@ async function runConfigActions(options: {
 
     for (const modType of config) {
         if (!modType?.type) continue;
+
+        // Check condition if present (universal conditional logic)
+        if (modType.condition) {
+            const actualValue = getByPath(user, modType.condition.path);
+            const conditionMet = actualValue === modType.condition.equals;
+            if (!conditionMet) continue; // Skip this entire config block
+        }
 
         // Check if this hook should run based on changed fields
         if (modType.triggerFields && changedFields) {

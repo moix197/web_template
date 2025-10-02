@@ -39,14 +39,29 @@ const plans = {
             },
         ],
     },
-    /*beforeNew: [
-		{
-			type: "addValue",
-			userValues: {
-				ownerId: "activeTenantId",
-			},
-		},
-	],*/
+    beforeNew: [
+        {
+            type: "addValue",
+            condition: {
+                path: "userTenant.tenantId.isSystem",
+                equals: true,
+            },
+            staticValues: {
+                ownerType: "system",
+                targetType: "tenant",
+            },
+        },
+        {
+            type: "addValue",
+            modifiedValues: [
+                {
+                    name: "code",
+                    rule: "slug",
+                    valueToUse: "code",
+                },
+            ],
+        },
+    ],
     forms: {
         read: {
             //TODO fix that this is required even if the vlaues is passed in the registry
