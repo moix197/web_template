@@ -73,10 +73,6 @@ const dashboardConfig = {
     weddings: {
         categories: [
             {
-                name: "books",
-                config: booksConfig,
-            },
-            {
                 name: "projects",
                 config: videography_projects,
             },

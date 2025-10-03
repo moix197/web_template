@@ -64,7 +64,6 @@ const dashboardConfig = {
         comments,
     },
     weddings: {
-        books,
         projects: videography_projects,
         tasks: videography_tasks,
         weddings,
