@@ -18,7 +18,6 @@ import { FaMinus } from "@react-icons/all-files/fa/FaMinus";
 import { IoIosArrowBack } from "@react-icons/all-files/io/IoIosArrowBack";
 import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
 import type { FC, SVGProps } from "react";
-import { WorkspacesSwitch } from "@moix197/workspaces";
 import { LogOutButton } from "@moix197/web_auth";
 import { useParams, usePathname } from "next/navigation";
 

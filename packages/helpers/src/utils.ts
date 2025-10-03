@@ -190,6 +190,45 @@ function isEncrypted(data: any): boolean {
     );
 }
 
+/**
+ * Safely stores data in localStorage with JSON serialization
+ * @param key - The localStorage key
+ * @param value - The value to store (will be JSON stringified)
+ * @returns boolean - true if successful, false if failed
+ */
+function setLocalStorage(key: string, value: any): boolean {
+    if (typeof window === "undefined") return false;
+
+    try {
+        const serializedValue = JSON.stringify(value);
+        window.localStorage.setItem(key, serializedValue);
+        return true;
+    } catch (error) {
+        console.error(`Failed to set localStorage key "${key}":`, error);
+        return false;
+    }
+}
+
+/**
+ * Safely retrieves data from localStorage with JSON parsing
+ * @param key - The localStorage key
+ * @param defaultValue - Optional default value if key doesn't exist or parsing fails
+ * @returns The parsed value or defaultValue
+ */
+function getLocalStorage<T = any>(key: string, defaultValue?: T): T | null {
+    if (typeof window === "undefined") return defaultValue ?? null;
+
+    try {
+        const item = window.localStorage.getItem(key);
+        if (item === null) return defaultValue ?? null;
+
+        return JSON.parse(item) as T;
+    } catch (error) {
+        console.error(`Failed to get localStorage key "${key}":`, error);
+        return defaultValue ?? null;
+    }
+}
+
 export {
     slugify,
     getByPath,
@@ -205,4 +244,6 @@ export {
     encryptCredentials,
     decryptCredentials,
     isEncrypted,
+    setLocalStorage,
+    getLocalStorage,
 };

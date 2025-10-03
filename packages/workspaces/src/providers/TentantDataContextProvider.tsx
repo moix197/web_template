@@ -1,5 +1,6 @@
 import RealtimeDashboardBridge from "@/RealtimeDashboardBrige";
 import { createContext, useCallback, useMemo, useState } from "react";
+import { setLocalStorage } from "@moix197/helpers";
 
 const TenantDataContext = createContext<any>(null);
 
@@ -38,6 +39,11 @@ function TenantDataContainer({
 
             if (nextIndustry && nextIndustry !== activeTenantIndustry) {
                 setActiveTenantIndustry(nextIndustry);
+            }
+
+            // Save the active tenant slug to localStorage when loaded
+            if (matchBySlug?.slug) {
+                setLocalStorage("lastTenantSlug", matchBySlug.slug);
             }
         },
         [activeTenantSlug, activeTenantIndustry]
