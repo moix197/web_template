@@ -29,6 +29,26 @@ export function buildAuthOptions({
             signOut: "/",
         },
         callbacks: {
+            async redirect({ url, baseUrl }) {
+                // relative urls -> allow
+                console.log("---------------------------------");
+                console.log("url", url);
+                console.log("baseUrl", baseUrl);
+                console.log("---------------------------------");
+
+                if (url.startsWith("/")) return `${baseUrl}${url}`;
+
+                // allow absolute urls from same origin (compare origins)
+                try {
+                    if (new URL(url).origin === new URL(baseUrl).origin)
+                        return url;
+                } catch (e) {
+                    // invalid URL will fallthrough to return baseUrl
+                }
+
+                // everything else -> base
+                return baseUrl;
+            },
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
                 if (user) {

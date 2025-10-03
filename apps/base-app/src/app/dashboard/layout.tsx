@@ -12,6 +12,7 @@ import {
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { useRouter, useParams } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
+import { setLocalStorage } from "@moix197/helpers";
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { config } = useContext(DashboardDataContext);
@@ -94,6 +95,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     activeItem: activeTenant,
                     cb: async (tenant) => {
                         if (tenant?._id == activeTenant?._id) return;
+                        // Save the selected tenant to localStorage
+                        setLocalStorage("lastTenantSlug", tenant?.slug);
                         router.push(`/dashboard/${tenant?.slug}`);
                     },
                 }}
