@@ -80,8 +80,8 @@ export const industryRoleRegistry: Record<
             ],
         },
         admin: {
-            key: "owner",
-            label: "Owner",
+            key: "admin",
+            label: "Admin",
             permissions: [
                 "plans:*",
                 "tenants:*",

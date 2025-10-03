@@ -31,11 +31,6 @@ export function buildAuthOptions({
         callbacks: {
             async redirect({ url, baseUrl }) {
                 // relative urls -> allow
-                console.log("---------------------------------");
-                console.log("url", url);
-                console.log("baseUrl", baseUrl);
-                console.log("---------------------------------");
-
                 if (url.startsWith("/")) return `${baseUrl}${url}`;
 
                 // allow absolute urls from same origin (compare origins)

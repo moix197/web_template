@@ -45,7 +45,7 @@ function RelatedItemWithList({
             postItem
         );
         showNotification(result);
-        reloadData();
+        //reloadData();
     }
 
     async function createRelatedItem() {
@@ -55,7 +55,7 @@ function RelatedItemWithList({
         const postItem = { data: tempObj, category };
         const result = await postCall("/api/create", postItem);
         showNotification(result);
-        reloadData();
+        //reloadData();
     }
 
     return relatedItem?.showAsArrayList ? (

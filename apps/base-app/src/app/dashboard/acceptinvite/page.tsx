@@ -1,11 +1,12 @@
 "use client";
-import { postCall } from "@moix197/base-ui";
+import { postCall, getCall } from "@moix197/base-ui";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useNotifications } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
 import { useContext, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardDataContext } from "@moix197/base-dashboard";
+import { getClientSocket } from "@/utils/getClientSocket";
 
 function AcceptInviteContent() {
     const [isLoading, setIsLoading] = useState(false);
@@ -22,9 +23,12 @@ function AcceptInviteContent() {
         const result = await postCall("/api/acceptinvite", { token, tenantId });
         showNotification(result);
         if (!result?.err && result?.value?.tenantSlug) {
-            await ctx.getAllItems("tenants");
-            setIsLoading(false);
-            router.push(`/dashboard/${result?.value?.tenantSlug}`);
+            // 1. Join the new tenant room for real-time updates
+            const socket = getClientSocket();
+            socket.emit("join-tenant", { tenantId: result.value.tenantId });
+
+            // 2. Force page reload to get fresh data
+            window.location.href = `/dashboard/${result?.value?.tenantSlug}`;
         } else {
             setIsLoading(false);
         }
