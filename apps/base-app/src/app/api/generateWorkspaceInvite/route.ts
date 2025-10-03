@@ -77,7 +77,7 @@ async function create(req: Request): Promise<CreateResponse> {
     const email = await sendWorkspaceInviteEmail({
         to: finalValues.account,
         workspaceName: userTenant?.tenantId?.name || "Workspace",
-        approveUrl: `http://localhost:3000/dashboard/acceptinvite?tenantId=${finalValues.tenantId}&token=${token}`,
+        approveUrl: `${process.env.BASE_URL}/dashboard/acceptinvite?tenantId=${finalValues.tenantId}&token=${token}`,
     });
 
     if (!email?.messageId)
