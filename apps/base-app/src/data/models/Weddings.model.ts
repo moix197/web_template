@@ -269,6 +269,7 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
 WeddingSchema.index({ tenantId: 1, eventDate: 1 });
 WeddingSchema.index({ tenantId: 1, "segments.startAt": 1 });
 WeddingSchema.index({ tenantId: 1, seqId: 1 });
+WeddingSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 
 WeddingSchema.pre("validate", async function (next) {
     try {

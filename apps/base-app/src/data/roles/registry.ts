@@ -80,15 +80,24 @@ export const industryRoleRegistry: Record<
             ],
         },
         admin: {
-            key: "admin",
-            label: "Admin",
-            permissions: ["tasks:read", "books:*", "plans:*"],
-            fieldPermissions: {
-                books: {
-                    read: ["name", "isActive"],
-                    update: ["name", "isActive"],
-                },
-            },
+            key: "owner",
+            label: "Owner",
+            permissions: [
+                "plans:*",
+                "tenants:*",
+                "userTenants:*",
+                "invites:*",
+                "subscriptions:*",
+                "books:*",
+                "contacts:*",
+                "merchantAccounts:*",
+                "projects:*",
+                "tasks:*",
+                "expenses:*",
+                "weddings:*",
+                "interests:*",
+                "roles:*",
+            ],
         },
         videographer: {
             key: "videographer",

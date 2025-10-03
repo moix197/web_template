@@ -87,6 +87,71 @@ export function mergeVisibilityConfig(
 }
 
 /**
+ * Build MongoDB query for visibility rules (role-based access)
+ * Converts visibility config rules into MongoDB query conditions
+ */
+export function buildVisibilityRulesQuery(
+    visibilityConfig: VisibilityConfig,
+    context: VisibilityContext
+): any {
+    // Tenant owner can see everything
+    if (context.isTenantOwner) {
+        return {};
+    }
+
+    const userId =
+        typeof context.userId === "string"
+            ? new Types.ObjectId(context.userId)
+            : context.userId;
+
+    const visibilityConditions: any[] = [];
+
+    // Loop through all visibility rules to find which ones the user can access
+    for (const [visibilityName, rule] of Object.entries(visibilityConfig.rules)) {
+        const ruleConditions: any[] = [];
+
+        // Check role-based access
+        if (
+            rule.allowedRoles?.includes("*") ||
+            rule.allowedRoles?.includes(context.userRole)
+        ) {
+            // User's role grants access to this visibility level
+            visibilityConditions.push({ visibility: visibilityName });
+            continue; // No need to check other conditions for this visibility
+        }
+
+        // Check creator access
+        if (rule.allowCreator) {
+            ruleConditions.push({ createdBy: userId });
+        }
+
+        // Check owner access
+        if (rule.allowOwner) {
+            ruleConditions.push({ owner: userId });
+        }
+
+        // If there are conditions for this visibility level, add them
+        if (ruleConditions.length > 0) {
+            visibilityConditions.push({
+                $and: [
+                    { visibility: visibilityName },
+                    { $or: ruleConditions }
+                ]
+            });
+        }
+    }
+
+    // Return combined visibility conditions
+    if (visibilityConditions.length === 0) {
+        return { visibility: { $in: [] } }; // No accessible visibilities
+    }
+
+    return visibilityConditions.length === 1
+        ? visibilityConditions[0]
+        : { $or: visibilityConditions };
+}
+
+/**
  * Build MongoDB query for visibility filtering using memberships
  * Now uses the memberships collection for access control
  */
@@ -125,12 +190,13 @@ export function buildVisibilityQuery(
 
 /**
  * Build visibility query using memberships collection (unified access control)
- * Uses membership table as single source of truth for access control
+ * Combines membership-based access with visibility rule-based access
  */
 export async function buildMembershipBasedVisibilityQuery(
     context: VisibilityContext,
     category: string,
-    models: any
+    models: any,
+    visibilityConfig?: VisibilityConfig
 ): Promise<any> {
     // Tenant owner can see everything
     if (context.isTenantOwner) {
@@ -150,10 +216,28 @@ export async function buildMembershipBasedVisibilityQuery(
             tenantId: context.tenantId
         }).distinct('scopeId');
 
-        // Membership-only access control - single source of truth
-        return {
+        // Path 1: Membership-based access (existing system)
+        const membershipQuery = {
             _id: { $in: memberships }
         };
+
+        // Path 2: Visibility rule-based access (new - role/creator/owner checks)
+        const visibilityQuery = visibilityConfig
+            ? buildVisibilityRulesQuery(visibilityConfig, context)
+            : null;
+
+        // Combine both access paths
+        if (visibilityQuery && Object.keys(visibilityQuery).length > 0) {
+            return {
+                $or: [
+                    membershipQuery,
+                    visibilityQuery
+                ]
+            };
+        }
+
+        // If no visibility config, fall back to membership-only
+        return membershipQuery;
     } catch (error) {
         console.error('Failed to build membership-based visibility query:', error);
         // Fallback to basic query without membership lookup

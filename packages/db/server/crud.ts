@@ -51,7 +51,8 @@ async function getDataFromDb({
             const visibilityQuery = await buildMembershipBasedVisibilityQuery(
                 visibilityContext,
                 category,
-                models
+                models,
+                visibilityConfig
             );
 
             // Merge visibility query with existing filter

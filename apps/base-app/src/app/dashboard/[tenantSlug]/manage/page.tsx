@@ -24,7 +24,7 @@ function OptionsPage() {
             data: formItem,
             category: cat,
             activeTenant: activeTenant || null,
-            id: existingValues?._id,
+            id: item_id || existingValues?._id,
         };
         const result = await postCall("/api/update", postItem);
         updateFrontData("tenants", existingValues?._id, formItem, result.err);
