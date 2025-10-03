@@ -158,6 +158,7 @@ ProjectSchema.index({ tenantId: 1, industry: 1, stage: 1 });
 ProjectSchema.index({ tenantId: 1, eventDate: 1 });
 ProjectSchema.index({ tenantId: 1, code: 1 }, { unique: false });
 ProjectSchema.index({ tenantId: 1, seqId: 1 });
+ProjectSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 
 ProjectSchema.methods = {
     recomputeFinance(this: ProjectDoc) {

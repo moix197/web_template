@@ -128,7 +128,7 @@ const videography_tasks = {
                 defaultValue: "shoot",
                 options: [
                     { value: "pre_production", name: "Pre-Production" },
-                    { value: "shoot", name: "Shoot/Filming" },
+                    { value: "video_task", name: "Filming" },
                     { value: "edit", name: "Video Editing" },
                     { value: "color_grade", name: "Color Grading" },
                     { value: "audio_mix", name: "Audio Mix" },
@@ -327,7 +327,7 @@ const videography_tasks = {
                     validation: "text",
                     options: [
                         { value: "pre_production", name: "Pre-Production" },
-                        { value: "shoot", name: "Shoot/Filming" },
+                        { value: "video_task", name: "Filming" },
                         { value: "edit", name: "Video Editing" },
                         { value: "color_grade", name: "Color Grading" },
                         { value: "audio_mix", name: "Audio Mix" },
@@ -570,14 +570,6 @@ const videography_tasks = {
                 matchField: "projectId",
                 mirrorFields: ["assignees"],
             },
-            // Could add more targets like weddings if needed:
-            // {
-            //     category: "weddings",
-            //     relationField: "projectId",
-            //     strategy: "indirect", // Find weddings where wedding.projectId = task.projectId
-            //     matchField: "projectId",
-            //     mirrorFields: ["assignees", "createdBy"]
-            // }
         ],
     } as AccessMirroringConfig,
 

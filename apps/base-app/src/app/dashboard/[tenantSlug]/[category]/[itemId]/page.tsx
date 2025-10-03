@@ -60,14 +60,12 @@ function Dashboard() {
                 processedFormItem = { [arrayContext.arrayName]: newArray };
             }
         }
-
         const postItem = {
             data: processedFormItem,
             category: cat,
             activeTenant: activeTenant || null,
             id: item_id ? item_id : itemId,
         };
-
         const result = await postCall("/api/update", postItem);
         updateFrontData(category, itemId, processedFormItem, result.err);
         showNotification(result);

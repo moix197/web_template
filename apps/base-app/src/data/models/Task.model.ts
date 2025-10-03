@@ -195,6 +195,7 @@ TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
 TaskSchema.index({ tenantId: 1, "assignees.subjectId": 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
+TaskSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 
 // Pre-save hook to generate seqId for new documents
 TaskSchema.pre("validate", async function (next) {
