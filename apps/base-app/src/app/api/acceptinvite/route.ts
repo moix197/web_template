@@ -6,6 +6,9 @@ import { checkDateIsAfterToday } from "@moix197/validation";
 import { updateItemFromDb } from "@moix197/db";
 import { hashToken } from "@moix197/helpers/src/utils";
 
+const REALTIME_URL = process.env.REALTIME_URL!;
+const WS_SECRET = process.env.WS_SECRET!;
+
 interface CreateRequestBody {
     category: string;
     data: Record<string, unknown>;
@@ -54,7 +57,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         throw new Error("The invitation is expired");
     }
 
-    await addItemToDb({
+    const userTenantResult = await addItemToDb({
         category: "userTenants",
         data: {
             userId: userToken.id,
@@ -67,6 +70,33 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     });
     //TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
 
+    // Broadcast userTenant creation to realtime server
+    const webhookTenantId = inviteItem?.tenantId?._id?.toString();
+
+    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "x-ws-secret": WS_SECRET,
+        },
+        body: JSON.stringify({
+            tenantId: webhookTenantId,
+            event: "category:itemCreated",
+            payload: {
+                tenantId: webhookTenantId,
+                category: "tenants",
+                id: userTenantResult._id?.toString(),
+                item: userTenantResult,
+                createdAt: new Date().toISOString(),
+            },
+        }),
+    });
+
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => "");
+        console.error("[RT] broadcast failed:", resp.status, text);
+    }
+
     await updateItemFromDb({
         id: inviteItem?._id,
         category: "invites",
@@ -78,7 +108,10 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         message: `You have sucessfully joined the ${
             inviteItem?.tenantId?.name || ""
         } workspace`,
-        value: { tenantSlug: inviteItem?.tenantId?.slug },
+        value: {
+            tenantSlug: inviteItem?.tenantId?.slug,
+            tenantId: inviteItem?.tenantId?._id?.toString(),
+        },
     };
 }
 

@@ -77,10 +77,6 @@ async function create(req: Request): Promise<CreateResponse> {
         validFields: categoryConfig?.forms?.["new"],
     });
 
-    console.log("-----------------------------------");
-    console.log("validatedValues", validatedValues);
-    console.log("-----------------------------------");
-
     const finalValues = await runConfigActions({
         config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },

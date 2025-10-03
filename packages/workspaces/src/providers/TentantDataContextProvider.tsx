@@ -29,6 +29,8 @@ function TenantDataContainer({
     // Receive tenants list ONCE per scopeKey from Dashboard and resolve industry via slug
     const handleTenantsReady = useCallback(
         (tenants: any[]) => {
+            console.log("go handleTenantsReady");
+            console.log("tenants", tenants);
             if (!Array.isArray(tenants)) return;
 
             const matchBySlug = tenants.find(
@@ -45,11 +47,13 @@ function TenantDataContainer({
             if (matchBySlug?.slug) {
                 setLocalStorage("lastTenantSlug", matchBySlug.slug);
             }
+            console.log("finish handleTenantsReady");
         },
         [activeTenantSlug, activeTenantIndustry]
     );
 
     const selectedConfig = useMemo(() => {
+        console.log("activeTenantIndustry", activeTenantIndustry);
         const common = configByTenant.common?.categories || [];
         const byIndustry =
             activeTenantIndustry &&
