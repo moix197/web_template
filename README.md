@@ -271,18 +271,19 @@ Controls data access at the MongoDB query level for optimal performance. Users c
 ```typescript
 // Simple visibility query structure
 {
-  $or: [
-    { createdBy: userTenant._id },
-    { mirroredCreatedBy: userTenant._id },
-    { owner: userTenant._id },
-    { mirroredOwner: userTenant._id },
-    { "assignees.subjectId": userTenant._id },
-    { "mirroredAssignees.subjectId": userTenant._id }
-  ]
+    $or: [
+        { createdBy: userTenant._id },
+        { mirroredCreatedBy: userTenant._id },
+        { owner: userTenant._id },
+        { mirroredOwner: userTenant._id },
+        { "assignees.subjectId": userTenant._id },
+        { "mirroredAssignees.subjectId": userTenant._id },
+    ];
 }
 ```
 
 #### Configure Visibility Rules
+
 ```typescript
 visibility: {
     rules: {
@@ -309,7 +310,9 @@ visibility: {
 Automatically grants access to related items when users are assigned to parent items.
 
 #### Direct Strategy
+
 Access is mirrored directly through a parent-child relationship:
+
 ```typescript
 {
     category: "projects",
@@ -320,7 +323,9 @@ Access is mirrored directly through a parent-child relationship:
 ```
 
 #### Indirect Strategy
+
 Access is mirrored to sibling items that share a common field value:
+
 ```typescript
 {
     category: "weddings",
@@ -332,6 +337,7 @@ Access is mirrored to sibling items that share a common field value:
 ```
 
 #### Complete Configuration Example
+
 ```typescript
 accessMirroring: {
     enabled: true,
@@ -355,20 +361,24 @@ accessMirroring: {
 ```
 
 #### How Match Values Work
-- **With `relationField`**: Uses `sourceDoc[relationField]` (e.g., `task.projectId`)
-- **Without `relationField`**: Uses `sourceDoc._id` (e.g., `project._id`)
+
+-   **With `relationField`**: Uses `sourceDoc[relationField]` (e.g., `task.projectId`)
+-   **Without `relationField`**: Uses `sourceDoc._id` (e.g., `project._id`)
 
 **Real-World Example**: When a videographer is assigned to a task:
+
 1. **Direct mirroring**: Gets access to parent project (`task.projectId → projects._id`)
 2. **Indirect mirroring**: Gets access to sibling wedding (`task.projectId = wedding.projectId`)
 3. `mirroredAssignees` field updated on all target items
 
 ### ✨ Latest Enhancement: Automatic Cleanup
+
 When assignees are removed from projects or tasks, the system now automatically:
-- **Detects Removal**: Compares old vs new assignees during updates
-- **Cleans Up Access**: Removes mirrored permissions from ALL related items
-- **Manages Counts**: Properly decrements `taskCount` and removes memberships when count reaches zero
-- **Maintains Consistency**: Ensures access control data stays accurate across the system
+
+-   **Detects Removal**: Compares old vs new assignees during updates
+-   **Cleans Up Access**: Removes mirrored permissions from ALL related items
+-   **Manages Counts**: Properly decrements `taskCount` and removes memberships when count reaches zero
+-   **Maintains Consistency**: Ensures access control data stays accurate across the system
 
 This enhancement fixes the issue where removed assignees would retain access to related items through mirrored permissions.
 
@@ -377,6 +387,7 @@ This enhancement fixes the issue where removed assignees would retain access to 
 ### Core Endpoints
 
 #### GET `/api/getData`
+
 Retrieve data with automatic access control and visibility filtering.
 
 ```typescript
@@ -398,6 +409,7 @@ Retrieve data with automatic access control and visibility filtering.
 ```
 
 #### POST `/api/create`
+
 Create new items with lifecycle hooks and access mirroring.
 
 ```typescript
@@ -419,6 +431,7 @@ Create new items with lifecycle hooks and access mirroring.
 ```
 
 #### PUT `/api/update`
+
 Update existing items with access control validation.
 
 ```typescript
@@ -466,13 +479,17 @@ All API calls receive authenticated context:
 ### Query Behavior
 
 #### Automatic Filtering
+
 All queries automatically include:
-- Tenant isolation: `{ tenantId: activeTenantId }`
-- Visibility filtering: OR conditions for user access
-- Permission validation: User must have `{category}:read` permission
+
+-   Tenant isolation: `{ tenantId: activeTenantId }`
+-   Visibility filtering: OR conditions for user access
+-   Permission validation: User must have `{category}:read` permission
 
 #### Access Mirroring Triggers
+
 When assignees are updated, the system:
+
 1. Identifies mirroring targets from config
 2. Updates `mirroredAssignees` on related items
 3. Maintains access relationships automatically
@@ -482,17 +499,17 @@ When assignees are updated, the system:
 ```typescript
 // Authentication errors
 {
-    error: "User does not have required permission: tasks:read"
+    error: "User does not have required permission: tasks:read";
 }
 
 // Validation errors
 {
-    error: "Invalid field 'invalidField' for category 'tasks'"
+    error: "Invalid field 'invalidField' for category 'tasks'";
 }
 
 // Custom action errors
 {
-    error: "Custom action type 'invalidHook' not found in 'weddings' hooks"
+    error: "Custom action type 'invalidHook' not found in 'weddings' hooks";
 }
 ```
 
@@ -501,21 +518,25 @@ When assignees are updated, the system:
 Execute backend operations from field list UI elements (e.g., create tasks from wedding segments).
 
 ### Hook-Based Actions
+
 ```typescript
 // Config-driven approach with backend execution
-customActions: [{
-    label: "Create Tasks",
-    title: "Create tasks for this segment",
-    icon: FaTasks,
-    hookType: "segmentTaskSync", // References backend hook
-}]
+customActions: [
+    {
+        label: "Create Tasks",
+        title: "Create tasks for this segment",
+        icon: FaTasks,
+        hookType: "segmentTaskSync", // References backend hook
+    },
+];
 ```
 
 ### Security Features
-- ✅ **Authentication**: All requests go through `requireUserWithRole`
-- ✅ **Authorization**: Users need `{targetCategory}:create` permission
-- ✅ **Validation**: Backend validates hook exists and user has access
-- ✅ **Tenant Isolation**: Actions respect tenant boundaries
+
+-   ✅ **Authentication**: All requests go through `requireUserWithRole`
+-   ✅ **Authorization**: Users need `{targetCategory}:create` permission
+-   ✅ **Validation**: Backend validates hook exists and user has access
+-   ✅ **Tenant Isolation**: Actions respect tenant boundaries
 
 ## 🚀 Deployment
 
@@ -552,5 +573,10 @@ in order to run the replica set the first tmie you need to :
 3. run mongosh (notice that for mongodb 8.0 it does not come included so install it).
 4. run mongosh for the default connection string.
 5. run this command: rs.initiate({ \_id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })
+
+### Connect to mongo replica set in server,
+
+1. Create a tunnel by runing this command in a terminal ssh -L 27018:localhost:27017 deploy-staging@94.72.117.179 -N
+2. Then connect trough mongoDB compass witht the correct conneciton string.
 
 **Built with ❤️ using Next.js, TypeScript, and MongoDB**
