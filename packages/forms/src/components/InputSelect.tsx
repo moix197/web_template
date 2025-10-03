@@ -69,16 +69,10 @@ function InputSelect({
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
-        if (Object.prototype.toString.call(options) === "[object Array]") {
+        if (Array.isArray(options)) {
             setOptionsToUse(options);
         }
-    }, []);
-
-    useEffect(() => {
-        if (options == "roles") {
-            console.log("optionsTouse", optionsToUse);
-        }
-    }, [optionsToUse]);
+    }, [options]);
 
     async function update(newValue, selectedOption) {
         if (latestValue == newValue || operationType !== "update") return;
