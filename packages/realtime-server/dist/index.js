@@ -1,10 +1,21 @@
-import "dotenv/config";
+import { config } from "dotenv";
+import { resolve, dirname } from "path";
+import { fileURLToPath } from "url";
 import http from "http";
 import express from "express";
 import cors from "cors";
 import { Server as IOServer } from "socket.io";
+// ES module equivalent of __dirname
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+// Load from apps/base-app/.env.local for local dev
+// PM2 overrides these via env_file in production
+config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
+console.log("///////////////////////////////");
+console.log("WS_SECRET", WS_SECRET);
+console.log("///////////////////////////////");
 const app = express();
 app.use(cors({ origin: true, credentials: true }));
 // LIMIT body size a bit to avoid accidental big posts
