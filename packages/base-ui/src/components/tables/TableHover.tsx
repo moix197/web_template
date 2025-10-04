@@ -33,6 +33,7 @@ interface TableProps {
     config?: any;
     existingValues?: any;
     activeTenantId?: string;
+    relatedDataByCategory?: Record<string, any[]>;
 }
 
 const TableHover = ({
@@ -53,6 +54,7 @@ const TableHover = ({
     config,
     existingValues,
     activeTenantId,
+    relatedDataByCategory = {},
 }: TableProps) => {
     const router = useRouter();
     const [headKeys, setHeadKeys] = useState(valuesToUse);
@@ -249,6 +251,9 @@ const TableHover = ({
                                                             }
                                                             existingValues={
                                                                 existingValues
+                                                            }
+                                                            relatedDataByCategory={
+                                                                relatedDataByCategory
                                                             }
                                                             display={null}
                                                         ></QuickMenuWithIcons>

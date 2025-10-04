@@ -8,16 +8,13 @@ import {
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { runConfigActions } from "@moix197/helpers";
+import { runConfigActions, broadcastRealtimeEvent } from "@moix197/helpers";
 import {
     checkIfItemExistsOnDb,
     type GetDataFromDbProps,
 } from "@moix197/db/server/crud";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
-
-const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
-const WS_SECRET = process.env.WS_SECRET!;
 
 interface CreateRequestBody {
     category: string;
@@ -93,10 +90,6 @@ async function create(req: Request): Promise<CreateResponse> {
     // Pre-generate the _id for the main operation so related items can reference it
     const preGeneratedId = new ObjectId();
     const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
-    console.log("---------------------------------");
-    console.log("finalValues", finalValues);
-    console.log("userTenant", userTenant);
-    console.log("---------------------------------");
 
     // Wrapper function to handle both insert and update operations
     const operationCallback = async (args: any) => {
@@ -170,30 +163,14 @@ async function create(req: Request): Promise<CreateResponse> {
         userTenant?.tenantId?.toString?.() ||
         tenantId?.tenantId; // Use existing tenantId object
 
-    // Tell the realtime server to fan out a "create" event
-    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-ws-secret": WS_SECRET,
-        },
-        body: JSON.stringify({
-            tenantId: webhookTenantId,
-            event: "category:itemCreated",
-            payload: {
-                tenantId: webhookTenantId,
-                category: body.category,
-                id: insertedItem._id?.toString(), // The newly created item ID
-                item: insertedItem, // Full created item data
-                createdAt: new Date().toISOString(),
-            },
-        }),
+    // Broadcast realtime event
+    await broadcastRealtimeEvent({
+        event: "category:itemCreated",
+        category: body.category,
+        itemId: insertedItem._id?.toString() || "",
+        item: insertedItem,
+        tenantId: webhookTenantId || "",
     });
-
-    if (!resp.ok) {
-        const text = await resp.text().catch(() => "");
-        console.error("[RT] broadcast failed:", resp.status, text);
-    }
 
     return {
         message: `New ${body.category} item created successfully`,

@@ -9,6 +9,7 @@ import {
     mergeVisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
+import { buildDataScopeFilter } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 
 async function getDataRoute(req: Request): Promise<any> {
@@ -118,6 +119,19 @@ async function getDataRoute(req: Request): Promise<any> {
             console.warn("Invalid filters format:", e);
         }
     }
+
+    // ============================================
+    // Layer 5: Data Scope Enforcement
+    // ============================================
+    // Apply user-scoped filtering for categories that store user-specific data
+    // This runs AFTER frontend filters are parsed but BEFORE building the query
+    // Owner/admin bypass this restriction automatically
+    filterQuery = buildDataScopeFilter(
+        cfgForCat,      // Category config (contains scope field)
+        userTenant,     // Current user context
+        userToken,      // User auth token
+        filterQuery     // Frontend filters (potentially malicious)
+    );
 
     if (category == "roles") {
         // Return role options for the user's tenant industry

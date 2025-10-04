@@ -5,7 +5,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { runConfigActions } from "@moix197/helpers";
+import { runConfigActions, broadcastRealtimeEvent } from "@moix197/helpers";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
@@ -189,6 +189,21 @@ async function updateDataRoute(req: Request): Promise<any> {
                                     );
                                 }
 
+                                // Broadcast realtime event for hook-created items
+                                const webhookTenantId =
+                                    inserted.tenantId?.toString?.() ||
+                                    inserted.tenantId ||
+                                    userTenant?.tenantId?._id ||
+                                    userTenant?.tenantId?.toString?.();
+
+                                await broadcastRealtimeEvent({
+                                    event: "category:itemCreated",
+                                    category: args.category,
+                                    itemId: inserted._id?.toString() || "",
+                                    item: inserted,
+                                    tenantId: webhookTenantId || "",
+                                });
+
                                 return inserted;
                             }
                         };
@@ -224,30 +239,14 @@ async function updateDataRoute(req: Request): Promise<any> {
         userTenant?.tenantId?._id ||
         userTenant?.tenantId?.toString?.(); // pick whichever is present
 
-    // Tell the realtime server to fan out a small "patch" event
-    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-ws-secret": WS_SECRET,
-        },
-        body: JSON.stringify({
-            tenantId,
-            event: "category:itemUpdated",
-            payload: {
-                tenantId,
-                category: body.category,
-                id: body.id, // NOTE: your context uses _id string; keep same value
-                patch: validatedValues, // the fields that changed
-                updatedAt: new Date().toISOString(),
-            },
-        }),
+    // Broadcast realtime event
+    await broadcastRealtimeEvent({
+        event: "category:itemUpdated",
+        category: body.category,
+        itemId: body.id,
+        tenantId: tenantId || "",
+        patch: validatedValues,
     });
-
-    if (!resp.ok) {
-        const text = await resp.text().catch(() => "");
-        console.error("[RT] broadcast failed:", resp.status, text);
-    }
 
     return {
         message: `${body.category} item UPDATED successfully`,

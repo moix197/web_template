@@ -47,6 +47,69 @@ pm2 start ecosystem.config.js  # Start production processes
 pm2 reload ecosystem.config.js # Reload processes (zero-downtime)
 ```
 
+## Specialized Claude Code Agents
+
+This project includes **6 specialized agents** that deeply understand specific parts of the codebase. These are **living knowledge bases** that learn as you explain how things work.
+
+### Quick Agent Reference
+
+| Problem | Ask Agent |
+|---------|-----------|
+| User sees wrong data / Permission issues | `security-flow-expert` |
+| Hook not running / Data enrichment | `lifecycle-hooks-architect` |
+| Access not propagating / Membership issues | `access-mirroring-specialist` |
+| Config not working / Form generation | `data-config-master` |
+| Field not validating / Security bypasses | `validation-security-guardian` |
+| Payment integration / Encryption issues | `payment-security-expert` |
+
+### Using Agents
+
+**In conversation with Claude Code:**
+```
+You: "Why can this user see data they shouldn't?"
+Claude: Let me consult the security-flow-expert agent...
+```
+
+Or explicitly:
+```
+You: "Use security-flow-expert to help me debug this permission issue"
+```
+
+**Updating agent knowledge:**
+```bash
+# Add a learning when you discover something new
+ts-node .claude/agents/update-agent.ts add-learning security-flow-expert "New bypass found" "Description..."
+
+# Add a common issue when you fix a bug
+ts-node .claude/agents/update-agent.ts add-issue data-config-master "Config not showing" "Check registry" "Import in configs.ts"
+
+# List all agents
+ts-node .claude/agents/update-agent.ts list
+
+# View agent details
+ts-node .claude/agents/update-agent.ts show security-flow-expert
+```
+
+### Available Agents
+
+1. **security-flow-expert** - 5-layer security system (Auth → Permissions → Visibility → Filters → Data Scope)
+2. **lifecycle-hooks-architect** - beforeNew/afterNew/beforeUpdate hooks and patterns
+3. **access-mirroring-specialist** - Access propagation and membership system
+4. **data-config-master** - Config-driven architecture and form generation
+5. **validation-security-guardian** - Validation rules and security patterns
+6. **payment-security-expert** - Payment integration and encryption
+
+**Full documentation**: `.claude/agents/AGENTS.md`
+
+### Why Agents?
+
+- ✅ **Deeper understanding** - Agents know exact file paths, line numbers, and implementation details
+- ✅ **Living documentation** - Evolves with your codebase as you teach them
+- ✅ **Faster debugging** - Agents understand your specific flows and patterns
+- ✅ **Knowledge preservation** - Tribal knowledge captured and searchable
+
+**Remember**: These agents are living documents. When you discover something new or fix a bug, update the relevant agent so the knowledge is preserved!
+
 ## Architecture
 
 ### Core Technologies

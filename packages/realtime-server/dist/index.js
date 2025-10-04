@@ -13,9 +13,6 @@ const __dirname = dirname(__filename);
 config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
-console.log("///////////////////////////////");
-console.log("WS_SECRET", WS_SECRET);
-console.log("///////////////////////////////");
 const app = express();
 app.use(cors({ origin: true, credentials: true }));
 // LIMIT body size a bit to avoid accidental big posts

@@ -10,6 +10,7 @@ const weddings = {
         singularName: "Wedding",
         pluralName: "Weddings",
         icon: FaRing,
+        scope: "all",
     },
     itemsTable: {
         values: [

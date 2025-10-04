@@ -6,6 +6,7 @@ const interests = {
         singularName: "Interest",
         pluralName: "Interests",
         icon: FaHandPaper,
+        hideFromNav: true,
     },
 
     // Use existing "addValue" hook
@@ -38,7 +39,14 @@ const interests = {
     ],
     // Use existing hooks: newItem + addValue
     forms: {
-        read: { values: [{ name: "status" }, { name: "userDisplay" }] },
+        read: {
+            values: [
+                { name: "status" },
+                { name: "userDisplay" },
+                { name: "scope" },
+                { name: "scopeId" },
+            ],
+        },
         new: [
             /* { name: "scope", type: "hidden", validation: "text" },
             { name: "scopeId", type: "hidden", validation: "text" },
@@ -53,6 +61,7 @@ const interests = {
             { name: "scope", type: "hidden", validation: "text" },
         ],
         update: {
+            hideForm: true,
             // Trigger parent hooks when status changes to accepted
             triggerParentHooks: {
                 when: {
@@ -84,19 +93,7 @@ const interests = {
             values: [
                 {
                     name: "status",
-                    label: "Status",
-                    type: "select",
-                    validation: "text",
-                    options: [
-                        { value: "pending", name: "Pending" },
-                        { value: "accepted", name: "Accepted" },
-                        { value: "declined", name: "Declined" },
-                    ],
-                },
-                {
-                    name: "responseNote",
-                    label: "Response Note",
-                    type: "textarea",
+                    type: "hidden",
                     validation: "textAllowEmptyString",
                 },
             ],
