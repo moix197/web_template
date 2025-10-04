@@ -106,6 +106,7 @@ export const industryRoleRegistry: Record<
                 "tasks:read",
                 "projects:read",
                 "weddings:read",
+                "plans:read",
                 "interests:read",
                 "interests:create",
             ],

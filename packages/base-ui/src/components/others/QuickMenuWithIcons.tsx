@@ -6,6 +6,7 @@ import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { useNotifications } from "@moix197/notifications";
+import { shouldDisableAction } from "@moix197/helpers";
 
 function QuickMenuWithIcons({
     item,
@@ -22,6 +23,7 @@ function QuickMenuWithIcons({
     config,
     existingValues,
     activeTenantId,
+    relatedDataByCategory = {},
     display,
 }) {
     const [delLoading, setdelLoading] = useState(false);
@@ -188,20 +190,38 @@ function QuickMenuWithIcons({
             {/* Custom Actions */}
             {customActions?.length > 0 &&
                 customActions.map((action, actionIndex) => {
+                    // Check if action should be disabled based on config
+                    const isDisabled = shouldDisableAction(
+                        action,
+                        item,
+                        relatedDataByCategory,
+                        null // userTenant not needed since backend filters handle user matching
+                    );
+
+                    // Use disabled state config if button is disabled
+                    const displayConfig =
+                        isDisabled && action.disabledState
+                            ? { ...action, ...action.disabledState }
+                            : action;
+
                     return (
                         <SolidButton
                             key={`custom_action_${actionIndex}`}
-                            popoverText={action?.popoverText}
+                            disabled={isDisabled}
+                            popoverText={displayConfig?.popoverText}
                             spinner={{
                                 className: `bg-gray-900`,
                                 color: "info",
                             }}
                             confirmationData={{
-                                titleText: action?.confirmModal?.titleText,
-                                confirmText: action?.confirmModal?.confirmText,
-                                closeText: action?.confirmModal?.closeText,
+                                titleText:
+                                    displayConfig?.confirmModal?.titleText,
+                                confirmText:
+                                    displayConfig?.confirmModal?.confirmText,
+                                closeText:
+                                    displayConfig?.confirmModal?.closeText,
                             }}
-                            checkConfirmation={true}
+                            checkConfirmation={!isDisabled}
                             isLoading={customLoading[actionIndex] || false}
                             onClick={async (e) => {
                                 e.stopPropagation();
@@ -284,8 +304,12 @@ function QuickMenuWithIcons({
                                     [actionIndex]: false,
                                 }));
                             }}
-                            className="py-2 px-2 h-[auto] bg-blue-900 hover:bg-blue-700 hover:animate-wiggle"
-                            title={action.title || action.label}
+                            className={
+                                isDisabled
+                                    ? "py-2 px-2 h-[auto] bg-gray-600 cursor-not-allowed"
+                                    : "py-2 px-2 h-[auto] bg-blue-900 hover:bg-blue-700 hover:animate-wiggle"
+                            }
+                            title={displayConfig.title || displayConfig.label}
                         >
                             {action.icon ? (
                                 typeof action.icon === "function" ? (

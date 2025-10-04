@@ -6,6 +6,7 @@ const plans = {
         singularName: "Plan",
         pluralName: "Plans",
         icon: FaArchive,
+        scope: "all",
     },
     access: {
         system: {

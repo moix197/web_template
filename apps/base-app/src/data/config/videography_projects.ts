@@ -12,6 +12,7 @@ const videography_projects = {
         pluralName: "Projects",
         icon: FaCamera,
         //icon: FaLayerGroup,
+        scope: "all",
     },
     itemsTable: {
         values: [

@@ -18,6 +18,7 @@ import subscriptionsConfig from "./data/config/subscriptions";
 import contactsConfig from "./data/config/contacts";
 import expensesConfig from "./data/config/expenses";
 import membershipsConfig from "./data/config/memberships";
+import interestsConfig from "./data/config/interests";
 
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
@@ -88,6 +89,10 @@ const dashboardConfig = {
             {
                 name: "weddings",
                 config: weddings,
+            },
+            {
+                name: "interests",
+                config: interestsConfig,
             },
 
             // Add more categories as needed

@@ -69,27 +69,29 @@ function GeneralTab({
                 </SectionBorder>
             )}
 
-            {formValues?.length > 0 && (
-                <SectionBorder className="flex-auto">
-                    {
-                        <BasicForm
-                            formValues={formValues}
-                            resetFormOnSubmit={resetFormOnSubmit}
-                            existingValues={existingValues}
-                            btnText={btnText}
-                            operationType={operationType}
-                            cb={async (item: any) => {
-                                const result = await updateCb(
-                                    item,
-                                    category,
-                                    existingValues?._id && existingValues?._id
-                                );
-                                return result;
-                            }}
-                        ></BasicForm>
-                    }
-                </SectionBorder>
-            )}
+            {formValues?.length > 0 &&
+                !config?.[category]?.forms?.update?.hideForm && (
+                    <SectionBorder className="flex-auto">
+                        {
+                            <BasicForm
+                                formValues={formValues}
+                                resetFormOnSubmit={resetFormOnSubmit}
+                                existingValues={existingValues}
+                                btnText={btnText}
+                                operationType={operationType}
+                                cb={async (item: any) => {
+                                    const result = await updateCb(
+                                        item,
+                                        category,
+                                        existingValues?._id &&
+                                            existingValues?._id
+                                    );
+                                    return result;
+                                }}
+                            ></BasicForm>
+                        }
+                    </SectionBorder>
+                )}
 
             {/* Render fieldList ArrayList components inline */}
             {fieldList?.length > 0 &&

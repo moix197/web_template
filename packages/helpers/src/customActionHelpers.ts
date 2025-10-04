@@ -1,0 +1,72 @@
+import { getByPath } from "./utils";
+
+/**
+ * Determines if a custom action button should be disabled based on config-driven conditions
+ *
+ * @param action - The custom action configuration object
+ * @param currentItem - The current item being rendered (e.g., a task)
+ * @param relatedDataByCategory - Related data loaded from other categories (e.g., { interests: [...] })
+ * @param userTenant - The current user's tenant object
+ * @returns true if the action should be disabled, false otherwise
+ */
+export function shouldDisableAction(
+    action: any,
+    currentItem: any,
+    relatedDataByCategory: Record<string, any[]>,
+    userTenant: any
+): boolean {
+    if (!action.disableCondition) return false;
+
+    const { type, category, matchFields } = action.disableCondition;
+
+    if (type === "existsInCategory") {
+        const relatedItems = relatedDataByCategory[category] || [];
+
+        // Check if any item in the related category matches all field conditions
+        const esto = relatedItems.some((relatedItem) => {
+            return Object.entries(matchFields).every(
+                ([fieldName, valuePath]) => {
+                    const expectedValue = resolveValuePath(
+                        valuePath as string,
+                        currentItem,
+                        userTenant
+                    );
+
+                    const actualValue = getByPath(relatedItem, fieldName);
+                    return actualValue === expectedValue;
+                }
+            );
+        });
+
+        return esto;
+    }
+
+    return false;
+}
+
+/**
+ * Resolves a value path from config, supporting:
+ * - Static values: "tasks" → "tasks"
+ * - Item fields: "_id" → currentItem._id
+ * - User fields: "userTenant._id" → userTenant._id
+ * - Nested paths: "user.email" → currentItem.user.email
+ *
+ * @param path - The path string from config
+ * @param item - The current item
+ * @param userTenant - The user tenant object
+ * @returns The resolved value
+ */
+function resolveValuePath(path: string, item: any, userTenant: any): any {
+    // If it refers to userTenant, get from userTenant object
+    if (path.startsWith("userTenant.")) {
+        return getByPath(userTenant, path.replace("userTenant.", ""));
+    }
+
+    // If it's a path to item field (contains . or _id), get from current item
+    if (path.includes(".") || path === "_id") {
+        return getByPath(item, path);
+    }
+
+    // Otherwise it's a static value, return as-is
+    return path;
+}

@@ -1,0 +1,89 @@
+/**
+ * Data Scope Security Layer
+ *
+ * Provides category-level data filtering to ensure users only see data they should access.
+ * This is different from visibility (row-level) and permissions (operation-level).
+ *
+ * Scope Types:
+ * - undefined/null: User-scoped (default) - only current user's data
+ * - "all": Tenant-wide - all users in tenant see all data
+ *
+ * Security Rules:
+ * - Owner/Admin roles can see all data regardless of scope
+ * - User-scoped categories force filter by userTenantId (cannot be bypassed from frontend)
+ * - Tenant-wide categories show all tenant data (respecting visibility rules)
+ */
+
+/**
+ * Builds user-scoped filter for categories that store user-specific data
+ *
+ * @param categoryConfig - The category config from data/config
+ * @param userTenant - Current user's userTenant object
+ * @param userToken - Current user's auth token
+ * @param existingFilters - Filters from frontend (may contain malicious userTenantId)
+ * @returns Filter object with enforced userTenantId, or original filters if tenant-wide
+ *
+ * @example
+ * // User-scoped category (interests)
+ * const filters = buildDataScopeFilter(
+ *   interestsConfig,  // data.scope is undefined
+ *   userTenant,
+ *   userToken,
+ *   { someFilter: "value" }
+ * );
+ * // Returns: { someFilter: "value", userTenantId: currentUser._id }
+ *
+ * @example
+ * // Tenant-wide category (tasks)
+ * const filters = buildDataScopeFilter(
+ *   tasksConfig,  // data.scope is "all"
+ *   userTenant,
+ *   userToken,
+ *   { status: "pending" }
+ * );
+ * // Returns: { status: "pending" } (unchanged)
+ *
+ * @example
+ * // Owner accessing user-scoped data
+ * const filters = buildDataScopeFilter(
+ *   interestsConfig,  // user-scoped
+ *   { role: "owner", _id: "user123" },
+ *   userToken,
+ *   {}
+ * );
+ * // Returns: {} (owner sees all)
+ */
+export function buildDataScopeFilter(
+    categoryConfig: any,
+    userTenant: any,
+    userToken: any,
+    existingFilters: Record<string, any> = {}
+): Record<string, any> {
+    const dataScope = categoryConfig?.data?.scope;
+
+    // Check if user is owner/admin (can see all data regardless of scope)
+    const isOwnerOrAdmin =
+        userTenant?.role === "owner" ||
+        userTenant?.role === "admin" ||
+        userToken?.role === "owner";
+
+    // If scope is explicitly "all" or user is owner/admin, return filters as-is
+    if (dataScope === "all" || isOwnerOrAdmin) {
+        return existingFilters;
+    }
+
+    // Default: user-scoped (secure by default)
+    // Override any frontend filter for userTenantId with actual current user
+    // This prevents malicious users from accessing other users' data
+    if (!userTenant?._id) {
+        // If no user context, return empty filters (fail-safe)
+        return {};
+    }
+
+    const userScopedFilter = {
+        ...existingFilters,
+        userTenantId: userTenant._id  // Force current user (CANNOT be bypassed)
+    };
+
+    return userScopedFilter;
+}
