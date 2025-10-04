@@ -17,6 +17,7 @@ import invitesConfig from "./data/config/invites";
 import subscriptionsConfig from "./data/config/subscriptions";
 import contactsConfig from "./data/config/contacts";
 import expensesConfig from "./data/config/expenses";
+import membershipsConfig from "./data/config/memberships";
 
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
@@ -67,6 +68,10 @@ const dashboardConfig = {
             {
                 name: "subscriptions",
                 config: subscriptionsConfig,
+            },
+            {
+                name: "memberships",
+                config: membershipsConfig,
             },
         ],
     },

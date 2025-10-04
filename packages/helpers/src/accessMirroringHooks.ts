@@ -8,7 +8,9 @@ import {
 import {
     createDirectMemberships,
     syncDirectMemberships,
-    removeDirectMemberships
+    removeDirectMemberships,
+    createMirroredMembershipsForScope,
+    removeMirroredMembershipsForScope
 } from "./membershipOperations";
 
 /**
@@ -155,12 +157,38 @@ export async function runAccessMirroringHook(
     categoryConfig: any,
     models: any,
     changedFields?: string[],
-    oldDoc?: MirrorableDocument
+    oldDoc?: MirrorableDocument,
+    allConfigs?: any
 ): Promise<void> {
-    // ALWAYS create direct memberships for the base document
+    // Special handling for memberships - they trigger mirroring based on their scope
+    if (category === "memberships") {
+        const membership = doc as any;
+        if (!membership.scope || !allConfigs) {
+            return;
+        }
+
+        // Get the config for the membership's scope (e.g., tasks config)
+        const scopeConfig = allConfigs[membership.scope];
+        if (!scopeConfig) {
+            return;
+        }
+
+        switch (operation) {
+            case "create":
+                await createMirroredMembershipsForScope(membership, scopeConfig, models);
+                break;
+            case "delete":
+                await removeMirroredMembershipsForScope(membership, scopeConfig, models);
+                break;
+            // Update operations for memberships don't trigger mirroring
+        }
+        return;
+    }
+
+    // ALWAYS create direct memberships for non-membership documents
     await runDirectMembershipHook(operation, doc, category, models, changedFields, oldDoc);
 
-    // Then handle access mirroring if configured
+    // Then handle access mirroring if configured (legacy support)
     const mirroringConfig = getAccessMirroringConfig(categoryConfig);
     if (!mirroringConfig) return;
 

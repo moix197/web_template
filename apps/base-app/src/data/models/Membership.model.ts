@@ -5,6 +5,8 @@ export interface IMembership extends Document {
     scopeId: Types.ObjectId;
     userId: Types.ObjectId;
     tenantId: Types.ObjectId;
+    userDisplay?: { name?: string; email?: string }; // Cached user info to avoid joins
+    role?: string; // e.g., "assignee", "viewer", "owner", "creator"
     direct: boolean; // true = direct assignment, false = inherited/mirrored
     taskCount: number; // reference counter for inherited access
     createdAt: Date;
@@ -33,6 +35,8 @@ const MembershipSchema = new Schema<IMembership>(
             required: true,
             ref: "Tenant",
         },
+        userDisplay: { name: String, email: String },
+        role: { type: String, trim: true },
         direct: {
             type: Boolean,
             required: true,

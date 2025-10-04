@@ -112,15 +112,6 @@ const videography_tasks = {
                 validation: "name",
             },
             {
-                name: "projectId",
-                label: "Project",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "title",
-                options: "projects",
-            },
-            {
                 name: "kind",
                 label: "Task Type",
                 type: "select",
@@ -256,29 +247,100 @@ const videography_tasks = {
         ],
 
         update: {
-            beforeUpdate: [
+            related: [
                 {
-                    type: "addValue",
-                    triggerFields: ["assignees"],
-                    fromDbValues: [
-                        {
-                            name: "userTenants", // Collection to query
-                            arrayField: "assignees", // ✨ Array field to enrich
-                            matchKey: "subjectId", // ✨ Match on subjectId
-                            valuesToUse: [
-                                {
-                                    key: "display.name", // ✨ Add to each assignee
-                                    value: "display.name", // ✨ From UserTenant record
+                    name: "interests",
+                    showAtMainTop: true,
+                    relatedValue: "scopeId",
+                    label: "Task applications",
+                    passedValue: "_id",
+                    showListInput: true,
+                    additionalDataValues: {
+                        scope: "tasks",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "Status",
+                                value: "status",
+                            },
+                        ],
+                    },
+                    onAcceptance: {
+                        hooks: [
+                            {
+                                type: "newItem",
+                                category: "memberships",
+                                staticValues: {
+                                    role: "assignee",
+                                    direct: true,
                                 },
-                                {
-                                    key: "display.email",
-                                    value: "display.email",
+                                insertedItemValues: {
+                                    scope: "scope",
+                                    scopeId: "scopeId",
+                                    userId: "userTenantId",
+                                    tenantId: "tenantId",
                                 },
-                            ],
-                        },
-                    ],
+                                fromDbValues: [
+                                    {
+                                        name: "userTenants",
+                                        dynamicData: [
+                                            {
+                                                key: "_id",
+                                                value: "userTenantId",
+                                            },
+                                        ],
+                                        valuesToUse: [
+                                            {
+                                                key: "userDisplay.name",
+                                                value: "display.name",
+                                            },
+                                            {
+                                                key: "userDisplay.email",
+                                                value: "display.email",
+                                            },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                        applyAccessMirroring: true,
+                    },
+                },
+                {
+                    name: "memberships",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    additionalDataValues: {
+                        scope: "tasks",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
                 },
             ],
+
             values: [
                 {
                     name: "title",
@@ -409,15 +471,6 @@ const videography_tasks = {
                     validation: "textAllowEmptyString",
                 },
                 {
-                    name: "assignees",
-                    label: "Assigned Team Members",
-                    type: "multiSelectSearchable",
-                    validation: "text",
-                    keyToUseAsValue: "_id",
-                    keyToDisplay: "displayName",
-                    options: "userTenants",
-                },
-                {
                     name: "description",
                     label: "Description",
                     type: "textarea",
@@ -462,44 +515,6 @@ const videography_tasks = {
                         },
                     ],
                 },*/
-            ],
-            arrayList: [
-                {
-                    name: "assignees",
-                    sectionTitle: "Task Assignees",
-                    sectionTitleSingular: "Assignee",
-                    useDrawerToUpdate: true,
-                    itemsTable: {
-                        values: [
-                            {
-                                key: "Assignee #",
-                                type: "indexValueName",
-                                className: "sm:justify-center !col-span-1",
-                            },
-                            {
-                                key: "Name",
-                                value: "display.name",
-                            },
-                            {
-                                key: "Actions",
-                                value: "actions",
-                                type: "quickMenu",
-                                className: "!col-span-2 sm:justify-center",
-                            },
-                        ],
-                    },
-                    values: [
-                        {
-                            name: "subjectId",
-                            label: "Team Member",
-                            type: "searchableSelect",
-                            validation: "text",
-                            keyToUseAsValue: "_id",
-                            keyToDisplay: "display.email",
-                            options: "userTenants",
-                        },
-                    ],
-                },
             ],
         },
     },
@@ -552,23 +567,20 @@ const videography_tasks = {
         defaultVisibility: "private",
     } as VisibilityConfig,
 
-    // Access mirroring configuration - mirrors task access to parent projects
+    // Access mirroring configuration - mirrors task memberships to parent projects and weddings
     accessMirroring: {
         enabled: true,
-        triggers: ["assignees"],
         targets: [
             {
                 category: "projects", // Mirror task access to projects
                 relationField: "projectId", // task.projectId → projects._id
                 strategy: "direct",
-                mirrorFields: ["assignees"],
             },
             {
-                category: "weddings", // Mirror task access to projects
-                relationField: "projectId", // task.projectId → projects._id
+                category: "weddings", // Mirror task access to weddings
+                relationField: "projectId", // task.projectId → projects.projectId
                 strategy: "indirect",
                 matchField: "projectId",
-                mirrorFields: ["assignees"],
             },
         ],
     } as AccessMirroringConfig,

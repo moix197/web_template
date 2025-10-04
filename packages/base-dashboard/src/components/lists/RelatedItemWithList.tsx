@@ -1,5 +1,6 @@
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
+import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
 import { postCall } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { useNotifications } from "@moix197/notifications";
@@ -38,7 +39,13 @@ function RelatedItemWithList({
         let tempObj = { ...formItem } as Record<string, any>;
         tempObj[relatedItem.relatedValue] = parentId;
 
-        const postItem = { data: tempObj, category };
+        if (relatedItem?.additionalDataValues) {
+            tempObj = { ...tempObj, ...relatedItem.additionalDataValues };
+        }
+        const postItem = {
+            data: { ...tempObj, tenantId: activeTenantId },
+            category,
+        };
 
         const result = await postCall(
             config[category]?.endpoints?.new || "/api/create",
@@ -53,12 +60,22 @@ function RelatedItemWithList({
         tempObj[relatedItem.relatedValue] = parentId;
 
         const postItem = { data: tempObj, category };
+
         const result = await postCall("/api/create", postItem);
         showNotification(result);
         //reloadData();
     }
 
-    return relatedItem?.showAsArrayList ? (
+    return relatedItem?.showListInput ? (
+        <RelatedListInput
+            existingValues={relatedItem.values}
+            category={category}
+            relatedItem={relatedItem}
+            updateCb={updateCb}
+            activeTenantId={activeTenantId}
+            config={config}
+        />
+    ) : relatedItem?.showAsArrayList ? (
         <ArrayList
             category={category}
             existingValues={relatedItem.values}

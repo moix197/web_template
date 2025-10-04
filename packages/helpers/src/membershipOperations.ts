@@ -7,6 +7,8 @@ export interface MembershipData {
     tenantId: Types.ObjectId | string;
     direct?: boolean;
     taskCount?: number;
+    userDisplay?: { name?: string; email?: string };
+    role?: string;
 }
 
 export interface MembershipQuery {
@@ -14,6 +16,32 @@ export interface MembershipQuery {
     scope?: string;
     scopeId?: Types.ObjectId | string;
     tenantId: Types.ObjectId | string;
+}
+
+/**
+ * Fetch user display data using existing CRUD helper
+ */
+async function fetchUserDisplay(
+    userId: Types.ObjectId | string,
+    models: any
+): Promise<{ name?: string; email?: string } | undefined> {
+    const { checkIfItemExistsOnDb } = await import("@moix197/db/server/crud");
+
+    const userTenant = await checkIfItemExistsOnDb({
+        category: "userTenants",
+        data: { _id: userId },
+        models,
+        skipNotFound: true,
+    });
+
+    if (userTenant?.display) {
+        return {
+            name: userTenant.display.name,
+            email: userTenant.display.email,
+        };
+    }
+
+    return undefined;
 }
 
 /**
@@ -49,9 +77,24 @@ export async function upsertMembership(
             existingMembership.taskCount += increment;
         }
 
+        // Update userDisplay if provided or if missing
+        if (membershipData.userDisplay) {
+            existingMembership.userDisplay = membershipData.userDisplay;
+        } else if (!existingMembership.userDisplay) {
+            existingMembership.userDisplay = await fetchUserDisplay(membershipData.userId, models);
+        }
+
+        // Update role if provided
+        if (membershipData.role) {
+            existingMembership.role = membershipData.role;
+        }
+
         await existingMembership.save();
         return existingMembership;
     } else {
+        // Fetch userDisplay if not provided
+        const userDisplay = membershipData.userDisplay || await fetchUserDisplay(membershipData.userId, models);
+
         // Create new membership
         const newMembership = new MembershipModel({
             scope: membershipData.scope,
@@ -59,7 +102,9 @@ export async function upsertMembership(
             userId: membershipData.userId,
             tenantId: membershipData.tenantId,
             direct: membershipData.direct || false,
-            taskCount: increment, // Both direct and mirrored start with proper count
+            taskCount: increment,
+            userDisplay,
+            role: membershipData.role,
         });
 
         await newMembership.save();
@@ -404,4 +449,154 @@ function extractUserIdsFromField(doc: any, field: string): Types.ObjectId[] {
         return [doc[field] as Types.ObjectId];
     }
     return [];
+}
+
+/**
+ * Create mirrored memberships for a membership based on access mirroring config
+ * This is the new approach that works without assignees arrays
+ */
+export async function createMirroredMembershipsForScope(
+    membership: any,
+    scopeConfig: any,
+    models: any
+): Promise<void> {
+    const mirroringConfig = scopeConfig?.accessMirroring;
+    if (!mirroringConfig?.enabled || !mirroringConfig?.targets) {
+        return;
+    }
+
+    const sourceModel = models[membership.scope];
+    if (!sourceModel) {
+        console.warn(`Model for scope ${membership.scope} not found`);
+        return;
+    }
+
+    // Fetch the source document to get relation fields
+    const sourceDoc = await sourceModel.findById(membership.scopeId);
+    if (!sourceDoc) {
+        console.warn(`Source document not found: ${membership.scope}/${membership.scopeId}`);
+        return;
+    }
+
+    // Process each target
+    for (const target of mirroringConfig.targets) {
+        try {
+            if (target.strategy === "direct") {
+                // Direct: use relationField value as scopeId
+                const targetScopeId = sourceDoc[target.relationField];
+                if (!targetScopeId) {
+                    console.warn(`Relation field ${target.relationField} not found on ${membership.scope}`);
+                    continue;
+                }
+
+                await upsertMembership({
+                    scope: target.category,
+                    scopeId: targetScopeId,
+                    userId: membership.userId,
+                    tenantId: membership.tenantId,
+                    direct: false, // This is inherited access
+                }, models, 1);
+
+            } else if (target.strategy === "indirect") {
+                // Indirect: find documents where matchField equals relationField value
+                const matchValue = target.relationField ? sourceDoc[target.relationField] : sourceDoc._id;
+                if (!matchValue) {
+                    console.warn(`Match value not found for indirect mirroring`);
+                    continue;
+                }
+
+                const targetModel = models[target.category];
+                if (!targetModel) {
+                    console.warn(`Target model ${target.category} not found`);
+                    continue;
+                }
+
+                const matchingDocs = await targetModel.find({
+                    [target.matchField]: matchValue,
+                    tenantId: membership.tenantId
+                });
+
+                for (const matchingDoc of matchingDocs) {
+                    await upsertMembership({
+                        scope: target.category,
+                        scopeId: matchingDoc._id,
+                        userId: membership.userId,
+                        tenantId: membership.tenantId,
+                        direct: false,
+                    }, models, 1);
+                }
+            }
+        } catch (error) {
+            console.error(`Failed to create mirrored membership for target ${target.category}:`, error);
+        }
+    }
+}
+
+/**
+ * Remove mirrored memberships when a membership is deleted
+ */
+export async function removeMirroredMembershipsForScope(
+    membership: any,
+    scopeConfig: any,
+    models: any
+): Promise<void> {
+    const mirroringConfig = scopeConfig?.accessMirroring;
+    if (!mirroringConfig?.enabled || !mirroringConfig?.targets) {
+        return;
+    }
+
+    const sourceModel = models[membership.scope];
+    if (!sourceModel) {
+        console.warn(`Model for scope ${membership.scope} not found`);
+        return;
+    }
+
+    // Fetch the source document to get relation fields
+    const sourceDoc = await sourceModel.findById(membership.scopeId);
+    if (!sourceDoc) {
+        console.warn(`Source document not found: ${membership.scope}/${membership.scopeId}`);
+        return;
+    }
+
+    // Process each target
+    for (const target of mirroringConfig.targets) {
+        try {
+            if (target.strategy === "direct") {
+                const targetScopeId = sourceDoc[target.relationField];
+                if (!targetScopeId) continue;
+
+                await removeMembership({
+                    scope: target.category,
+                    scopeId: targetScopeId,
+                    userId: membership.userId,
+                    tenantId: membership.tenantId,
+                    direct: false,
+                }, models, 1);
+
+            } else if (target.strategy === "indirect") {
+                const matchValue = target.relationField ? sourceDoc[target.relationField] : sourceDoc._id;
+                if (!matchValue) continue;
+
+                const targetModel = models[target.category];
+                if (!targetModel) continue;
+
+                const matchingDocs = await targetModel.find({
+                    [target.matchField]: matchValue,
+                    tenantId: membership.tenantId
+                });
+
+                for (const matchingDoc of matchingDocs) {
+                    await removeMembership({
+                        scope: target.category,
+                        scopeId: matchingDoc._id,
+                        userId: membership.userId,
+                        tenantId: membership.tenantId,
+                        direct: false,
+                    }, models, 1);
+                }
+            }
+        } catch (error) {
+            console.error(`Failed to remove mirrored membership for target ${target.category}:`, error);
+        }
+    }
 }

@@ -15,6 +15,8 @@ const interests = {
             userValues: {
                 userTenantId: "userTenant._id",
                 tenantId: "userTenant.tenantId._id",
+                "userDisplay.name": "userTenant.display.name",
+                "userDisplay.email": "userTenant.display.email",
             },
             staticValues: {
                 status: "pending",
@@ -36,6 +38,7 @@ const interests = {
     ],
     // Use existing hooks: newItem + addValue
     forms: {
+        read: { values: [{ name: "status" }, { name: "userDisplay" }] },
         new: [
             /* { name: "scope", type: "hidden", validation: "text" },
             { name: "scopeId", type: "hidden", validation: "text" },
@@ -50,20 +53,18 @@ const interests = {
             { name: "scope", type: "hidden", validation: "text" },
         ],
         update: {
-            afterUpdate: [
-                // When accepted → create membership (existing "newItem" hook)
-                {
-                    type: "newItem",
-                    condition: {
-                        path: "status",
-                        equals: "accepted",
-                    },
-                    category: "memberships",
-                    staticValues: {
-                        respondedAt: new Date(),
-                    },
+            // Trigger parent hooks when status changes to accepted
+            triggerParentHooks: {
+                when: {
+                    field: "status",
+                    equals: "accepted",
                 },
-                // When accepted → add timestamp (existing "addValue" hook)
+                parentField: "scope", // Field containing parent category name
+                parentIdField: "scopeId", // Field containing parent item ID
+                hookName: "onAcceptance", // Which hook to run from parent config
+            },
+            afterUpdate: [
+                // When accepted/declined → add timestamp and responder info
                 {
                     type: "addValue",
                     condition: {
@@ -75,6 +76,8 @@ const interests = {
                     },
                     userValues: {
                         respondedBy: "userTenant._id",
+                        "respondedByDisplay.name": "userTenant.display.name",
+                        "respondedByDisplay.email": "userTenant.display.email",
                     },
                 },
             ],

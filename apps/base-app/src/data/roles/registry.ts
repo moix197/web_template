@@ -35,6 +35,7 @@ export const industryRoleRegistry: Record<
                 "userTenants:*",
                 "invites:*",
                 "subscriptions:*",
+                "memberships:*",
                 "merchantAccounts:*",
             ],
             fieldPermissions: {
@@ -74,6 +75,7 @@ export const industryRoleRegistry: Record<
                 "tasks:*",
                 "expenses:*",
                 "weddings:*",
+                "memberships:*",
                 "interests:*",
                 "roles:*",
             ],
@@ -100,7 +102,13 @@ export const industryRoleRegistry: Record<
         videographer: {
             key: "videographer",
             label: "Videographer",
-            permissions: ["tasks:read", "projects:read", "weddings:read"],
+            permissions: [
+                "tasks:read",
+                "projects:read",
+                "weddings:read",
+                "interests:read",
+                "interests:create",
+            ],
             fieldPermissions: {
                 projects: {
                     read: ["title"],

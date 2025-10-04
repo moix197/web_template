@@ -1,5 +1,6 @@
 import MainWithTabs from "../base/Tabs/MainWithTabs";
 import ArrayList from "./ArrayList";
+import { RelatedListInput } from "./RelatedListInput";
 import { postCall } from "../../services/apiSkeletons/calls";
 import { SolidButton } from "../buttons/Buttons";
 import { useNotifications } from "@moix197/notifications";
@@ -52,7 +53,16 @@ function RelatedItemWithList({
         //reloadData();
     }
 
-    return relatedItem?.showAsArrayList ? (
+    return relatedItem?.showListInput ? (
+        <RelatedListInput
+            existingValues={relatedItem.values}
+            category={category}
+            relatedItem={relatedItem}
+            updateCb={updateCb}
+            activeTenantId={activeTenantId}
+            config={config}
+        />
+    ) : relatedItem?.showAsArrayList ? (
         <ArrayList
             category={category}
             existingValues={relatedItem.values}

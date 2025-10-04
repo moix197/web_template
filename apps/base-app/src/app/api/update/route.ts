@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { updateItemFromDb } from "@moix197/db";
+import { updateItemFromDb, addItemToDb } from "@moix197/db";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
@@ -109,7 +109,8 @@ async function updateDataRoute(req: Request): Promise<any> {
                 cfgForCat,
                 basicModels,
                 Object.keys(validatedValues), // Pass changed fields
-                oldDoc // Pass old document for cleanup
+                oldDoc, // Pass old document for cleanup
+                activeTenantConfigs // Pass all configs for membership mirroring
             );
         }
     } catch (error) {
@@ -118,6 +119,104 @@ async function updateDataRoute(req: Request): Promise<any> {
             error
         );
         // Don't fail the request if mirroring fails
+    }
+
+    // Check for triggerParentHooks configuration
+    try {
+        const triggerConfig = cfgForCat?.forms?.update?.triggerParentHooks;
+
+        if (triggerConfig && changedFields.includes(triggerConfig.when.field)) {
+            const updatedDoc = await checkIfItemExistsOnDb({
+                category: body.category,
+                data: { _id: body.id },
+                models: basicModels,
+                modelKey,
+            });
+
+            if (updatedDoc) {
+                const fieldValue = updatedDoc[triggerConfig.when.field];
+
+                if (fieldValue === triggerConfig.when.equals) {
+                    // Get parent config
+                    const parentCategory = updatedDoc[triggerConfig.parentField];
+                    const parentConfig = activeTenantConfigs[parentCategory];
+
+                    // Find this category in parent's related items
+                    const relatedConfig =
+                        parentConfig?.forms?.update?.related?.find(
+                            (r: any) => r.name === body.category
+                        );
+
+                    // Execute the specified hook
+                    const hookToRun = relatedConfig?.[triggerConfig.hookName];
+
+                    if (hookToRun?.hooks) {
+                        // Operation callback for executing hooks
+                        const operationCallback = async (args: any) => {
+                            if (args.isUpdate) {
+                                const { category, data, models, filter } = args;
+                                const modelKey = args.modelKey || category;
+                                const itemId = filter._id;
+
+                                return await updateItemFromDb({
+                                    id: itemId.toString(),
+                                    category,
+                                    data,
+                                    models,
+                                    modelKey,
+                                });
+                            } else {
+                                const inserted = await addItemToDb(args);
+
+                                // Trigger access mirroring for items created via hooks
+                                try {
+                                    const hookCategoryConfig =
+                                        activeTenantConfigs[args.category];
+                                    await runAccessMirroringHook(
+                                        "create",
+                                        inserted,
+                                        args.category,
+                                        hookCategoryConfig,
+                                        basicModels,
+                                        undefined,
+                                        undefined,
+                                        activeTenantConfigs
+                                    );
+                                } catch (error) {
+                                    console.error(
+                                        `Failed to run access mirroring for hook-created ${args.category}:`,
+                                        error
+                                    );
+                                }
+
+                                return inserted;
+                            }
+                        };
+
+                        // Run the configured hooks
+                        await runConfigActions({
+                            config: hookToRun.hooks,
+                            values: updatedDoc,
+                            user: {
+                                ...userToken,
+                                userTenant: {
+                                    ...((userTenant && userTenant) || {}),
+                                },
+                            },
+                            cb: operationCallback,
+                            getCb: checkIfItemExistsOnDb as any,
+                            models: basicModels,
+                        });
+                    }
+                }
+            }
+        }
+    } catch (error) {
+        console.error(
+            `Failed to run parent hooks for ${body.category}:`,
+            error
+        );
+        // Don't fail the request if parent hooks fail
     }
 
     const tenantId =

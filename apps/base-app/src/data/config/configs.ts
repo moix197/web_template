@@ -19,6 +19,7 @@ import weddings from "./weddings";
 import tasks from "./tasks";
 import comments from "./comments";
 import interests from "./interests";
+import memberships from "./memberships";
 
 const basicConfigs = {
     books,
@@ -42,6 +43,7 @@ const basicConfigs = {
     tasks,
     comments,
     interests,
+    memberships,
 };
 
 const dashboardConfig = {
@@ -62,6 +64,7 @@ const dashboardConfig = {
         expensesModels,
         tasks,
         comments,
+        memberships,
     },
     weddings: {
         projects: videography_projects,

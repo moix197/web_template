@@ -114,6 +114,9 @@ async function requireUserWithRole({
         const roleKey = userTenant?.role; // from your membership
         const permSet = expandPermissions(industry, roleKey);
 
+        console.log("/////////////////////////////////////");
+        console.log("requiredPermissions", requiredPermissions);
+        console.log("/////////////////////////////////////");
         if (!hasAll(permSet, requiredPermissions)) {
             throw new Error(
                 "You don't have the required permissions to perform that action"

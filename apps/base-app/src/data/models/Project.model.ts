@@ -37,16 +37,6 @@ export interface ProjectDoc {
     // assignments
     owner?: Types.ObjectId; // ref UserTenant
     ownerDisplay?: { name?: string; email?: string };
-    assignees?: Array<{
-        subjectId: Types.ObjectId; // UserTenant or Team
-        subjectModel: {
-            type: String;
-            enum: ["UserTenant", "Team"];
-            default: "UserTenant";
-        };
-        display?: { name?: string; email?: string };
-        role?: string;
-    }>;
 
     // link to industry-specific doc (optional)
     dataModel?: string; // e.g., "WeddingBooking"
@@ -121,19 +111,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
             index: true,
         },
         ownerDisplay: { name: String, email: String },
-        assignees: [
-            {
-                subjectId: { type: Schema.Types.ObjectId, required: true },
-                subjectModel: {
-                    type: String,
-                    enum: ["UserTenant", "Team"],
-                    default: "UserTenant",
-                    required: true,
-                },
-                display: { name: String, email: String },
-                role: { type: String, trim: true },
-            },
-        ],
 
         dataModel: { type: String },
         data: { type: Schema.Types.ObjectId, refPath: "dataModel" },
