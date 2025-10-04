@@ -93,6 +93,10 @@ async function create(req: Request): Promise<CreateResponse> {
     // Pre-generate the _id for the main operation so related items can reference it
     const preGeneratedId = new ObjectId();
     const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
+    console.log("---------------------------------");
+    console.log("finalValues", finalValues);
+    console.log("userTenant", userTenant);
+    console.log("---------------------------------");
 
     // Wrapper function to handle both insert and update operations
     const operationCallback = async (args: any) => {
@@ -146,7 +150,10 @@ async function create(req: Request): Promise<CreateResponse> {
             insertedItem,
             body.category,
             categoryConfig,
-            basicModels
+            basicModels,
+            undefined,
+            undefined,
+            activeTenantConfigs // Pass all configs for membership mirroring
         );
     } catch (error) {
         console.error(

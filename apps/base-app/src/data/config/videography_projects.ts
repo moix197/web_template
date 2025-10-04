@@ -175,7 +175,6 @@ const videography_projects = {
                 { name: "status" },
                 { name: "client" },
                 { name: "plan" },
-                { name: "assignees" },
                 { name: "seqId" },
             ],
         },
@@ -307,29 +306,36 @@ const videography_projects = {
                         },
                     ],
                 },
-                {
-                    type: "addValue",
-                    triggerFields: ["assignees"],
-                    fromDbValues: [
-                        {
-                            name: "userTenants", // Collection to query
-                            arrayField: "assignees", // ✨ Array field to enrich
-                            matchKey: "subjectId", // ✨ Match on subjectId
-                            valuesToUse: [
-                                {
-                                    key: "display.name", // ✨ Add to each assignee
-                                    value: "display.name", // ✨ From UserTenant record
-                                },
-                                {
-                                    key: "display.email",
-                                    value: "display.email",
-                                },
-                            ],
-                        },
-                    ],
-                },
             ],
             related: [
+                {
+                    name: "memberships",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    additionalDataValues: {
+                        scope: "projects",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
+                },
                 {
                     name: "weddings",
                     relatedValue: "projectId",
@@ -379,45 +385,6 @@ const videography_projects = {
                             },
                         ],
                     },
-                },
-            ],
-            arrayList: [
-                {
-                    name: "assignees",
-                    sectionTitle: "Assignees",
-                    sectionTitleSingular: "Assignee",
-                    useDrawerToUpdate: true,
-                    itemsTable: {
-                        values: [
-                            {
-                                key: "Assignee #",
-                                type: "indexValueName",
-                                className: "sm:justify-center !col-span-1",
-                            },
-                            {
-                                key: "Name",
-                                value: "display.name",
-                                className: "col-span-3",
-                            },
-                            {
-                                key: "Actions",
-                                value: "actions",
-                                type: "quickMenu",
-                                className: "sm:justify-center",
-                            },
-                        ],
-                    },
-                    values: [
-                        {
-                            name: "subjectId",
-                            label: "Team Member",
-                            type: "searchableSelect",
-                            validation: "text",
-                            keyToUseAsValue: "_id",
-                            keyToDisplay: "display.email",
-                            options: "userTenants",
-                        },
-                    ],
                 },
             ],
             values: [
@@ -538,13 +505,11 @@ const videography_projects = {
     } as VisibilityConfig,
     accessMirroring: {
         enabled: true,
-        triggers: ["assignees"],
         targets: [
             {
                 category: "weddings",
                 strategy: "indirect", // Find weddings where wedding.projectId = project._id
                 matchField: "projectId", // The field in weddings to match
-                mirrorFields: ["assignees"],
             },
         ],
     } as AccessMirroringConfig,

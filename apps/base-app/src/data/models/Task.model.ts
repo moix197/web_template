@@ -55,13 +55,6 @@ export interface TaskDoc {
         }>;
     };
 
-    // Assignees (multi-user, multi-role)
-    assignees?: Array<{
-        subjectId: Types.ObjectId; // UserTenant or Team
-        subjectModel: "UserTenant" | "Team";
-        display?: { name?: string; email?: string };
-    }>;
-
     // Checklist
     checklist?: Array<{
         _id?: Types.ObjectId;
@@ -152,19 +145,6 @@ const TaskSchema = new Schema<TaskDoc>(
                 },
             ],
         },
-        assignees: [
-            {
-                subjectId: { type: Schema.Types.ObjectId, required: true },
-                subjectModel: {
-                    type: String,
-                    enum: ["UserTenant", "Team"],
-                    default: "UserTenant",
-                    required: true,
-                },
-                display: { name: String, email: String },
-                role: { type: String, trim: true },
-            },
-        ],
 
         checklist: [
             {
@@ -192,7 +172,6 @@ const TaskSchema = new Schema<TaskDoc>(
 // Indexes for speed
 TaskSchema.index({ tenantId: 1, projectId: 1, status: 1 });
 TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
-TaskSchema.index({ tenantId: 1, "assignees.subjectId": 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
 TaskSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control

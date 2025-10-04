@@ -69,6 +69,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                               name: session.user.name,
                               role: session?.user?.role, //session?.user?.role,
                               image: session?.user?.image,
+                              email: session?.user?.email,
                           }
                         : undefined
                 }
@@ -110,7 +111,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     );
 }
 
-function DashboardLayoutAuthProvider({ children }: { children: React.ReactNode }) {
+function DashboardLayoutAuthProvider({
+    children,
+}: {
+    children: React.ReactNode;
+}) {
     return (
         <UserSessionDataContainer>
             <DashboardContext>

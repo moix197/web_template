@@ -13,8 +13,11 @@ export interface InterestDoc {
     status: "pending" | "accepted" | "declined" | "withdrawn";
     note?: string;
 
+    userDisplay?: { name?: string; email?: string };
+
     respondedAt?: Date;
     respondedBy?: Types.ObjectId;
+    respondedByDisplay?: { name?: string; email?: string };
     responseNote?: string;
 
     createdAt: Date;
@@ -46,8 +49,10 @@ const InterestSchema = new Schema<InterestDoc>(
             default: "pending",
         },
         note: { type: String },
+        userDisplay: { name: String, email: String },
         respondedAt: { type: Date },
         respondedBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
+        respondedByDisplay: { name: String, email: String },
         responseNote: { type: String },
     },
     { timestamps: true }

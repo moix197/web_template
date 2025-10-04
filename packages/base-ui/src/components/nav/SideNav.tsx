@@ -119,6 +119,7 @@ type SideNavProps = {
     };
     user?: {
         name: string;
+        email: string;
         role: string;
         image: string;
     };
@@ -281,7 +282,7 @@ function SideNav({
                                     {user.name.split(" ")[0]}
                                 </div>
                                 <div className="text-xs font-thin">
-                                    {user.role}
+                                    {user.email}
                                 </div>
                             </div>
                         </div>

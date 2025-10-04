@@ -16,13 +16,13 @@ export interface MirrorTarget {
     relationField?: string;              // Field that links to target (e.g., "projectId")
     strategy?: "direct" | "indirect";    // Direct parent or indirect sibling relationship
     matchField?: string;                 // For indirect: field to match on (e.g., "projectId")
-    mirrorFields?: string[];             // Which fields to mirror (default: ["assignees", "owner", "createdBy"])
+    mirrorFields?: string[];             // DEPRECATED: Which fields to mirror (use membership-based mirroring instead)
     childModel?: string;                 // Override child model name if different from category
 }
 
 export interface AccessMirroringConfig {
     enabled: boolean;
-    triggers: string[];                  // ["assignees", "owner", "createdBy"]
+    triggers?: string[];                 // DEPRECATED: ["assignees", "owner", "createdBy"] - use membership-based mirroring instead
     targets: MirrorTarget[];
 }
 

@@ -1,4 +1,4 @@
-import { SimpleToggleList } from "@moix197/forms";
+import { RelatedListInput, SimpleToggleList } from "@moix197/forms";
 import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
@@ -15,6 +15,7 @@ interface GeneralTabProps {
     activationList: any[];
     btnText?: string;
     operationType?: string;
+    listInput?: any;
     fieldList?: any[];
     activeTenantId?: string;
     sourceConfig?: string;
@@ -31,6 +32,7 @@ function GeneralTab({
     activationList,
     btnText = "update",
     operationType = "update",
+    listInput = {},
     fieldList = [],
     activeTenantId = "",
     sourceConfig,
@@ -54,25 +56,40 @@ function GeneralTab({
                 </SectionBorder>
             )}
 
-            <SectionBorder className="flex-auto">
-                {
-                    <BasicForm
-                        formValues={formValues}
-                        resetFormOnSubmit={resetFormOnSubmit}
+            {Object.keys(listInput).length > 0 && existingValues.length > 0 && (
+                <SectionBorder className="flex-auto">
+                    <RelatedListInput
                         existingValues={existingValues}
-                        btnText={btnText}
-                        operationType={operationType}
-                        cb={async (item: any) => {
-                            const result = await updateCb(
-                                item,
-                                category,
-                                existingValues?._id && existingValues?._id
-                            );
-                            return result;
-                        }}
-                    ></BasicForm>
-                }
-            </SectionBorder>
+                        category={category}
+                        activeTenantId={activeTenantId}
+                        updateCb={updateCb}
+                        relatedItem={listInput}
+                        config={config}
+                    ></RelatedListInput>
+                </SectionBorder>
+            )}
+
+            {formValues?.length > 0 && (
+                <SectionBorder className="flex-auto">
+                    {
+                        <BasicForm
+                            formValues={formValues}
+                            resetFormOnSubmit={resetFormOnSubmit}
+                            existingValues={existingValues}
+                            btnText={btnText}
+                            operationType={operationType}
+                            cb={async (item: any) => {
+                                const result = await updateCb(
+                                    item,
+                                    category,
+                                    existingValues?._id && existingValues?._id
+                                );
+                                return result;
+                            }}
+                        ></BasicForm>
+                    }
+                </SectionBorder>
+            )}
 
             {/* Render fieldList ArrayList components inline */}
             {fieldList?.length > 0 &&

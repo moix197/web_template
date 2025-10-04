@@ -96,18 +96,6 @@ export interface WeddingDataDoc {
         notes?: string;
     }>;
 
-    assignees?: Array<{
-        subjectId: Types.ObjectId; // UserTenant or Team
-        subjectModel: {
-            type: String;
-            enum: ["userTenants", "Team"];
-            default: "userTenants";
-        };
-        display?: { name?: string; email?: string };
-        role?: string;
-    }>;
-
-
     visibility: string;
     notes?: string;
 
@@ -216,20 +204,6 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
                 notes: String,
             },
         ],
-
-        assignees: [
-            {
-                subjectId: { type: Schema.Types.ObjectId, required: true },
-                subjectModel: {
-                    type: String,
-                    enum: ["UserTenant", "Team"],
-                    required: true,
-                },
-                display: { name: String, email: String },
-                role: { type: String, trim: true },
-            },
-        ],
-
 
         shotList: [
             {

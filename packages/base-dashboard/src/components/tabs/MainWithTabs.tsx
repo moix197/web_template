@@ -141,6 +141,46 @@ function MainWithTabs({
             {...props}
         >
             <TabItem active title="General">
+                {relatedItemsData?.length > 0 &&
+                    relatedItemsData
+                        .filter((item) => item.showAtMainTop === true)
+                        .map((item, index) => {
+                            console.log("relatedItemsData", relatedItemsData);
+                            return (
+                                <div
+                                    key={`showAtMainTop_${item.name}_${index}`}
+                                >
+                                    <GeneralTab
+                                        existingValues={item.values}
+                                        activationToggle={
+                                            config[item.name]?.forms?.update
+                                                ?.hasSepareteActivationToggle ||
+                                            false
+                                        }
+                                        formValues={
+                                            config[item.name]?.forms?.update
+                                                ?.values || []
+                                        }
+                                        activationList={
+                                            config[item.name]?.forms?.update?.[
+                                                "activationLists"
+                                            ] || []
+                                        }
+                                        fieldList={
+                                            config[item.name]?.forms?.update?.[
+                                                "fieldList"
+                                            ] || []
+                                        }
+                                        listInput={item}
+                                        category={item.name}
+                                        config={config}
+                                        updateCb={updateCb}
+                                        sourceConfig={item.name}
+                                        activeTenantId={activeTenantId}
+                                    />
+                                </div>
+                            );
+                        })}
                 <GeneralTab
                     existingValues={existingValues}
                     activationToggle={
@@ -228,7 +268,7 @@ function MainWithTabs({
             })}
             {relatedItemsData?.length > 0 &&
                 relatedItemsData.map((item, index) => {
-                    if (item?.showAtMain) return;
+                    if (item?.showAtMain || item?.showAtMainTop) return;
                     return (
                         <TabItem
                             className="!w-full"

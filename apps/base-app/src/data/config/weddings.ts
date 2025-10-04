@@ -424,16 +424,14 @@ const weddings = {
         },
     },
 
-    // Access mirroring configuration - mirrors wedding access to parent projects
+    // Access mirroring configuration - mirrors wedding memberships to parent projects
     accessMirroring: {
         enabled: true,
-        triggers: ["assignees", "owner", "createdBy"],
         targets: [
             {
                 category: "projects", // Mirror wedding access to projects
                 relationField: "projectId", // wedding.projectId → projects._id
                 strategy: "direct",
-                mirrorFields: ["assignees", "owner", "createdBy"],
             },
         ],
     } as AccessMirroringConfig,
