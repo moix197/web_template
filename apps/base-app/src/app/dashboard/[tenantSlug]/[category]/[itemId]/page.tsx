@@ -72,6 +72,7 @@ function Dashboard() {
         return result;
     }
 
+    console.log("existingValues", existingValues);
     const Icon = config[category]?.data?.icon;
     return (
         <div>

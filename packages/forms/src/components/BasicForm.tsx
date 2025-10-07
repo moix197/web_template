@@ -203,7 +203,7 @@ function BasicForm({
                                     placeholder={item.placeholder}
                                     validation={item.validation}
                                     type={item.type}
-                                    disable={disabled}
+                                    disable={item.disabled}
                                     operationType={operationType}
                                     cb={cb}
                                 ></InputText>
@@ -325,7 +325,7 @@ function BasicForm({
                                     name={item.name}
                                     label={item.label}
                                     placeholder={item.placeholder}
-                                    disable={disabled}
+                                    disable={item.disabled}
                                     cb={cb}
                                     operationType={operationType}
                                     dateView={item?.dateView}
@@ -370,6 +370,7 @@ function BasicForm({
                                     placeholder={item.placeholder}
                                     cb={cb}
                                     operationType={operationType}
+                                    disable={item.disabled}
                                 ></InputTextArea>
                             </SingleInputParent>
                         );
@@ -386,7 +387,9 @@ function BasicForm({
                                     }
                                     cb={cb}
                                     name={item.name}
-                                    operationType={operationType as "create" | "update"}
+                                    operationType={
+                                        operationType as "create" | "update"
+                                    }
                                 ></TextEditor>
                             </SingleInputParent>
                         );

@@ -143,12 +143,42 @@ function hasAnyPerm(perms: Set<string>, candidates: string[]) {
         const [h1, h2 = ""] = have.split(":");
         const [n1, n2 = ""] = need.split(":");
         const segOk = (a: string, b: string) =>
-            a === b || a === "*" || b === "*";
+            a === b || a === "*";
         return segOk(h1, n1) && segOk(h2, n2);
     };
     return candidates.some((need) =>
         [...perms].some((have) => matches(have, need))
     );
+}
+
+/**
+ * Check all category-level CRUD permissions in a single pass
+ * More efficient than calling hasAnyPerm 4 times
+ * @returns Object with boolean flags for each CRUD action
+ */
+function getCategoryPermissions(
+    userPermissions: Set<string>,
+    categoryName: string
+): { read: boolean; update: boolean; create: boolean; delete: boolean } {
+    let read = false,
+        update = false,
+        create = false,
+        deleteP = false;
+
+    for (const perm of userPermissions) {
+        // Global wildcard grants everything
+        if (perm === "*" || perm === `${categoryName}:*`) {
+            return { read: true, update: true, create: true, delete: true };
+        }
+
+        // Check specific permissions
+        if (perm === `${categoryName}:read`) read = true;
+        if (perm === `${categoryName}:update`) update = true;
+        if (perm === `${categoryName}:create`) create = true;
+        if (perm === `${categoryName}:delete`) deleteP = true;
+    }
+
+    return { read, update, create, delete: deleteP };
 }
 
 function getFieldWhitelist(
@@ -178,6 +208,7 @@ export {
     canDoCategory,
     resolveRoleTemplate,
     getFieldWhitelist,
+    getCategoryPermissions,
     expandPermissions,
     hasAnyPerm,
     hasAll,

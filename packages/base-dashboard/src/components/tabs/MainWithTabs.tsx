@@ -145,7 +145,6 @@ function MainWithTabs({
                     relatedItemsData
                         .filter((item) => item.showAtMainTop === true)
                         .map((item, index) => {
-                            console.log("relatedItemsData", relatedItemsData);
                             return (
                                 <div
                                     key={`showAtMainTop_${item.name}_${index}`}
@@ -255,6 +254,7 @@ function MainWithTabs({
                         key={`$array_list_item_${index}`}
                     >
                         <ArrayList
+                            //TODO PASS CONFIG FROM PARENT
                             arrayListItem={item}
                             category={category}
                             formValues={item.values}
@@ -268,7 +268,12 @@ function MainWithTabs({
             })}
             {relatedItemsData?.length > 0 &&
                 relatedItemsData.map((item, index) => {
-                    if (item?.showAtMain || item?.showAtMainTop) return;
+                    if (
+                        item?.showAtMain ||
+                        item?.showAtMainTop ||
+                        config[item?.name]?.data?.hasNoPermissions
+                    )
+                        return;
                     return (
                         <TabItem
                             className="!w-full"

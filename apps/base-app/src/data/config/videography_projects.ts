@@ -21,10 +21,10 @@ const videography_projects = {
             { key: "stage", value: "stage", className: "sm:justify-center" },
             { key: "status", value: "status", className: "sm:justify-center" },
             {
-                key: "Actions",
+                key: "actions",
                 value: "actions",
                 type: "quickMenu",
-                className: "!col-span-2 sm:justify-center",
+                className: "sm:justify-center",
             },
         ],
     },

@@ -104,6 +104,7 @@ export const industryRoleRegistry: Record<
             label: "Videographer",
             permissions: [
                 "tasks:read",
+                "userTenants:read",
                 "projects:read",
                 "weddings:read",
                 "plans:read",
@@ -112,7 +113,10 @@ export const industryRoleRegistry: Record<
             ],
             fieldPermissions: {
                 projects: {
-                    read: ["title"],
+                    read: ["title", "seqId", "_id"],
+                },
+                plans: {
+                    read: ["name", "seqId", "code", "_id"],
                 },
             },
         },
@@ -132,7 +136,6 @@ export const industryRoleRegistry: Record<
                 "plans:read",
                 "weddings:read",
                 "tasks:*",
-                //TODO ONGOING BOOKS NOT SHOWING FOR ROLE USER
             ],
             fieldPermissions: {
                 projects: {

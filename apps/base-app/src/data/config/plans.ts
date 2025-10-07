@@ -24,7 +24,7 @@ const plans = {
     },
     itemsTable: {
         values: [
-            { key: "name", value: "name", className: "col-span-3" },
+            { key: "name", value: "name", className: "col-span-2" },
             { key: "price", value: "price", className: "justify-center" },
             {
                 key: "Live",
@@ -36,7 +36,7 @@ const plans = {
                 key: "Actions",
                 value: "actions",
                 type: "quickMenu",
-                className: "!col-span-2 sm:justify-center",
+                className: "sm:justify-center",
             },
         ],
     },
@@ -81,6 +81,7 @@ const plans = {
                 { name: "entitlements" },
                 { name: "limits" },
                 { name: "isActive" },
+                { name: "seqId" },
             ],
         },
         defaultValues: {

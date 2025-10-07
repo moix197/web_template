@@ -11,9 +11,7 @@ import { useNotifications } from "@moix197/notifications";
 interface ArrayListProps {
     items?: any[];
     arrayListItem: any;
-    existingValues: any;
     formValues: any[];
-
     category: string;
     className?: string;
     isRelated?: boolean;
@@ -119,43 +117,47 @@ function ArrayList({
     return (
         <div className="w-full">
             <div className="w-full flex justify-between items-center mb-4">
-                {!arrayListItem?.newItem ? (
-                    <FormModal
-                        itemValues={formValues}
-                        category={category}
-                        itemName={
-                            arrayListItem?.sectionTitleSingular
-                                ? arrayListItem.sectionTitleSingular
-                                : config[category]?.data?.singularName
-                        }
-                        cb={async (newItem: any) => {
-                            newItemCb
-                                ? await newItemCb(newItem, category)
-                                : await addNewItem(arrayListItem.name, newItem);
-                        }}
-                    ></FormModal>
-                ) : (
-                    <SolidButton
-                        className="self-end"
-                        isLoading={isLoading}
-                        onClick={async () => {
-                            newItemCb
-                                ? await newItemCb(
-                                      arrayListItem.newItem,
-                                      category
-                                  )
-                                : await addNewItem(
-                                      arrayListItem.name,
-                                      arrayListItem.newItem
-                                  );
-                        }}
-                    >
-                        <span className="flex justify-center items-center">
-                            <span className="mr-2">Add New</span>{" "}
-                            <FaPlus className="w-4 h-4"></FaPlus>
-                        </span>
-                    </SolidButton>
-                )}
+                {config[category]?.pem?.create &&
+                    (!arrayListItem?.newItem ? (
+                        <FormModal
+                            itemValues={formValues}
+                            category={category}
+                            itemName={
+                                arrayListItem?.sectionTitleSingular
+                                    ? arrayListItem.sectionTitleSingular
+                                    : config[category]?.data?.singularName
+                            }
+                            cb={async (newItem: any) => {
+                                newItemCb
+                                    ? await newItemCb(newItem, category)
+                                    : await addNewItem(
+                                          arrayListItem.name,
+                                          newItem
+                                      );
+                            }}
+                        ></FormModal>
+                    ) : (
+                        <SolidButton
+                            className="self-end"
+                            isLoading={isLoading}
+                            onClick={async () => {
+                                newItemCb
+                                    ? await newItemCb(
+                                          arrayListItem.newItem,
+                                          category
+                                      )
+                                    : await addNewItem(
+                                          arrayListItem.name,
+                                          arrayListItem.newItem
+                                      );
+                            }}
+                        >
+                            <span className="flex justify-center items-center">
+                                <span className="mr-2">Add New</span>{" "}
+                                <FaPlus className="w-4 h-4"></FaPlus>
+                            </span>
+                        </SolidButton>
+                    ))}
             </div>
             <TableHover
                 data={

@@ -110,7 +110,7 @@ function InputSelectSearchable({
             const filter = optionsFilter as any;
             if (
                 filter &&
-                typeof filter === 'object' &&
+                typeof filter === "object" &&
                 filter?.key &&
                 !option[filter?.key].includes(filter?.value)
             ) {
@@ -193,7 +193,10 @@ function InputSelectSearchable({
         setSearchText(event.target.value);
     }
 
-    useDashboardData(typeof options === 'string' ? options : '', setOptionsToUse);
+    useDashboardData(
+        typeof options === "string" ? options : "",
+        setOptionsToUse
+    );
 
     return (
         <div className="mb-1">
@@ -210,7 +213,7 @@ function InputSelectSearchable({
                 <div className="w-full">
                     <Dropdown
                         theme={theme}
-                        dismissOnClick={false}
+                        dismissOnClick={true}
                         renderTrigger={() => (
                             <div
                                 className={`${triggerTheme.base} w-full ${

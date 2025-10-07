@@ -145,8 +145,6 @@ function RelatedListInput({
         }
     }
 
-    console.log("existingValues", existingValues);
-
     return (
         <div className="w-full">
             <SolidButton
