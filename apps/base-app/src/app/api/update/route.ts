@@ -15,9 +15,6 @@ const WS_SECRET = process.env.WS_SECRET!;
 async function updateDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
-    console.log("-------------------------");
-    console.log("body", body);
-    console.log("-------------------------");
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "update",
@@ -138,7 +135,8 @@ async function updateDataRoute(req: Request): Promise<any> {
 
                 if (fieldValue === triggerConfig.when.equals) {
                     // Get parent config
-                    const parentCategory = updatedDoc[triggerConfig.parentField];
+                    const parentCategory =
+                        updatedDoc[triggerConfig.parentField];
                     const parentConfig = activeTenantConfigs[parentCategory];
 
                     // Find this category in parent's related items

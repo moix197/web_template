@@ -57,6 +57,8 @@ const CategoryPage = () => {
         return Array.from(categories);
     }, [categoryConfig]);
 
+    console.log("categoryConfig", categoryConfig);
+
     // Pre-allocate 3 stable slots for disable condition categories
     // This allows us to use hooks without violating Rules of Hooks
     // (dynamic .map() breaks React, but fixed slots work)
@@ -70,9 +72,9 @@ const CategoryPage = () => {
 
     // Always call 3 hooks (stable - no Rules of Hooks violation)
     // useDashboardData handles empty string gracefully, provides real-time updates
-    useDashboardData(cat0 || '', setData0, false, null, {});
-    useDashboardData(cat1 || '', setData1, false, null, {});
-    useDashboardData(cat2 || '', setData2, false, null, {});
+    useDashboardData(cat0 || "", setData0, false, null, {});
+    useDashboardData(cat1 || "", setData1, false, null, {});
+    useDashboardData(cat2 || "", setData2, false, null, {});
 
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
@@ -157,7 +159,8 @@ const CategoryPage = () => {
                         <TitleXl>{config[category]?.data?.pluralName}</TitleXl>
                     </div>
                     {category != "usersData" &&
-                        config[category]?.forms?.new?.length > 0 && (
+                        config[category]?.forms?.new?.length > 0 &&
+                        config[category]?.permissions?.create && (
                             <div className="text-center flex justify-end">
                                 <SolidButton
                                     className="!w-full md:!w-auto self-end"

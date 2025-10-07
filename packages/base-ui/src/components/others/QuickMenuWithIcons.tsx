@@ -5,6 +5,7 @@ import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOu
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
+import { FaEye } from "@react-icons/all-files/fa/FaEye";
 import { useNotifications } from "@moix197/notifications";
 import { shouldDisableAction } from "@moix197/helpers";
 
@@ -105,15 +106,28 @@ function QuickMenuWithIcons({
         target[lastKey] = value;
     }
 
+    // Check if user has any editable fields (not disabled/readOnly)
+    const canEdit =
+        config?.[category]?.forms?.update?.values?.some(
+            (field: any) => !field.disabled && !field.readOnly
+        ) ?? true; // Default to true if config not available
+
+    console.log("category", category);
+    console.log("canEdit", canEdit);
+    console.log("config", config);
     return (
         <div className="flex gap-2">
             {editItemCb && (
                 <SolidButton
                     onClick={editItemCb}
-                    popoverText="Edit"
+                    popoverText={canEdit ? "Edit" : "View"}
                     className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
                 >
-                    <MdEdit className="h-4 w-4 " />
+                    {canEdit ? (
+                        <MdEdit className="h-4 w-4 " />
+                    ) : (
+                        <FaEye className="h-4 w-4 " />
+                    )}
                 </SolidButton>
             )}
             {deleteItemCb && (
@@ -281,7 +295,6 @@ function QuickMenuWithIcons({
 
                                         const result = await response.json();
 
-                                        console.log("result", result);
                                         // Show success notification
                                         showNotification(result);
                                     } else if (action.onClick) {

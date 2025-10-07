@@ -29,7 +29,7 @@ const theme = {
 		"svg": "h-5 w-5 text-gray-500 dark:text-gray-400"
 	  },
 	  "input": {
-		"base": "block w-full border disabled:cursor-not-allowed disabled:opacity-50",
+		"base": "block w-full border disabled:cursor-text disabled:opacity-100 disabled:text-gray-400",
 		"sizes": {
 		  "sm": "p-2 sm:text-xs",
 		  "md": "p-2.5 text-sm",

@@ -9,3 +9,4 @@ export {
 export { createAuth } from "./src/server/createAuth";
 export { requireUserWithRole } from "./src/server/guard";
 export { updateSigningCredentials } from "./src/server/helpers";
+export { filterConfigsForUser } from "./src/server/configFilter";

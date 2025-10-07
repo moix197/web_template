@@ -106,14 +106,14 @@ const memberships = {
                         { value: "editor", name: "Editor" },
                     ],
                 },
-                {
+                /*{
                     name: "direct",
                     label: "Direct Assignment",
                     type: "toggle",
                     validation: "boolean",
                     helpText:
                         "Direct = manually assigned. Inherited = access from related items.",
-                },
+                },*/
             ],
         },
     },

@@ -114,9 +114,6 @@ async function requireUserWithRole({
         const roleKey = userTenant?.role; // from your membership
         const permSet = expandPermissions(industry, roleKey);
 
-        console.log("/////////////////////////////////////");
-        console.log("requiredPermissions", requiredPermissions);
-        console.log("/////////////////////////////////////");
         if (!hasAll(permSet, requiredPermissions)) {
             throw new Error(
                 "You don't have the required permissions to perform that action"
@@ -149,8 +146,20 @@ function allowedFieldsForAction(
 ) {
     const { categoryName, industry, tenantRoleKey } = opts;
 
-    const formValues = configForCategory?.forms?.[action]?.values ?? [];
+    // Check category-level permission first
     const perms = expandPermissions(industry, tenantRoleKey);
+    const hasCategoryPermission = hasAnyPerm(perms, [
+        `${categoryName}:${action}`,
+        `${categoryName}:*`,
+        `*`,
+    ]);
+
+    // If user doesn't have category-level permission, return empty set immediately
+    if (!hasCategoryPermission) {
+        return new Set<string>();
+    }
+
+    const formValues = configForCategory?.forms?.[action]?.values ?? [];
     const base = new Set<string>();
 
     for (const formValue of formValues) {

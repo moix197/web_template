@@ -71,7 +71,9 @@ function InputDate({
 
         // Use setNestedValue to support both flat and nested field names
         // For UTC dates, we can safely use toISOString to get YYYY-MM-DD
-        const dateValue = newValue ? newValue.toISOString().split("T")[0] : null;
+        const dateValue = newValue
+            ? newValue.toISOString().split("T")[0]
+            : null;
         setNestedValue(tempObj, name, dateValue);
 
         const response = await cb(tempObj);
@@ -128,104 +130,103 @@ function InputDate({
                             showClearButton={!disable}
                             showTodayButton={!disable}
                             weekStart={0}
-                            theme={{
-                                root: {
-                                    base: "relative",
-                                    input: {
-                                        base: "block w-full rounded-lg border border-gray-500 px-4 py-2.5 text-sm text-secondary focus:border-cyan-500 focus:ring-cyan-500 border-gray-600 bg-primary text-secondary placeholder-gray-400 focus:border-cyan-500 focus:ring-cyan-500 uppercase p-0 ",
-                                        field: {
-                                            input: {
-                                                base: "block w-full border-0 !bg-primary p-0 text-sm text-secondary  placeholder-gray-400 focus:outline-none uppercase",
+                            theme={
+                                //prettier-ignore
+                                {
+                                "root": {
+                                    "base": "relative",
+                                    "input": {
+                                        "base": "block w-full rounded-lg border border-gray-500 px-4 py-2.5 text-sm text-secondary focus:border-cyan-500 focus:ring-cyan-500 border-gray-600 bg-primary text-secondary placeholder-gray-400 focus:border-cyan-500 focus:ring-cyan-500 uppercase p-0 ",
+                                        "field": {
+                                            "input": {
+                                                "base": "block w-full border-0 !bg-primary p-0 text-sm text-secondary  placeholder-gray-400 focus:outline-none uppercase disabled:cursor-text",
                                             },
                                         },
                                     },
                                 },
-                                popup: {
-                                    root: {
-                                        base: "absolute top-10 z-50 block pt-2",
-                                        inline: "relative top-0 z-auto",
-                                        inner: "inline-block rounded-lg bg-gray-800 p-4 shadow-lg border border-gray-600",
+                                "popup": {
+                                    "root": {
+                                        "base": "absolute top-10 z-50 block pt-2",
+                                        "inline": "relative top-0 z-auto",
+                                        "inner": "inline-block rounded-lg bg-gray-800 p-4 shadow-lg border border-gray-600",
                                     },
-                                    header: {
-                                        base: "",
-                                        title: "px-2 py-3 text-center font-semibold text-white",
-                                        selectors: {
-                                            base: "mb-2 flex justify-between",
-                                            button: {
-                                                base: "rounded-lg bg-gray-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500",
-                                                prev: "",
-                                                next: "",
-                                                view: "",
+                                    "header": {
+                                        "base": "",
+                                        "title": "px-2 py-3 text-center font-semibold text-white",
+                                        "selectors": {
+                                            "base": "mb-2 flex justify-between",
+                                            "button": {
+                                                "base": "rounded-lg bg-gray-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500",
+                                                "prev": "",
+                                                "next": "",
+                                                "view": "",
                                             },
                                         },
                                     },
-                                    view: {
-                                        base: "p-1",
+                                    "view": {
+                                        "base": "p-1 ",
                                     },
-                                    footer: {
-                                        base: "mt-2 flex space-x-2",
-                                        button: {
-                                            base: "w-full rounded-lg px-3 py-2 text-center text-sm font-medium focus:ring-4 focus:ring-cyan-300",
-                                            today: "bg-cyan-700 text-white hover:bg-cyan-800",
-                                            clear: "border border-gray-600 bg-gray-700 text-white hover:bg-gray-600",
+                                    "footer": {
+                                        "base": "mt-2 flex space-x-2",
+                                        "button": {
+                                            "base": "w-full rounded-lg px-3 py-2 text-center text-sm font-medium focus:ring-4 focus:ring-cyan-300",
+                                            "today": "bg-cyan-700 text-white hover:bg-cyan-800",
+                                            "clear": "border border-gray-600 bg-gray-700 text-white hover:bg-gray-600",
                                         },
                                     },
                                 },
-                                views: {
-                                    days: {
-                                        header: {
-                                            base: "mb-1 grid grid-cols-7",
-                                            title: "h-6 text-center text-sm font-medium leading-6 text-gray-400",
+                                "views": {
+                                    "days": {
+                                        "header": {
+                                            "base": "mb-1 grid grid-cols-7",
+                                            "title": "h-6 text-center text-sm font-medium leading-6 text-gray-400",
                                         },
-                                        items: {
-                                            base: "grid w-64 grid-cols-7",
-                                            item: {
-                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
-                                                selected:
+                                        "items": {
+                                            "base": "grid w-64 grid-cols-7",
+                                            "item": {
+                                                "base": "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5 disabled:cursor-text",
+                                                "selected":
                                                     "bg-cyan-700 text-white hover:bg-cyan-600",
-                                                disabled:
-                                                    "text-gray-500 cursor-not-allowed",
+                                                "disabled":
+                                                    "text-gray-500 cursor-text",
                                             },
                                         },
                                     },
-                                    months: {
-                                        items: {
-                                            base: "grid w-64 grid-cols-4",
-                                            item: {
-                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
-                                                selected:
+                                    "months": {
+                                        "items": {
+                                            "base": "grid w-64 grid-cols-4",
+                                            "item": {
+                                                "base": "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5 disabled:cursor-text",
+                                                "selected":
                                                     "bg-cyan-700 text-white hover:bg-cyan-600",
-                                                disabled:
-                                                    "text-gray-500 cursor-not-allowed",
+                                                "disabled":
+                                                    "text-gray-500 cursor-text",
                                             },
                                         },
                                     },
-                                    years: {
-                                        items: {
-                                            base: "grid w-64 grid-cols-4",
-                                            item: {
-                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
-                                                selected:
+                                    "years": {
+                                        "items": {
+                                            "base": "grid w-64 grid-cols-4",
+                                            "item": {
+                                                "base": "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5 disabled:cursor-text",
+                                                "selected":
                                                     "bg-cyan-700 text-white hover:bg-cyan-600",
-                                                disabled:
-                                                    "text-gray-500 cursor-not-allowed",
+                                                "disabled":
+                                                    "text-gray-500 cursor-text",
                                             },
                                         },
                                     },
-                                    decades: {
-                                        items: {
-                                            base: "grid w-64 grid-cols-4",
-                                            item: {
-                                                base: "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5",
-                                                selected:
-                                                    "bg-cyan-700 text-white hover:bg-cyan-600",
-                                                disabled:
-                                                    "text-gray-500 cursor-not-allowed",
+                                    "decades": {
+                                        "items": {
+                                            "base": "grid w-64 grid-cols-4",
+                                            "item": {
+                                                "base": "block flex-1 cursor-pointer rounded-lg border-0 text-center text-sm font-semibold leading-9 text-white hover:bg-gray-600 p-1.5 selected:bg-cyan-700 text-white hover:bg-cyan-600 disabled:text-gray-500 cursor-text",
                                             },
                                         },
                                     },
                                 },
-                            }}
+                            }
+                            }
                         />
                     </div>
                 </div>
