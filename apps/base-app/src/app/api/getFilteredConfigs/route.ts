@@ -66,11 +66,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
         industry,
         industryRoleRegistry
     );
-    /*
-    console.log("//////*******************************************");
-    console.log("filteredConfigs", filteredConfigs.projects.forms.update);
-    console.log("//////*******************************************");
-*/
+
     return {
         message: "Configs filtered successfully",
         value: {

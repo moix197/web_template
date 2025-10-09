@@ -13,7 +13,9 @@ interface WebhookResponse {
     invoiceStatus?: string;
 }
 
-async function handleMercadoPagoWebhook(req: Request): Promise<WebhookResponse> {
+async function handleMercadoPagoWebhook(
+    req: Request
+): Promise<WebhookResponse> {
     const body = await req.text();
     const webhookData: PaymentWebhookData = JSON.parse(body);
 
@@ -24,7 +26,10 @@ async function handleMercadoPagoWebhook(req: Request): Promise<WebhookResponse> 
     });
 
     // Only process payment events
-    if (webhookData.type !== "payment" || webhookData.action !== "payment.updated") {
+    if (
+        webhookData.type !== "payment" ||
+        webhookData.action !== "payment.updated"
+    ) {
         return { status: "ignored" };
     }
 
@@ -62,8 +67,13 @@ async function handleMercadoPagoWebhook(req: Request): Promise<WebhookResponse> 
 
         for (const account of merchantAccounts) {
             try {
-                const tempProvider = new MercadoPagoProvider(account.credentials, account.tenantId.toString());
-                paymentDetails = await tempProvider.getPaymentDetails(paymentId);
+                const tempProvider = new MercadoPagoProvider(
+                    account.credentials,
+                    account.tenantId.toString()
+                );
+                paymentDetails = await tempProvider.getPaymentDetails(
+                    paymentId
+                );
                 tenantId = account.tenantId.toString();
                 merchantAccount = account;
                 provider = tempProvider;
@@ -99,14 +109,19 @@ async function handleMercadoPagoWebhook(req: Request): Promise<WebhookResponse> 
 
     // Create provider if not created yet
     if (!provider!) {
-        provider = new MercadoPagoProvider(merchantAccount.credentials, tenantId);
+        provider = new MercadoPagoProvider(
+            merchantAccount.credentials,
+            tenantId
+        );
     }
 
     // Get fresh payment details
     const paymentDetails = await provider.getPaymentDetails(paymentId);
 
     // Parse external reference to get invoice ID
-    const referenceData = parseExternalReference(paymentDetails.external_reference || "");
+    const referenceData = parseExternalReference(
+        paymentDetails.external_reference || ""
+    );
     if (!referenceData) {
         throw new Error("Invalid external reference format");
     }

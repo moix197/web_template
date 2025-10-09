@@ -3,21 +3,27 @@ import { useNotifications } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import React, { useContext, useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 
 function Dashboard() {
-    const { category, itemId } = useParams() as {
+    const { category, itemId, tab, tenantSlug } = useParams() as {
         category: string;
         itemId: string;
+        tab?: string[];
+        tenantSlug: string;
     };
     const [existingValues, setExistingValues] = useState<any>({});
     const { showNotification } = useNotifications();
     const { config, updateFrontData } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
+    const router = useRouter();
+
+    // Extract active tab from URL (default to "general")
+    const activeTab = tab?.[0] || "general";
 
     useDashboardData(category, setExistingValues, itemId);
 
@@ -72,7 +78,13 @@ function Dashboard() {
         return result;
     }
 
-    console.log("existingValues", existingValues);
+    function handleTabChange(newTabSlug: string) {
+        router.push(
+            `/dashboard/${tenantSlug}/${category}/${itemId}/${newTabSlug}`,
+            { scroll: false }
+        );
+    }
+
     const Icon = config[category]?.data?.icon;
     return (
         <div>
@@ -99,6 +111,8 @@ function Dashboard() {
                         arrayListItems={
                             config[category]?.forms?.update?.arrayList
                         }
+                        activeTab={activeTab}
+                        onTabChange={handleTabChange}
                     ></MainWithTabs>
                 </main>
             )}

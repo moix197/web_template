@@ -36,7 +36,7 @@ const MembershipSchema = new Schema<IMembership>(
             ref: "Tenant",
         },
         userDisplay: { name: String, email: String },
-        role: { type: String, trim: true },
+        role: { type: String, trim: true, default: "asignee" },
         direct: {
             type: Boolean,
             required: true,

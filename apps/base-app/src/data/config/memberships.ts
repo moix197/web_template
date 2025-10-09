@@ -93,7 +93,7 @@ const memberships = {
         ],
         update: {
             values: [
-                {
+                /*{
                     name: "role",
                     label: "Role",
                     type: "select",
@@ -105,7 +105,7 @@ const memberships = {
                         { value: "creator", name: "Creator" },
                         { value: "editor", name: "Editor" },
                     ],
-                },
+                },*/
                 /*{
                     name: "direct",
                     label: "Direct Assignment",

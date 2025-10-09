@@ -364,6 +364,252 @@ itemsTable: {
 5. ❌ **DON'T**: Put business logic in route handlers - use hooks
 6. ❌ **DON'T**: Skip validation - always validate user input
 
+## RelatedListInput - Configurable Action Component
+
+### Purpose
+RelatedListInput displays related items in a modal with configurable actions (accept/decline, remove, etc.) and optional "Add New" functionality. Fully config-driven, no hardcoding required.
+
+### When to Use
+- Managing user access (memberships, permissions)
+- Handling applications/requests (interests, invitations)
+- Review workflows (accept/decline items)
+- Any related items that need custom actions beyond standard CRUD
+
+### Configuration
+
+Add to your config's `update.related` array:
+
+```typescript
+{
+    name: "interests",
+    showListInput: true,     // Use RelatedListInput component
+    allowAddNew: false,      // Show "Add New" button
+    label: "Task applications",
+    relatedValue: "scopeId", // Field in interests that links to parent
+    passedValue: "_id",      // Field from parent to match
+    additionalDataValues: {  // Auto-added to new items
+        scope: "tasks",
+    },
+    itemsTable: {
+        values: [            // Columns to display
+            { key: "Email", value: "userDisplay.email" },
+            { key: "Status", value: "status" },
+        ],
+    },
+    statusColors: {          // Badge colors for status field
+        pending: "yellow",
+        accepted: "green",
+        declined: "red",
+    },
+    customActions: [
+        {
+            icon: "FaTimes",           // Icon from iconMap
+            color: "red",              // Button color
+            actionType: "updateField", // or "delete"
+            field: "status",           // Field to update
+            value: "declined",         // New value
+            showWhen: {                // Conditional rendering
+                field: "status",
+                equals: "pending",     // or notEquals
+            },
+            confirmModal: {
+                active: true,
+                titleText: "Decline this application?",
+                bodyText: "The applicant will not be granted access to this task.",
+                confirmText: "Decline",
+                closeText: "Cancel",
+            },
+        },
+    ],
+}
+```
+
+### Action Types
+
+#### updateField - Updates a specific field value
+```typescript
+{
+    icon: "FaCheck",
+    color: "green",
+    actionType: "updateField",
+    field: "status",
+    value: "accepted",
+    showWhen: {
+        field: "status",
+        equals: "pending",
+    },
+}
+```
+
+#### delete - Deletes the item
+```typescript
+{
+    icon: "FaUserMinus",
+    color: "red",
+    actionType: "delete",
+    showWhen: {
+        field: "status",
+        notEquals: "pending",
+    },
+    confirmModal: {
+        active: true,
+        titleText: "Remove this user?",
+        bodyText: "This will permanently delete the record.",
+        confirmText: "Remove",
+        closeText: "Cancel",
+    },
+}
+```
+
+### Available Icons
+Icons are mapped in RelatedListInput component (packages/forms/src/components/RelatedListInput.tsx:83-89):
+- `FaCheck` - Checkmark (accept/approve)
+- `FaTimes` - X (decline/reject)
+- `FaTrash` - Trash can (delete)
+- `FaUserMinus` - User with minus (remove access)
+- `FaPlus` - Plus sign (add new)
+
+To add more icons, import them and add to the iconMap.
+
+### Color Options
+Available button colors (defined in getButtonColor function):
+- `green` - Success/approve actions
+- `red` - Destructive/decline actions
+- `blue` - Info/neutral actions
+- `yellow` - Warning actions
+
+### Conditional Rendering (showWhen)
+
+Control when actions appear based on item data:
+
+```typescript
+// Show only when status is pending
+showWhen: {
+    field: "status",
+    equals: "pending",
+}
+
+// Show for all statuses except pending
+showWhen: {
+    field: "status",
+    notEquals: "pending",
+}
+
+// Show for nested field values
+showWhen: {
+    field: "user.role",
+    equals: "admin",
+}
+```
+
+### Add New Functionality
+
+Enable "Add New" button to create related items:
+
+```typescript
+{
+    name: "memberships",
+    showListInput: true,
+    allowAddNew: true,  // Shows "Add New" button in modal
+    // ... rest of config
+}
+```
+
+**Requirements:**
+1. `allowAddNew: true` in config
+2. Target category must have `forms.new` defined
+3. Parent component must pass `createNew` callback
+4. `createNew` callback automatically adds `relatedValue` and `additionalDataValues`
+
+### Complete Example: Task Interests
+
+```typescript
+// In videography_tasks.ts config
+update: {
+    related: [
+        {
+            name: "interests",
+            showListInput: true,
+            allowAddNew: false, // Users apply from task list, not here
+            label: "Task applications",
+            relatedValue: "scopeId",
+            passedValue: "_id",
+            additionalDataValues: {
+                scope: "tasks",
+            },
+            itemsTable: {
+                values: [
+                    { key: "Email", value: "userDisplay.email" },
+                    { key: "Status", value: "status" },
+                ],
+            },
+            statusColors: {
+                pending: "yellow",
+                accepted: "green",
+                declined: "red",
+            },
+            customActions: [
+                {
+                    icon: "FaTimes",
+                    color: "red",
+                    actionType: "updateField",
+                    field: "status",
+                    value: "declined",
+                    showWhen: { field: "status", equals: "pending" },
+                    confirmModal: {
+                        active: true,
+                        titleText: "Decline this application?",
+                        bodyText: "The applicant will not be granted access.",
+                        confirmText: "Decline",
+                        closeText: "Cancel",
+                    },
+                },
+                {
+                    icon: "FaCheck",
+                    color: "green",
+                    actionType: "updateField",
+                    field: "status",
+                    value: "accepted",
+                    showWhen: { field: "status", equals: "pending" },
+                    confirmModal: {
+                        active: true,
+                        titleText: "Accept this application?",
+                        bodyText: "The applicant will be granted access.",
+                        confirmText: "Accept",
+                        closeText: "Cancel",
+                    },
+                },
+                {
+                    icon: "FaUserMinus",
+                    color: "red",
+                    actionType: "delete",
+                    showWhen: { field: "status", notEquals: "pending" },
+                    confirmModal: {
+                        active: true,
+                        titleText: "Remove this user?",
+                        bodyText: "This will remove the interest record.",
+                        confirmText: "Remove",
+                        closeText: "Cancel",
+                    },
+                },
+            ],
+        },
+    ],
+}
+```
+
+### Integration with Other Components
+
+RelatedListInput is used by `RelatedItemWithList` component when:
+- `showListInput: true` is set in related config
+- Component receives `parentId` and `createNew` callback
+- Renders instead of ArrayList or MainWithTabs
+
+**File locations:**
+- Component: `packages/forms/src/components/RelatedListInput.tsx`
+- Parent: `packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx`
+- Example config: `apps/base-app/src/data/config/videography_tasks.ts`
+
 ## Helper Functions - ALWAYS Reuse Before Creating
 
 ### Core Principle

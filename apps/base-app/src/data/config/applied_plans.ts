@@ -1,0 +1,258 @@
+import { FaFileContract } from "@react-icons/all-files/fa/FaFileContract";
+
+const applied_plans = {
+    data: {
+        name: "applied_plans",
+        singularName: "Applied Plan",
+        pluralName: "Applied Plans",
+        icon: FaFileContract,
+        hideFromNav: true, // Managed through parent project items
+    },
+
+    itemsTable: {
+        values: [
+            { key: "Plan", value: "planName", className: "col-span-2" },
+            {
+                key: "Base Price",
+                value: "basePrice",
+                className: "justify-center",
+            },
+            {
+                key: "Agreed Total",
+                value: "agreedTotal",
+                className: "justify-center",
+            },
+            {
+                key: "Balance Due",
+                value: "balanceDue",
+                className: "justify-center",
+            },
+            {
+                key: "Status",
+                value: "status",
+                className: "justify-center",
+            },
+            {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "sm:justify-center",
+            },
+        ],
+    },
+
+    beforeNew: [
+        {
+            type: "addValue",
+            userValues: {
+                appliedBy: "userTenant._id",
+                tenantId: "userTenant.tenantId._id",
+                "appliedByDisplay.name": "userTenant.display.name",
+                "appliedByDisplay.email": "userTenant.display.email",
+            },
+            staticValues: {
+                status: "active", // Always active on creation
+                appliedAt: new Date(),
+                customPricing: false,
+                depositReceived: false,
+            },
+            fromDbValues: [
+                // Validate project exists
+                {
+                    name: "projects",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "projectId",
+                        },
+                    ],
+                    skipNotFound: false,
+                    valuesToUse: [],
+                },
+                // Validate plan exists + enrich with snapshot data
+                {
+                    name: "plans",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "planId",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "planName",
+                            value: "name",
+                        },
+                        {
+                            key: "planDescription",
+                            value: "description",
+                        },
+                        {
+                            key: "basePrice",
+                            value: "price",
+                        },
+                        {
+                            key: "taxSnapshot",
+                            value: "tax",
+                        },
+                        {
+                            key: "discountSnapshot",
+                            value: "discount",
+                        },
+                        {
+                            key: "totalPrice",
+                            value: "totalPrice",
+                        },
+                        {
+                            key: "currency",
+                            value: "currency",
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+
+    forms: {
+        read: {
+            values: [
+                { name: "projectId" },
+                { name: "planName" },
+                { name: "planDescription" },
+                { name: "basePrice" },
+                { name: "taxSnapshot" },
+                { name: "discountSnapshot" },
+                { name: "currency" },
+                { name: "totalPrice" },
+                { name: "customPricing" },
+                { name: "agreedTotal" },
+                { name: "balanceDue" },
+                { name: "depositAmount" },
+                { name: "depositReceived" },
+                { name: "status" },
+                { name: "appliedByDisplay" },
+                { name: "appliedAt" },
+                { name: "notes" },
+            ],
+        },
+        new: [
+            {
+                name: "planId",
+                label: "Select Plan",
+                type: "searchableSelect",
+                validation: "text",
+                keyToUseAsValue: "_id",
+                keyToDisplay: "name",
+                options: "plans",
+                optionsFilter: {
+                    key: "status",
+                    value: "active",
+                },
+            },
+            {
+                name: "notes",
+                label: "Notes (Optional)",
+                placeholder: "Add any notes about this plan application",
+                type: "textarea",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "basePrice",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "projectId",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "taxSnapshot",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "discountSnapshot",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "totalPrice",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "currency",
+                type: "hidden",
+                validation: "textAllowEmptyString",
+            },
+        ],
+        update: {
+            values: [
+                {
+                    name: "basePrice",
+                    label: "Base Price",
+                    placeholder: "Enter the base price",
+                    type: "number",
+                    validation: "price",
+                },
+                {
+                    name: "taxSnapshot",
+                    label: "Tax %",
+                    placeholder: "Enter the tax percentage",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "discountSnapshot",
+                    label: "Discount %",
+                    placeholder: "Enter the discount percentage",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "totalPrice",
+                    label: "Total Price (Auto-calculated)",
+                    type: "calculated",
+                    calculation: "priceWithTaxAndDiscount",
+                    calculationFields: {
+                        basePrice: "basePrice",
+                        tax: "taxSnapshot",
+                        discount: "discountSnapshot",
+                        currency: "currency",
+                    },
+                    validation: "price",
+                },
+                {
+                    name: "customPricing",
+                    label: "Custom Pricing",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: false, name: "No (Use Calculated)" },
+                        { value: true, name: "Yes (Manual Pricing)" },
+                    ],
+                },
+                {
+                    name: "status",
+                    label: "Status",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "active", name: "Active" },
+                        { value: "cancelled", name: "Cancelled" },
+                    ],
+                },
+                {
+                    name: "notes",
+                    label: "Notes",
+                    placeholder: "Add any notes about this plan",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+            ],
+        },
+    },
+};
+
+export default applied_plans;

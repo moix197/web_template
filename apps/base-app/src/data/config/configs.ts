@@ -20,6 +20,9 @@ import tasks from "./tasks";
 import comments from "./comments";
 import interests from "./interests";
 import memberships from "./memberships";
+import addons from "./addons";
+import applied_addons from "./applied_addons";
+import applied_plans from "./applied_plans";
 
 const basicConfigs = {
     books,
@@ -44,6 +47,9 @@ const basicConfigs = {
     comments,
     interests,
     memberships,
+    addons,
+    applied_addons,
+    applied_plans,
 };
 
 const dashboardConfig = {
@@ -65,6 +71,9 @@ const dashboardConfig = {
         tasks,
         comments,
         memberships,
+        addons,
+        applied_addons,
+        applied_plans,
     },
     weddings: {
         projects: videography_projects,

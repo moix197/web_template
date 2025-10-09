@@ -23,6 +23,9 @@ import Wedding from "./Weddings.model";
 import Counter from "./Counter.model";
 import Membership from "./Membership.model";
 import Interest from "./Interest.model";
+import Addon from "./Addon.model";
+import AppliedAddon from "./AppliedAddon.model";
+import AppliedPlan from "./AppliedPlan.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -51,6 +54,9 @@ const basicModels = {
     counters: Counter,
     memberships: Membership,
     interests: Interest,
+    addons: Addon,
+    applied_addons: AppliedAddon,
+    applied_plans: AppliedPlan,
     //usage: Usage,
 };
 

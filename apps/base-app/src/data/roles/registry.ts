@@ -37,6 +37,8 @@ export const industryRoleRegistry: Record<
                 "subscriptions:*",
                 "memberships:*",
                 "merchantAccounts:*",
+                "addons:*",
+                "applied_addons:*",
             ],
             fieldPermissions: {
                 userTenants: {
@@ -77,6 +79,9 @@ export const industryRoleRegistry: Record<
                 "weddings:*",
                 "memberships:*",
                 "interests:*",
+                "addons:*",
+                "applied_plans:*",
+                "applied_addons:*",
                 "roles:*",
             ],
         },
@@ -96,6 +101,8 @@ export const industryRoleRegistry: Record<
                 "expenses:*",
                 "weddings:*",
                 "interests:*",
+                "addons:*",
+                "applied_addons:*",
                 "roles:*",
             ],
         },

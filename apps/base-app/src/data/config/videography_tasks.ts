@@ -266,11 +266,12 @@ const videography_tasks = {
             related: [
                 {
                     name: "interests",
+                    label: "Task applications",
                     showAtMainTop: true,
                     relatedValue: "scopeId",
-                    label: "Task applications",
                     passedValue: "_id",
                     showListInput: true,
+                    allowAddNew: false, // Only accept/decline existing interests
                     additionalDataValues: {
                         scope: "tasks",
                     },
@@ -286,6 +287,68 @@ const videography_tasks = {
                             },
                         ],
                     },
+                    statusColors: {
+                        pending: "yellow",
+                        accepted: "green",
+                        declined: "red",
+                    },
+                    customActions: [
+                        {
+                            icon: "FaTimes",
+                            color: "red",
+                            actionType: "updateField",
+                            field: "status",
+                            value: "declined",
+                            showWhen: {
+                                field: "status",
+                                equals: "pending",
+                            },
+                            confirmModal: {
+                                active: true,
+                                titleText: "Decline this application?",
+                                bodyText:
+                                    "The applicant will not be granted access to this task.",
+                                confirmText: "Decline",
+                                closeText: "Cancel",
+                            },
+                        },
+                        {
+                            icon: "FaCheck",
+                            color: "green",
+                            actionType: "updateField",
+                            field: "status",
+                            value: "accepted",
+                            showWhen: {
+                                field: "status",
+                                equals: "pending",
+                            },
+                            confirmModal: {
+                                active: true,
+                                titleText: "Accept this application?",
+                                bodyText:
+                                    "The applicant will be granted access to this task and related project/wedding data.",
+                                confirmText: "Accept",
+                                closeText: "Cancel",
+                            },
+                        },
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            showWhen: {
+                                field: "status",
+                                notEquals: "pending",
+                            },
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the interest record. Note: If already accepted, you may also need to remove them from memberships.",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
                     onAcceptance: {
                         hooks: [
                             {
@@ -329,10 +392,13 @@ const videography_tasks = {
                 },
                 {
                     name: "memberships",
+                    label: "Users Access",
                     relatedValue: "scopeId",
+                    showAtMainTop: true,
                     passedValue: "_id",
-                    showAsArrayList: true,
-                    useDrawerToUpdate: true,
+                    showListInput: true,
+                    useInlineForm: true,
+                    allowAddNew: true,
                     additionalDataValues: {
                         scope: "tasks",
                     },
@@ -347,13 +413,26 @@ const videography_tasks = {
                                 value: "userDisplay.email",
                             },
                             {
-                                key: "Actions",
-                                value: "actions",
-                                type: "quickMenu",
-                                className: "!col-span-2 sm:justify-center",
+                                key: "role",
+                                value: "role",
                             },
                         ],
                     },
+                    customActions: [
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the user access to this project, are you sure?",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
                 },
             ],
 

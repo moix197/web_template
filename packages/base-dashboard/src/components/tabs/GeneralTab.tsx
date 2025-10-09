@@ -123,28 +123,18 @@ function GeneralTab({
                     };
 
                     return (
-                        <SectionBorder
-                            key={`fieldList_${item.name}_${index}`}
-                            className="w-full mt-4"
-                        >
-                            <div className="mb-4">
-                                <h4 className="text-md font-medium text-secondary capitalize">
-                                    {item.sectionTitle || item.name}
-                                </h4>
-                            </div>
-                            <ArrayList
-                                arrayListItem={item}
-                                category={category}
-                                formValues={item.values}
-                                existingValues={existingValues}
-                                updateCb={fieldListUpdateCb}
-                                useDrawerToUpdate={
-                                    item.useDrawerToUpdate || false
-                                }
-                                activeTenantId={activeTenantId}
-                                sourceConfig={sourceConfig}
-                            />
-                        </SectionBorder>
+                        <ArrayList
+                            arrayListItem={item}
+                            sectionTitle={item.sectionTitle || item.name}
+                            category={category}
+                            formValues={item.values}
+                            existingValues={existingValues}
+                            isRelated={item?.isRelated}
+                            updateCb={fieldListUpdateCb}
+                            useDrawerToUpdate={item.useDrawerToUpdate || false}
+                            activeTenantId={activeTenantId}
+                            sourceConfig={sourceConfig}
+                        />
                     );
                 })}
 
