@@ -107,14 +107,14 @@ const books = {
             },
             {
                 name: "plan",
-                label: "Choose a plan",
+                label: "Plan",
                 type: "searchableSelect",
                 validation: "text",
                 options: "plans",
             },
             {
                 name: "customers",
-                label: "Choose a plan",
+                label: "Customer",
                 type: "searchableSelect",
                 validation: "text",
                 options: "plans",

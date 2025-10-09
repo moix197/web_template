@@ -2,7 +2,7 @@ import { Tabs, TabItem, TabsProps } from "flowbite-react";
 import { CustomTabStyles } from "../../types/flowbite";
 import { useEffect, useState, ReactNode } from "react";
 import { ArrayList } from "@moix197/dashboard";
-import { getCall } from "@moix197/base-ui";
+import { getCall, SectionBorder } from "@moix197/base-ui";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
 import { useDashboardData } from "../../hooks/useDashboardData";
@@ -149,34 +149,28 @@ function MainWithTabs({
                                 <div
                                     key={`showAtMainTop_${item.name}_${index}`}
                                 >
-                                    <GeneralTab
-                                        existingValues={item.values}
-                                        activationToggle={
-                                            config[item.name]?.forms?.update
-                                                ?.hasSepareteActivationToggle ||
-                                            false
+                                    <RelatedItemWithList
+                                        existingValues={
+                                            item?.showAsArrayList
+                                                ? item?.values
+                                                : item?.values[0]
                                         }
-                                        formValues={
-                                            config[item.name]?.forms?.update
-                                                ?.values || []
-                                        }
-                                        activationList={
-                                            config[item.name]?.forms?.update?.[
-                                                "activationLists"
-                                            ] || []
-                                        }
-                                        fieldList={
-                                            config[item.name]?.forms?.update?.[
-                                                "fieldList"
-                                            ] || []
-                                        }
-                                        listInput={item}
-                                        category={item.name}
-                                        config={config}
+                                        category={item?.name}
+                                        itemId={item?.values[0]?._id}
                                         updateCb={updateCb}
-                                        sourceConfig={item.name}
+                                        config={config}
+                                        relatedItemsAry={
+                                            config[item.name]?.forms?.update
+                                                ?.related || []
+                                        }
+                                        arrayListItems={
+                                            config[item.name]?.forms?.update
+                                                ?.arrayList || []
+                                        }
+                                        relatedItem={item}
+                                        parentId={itemId}
                                         activeTenantId={activeTenantId}
-                                    />
+                                    ></RelatedItemWithList>
                                 </div>
                             );
                         })}
@@ -206,41 +200,32 @@ function MainWithTabs({
                         .filter((item) => item.showAtMain === true)
                         .map((item, index) => {
                             return (
-                                <div
-                                    key={`showAtMain_${item.name}_${index}`}
-                                    className="mt-6 border-t border-gray-600 pt-6"
-                                >
-                                    <h3 className="text-lg font-semibold mb-4 text-secondary">
-                                        {config[item.name]?.data
-                                            ?.singularName || item.name}
-                                    </h3>
-                                    <GeneralTab
-                                        existingValues={item.values?.[0] || {}}
-                                        activationToggle={
-                                            config[item.name]?.forms?.update
-                                                ?.hasSepareteActivationToggle ||
-                                            false
+                                <div key={`showAtMain_${item.name}_${index}`}>
+                                    <RelatedItemWithList
+                                        sectionTitle={
+                                            item.sectionTitle || item.name
                                         }
-                                        formValues={
-                                            config[item.name]?.forms?.update
-                                                ?.values || []
+                                        existingValues={
+                                            item?.showAsArrayList
+                                                ? item?.values
+                                                : item?.values[0]
                                         }
-                                        activationList={
-                                            config[item.name]?.forms?.update?.[
-                                                "activationLists"
-                                            ] || []
-                                        }
-                                        fieldList={
-                                            config[item.name]?.forms?.update?.[
-                                                "fieldList"
-                                            ] || []
-                                        }
-                                        category={item.name}
-                                        config={config}
+                                        category={item?.name}
+                                        itemId={item?.values[0]?._id}
                                         updateCb={updateCb}
-                                        sourceConfig={item.name}
+                                        config={config}
+                                        relatedItemsAry={
+                                            config[item.name]?.forms?.update
+                                                ?.related || []
+                                        }
+                                        arrayListItems={
+                                            config[item.name]?.forms?.update
+                                                ?.arrayList || []
+                                        }
+                                        relatedItem={item}
+                                        parentId={itemId}
                                         activeTenantId={activeTenantId}
-                                    />
+                                    ></RelatedItemWithList>
                                 </div>
                             );
                         })}

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { SolidButton } from "@moix197/base-ui";
+import { SectionBorder, SolidButton } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
@@ -13,6 +13,7 @@ interface ArrayListProps {
     arrayListItem: any;
     formValues: any[];
     category: string;
+    sectionTitle: string;
     className?: string;
     isRelated?: boolean;
     newItemCb?: (item: any, category: string) => void;
@@ -28,6 +29,7 @@ function ArrayList({
     existingValues = {},
     formValues = [],
     category = "",
+    sectionTitle,
     updateCb,
     className = "",
     isRelated = false,
@@ -116,102 +118,108 @@ function ArrayList({
 
     return (
         <div className="w-full">
-            <div className="w-full flex justify-between items-center mb-4">
-                {config[category]?.pem?.create &&
-                    (!arrayListItem?.newItem ? (
-                        <FormModal
-                            itemValues={formValues}
-                            category={category}
-                            itemName={
-                                arrayListItem?.sectionTitleSingular
-                                    ? arrayListItem.sectionTitleSingular
-                                    : config[category]?.data?.singularName
-                            }
-                            cb={async (newItem: any) => {
-                                newItemCb
-                                    ? await newItemCb(newItem, category)
-                                    : await addNewItem(
-                                          arrayListItem.name,
-                                          newItem
-                                      );
-                            }}
-                        ></FormModal>
-                    ) : (
-                        <SolidButton
-                            className="self-end"
-                            isLoading={isLoading}
-                            onClick={async () => {
-                                newItemCb
-                                    ? await newItemCb(
-                                          arrayListItem.newItem,
-                                          category
-                                      )
-                                    : await addNewItem(
-                                          arrayListItem.name,
-                                          arrayListItem.newItem
-                                      );
-                            }}
-                        >
-                            <span className="flex justify-center items-center">
-                                <span className="mr-2">Add New</span>{" "}
-                                <FaPlus className="w-4 h-4"></FaPlus>
-                            </span>
-                        </SolidButton>
-                    ))}
-            </div>
-            <TableHover
-                data={
-                    componentValues[arrayListItem.name]
-                        ? componentValues[arrayListItem.name]
-                        : componentValues
-                }
-                deleteItemCb={deleteItem}
-                moveItemCb={moveItem}
-                //TODO UPDATE itemUrl so items open in it's own page
-                //itemUrl={useDrawerToUpdate ? null : `dashboard/`}
-                arrayListActiveItem={
-                    drawerValues[arrayListItem.name]?.activeItemValues
-                }
-                indexValueName={arrayListItem?.itemsTable?.indexValueName}
-                quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                valuesToUse={arrayListItem?.itemsTable?.values}
-                itemName={arrayListItem?.name}
-                cb={setActiveItemCb}
-                customActions={arrayListItem?.customActions || []}
-                sourceConfig={sourceConfig || category}
-                sourceField={arrayListItem?.name}
-                category={category}
-                config={config}
-                existingValues={existingValues}
-                activeTenantId={activeTenantId}
-            ></TableHover>
-            {useDrawerToUpdate && (
-                <FormDrawer
-                    updateValues={arrayListItem}
+            <SectionBorder>
+                <div className="w-full flex justify-between items-center">
+                    {config[category]?.perm?.create &&
+                        (!arrayListItem?.newItem ? (
+                            <FormModal
+                                itemValues={formValues}
+                                category={category}
+                                sectionTitle={sectionTitle}
+                                itemName={
+                                    arrayListItem?.sectionTitleSingular
+                                        ? arrayListItem.sectionTitleSingular
+                                        : config[category]?.data?.singularName
+                                }
+                                cb={async (newItem: any) => {
+                                    newItemCb
+                                        ? await newItemCb(newItem, category)
+                                        : await addNewItem(
+                                              arrayListItem.name,
+                                              newItem
+                                          );
+                                }}
+                            ></FormModal>
+                        ) : (
+                            <SolidButton
+                                className="self-end"
+                                isLoading={isLoading}
+                                onClick={async () => {
+                                    newItemCb
+                                        ? await newItemCb(
+                                              arrayListItem.newItem,
+                                              category
+                                          )
+                                        : await addNewItem(
+                                              arrayListItem.name,
+                                              arrayListItem.newItem
+                                          );
+                                }}
+                            >
+                                <span className="flex justify-center items-center">
+                                    <span className="mr-2">Add New</span>{" "}
+                                    <FaPlus className="w-4 h-4"></FaPlus>
+                                </span>
+                            </SolidButton>
+                        ))}
+                </div>
+                <TableHover
+                    data={
+                        componentValues[arrayListItem.name]
+                            ? componentValues[arrayListItem.name]
+                            : componentValues
+                    }
+                    deleteItemCb={deleteItem}
+                    moveItemCb={moveItem}
+                    //TODO UPDATE itemUrl so items open in it's own page
+                    //itemUrl={useDrawerToUpdate ? null : `dashboard/`}
+                    arrayListActiveItem={
+                        drawerValues[arrayListItem.name]?.activeItemValues
+                    }
+                    indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                    quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                    valuesToUse={arrayListItem?.itemsTable?.values}
+                    itemName={arrayListItem?.name}
+                    cb={setActiveItemCb}
+                    customActions={arrayListItem?.customActions || []}
+                    sourceConfig={sourceConfig || category}
+                    sourceField={arrayListItem?.name}
                     category={category}
-                    item={drawerValues[arrayListItem.name]?.activeItemValues}
-                    resetValues={() => setDrawerValues({})}
-                    cb={async (newItem: any) => {
-                        //TODO REMOVE THIS LOGIC FROM HERE AND PASS IT TO THE COMPONENT ROOT IF NEEDED
-                        //OR AS A CONFIG, WHAEVER ES BETTER
+                    config={config}
+                    existingValues={existingValues}
+                    activeTenantId={activeTenantId}
+                ></TableHover>
+                {useDrawerToUpdate && (
+                    <FormDrawer
+                        updateValues={arrayListItem}
+                        category={category}
+                        item={
+                            drawerValues[arrayListItem.name]?.activeItemValues
+                        }
+                        resetValues={() => setDrawerValues({})}
+                        cb={async (newItem: any) => {
+                            //TODO REMOVE THIS LOGIC FROM HERE AND PASS IT TO THE COMPONENT ROOT IF NEEDED
+                            //OR AS A CONFIG, WHAEVER ES BETTER
 
-                        const activeIndex =
-                            drawerValues[arrayListItem.name].activeItemIndex;
+                            const activeIndex =
+                                drawerValues[arrayListItem.name]
+                                    .activeItemIndex;
 
-                        // Use the passed updateCb with array index context
-                        const result = await updateCb(
-                            newItem,
-                            category,
-                            isRelated
-                                ? componentValues[activeIndex]?._id
-                                : componentValues?._id,
-                            activeIndex // Pass the array index as the 4th parameter
-                        );
+                            // Use the passed updateCb with array index context
+                            const result = await updateCb(
+                                newItem,
+                                category,
+                                isRelated
+                                    ? componentValues[activeIndex]?._id
+                                    : componentValues?._id,
+                                activeIndex // Pass the array index as the 4th parameter
+                            );
 
-                        return result;
-                    }}
-                ></FormDrawer>
-            )}
+                            return result;
+                        }}
+                    ></FormDrawer>
+                )}
+            </SectionBorder>
         </div>
     );
 }

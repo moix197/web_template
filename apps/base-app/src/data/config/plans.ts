@@ -49,6 +49,7 @@ const plans = {
             },
             staticValues: {
                 ownerType: "system",
+                status: "active",
                 targetType: "tenant",
             },
         },
@@ -80,7 +81,8 @@ const plans = {
                 { name: "features" },
                 { name: "entitlements" },
                 { name: "limits" },
-                { name: "isActive" },
+                { name: "allowedAddons" },
+                { name: "status" },
                 { name: "seqId" },
             ],
         },
@@ -100,31 +102,44 @@ const plans = {
             },
             {
                 name: "code",
-                label: "Plan one word code",
+                label: "one word code",
                 placeholder: "Enter the plan code here",
                 type: "text",
                 validation: "name",
             },
             {
                 name: "price",
-                label: "Plan price",
+                label: "price",
                 placeholder: "Enter the plan price here",
                 type: "number",
                 validation: "price",
             },
             {
                 name: "tax",
-                label: "Plan tax",
+                label: "tax %",
                 placeholder: "Enter the plan tax here",
                 type: "number",
                 validation: "number",
             },
             {
                 name: "discount",
-                label: "Plan discount",
+                label: "discount %",
                 placeholder: "Enter the plan discount here",
                 type: "number",
                 validation: "number",
+            },
+            {
+                name: "totalPrice",
+                label: "Total Price (Auto-calculated)",
+                type: "calculated",
+                calculation: "priceWithTaxAndDiscount",
+                calculationFields: {
+                    basePrice: "price",
+                    tax: "tax",
+                    discount: "discount",
+                    currency: "currency",
+                },
+                validation: "price",
             },
             {
                 name: "currency",
@@ -143,16 +158,15 @@ const plans = {
                 name: "interval",
                 label: "Interval",
                 placeholder: "Select the interval of your plan",
-                defaultValue: "month",
+                defaultValue: "one_time",
                 type: "select",
                 validation: "text",
                 options: [
-                    { value: "once", name: "once" },
-                    { value: "day", name: "Day" },
-                    { value: "week", name: "Week" },
-                    { value: "month", name: "Month" },
-                    { value: "year", name: "Year" },
-                    { value: "unlimited", name: "unlimited" },
+                    { value: "one_time", name: "Once" },
+                    { value: "per_unit", name: "Unit" },
+                    { value: "per_hour", name: "Hour" },
+                    { value: "per_month", name: "monthly" },
+                    { value: "per_year", name: "annual" },
                 ],
             },
 
@@ -207,7 +221,6 @@ const plans = {
                         {
                             name: "status",
                             label: "Select a status",
-                            defaultValue: "regular",
                             type: "select",
                             validation: "text",
                             options: [
@@ -221,15 +234,29 @@ const plans = {
             ],
             values: [
                 {
-                    name: "isActive",
-                    statusLabels: ["active", "inactive"],
-                    type: "updateToggle",
-                    validation: "boolean",
+                    name: "status",
+                    label: "Status",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        {
+                            value: "active",
+                            name: "active",
+                        },
+                        {
+                            value: "inactive",
+                            name: "inactive",
+                        },
+                        {
+                            value: "paused",
+                            name: "paused",
+                        },
+                    ],
                 },
                 {
                     name: "name",
                     label: "Plan name",
-                    placeholder: "Enter the plan	 name here",
+                    placeholder: "Enter the plan name here",
                     type: "text",
                     validation: "name",
                     access: {
@@ -265,6 +292,19 @@ const plans = {
                     validation: "number",
                 },
                 {
+                    name: "totalPrice",
+                    label: "Total Price (Auto-calculated)",
+                    type: "calculated",
+                    calculation: "priceWithTaxAndDiscount",
+                    calculationFields: {
+                        basePrice: "price",
+                        tax: "tax",
+                        discount: "discount",
+                        currency: "currency",
+                    },
+                    validation: "price",
+                },
+                {
                     name: "currency",
                     label: "Currency",
                     placeholder: "Select the pla currency",
@@ -290,6 +330,14 @@ const plans = {
                         { value: "year", name: "Year" },
                         { value: "unlimited", name: "unlimited" },
                     ],
+                },
+                {
+                    name: "allowedAddons",
+                    label: "Allowed Addons (Optional)",
+                    placeholder:
+                        "Select which addons can be used with this plan",
+                    type: "multiValue",
+                    validation: "textAllowEmptyString",
                 },
                 /*{
 					name: "paymentMethods",

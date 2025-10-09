@@ -35,6 +35,7 @@ async function create(req: Request): Promise<CreateResponse> {
     const body = (await req.json()) as CreateRequestBody;
     const tenantIdObj: { tenantId?: string } = {};
 
+    console.log("body", body);
     const skippedCategories = ["tenants", "users", "userTenants"];
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;

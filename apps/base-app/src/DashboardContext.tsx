@@ -22,28 +22,30 @@ import expensesConfig from "./data/config/expenses";
 import membershipsConfig from "./data/config/memberships";
 import interestsConfig from "./data/config/interests";
 import transactionsConfig from "@/data/config/transactions";
+import addonsConfig from "@/data/config/addons";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
-    users: { icon: usersConfig.data.icon },
-    tenants: { icon: tenantsConfig.data.icon },
-    userTenants: { icon: userTenantsConfig.data.icon },
-    invites: { icon: invitesConfig.data.icon },
-    payments: { icon: paymentsConfig.data.icon },
-    transactions: { icon: transactionsConfig.data.icon },
-    contacts: { icon: contactsConfig.data.icon },
-    plans: { icon: plansConfig.data.icon },
-    expenses: { icon: expensesConfig.data.icon },
-    merchantAccounts: { icon: merchantAccountConfig.data.icon },
-    subscriptions: { icon: subscriptionsConfig.data.icon },
-    memberships: { icon: membershipsConfig.data.icon },
-    projects: { icon: videography_projects.data.icon },
+    users: { icon: (usersConfig.data as any)?.icon },
+    tenants: { icon: (tenantsConfig.data as any)?.icon },
+    userTenants: { icon: (userTenantsConfig.data as any)?.icon },
+    invites: { icon: (invitesConfig.data as any)?.icon },
+    payments: { icon: (paymentsConfig.data as any)?.icon },
+    transactions: { icon: (transactionsConfig.data as any)?.icon },
+    contacts: { icon: (contactsConfig.data as any)?.icon },
+    plans: { icon: (plansConfig.data as any)?.icon },
+    expenses: { icon: (expensesConfig.data as any)?.icon },
+    merchantAccounts: { icon: (merchantAccountConfig.data as any)?.icon },
+    subscriptions: { icon: (subscriptionsConfig.data as any)?.icon },
+    memberships: { icon: (membershipsConfig.data as any)?.icon },
+    projects: { icon: (videography_projects.data as any)?.icon },
     tasks: {
-        icon: videography_tasks.data.icon,
-        customActions: videography_tasks.itemsTable?.customActions // Preserve customActions with icons
+        icon: (videography_tasks.data as any)?.icon,
+        customActions: videography_tasks.itemsTable?.customActions, // Preserve customActions with icons
     },
-    weddings: { icon: weddings.data.icon },
-    interests: { icon: interestsConfig.data.icon },
+    weddings: { icon: (weddings.data as any)?.icon },
+    interests: { icon: (interestsConfig.data as any)?.icon },
+    addons: { icon: (addonsConfig.data as any)?.icon },
 };
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
@@ -86,10 +88,14 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                 icon: configMetadata[name]?.icon, // Add icon from local
                             },
                             // Preserve customActions with their icons
-                            itemsTable: config.itemsTable ? {
-                                ...config.itemsTable,
-                                customActions: configMetadata[name]?.customActions || config.itemsTable.customActions
-                            } : config.itemsTable
+                            itemsTable: config.itemsTable
+                                ? {
+                                      ...config.itemsTable,
+                                      customActions:
+                                          configMetadata[name]?.customActions ||
+                                          config.itemsTable.customActions,
+                                  }
+                                : config.itemsTable,
                         };
                         return acc;
                     },
@@ -111,6 +117,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "transactions",
                                     "contacts",
                                     "plans",
+                                    "applied_plans",
                                     "expenses",
                                     "merchantAccounts",
                                     "subscriptions",
@@ -124,6 +131,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             .filter(([name]) =>
                                 // Wedding-specific categories
                                 [
+                                    "addons",
+                                    "applied_addons",
                                     "projects",
                                     "tasks",
                                     "weddings",

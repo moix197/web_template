@@ -64,24 +64,36 @@ const theme = {
 interface FormModalProps {
     itemValues: any;
     category?: string;
+    sectionTitle?: string;
     cb?: (newItem: any) => void;
     itemName?: string;
 }
 
-function FormModal({ itemValues, category, cb, itemName }: FormModalProps) {
+function FormModal({
+    itemValues,
+    category,
+    cb,
+    itemName,
+    sectionTitle,
+}: FormModalProps) {
     const [openModal, setOpenModal] = useState(false);
 
     return (
-        <div className="w-full flex justify-end">
-            <SolidButton
-                className="md:w-auto self-end group"
-                onClick={() => setOpenModal(true)}
-            >
-                <span className="flex justify-center items-center">
-                    <span className="mr-2">Add New {itemName && itemName}</span>
-                    <FaPlus className="w-4 h-4 inline-block group-hover:animate-wiggle" />
-                </span>
-            </SolidButton>
+        <div className="w-full">
+            <div className="w-full flex justify-between items-center mb-4">
+                <h4 className="text-md font-medium text-secondary uppercase">
+                    {sectionTitle}{" "}
+                </h4>
+                <SolidButton
+                    className="md:w-auto group bg-primary"
+                    onClick={() => setOpenModal(true)}
+                    popoverText={`Add New ${itemName && itemName}`}
+                >
+                    <span className="flex justify-center items-center">
+                        <FaPlus className="w-4 h-4 inline-block group-hover:animate-wiggle" />
+                    </span>
+                </SolidButton>
+            </div>
             <Modal
                 theme={theme}
                 show={openModal}

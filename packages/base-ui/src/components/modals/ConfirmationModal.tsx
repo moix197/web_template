@@ -15,6 +15,8 @@ type ConfirmationModalProps = {
     confirmText?: string;
     confirmClass?: string;
     titleText?: string;
+    actionColor?: string;
+    bodyText?: string;
     href?: string; // if your SolidButton supports links
     isLoading?: boolean;
 };
@@ -81,12 +83,21 @@ function ConfirmationModal({
     confirmText = "Yes, I'm sure",
     confirmClass = "animate-heartbeat_stop",
     titleText = "Are you sure you want to delete this item?",
+    actionColor,
+    bodyText,
     isOpen,
     href,
     isLoading = false,
 }: ConfirmationModalProps) {
     return (
-        <Modal theme={theme} show={isOpen} onClose={onClose} size="md" popup>
+        <Modal
+            theme={theme}
+            show={isOpen}
+            onClose={onClose}
+            size="md"
+            popup
+            className="z-10"
+        >
             <ModalBody className="pt-4">
                 {isLoading ? (
                     <div className="w-full flex justify-center items-center py-6">
@@ -94,17 +105,24 @@ function ConfirmationModal({
                     </div>
                 ) : (
                     <div className="text-center">
-                        <HiOutlineExclamationCircle className="mx-auto mb-4 h-20 w-20 text-gray-400 dark:text-gray-200" />
+                        <HiOutlineExclamationCircle
+                            className={`mx-auto mb-4 h-20 w-20 text-gray-400 dark:text-gray-200`}
+                        />
                         <h3 className="mb-5 text-lg font-normal text-gray-500 dark:text-gray-400">
                             {titleText}
                         </h3>
+                        {bodyText && (
+                            <p className="mb-5 text-sm text-gray-400 dark:text-gray-300">
+                                {bodyText}
+                            </p>
+                        )}
 
                         <div className="flex justify-center gap-4">
                             {(onConfirm || href) && (
                                 <SolidButton
                                     href={href}
                                     isLoading={isLoading}
-                                    className={confirmClass}
+                                    className={`${confirmClass} ${actionColor}`}
                                     onClick={
                                         onConfirm
                                             ? async (e) => {

@@ -62,29 +62,6 @@ const videography_projects = {
                         },
                     ],
                 },
-                {
-                    name: "plans",
-                    dynamicData: [
-                        {
-                            key: "_id",
-                            value: "plan",
-                        },
-                    ],
-                    valuesToUse: [
-                        {
-                            key: "currency",
-                            value: "currency",
-                        },
-                        {
-                            key: "agreedTotal",
-                            value: "price",
-                        },
-                        {
-                            key: "balanceDue",
-                            value: "price",
-                        },
-                    ],
-                },
             ],
         },
     ],
@@ -175,7 +152,6 @@ const videography_projects = {
                 { name: "stage" },
                 { name: "status" },
                 { name: "client" },
-                { name: "plan" },
                 { name: "seqId" },
             ],
         },
@@ -199,13 +175,6 @@ const videography_projects = {
                     value: "customer",
                 },
                 options: "contacts",
-            },
-            {
-                name: "plan",
-                label: "Choose a plan",
-                type: "searchableSelect",
-                validation: "text",
-                options: "plans",
             },
             {
                 name: "stage",
@@ -277,66 +246,8 @@ const videography_projects = {
                         },
                     ],
                 },
-
-                {
-                    type: "addValue",
-                    triggerFields: ["plan"],
-                    fromDbValues: [
-                        {
-                            name: "plans",
-                            dynamicData: [
-                                {
-                                    key: "_id",
-                                    value: "plan",
-                                },
-                            ],
-                            valuesToUse: [
-                                {
-                                    key: "currency",
-                                    value: "currency",
-                                },
-                                {
-                                    key: "agreedTotal",
-                                    value: "price",
-                                },
-                                {
-                                    key: "balanceDue",
-                                    value: "price",
-                                },
-                            ],
-                        },
-                    ],
-                },
             ],
             related: [
-                {
-                    name: "memberships",
-                    relatedValue: "scopeId",
-                    passedValue: "_id",
-                    showAsArrayList: true,
-                    useDrawerToUpdate: true,
-                    additionalDataValues: {
-                        scope: "projects",
-                    },
-                    itemsTable: {
-                        values: [
-                            {
-                                key: "User",
-                                value: "userDisplay.name",
-                            },
-                            {
-                                key: "Email",
-                                value: "userDisplay.email",
-                            },
-                            {
-                                key: "Actions",
-                                value: "actions",
-                                type: "quickMenu",
-                                className: "!col-span-2 sm:justify-center",
-                            },
-                        ],
-                    },
-                },
                 {
                     name: "weddings",
                     relatedValue: "projectId",
@@ -387,6 +298,135 @@ const videography_projects = {
                         ],
                     },
                 },
+                {
+                    name: "applied_plans",
+                    relatedValue: "projectId",
+                    showAtMain: true,
+                    showAsArrayList: true,
+                    passedValue: "_id",
+                    sectionTitle: "assigned Plan",
+                    sectionTitleSingular: "Plan",
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: [
+                            { key: "Plan", value: "planName" },
+                            {
+                                key: "Base Price",
+                                value: "basePrice",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Agreed Total",
+                                value: "agreedTotal",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Balance Due",
+                                value: "balanceDue",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Status",
+                                value: "status",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
+                },
+                {
+                    name: "applied_addons",
+                    sectionTitle: "assigned Addons",
+                    sectionTitleSingular: "Addon",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showAtMain: true,
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    additionalDataValues: {
+                        scope: "projects",
+                    },
+                    itemsTable: {
+                        values: [
+                            { key: "Addon", value: "addonName" },
+                            {
+                                key: "Qty",
+                                value: "quantity",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Price",
+                                value: "priceSnapshot",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Total",
+                                value: "totalPrice",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Status",
+                                value: "status",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
+                },
+                {
+                    name: "memberships",
+                    label: "Users Access",
+                    showAtMainTop: true,
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showListInput: true,
+                    useInlineForm: true,
+                    allowAddNew: true,
+                    additionalDataValues: {
+                        scope: "projects",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                            },
+                        ],
+                    },
+                    customActions: [
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the user access to this project, are you sure?",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
+                },
             ],
             values: [
                 {
@@ -395,14 +435,6 @@ const videography_projects = {
                     placeholder: "Enter your title here",
                     type: "text",
                     validation: "textAllowEmptyString",
-                },
-
-                {
-                    name: "plan",
-                    label: "Choose a plan",
-                    type: "searchableSelect",
-                    validation: "text",
-                    options: "plans",
                 },
                 {
                     name: "stage",

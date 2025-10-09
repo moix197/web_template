@@ -115,7 +115,7 @@ const TableHover = ({
     return (
         <>
             {data?.length > 0 ? (
-                <div className="w-full border border-gray-700 rounded-lg bg-gray-800">
+                <div className="w-full border border-gray-700 rounded-lg bg-gray-800 ">
                     <div
                         className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700`}
                     >
@@ -123,10 +123,18 @@ const TableHover = ({
                             const val = value as any;
                             return (
                                 <div
-                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${typeof val === 'object' && val ? val?.className : ''}`}
+                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${
+                                        typeof val === "object" && val
+                                            ? val?.className
+                                            : ""
+                                    }`}
                                     key={`table_head_${index}`}
                                 >
-                                    {typeof val === 'object' && val ? (val?.label ? val?.label : val?.key) : val}
+                                    {typeof val === "object" && val
+                                        ? val?.label
+                                            ? val?.label
+                                            : val?.key
+                                        : val}
                                 </div>
                             );
                         })}
@@ -137,10 +145,10 @@ const TableHover = ({
                                 return (
                                     <div
                                         key={`table_items_${index}`}
-                                        style={{
+                                        /*style={{
                                             animationDelay: `${index * 0.1}s`,
-                                        }}
-                                        className={`opacity-0 animate-pop rounded p-3 sm:p-0  sm:grid ${gridColumns} color-black   border-b last:border-b-0 border-gray-700`}
+                                        }}*/
+                                        className={`rounded p-3 sm:p-0  sm:grid ${gridColumns} color-black   border-b last:border-b-0 border-gray-700`}
                                         onClick={() => {
                                             //handleRowClick(item, index);
                                         }}
@@ -152,7 +160,10 @@ const TableHover = ({
                                                     key={`table_items_inner_${index}_${i}`}
                                                     className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary
                                                         sm:border-r  sm:last:border-r-0
-                                                         border-gray-700  overflow-ellipsis text-xs ${val?.className || ''}`}
+                                                         border-gray-700  overflow-ellipsis text-xs ${
+                                                             val?.className ||
+                                                             ""
+                                                         }`}
                                                 >
                                                     <div className="flex sm:hidden items-center  opacity-70">
                                                         {val?.label
@@ -202,9 +213,7 @@ const TableHover = ({
                                                         "isActive" && (
                                                         <TrueFalseWithIcons
                                                             value={
-                                                                item[
-                                                                    val?.value
-                                                                ]
+                                                                item[val?.value]
                                                             }
                                                         ></TrueFalseWithIcons>
                                                     )}

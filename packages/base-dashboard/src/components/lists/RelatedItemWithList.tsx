@@ -9,6 +9,7 @@ import { useEffect } from "react";
 interface RelatedItemWithListProps {
     existingValues: any;
     category: string;
+    sectionTitle: string;
     config: any;
     updateCb: any;
     relatedItemsAry: any[];
@@ -23,6 +24,7 @@ interface RelatedItemWithListProps {
 function RelatedItemWithList({
     existingValues,
     category,
+    sectionTitle,
     config,
     updateCb,
     relatedItemsAry,
@@ -74,10 +76,13 @@ function RelatedItemWithList({
             updateCb={updateCb}
             activeTenantId={activeTenantId}
             config={config}
+            parentId={parentId}
+            createNew={createNew}
         />
     ) : relatedItem?.showAsArrayList ? (
         <ArrayList
             category={category}
+            sectionTitle={sectionTitle}
             existingValues={relatedItem.values}
             arrayListItem={relatedItem}
             useDrawerToUpdate={relatedItem.useDrawerToUpdate}

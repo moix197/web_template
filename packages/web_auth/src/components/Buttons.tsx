@@ -11,7 +11,6 @@ function LogInButton({
     return (
         <SolidButton
             onClick={async () => {
-                console.log("callbackUrl", callbackUrl);
                 await signIn("google", { callbackUrl });
             }}
         >

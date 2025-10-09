@@ -43,8 +43,10 @@ const SolidButton = ({
     checkConfirmation = false,
     confirmationData = {
         titleText: null,
+        bodyText: null,
         confirmText: null,
         closeText: null,
+        actionColor: null,
     },
     popoverText,
     title,
@@ -115,8 +117,10 @@ const SolidButton = ({
                     isOpen={isConfirmationModalOpen}
                     isLoading={isLoading}
                     titleText={confirmationData?.titleText}
+                    bodyText={confirmationData?.bodyText}
                     confirmText={confirmationData?.confirmText}
                     closeText={confirmationData?.closeText}
+                    actionColor={confirmationData?.actionColor}
                     onClose={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

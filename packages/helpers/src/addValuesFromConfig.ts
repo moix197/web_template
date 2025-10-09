@@ -9,8 +9,8 @@ import {
 
 // ---------- types ----------
 type Condition = {
-    path: string;      // e.g., "userTenant.tenantId.isSystem"
-    equals: any;       // value to match
+    path: string; // e.g., "userTenant.tenantId.isSystem"
+    equals: any; // value to match
 };
 
 // ---------- rule functions (simple, pure) ----------
@@ -77,7 +77,10 @@ const ruleFunctions: Record<string, RuleFn> = {
 };
 
 // Helper function to interpolate template strings with segment data
-function interpolateString(template: string, data: Record<string, any>): string {
+function interpolateString(
+    template: string,
+    data: Record<string, any>
+): string {
     if (!template) return "";
 
     return template.replace(/\{([^}]+)\}/g, (match, path) => {
@@ -87,7 +90,10 @@ function interpolateString(template: string, data: Record<string, any>): string 
 }
 
 // Helper function to calculate end time from start time and duration in hours
-function calculateEndTime(startAt: Date | string, hours: number): Date | undefined {
+function calculateEndTime(
+    startAt: Date | string,
+    hours: number
+): Date | undefined {
     if (!startAt || typeof hours !== "number") return undefined;
 
     const start = startAt instanceof Date ? startAt : new Date(startAt);
@@ -95,7 +101,7 @@ function calculateEndTime(startAt: Date | string, hours: number): Date | undefin
 
     const ms = hours * 60 * 60 * 1000;
     return new Date(start.getTime() + ms);
-};
+}
 
 // Helper function to batch enrich array fields with database data
 async function batchEnrichArrayField(
@@ -113,11 +119,11 @@ async function batchEnrichArrayField(
     }
 
     // Extract unique IDs from the array items
-    const uniqueIds = [...new Set(
-        arrayData
-            .map(item => item[matchKey])
-            .filter(id => id) // Remove undefined/null values
-    )];
+    const uniqueIds = [
+        ...new Set(
+            arrayData.map((item) => item[matchKey]).filter((id) => id) // Remove undefined/null values
+        ),
+    ];
 
     if (uniqueIds.length === 0) {
         return;
@@ -129,16 +135,19 @@ async function batchEnrichArrayField(
     for (const id of uniqueIds) {
         try {
             const result = await getCb({
-                category: collectionName,
+                category: fetchedRecords,
                 data: { _id: id },
                 models,
-                skipNotFound: true
+                skipNotFound: true,
             });
             if (result) {
                 fetchedRecords.set(id.toString(), result);
             }
         } catch (error) {
-            console.warn(`Failed to fetch ${collectionName} record for ID ${id}:`, error);
+            console.warn(
+                `Failed to fetch ${collectionName} record for ID ${id}:`,
+                error
+            );
         }
     }
 
@@ -184,9 +193,9 @@ async function buildValuesFromConfig(
             dynamicData?: Array<{ key: string; value: string }>;
             skipNotFound?: boolean;
             // Array enrichment support
-            arrayField?: string;        // Target array field to enrich (e.g., "assignees")
-            matchKey?: string;          // Field in array items to match against (e.g., "subjectId")
-            batchLookup?: boolean;      // Enable batch processing for efficiency
+            arrayField?: string; // Target array field to enrich (e.g., "assignees")
+            matchKey?: string; // Field in array items to match against (e.g., "subjectId")
+            batchLookup?: boolean; // Enable batch processing for efficiency
             valuesToUse: Array<{
                 key: string;
                 value: string;
@@ -268,14 +277,30 @@ async function buildValuesFromConfig(
 
     if (ruleConfig.fromDbValues?.length) {
         for (const item of ruleConfig.fromDbValues) {
+            console.log("-----------------------------------------");
+            console.log("item", item);
+            console.log("workingValues", workingValues);
+            console.log("output", output);
+            console.log("-----------------------------------------");
             // Check if this is array enrichment mode
             if (item.arrayField && item.matchKey) {
                 // Array enrichment: enrich an array field with database data
                 // First, ensure the array field is copied to output
-                if (workingValues[item.arrayField] && !output[item.arrayField]) {
-                    output[item.arrayField] = JSON.parse(JSON.stringify(workingValues[item.arrayField]));
+
+                if (
+                    workingValues[item.arrayField] &&
+                    !output[item.arrayField]
+                ) {
+                    output[item.arrayField] = JSON.parse(
+                        JSON.stringify(workingValues[item.arrayField])
+                    );
                 }
                 // Then enrich the array in output
+
+                console.log("-----------------------------------------");
+                console.log("item", item);
+                console.log("-----------------------------------------");
+
                 await batchEnrichArrayField(
                     output,
                     item.arrayField,
@@ -290,12 +315,13 @@ async function buildValuesFromConfig(
                 const tempData = item?.data || {};
                 if (item?.dynamicData) {
                     for (const dataitem of item.dynamicData) {
-                        tempData[dataitem?.key] = workingValues[dataitem?.value];
+                        tempData[dataitem?.key] =
+                            workingValues[dataitem?.value];
                     }
                 }
 
                 // Support dynamic category names like "{scope}" using interpolateString
-                const categoryName = item.name.includes('{')
+                const categoryName = item.name.includes("{")
                     ? interpolateString(item.name, workingValues)
                     : item.name;
 
@@ -335,13 +361,23 @@ async function runConfigActions(options: {
     getCb: () => Promise<any>;
     models?: any;
     mainOperation?: {
-        type: 'insert';
+        type: "insert";
         category: string;
         data: any;
         modelKey?: string;
     };
 }) {
-    const { config, values, changedFields, user, cb, transactionCb, getCb, models, mainOperation } = options;
+    const {
+        config,
+        values,
+        changedFields,
+        user,
+        cb,
+        transactionCb,
+        getCb,
+        models,
+        mainOperation,
+    } = options;
 
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
@@ -369,7 +405,7 @@ async function runConfigActions(options: {
             category: mainOperation.category,
             data: mainOperation.data,
             modelKey: mainOperation.modelKey,
-            isMainOperation: true
+            isMainOperation: true,
         });
     }
 
@@ -419,26 +455,31 @@ async function runConfigActions(options: {
                 let finalData = { ...computed };
 
                 if (modType.insertedItemValues) {
-                    Object.entries(modType.insertedItemValues).forEach(([key, value]) => {
-                        if (value === '_id' && mainOperation) {
-                            // Reference to main operation's _id - use the pre-generated ID
-                            finalData[key] = resultValues._id;
-                        } else if (typeof value === 'string' && value.startsWith('_')) {
-                            // Reference to some field from resultValues
-                            const fieldName = value.substring(1);
-                            if (resultValues[fieldName] !== undefined) {
-                                finalData[key] = resultValues[fieldName];
+                    Object.entries(modType.insertedItemValues).forEach(
+                        ([key, value]) => {
+                            if (value === "_id" && mainOperation) {
+                                // Reference to main operation's _id - use the pre-generated ID
+                                finalData[key] = resultValues._id;
+                            } else if (
+                                typeof value === "string" &&
+                                value.startsWith("_")
+                            ) {
+                                // Reference to some field from resultValues
+                                const fieldName = value.substring(1);
+                                if (resultValues[fieldName] !== undefined) {
+                                    finalData[key] = resultValues[fieldName];
+                                }
                             }
                         }
-                    });
+                    );
                 }
 
                 dbOperations.push({
-                    type: 'insert',
+                    type: "insert",
                     category: modType.category,
                     data: finalData,
                     modelKey: modType.modelKey,
-                    originalConfig: modType
+                    originalConfig: modType,
                 });
             }
             continue;
@@ -462,23 +503,31 @@ async function runConfigActions(options: {
 
             // Resolve insertedItemValues references
             if (modType.insertedItemValues) {
-                Object.entries(modType.insertedItemValues).forEach(([key, value]) => {
-                    if (value === '_id' && mainOperation) {
-                        updateData[key] = resultValues._id;
-                    } else if (typeof value === 'string' && value.endsWith('Id')) {
-                        // This will be resolved later from transaction results
-                        updateData[key] = { _placeholder: value };
+                Object.entries(modType.insertedItemValues).forEach(
+                    ([key, value]) => {
+                        if (value === "_id" && mainOperation) {
+                            updateData[key] = resultValues._id;
+                        } else if (
+                            typeof value === "string" &&
+                            value.endsWith("Id")
+                        ) {
+                            // This will be resolved later from transaction results
+                            updateData[key] = { _placeholder: value };
+                        }
                     }
-                });
+                );
             }
 
             dbOperations.push({
-                type: 'update',
+                type: "update",
                 category: modType.category,
-                filter: modType.itemId === '_id' ? { _id: resultValues._id } : { _id: modType.itemId },
+                filter:
+                    modType.itemId === "_id"
+                        ? { _id: resultValues._id }
+                        : { _id: modType.itemId },
                 update: updateData,
                 modelKey: modType.modelKey,
-                originalConfig: modType
+                originalConfig: modType,
             });
             continue;
         }
@@ -500,39 +549,55 @@ async function runConfigActions(options: {
                         projectId: resultValues.projectId,
                         kind: template.kind,
                         title: interpolateString(template.title, resultValues),
-                        description: template.description ? interpolateString(template.description, resultValues) : undefined,
+                        description: template.description
+                            ? interpolateString(
+                                  template.description,
+                                  resultValues
+                              )
+                            : undefined,
                         priority: template.priority || "normal",
                         estimateMin: template.estimateMin,
                         status: "todo",
                         // Sync event data from segment
                         event: {
                             startAt: resultValues.startAt,
-                            endAt: calculateEndTime(resultValues.startAt as string | Date, resultValues.hours as number),
+                            endAt: calculateEndTime(
+                                resultValues.startAt as string | Date,
+                                resultValues.hours as number
+                            ),
                             timezone: resultValues.timezone,
-                            location: resultValues.location ? {
-                                name: (resultValues.location as any).name,
-                                address: (resultValues.location as any).address,
-                                room: (resultValues.location as any).room,
-                                geo: (resultValues.location as any).geo
-                            } : undefined,
-                            contacts: (resultValues.contacts as any) || []
+                            location: resultValues.location
+                                ? {
+                                      name: (resultValues.location as any).name,
+                                      address: (resultValues.location as any)
+                                          .address,
+                                      room: (resultValues.location as any).room,
+                                      geo: (resultValues.location as any).geo,
+                                  }
+                                : undefined,
+                            contacts: (resultValues.contacts as any) || [],
                         },
                         // Store segment reference for future sync
                         custom: {
                             segmentId: resultValues._id,
                             segmentKind: resultValues.kind,
-                            syncFields: modType.syncFields || ["startAt", "endAt", "location", "contacts"]
+                            syncFields: modType.syncFields || [
+                                "startAt",
+                                "endAt",
+                                "location",
+                                "contacts",
+                            ],
                         },
-                        visibility: "private"
+                        visibility: "private",
                     };
 
                     // Add to database operations
                     dbOperations.push({
-                        type: 'insert',
-                        category: 'tasks',
+                        type: "insert",
+                        category: "tasks",
                         data: taskData,
-                        modelKey: 'tasks',
-                        isSegmentTask: true
+                        modelKey: "tasks",
+                        isSegmentTask: true,
                     });
                 }
             }
@@ -548,8 +613,8 @@ async function runConfigActions(options: {
     // If there are multiple operations OR we have a main operation, use transaction; otherwise, use existing single-item approach
     if ((dbOperations.length > 1 || mainOperation) && transactionCb) {
         // Separate insert and update operations
-        const insertOps = dbOperations.filter(op => op.type === 'insert');
-        const updateOps = dbOperations.filter(op => op.type === 'update');
+        const insertOps = dbOperations.filter((op) => op.type === "insert");
+        const updateOps = dbOperations.filter((op) => op.type === "update");
 
         // Execute insert operations first to get IDs
         let insertResults = [];
@@ -569,7 +634,7 @@ async function runConfigActions(options: {
             if (operation.isMainOperation) {
                 mainOperationResult = result.data;
                 // Also map the main operation ID for cross-references
-                resultMap.set('_id', result.id);
+                resultMap.set("_id", result.id);
             }
         });
 
@@ -583,8 +648,12 @@ async function runConfigActions(options: {
             const updateData = { ...operation.update };
 
             // Resolve any placeholder values from insert operation results
-            Object.keys(updateData).forEach(key => {
-                if (updateData[key] && typeof updateData[key] === 'object' && updateData[key]._placeholder) {
+            Object.keys(updateData).forEach((key) => {
+                if (
+                    updateData[key] &&
+                    typeof updateData[key] === "object" &&
+                    updateData[key]._placeholder
+                ) {
                     const placeholderValue = updateData[key]._placeholder;
                     if (resultMap.has(placeholderValue)) {
                         updateData[key] = resultMap.get(placeholderValue);
@@ -598,19 +667,19 @@ async function runConfigActions(options: {
                 data: updateData,
                 models,
                 isUpdate: true,
-                filter: operation.filter
+                filter: operation.filter,
             });
         }
     } else {
         // Single operation or no transaction support - use existing approach
         for (const operation of dbOperations) {
-            if (operation.type === 'insert') {
+            if (operation.type === "insert") {
                 await cb({
                     category: operation.category,
                     data: operation.data,
                     models,
                 });
-            } else if (operation.type === 'update') {
+            } else if (operation.type === "update") {
                 const updateData = { ...operation.update };
                 if (operation.staticValues) {
                     Object.assign(updateData, operation.staticValues);
@@ -621,7 +690,7 @@ async function runConfigActions(options: {
                     data: updateData,
                     models,
                     isUpdate: true,
-                    filter: operation.filter
+                    filter: operation.filter,
                 });
             }
         }

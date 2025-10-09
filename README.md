@@ -382,6 +382,76 @@ When assignees are removed from projects or tasks, the system now automatically:
 
 This enhancement fixes the issue where removed assignees would retain access to related items through mirrored permissions.
 
+### Related Items with Custom Actions
+
+Display and manage related items with configurable actions using `RelatedListInput`:
+
+```typescript
+// In your config's update.related array:
+{
+    name: "memberships",
+    showListInput: true,     // Use RelatedListInput component
+    allowAddNew: true,       // Show "Add New" button
+    label: "Users Access",
+    customActions: [
+        {
+            icon: "FaUserMinus",
+            color: "red",
+            actionType: "delete",
+            confirmModal: {
+                active: true,
+                titleText: "Remove this user?",
+                bodyText: "This will remove user access to this project.",
+                confirmText: "Remove",
+                closeText: "Cancel",
+            },
+        },
+    ],
+}
+```
+
+**Features:**
+
+-   ✅ **Configurable Actions**: Update fields or delete items with custom buttons
+-   ✅ **Conditional Rendering**: Show/hide actions based on item data using `showWhen`
+-   ✅ **Confirmation Modals**: Built-in confirmation dialogs for destructive actions
+-   ✅ **Custom Colors**: Style buttons with predefined color schemes
+-   ✅ **Add New Items**: Optional "Add New" button with form drawer
+
+**Action Types:**
+
+```typescript
+// Update a field
+{
+    actionType: "updateField",
+    field: "status",
+    value: "accepted",
+}
+
+// Delete an item
+{
+    actionType: "delete",
+}
+```
+
+**Conditional Display:**
+
+```typescript
+// Show only when status is pending
+showWhen: {
+    field: "status",
+    equals: "pending",
+}
+
+// Show for all except pending
+showWhen: {
+    field: "status",
+    notEquals: "pending",
+}
+```
+
+See `CLAUDE.md` for complete documentation and examples.
+
 ## 📡 API Reference
 
 ### Core Endpoints

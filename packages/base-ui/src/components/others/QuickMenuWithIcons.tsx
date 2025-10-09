@@ -112,9 +112,6 @@ function QuickMenuWithIcons({
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
-    console.log("category", category);
-    console.log("canEdit", canEdit);
-    console.log("config", config);
     return (
         <div className="flex gap-2">
             {editItemCb && (

@@ -29,18 +29,35 @@ const planSchema = new Schema(
         price: { type: Number, required: true }, // major units (e.g., 99.99)
         discount: { type: Number, default: 0, min: 0, max: 100 },
         tax: { type: Number, default: 0, min: 0, max: 100 },
+        totalPrice: { type: Number, default: 0, min: 0 },
 
         currency: { type: String, default: "USD", uppercase: true },
         interval: {
             type: String,
-            enum: ["once", "day", "week", "month", "year", "unlimited"],
-            default: "once",
+            enum: [
+                "one_time",
+                "per_unit",
+                "per_hour",
+                "per_month",
+                "per_year",
+                "unlimited",
+            ],
+            default: "one_time",
         },
         intervalCount: { type: Number, default: 1 }, // every N intervals
-        isActive: { type: Boolean, default: true, index: true },
+        status: {
+            type: String,
+            default: "active",
+            index: true,
+            enum: ["active", "inactive", "paused"],
+        },
 
         // Optional: tenant-defined payment method restrictions
         paymentMethods: [{ type: Types.ObjectId, ref: "PaymentMethod" }],
+
+        // Optional: restrict which addons can be applied with this plan
+        allowedAddons: [{ type: Types.ObjectId, ref: "Addon" }],
+
         ownerType: {
             type: String,
             enum: ["system", "tenant"],

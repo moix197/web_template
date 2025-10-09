@@ -29,8 +29,6 @@ function TenantDataContainer({
     // Receive tenants list ONCE per scopeKey from Dashboard and resolve industry via slug
     const handleTenantsReady = useCallback(
         (tenants: any[]) => {
-            console.log("go handleTenantsReady");
-            console.log("tenants", tenants);
             if (!Array.isArray(tenants)) return;
 
             const matchBySlug = tenants.find(

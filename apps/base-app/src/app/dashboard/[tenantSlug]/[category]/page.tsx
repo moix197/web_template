@@ -57,8 +57,6 @@ const CategoryPage = () => {
         return Array.from(categories);
     }, [categoryConfig]);
 
-    console.log("categoryConfig", categoryConfig);
-
     // Pre-allocate 3 stable slots for disable condition categories
     // This allows us to use hooks without violating Rules of Hooks
     // (dynamic .map() breaks React, but fixed slots work)
@@ -160,7 +158,7 @@ const CategoryPage = () => {
                     </div>
                     {category != "usersData" &&
                         config[category]?.forms?.new?.length > 0 &&
-                        config[category]?.permissions?.create && (
+                        config[category]?.perm?.create && (
                             <div className="text-center flex justify-end">
                                 <SolidButton
                                     className="!w-full md:!w-auto self-end"

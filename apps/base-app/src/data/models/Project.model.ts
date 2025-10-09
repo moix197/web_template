@@ -11,7 +11,6 @@ export interface ProjectDoc {
     industry: string; // e.g. "wedding_videography"
     title: string;
     code?: string;
-    plan?: Types.ObjectId; // ref Client
     client?: Types.ObjectId; // ref Client
     clientDisplay?: { name?: string; email?: string; phone?: string };
 
@@ -26,12 +25,9 @@ export interface ProjectDoc {
     dueAt?: Date;
 
     // ---- Finance (DENORMALIZED SUMMARY ONLY) ----
-    currency?: string; // "USD","ARS", etc.
     packageName?: string; // display-only label
-    agreedTotal?: number; // sum of contract/agreement (from invoices/plans)
     paidTotal?: number; // sum of captured payments
     costTotal?: number; // sum of expenses allocated to this project
-    balanceDue?: number; // agreedTotal - paidTotal (compute on write)
     marginPct?: number; // ((agreedTotal - costTotal)/agreedTotal)*100
 
     // assignments
@@ -66,12 +62,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
         title: { type: String, required: true, trim: true },
         code: { type: String, trim: true },
 
-        plan: {
-            type: Schema.Types.ObjectId,
-            ref: "Plan",
-            required: true,
-            index: true,
-        },
         client: { type: Schema.Types.ObjectId, ref: "Contact" },
         clientDisplay: { name: String, email: String, phone: String },
 
@@ -97,12 +87,9 @@ const ProjectSchema = new Schema<ProjectDoc>(
         eventDate: Date,
         dueAt: Date,
 
-        currency: { type: String, enum: ["USD", "ARS"], default: "USD" },
         packageName: String,
-        agreedTotal: { type: Number, default: 0 },
         paidTotal: { type: Number, default: 0 },
         costTotal: { type: Number, default: 0 },
-        balanceDue: { type: Number, default: 0 },
         marginPct: Number,
 
         owner: {

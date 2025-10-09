@@ -18,6 +18,7 @@ import { SolidButton } from "@moix197/base-ui";
 import React from "react";
 import { SimpleToggle } from "./SimpleToggle";
 import { setNestedValue, getNestedValue } from "@moix197/helpers";
+import { CalculatedNumberInput } from "@moix197/base-ui";
 
 const TextEditor = dynamic(
     () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
@@ -407,6 +408,48 @@ function BasicForm({
                                     }
                                 ></ModalFileExplorer>
                             </SingleInputParent>
+                        );
+                    } else if (item.type == "calculated") {
+                        // Extract field values using calculationFields mapping
+                        // Example: { basePrice: "priceSnapshot", tax: "taxSnapshot" }
+                        const fieldValues: any = {};
+                        if (item.calculationFields) {
+                            Object.entries(item.calculationFields).forEach(
+                                ([paramName, fieldName]: [string, any]) => {
+                                    // paramName: "basePrice", "tax", "discount", etc.
+                                    // fieldName: actual field name in form state
+                                    fieldValues[paramName] = getNestedValue(
+                                        state,
+                                        fieldName
+                                    );
+                                }
+                            );
+                        }
+
+                        return (
+                            <SingleInputParent
+                                className="w-full"
+                                key={item.name}
+                            >
+                                <CalculatedNumberInput
+                                    value={getNestedValue(state, item.name)}
+                                    setValue={setters[item.name]}
+                                    name={item.name}
+                                    label={item.label}
+                                    calculation={item.calculation}
+                                    fieldValues={fieldValues}
+                                    disabled={item.disabled ?? true}
+                                />
+                            </SingleInputParent>
+                        );
+                    } else if (item.type == "hidden") {
+                        return (
+                            <input
+                                key={item.name}
+                                type="hidden"
+                                name={item.name}
+                                value={getNestedValue(state, item.name) || ""}
+                            />
                         );
                     }
                 })}
