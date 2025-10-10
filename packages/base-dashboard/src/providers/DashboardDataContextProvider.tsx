@@ -61,6 +61,9 @@ function DashboardDataContainer({
         dataByCategoryRef.current = dataByCategory;
     }, [dataByCategory]);
 
+    // Cache for filtered data results
+    const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
+
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
         [config]
@@ -87,6 +90,9 @@ function DashboardDataContainer({
     useEffect(() => {
         if (!scopeKey) return;
         const preserveSet = new Set(preserveCategories);
+
+        // Clear filtered cache when scope changes
+        filteredDataCacheRef.current.clear();
 
         setDataByCategory((prev) => {
             let changed = false;
@@ -163,6 +169,12 @@ function DashboardDataContainer({
 
             if (inflightRef.current.has(key)) return;
 
+            // Check filtered data cache first
+            if (hasActiveFilters && filteredDataCacheRef.current.has(key)) {
+                return filteredDataCacheRef.current.get(key);
+            }
+
+            // Check unfiltered data cache
             const cached = Array.isArray(dataByCategoryRef.current?.[category])
                 ? dataByCategoryRef.current[category]
                 : null;
@@ -202,6 +214,9 @@ function DashboardDataContainer({
             const result = response?.result?.value ?? [];
             if (!hasActiveFilters) {
                 setCategoryData(category, result);
+            } else {
+                // Cache filtered results
+                filteredDataCacheRef.current.set(key, result);
             }
 
             setIsLoading(false);
@@ -245,9 +260,23 @@ function DashboardDataContainer({
         [systemDataByCategory, setSystemCategoryData]
     );
 
+    const clearFilteredCacheForCategory = useCallback((category: string) => {
+        // Clear all cached filtered results for this category
+        const keysToDelete: string[] = [];
+        filteredDataCacheRef.current.forEach((_, key) => {
+            if (key.startsWith(`${category}::`)) {
+                keysToDelete.push(key);
+            }
+        });
+        keysToDelete.forEach((key) => filteredDataCacheRef.current.delete(key));
+    }, []);
+
     const updateFrontData = useCallback(
         (category: string, id: string, data: any, isError: boolean) => {
             if (isError) return;
+            // Invalidate filtered cache for this category
+            clearFilteredCacheForCategory(category);
+
             setCategoryData(category, (curr: any[] = []) => {
                 const list = curr || [];
                 const idx = list.findIndex((it: any) => it._id == id);
@@ -257,18 +286,21 @@ function DashboardDataContainer({
                 return next;
             });
         },
-        [setCategoryData]
+        [setCategoryData, clearFilteredCacheForCategory]
     );
 
     const attachItemToFrontData = useCallback(
         (category: string, id: string, data: any, isError: boolean) => {
             if (isError) return;
+            // Invalidate filtered cache for this category
+            clearFilteredCacheForCategory(category);
+
             setCategoryData(category, (curr: any[] = []) => [
                 { ...data, _id: id },
                 ...(curr || []),
             ]);
         },
-        [setCategoryData]
+        [setCategoryData, clearFilteredCacheForCategory]
     );
 
     const emittedTenantsForKeyRef = useRef<string | null>(null);

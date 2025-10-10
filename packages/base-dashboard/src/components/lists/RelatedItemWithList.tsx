@@ -83,10 +83,10 @@ function RelatedItemWithList({
         <ArrayList
             category={category}
             sectionTitle={sectionTitle}
-            existingValues={relatedItem.values}
+            existingValues={relatedItem.values || []}
             arrayListItem={relatedItem}
-            useDrawerToUpdate={relatedItem.useDrawerToUpdate}
-            formValues={config[category]?.forms?.new}
+            useDrawerToUpdate={relatedItem?.useDrawerToUpdate}
+            formValues={config[category]?.forms?.new || []}
             isRelated={true}
             updateCb={updateCb}
             newItemCb={createNew}
