@@ -1,7 +1,7 @@
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
-import { postCall } from "@moix197/base-ui";
+import { postCall, ListSkeleton } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { useNotifications } from "@moix197/notifications";
 import { useEffect } from "react";
@@ -19,6 +19,7 @@ interface RelatedItemWithListProps {
     parentId: string;
     reloadData?: any;
     activeTenantId: string;
+    isLoading?: boolean;
 }
 
 function RelatedItemWithList({
@@ -34,6 +35,7 @@ function RelatedItemWithList({
     parentId,
     reloadData,
     activeTenantId,
+    isLoading = false,
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotifications();
 
@@ -66,6 +68,11 @@ function RelatedItemWithList({
         const result = await postCall("/api/create", postItem);
         showNotification(result);
         //reloadData();
+    }
+
+    // Show skeleton while loading
+    if (isLoading) {
+        return <ListSkeleton />;
     }
 
     return relatedItem?.showListInput ? (

@@ -23,12 +23,10 @@ function Dashboard() {
         tenantSlug: string;
     };
     const [existingValues, setExistingValues] = useState<any>({});
-    const [mainRelatedData, setMainRelatedData] = useState<Record<string, any>>(
-        {}
-    );
-    const [regularTabData, setRegularTabData] = useState<Record<string, any>>(
-        {}
-    );
+    const [mainRelatedData, setMainRelatedData] = useState<any>({});
+    const [regularTabData, setRegularTabData] = useState<any>({});
+    const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
+    const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const { showNotification } = useNotifications();
     const { config, updateFrontData, getAllItems } =
         useContext(DashboardDataContext);
@@ -63,35 +61,32 @@ function Dashboard() {
         [relatedItems]
     );
 
-    // Load all showAtMain/showAtMainTop data using getAllItems from context
+    // Load data for showAtMain/showAtMainTop items
     useEffect(() => {
-        if (
-            !existingValues?._id ||
-            activeTab !== "general" ||
-            showAtMainItems.length === 0
-        ) {
-            setMainRelatedData({});
+        if (!existingValues?._id || showAtMainItems.length === 0) {
+            setIsLoadingMainRelated(false);
+            return;
+        }
+
+        if (activeTab !== "general") {
+            setIsLoadingMainRelated(false);
             return;
         }
 
         const loadMainRelatedData = async () => {
-            const dataPromises = showAtMainItems.map(async (item: any) => {
-                const filter = { [item.relatedValue]: existingValues._id };
-                const data = await getAllItems(item.name, filter);
-                return { name: item.name, data: data || [] };
-            });
+            setIsLoadingMainRelated(true);
+            const result: Record<string, any> = {};
 
-            const results = await Promise.all(dataPromises);
-
-            const dataMap = results.reduce(
-                (acc: Record<string, any>, { name, data }) => {
-                    acc[name] = data;
-                    return acc;
-                },
-                {}
+            await Promise.all(
+                showAtMainItems.map(async (item: any) => {
+                    const filter = { [item.relatedValue]: existingValues._id };
+                    const data = await getAllItems(item.name, filter);
+                    result[item.name] = data || [];
+                })
             );
 
-            setMainRelatedData(dataMap);
+            setMainRelatedData(result);
+            setIsLoadingMainRelated(false);
         };
 
         loadMainRelatedData();
@@ -104,17 +99,27 @@ function Dashboard() {
             activeTab === "general" ||
             regularTabItems.length === 0
         ) {
+            setIsLoadingRegularTab(false);
             return;
         }
 
-        // Find the active tab item
         const activeTabItem = regularTabItems.find(
             (item: any) => item.name === activeTab
         );
 
-        if (!activeTabItem) return;
+        if (!activeTabItem) {
+            setIsLoadingRegularTab(false);
+            return;
+        }
+
+        // Skip if we already have this tab's data
+        if (regularTabData[activeTabItem.name]?.length > 0) {
+            setIsLoadingRegularTab(false);
+            return;
+        }
 
         const loadTabData = async () => {
+            setIsLoadingRegularTab(true);
             const filter = { [activeTabItem.relatedValue]: existingValues._id };
             const data = await getAllItems(activeTabItem.name, filter);
 
@@ -122,10 +127,11 @@ function Dashboard() {
                 ...prev,
                 [activeTabItem.name]: data || [],
             }));
+            setIsLoadingRegularTab(false);
         };
 
         loadTabData();
-    }, [existingValues?._id, activeTab, getAllItems, regularTabItems]);
+    }, [existingValues?._id, activeTab, getAllItems, regularTabItems, regularTabData]);
 
     const update = useCallback(
         async (
@@ -231,7 +237,7 @@ function Dashboard() {
                         <TitleXl>
                             Update {config[category]?.data?.singularName}
                         </TitleXl>
-                        <div className="animate-pop">
+                        <div>
                             {Icon && <Icon size={25} />}
                         </div>
                     </div>
@@ -251,6 +257,8 @@ function Dashboard() {
                         activeTab={activeTab}
                         router={router}
                         onTabChange={handleTabChange}
+                        isLoadingMainRelated={isLoadingMainRelated}
+                        isLoadingRegularTab={isLoadingRegularTab}
                     ></MainWithTabs>
                 </main>
             )}

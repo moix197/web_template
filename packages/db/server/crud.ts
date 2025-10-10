@@ -237,6 +237,31 @@ async function checkIfItemExistsOnDb({
     return dataFromDb;
 }
 
+interface DeleteItemFromDbProps {
+    id: string;
+    category: string;
+    models: any;
+    modelKey?: string;
+}
+
+async function deleteItemFromDb({
+    id,
+    category,
+    models,
+    modelKey,
+}: DeleteItemFromDbProps) {
+    const actualModelKey = modelKey || category;
+    const result = await models[actualModelKey].deleteOne({
+        _id: new ObjectId(id),
+    });
+
+    if (!result || result.deletedCount === 0) {
+        throw new Error(`We couldn't delete the ${category} item`);
+    }
+
+    return result;
+}
+
 async function getTenantsForUser(userId: string) {
     const uid = mongoose.isValidObjectId(userId)
         ? new mongoose.Types.ObjectId(userId)
@@ -333,6 +358,7 @@ export {
     getDataFromDb,
     updateItemFromDb,
     addItemToDb,
+    deleteItemFromDb,
     addItemsWithTransaction,
     checkIfItemExistsOnDb,
     getTenantsForUser,

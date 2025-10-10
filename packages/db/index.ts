@@ -3,6 +3,7 @@ export {
     getDataFromDb,
     updateItemFromDb,
     addItemToDb,
+    deleteItemFromDb,
     addItemsWithTransaction,
     checkIfItemExistsOnDb,
 } from "./server/crud";
