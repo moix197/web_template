@@ -71,9 +71,9 @@ function RelatedItemWithList({
     }
 
     // Show skeleton while loading
-    if (isLoading) {
+    /*if (isLoading) {
         return <ListSkeleton />;
-    }
+    }*/
 
     return relatedItem?.showListInput ? (
         <RelatedListInput
@@ -98,10 +98,11 @@ function RelatedItemWithList({
             updateCb={updateCb}
             newItemCb={createNew}
             activeTenantId={activeTenantId}
+            isParentLoading={isLoading}
         ></ArrayList>
-    ) : relatedItem?.values?.length > 0 ? (
+    ) : (
         <MainWithTabs
-            existingValues={existingValues}
+            existingValues={existingValues || []}
             category={category}
             itemId={itemId}
             updateCb={updateCb}
@@ -113,7 +114,7 @@ function RelatedItemWithList({
                 relatedItemsAry?.length > 0 ? "fullWidthSmall" : "hiddenHeader"
             }
         ></MainWithTabs>
-    ) : (
+    ); /*: (
         <div className="w-full">
             <SolidButton
                 onClick={async () => {
@@ -123,7 +124,7 @@ function RelatedItemWithList({
                 Create {relatedItem.name}
             </SolidButton>
         </div>
-    );
+    );*/
 }
 
 export { RelatedItemWithList };

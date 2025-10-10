@@ -28,7 +28,7 @@ function Dashboard() {
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const { showNotification } = useNotifications();
-    const { config, updateFrontData, getAllItems } =
+    const { config, getAllItems, cacheVersion } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
@@ -90,7 +90,13 @@ function Dashboard() {
         };
 
         loadMainRelatedData();
-    }, [existingValues?._id, activeTab, getAllItems, showAtMainItems]);
+    }, [
+        existingValues?._id,
+        activeTab,
+        getAllItems,
+        showAtMainItems,
+        cacheVersion,
+    ]);
 
     // Load data for regular tabs (only for active tab)
     useEffect(() => {
@@ -112,12 +118,6 @@ function Dashboard() {
             return;
         }
 
-        // Skip if we already have this tab's data
-        if (regularTabData[activeTabItem.name]?.length > 0) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
-
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
             const filter = { [activeTabItem.relatedValue]: existingValues._id };
@@ -131,7 +131,13 @@ function Dashboard() {
         };
 
         loadTabData();
-    }, [existingValues?._id, activeTab, getAllItems, regularTabItems, regularTabData]);
+    }, [
+        existingValues?._id,
+        activeTab,
+        getAllItems,
+        regularTabItems,
+        cacheVersion,
+    ]);
 
     const update = useCallback(
         async (
@@ -183,11 +189,12 @@ function Dashboard() {
                 id: item_id ? item_id : itemId,
             };
             const result = await postCall("/api/update", postItem);
-            updateFrontData(category, itemId, processedFormItem, result.err);
+            // Don't call updateFrontData here - let websocket handle it for consistency
+            // This prevents race conditions between local and websocket updates
             showNotification(result);
             return result;
         },
-        [activeTenant, category, itemId, updateFrontData, showNotification]
+        [activeTenant, category, itemId, showNotification]
     );
 
     const handleTabChange = useCallback(
@@ -237,9 +244,7 @@ function Dashboard() {
                         <TitleXl>
                             Update {config[category]?.data?.singularName}
                         </TitleXl>
-                        <div>
-                            {Icon && <Icon size={25} />}
-                        </div>
+                        <div>{Icon && <Icon size={25} />}</div>
                     </div>
                     <MainWithTabs
                         existingValues={existingValues}

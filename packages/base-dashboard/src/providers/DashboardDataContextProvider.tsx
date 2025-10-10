@@ -52,14 +52,15 @@ function DashboardDataContainer({
     const [systemDataByCategory, setSystemDataByCategory] = useState<
         Record<string, any>
     >({});
+    const [cacheVersion, setCacheVersion] = useState(0);
 
     const inflightRef = useRef<Set<string>>(new Set());
     const inflightSystemRef = useRef<Set<string>>(new Set());
 
     const dataByCategoryRef = useRef<Record<string, any>>({});
-    useEffect(() => {
+    /*useEffect(() => {
         dataByCategoryRef.current = dataByCategory;
-    }, [dataByCategory]);
+    }, [dataByCategory]);*/
 
     // Cache for filtered data results
     const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
@@ -116,8 +117,16 @@ function DashboardDataContainer({
                     ? valueOrFn(currentValue)
                     : valueOrFn;
             if (currentValue === nextValue) return prev;
-            return { ...prev, [category]: nextValue };
+
+            const newState = { ...prev, [category]: nextValue };
+            // Update ref synchronously before state update completes
+            dataByCategoryRef.current = newState;
+            return newState;
         });
+    }, []);
+
+    const incrementCacheVersion = useCallback(() => {
+        setCacheVersion((v) => v + 1);
     }, []);
 
     const setSystemCategoryData = useCallback(
@@ -260,47 +269,139 @@ function DashboardDataContainer({
         [systemDataByCategory, setSystemCategoryData]
     );
 
-    const clearFilteredCacheForCategory = useCallback((category: string) => {
-        // Clear all cached filtered results for this category
-        const keysToDelete: string[] = [];
-        filteredDataCacheRef.current.forEach((_, key) => {
-            if (key.startsWith(`${category}::`)) {
-                keysToDelete.push(key);
-            }
-        });
-        keysToDelete.forEach((key) => filteredDataCacheRef.current.delete(key));
-    }, []);
+    const updateFilteredCachesForItem = useCallback(
+        (category: string, id: string, data: any) => {
+            console.log(
+                `[Context] Updating filtered caches for ${category}:${id}`
+            );
+
+            // Iterate through all filtered caches for this category
+            const keysToUpdate: string[] = [];
+            filteredDataCacheRef.current.forEach((cachedArray, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToUpdate.push(key);
+                }
+            });
+
+            // Update the item in each relevant filtered cache
+            keysToUpdate.forEach((key) => {
+                const cachedArray = filteredDataCacheRef.current.get(key);
+                if (!Array.isArray(cachedArray)) return;
+
+                const idx = cachedArray.findIndex(
+                    (item: any) => item._id == id
+                );
+                if (idx !== -1) {
+                    // Found the item in this filtered cache - update it
+                    const updatedArray = [...cachedArray];
+                    updatedArray[idx] = mergeObjects(updatedArray[idx], data);
+                    filteredDataCacheRef.current.set(key, updatedArray);
+                    console.log(
+                        `[Context] Updated ${category} in filtered cache: ${key}`
+                    );
+                }
+            });
+        },
+        []
+    );
 
     const updateFrontData = useCallback(
         (category: string, id: string, data: any, isError: boolean) => {
             if (isError) return;
-            // Invalidate filtered cache for this category
-            clearFilteredCacheForCategory(category);
 
+            console.log(`[Context] updateFrontData(${category}, ${id})`, data);
+
+            // Update filtered caches instead of clearing them
+            updateFilteredCachesForItem(category, id, data);
+
+            // Update main category data
             setCategoryData(category, (curr: any[] = []) => {
                 const list = curr || [];
                 const idx = list.findIndex((it: any) => it._id == id);
-                if (idx === -1) return list;
+
+                if (idx === -1) {
+                    // Item not in main array - this is expected for single-item views
+                    // Return new reference to trigger watchers (even though data unchanged)
+                    return [...list];
+                }
+
                 const next = list.slice();
                 next[idx] = mergeObjects(next[idx], data);
+                console.log(`[Context] Updated ${category}[${idx}]`, next[idx]);
                 return next;
             });
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
         },
-        [setCategoryData, clearFilteredCacheForCategory]
+        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion]
     );
 
     const attachItemToFrontData = useCallback(
         (category: string, id: string, data: any, isError: boolean) => {
             if (isError) return;
-            // Invalidate filtered cache for this category
-            clearFilteredCacheForCategory(category);
+
+            // For new items, we need to clear filtered caches since we don't know which filters match
+            const keysToDelete: string[] = [];
+            filteredDataCacheRef.current.forEach((_, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToDelete.push(key);
+                }
+            });
+            keysToDelete.forEach((key) =>
+                filteredDataCacheRef.current.delete(key)
+            );
 
             setCategoryData(category, (curr: any[] = []) => [
                 { ...data, _id: id },
                 ...(curr || []),
             ]);
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
         },
-        [setCategoryData, clearFilteredCacheForCategory]
+        [setCategoryData, incrementCacheVersion]
+    );
+
+    const removeItemFromFrontData = useCallback(
+        (category: string, id: string, isError: boolean) => {
+            if (isError) return;
+
+            console.log(`[Context] Removing ${category}:${id} from all caches`);
+
+            // Remove from all filtered caches
+            const keysToUpdate: string[] = [];
+            filteredDataCacheRef.current.forEach((cachedArray, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToUpdate.push(key);
+                }
+            });
+
+            keysToUpdate.forEach((key) => {
+                const cachedArray = filteredDataCacheRef.current.get(key);
+                if (!Array.isArray(cachedArray)) return;
+
+                const filtered = cachedArray.filter(
+                    (item: any) => item._id !== id
+                );
+                if (filtered.length !== cachedArray.length) {
+                    filteredDataCacheRef.current.set(key, filtered);
+                    console.log(
+                        `[Context] Removed ${category}:${id} from cache: ${key}`
+                    );
+                }
+            });
+
+            // Remove from main category data
+            setCategoryData(category, (curr: any[] = []) => {
+                const list = curr || [];
+                return list.filter((item: any) => item._id !== id);
+            });
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
+        },
+        [setCategoryData, incrementCacheVersion]
     );
 
     const emittedTenantsForKeyRef = useRef<string | null>(null);
@@ -341,7 +442,9 @@ function DashboardDataContainer({
 
             // For filtered data, read from filtered cache
             const filterKey = JSON.stringify(filter);
-            const key = `${category}::${activeTenantId || "none"}::${filterKey}`;
+            const key = `${category}::${
+                activeTenantId || "none"
+            }::${filterKey}`;
             return filteredDataCacheRef.current.get(key) || null;
         },
         [dataByCategory, activeTenantId]
@@ -353,22 +456,26 @@ function DashboardDataContainer({
             system: { ...systemDataByCategory },
             config: configObject,
             isLoading,
+            cacheVersion,
             getAllItems,
             getSystemItems,
             getCachedData,
             updateFrontData,
             attachItemToFrontData,
+            removeItemFromFrontData,
         };
     }, [
         dataByCategory,
         systemDataByCategory,
         configObject,
         isLoading,
+        cacheVersion,
         getAllItems,
         getSystemItems,
         getCachedData,
         updateFrontData,
         attachItemToFrontData,
+        removeItemFromFrontData,
     ]);
 
     return (
