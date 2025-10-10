@@ -1,6 +1,6 @@
-import { Tabs, TabItem, TabsProps } from "flowbite-react";
+import { Tabs, TabItem, TabsProps, type TabsRef } from "flowbite-react";
 import { CustomTabStyles } from "../../types/flowbite";
-import { useEffect, useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode, memo, useRef } from "react";
 import { ArrayList } from "@moix197/dashboard";
 import { getCall, SectionBorder } from "@moix197/base-ui";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
@@ -90,12 +90,17 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     config: any;
     updateCb: any;
     activeTenantId: string;
-    relatedItemsAry: any[];
+    relatedItemsAry: any;
     arrayListItems: any[];
+    mainRelatedData: any;
+    regularTabData?: any;
+    activeTab?: string;
+    router: any;
+    onTabChange: any;
     itemId: string;
 }
 
-function MainWithTabs({
+const MainWithTabs = memo(function MainWithTabs({
     children,
     variant = "default",
     className = "",
@@ -104,23 +109,31 @@ function MainWithTabs({
     config,
     updateCb,
     activeTenantId,
-    relatedItemsAry = [],
+    relatedItemsAry = {},
+    mainRelatedData = [],
+    regularTabData = {},
+    activeTab = "general",
     arrayListItems = [],
+    router,
     itemId,
+    onTabChange,
     ...props
 }: MainWithTabsProps) {
-    // Create hooks for each related item category
-    const relatedItemsData = relatedItemsAry.map((relatedItem) => {
-        const [data, setData] = useState(null);
-        const filter = { [relatedItem.relatedValue]: itemId };
+    // Use pre-loaded data from props (no hooks violation)
+    const tabsRef = useRef<TabsRef>(null);
+    const isProgrammaticChange = useRef(false);
 
-        useDashboardData(relatedItem.name, setData, null, filter);
+    const relatedItemsDataMainTop =
+        relatedItemsAry?.showAtMainTop?.map((item: any) => ({
+            ...item,
+            values: mainRelatedData[item.name] || [],
+        })) || [];
 
-        return {
-            ...relatedItem,
-            values: data || [],
-        };
-    });
+    const relatedItemsDataMain =
+        relatedItemsAry?.showAtMain?.map((item: any) => ({
+            ...item,
+            values: mainRelatedData[item.name] || [],
+        })) || [];
 
     const getAdditionalFormValues = () => {
         // Return only the main category form values
@@ -128,144 +141,81 @@ function MainWithTabs({
         return config[category]?.forms?.update?.["values"] || [];
     };
 
+    // Calculate which tab should be active based on activeTab prop
+    const calculateActiveTabIndex = () => {
+        if (!activeTab || activeTab === "general") return 0;
+
+        // Check if it's a regular tab
+        const regularTabIndex = relatedItemsAry?.regular?.findIndex(
+            (item: any) => item.name === activeTab
+        );
+
+        if (regularTabIndex !== undefined && regularTabIndex >= 0) {
+            // Regular tabs come after general (0) + arrayListItems
+            return 1 + (arrayListItems?.length || 0) + regularTabIndex;
+        }
+
+        return 0; // Default to general if not found
+    };
+
+    const activeTabIndex = calculateActiveTabIndex();
+
+    // Programmatically set active tab when activeTab prop changes
+    useEffect(() => {
+        if (tabsRef.current) {
+            isProgrammaticChange.current = true;
+            tabsRef.current.setActiveTab(activeTabIndex);
+            // Reset flag after current execution to allow next user click
+            setTimeout(() => {
+                isProgrammaticChange.current = false;
+            }, 0);
+        }
+    }, [activeTabIndex]);
+
     return (
         <Tabs
             theme={theme}
             aria-label="Tabs with underline"
             variant={
-                arrayListItems.length == 0 && relatedItemsAry.length == 0
+                arrayListItems.length == 0 &&
+                relatedItemsAry?.regular?.length == 0
                     ? "hiddenHeader"
                     : variant
             }
             className={`!w-full ${className}`}
+            ref={tabsRef}
             {...props}
+            onActiveTabChange={(activeTabIndex) => {
+                // Ignore programmatic tab changes (from useEffect)
+                if (isProgrammaticChange.current) {
+                    return;
+                }
+
+                // Only process user-initiated tab clicks
+                // Calculate tab slug based on index
+                // Tab 0 = "general"
+                // Tabs 1...n (arrayListItems) = don't change URL (handled by arrayListItems)
+                // Tabs after arrayListItems = regular tabs
+                const arrayListCount = arrayListItems?.length || 0;
+                const regularTabIndex = activeTabIndex - 1 - arrayListCount;
+
+                if (activeTabIndex === 0) {
+                    // General tab
+                    onTabChange("");
+                } else if (regularTabIndex >= 0 && relatedItemsAry?.regular) {
+                    // Regular tab
+                    const regularTab = relatedItemsAry.regular[regularTabIndex];
+                    if (regularTab) {
+                        onTabChange(regularTab.name);
+                    }
+                }
+            }}
         >
-            <TabItem active title="General">
-                {relatedItemsData?.length > 0 &&
-                    relatedItemsData
-                        .filter((item) => item.showAtMainTop === true)
-                        .map((item, index) => {
-                            return (
-                                <div
-                                    key={`showAtMainTop_${item.name}_${index}`}
-                                >
-                                    <RelatedItemWithList
-                                        existingValues={
-                                            item?.showAsArrayList
-                                                ? item?.values
-                                                : item?.values[0]
-                                        }
-                                        category={item?.name}
-                                        itemId={item?.values[0]?._id}
-                                        updateCb={updateCb}
-                                        config={config}
-                                        relatedItemsAry={
-                                            config[item.name]?.forms?.update
-                                                ?.related || []
-                                        }
-                                        arrayListItems={
-                                            config[item.name]?.forms?.update
-                                                ?.arrayList || []
-                                        }
-                                        relatedItem={item}
-                                        parentId={itemId}
-                                        activeTenantId={activeTenantId}
-                                    ></RelatedItemWithList>
-                                </div>
-                            );
-                        })}
-                <GeneralTab
-                    existingValues={existingValues}
-                    activationToggle={
-                        config[category]?.forms?.update
-                            ?.hasSepareteActivationToggle
-                    }
-                    formValues={getAdditionalFormValues()}
-                    activationList={
-                        config[category]?.forms?.update?.["activationLists"]
-                    }
-                    fieldList={
-                        config[category]?.forms?.update?.["fieldList"] || []
-                    }
-                    category={category}
-                    config={config}
-                    updateCb={updateCb}
-                    sourceConfig={category}
-                    activeTenantId={activeTenantId}
-                />
-
-                {/* Render separate sections for showAtMain related items */}
-                {relatedItemsData?.length > 0 &&
-                    relatedItemsData
-                        .filter((item) => item.showAtMain === true)
-                        .map((item, index) => {
-                            return (
-                                <div key={`showAtMain_${item.name}_${index}`}>
-                                    <RelatedItemWithList
-                                        sectionTitle={
-                                            item.sectionTitle || item.name
-                                        }
-                                        existingValues={
-                                            item?.showAsArrayList
-                                                ? item?.values
-                                                : item?.values[0]
-                                        }
-                                        category={item?.name}
-                                        itemId={item?.values[0]?._id}
-                                        updateCb={updateCb}
-                                        config={config}
-                                        relatedItemsAry={
-                                            config[item.name]?.forms?.update
-                                                ?.related || []
-                                        }
-                                        arrayListItems={
-                                            config[item.name]?.forms?.update
-                                                ?.arrayList || []
-                                        }
-                                        relatedItem={item}
-                                        parentId={itemId}
-                                        activeTenantId={activeTenantId}
-                                    ></RelatedItemWithList>
-                                </div>
-                            );
-                        })}
-            </TabItem>
-
-            {arrayListItems?.map((item, index) => {
-                return (
-                    <TabItem
-                        className="!w-full"
-                        title={item.sectionTitle}
-                        key={`$array_list_item_${index}`}
-                    >
-                        <ArrayList
-                            //TODO PASS CONFIG FROM PARENT
-                            arrayListItem={item}
-                            category={category}
-                            formValues={item.values}
-                            existingValues={existingValues}
-                            updateCb={updateCb}
-                            useDrawerToUpdate={item.useDrawerToUpdate}
-                            activeTenantId={activeTenantId}
-                        ></ArrayList>
-                    </TabItem>
-                );
-            })}
-            {relatedItemsData?.length > 0 &&
-                relatedItemsData.map((item, index) => {
-                    if (
-                        item?.showAtMain ||
-                        item?.showAtMainTop ||
-                        config[item?.name]?.data?.hasNoPermissions
-                    )
-                        return;
-                    return (
-                        <TabItem
-                            className="!w-full"
-                            title={config[item?.name]?.data?.pluralName}
-                            key={`related_item${item.name}_${index}`}
-                        >
-                            <div className="w-full flex justify-between items-center">
+            <TabItem title="General">
+                {relatedItemsDataMainTop?.length > 0 &&
+                    relatedItemsDataMainTop.map((item, index) => {
+                        return (
+                            <div key={`showAtMainTop_${item.name}_${index}`}>
                                 <RelatedItemWithList
                                     existingValues={
                                         item?.showAsArrayList
@@ -288,13 +238,132 @@ function MainWithTabs({
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
                                 ></RelatedItemWithList>
-                                {/*<RelatedItem item={item.values} category={item.name} />*/}
+                            </div>
+                        );
+                    })}
+                <GeneralTab
+                    existingValues={existingValues}
+                    activationToggle={
+                        config[category]?.forms?.update
+                            ?.hasSepareteActivationToggle
+                    }
+                    formValues={getAdditionalFormValues()}
+                    activationList={
+                        config[category]?.forms?.update?.["activationLists"]
+                    }
+                    fieldList={
+                        config[category]?.forms?.update?.["fieldList"] || []
+                    }
+                    category={category}
+                    config={config}
+                    updateCb={updateCb}
+                    sourceConfig={category}
+                    activeTenantId={activeTenantId}
+                />
+
+                {/* Render separate sections for showAtMain related items */}
+                {relatedItemsDataMain?.length > 0 &&
+                    relatedItemsDataMain.map((item, index) => {
+                        return (
+                            <div key={`showAtMain_${item.name}_${index}`}>
+                                <RelatedItemWithList
+                                    sectionTitle={
+                                        item.sectionTitle || item.name
+                                    }
+                                    existingValues={
+                                        item?.showAsArrayList
+                                            ? item?.values
+                                            : item?.values[0]
+                                    }
+                                    category={item?.name}
+                                    itemId={item?.values[0]?._id}
+                                    updateCb={updateCb}
+                                    config={config}
+                                    relatedItemsAry={
+                                        config[item.name]?.forms?.update
+                                            ?.related || []
+                                    }
+                                    arrayListItems={
+                                        config[item.name]?.forms?.update
+                                            ?.arrayList || []
+                                    }
+                                    relatedItem={item}
+                                    parentId={itemId}
+                                    activeTenantId={activeTenantId}
+                                ></RelatedItemWithList>
+                            </div>
+                        );
+                    })}
+            </TabItem>
+
+            {arrayListItems?.map((item, index) => {
+                return (
+                    <TabItem
+                        className="!w-full"
+                        title={item.sectionTitle}
+                        key={`$array_list_item_${index}`}
+                    >
+                        <ArrayList
+                            //TODO PASS CONFIG FROM PARENT
+                            arrayListItem={item}
+                            category={category}
+                            formValues={item.values}
+                            existingValues={existingValues}
+                            updateCb={updateCb}
+                            useDrawerToUpdate={item.useDrawerToUpdate}
+                            activeTenantId={activeTenantId}
+                        ></ArrayList>
+                    </TabItem>
+                );
+            })}
+            {relatedItemsAry?.regular?.length > 0 &&
+                relatedItemsAry.regular.map((tempItem, index) => {
+                    if (config[tempItem?.name]?.data?.hasNoPermissions) return;
+
+                    // Get pre-loaded data for this tab from regularTabData
+                    const item = {
+                        ...tempItem,
+                        values: regularTabData[tempItem.name] || [],
+                    };
+
+                    return (
+                        <TabItem
+                            className="!w-full"
+                            title={config[item?.name]?.data?.pluralName}
+                            key={`related_item${item.name}_${index}`}
+                        >
+                            <div className="w-full flex justify-between items-center">
+                                <RelatedItemWithList
+                                    sectionTitle={
+                                        item.sectionTitle || item.name
+                                    }
+                                    existingValues={
+                                        item?.showAsArrayList
+                                            ? item?.values
+                                            : item?.values[0]
+                                    }
+                                    category={item?.name}
+                                    itemId={item?.values[0]?._id}
+                                    updateCb={updateCb}
+                                    config={config}
+                                    relatedItemsAry={
+                                        config[item.name]?.forms?.update
+                                            ?.related || []
+                                    }
+                                    arrayListItems={
+                                        config[item.name]?.forms?.update
+                                            ?.arrayList || []
+                                    }
+                                    relatedItem={item}
+                                    parentId={itemId}
+                                    activeTenantId={activeTenantId}
+                                ></RelatedItemWithList>
                             </div>
                         </TabItem>
                     );
                 })}
         </Tabs>
     );
-}
+});
 
 export { MainWithTabs };
