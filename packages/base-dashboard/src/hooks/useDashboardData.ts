@@ -89,6 +89,7 @@ export function useDashboardData(
                 individualFilter,
                 mergedFilters
             );
+
             if (cancelled) return;
             if (currentReq !== reqIdRef.current) return;
             apply(fetched);

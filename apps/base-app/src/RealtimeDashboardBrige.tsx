@@ -34,13 +34,8 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             console.log("[WS] category:itemUpdated:", p);
             const { category, id, patch } = p;
 
-            const list = (ctx as any)?.[category];
-            if (!Array.isArray(list)) {
-                // fetch once if not loaded is fine
-                ctx.getAllItems?.(category);
-                return;
-            }
-            // local merge only; do NOT call your write API here
+            // Always call updateFrontData - it handles both main arrays and filtered caches
+            // Even if item not in main array, it updates filtered caches and increments cacheVersion
             ctx.updateFrontData(category, id, patch, false);
         };
 
@@ -48,14 +43,16 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             console.log("[WS] category:itemCreated:", p);
             const { category, id, item } = p;
 
-            const list = (ctx as any)?.[category];
-            if (!Array.isArray(list)) {
-                // fetch once if not loaded is fine
-                ctx.getAllItems?.(category);
-                return;
-            }
-            // local add only; do NOT call your write API here
+            // Always call attachItemToFrontData - handles both main arrays and filtered caches
             ctx.attachItemToFrontData(category, id, item, false);
+        };
+
+        const onDeleted = (p: any) => {
+            console.log("[WS] category:itemDeleted:", p);
+            const { category, itemId } = p;
+
+            // Always call removeItemFromFrontData - handles both main arrays and filtered caches
+            ctx.removeItemFromFrontData?.(category, itemId, false);
         };
 
         // ensure single binding for this handler
@@ -65,14 +62,19 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
         socket.off("category:itemCreated", onCreated);
         socket.on("category:itemCreated", onCreated);
 
+        socket.off("category:itemDeleted", onDeleted);
+        socket.on("category:itemDeleted", onDeleted);
+
         return () => {
             socket.off("category:itemUpdated", onUpdated);
             socket.off("category:itemCreated", onCreated);
+            socket.off("category:itemDeleted", onDeleted);
             socket.off("connect", onConnect);
             socket.off("connect_error", onConnErr);
             socket.off("disconnect", onDisconnect);
         };
-    }, [tenantId, ctx]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tenantId]);
 
     return null;
 }

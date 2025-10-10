@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { SectionBorder, SolidButton } from "@moix197/base-ui";
+import { LoadingCont, SectionBorder, SolidButton } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
@@ -21,6 +21,7 @@ interface ArrayListProps {
     activeTenantId: string;
     useDrawerToUpdate?: boolean;
     sourceConfig?: string;
+    isParentLoading?: boolean;
 }
 
 function ArrayList({
@@ -37,6 +38,7 @@ function ArrayList({
     newItemCb,
     sourceConfig,
     useDrawerToUpdate = false,
+    isParentLoading,
 }: ArrayListProps) {
     const { showNotification } = useNotifications();
     const [componentValues, setComponentValues] = useState(existingValues);
@@ -48,6 +50,10 @@ function ArrayList({
     useEffect(() => {
         setComponentValues(existingValues);
     }, [existingValues]);
+
+    useEffect(() => {
+        console.log("isParentLoading", isParentLoading);
+    }, [isParentLoading]);
 
     async function addNewItem(parentName: string, newItem: any) {
         setIsLoading(true);
@@ -163,6 +169,7 @@ function ArrayList({
                             </SolidButton>
                         ))}
                 </div>
+
                 <TableHover
                     data={
                         componentValues[arrayListItem.name]

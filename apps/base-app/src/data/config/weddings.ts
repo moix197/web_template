@@ -266,14 +266,6 @@ const weddings = {
             ],
             values: [
                 {
-                    name: "eventDate",
-                    label: "Event Date",
-                    type: "date",
-                    dateView: "full",
-                    validation: "date",
-                    placeholder: "Main wedding date",
-                },
-                {
                     name: "city",
                     label: "City",
                     type: "text",
@@ -300,6 +292,14 @@ const weddings = {
                     type: "number",
                     validation: "number",
                     placeholder: "Total hours of coverage",
+                },
+                {
+                    name: "eventDate",
+                    label: "Event Date",
+                    type: "date",
+                    dateView: "full",
+                    validation: "date",
+                    placeholder: "Main wedding date",
                 },
                 {
                     name: "notes",
