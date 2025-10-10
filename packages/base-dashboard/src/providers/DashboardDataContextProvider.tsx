@@ -330,6 +330,23 @@ function DashboardDataContainer({
         [config]
     );
 
+    const getCachedData = useCallback(
+        (category: string, filter: any = null) => {
+            const hasFilters = filter && Object.keys(filter).length > 0;
+
+            // For unfiltered data, return from main cache
+            if (!hasFilters) {
+                return dataByCategory[category] || null;
+            }
+
+            // For filtered data, read from filtered cache
+            const filterKey = JSON.stringify(filter);
+            const key = `${category}::${activeTenantId || "none"}::${filterKey}`;
+            return filteredDataCacheRef.current.get(key) || null;
+        },
+        [dataByCategory, activeTenantId]
+    );
+
     const ctxValue = useMemo(() => {
         return {
             ...dataByCategory,
@@ -338,6 +355,7 @@ function DashboardDataContainer({
             isLoading,
             getAllItems,
             getSystemItems,
+            getCachedData,
             updateFrontData,
             attachItemToFrontData,
         };
@@ -348,6 +366,7 @@ function DashboardDataContainer({
         isLoading,
         getAllItems,
         getSystemItems,
+        getCachedData,
         updateFrontData,
         attachItemToFrontData,
     ]);

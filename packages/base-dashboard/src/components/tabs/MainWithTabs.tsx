@@ -98,6 +98,8 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     router: any;
     onTabChange: any;
     itemId: string;
+    isLoadingMainRelated?: boolean;
+    isLoadingRegularTab?: boolean;
 }
 
 const MainWithTabs = memo(function MainWithTabs({
@@ -117,6 +119,8 @@ const MainWithTabs = memo(function MainWithTabs({
     router,
     itemId,
     onTabChange,
+    isLoadingMainRelated = false,
+    isLoadingRegularTab = false,
     ...props
 }: MainWithTabsProps) {
     // Use pre-loaded data from props (no hooks violation)
@@ -237,6 +241,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    isLoading={isLoadingMainRelated}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -290,6 +295,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    isLoading={isLoadingMainRelated}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -357,6 +363,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    isLoading={isLoadingRegularTab}
                                 ></RelatedItemWithList>
                             </div>
                         </TabItem>
