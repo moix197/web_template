@@ -7,6 +7,7 @@ export { TableHover } from "./src/components/tables/TableHover";
 export { TrueFalseWithIcons } from "./src/components/others/TrueFalseWithIcons";
 export { LoadingCont } from "./src/components/loaders/LoadingCont";
 export { SideNav } from "./src/components/nav/SideNav";
+export { TopBar } from "./src/components/nav/TopBar";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";
 export { BasicButton } from "./src/components/buttons/Basic";
 export { FooterCompact } from "./src/components/sections/FooterCompact";

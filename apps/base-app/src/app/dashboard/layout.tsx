@@ -103,7 +103,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }}
                 title="WebApp"
             />
-            <main className="md:relative w-full bg-gray-900 p-2 md:w-[calc(100%-250px)] md:left-[250px] md:p-6">
+            <main className="md:relative w-full bg-gray-900 md:w-[calc(100%-250px)] md:left-[250px]">
                 {children}
             </main>
             <Notification />

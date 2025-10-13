@@ -56,6 +56,46 @@ const memberships = {
         },
     ],
 
+    afterNew: [
+        // Send notification when user is granted access to any item
+        // Works for all scopes: tasks, projects, weddings, etc.
+        {
+            type: "sendNotification",
+            recipients: {
+                type: "specificUsers",
+                fields: ["userId"],
+            },
+            // Fetch the scope item to get its title
+            fromDbValues: [
+                {
+                    name: "{scope}",
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "scopeId",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "_scopeItemTitle",
+                            value: "title",
+                        },
+                    ],
+                },
+            ],
+            notification: {
+                title: "Access Granted",
+                message: "You've been granted access to: {_scopeItemTitle}",
+                type: "info",
+                priority: "normal",
+                linkTo: {
+                    category: "{scope}",
+                    itemId: "scopeId",
+                },
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [

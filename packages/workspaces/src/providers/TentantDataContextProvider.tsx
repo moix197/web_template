@@ -9,10 +9,12 @@ function TenantDataContainer({
     configByTenant,
     activeTenantSlug, // slug in the URL (source of truth)
     DataHandlerContainer,
+    userTenantId,
 }: {
     children: React.ReactNode;
     configByTenant: Record<string, any>;
     activeTenantSlug: string;
+    userTenantId?: string | null;
     DataHandlerContainer: React.ComponentType<{
         config: any;
         children: React.ReactNode;
@@ -79,6 +81,7 @@ function TenantDataContainer({
                 >
                     <RealtimeDashboardBridge
                         tenantId={activeTenant?._id || ""}
+                        userTenantId={userTenantId}
                     ></RealtimeDashboardBridge>
                     {children}
                 </DataHandlerContainer>

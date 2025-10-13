@@ -124,6 +124,7 @@ function GeneralTab({
 
                     return (
                         <ArrayList
+                            key={`${item.name.split(" ").join("_")}_${index}`}
                             arrayListItem={item}
                             sectionTitle={item.sectionTitle || item.name}
                             category={category}

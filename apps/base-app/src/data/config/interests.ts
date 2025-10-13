@@ -37,6 +37,28 @@ const interests = {
             ],
         },
     ],
+
+    afterNew: [
+        {
+            type: "sendNotification",
+            recipients: {
+                type: "relatedMembers",
+                relationField: "scopeId",
+                scope: "{scope}",
+            },
+            notification: {
+                title: "New Application Received",
+                message: "{userDisplay.name} applied for your task",
+                type: "info",
+                priority: "high",
+                linkTo: {
+                    category: "{scope}",
+                    itemId: "scopeId",
+                },
+            },
+        },
+    ],
+
     // Use existing hooks: newItem + addValue
     forms: {
         read: {
@@ -87,6 +109,52 @@ const interests = {
                         respondedBy: "userTenant._id",
                         "respondedByDisplay.name": "userTenant.display.name",
                         "respondedByDisplay.email": "userTenant.display.email",
+                    },
+                },
+                // Notify user when application is accepted
+                {
+                    type: "sendNotification",
+                    triggerFields: ["status"],
+                    condition: {
+                        path: "status",
+                        equals: "accepted",
+                    },
+                    recipients: {
+                        type: "specificUsers",
+                        fields: ["userTenantId"],
+                    },
+                    notification: {
+                        title: "Application Accepted!",
+                        message: "Your application has been accepted",
+                        type: "success",
+                        priority: "high",
+                        linkTo: {
+                            category: "{scope}",
+                            itemId: "scopeId",
+                        },
+                    },
+                },
+                // Notify user when application is declined
+                {
+                    type: "sendNotification",
+                    triggerFields: ["status"],
+                    condition: {
+                        path: "status",
+                        equals: "declined",
+                    },
+                    recipients: {
+                        type: "specificUsers",
+                        fields: ["userTenantId"],
+                    },
+                    notification: {
+                        title: "Application Update",
+                        message: "Your application was not accepted this time",
+                        type: "info",
+                        priority: "normal",
+                        linkTo: {
+                            category: "{scope}",
+                            itemId: "scopeId",
+                        },
                     },
                 },
             ],

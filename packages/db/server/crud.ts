@@ -85,6 +85,9 @@ async function getDataFromDb({
     }
 
     const actualModelKey = modelKey || category;
+    console.log("////////////////////////////////////");
+    console.log("filter", filter);
+    console.log("////////////////////////////////////");
     const dataFromDb = await findDocuments(
         models[actualModelKey],
         filter,

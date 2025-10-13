@@ -8,7 +8,8 @@ import {
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { runConfigActions, broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 import {
     checkIfItemExistsOnDb,
     type GetDataFromDbProps,
@@ -75,6 +76,35 @@ async function create(req: Request): Promise<CreateResponse> {
         validFields: categoryConfig?.forms?.["new"],
     });
 
+    // Get tenant ID for webhook broadcasting
+    const webhookTenantId =
+        body?.activeTenant?._id ||
+        userTenant?.tenantId?._id ||
+        userTenant?.tenantId?.toString?.() ||
+        tenantId?.tenantId;
+
+    // Broadcast callback for hook-created items
+    const broadcastCallback = async (args: {
+        category: string;
+        itemId: string;
+        item: any;
+        tenantId: string;
+    }) => {
+        // Check if category has user-scoped broadcast
+        const hookCategoryConfig = activeTenantConfigs[args.category];
+        const scopeField = hookCategoryConfig?.data?.scopeField;
+        const targetUserTenantId = scopeField ? args.item?.[scopeField] : undefined;
+
+        await broadcastRealtimeEvent({
+            event: "category:itemCreated",
+            category: args.category,
+            itemId: args.itemId,
+            item: args.item,
+            tenantId: args.tenantId || webhookTenantId || "",
+            targetUserTenantId,
+        });
+    };
+
     const finalValues = await runConfigActions({
         config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
@@ -84,6 +114,7 @@ async function create(req: Request): Promise<CreateResponse> {
         },
         getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
+        broadcastCb: broadcastCallback,
     });
 
     const modelKey = categoryConfig?.data?.model;
@@ -133,6 +164,7 @@ async function create(req: Request): Promise<CreateResponse> {
             data: finalValuesWithId,
             modelKey,
         },
+        broadcastCb: broadcastCallback,
     });
 
     const insertedItem = resultValues;
@@ -157,20 +189,19 @@ async function create(req: Request): Promise<CreateResponse> {
         // Don't fail the request if mirroring fails
     }
 
-    // Get the tenant ID for webhook broadcasting
-    const webhookTenantId =
-        body?.activeTenant?._id ||
-        userTenant?.tenantId?._id ||
-        userTenant?.tenantId?.toString?.() ||
-        tenantId?.tenantId; // Use existing tenantId object
+    // Broadcast realtime event for main item only
+    // Hook-created items are broadcast automatically via broadcastCallback
+    // Check if category has user-scoped broadcast
+    const scopeField = categoryConfig?.data?.scopeField;
+    const targetUserTenantId = scopeField ? insertedItem?.[scopeField] : undefined;
 
-    // Broadcast realtime event
     await broadcastRealtimeEvent({
         event: "category:itemCreated",
         category: body.category,
         itemId: insertedItem._id?.toString() || "",
         item: insertedItem,
         tenantId: webhookTenantId || "",
+        targetUserTenantId,
     });
 
     return {

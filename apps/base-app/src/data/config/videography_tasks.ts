@@ -100,6 +100,27 @@ const videography_tasks = {
         },
     ],
 
+    afterNew: [
+        {
+            type: "sendNotification",
+            recipients: {
+                type: "relatedMembers",
+                relationField: "projectId",
+                scope: "projects",
+            },
+            notification: {
+                title: "New Task Created",
+                message: "A new task '{title}' was added to the project",
+                type: "info",
+                priority: "normal",
+                linkTo: {
+                    category: "videography_tasks",
+                    itemId: "_id",
+                },
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [
@@ -263,6 +284,30 @@ const videography_tasks = {
         ],
 
         update: {
+            afterUpdate: [
+                {
+                    type: "sendNotification",
+                    triggerFields: ["status"],
+                    condition: {
+                        path: "status",
+                        equals: "done",
+                    },
+                    recipients: {
+                        type: "members",
+                    },
+                    notification: {
+                        title: "Task Completed",
+                        message: "Task '{title}' has been marked as complete",
+                        type: "success",
+                        priority: "normal",
+                        linkTo: {
+                            category: "videography_tasks",
+                            itemId: "_id",
+                        },
+                    },
+                },
+            ],
+
             related: [
                 {
                     name: "interests",
@@ -703,6 +748,40 @@ const videography_tasks = {
                     staticValue: "tasks",
                 },
             ],
+        },
+        notifyVideographers: {
+            type: "sendNotification",
+            recipients: {
+                type: "roles",
+                roles: ["videographer"],
+            },
+            notification: {
+                title: "New Task Available",
+                message: "Check out this {kind} task: {title}",
+                type: "info",
+                priority: "high",
+                linkTo: {
+                    category: "videography_tasks",
+                    itemId: "_id",
+                },
+            },
+        },
+    },
+
+    // Membership notifications - notifies users when they get access to tasks
+    membershipNotifications: {
+        onCreate: {
+            enabled: true,
+            notification: {
+                title: "Task Access Granted",
+                message: "You've been added to task: {title}",
+                type: "info",
+                priority: "normal",
+                linkTo: {
+                    category: "videography_tasks",
+                    itemId: "scopeId",
+                },
+            },
         },
     },
 };

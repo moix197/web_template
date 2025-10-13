@@ -1,9 +1,10 @@
 import { NotificationContainer } from "@moix197/notifications";
-import { DashboardDataContainer } from "@moix197/dashboard";
-import { TenantDataContainer } from "@moix197/workspaces";
+import { DashboardDataContainer, useDashboardData } from "@moix197/dashboard";
+import { TenantDataContainer, useTenantData } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { getCall } from "@moix197/base-ui";
+import { UserSessionDataContext } from "@moix197/auth";
 
 // Import configs for metadata only (icons, etc.) - not for filtering
 import videography_projects from "@/data/config/videography_projects";
@@ -23,6 +24,7 @@ import membershipsConfig from "./data/config/memberships";
 import interestsConfig from "./data/config/interests";
 import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
+import notificationsConfig from "@/data/config/notifications";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -46,12 +48,28 @@ const configMetadata: Record<string, any> = {
     weddings: { icon: (weddings.data as any)?.icon },
     interests: { icon: (interestsConfig.data as any)?.icon },
     addons: { icon: (addonsConfig.data as any)?.icon },
+    notifications: { icon: (notificationsConfig.data as any)?.icon },
 };
 
-function DashboardContext({ children }: { children: React.ReactNode }) {
+function DashboardContextInner({ children }: { children: React.ReactNode }) {
     const { tenantSlug } = useParams();
+    const { session } = useContext(UserSessionDataContext);
+    const { activeTenant } = useTenantData();
     const [filteredConfigs, setFilteredConfigs] = useState<any>(null);
     const [configsLoading, setConfigsLoading] = useState(true);
+    const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+
+    // Fetch the userTenant record for current user + active tenant
+    useDashboardData(
+        "userTenants",
+        setCurrentUserTenant,
+        false,
+        session?.user?.id && activeTenant?._id
+            ? { userId: session.user.id, tenantId: activeTenant._id }
+            : null
+    );
+
+    const userTenantId = currentUserTenant?.[0]?._id;
 
     // Fetch filtered configs from server on mount
     useEffect(() => {
@@ -122,6 +140,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "merchantAccounts",
                                     "subscriptions",
                                     "memberships",
+                                    "notifications",
                                 ].includes(name)
                             )
                             .map(([name, config]) => ({ name, config })),
@@ -169,6 +188,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 <TenantDataContainer
                     DataHandlerContainer={DashboardDataContainer}
                     activeTenantSlug=""
+                    userTenantId={userTenantId}
                     configByTenant={{
                         common: { categories: [] },
                         weddings: { categories: [] },
@@ -199,6 +219,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
             <TenantDataContainer
                 DataHandlerContainer={DashboardDataContainer}
                 activeTenantSlug={tenantSlug as string}
+                userTenantId={userTenantId}
                 configByTenant={filteredConfigs}
             >
                 {children}
@@ -206,4 +227,22 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         </NotificationContainer>
     );
 }
+
+// Wrapper to provide DashboardDataContainer context for useDashboardData hook
+function DashboardContext({ children }: { children: React.ReactNode }) {
+    return (
+        <TenantDataContainer
+            DataHandlerContainer={DashboardDataContainer}
+            activeTenantSlug=""
+            configByTenant={{
+                common: { categories: [] },
+                weddings: { categories: [] },
+                gyms: { categories: [] },
+            }}
+        >
+            <DashboardContextInner>{children}</DashboardContextInner>
+        </TenantDataContainer>
+    );
+}
+
 export { DashboardContext };

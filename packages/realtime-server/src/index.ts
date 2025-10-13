@@ -53,19 +53,23 @@ app.post("/broadcast", (req, res) => {
     if (secret !== WS_SECRET)
         return res.status(401).json({ error: "unauthorized" });
 
-    const { tenantId, event, payload, excludeSocketId } = req.body as {
+    const { tenantId, event, payload, excludeSocketId, targetUserTenantId } = req.body as {
         tenantId: string;
         event: string;
         payload: any;
         excludeSocketId?: string | null;
+        targetUserTenantId?: string | null;
     };
 
     if (!tenantId || !event || !payload)
         return res.status(400).json({ error: "bad request" });
 
-    console.log("[HTTP] broadcast →", { tenantId, event });
+    console.log("[HTTP] broadcast →", { tenantId, event, targetUserTenantId });
 
-    const room = roomFor(tenantId);
+    // If targetUserTenantId is provided, broadcast to user room only
+    // Otherwise, broadcast to tenant room (all users in tenant)
+    const room = targetUserTenantId ? userRoomFor(targetUserTenantId) : roomFor(tenantId);
+
     // optional echo-skip; harmless if excludeSocketId is undefined
     (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(
         event,
@@ -89,10 +93,19 @@ io.on("connection", (socket) => {
         console.log("[WS] join-tenant:", tenantId, "socket:", socket.id);
         socket.join(roomFor(tenantId));
     });
+
+    socket.on("join-user", ({ userTenantId }: { userTenantId: string }) => {
+        console.log("[WS] join-user:", userTenantId, "socket:", socket.id);
+        socket.join(userRoomFor(userTenantId));
+    });
 });
 
 function roomFor(tenantId: string) {
     return `tenant:${tenantId}`;
+}
+
+function userRoomFor(userTenantId: string) {
+    return `user:${userTenantId}`;
 }
 
 server.listen(WS_PORT, () => {

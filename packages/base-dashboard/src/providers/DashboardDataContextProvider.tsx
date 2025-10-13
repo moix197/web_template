@@ -121,6 +121,7 @@ function DashboardDataContainer({
             const newState = { ...prev, [category]: nextValue };
             // Update ref synchronously before state update completes
             dataByCategoryRef.current = newState;
+
             return newState;
         });
     }, []);
@@ -340,6 +341,11 @@ function DashboardDataContainer({
     const attachItemToFrontData = useCallback(
         (category: string, id: string, data: any, isError: boolean) => {
             if (isError) return;
+
+            console.log(
+                `[Context] attatchItemToFrontData(${category}, ${id})`,
+                data
+            );
 
             // For new items, we need to clear filtered caches since we don't know which filters match
             const keysToDelete: string[] = [];
