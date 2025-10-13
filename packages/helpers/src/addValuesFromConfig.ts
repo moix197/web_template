@@ -277,11 +277,6 @@ async function buildValuesFromConfig(
 
     if (ruleConfig.fromDbValues?.length) {
         for (const item of ruleConfig.fromDbValues) {
-            console.log("-----------------------------------------");
-            console.log("item", item);
-            console.log("workingValues", workingValues);
-            console.log("output", output);
-            console.log("-----------------------------------------");
             // Check if this is array enrichment mode
             if (item.arrayField && item.matchKey) {
                 // Array enrichment: enrich an array field with database data
@@ -366,6 +361,12 @@ async function runConfigActions(options: {
         data: any;
         modelKey?: string;
     };
+    broadcastCb?: (args: {
+        category: string;
+        itemId: string;
+        item: any;
+        tenantId: string;
+    }) => Promise<void>;
 }) {
     const {
         config,
@@ -377,6 +378,7 @@ async function runConfigActions(options: {
         getCb,
         models,
         mainOperation,
+        broadcastCb,
     } = options;
 
     const resultValues: Record<string, unknown> =
@@ -414,7 +416,9 @@ async function runConfigActions(options: {
 
         // Check condition if present (universal conditional logic)
         if (modType.condition) {
-            const actualValue = getByPath(user, modType.condition.path);
+            // Check resultValues first (for data fields like "scope", "status")
+            // Then fall back to user (for user fields like "userTenant.role")
+            const actualValue = getByPath(resultValues, modType.condition.path) ?? getByPath(user, modType.condition.path);
             const conditionMet = actualValue === modType.condition.equals;
             if (!conditionMet) continue; // Skip this entire config block
         }
@@ -603,6 +607,113 @@ async function runConfigActions(options: {
             }
             continue;
         }
+
+        if (modType?.type === "sendNotification") {
+            if (!cb || !models) {
+                console.warn(
+                    "[runConfigActions] 'sendNotification' skipped: cb/models not provided."
+                );
+                continue;
+            }
+
+            // Import notification helpers
+            const { resolveNotificationRecipients, getUserDisplay } =
+                await import("./notificationHelpers");
+
+            try {
+                // Resolve recipients based on configuration
+                const recipientIds = await resolveNotificationRecipients(
+                    modType.recipients,
+                    resultValues,
+                    user,
+                    models,
+                    getCb
+                );
+
+                if (recipientIds.length === 0) {
+                    console.warn(
+                        "[runConfigActions] No recipients found for notification"
+                    );
+                    continue;
+                }
+
+                // Get sender display info
+                const senderDisplay = user?.userTenant?.display
+                    ? {
+                          name: user.userTenant.display.name,
+                          email: user.userTenant.display.email,
+                      }
+                    : await getUserDisplay(user?.userTenant?._id, models);
+
+                // Interpolate notification content
+                const title = interpolateString(
+                    modType.notification.title,
+                    resultValues
+                );
+                const message = interpolateString(
+                    modType.notification.message,
+                    resultValues
+                );
+
+                // Resolve link category (supports dynamic values like "{scope}")
+                const linkCategory = interpolateString(
+                    modType.notification.linkTo.category,
+                    resultValues
+                );
+                const linkItemId = getByPath(
+                    resultValues,
+                    modType.notification.linkTo.itemId
+                );
+
+                // Create notification for each recipient
+                for (const recipientId of recipientIds) {
+                    const recipientDisplay = await getUserDisplay(
+                        recipientId,
+                        models
+                    );
+
+                    const notificationData = {
+                        tenantId:
+                            resultValues.tenantId ||
+                            user?.userTenant?.tenantId?._id ||
+                            user?.userTenant?.tenantId,
+                        recipientId,
+                        recipientDisplay,
+                        senderId: user?.userTenant?._id,
+                        senderDisplay,
+                        title,
+                        message,
+                        type: modType.notification.type || "info",
+                        priority: modType.notification.priority || "normal",
+                        relatedItem: {
+                            category: linkCategory,
+                            itemId: linkItemId,
+                            itemTitle:
+                                getByPath(resultValues, "title") ||
+                                getByPath(resultValues, "name") ||
+                                "",
+                        },
+                        read: false,
+                        createdAt: new Date(),
+                    };
+
+                    // Add notification to database operations
+                    dbOperations.push({
+                        type: "insert",
+                        category: "notifications",
+                        data: notificationData,
+                        modelKey: "notifications",
+                    });
+                }
+            } catch (error) {
+                console.error(
+                    "[runConfigActions] Error creating notifications:",
+                    error
+                );
+                // Don't fail the main operation if notifications fail
+            }
+            continue;
+        }
     }
 
     // Execute database operations
@@ -637,6 +748,39 @@ async function runConfigActions(options: {
                 resultMap.set("_id", result.id);
             }
         });
+
+        // Broadcast websocket events for all inserted items (except main operation)
+        if (broadcastCb) {
+            for (let index = 0; index < insertResults.length; index++) {
+                const result = insertResults[index];
+                const operation = insertOps[index];
+
+                // Skip main operation - it's broadcast separately in the route
+                if (operation.isMainOperation) continue;
+
+                try {
+                    const tenantId =
+                        result.data?.tenantId?.toString?.() ||
+                        result.data?.tenantId ||
+                        values.tenantId?.toString?.() ||
+                        values.tenantId ||
+                        "";
+
+                    await broadcastCb({
+                        category: operation.category,
+                        itemId: result.id?.toString() || result.data?._id?.toString() || "",
+                        item: result.data,
+                        tenantId: tenantId as string,
+                    });
+                } catch (error) {
+                    console.error(
+                        `[runConfigActions] Failed to broadcast ${operation.category}:`,
+                        error
+                    );
+                    // Don't fail the transaction if broadcast fails
+                }
+            }
+        }
 
         // If we have a main operation, update resultValues with its result
         if (mainOperationResult) {

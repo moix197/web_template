@@ -5,6 +5,7 @@ export async function broadcastRealtimeEvent({
     item,
     tenantId,
     patch,
+    targetUserTenantId,
 }: {
     event: "category:itemCreated" | "category:itemUpdated" | "category:itemDeleted";
     category: string;
@@ -12,6 +13,7 @@ export async function broadcastRealtimeEvent({
     item?: any;
     tenantId: string;
     patch?: any;
+    targetUserTenantId?: string;
 }): Promise<void> {
     const REALTIME_URL = process.env.REALTIME_URL;
     const WS_SECRET = process.env.WS_SECRET;
@@ -47,6 +49,7 @@ export async function broadcastRealtimeEvent({
             tenantId,
             event,
             payload,
+            targetUserTenantId,
         }),
     });
 

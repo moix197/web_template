@@ -23,6 +23,7 @@ import memberships from "./memberships";
 import addons from "./addons";
 import applied_addons from "./applied_addons";
 import applied_plans from "./applied_plans";
+import notifications from "./notifications";
 
 const basicConfigs = {
     books,
@@ -47,6 +48,7 @@ const basicConfigs = {
     comments,
     interests,
     memberships,
+    notifications,
     addons,
     applied_addons,
     applied_plans,
@@ -71,6 +73,7 @@ const dashboardConfig = {
         tasks,
         comments,
         memberships,
+        notifications,
         addons,
         applied_addons,
         applied_plans,

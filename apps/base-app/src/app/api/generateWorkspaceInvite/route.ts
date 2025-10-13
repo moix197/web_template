@@ -4,7 +4,8 @@ import { addItemToDb } from "@moix197/db";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { runConfigActions, generateInviteToken } from "@moix197/helpers";
+import { generateInviteToken } from "@moix197/helpers";
+import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 import { sendWorkspaceInviteEmail } from "@moix197/mailer";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 

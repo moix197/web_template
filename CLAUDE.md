@@ -6,12 +6,13 @@
 ## Quick Reference - Read This First
 
 ### Before Writing ANY Code
-1. ✅ **Check `@moix197/helpers`** - Reuse existing utility functions
-2. ✅ **Use existing hooks** - `addValue`, `newItem`, `updateItem` only
-3. ✅ **Validate everything** - Always use `validateValuesFromDataModelAndReturnOnlyValidOnes`
-4. ✅ **Keep routes clean** - Put logic in hooks and helpers, not route handlers
-5. ❌ **Never hardcode** - Use config-driven patterns
-6. ❌ **Never trust frontend** - Always validate on backend
+1. ✅ **Use `useDashboardData` hook** - NEVER use raw fetch for dashboard data
+2. ✅ **Check `@moix197/helpers`** - Reuse existing utility functions
+3. ✅ **Use existing hooks** - `addValue`, `newItem`, `updateItem` only
+4. ✅ **Validate everything** - Always use `validateValuesFromDataModelAndReturnOnlyValidOnes`
+5. ✅ **Keep routes clean** - Put logic in hooks and helpers, not route handlers
+6. ❌ **Never hardcode** - Use config-driven patterns
+7. ❌ **Never trust frontend** - Always validate on backend
 
 ### Most Common Helpers
 ```typescript
@@ -663,6 +664,136 @@ const result = interpolateString("Hello {user.name}", data);
 ```
 
 ## Development Patterns
+
+### Dashboard Data Fetching - CRITICAL PATTERN
+
+**NEVER use raw `fetch()` for dashboard data!** Always use the `useDashboardData` hook which provides:
+- ✅ Automatic caching via `DashboardDataContext`
+- ✅ Real-time websocket updates via `RealtimeDashboardBridge`
+- ✅ Optimized queries with deduplication
+- ✅ Consistent data management across the app
+
+#### ❌ WRONG: Using raw fetch
+```typescript
+// DON'T DO THIS!
+const fetchNotifications = async () => {
+    const response = await fetch(`/api/getData?category=notifications&filters=...`);
+    const data = await response.json();
+    setNotifications(data.result.value);
+};
+```
+
+**Problems:**
+- Bypasses caching layer
+- Duplicates websocket logic
+- No automatic updates
+- Manual state management
+
+#### ✅ CORRECT: Using useDashboardData hook
+```typescript
+import { useDashboardData } from "@moix197/dashboard";
+
+function MyComponent() {
+    const [notifications, setNotifications] = useState<any>(null);
+
+    // Automatically: caches, deduplicates, updates via websockets
+    useDashboardData(
+        "notifications",           // Category name
+        setNotifications,          // State setter
+        false,                     // Not a single item
+        null,                      // No individual filter
+        { recipientId: userTenantId }  // General filters
+    );
+
+    // notifications automatically updates when data changes!
+}
+```
+
+**The hook signature:**
+```typescript
+useDashboardData(
+    category: string,                    // e.g., "notifications", "tasks", "projects"
+    setData: (value: any) => void,       // Your state setter
+    individualItem: string | false,      // Item ID for single item, or false
+    individualFilter: object | null,     // Filter for single item lookup
+    filters: object | null              // General filters for the query
+)
+```
+
+#### Real-World Examples
+
+**Example 1: Fetch all items**
+```typescript
+const [tasks, setTasks] = useState<any>(null);
+useDashboardData("tasks", setTasks, false, null);
+```
+
+**Example 2: Fetch with filters**
+```typescript
+const [myTasks, setMyTasks] = useState<any>(null);
+useDashboardData(
+    "tasks",
+    setMyTasks,
+    false,
+    null,
+    { assigneeId: currentUserId }  // Only tasks assigned to me
+);
+```
+
+**Example 3: Fetch single item**
+```typescript
+const [project, setProject] = useState<any>(null);
+useDashboardData(
+    "projects",
+    setProject,
+    projectId,  // The specific project ID
+    null
+);
+```
+
+#### How It Works Behind the Scenes
+
+1. **DashboardDataContext** maintains cached data for each category
+2. **useDashboardData** hook reads from cache if available, otherwise fetches
+3. **RealtimeDashboardBridge** listens to websocket events:
+   - `category:itemCreated` → adds new item to cache
+   - `category:itemUpdated` → updates item in cache
+   - `category:itemDeleted` → removes item from cache
+4. All components using `useDashboardData` for that category automatically re-render with new data
+
+**Result:** Single source of truth, instant updates, zero redundant API calls.
+
+#### Component Architecture Pattern
+
+**For presentational components (base-ui package):**
+- Receive data as props
+- Don't use `useDashboardData` directly
+- Stay reusable and testable
+
+**For container components (app layouts):**
+- Use `useDashboardData` to fetch data
+- Pass data down to presentational components
+- Manage websocket subscriptions via RealtimeDashboardBridge
+
+**Example: TopBar + Notifications**
+```typescript
+// ✅ Tenant Layout (container) - fetches data
+import { useDashboardData } from "@moix197/dashboard";
+import { TopBar } from "@moix197/base-ui";
+
+function TenantLayout() {
+    const [notifications, setNotifications] = useState<any>(null);
+
+    useDashboardData("notifications", setNotifications, false, null, { recipientId: userTenantId });
+
+    return <TopBar notifications={notifications || []} />;
+}
+
+// ✅ TopBar (presentational) - receives data as prop
+function TopBar({ notifications }: { notifications: any[] }) {
+    return <NotificationBell notifications={notifications} />;
+}
+```
 
 ### Notifications - NEVER Use window.alert
 ```typescript

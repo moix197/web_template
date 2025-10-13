@@ -5,7 +5,8 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { runConfigActions, broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
@@ -58,6 +59,28 @@ async function updateDataRoute(req: Request): Promise<any> {
 
     const changedFields = Object.keys(body.data);
 
+    // Get tenant ID for webhook broadcasting
+    const webhookTenantId =
+        body?.activeTenant?._id ||
+        userTenant?.tenantId?._id ||
+        userTenant?.tenantId?.toString?.();
+
+    // Broadcast callback for hook-created items
+    const broadcastCallback = async (args: {
+        category: string;
+        itemId: string;
+        item: any;
+        tenantId: string;
+    }) => {
+        await broadcastRealtimeEvent({
+            event: "category:itemCreated",
+            category: args.category,
+            itemId: args.itemId,
+            item: args.item,
+            tenantId: args.tenantId || webhookTenantId || "",
+        });
+    };
+
     const finalValues = await runConfigActions({
         config: cfgForCat?.forms?.update?.beforeUpdate,
         values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
@@ -68,6 +91,7 @@ async function updateDataRoute(req: Request): Promise<any> {
         },
         getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
+        broadcastCb: broadcastCallback,
     });
 
     const modelKey = cfgForCat?.data?.model;
@@ -187,20 +211,7 @@ async function updateDataRoute(req: Request): Promise<any> {
                                     );
                                 }
 
-                                // Broadcast realtime event for hook-created items
-                                const webhookTenantId =
-                                    inserted.tenantId?.toString?.() ||
-                                    inserted.tenantId ||
-                                    userTenant?.tenantId?._id ||
-                                    userTenant?.tenantId?.toString?.();
-
-                                await broadcastRealtimeEvent({
-                                    event: "category:itemCreated",
-                                    category: args.category,
-                                    itemId: inserted._id?.toString() || "",
-                                    item: inserted,
-                                    tenantId: webhookTenantId || "",
-                                });
+                                // Broadcasting is now handled by broadcastCallback passed to runConfigActions
 
                                 return inserted;
                             }
@@ -219,6 +230,7 @@ async function updateDataRoute(req: Request): Promise<any> {
                             cb: operationCallback,
                             getCb: checkIfItemExistsOnDb as any,
                             models: basicModels,
+                            broadcastCb: broadcastCallback,
                         });
                     }
                 }

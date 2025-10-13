@@ -68,7 +68,7 @@ export function buildDataScopeFilter(
         userToken?.role === "owner";
 
     // If scope is explicitly "all" or user is owner/admin, return filters as-is
-    if (dataScope === "all" || isOwnerOrAdmin) {
+    if (dataScope === "all" || (isOwnerOrAdmin && dataScope !== "userOnly")) {
         return existingFilters;
     }
 
@@ -80,9 +80,12 @@ export function buildDataScopeFilter(
         return {};
     }
 
+    // Use custom scope field if specified, otherwise default to userTenantId
+    const scopeFieldName = categoryConfig?.data?.scopeField || "userTenantId";
+
     const userScopedFilter = {
         ...existingFilters,
-        userTenantId: userTenant._id  // Force current user (CANNOT be bypassed)
+        [scopeFieldName]: userTenant._id, // Force current user (CANNOT be bypassed)
     };
 
     return userScopedFilter;

@@ -26,6 +26,7 @@ import Interest from "./Interest.model";
 import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
 import AppliedPlan from "./AppliedPlan.model";
+import Notification from "./Notification.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -54,6 +55,7 @@ const basicModels = {
     counters: Counter,
     memberships: Membership,
     interests: Interest,
+    notifications: Notification,
     addons: Addon,
     applied_addons: AppliedAddon,
     applied_plans: AppliedPlan,

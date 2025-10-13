@@ -83,6 +83,7 @@ export const industryRoleRegistry: Record<
                 "applied_plans:*",
                 "applied_addons:*",
                 "roles:*",
+                "notifications:*",
             ],
         },
         admin: {
@@ -116,6 +117,11 @@ export const industryRoleRegistry: Record<
                 "weddings:read",
                 "plans:read",
                 "interests:read",
+                "notifications:read",
+                "notifications:update",
+                "notifications:delete",
+                "applied_plans:read",
+                "applied_addons:read",
                 "interests:create",
             ],
             fieldPermissions: {

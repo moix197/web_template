@@ -92,7 +92,10 @@ export function useDashboardData(
 
             if (cancelled) return;
             if (currentReq !== reqIdRef.current) return;
-            apply(fetched);
+            // Only apply if we got actual data (not undefined from inflight request)
+            if (fetched !== undefined) {
+                apply(fetched);
+            }
         })();
 
         return () => {
@@ -105,5 +108,6 @@ export function useDashboardData(
         JSON.stringify(individualFilter),
         JSON.stringify(filters),
         ctx[category],
+        ctx.cacheVersion, // Watch for filtered cache invalidations
     ]);
 }
