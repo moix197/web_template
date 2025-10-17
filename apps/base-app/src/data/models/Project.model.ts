@@ -26,8 +26,10 @@ export interface ProjectDoc {
 
     // ---- Finance (DENORMALIZED SUMMARY ONLY) ----
     packageName?: string; // display-only label
+    agreedTotal?: number; // total agreed price from contract/package
     paidTotal?: number; // sum of captured payments
     costTotal?: number; // sum of expenses allocated to this project
+    balanceDue?: number; // agreedTotal - paidTotal
     marginPct?: number; // ((agreedTotal - costTotal)/agreedTotal)*100
 
     // assignments
@@ -88,8 +90,10 @@ const ProjectSchema = new Schema<ProjectDoc>(
         dueAt: Date,
 
         packageName: String,
+        agreedTotal: { type: Number, default: 0 },
         paidTotal: { type: Number, default: 0 },
         costTotal: { type: Number, default: 0 },
+        balanceDue: { type: Number, default: 0 },
         marginPct: Number,
 
         owner: {

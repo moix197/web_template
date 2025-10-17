@@ -92,11 +92,11 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     activeTenantId: string;
     relatedItemsAry: any;
     arrayListItems: any[];
-    mainRelatedData: any;
+    mainRelatedData?: any;
     regularTabData?: any;
     activeTab?: string;
-    router: any;
-    onTabChange: any;
+    router?: any;
+    onTabChange?: any;
     itemId: string;
     isLoadingMainRelated?: boolean;
     isLoadingRegularTab?: boolean;
@@ -205,12 +205,12 @@ const MainWithTabs = memo(function MainWithTabs({
 
                 if (activeTabIndex === 0) {
                     // General tab
-                    onTabChange("");
+                    onTabChange?.("");
                 } else if (regularTabIndex >= 0 && relatedItemsAry?.regular) {
                     // Regular tab
                     const regularTab = relatedItemsAry.regular[regularTabIndex];
                     if (regularTab) {
-                        onTabChange(regularTab.name);
+                        onTabChange?.(regularTab.name);
                     }
                 }
             }}
@@ -221,6 +221,9 @@ const MainWithTabs = memo(function MainWithTabs({
                         return (
                             <div key={`showAtMainTop_${item.name}_${index}`}>
                                 <RelatedItemWithList
+                                    sectionTitle={
+                                        item.sectionTitle || item.name
+                                    }
                                     existingValues={
                                         item?.showAsArrayList
                                             ? item?.values
@@ -313,6 +316,7 @@ const MainWithTabs = memo(function MainWithTabs({
                             //TODO PASS CONFIG FROM PARENT
                             arrayListItem={item}
                             category={category}
+                            sectionTitle={item.sectionTitle}
                             formValues={item.values}
                             existingValues={existingValues}
                             updateCb={updateCb}
