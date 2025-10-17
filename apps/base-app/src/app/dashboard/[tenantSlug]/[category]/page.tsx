@@ -6,7 +6,6 @@ import {
     useState,
     useCallback,
     useEffect,
-    useRef,
 } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
@@ -24,7 +23,8 @@ const CategoryPage = () => {
     const searchParams = useSearchParams();
     const router = useRouter();
 
-    const { config, isLoading, activeUserTenant, ...ctx } = useContext(DashboardDataContext);
+    const { config, isLoading, activeUserTenant, ...ctx } =
+        useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
     // Extract userTenantId early so it's available for localStorage keys
@@ -80,9 +80,6 @@ const CategoryPage = () => {
     const [data, setData] = useState<any[] | null>(null);
     const [assignedData, setAssignedData] = useState<any[] | null>(null);
 
-    // Ref to prevent URL sync from restoring filters when actively clearing
-    const isClearingFiltersRef = useRef(false);
-
     // Sync view with URL changes
     useEffect(() => {
         const urlView = searchParams.get("view");
@@ -96,7 +93,7 @@ const CategoryPage = () => {
     useEffect(() => {
         // Only run once on mount
         const hasUrlFilters = Array.from(searchParams.keys()).some(
-            key => key !== "view" && key !== "_sort" && key !== "_order"
+            (key) => key !== "view" && key !== "_sort" && key !== "_order"
         );
 
         // If URL already has filters, don't override with default preset
@@ -142,15 +139,9 @@ const CategoryPage = () => {
         }
     }, []); // Empty deps - only run once on mount
 
-    // Sync filters and sorting from URL changes (handles browser back/forward, shared links)
-    // NOTE: Only depends on searchParams, NOT filters, to avoid circular updates
+    // Sync state from URL - URL is the single source of truth
+    // This is the ONLY place where filters/sorting state is updated from URL
     useEffect(() => {
-        // Skip sync if we're actively clearing filters
-        if (isClearingFiltersRef.current) {
-            isClearingFiltersRef.current = false;
-            return;
-        }
-
         const urlFilters: Record<string, any> = {};
         let urlSortField = "";
         let urlSortOrder: "asc" | "desc" = "asc";
@@ -165,22 +156,19 @@ const CategoryPage = () => {
             }
         });
 
-        // Compare URL filters with current state
-        const urlFilterString = JSON.stringify(urlFilters);
-        const currentFilterString = JSON.stringify(filters);
+        // Always sync state from URL
+        setFilters(urlFilters);
+        setSortField(urlSortField);
+        setSortOrder(urlSortOrder);
 
-        // Only update if URL actually differs from current state
-        if (urlFilterString !== currentFilterString) {
-            setFilters(urlFilters);
-            setLocalStorage(filtersStorageKey, urlFilters);
+        // Persist to localStorage for page reloads
+        setLocalStorage(filtersStorageKey, urlFilters);
+        if (urlSortField) {
+            setLocalStorage(sortingStorageKey, { field: urlSortField, order: urlSortOrder });
+        } else {
+            setLocalStorage(sortingStorageKey, { field: "", order: "asc" });
         }
-
-        // Update sorting if different
-        if (urlSortField !== sortField || urlSortOrder !== sortOrder) {
-            setSortField(urlSortField);
-            setSortOrder(urlSortOrder);
-        }
-    }, [searchParams, filtersStorageKey, filters, sortField, sortOrder]);
+    }, [searchParams, filtersStorageKey, sortingStorageKey]);
 
     // Generate filter fields from table configuration (before any conditional returns)
     const filterFields = useMemo(() => {
@@ -267,16 +255,7 @@ const CategoryPage = () => {
     // All useCallback hooks must be before conditional returns
     const handleFiltersChange = useCallback(
         (newFilters: Record<string, any>) => {
-            setFilters(newFilters);
-            // Persist filters to localStorage
-            setLocalStorage(filtersStorageKey, newFilters);
-
-            // Also save current sorting to localStorage
-            if (sortField) {
-                setLocalStorage(sortingStorageKey, { field: sortField, order: sortOrder });
-            }
-
-            // Update URL with new filters
+            // Only update URL - state will be synced from URL by effect
             const params = new URLSearchParams(searchParams.toString());
 
             // Preserve current sorting
@@ -304,71 +283,46 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [filtersStorageKey, sortingStorageKey, searchParams, router, sortField, sortOrder]
+        [searchParams, router]
     );
 
     const handleClearFilters = useCallback(() => {
-        // Set flag to prevent URL sync effect from restoring filters
-        isClearingFiltersRef.current = true;
-
-        setFilters({});
-        setSortField("");
-        setSortOrder("asc");
-        // Clear from localStorage
-        setLocalStorage(filtersStorageKey, {});
-        setLocalStorage(sortingStorageKey, { field: "", order: "asc" });
-
-        // Remove all filter params from URL (keep view)
+        // Only update URL - state will be synced from URL by effect
         const params = new URLSearchParams(searchParams.toString());
+
+        // Remove all filter and sort params from URL (keep view)
         Array.from(params.keys()).forEach((key) => {
             if (key !== "view") params.delete(key);
         });
+
         router.push(`?${params.toString()}`, { scroll: false });
-    }, [filtersStorageKey, sortingStorageKey, searchParams, router]);
+    }, [searchParams, router]);
 
     // Handle sort changes
     const handleSortChange = useCallback(
         (field: string, order: "asc" | "desc") => {
-            setSortField(field);
-            setSortOrder(order);
-
-            // Save sorting to localStorage
-            setLocalStorage(sortingStorageKey, { field, order });
-
-            // Update URL with sorting
+            // Only update URL - state will be synced from URL by effect
             const params = new URLSearchParams(searchParams.toString());
             params.set("_sort", field);
             params.set("_order", order);
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [searchParams, router, sortingStorageKey]
+        [searchParams, router]
     );
 
     // Handle preset loading
     const handleLoadPreset = useCallback(
         (preset: any) => {
-            setFilters(preset.filters || {});
-            setSortField(preset.sortField || "");
-            setSortOrder(preset.sortOrder || "asc");
-
-            // Update localStorage for filters
-            setLocalStorage(filtersStorageKey, preset.filters || {});
-
-            // Update localStorage for sorting
-            setLocalStorage(sortingStorageKey, {
-                field: preset.sortField || "",
-                order: preset.sortOrder || "asc"
-            });
-
+            // Only update URL - state will be synced from URL by effect
             // If this is the default preset, store its ID
             if (preset.isDefault) {
                 setLocalStorage(defaultPresetKey, preset._id);
             }
 
-            // Update URL
+            // Build URL with preset filters and sorting
             const params = new URLSearchParams(searchParams.toString());
 
-            // Clear existing filters (keep view)
+            // Clear existing filters and sorting (keep view)
             Array.from(params.keys()).forEach((key) => {
                 if (key !== "view") params.delete(key);
             });
@@ -389,7 +343,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [filtersStorageKey, sortingStorageKey, defaultPresetKey, searchParams, router]
+        [defaultPresetKey, searchParams, router]
     );
 
     // Handle view changes with localStorage persistence
@@ -397,9 +351,14 @@ const CategoryPage = () => {
         (view: string) => {
             setCurrentView(view);
             setLocalStorage(viewStorageKey, view);
-            router.push(`?view=${view}`);
+
+            // Preserve existing filters and sorting when changing view
+            const params = new URLSearchParams(searchParams.toString());
+            params.set("view", view);
+
+            router.push(`?${params.toString()}`, { scroll: false });
         },
-        [router, viewStorageKey]
+        [router, viewStorageKey, searchParams]
     );
 
     // Fetch assigned items when in "assigned" view or filters change
