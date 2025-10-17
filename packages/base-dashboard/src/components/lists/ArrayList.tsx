@@ -11,6 +11,7 @@ import { useNotifications } from "@moix197/notifications";
 interface ArrayListProps {
     items?: any[];
     arrayListItem: any;
+    existingValues?: any;
     formValues: any[];
     category: string;
     sectionTitle: string;

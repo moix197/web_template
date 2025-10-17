@@ -289,7 +289,7 @@ function PresetManager({
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
-                            <Label htmlFor="preset-name" value="Preset Name" />
+                            <Label htmlFor="preset-name">Preset Name</Label>
                             <TextInput
                                 id="preset-name"
                                 type="text"
@@ -364,10 +364,9 @@ function PresetManager({
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
-                            <Label
-                                htmlFor="edit-preset-name"
-                                value="Preset Name"
-                            />
+                            <Label htmlFor="edit-preset-name">
+                                Preset Name
+                            </Label>
                             <TextInput
                                 id="edit-preset-name"
                                 type="text"
