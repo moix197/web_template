@@ -4,6 +4,7 @@ const userTenants = {
         singularName: "Member",
         pluralName: "Members",
         hideFromNav: true,
+        scope: "all",
     },
     itemsTable: {
         values: ["account", "role", "status"],

@@ -3,9 +3,11 @@ import { basicModels } from "@/data/models/models";
 import { updateItemFromDb, addItemToDb } from "@moix197/db";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -32,6 +34,39 @@ async function updateDataRoute(req: Request): Promise<any> {
         userTenant?.tenantId?.industry
     );
     const cfgForCat = activeTenantConfigs[body.category];
+
+    // Check membership requirement before allowing any field updates
+    if (cfgForCat?.requireMembershipToUpdate) {
+        const modelKey = cfgForCat?.data?.model;
+
+        // Get current item for membership check and owner bypass
+        const currentItem = await checkIfItemExistsOnDb({
+            category: body.category,
+            data: { _id: body.id },
+            models: basicModels,
+            modelKey,
+        });
+
+        // Check if user has permission to update (membership or bypass)
+        const hasPermission = await checkUpdatePermission({
+            userId: userTenant._id,
+            category: body.category,
+            itemId: body.id,
+            tenantId: userTenant.tenantId._id,
+            models: basicModels,
+            item: currentItem,
+            userRole: userTenant.role,
+        });
+
+        if (!hasPermission) {
+            // User has no membership and is not owner - deny all field updates
+            return {
+                err: true,
+                message: "You need to be assigned to this item to make updates",
+            };
+        }
+    }
+
     const allowed = allowedFieldsForAction(
         cfgForCat,
         "update",
@@ -72,13 +107,29 @@ async function updateDataRoute(req: Request): Promise<any> {
         item: any;
         tenantId: string;
     }) => {
-        await broadcastRealtimeEvent({
-            event: "category:itemCreated",
-            category: args.category,
-            itemId: args.itemId,
-            item: args.item,
-            tenantId: args.tenantId || webhookTenantId || "",
-        });
+        // Use secure broadcast for hook-created items
+        const hookCategoryConfig = activeTenantConfigs[args.category];
+        const scopeField = hookCategoryConfig?.data?.scopeField;
+
+        // If category has scopeField (user-scoped), broadcast to single user
+        if (scopeField && args.item?.[scopeField]) {
+            await broadcastRealtimeEvent({
+                event: "category:itemCreated",
+                category: args.category,
+                itemId: args.itemId,
+                item: args.item,
+                tenantId: args.tenantId || webhookTenantId || "",
+                targetUserTenantId: args.item[scopeField],
+            });
+        } else {
+            // Use secure broadcast for tenant-wide items (notification only)
+            await secureBroadcast({
+                event: "category:itemCreated",
+                category: args.category,
+                itemId: args.itemId,
+                tenantId: args.tenantId || webhookTenantId || "",
+            });
+        }
     };
 
     const finalValues = await runConfigActions({
@@ -111,6 +162,32 @@ async function updateDataRoute(req: Request): Promise<any> {
         models: basicModels,
         modelKey,
     });
+
+    // Run afterUpdate hooks
+    if (cfgForCat?.forms?.update?.afterUpdate) {
+        // Get updated document with all fields for hooks
+        const updatedDoc = await checkIfItemExistsOnDb({
+            category: body.category,
+            data: { _id: body.id },
+            models: basicModels,
+            modelKey,
+        });
+
+        if (updatedDoc) {
+            await runConfigActions({
+                config: cfgForCat.forms.update.afterUpdate,
+                values: updatedDoc,
+                changedFields, // Pass changed fields for triggerFields check
+                user: {
+                    ...userToken,
+                    userTenant: { ...((userTenant && userTenant) || {}) },
+                },
+                getCb: checkIfItemExistsOnDb as any,
+                models: basicModels,
+                broadcastCb: broadcastCallback,
+            });
+        }
+    }
 
     // Run access mirroring hook after successful update
     try {
@@ -249,14 +326,38 @@ async function updateDataRoute(req: Request): Promise<any> {
         userTenant?.tenantId?._id ||
         userTenant?.tenantId?.toString?.(); // pick whichever is present
 
-    // Broadcast realtime event
-    await broadcastRealtimeEvent({
-        event: "category:itemUpdated",
-        category: body.category,
-        itemId: body.id,
-        tenantId: tenantId || "",
-        patch: validatedValues,
-    });
+    // Check if category has user-scoped broadcast
+    const scopeField = cfgForCat?.data?.scopeField;
+
+    // If category has scopeField (user-scoped), broadcast to single user with data
+    if (scopeField) {
+        // Fetch updated document to get scope field value
+        const updatedDoc = await checkIfItemExistsOnDb({
+            category: body.category,
+            data: { _id: body.id },
+            models: basicModels,
+            modelKey,
+        });
+
+        if (updatedDoc?.[scopeField]) {
+            await broadcastRealtimeEvent({
+                event: "category:itemUpdated",
+                category: body.category,
+                itemId: body.id,
+                tenantId: tenantId || "",
+                patch: validatedValues,
+                targetUserTenantId: updatedDoc[scopeField],
+            });
+        }
+    } else {
+        // Use secure broadcast for tenant-wide items (notification only)
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: body.category,
+            itemId: body.id,
+            tenantId: tenantId || "",
+        });
+    }
 
     return {
         message: `${body.category} item UPDATED successfully`,

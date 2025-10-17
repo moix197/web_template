@@ -12,6 +12,15 @@ const videography_tasks = {
         icon: FaTasks,
         scope: "all", // Tenant-wide: all users see all tasks
     },
+
+    // Enable assigned view toggle
+    views: {
+        enabled: true,
+    },
+
+    // Require membership to update - users can see tasks via visibility rules
+    // but need membership to edit any fields
+    requireMembershipToUpdate: true,
     itemsTable: {
         values: [
             { key: "title", value: "title" },
@@ -285,7 +294,7 @@ const videography_tasks = {
 
         update: {
             afterUpdate: [
-                {
+                /*{
                     type: "sendNotification",
                     triggerFields: ["status"],
                     condition: {
@@ -305,6 +314,14 @@ const videography_tasks = {
                             itemId: "_id",
                         },
                     },
+                },*/
+                // Broadcast refetch when visibility changes
+                // TODO: Optimize to use role-based websocket rooms (Option 3) to only broadcast to affected users
+                //       Currently broadcasts to entire tenant room (simple but less efficient for large tenants)
+                {
+                    type: "broadcastRefetch",
+                    category: "tasks",
+                    triggerFields: ["visibility"],
                 },
             ],
 
@@ -769,7 +786,7 @@ const videography_tasks = {
     },
 
     // Membership notifications - notifies users when they get access to tasks
-    membershipNotifications: {
+    /*membershipNotifications: {
         onCreate: {
             enabled: true,
             notification: {
@@ -783,7 +800,7 @@ const videography_tasks = {
                 },
             },
         },
-    },
+    },*/
 };
 
 export default videography_tasks;

@@ -51,10 +51,6 @@ function ArrayList({
         setComponentValues(existingValues);
     }, [existingValues]);
 
-    useEffect(() => {
-        console.log("isParentLoading", isParentLoading);
-    }, [isParentLoading]);
-
     async function addNewItem(parentName: string, newItem: any) {
         setIsLoading(true);
 

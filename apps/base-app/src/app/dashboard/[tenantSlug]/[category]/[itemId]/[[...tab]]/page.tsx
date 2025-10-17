@@ -39,6 +39,16 @@ function Dashboard() {
     // Load main item data
     useDashboardData(category, setExistingValues, itemId);
 
+    // Redirect if user loses access to this item
+    useEffect(() => {
+        // Only check after initial load (when we've attempted to fetch the item)
+        // If existingValues is null/empty and we have an itemId, user lost access
+        if (itemId && existingValues === null) {
+            console.log(`[Access Removed] Redirecting from ${category}/${itemId} - no access`);
+            router.push(`/dashboard/${tenantSlug}/${category}`);
+        }
+    }, [existingValues, itemId, category, tenantSlug, router]);
+
     // Get related items that should show at main/mainTop
     const relatedItems = useMemo(
         () => config[category]?.forms?.update?.related || [],

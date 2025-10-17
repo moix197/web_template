@@ -39,12 +39,33 @@ const interests = {
     ],
 
     afterNew: [
+        // First: Fetch the owner/creator from the scoped item
+        {
+            type: "addValue",
+            fromDbValues: [
+                {
+                    name: "{scope}", // Dynamic: uses scope field value (tasks, projects, etc.)
+                    dynamicData: [
+                        {
+                            key: "_id",
+                            value: "scopeId",
+                        },
+                    ],
+                    valuesToUse: [
+                        {
+                            key: "_scopeItemCreatedBy", // Store owner ID with underscore prefix
+                            value: "createdBy", // Get createdBy from scoped item
+                        },
+                    ],
+                },
+            ],
+        },
+        // Then: Send notification to the owner
         {
             type: "sendNotification",
             recipients: {
-                type: "relatedMembers",
-                relationField: "scopeId",
-                scope: "{scope}",
+                type: "specificUsers",
+                fields: ["_scopeItemCreatedBy"], // Now this field exists!
             },
             notification: {
                 title: "New Application Received",
