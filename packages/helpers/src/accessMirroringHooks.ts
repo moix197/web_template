@@ -46,7 +46,7 @@ export async function afterUpdateMirroringHook(
     if (!config.enabled) return;
 
     // Only run if triggered fields changed
-    if (changedFields) {
+    if (changedFields && config.triggers) {
         const hasRelevantChanges = config.triggers.some(trigger =>
             changedFields.includes(trigger)
         );

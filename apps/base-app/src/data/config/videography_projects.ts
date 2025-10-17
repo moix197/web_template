@@ -14,6 +14,11 @@ const videography_projects = {
         //icon: FaLayerGroup,
         scope: "all",
     },
+
+    // Enable assigned view toggle
+    views: {
+        enabled: true,
+    },
     itemsTable: {
         values: [
             { key: "title", value: "title" },
@@ -245,6 +250,16 @@ const videography_projects = {
                             ],
                         },
                     ],
+                },
+            ],
+            afterUpdate: [
+                // Broadcast refetch when visibility changes
+                // TODO: Optimize to use role-based websocket rooms (Option 3) to only broadcast to affected users
+                //       Currently broadcasts to entire tenant room (simple but less efficient for large tenants)
+                {
+                    type: "broadcastRefetch",
+                    category: "projects",
+                    triggerFields: ["visibility"],
                 },
             ],
             related: [

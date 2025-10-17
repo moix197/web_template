@@ -12,16 +12,110 @@ import {
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { useRouter, useParams } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
-import { setLocalStorage } from "@moix197/helpers";
+import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+
+// Helper function to build category href with saved filters and sorting
+function buildCategoryHref(
+    tenantSlug: string | undefined,
+    category: string,
+    tenantId: string | undefined,
+    userTenantId: string | undefined
+): string {
+    if (!tenantSlug || !tenantId) return `/dashboard/${tenantSlug}/${category}`;
+
+    const params = new URLSearchParams();
+
+    // Check for default preset first
+    const defaultPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_defaultPreset`;
+    const defaultPresetId = getLocalStorage<string>(defaultPresetKey, null);
+
+    if (defaultPresetId && userTenantId) {
+        // Load default preset from cache
+        const cachedPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
+        const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
+
+        if (cachedPreset) {
+            // Use default preset's filters and sorting
+            Object.keys(cachedPreset.filters || {}).forEach((key) => {
+                const value = cachedPreset.filters[key];
+                if (value && value.toString().trim() !== "") {
+                    params.set(key, value);
+                }
+            });
+
+            if (cachedPreset.sortField) {
+                params.set("_sort", cachedPreset.sortField);
+                params.set("_order", cachedPreset.sortOrder || "asc");
+            }
+
+            const queryString = params.toString();
+            return `/dashboard/${tenantSlug}/${category}${
+                queryString ? `?${queryString}` : ""
+            }`;
+        }
+    }
+
+    // No default preset - use last saved filters and sorting
+    const viewStorageKey = `tenant_${tenantId}_category_view_${category}`;
+    const filtersStorageKey = `tenant_${tenantId}_category_filters_${category}`;
+    const sortingStorageKey = `tenant_${tenantId}_category_sorting_${category}`;
+
+    const savedView = getLocalStorage<string>(viewStorageKey, "all");
+    const savedFilters = getLocalStorage<Record<string, any>>(
+        filtersStorageKey,
+        {}
+    );
+    const savedSorting = getLocalStorage<{field: string; order: string}>(
+        sortingStorageKey,
+        { field: "", order: "asc" }
+    );
+
+    // Add view if not default
+    if (savedView !== "all") {
+        params.set("view", savedView);
+    }
+
+    // Add filters
+    Object.keys(savedFilters).forEach((key) => {
+        const value = savedFilters[key];
+        if (value && value.toString().trim() !== "") {
+            params.set(key, value);
+        }
+    });
+
+    // Add sorting if present
+    if (savedSorting.field) {
+        params.set("_sort", savedSorting.field);
+        params.set("_order", savedSorting.order);
+    }
+
+    const queryString = params.toString();
+    return `/dashboard/${tenantSlug}/${category}${
+        queryString ? `?${queryString}` : ""
+    }`;
+}
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { config } = useContext(DashboardDataContext);
     const { session } = useContext(UserSessionDataContext);
     const [workspaceData, setWorkspaceData] = useState<any>(null);
+    const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const router = useRouter();
     const { activeTenant } = useTenantData();
 
     useDashboardData("tenants", setWorkspaceData, false, null);
+
+    // Fetch the userTenant record for current user + active tenant
+    useDashboardData(
+        "userTenants",
+        setCurrentUserTenant,
+        false,
+        session?.user?.id && activeTenant?._id
+            ? { userId: session.user.id, tenantId: activeTenant._id }
+            : null
+    );
+
+    const userTenantId = currentUserTenant?.[0]?._id;
 
     const navItems = [
         {
@@ -46,7 +140,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             .filter(([_, value]) => !value.data.hideFromNav)
             .map(([key, value]) => {
                 return {
-                    href: `/dashboard/${activeTenant?.slug}/${key}`,
+                    href: buildCategoryHref(
+                        activeTenant?.slug,
+                        key,
+                        activeTenant?._id,
+                        userTenantId
+                    ),
                     label: value.data.pluralName || key,
                     menuPosition: value?.data?.menuPosition || "",
                     icon: value?.data?.icon || undefined,

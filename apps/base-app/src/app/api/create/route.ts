@@ -9,6 +9,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 import {
     checkIfItemExistsOnDb,
@@ -36,7 +37,6 @@ async function create(req: Request): Promise<CreateResponse> {
     const body = (await req.json()) as CreateRequestBody;
     const tenantIdObj: { tenantId?: string } = {};
 
-    console.log("body", body);
     const skippedCategories = ["tenants", "users", "userTenants"];
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
@@ -58,6 +58,10 @@ async function create(req: Request): Promise<CreateResponse> {
         },
     });
 
+    console.log("--------------------------------------------");
+    console.log("userTenant", userTenant);
+    console.log("body", body);
+    console.log("--------------------------------------------");
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry || null
     );
@@ -90,19 +94,29 @@ async function create(req: Request): Promise<CreateResponse> {
         item: any;
         tenantId: string;
     }) => {
-        // Check if category has user-scoped broadcast
+        // Use secure broadcast for hook-created items
         const hookCategoryConfig = activeTenantConfigs[args.category];
         const scopeField = hookCategoryConfig?.data?.scopeField;
-        const targetUserTenantId = scopeField ? args.item?.[scopeField] : undefined;
 
-        await broadcastRealtimeEvent({
-            event: "category:itemCreated",
-            category: args.category,
-            itemId: args.itemId,
-            item: args.item,
-            tenantId: args.tenantId || webhookTenantId || "",
-            targetUserTenantId,
-        });
+        // If category has scopeField (user-scoped), broadcast to single user
+        if (scopeField && args.item?.[scopeField]) {
+            await broadcastRealtimeEvent({
+                event: "category:itemCreated",
+                category: args.category,
+                itemId: args.itemId,
+                item: args.item,
+                tenantId: args.tenantId || webhookTenantId || "",
+                targetUserTenantId: args.item[scopeField],
+            });
+        } else {
+            // Use secure broadcast for tenant-wide items (notification only)
+            await secureBroadcast({
+                event: "category:itemCreated",
+                category: args.category,
+                itemId: args.itemId,
+                tenantId: args.tenantId || webhookTenantId || "",
+            });
+        }
     };
 
     const finalValues = await runConfigActions({
@@ -193,16 +207,26 @@ async function create(req: Request): Promise<CreateResponse> {
     // Hook-created items are broadcast automatically via broadcastCallback
     // Check if category has user-scoped broadcast
     const scopeField = categoryConfig?.data?.scopeField;
-    const targetUserTenantId = scopeField ? insertedItem?.[scopeField] : undefined;
 
-    await broadcastRealtimeEvent({
-        event: "category:itemCreated",
-        category: body.category,
-        itemId: insertedItem._id?.toString() || "",
-        item: insertedItem,
-        tenantId: webhookTenantId || "",
-        targetUserTenantId,
-    });
+    // If category has scopeField (user-scoped), broadcast to single user
+    if (scopeField && insertedItem?.[scopeField]) {
+        await broadcastRealtimeEvent({
+            event: "category:itemCreated",
+            category: body.category,
+            itemId: insertedItem._id?.toString() || "",
+            item: insertedItem,
+            tenantId: webhookTenantId || "",
+            targetUserTenantId: insertedItem[scopeField],
+        });
+    } else {
+        // Use secure broadcast for tenant-wide items (notification only)
+        await secureBroadcast({
+            event: "category:itemCreated",
+            category: body.category,
+            itemId: insertedItem._id?.toString() || "",
+            tenantId: webhookTenantId || "",
+        });
+    }
 
     return {
         message: `New ${body.category} item created successfully`,

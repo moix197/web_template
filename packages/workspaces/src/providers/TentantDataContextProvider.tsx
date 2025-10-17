@@ -9,17 +9,18 @@ function TenantDataContainer({
     configByTenant,
     activeTenantSlug, // slug in the URL (source of truth)
     DataHandlerContainer,
-    userTenantId,
+    userId,
 }: {
     children: React.ReactNode;
     configByTenant: Record<string, any>;
     activeTenantSlug: string;
-    userTenantId?: string | null;
+    userId?: string;
     DataHandlerContainer: React.ComponentType<{
         config: any;
         children: React.ReactNode;
         scopeKey?: string;
         activeTenantId?: string;
+        userId?: string;
         onTenantsReady?: (tenants: any, scopeKey?: string) => void;
     }>;
 }) {
@@ -77,11 +78,11 @@ function TenantDataContainer({
                     activeTenantId={activeTenant?._id || ""}
                     scopeKey={activeTenantSlug} // if you prefer, you can later swap this to tenantId
                     config={selectedConfig}
+                    userId={userId}
                     onTenantsReady={handleTenantsReady}
                 >
                     <RealtimeDashboardBridge
                         tenantId={activeTenant?._id || ""}
-                        userTenantId={userTenantId}
                     ></RealtimeDashboardBridge>
                     {children}
                 </DataHandlerContainer>

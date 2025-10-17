@@ -5,6 +5,7 @@ import http from "http";
 import express from "express";
 import cors from "cors";
 import { Server as IOServer } from "socket.io";
+import cookie from "cookie";
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -13,6 +14,7 @@ const __dirname = dirname(__filename);
 config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const app = express();
 app.use(cors({ origin: true, credentials: true }));
 // LIMIT body size a bit to avoid accidental big posts
@@ -30,17 +32,33 @@ app.get("/whoami", (_req, res) => res.json({ pid: process.pid, wsSecretLen: WS_S
 app.get("/health", (_req, res) => res.json({ ok: true }));
 app.post("/broadcast", (req, res) => {
     const secret = (req.header("x-ws-secret") || "").trim();
-    // ❌ do not log the secret values; just compare
+    // do not log the secret values; just compare
     if (secret !== WS_SECRET)
         return res.status(401).json({ error: "unauthorized" });
-    const { tenantId, event, payload, excludeSocketId } = req.body;
+    const { tenantId, event, payload, excludeSocketId, targetUserTenantId, targetUserTenantIds, } = req.body;
     if (!tenantId || !event || !payload)
         return res.status(400).json({ error: "bad request" });
-    console.log("[HTTP] broadcast →", { tenantId, event });
+    // Priority 1: Batch broadcast to multiple users (SECURE)
+    if (targetUserTenantIds && Array.isArray(targetUserTenantIds)) {
+        targetUserTenantIds.forEach((userId) => {
+            const room = userRoomFor(userId);
+            (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
+        });
+        console.log(`[HTTP] batch broadcast → ${targetUserTenantIds.length} users for ${event}`);
+        return res.json({ ok: true, recipients: targetUserTenantIds.length });
+    }
+    // Priority 2: Single user broadcast (SECURE)
+    if (targetUserTenantId) {
+        const room = userRoomFor(targetUserTenantId);
+        (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
+        console.log(`[HTTP] user broadcast → ${targetUserTenantId} for ${event}`);
+        return res.json({ ok: true, recipients: 1 });
+    }
+    // Priority 3: Tenant-wide broadcast (LESS SECURE - use sparingly)
     const room = roomFor(tenantId);
-    // optional echo-skip; harmless if excludeSocketId is undefined
     (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
-    return res.json({ ok: true });
+    console.log(`[HTTP] tenant broadcast → tenant:${tenantId} for ${event} (WARNING: tenant-wide)`);
+    return res.json({ ok: true, recipients: "tenant-wide" });
 });
 const server = http.createServer(app);
 // Cap Socket.IO buffer (prevents huge messages)
@@ -49,14 +67,76 @@ const io = new IOServer(server, {
     path: "/socket.io",
     maxHttpBufferSize: 1e5, // ~100 KB
 });
-io.on("connection", (socket) => {
-    socket.on("join-tenant", ({ tenantId }) => {
-        console.log("[WS] join-tenant:", tenantId, "socket:", socket.id);
+// Authentication middleware - verify session and auto-join rooms
+io.use(async (socket, next) => {
+    try {
+        // Get cookies from handshake
+        const cookieHeader = socket.handshake.headers.cookie;
+        if (!cookieHeader) {
+            return next(new Error("No cookies provided"));
+        }
+        // Parse cookies
+        const cookies = cookie.parse(cookieHeader);
+        // NextAuth session token (try both production and development names)
+        const sessionToken = cookies["next-auth.session-token"] ||
+            cookies["__Secure-next-auth.session-token"];
+        if (!sessionToken) {
+            return next(new Error("No session token found"));
+        }
+        // Get tenantId from query params (passed by client)
+        const tenantId = socket.handshake.query.tenantId;
+        if (!tenantId) {
+            return next(new Error("No tenantId provided"));
+        }
+        // Validate session and fetch userTenantId from API
+        // The API will use NextAuth to validate the session token
+        console.log("cookieHeader", cookieHeader);
+        const response = await fetch(`${API_URL}/api/getUserTenantForSocket?tenantId=${encodeURIComponent(tenantId)}`, {
+            method: "GET",
+            headers: {
+                // forward cookies exactly as we received them from the client handshake
+                cookie: cookieHeader,
+            },
+        });
+        if (!response.ok) {
+            console.error("[WS] Failed to fetch userTenant:", response.statusText);
+            return next(new Error("Failed to fetch user tenant"));
+        }
+        const data = await response.json();
+        if (data.err) {
+            console.error("[WS] UserTenant not found:", data.message);
+            return next(new Error("User tenant not found"));
+        }
+        const { userId, userTenantId } = data.result;
+        // Store authenticated data in socket
+        socket.data.userId = userId;
+        socket.data.tenantId = tenantId;
+        socket.data.userTenantId = userTenantId;
+        // Auto-join both tenant and user rooms
         socket.join(roomFor(tenantId));
-    });
+        socket.join(userRoomFor(userTenantId));
+        console.log("[WS] Authenticated socket:", {
+            socketId: socket.id,
+            userId,
+            tenantId,
+            userTenantId,
+        });
+        next();
+    }
+    catch (error) {
+        console.error("[WS] Authentication error:", error);
+        next(new Error("Authentication failed"));
+    }
+});
+io.on("connection", (socket) => {
+    console.log("[WS] Client connected:", socket.id);
+    // Rooms already joined via middleware - no manual join needed
 });
 function roomFor(tenantId) {
     return `tenant:${tenantId}`;
+}
+function userRoomFor(userTenantId) {
+    return `user:${userTenantId}`;
 }
 server.listen(WS_PORT, () => {
     console.log(`Realtime server on :${WS_PORT}`);

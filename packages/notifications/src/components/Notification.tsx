@@ -12,13 +12,15 @@ function Notification() {
         <div className="fixed flex flex-col bottom-4 right-4 z-[999]">
             {notifications
                 .filter((notification: any) => notification.visible) // Only show visible notifications
-                .map((notification: any) => (
-                    <NotificationBox
-                        key={notification.id}
-                        notification={notification}
-                        dismiss={dismissNotification}
-                    ></NotificationBox>
-                ))}
+                .map((notification: any, index: number) => {
+                    return (
+                        <NotificationBox
+                            key={`${notification.id}_${index}`}
+                            notification={notification}
+                            dismiss={dismissNotification}
+                        ></NotificationBox>
+                    );
+                })}
         </div>
     );
 }

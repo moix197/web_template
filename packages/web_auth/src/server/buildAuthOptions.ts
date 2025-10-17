@@ -61,12 +61,10 @@ export function buildAuthOptions({
                 return token;
             },
             async session({ session, token }: { session: any; token: any }) {
-                const sessionUser = await basicModels["users"].findOne({
-                    account: session.user.account,
-                });
-                session.user.id = sessionUser?._id;
-                session.user.role = sessionUser?.role;
-                session.user.account = sessionUser?.account;
+                // Use token data directly (already populated in jwt callback)
+                session.user.id = token.id;
+                session.user.role = token.role;
+                session.user.account = token.account;
                 return session;
             },
             async signIn(params: any) {

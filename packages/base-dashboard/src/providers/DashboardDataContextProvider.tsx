@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createContext } from "react";
 import { getCall, mergeObjects } from "@moix197/base-ui";
+import { hasActiveFilters } from "@moix197/helpers";
 
 const DashboardDataContext = createContext<any>(null);
 
@@ -32,6 +33,7 @@ type DashboardProps = {
     scopeKey?: string;
     preserveCategories?: readonly string[];
     activeTenantId?: string;
+    userId?: string;
     onTenantsReady?: (tenants: any, scopeKey?: string) => void;
     preloadSystemCategories?: readonly string[];
 };
@@ -41,6 +43,7 @@ function DashboardDataContainer({
     config,
     scopeKey,
     activeTenantId,
+    userId,
     preserveCategories = DEFAULT_PRESERVE,
     onTenantsReady,
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
@@ -53,9 +56,11 @@ function DashboardDataContainer({
         Record<string, any>
     >({});
     const [cacheVersion, setCacheVersion] = useState(0);
+    const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
 
     const inflightRef = useRef<Set<string>>(new Set());
     const inflightSystemRef = useRef<Set<string>>(new Set());
+    const activeUserTenantFetchedRef = useRef<string | null>(null);
 
     const dataByCategoryRef = useRef<Record<string, any>>({});
     /*useEffect(() => {
@@ -94,6 +99,10 @@ function DashboardDataContainer({
 
         // Clear filtered cache when scope changes
         filteredDataCacheRef.current.clear();
+
+        // Clear activeUserTenant when tenant switches
+        setActiveUserTenant(null);
+        activeUserTenantFetchedRef.current = null;
 
         setDataByCategory((prev) => {
             let changed = false;
@@ -163,33 +172,34 @@ function DashboardDataContainer({
             // Merge individualFilter (data) with filters
             const mergedFilters = { ...data, ...filters };
 
-            const hasActiveFilters =
-                mergedFilters &&
-                Object.keys(mergedFilters).length > 0 &&
-                Object.values(mergedFilters).some(
-                    (value) => value && value.toString().trim() !== ""
-                );
+            const hasFilters = hasActiveFilters(mergedFilters);
 
-            const filterKey = hasActiveFilters
-                ? JSON.stringify(mergedFilters)
-                : "none";
+            // Always include all params (filters + sorting) in cache key
+            const filterKey =
+                mergedFilters && Object.keys(mergedFilters).length > 0
+                    ? JSON.stringify(mergedFilters)
+                    : "none";
+
             const key = `${category}::${
                 activeTenantId || "none"
             }::${filterKey}`;
 
             if (inflightRef.current.has(key)) return;
 
-            // Check filtered data cache first
-            if (hasActiveFilters && filteredDataCacheRef.current.has(key)) {
+            // Check if we have ANY params (filters or sorting)
+            const hasAnyParams = Object.keys(mergedFilters).length > 0;
+
+            // Check filtered data cache first (for ANY params, not just filters)
+            if (hasAnyParams && filteredDataCacheRef.current.has(key)) {
                 return filteredDataCacheRef.current.get(key);
             }
 
-            // Check unfiltered data cache
+            // Check unfiltered data cache (ONLY if no params at all)
             const cached = Array.isArray(dataByCategoryRef.current?.[category])
                 ? dataByCategoryRef.current[category]
                 : null;
 
-            if (cached && !hasActiveFilters) {
+            if (cached && !hasAnyParams) {
                 return cached;
             }
 
@@ -202,7 +212,7 @@ function DashboardDataContainer({
                 category,
                 activeTenantId: activeTenantId ? activeTenantId : null,
             };
-            if (hasActiveFilters)
+            if (Object.keys(mergedFilters).length > 0)
                 requestParams.filters = JSON.stringify(mergedFilters);
 
             const response = await getCall("/api/getData", requestParams);
@@ -222,10 +232,12 @@ function DashboardDataContainer({
             }
 
             const result = response?.result?.value ?? [];
-            if (!hasActiveFilters) {
+            // Cache based on whether we have ANY params (filters or sorting)
+
+            if (!hasAnyParams) {
                 setCategoryData(category, result);
             } else {
-                // Cache filtered results
+                // Cache filtered/sorted results
                 filteredDataCacheRef.current.set(key, result);
             }
 
@@ -268,6 +280,69 @@ function DashboardDataContainer({
             return response?.result?.value;
         },
         [systemDataByCategory, setSystemCategoryData]
+    );
+
+    const getAssignedItems = useCallback(
+        async function getAssignedItems(category: string, filters: any = null) {
+            if (!category || !activeTenantId) return;
+
+            const hasFilters = hasActiveFilters(filters);
+
+            // Always include all params (filters + sorting) in cache key
+            const filterKey =
+                filters && Object.keys(filters).length > 0
+                    ? JSON.stringify(filters)
+                    : "none";
+
+            const key = `${category}::${activeTenantId}::assigned::${filterKey}`;
+
+            // Check inflight
+            if (inflightRef.current.has(key)) return;
+
+            // Check filtered cache
+            if (filteredDataCacheRef.current.has(key)) {
+                return filteredDataCacheRef.current.get(key);
+            }
+
+            inflightRef.current.add(key);
+            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
+            lastReqIdRef.current.set(category, currentReqId);
+            setIsLoading(true);
+
+            const requestParams: any = {
+                category,
+                activeTenantId,
+            };
+            if (filters && Object.keys(filters).length > 0)
+                requestParams.filters = JSON.stringify(filters);
+
+            const response = await getCall(
+                "/api/getAssignedItems",
+                requestParams
+            );
+
+            if (currentReqId !== lastReqIdRef.current.get(category)) {
+                inflightRef.current.delete(key);
+                return;
+            }
+
+            if (response?.err) {
+                console.error("Error fetching assigned items:", response.err);
+                setIsLoading(false);
+                inflightRef.current.delete(key);
+                return;
+            }
+
+            const result = response?.result?.value ?? [];
+
+            // Cache the result (uses same filtered cache system)
+            filteredDataCacheRef.current.set(key, result);
+
+            setIsLoading(false);
+            inflightRef.current.delete(key);
+            return result;
+        },
+        [activeTenantId]
     );
 
     const updateFilteredCachesForItem = useCallback(
@@ -410,6 +485,28 @@ function DashboardDataContainer({
         [setCategoryData, incrementCacheVersion]
     );
 
+    const clearCategoryCache = useCallback(
+        (category: string) => {
+            console.log(`[Context] Clearing cache for ${category}`);
+
+            // Clear all filtered caches for this category
+            const keysToDelete: string[] = [];
+            filteredDataCacheRef.current.forEach((_, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToDelete.push(key);
+                }
+            });
+            keysToDelete.forEach((key) =>
+                filteredDataCacheRef.current.delete(key)
+            );
+
+            // Clear main category cache
+            setCategoryData(category, null);
+            incrementCacheVersion();
+        },
+        [setCategoryData, incrementCacheVersion]
+    );
+
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const tenantsData = dataByCategory?.tenants;
 
@@ -427,6 +524,56 @@ function DashboardDataContainer({
             getSystemItems(categoryName);
         });
     }, [preloadSystemCategories, getSystemItems]);
+
+    // Fetch activeUserTenant when userId and activeTenantId are available
+    useEffect(() => {
+        if (!userId || !activeTenantId) {
+            setActiveUserTenant(null);
+            activeUserTenantFetchedRef.current = null;
+            return;
+        }
+
+        // Create unique key for this user+tenant combo
+        const fetchKey = `${userId}::${activeTenantId}`;
+
+        // Skip if already fetched for this combo
+        if (activeUserTenantFetchedRef.current === fetchKey) {
+            return;
+        }
+
+        const fetchActiveUserTenant = async () => {
+            try {
+                const response = await getCall("/api/getData", {
+                    category: "userTenants",
+                    activeTenantId,
+                    filters: JSON.stringify({ userId, tenantId: activeTenantId }),
+                });
+
+                if (response?.err) {
+                    console.error(
+                        "Error fetching activeUserTenant:",
+                        response.err
+                    );
+                    setActiveUserTenant(null);
+                    return;
+                }
+
+                const result = response?.result?.value;
+                if (Array.isArray(result) && result.length > 0) {
+                    setActiveUserTenant(result[0]);
+                    // Mark as fetched ONLY on success
+                    activeUserTenantFetchedRef.current = fetchKey;
+                } else {
+                    setActiveUserTenant(null);
+                }
+            } catch (error) {
+                console.error("Failed to fetch activeUserTenant:", error);
+                setActiveUserTenant(null);
+            }
+        };
+
+        fetchActiveUserTenant();
+    }, [userId, activeTenantId]);
 
     const configObject = useMemo(
         () =>
@@ -463,12 +610,15 @@ function DashboardDataContainer({
             config: configObject,
             isLoading,
             cacheVersion,
+            activeUserTenant,
             getAllItems,
             getSystemItems,
+            getAssignedItems,
             getCachedData,
             updateFrontData,
             attachItemToFrontData,
             removeItemFromFrontData,
+            clearCategoryCache,
         };
     }, [
         dataByCategory,
@@ -476,12 +626,15 @@ function DashboardDataContainer({
         configObject,
         isLoading,
         cacheVersion,
+        activeUserTenant,
         getAllItems,
         getSystemItems,
+        getAssignedItems,
         getCachedData,
         updateFrontData,
         attachItemToFrontData,
         removeItemFromFrontData,
+        clearCategoryCache,
     ]);
 
     return (

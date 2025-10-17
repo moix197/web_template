@@ -281,7 +281,6 @@ async function buildValuesFromConfig(
             if (item.arrayField && item.matchKey) {
                 // Array enrichment: enrich an array field with database data
                 // First, ensure the array field is copied to output
-
                 if (
                     workingValues[item.arrayField] &&
                     !output[item.arrayField]
@@ -291,10 +290,6 @@ async function buildValuesFromConfig(
                     );
                 }
                 // Then enrich the array in output
-
-                console.log("-----------------------------------------");
-                console.log("item", item);
-                console.log("-----------------------------------------");
 
                 await batchEnrichArrayField(
                     output,
@@ -418,7 +413,9 @@ async function runConfigActions(options: {
         if (modType.condition) {
             // Check resultValues first (for data fields like "scope", "status")
             // Then fall back to user (for user fields like "userTenant.role")
-            const actualValue = getByPath(resultValues, modType.condition.path) ?? getByPath(user, modType.condition.path);
+            const actualValue =
+                getByPath(resultValues, modType.condition.path) ??
+                getByPath(user, modType.condition.path);
             const conditionMet = actualValue === modType.condition.equals;
             if (!conditionMet) continue; // Skip this entire config block
         }
@@ -428,6 +425,8 @@ async function runConfigActions(options: {
             const shouldRun = modType.triggerFields.some((field: string) =>
                 changedFields.includes(field)
             );
+
+            console.log("shouldRun", shouldRun);
             if (!shouldRun) continue; // Skip this hook
         }
 
@@ -440,10 +439,14 @@ async function runConfigActions(options: {
             models
         );
 
+        // Merge computed values into resultValues for ALL hook types
+        // This makes enriched data (from fromDbValues, etc.) available everywhere
+        if (typeof computed === "object" && !Array.isArray(computed)) {
+            Object.assign(resultValues, computed);
+        }
+
         if (modType?.type === "addValue") {
-            if (typeof computed === "object" && !Array.isArray(computed)) {
-                Object.assign(resultValues, computed);
-            }
+            // Already merged above, just continue
             continue;
         }
 
@@ -714,6 +717,176 @@ async function runConfigActions(options: {
             }
             continue;
         }
+
+        if (modType?.type === "validateItemsLimit") {
+            if (!models) {
+                console.warn(
+                    "[runConfigActions] 'validateItemsLimit' skipped: models not provided."
+                );
+                continue;
+            }
+
+            const maxItems = modType.maxItems || 5;
+            const scopeFields = modType.scopeFields || [];
+
+            // Build filter for counting existing items
+            const countFilter: Record<string, any> = {};
+            for (const field of scopeFields) {
+                const value = resultValues[field] || getByPath(user, field);
+                if (value) {
+                    countFilter[field] = value;
+                }
+            }
+
+            try {
+                // Count existing documents in the category
+                const category = resultValues.category || modType.category;
+                const model = models[category];
+
+                if (!model) {
+                    console.warn(
+                        `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`
+                    );
+                    continue;
+                }
+
+                const count = await model.countDocuments(countFilter);
+
+                if (count >= maxItems) {
+                    throw new Error(
+                        `Maximum of ${maxItems} items allowed. Please delete an existing item to create a new one.`
+                    );
+                }
+            } catch (error) {
+                if (error instanceof Error) {
+                    throw error; // Re-throw the error to prevent item creation
+                }
+                console.error(
+                    "[runConfigActions] Error validating items limit:",
+                    error
+                );
+                throw new Error("Failed to validate item limit");
+            }
+            continue;
+        }
+
+        if (modType?.type === "ensureSingleDefault") {
+            if (!models) {
+                console.warn(
+                    "[runConfigActions] 'ensureSingleDefault' skipped: models not provided."
+                );
+                continue;
+            }
+
+            // Only run if setting isDefault to true
+            if (resultValues.isDefault !== true) {
+                continue;
+            }
+
+            const scopeFields = modType.scopeFields || [];
+
+            // Build filter for finding existing default
+            const defaultFilter: Record<string, any> = { isDefault: true };
+            for (const field of scopeFields) {
+                const value = resultValues[field] || getByPath(user, field);
+                if (value) {
+                    defaultFilter[field] = value;
+                }
+            }
+
+            try {
+                const category = resultValues.category || modType.category;
+                const model = models[category];
+
+                if (!model) {
+                    console.warn(
+                        `[runConfigActions] 'ensureSingleDefault' skipped: model not found for category ${category}`
+                    );
+                    continue;
+                }
+
+                // Unset existing default
+                await model.updateMany(defaultFilter, { isDefault: false });
+
+                console.log(
+                    `[runConfigActions] Unset existing default for ${category} with filter:`,
+                    defaultFilter
+                );
+            } catch (error) {
+                console.error(
+                    "[runConfigActions] Error ensuring single default:",
+                    error
+                );
+                // Don't fail the main operation if this fails
+            }
+            continue;
+        }
+
+        if (modType?.type === "broadcastRefetch") {
+            if (!broadcastCb) {
+                console.warn(
+                    "[runConfigActions] 'broadcastRefetch' skipped: broadcastCb not provided."
+                );
+                continue;
+            }
+
+            try {
+                // Import broadcastRealtimeEvent
+                const { broadcastRealtimeEvent } = await import(
+                    "./realtimeBroadcast"
+                );
+
+                // Extract scope and userId from resultValues for user-specific broadcasts (membership deletions)
+                const scope = getByPath(resultValues, "scope");
+                const userId = getByPath(resultValues, "userId");
+
+                // Determine tenant ID
+                const tenantId =
+                    resultValues.tenantId?.toString?.() ||
+                    resultValues.tenantId ||
+                    user?.userTenant?.tenantId?._id?.toString?.() ||
+                    user?.userTenant?.tenantId ||
+                    "";
+
+                if (scope && userId) {
+                    // User-specific broadcast (membership deletions)
+                    await broadcastRealtimeEvent({
+                        event: "scope:refetch",
+                        category: scope,
+                        tenantId,
+                        targetUserTenantId: userId.toString(),
+                    });
+
+                    console.log(
+                        `[runConfigActions] Broadcast refetch for scope: ${scope} to user: ${userId}`
+                    );
+                } else if (modType.category) {
+                    // Tenant-wide broadcast (visibility changes)
+                    // Use category from hook config
+                    await broadcastRealtimeEvent({
+                        event: "scope:refetch",
+                        category: modType.category,
+                        tenantId,
+                        // No targetUserTenantId = broadcasts to entire tenant room
+                    });
+
+                    console.log(
+                        `[runConfigActions] Broadcast tenant-wide refetch for category: ${modType.category}`
+                    );
+                } else {
+                    console.warn(
+                        "[runConfigActions] 'broadcastRefetch' skipped: neither (scope + userId) nor category found"
+                    );
+                }
+            } catch (error) {
+                console.error(
+                    "[runConfigActions] Error broadcasting refetch:",
+                    error
+                );
+                // Don't fail the main operation if broadcast fails
+            }
+            continue;
+        }
     }
 
     // Execute database operations
@@ -768,7 +941,10 @@ async function runConfigActions(options: {
 
                     await broadcastCb({
                         category: operation.category,
-                        itemId: result.id?.toString() || result.data?._id?.toString() || "",
+                        itemId:
+                            result.id?.toString() ||
+                            result.data?._id?.toString() ||
+                            "",
                         item: result.data,
                         tenantId: tenantId as string,
                     });

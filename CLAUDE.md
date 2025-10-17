@@ -3,6 +3,53 @@
 ## Project Overview
 **Base Template Monorepo** - A data-driven Next.js monorepo template with auto-generated CRUD operations, forms, and UI components.
 
+## Naming Conventions - CRITICAL ⚠️
+
+### User vs UserTenant
+**ALWAYS use consistent naming to avoid confusion:**
+
+**`user` / `userId`** = System-level user (from `users` collection)
+- Example: `userToken.id`, `session.user.id`
+- Used for: Authentication, system-wide operations
+- References the global user account across all tenants
+
+**`userTenant` / `userTenantId`** = Tenant-specific user record (from `userTenants` collection)
+- Example: `userTenant._id`, `currentUserTenant?.[0]?._id`
+- Used for: Tenant-scoped data, permissions, roles, filters
+- Each tenant has a separate record with tenant-specific role, status, etc.
+
+**Why this matters:**
+- A single system user can belong to multiple tenants
+- Each tenant membership creates a `userTenant` record with tenant-specific role, status, etc.
+- Using `userId` when you mean `userTenantId` will cause data to be scoped incorrectly and security issues
+
+**Common pattern for getting userTenantId:**
+```typescript
+const { session } = useContext(UserSessionDataContext);
+const { activeTenant } = useTenantData();
+const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+
+useDashboardData(
+    "userTenants",
+    setCurrentUserTenant,
+    false,
+    session?.user?.id && activeTenant?._id
+        ? { userId: session.user.id, tenantId: activeTenant._id }
+        : null
+);
+
+const userTenantId = currentUserTenant?.[0]?._id;  // ← Use this for tenant-scoped data
+```
+
+**In database schemas and configs:**
+```typescript
+// ❌ WRONG - confusing with system user
+userId: Types.ObjectId;
+
+// ✅ CORRECT - explicit that it's a tenant-specific user
+userTenantId: Types.ObjectId;
+```
+
 ## Quick Reference - Read This First
 
 ### Before Writing ANY Code
@@ -795,32 +842,310 @@ function TopBar({ notifications }: { notifications: any[] }) {
 }
 ```
 
-### Notifications - NEVER Use window.alert
+### Notifications System - ALWAYS Use This, NEVER Use Alerts
+
+**CRITICAL**: This project has a built-in notification system. **NEVER use `window.alert()`, `alert()`, or `confirm()`** for user feedback.
+
+#### Notification Hook (`@moix197/notifications`)
+
 ```typescript
-// ✅ Good: Use useNotifications hook
 import { useNotifications } from "@moix197/notifications";
 
-const { showNotification } = useNotifications();
+const { showNotification, dismissNotification } = useNotifications();
+```
 
-// For API responses (automatically handles success/error styling)
-const result = await postCall("/api/endpoint", data);
-showNotification(result);
+#### Common Patterns
 
-// For custom messages
+**For API Responses** (Automatically styled based on `err` flag):
+```typescript
+const result = await postCall("/api/create", data);
+showNotification(result);  // Auto-detects success/error and styles accordingly
+```
+
+**For Custom Messages**:
+```typescript
+// Success notification
 showNotification({
     err: false,
-    message: "Operation completed successfully!"
+    message: "Preset saved successfully!",
 });
 
+// Error notification
 showNotification({
     err: true,
-    message: "Something went wrong!"
+    message: "Please enter a preset name",
 });
 
-// ❌ Bad: Browser alerts
-window.alert("Success!");
-alert("Error occurred!");
+// With custom title and auto-hide duration
+showNotification({
+    err: false,
+    title: "Upload Complete",
+    message: "Your file has been uploaded",
+    autoHideDuration: 3000,  // milliseconds (default: 5000)
+});
 ```
+
+#### Notification Interface
+```typescript
+interface Notification {
+    err?: boolean;           // false = success (green), true = error (red)
+    title?: string;          // Optional custom title (defaults to "success" or "error")
+    message: string;         // Required: the message to display
+    type?: string;           // Optional: custom type for styling
+    autoHideDuration?: number; // Optional: milliseconds before auto-hide (default: 5000)
+}
+```
+
+#### ❌ NEVER Do This
+```typescript
+alert("Success!");                              // ❌ NO
+window.alert("Error occurred!");                // ❌ NO
+confirm("Are you sure?");                       // ❌ NO (use SolidButton confirmation instead)
+```
+
+#### ✅ ALWAYS Do This
+```typescript
+showNotification({ err: false, message: "Success!" });           // ✅ YES
+showNotification({ err: true, message: "Error occurred!" });     // ✅ YES
+// For confirmations, use SolidButton's checkConfirmation prop (see below)
+```
+
+### SolidButton - Standard Button Component
+
+**CRITICAL**: `SolidButton` is the standard button component for this project. **ALWAYS use `SolidButton`** instead of flowbite-react's `Button` or native HTML `<button>` elements for interactive actions.
+
+#### Why SolidButton?
+
+- ✅ Built-in loading spinner (automatically overlays when `isLoading={true}`)
+- ✅ Built-in confirmation modal (no need for separate modal state)
+- ✅ Consistent styling across the application
+- ✅ Support for href (link buttons)
+- ✅ Long-press popover support for mobile
+- ✅ Proper disabled states and accessibility
+
+#### Basic Usage
+
+```typescript
+import { SolidButton } from "@moix197/base-ui";
+
+// Simple button
+<SolidButton onClick={handleClick}>
+    Click Me
+</SolidButton>
+
+// Link button
+<SolidButton href="/dashboard/projects">
+    View Projects
+</SolidButton>
+```
+
+#### Loading State (Built-in Spinner)
+
+**NEVER manually render "Saving..." or disable buttons during async operations.** Use the built-in `isLoading` prop:
+
+```typescript
+const [isSaving, setIsSaving] = useState(false);
+
+const handleSave = async () => {
+    setIsSaving(true);
+    try {
+        const result = await postCall("/api/create", data);
+        showNotification(result);
+    } finally {
+        setIsSaving(false);
+    }
+};
+
+// ✅ CORRECT: Uses built-in spinner
+<SolidButton onClick={handleSave} isLoading={isSaving}>
+    Save
+</SolidButton>
+
+// ❌ WRONG: Manual loading text
+<SolidButton onClick={handleSave} disabled={isSaving}>
+    {isSaving ? "Saving..." : "Save"}
+</SolidButton>
+```
+
+**What happens with `isLoading`:**
+- Shows animated spinner overlay on top of button
+- Automatically disables button interaction
+- Maintains button size (no layout shift)
+- Uses `LoadingCont` component under the hood
+
+#### Confirmation Modal (Built-in)
+
+**NEVER use `window.confirm()` or manual modal state for confirmations.** Use the built-in `checkConfirmation` prop:
+
+```typescript
+// ✅ CORRECT: Built-in confirmation modal
+<SolidButton
+    onClick={handleDelete}
+    checkConfirmation={true}
+    confirmationData={{
+        titleText: "Delete this preset?",
+        bodyText: "This action cannot be undone.",
+        confirmText: "Delete",
+        closeText: "Cancel",
+        actionColor: "!bg-red-600 hover:!bg-red-700",
+    }}
+>
+    <FaTrash /> Delete
+</SolidButton>
+
+// ❌ WRONG: Manual confirm dialog
+<SolidButton onClick={() => {
+    if (confirm("Are you sure?")) {
+        handleDelete();
+    }
+}}>
+    Delete
+</SolidButton>
+```
+
+**Confirmation Data Interface:**
+```typescript
+interface ConfirmationData {
+    titleText?: string;      // Modal title (default: "Are you sure you want to delete this item?")
+    bodyText?: string;       // Modal body text (optional)
+    confirmText?: string;    // Confirm button text (default: "Yes, I'm sure")
+    closeText?: string;      // Cancel button text (default: "No, cancel")
+    actionColor?: string;    // Custom Tailwind classes for confirm button (optional)
+}
+```
+
+#### Custom Styling
+
+SolidButton uses Tailwind classes with `!important` for overrides:
+
+```typescript
+// Custom width
+<SolidButton className="!w-auto">
+    Narrow Button
+</SolidButton>
+
+// Custom colors (use ! prefix to override defaults)
+<SolidButton className="!bg-gray-600 hover:!bg-gray-700">
+    Cancel
+</SolidButton>
+
+// Size variants (xs, sm, md, lg)
+<SolidButton size="xs">
+    Small Button
+</SolidButton>
+```
+
+#### Spinner Customization
+
+```typescript
+<SolidButton
+    isLoading={isSaving}
+    spinner={{
+        size: "md",           // xs, sm, md, lg
+        color: "info",        // Color variant
+        className: "!bg-third" // Custom overlay background
+    }}
+>
+    Save
+</SolidButton>
+```
+
+#### Complete Example: Save with Loading + Confirmation
+
+```typescript
+import { SolidButton } from "@moix197/base-ui";
+import { useNotifications } from "@moix197/notifications";
+import { useState } from "react";
+
+function MyComponent() {
+    const [isSaving, setIsSaving] = useState(false);
+    const { showNotification } = useNotifications();
+
+    const handleSave = async () => {
+        setIsSaving(true);
+        try {
+            const result = await postCall("/api/create", data);
+            showNotification(result);
+        } catch (error) {
+            showNotification({ err: true, message: "Save failed" });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        const result = await getCall("/api/delete", { itemId }, "DELETE");
+        showNotification(result);
+    };
+
+    return (
+        <div className="flex gap-2">
+            <SolidButton
+                onClick={handleSave}
+                isLoading={isSaving}
+                className="!w-auto"
+            >
+                Save
+            </SolidButton>
+
+            <SolidButton
+                onClick={handleDelete}
+                checkConfirmation={true}
+                confirmationData={{
+                    titleText: "Delete this item?",
+                    bodyText: "This cannot be undone.",
+                    confirmText: "Delete",
+                    closeText: "Cancel",
+                    actionColor: "!bg-red-600 hover:!bg-red-700",
+                }}
+                className="!bg-red-600 hover:!bg-red-700 !w-auto"
+            >
+                Delete
+            </SolidButton>
+        </div>
+    );
+}
+```
+
+#### When NOT to Use SolidButton
+
+Only use native `<button>` for:
+- Non-interactive elements (e.g., icons in read-only lists)
+- Custom-styled buttons that intentionally break design system
+- Third-party library components that require specific button types
+
+For **all other cases**, use `SolidButton`.
+
+#### Props Reference
+
+```typescript
+interface SolidButtonProps {
+    children?: React.ReactNode;
+    href?: string;                    // Makes it a link button
+    className?: string;               // Tailwind classes (use ! for overrides)
+    size?: string;                    // xs, sm, md, lg
+    onClick?: (e) => void | Promise<void>;
+    disabled?: boolean;
+    isLoading?: boolean;              // Shows built-in spinner
+    checkConfirmation?: boolean;      // Shows built-in confirmation modal
+    confirmationData?: {
+        titleText?: string;
+        bodyText?: string;
+        confirmText?: string;
+        closeText?: string;
+        actionColor?: string;
+    };
+    spinner?: {
+        size?: "xs" | "sm" | "md" | "lg";
+        color?: string;
+        className?: string;
+    };
+    popoverText?: string;             // Shows on long-press (mobile)
+    title?: string;                   // HTML title attribute
+}
+```
+
+**File Location**: `packages/base-ui/src/components/buttons/GeneralButtons.tsx`
 
 ### Database Operations - NEVER Use Direct Mongoose
 ```typescript

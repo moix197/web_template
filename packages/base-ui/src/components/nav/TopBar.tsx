@@ -23,9 +23,6 @@ export function TopBar({
     const [showNotifications, setShowNotifications] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        console.log("notifications", notifications);
-    }, [notifications]);
     // Close dropdown when clicking outside
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -69,8 +66,6 @@ export function TopBar({
                         }
                     />
 
-                    {console.log("showNotifications", showNotifications)}
-                    {console.log("activeTenantId", activeTenantId)}
                     {showNotifications && activeTenantId && (
                         <div className="absolute top-full right-0">
                             <NotificationDropdown

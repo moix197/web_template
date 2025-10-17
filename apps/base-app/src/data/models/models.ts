@@ -27,6 +27,7 @@ import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
 import AppliedPlan from "./AppliedPlan.model";
 import Notification from "./Notification.model";
+import FilterPreset from "./FilterPreset.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -59,6 +60,7 @@ const basicModels = {
     addons: Addon,
     applied_addons: AppliedAddon,
     applied_plans: AppliedPlan,
+    filterPresets: FilterPreset,
     //usage: Usage,
 };
 

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
 import { Button, Card } from "flowbite-react";
 import InputText from "@moix197/forms/src/components/InputText";
+import { SolidButton } from "../buttons/GeneralButtons";
+import { PresetManager } from "./PresetManager";
 
 interface FilterField {
     name: string;
@@ -13,6 +15,16 @@ interface FilterField {
     type?: "text" | "select" | "date";
     placeholder?: string;
     validation?: string;
+    children?: any;
+}
+
+interface PresetManagerConfig {
+    category: string;
+    currentFilters: Record<string, any>;
+    currentSort: { field: string; order: "asc" | "desc" };
+    onLoadPreset: (preset: any) => void;
+    userTenantId?: string;
+    activeTenant?: any;
 }
 
 interface DataFilterProps {
@@ -20,6 +32,9 @@ interface DataFilterProps {
     onFiltersChange: (filters: Record<string, any>) => void;
     onClearFilters: () => void;
     className?: string;
+    children?: React.ReactNode;
+    initialFilters?: Record<string, any>;
+    presetManager?: PresetManagerConfig;
 }
 
 function DataFilter({
@@ -27,15 +42,31 @@ function DataFilter({
     onFiltersChange,
     onClearFilters,
     className = "",
+    children,
+    initialFilters = {},
+    presetManager,
 }: DataFilterProps) {
-    const [filters, setFilters] = useState<Record<string, any>>({});
+    const [filters, setFilters] = useState<Record<string, any>>(initialFilters);
     const [isExpanded, setIsExpanded] = useState(false);
     const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
         null
     );
+    const isClearingRef = useRef(false);
+
+    // Sync internal state when initialFilters prop changes (e.g., category navigation)
+    useEffect(() => {
+        setFilters(initialFilters);
+    }, [initialFilters]);
 
     // Debounced filter application (500ms delay)
+    // Skip debounce when explicitly clearing filters
     useEffect(() => {
+        if (isClearingRef.current) {
+            // Reset flag and skip debounce
+            isClearingRef.current = false;
+            return;
+        }
+
         if (searchTimeout) {
             clearTimeout(searchTimeout);
         }
@@ -65,7 +96,18 @@ function DataFilter({
     };
 
     const handleClearFilters = () => {
+        // Set flag to skip debounced effect
+        isClearingRef.current = true;
+
+        // Clear any pending debounced updates
+        if (searchTimeout) {
+            clearTimeout(searchTimeout);
+            setSearchTimeout(null);
+        }
+
+        // Immediately clear filters (no debounce)
         setFilters({});
+        onFiltersChange({});
         onClearFilters();
     };
 
@@ -74,39 +116,43 @@ function DataFilter({
     };
 
     return (
-        <div className={`mb-4 ${className}`}>
+        <div className={`${className}`}>
             {/* Filter Toggle Button */}
-            <div className="flex items-center justify-between mb-2">
-                <Button
-                    color="gray"
-                    size="sm"
-                    onClick={toggleExpanded}
-                    className="flex items-center gap-2"
-                >
-                    <FaFilter className="w-4 h-4" />
-                    <span>Filters</span>
-                    {hasActiveFilters && (
-                        <span className="bg-blue-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">
-                            {
-                                Object.values(filters).filter(
-                                    (v) => v && v.toString().trim()
-                                ).length
-                            }
-                        </span>
-                    )}
-                </Button>
+            <div className="flex items-center justify-between mb-4">
+                {children}
 
-                {hasActiveFilters && (
-                    <Button
-                        color="light"
-                        size="sm"
-                        onClick={handleClearFilters}
-                        className="flex items-center gap-2"
+                <div className="flex gap-2">
+                    <SolidButton
+                        size={"xs"}
+                        color="gray"
+                        onClick={toggleExpanded}
+                        className="flex items-center gap-2 "
                     >
-                        <FaTimesAlt className="w-3 h-3" />
-                        <span>Clear</span>
-                    </Button>
-                )}
+                        <FaFilter className="w-4 h-4" />
+                        <span>Filters</span>
+                        {hasActiveFilters && (
+                            <span className="bg-blue-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                                {
+                                    Object.values(filters).filter(
+                                        (v) => v && v.toString().trim()
+                                    ).length
+                                }
+                            </span>
+                        )}
+                    </SolidButton>
+
+                    {hasActiveFilters && (
+                        <SolidButton
+                            color="light"
+                            size="xs"
+                            onClick={handleClearFilters}
+                            className="flex items-center gap-2"
+                        >
+                            <FaTimesAlt className="w-3 h-3" />
+                            <span>Clear</span>
+                        </SolidButton>
+                    )}
+                </div>
             </div>
 
             {/* Filter Panel */}
@@ -120,7 +166,28 @@ function DataFilter({
                             </h3>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {/* Preset Manager Section */}
+                        {presetManager && (
+                            <div className="flex  items-center gap-4 pt-4 border-t border-gray-600">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-medium text-gray-300">
+                                        Filter<br></br>Presets
+                                    </h4>
+                                </div>
+                                <PresetManager
+                                    category={presetManager.category}
+                                    currentFilters={
+                                        presetManager.currentFilters
+                                    }
+                                    currentSort={presetManager.currentSort}
+                                    onLoadPreset={presetManager.onLoadPreset}
+                                    userTenantId={presetManager.userTenantId!}
+                                    activeTenant={presetManager.activeTenant}
+                                />
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-gray-600">
                             {fields.map((field) => (
                                 <div key={field.name}>
                                     <InputText

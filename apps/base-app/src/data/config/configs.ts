@@ -24,6 +24,7 @@ import addons from "./addons";
 import applied_addons from "./applied_addons";
 import applied_plans from "./applied_plans";
 import notifications from "./notifications";
+import filterPresets from "./filterPresets";
 
 const basicConfigs = {
     books,
@@ -52,6 +53,7 @@ const basicConfigs = {
     addons,
     applied_addons,
     applied_plans,
+    filterPresets,
 };
 
 const dashboardConfig = {
@@ -77,6 +79,7 @@ const dashboardConfig = {
         addons,
         applied_addons,
         applied_plans,
+        filterPresets,
     },
     weddings: {
         projects: videography_projects,

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { Badge } from "flowbite-react";
+import { SortToggle } from "./SortToggle";
 
 interface TableProps {
     data: any;
@@ -34,6 +35,11 @@ interface TableProps {
     existingValues?: any;
     activeTenantId?: string;
     relatedDataByCategory?: Record<string, any[]>;
+    // Optional sorting support
+    sortableFields?: string[]; // Field names that can be sorted
+    currentSortField?: string;
+    currentSortOrder?: "asc" | "desc";
+    onSortChange?: (field: string, order: "asc" | "desc") => void;
 }
 
 const TableHover = ({
@@ -55,6 +61,10 @@ const TableHover = ({
     existingValues,
     activeTenantId,
     relatedDataByCategory = {},
+    sortableFields = [],
+    currentSortField = "",
+    currentSortOrder = "asc",
+    onSortChange,
 }: TableProps) => {
     const router = useRouter();
     const [headKeys, setHeadKeys] = useState(valuesToUse);
@@ -121,6 +131,12 @@ const TableHover = ({
                     >
                         {headKeys.map((value, index) => {
                             const val = value as any;
+                            const fieldValue = typeof val === "object" ? val.value : val;
+                            const isSortable = sortableFields.includes(fieldValue);
+                            const label = typeof val === "object" && val
+                                ? val?.label || val?.key
+                                : val;
+
                             return (
                                 <div
                                     className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${
@@ -130,11 +146,19 @@ const TableHover = ({
                                     }`}
                                     key={`table_head_${index}`}
                                 >
-                                    {typeof val === "object" && val
-                                        ? val?.label
-                                            ? val?.label
-                                            : val?.key
-                                        : val}
+                                    {isSortable && onSortChange ? (
+                                        <div className="flex items-center justify-center">
+                                            <SortToggle
+                                                field={fieldValue}
+                                                currentSortField={currentSortField}
+                                                currentSortOrder={currentSortOrder}
+                                                onSortChange={onSortChange}
+                                                label={label}
+                                            />
+                                        </div>
+                                    ) : (
+                                        label
+                                    )}
                                 </div>
                             );
                         })}

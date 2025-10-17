@@ -150,6 +150,16 @@ const weddings = {
                     ],
                 },
             ],*/
+            afterUpdate: [
+                // Broadcast refetch when visibility changes
+                // TODO: Optimize to use role-based websocket rooms (Option 3) to only broadcast to affected users
+                //       Currently broadcasts to entire tenant room (simple but less efficient for large tenants)
+                {
+                    type: "broadcastRefetch",
+                    category: "weddings",
+                    triggerFields: ["visibility"],
+                },
+            ],
             fieldList: [
                 {
                     name: "segments",

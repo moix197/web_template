@@ -77,7 +77,7 @@ const memberships = {
                     ],
                     valuesToUse: [
                         {
-                            key: "_scopeItemTitle",
+                            key: "title",
                             value: "title",
                         },
                     ],
@@ -85,7 +85,7 @@ const memberships = {
             ],
             notification: {
                 title: "Access Granted",
-                message: "You've been granted access to: {_scopeItemTitle}",
+                message: "You've been granted access to: {title}",
                 type: "info",
                 priority: "normal",
                 linkTo: {
@@ -93,6 +93,19 @@ const memberships = {
                     itemId: "scopeId",
                 },
             },
+        },
+        // Broadcast refetch to user so they see the item immediately
+        {
+            type: "broadcastRefetch",
+        },
+    ],
+
+    afterDelete: [
+        // Broadcast refetch to user so item disappears from their UI
+        // When membership is deleted, user loses access to the scope item
+        // The refetch will trigger API call with security layers → item won't be returned
+        {
+            type: "broadcastRefetch",
         },
     ],
 

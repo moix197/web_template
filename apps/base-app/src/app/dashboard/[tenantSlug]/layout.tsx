@@ -32,10 +32,6 @@ export default function TenantLayout({
     // Always provide a filter (never null) to ensure we fetch from API, not empty main array
     useDashboardData("notifications", setNotifications, false, null, {});
 
-    useEffect(() => {
-        console.log("notifications", notifications);
-    }, [notifications]);
-
     return (
         <>
             <TopBar

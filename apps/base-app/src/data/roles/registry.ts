@@ -39,6 +39,7 @@ export const industryRoleRegistry: Record<
                 "merchantAccounts:*",
                 "addons:*",
                 "applied_addons:*",
+                "filterPresets:*",
             ],
             fieldPermissions: {
                 userTenants: {
@@ -58,6 +59,7 @@ export const industryRoleRegistry: Record<
                 "tenants:update",
                 "invites:read",
                 "invites:update",
+                "filterPresets:*",
             ],
         },
     },
@@ -84,6 +86,7 @@ export const industryRoleRegistry: Record<
                 "applied_addons:*",
                 "roles:*",
                 "notifications:*",
+                "filterPresets:*",
             ],
         },
         admin: {
@@ -105,6 +108,7 @@ export const industryRoleRegistry: Record<
                 "addons:*",
                 "applied_addons:*",
                 "roles:*",
+                "filterPresets:*",
             ],
         },
         videographer: {
@@ -112,17 +116,20 @@ export const industryRoleRegistry: Record<
             label: "Videographer",
             permissions: [
                 "tasks:read",
-                "userTenants:read",
+                "userTenants:*",
                 "projects:read",
                 "weddings:read",
                 "plans:read",
                 "interests:read",
+                "memberships:read",
                 "notifications:read",
                 "notifications:update",
                 "notifications:delete",
                 "applied_plans:read",
                 "applied_addons:read",
                 "interests:create",
+                "tasks:update",
+                "filterPresets:*",
             ],
             fieldPermissions: {
                 projects: {
@@ -130,6 +137,9 @@ export const industryRoleRegistry: Record<
                 },
                 plans: {
                     read: ["name", "seqId", "code", "_id"],
+                },
+                tasks: {
+                    update: ["description"],
                 },
             },
         },
@@ -149,6 +159,7 @@ export const industryRoleRegistry: Record<
                 "plans:read",
                 "weddings:read",
                 "tasks:*",
+                "filterPresets:*",
             ],
             fieldPermissions: {
                 projects: {

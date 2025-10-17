@@ -19,6 +19,7 @@ interface Props {
     className?: string;
     /** keep for API compat; not used because we disable Flowbite variants */
     color?: string;
+    size?: string;
     spinner?: SpinnerOpts;
     disabled?: boolean;
     isLoading?: boolean;
@@ -35,7 +36,8 @@ const SolidButton = ({
     children,
     href,
     className = "",
-    color, // ignored on purpose
+    color = "none", // ignored on purpose
+    size,
     spinner = { size: "sm", color: "info", className: "" },
     onClick = undefined,
     disabled = false,
@@ -103,7 +105,8 @@ const SolidButton = ({
 
     const buttonProps = {
         className: finalClassName,
-        color: "none" as const,
+        color: color,
+        size: size,
         onClick: handleClick,
         ...(href ? { as: Link, href } : {}),
         disabled: disabled || isLoading,

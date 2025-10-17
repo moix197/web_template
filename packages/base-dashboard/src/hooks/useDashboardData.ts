@@ -1,7 +1,8 @@
 "use client";
 
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { hasActiveFilters } from "@moix197/helpers";
 
 function getNestedValue(obj: any, path: string) {
     if (!path || path.indexOf(".") === -1) return obj[path];
@@ -24,6 +25,16 @@ export function useDashboardData(
 
     const reqIdRef = useRef(0);
     const lastCategoryRef = useRef<string>("");
+
+    const mergedFilters = { ...individualFilter, ...filters };
+    const hasFilters = hasActiveFilters(mergedFilters);
+    const hasSorting = mergedFilters?._sort || mergedFilters?._order;
+
+    // Only watch ctx[category] when NOT using filters or sorting
+    // Use stable reference to prevent dependency array size changes
+    const watchedCategoryData = useMemo(() => {
+        return (hasFilters || hasSorting) ? null : ctx[category];
+    }, [hasFilters, hasSorting, ctx, category]);
 
     useEffect(() => {
         if (typeof category !== "string" || !category) return;
@@ -67,13 +78,11 @@ export function useDashboardData(
             );
         }
 
-        const mergedFilters = { ...individualFilter, ...filters };
-        const hasFilters = Object.keys(mergedFilters || {})?.length > 0;
-
         if (
             slice !== undefined &&
             slice !== null &&
             !hasFilters &&
+            !hasSorting &&
             !individualItem
         ) {
             apply(slice);
@@ -107,7 +116,7 @@ export function useDashboardData(
         individualItem,
         JSON.stringify(individualFilter),
         JSON.stringify(filters),
-        ctx[category],
+        watchedCategoryData, // Stable reference - always present, only changes when needed
         ctx.cacheVersion, // Watch for filtered cache invalidations
     ]);
 }

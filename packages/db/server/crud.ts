@@ -26,6 +26,7 @@ export interface GetDataFromDbProps {
     modelKey?: string;
     visibilityContext?: VisibilityContext;
     visibilityConfig?: VisibilityConfig;
+    sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
 }
 
 async function getDataFromDb({
@@ -37,6 +38,7 @@ async function getDataFromDb({
     modelKey,
     visibilityContext,
     visibilityConfig,
+    sort = {},
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -85,13 +87,11 @@ async function getDataFromDb({
     }
 
     const actualModelKey = modelKey || category;
-    console.log("////////////////////////////////////");
-    console.log("filter", filter);
-    console.log("////////////////////////////////////");
+
     const dataFromDb = await findDocuments(
         models[actualModelKey],
         filter,
-        {},
+        sort,
         select,
         populate
     );

@@ -9,7 +9,7 @@ import {
     mergeVisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
-import { buildDataScopeFilter } from "@moix197/helpers";
+import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 
 async function getDataRoute(req: Request): Promise<any> {
@@ -84,41 +84,8 @@ async function getDataRoute(req: Request): Promise<any> {
         };
     }
 
-    // Parse filters from URL parameters
-    let filterQuery: Record<string, any> = {};
-
-    if (filters) {
-        try {
-            const parsedFilters = JSON.parse(filters);
-
-            // Build MongoDB query from filters
-            Object.keys(parsedFilters).forEach((key) => {
-                const filterValue = parsedFilters[key];
-                if (
-                    filterValue &&
-                    typeof filterValue === "string" &&
-                    filterValue.trim() !== ""
-                ) {
-                    // Check if it looks like an ObjectId (24 hex chars) or other ID field
-                    if (
-                        key.toLowerCase().includes("id") &&
-                        /^[0-9a-fA-F]{24}$/.test(filterValue)
-                    ) {
-                        // Use exact match for ID fields
-                        filterQuery[key] = filterValue;
-                    } else {
-                        // Use regex for partial string matching (case-insensitive)
-                        filterQuery[key] = {
-                            $regex: filterValue,
-                            $options: "i",
-                        };
-                    }
-                }
-            });
-        } catch (e) {
-            console.warn("Invalid filters format:", e);
-        }
-    }
+    // Parse filters and sorting from URL parameters
+    let { filterQuery, sortObject } = parseFiltersAndSort(filters);
 
     // ============================================
     // Layer 5: Data Scope Enforcement
@@ -127,10 +94,10 @@ async function getDataRoute(req: Request): Promise<any> {
     // This runs AFTER frontend filters are parsed but BEFORE building the query
     // Owner/admin bypass this restriction automatically
     filterQuery = buildDataScopeFilter(
-        cfgForCat,      // Category config (contains scope field)
-        userTenant,     // Current user context
-        userToken,      // User auth token
-        filterQuery     // Frontend filters (potentially malicious)
+        cfgForCat, // Category config (contains scope field)
+        userTenant, // Current user context
+        userToken, // User auth token
+        filterQuery // Frontend filters (potentially malicious)
     );
 
     if (category == "roles") {
@@ -168,6 +135,7 @@ async function getDataRoute(req: Request): Promise<any> {
             modelKey,
             visibilityContext,
             visibilityConfig,
+            sort: sortObject,
         });
     } else {
         const modelKey = cfgForCat?.data?.model;
@@ -183,7 +151,15 @@ async function getDataRoute(req: Request): Promise<any> {
             modelKey,
             visibilityContext,
             visibilityConfig,
+            sort: sortObject,
         });
+    }
+
+    if (category == "userTenants") {
+        console.log("----------------------------");
+        console.log("paramsObject", paramsObject);
+        console.log("dataFromDb", dataFromDb);
+        console.log("----------------------------");
     }
 
     return {
