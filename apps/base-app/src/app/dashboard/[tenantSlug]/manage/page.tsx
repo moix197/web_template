@@ -7,30 +7,169 @@ import { MainWithTabs } from "@moix197/dashboard";
 import { postCall, TitleXl } from "@moix197/base-ui";
 import { useNotifications } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
-import { useParams } from "next/navigation";
-import { useContext, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useContext, useEffect, useState, useCallback, useMemo } from "react";
 
 function OptionsPage() {
     const { tenantSlug } = useParams() as { tenantSlug: string };
     const [existingValues, setExistingValues] = useState<any>({});
+    const [mainRelatedData, setMainRelatedData] = useState<any>({});
+    const [regularTabData, setRegularTabData] = useState<any>({});
+    const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
+    const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
+    const [activeTab, setActiveTab] = useState("general");
     const { showNotification } = useNotifications();
-    const { config, updateFrontData } = useContext(DashboardDataContext);
+    const { config, getAllItems, cacheVersion } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
+    const router = useRouter();
 
     useDashboardData("tenants", setExistingValues, { slug: tenantSlug });
 
-    async function update(formItem: object, cat: string, item_id: string) {
-        const postItem = {
-            data: formItem,
-            category: cat,
-            activeTenant: activeTenant || null,
-            id: item_id || existingValues?._id,
+    // Get related items configuration
+    const relatedItems = useMemo(
+        () => config["tenants"]?.forms?.update?.related || [],
+        [config]
+    );
+
+    const showAtMainItems = useMemo(
+        () =>
+            relatedItems.filter(
+                (item: any) => item.showAtMain || item.showAtMainTop
+            ),
+        [relatedItems]
+    );
+
+    const regularTabItems = useMemo(
+        () =>
+            relatedItems.filter(
+                (item: any) => !item.showAtMain && !item.showAtMainTop
+            ),
+        [relatedItems]
+    );
+
+    // Load data for showAtMain/showAtMainTop items
+    useEffect(() => {
+        if (!existingValues?._id || showAtMainItems.length === 0) {
+            setIsLoadingMainRelated(false);
+            return;
+        }
+
+        if (activeTab !== "general") {
+            setIsLoadingMainRelated(false);
+            return;
+        }
+
+        const loadMainRelatedData = async () => {
+            setIsLoadingMainRelated(true);
+            const result: Record<string, any> = {};
+
+            await Promise.all(
+                showAtMainItems.map(async (item: any) => {
+                    const filter = { [item.relatedValue]: existingValues._id };
+                    const data = await getAllItems(item.name, filter);
+                    result[item.name] = data || [];
+                })
+            );
+
+            setMainRelatedData(result);
+            setIsLoadingMainRelated(false);
         };
-        const result = await postCall("/api/update", postItem);
-        updateFrontData("tenants", existingValues?._id, formItem, result.err);
-        showNotification(result);
-        return result;
-    }
+
+        loadMainRelatedData();
+    }, [
+        existingValues?._id,
+        activeTab,
+        getAllItems,
+        showAtMainItems,
+        cacheVersion,
+    ]);
+
+    // Load data for regular tabs (only for active tab)
+    useEffect(() => {
+        if (
+            !existingValues?._id ||
+            activeTab === "general" ||
+            regularTabItems.length === 0
+        ) {
+            setIsLoadingRegularTab(false);
+            return;
+        }
+
+        const activeTabItem = regularTabItems.find(
+            (item: any) => item.name === activeTab
+        );
+
+        if (!activeTabItem) {
+            setIsLoadingRegularTab(false);
+            return;
+        }
+
+        const loadTabData = async () => {
+            setIsLoadingRegularTab(true);
+            const filter = { [activeTabItem.relatedValue]: existingValues._id };
+            const data = await getAllItems(activeTabItem.name, filter);
+
+            setRegularTabData((prev) => ({
+                ...prev,
+                [activeTabItem.name]: data || [],
+            }));
+            setIsLoadingRegularTab(false);
+        };
+
+        loadTabData();
+    }, [
+        existingValues?._id,
+        activeTab,
+        getAllItems,
+        regularTabItems,
+        cacheVersion,
+    ]);
+
+    const update = useCallback(
+        async (formItem: object, cat: string, item_id: string) => {
+            const postItem = {
+                data: formItem,
+                category: cat,
+                activeTenant: activeTenant || null,
+                id: item_id || existingValues?._id,
+            };
+            const result = await postCall("/api/update", postItem);
+            showNotification(result);
+            return result;
+        },
+        [activeTenant, existingValues?._id, showNotification]
+    );
+
+    const handleTabChange = useCallback(
+        (newTabSlug: string) => {
+            setActiveTab(newTabSlug || "general");
+        },
+        []
+    );
+
+    const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
+        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+
+        relatedItems.forEach((item) => {
+            tempObj[
+                item?.showAtMainTop
+                    ? "showAtMainTop"
+                    : item?.showAtMain
+                    ? "showAtMain"
+                    : "regular"
+            ].push(item);
+        });
+
+        return tempObj;
+    }, []);
+
+    const relatedItemsAry = useMemo(
+        () =>
+            relatedItems.length > 0
+                ? getRelatedItemsAndOrderByPosition(relatedItems)
+                : [],
+        [relatedItems, getRelatedItemsAndOrderByPosition]
+    );
 
     return (
         <div>
@@ -46,12 +185,17 @@ function OptionsPage() {
                         updateCb={update}
                         config={config}
                         activeTenantId={activeTenant?._id}
-                        relatedItemsAry={
-                            config["tenants"]?.forms?.update?.related
-                        }
+                        relatedItemsAry={relatedItemsAry}
                         arrayListItems={
                             config["tenants"]?.forms?.update?.arrayList
                         }
+                        mainRelatedData={mainRelatedData}
+                        regularTabData={regularTabData}
+                        activeTab={activeTab}
+                        router={router}
+                        onTabChange={handleTabChange}
+                        isLoadingMainRelated={isLoadingMainRelated}
+                        isLoadingRegularTab={isLoadingRegularTab}
                     ></MainWithTabs>
                 </main>
             )}
