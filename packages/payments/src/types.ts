@@ -5,6 +5,14 @@ export interface MercadoPagoCredentials {
     public_key?: string;
 }
 
+// Payment types for PayPal integration
+
+export interface PayPalCredentials {
+    pp_client_id: string;
+    pp_client_secret: string;
+    pp_merchant_id?: string;
+}
+
 export interface CreateCheckoutSessionParams {
     tenantId: string;
     amount: number;
@@ -47,4 +55,75 @@ export interface MercadoPagoPaymentData {
         email: string;
     };
     metadata?: any;
+}
+
+export interface PayPalOrderResponse {
+    id: string;
+    status: string;
+    purchase_units: Array<{
+        amount: {
+            currency_code: string;
+            value: string;
+        };
+        custom_id?: string;
+    }>;
+    payer?: {
+        email_address?: string;
+        payer_id?: string;
+    };
+    links: Array<{
+        href: string;
+        rel: string;
+    }>;
+}
+
+export interface PayPalCaptureResponse {
+    id: string;
+    status: string;
+    purchase_units: Array<{
+        payments: {
+            captures: Array<{
+                id: string;
+                status: string;
+                amount: {
+                    currency_code: string;
+                    value: string;
+                };
+            }>;
+        };
+    }>;
+}
+
+// PayPal Subscription types
+export interface CreateBillingPlanParams {
+    name: string;
+    description: string;
+    amount: number;
+    currency: string;
+    interval: "MONTH" | "YEAR";
+}
+
+export interface PayPalBillingPlanResponse {
+    id: string;
+    name: string;
+    description: string;
+    status: string;
+}
+
+export interface CreatePayPalSubscriptionParams {
+    billingPlanId: string;
+    tenantId: string;
+    subscriptionId: string;
+    successUrl: string;
+    cancelUrl: string;
+}
+
+export interface PayPalSubscriptionResponse {
+    id: string;
+    status: string;
+    links: Array<{
+        href: string;
+        rel: string;
+        method?: string;
+    }>;
 }

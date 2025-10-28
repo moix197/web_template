@@ -9,15 +9,40 @@ const subscriptions = {
         values: ["name", "totalAmount"],
         indexValueName: "",
     },
+    afterNew: [
+        {
+            type: "updateItem",
+            category: "subscriptions",
+            filter: {
+                tenantId: "tenantId",
+                parent_id: "parent_id",
+                parentModel: "parentModel",
+                status: "active",
+                _id: { $ne: "_id" },
+            },
+            data: {
+                status: "canceled",
+                cancelAt: new Date(),
+            },
+        },
+    ],
     forms: {
         new: [],
         read: {
             values: [
                 { name: "isActive" },
+                { name: "_id" },
                 { name: "price" },
                 { name: "currency" },
+                { name: "planId" },
+                { name: "parent_id" },
+                { name: "tenantId" },
+                { name: "ownerType" },
+                { name: "planName" },
                 { name: "interval" },
                 { name: "status" },
+                { name: "cancelAt" },
+                { name: "scheduledActivationDate" },
             ],
         },
         update: {

@@ -16,9 +16,10 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@paypal/react-paypal-js": "^8.9.2",
+        "flowbite-react": "*",
         "react": "*",
-        "react-dom": "*",
-        "flowbite-react": "*"
+        "react-dom": "*"
     },
     "devDependencies": {
         "postcss": "*",

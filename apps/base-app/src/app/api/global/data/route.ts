@@ -7,7 +7,11 @@ async function getSystemData(req: Request): Promise<any> {
     const paramsObject = Object.fromEntries(searchParams.entries());
     const { category } = paramsObject;
 
-    const validSystemCategories = ["plans", "paymentMethods"];
+    const validSystemCategories = [
+        "plans",
+        "paymentMethods",
+        "merchantAccounts",
+    ];
 
     if (!validSystemCategories.includes(category)) {
         throw new Error("Invalid category provided");

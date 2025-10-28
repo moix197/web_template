@@ -85,7 +85,7 @@ const invoiceSchema = new Schema(
 // Uniqueness: one invoice per tenant+parent for one_time
 invoiceSchema.index(
     { tenantId: 1, kind: 1, parentModel: 1, parent_id: 1 },
-    { unique: true, partialFilterExpression: { kind: "one_time" } }
+    { partialFilterExpression: { kind: "one_time" } }
 );
 
 // Uniqueness: one invoice per subscription per period (start timestamp)

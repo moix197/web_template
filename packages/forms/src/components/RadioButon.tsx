@@ -50,7 +50,7 @@ function RadioButton({
                                     >
                                         <Radio
                                             color="blue"
-                                            id={item.name}
+                                            id={`input_radio_${item.name}`}
                                             name={name}
                                             value={item.name}
                                             checked={value === item.value}

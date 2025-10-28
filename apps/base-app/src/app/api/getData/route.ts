@@ -28,6 +28,7 @@ async function getDataRoute(req: Request): Promise<any> {
     //const allowedTenantRoles =
     //	category == "tenants" || category == "users" ? [] : ["owner", "user"];
 
+    console.log("category", category);
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         action: "read",
@@ -137,6 +138,25 @@ async function getDataRoute(req: Request): Promise<any> {
             visibilityConfig,
             sort: sortObject,
         });
+    } else if (category == "checkoutSessions") {
+        const finalData = JSON.parse(filters);
+
+        const userOrOwner =
+            finalData?.billToId == activeTenantId
+                ? { ...finalData }
+                : { tenantId: activeTenantId };
+
+        const modelKey = cfgForCat?.data?.model;
+        dataFromDb = await getDataFromDb({
+            category,
+            data: { ...userOrOwner, ...filterQuery },
+            models: basicModels,
+            select,
+            modelKey,
+            visibilityContext,
+            visibilityConfig,
+            sort: sortObject,
+        });
     } else {
         const modelKey = cfgForCat?.data?.model;
         dataFromDb = await getDataFromDb({
@@ -153,13 +173,6 @@ async function getDataRoute(req: Request): Promise<any> {
             visibilityConfig,
             sort: sortObject,
         });
-    }
-
-    if (category == "userTenants") {
-        console.log("----------------------------");
-        console.log("paramsObject", paramsObject);
-        console.log("dataFromDb", dataFromDb);
-        console.log("----------------------------");
     }
 
     return {

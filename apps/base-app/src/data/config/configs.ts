@@ -4,6 +4,7 @@ import plans from "./plans";
 import payments from "./payments";
 import subscriptions from "./subscriptions";
 import transactions from "./transactions";
+import invoices from "./invoices";
 import users from "./users";
 import tenants from "./tenants";
 import userTenants from "./userTenants";
@@ -33,6 +34,7 @@ const basicConfigs = {
     merchantAccounts,
     payments,
     transactions,
+    invoices,
     users,
     tenants,
     userTenants,
@@ -68,6 +70,7 @@ const dashboardConfig = {
         merchantAccounts,
         subscriptions,
         transactions,
+        invoices,
         plans,
         checkoutSessions,
         expenses,

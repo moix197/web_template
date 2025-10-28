@@ -8,6 +8,7 @@ import {
     validateName,
     validateAmpleText,
     validateEmail,
+    validateApiCredential,
 } from "@moix197/validation";
 import { HelperText, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
@@ -117,6 +118,7 @@ function InputText({
         name: validateName,
         textAllowEmptyString: validateAmpleText,
         email: validateEmail,
+        apiCredential: validateApiCredential,
     };
 
     function validate(
@@ -218,6 +220,7 @@ function InputText({
                             }
                         }}
                         onChange={(e) => {
+                            console.log("e", e);
                             let hasError = validate(e.target.value);
                             if (hasError) return;
                             let newVal: any = "";

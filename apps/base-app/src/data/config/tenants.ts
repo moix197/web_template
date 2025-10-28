@@ -57,9 +57,9 @@ const tenants = {
             category: "subscriptions",
             insertedItemValues: {
                 parent_id: "_id",
+                billingAccountCustomerId: "_id", // Bill the TENANT (not user)
             },
             userValues: {
-                billingAccountCustomerId: "id",
                 "billToDisplay.name": "name",
                 "billToDisplay.email": "account",
             },
@@ -227,6 +227,47 @@ const tenants = {
                     name: "subscriptions",
                     relatedValue: "parent_id",
                     passedValue: "_id",
+                    relatedDataFilters: {
+                        status: [
+                            "payment_session_pending",
+                            "pending_activation",
+                            "scheduled",
+                            "active",
+                        ],
+                    },
+                    customComponent: "SelectionGrid",
+                    label: "Subscription Plan",
+                    componentProps: {
+                        // Data fetching configuration
+                        optionsCategory: "system.plans",
+                        currentItemField: "planId",
+                        extraDataCategory: "system.merchantAccounts",
+                        //extraDataFilters: { status: "connected" },
+                        // Payload field mapping
+                        itemIdField: "newPlanId",
+                        extraIdField: "merchantAccountId",
+                        // Display configuration
+                        displayConfig: {
+                            titleField: "name",
+                            subtitleField: "description",
+                            priceField: "price",
+                            currencyField: "currency",
+                            featuresField: "entitlements",
+                        },
+                        // Action configuration
+                        actionConfig: {
+                            endpoint: "/api/payments/upgrade-subscription",
+                            actionLabel: "Upgrade to this plan",
+                            currentLabel: "Current Plan",
+                            requiresExtraSelection: {
+                                label: "Choose payment method",
+                                displayField: "provider",
+                            },
+                            usePayPalButton: true,
+                            paypalButtonMode: "subscription",
+                        },
+                        gridCols: 3,
+                    },
                 },
                 {
                     name: "merchantAccounts",
@@ -249,6 +290,12 @@ const tenants = {
                             {
                                 key: "status",
                                 value: "status",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
                                 className: "sm:justify-center",
                             },
                         ],

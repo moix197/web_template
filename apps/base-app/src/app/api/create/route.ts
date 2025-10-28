@@ -58,10 +58,6 @@ async function create(req: Request): Promise<CreateResponse> {
         },
     });
 
-    console.log("--------------------------------------------");
-    console.log("userTenant", userTenant);
-    console.log("body", body);
-    console.log("--------------------------------------------");
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry || null
     );

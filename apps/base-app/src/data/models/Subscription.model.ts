@@ -14,7 +14,13 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: ["tenants", "books", "weddings", "gymMemberships" /*...*/],
+            enum: [
+                "tenants",
+                "projects",
+                "books",
+                "weddings",
+                "gymMemberships" /*...*/,
+            ],
         },
 
         ownerType: {
@@ -73,26 +79,37 @@ const subscriptionSchema = new Schema(
         billToDisplay: { name: String, email: String, phone: String },
         status: {
             type: String,
-            enum: ["active", "paused", "canceled"],
-            default: "active",
+            enum: [
+                "active",
+                "pending",
+                "payment_session_pending",
+                "pending_activation",
+                "paused",
+                "cancelled",
+                "scheduled",
+                "expired",
+            ],
+            default: "pending",
             index: true,
         },
         startAt: { type: Date, default: Date.now },
         cancelAt: { type: Date, default: null },
         currentPeriodStart: { type: Date, default: Date.now },
         currentPeriodEnd: { type: Date },
+        scheduledActivationDate: {
+            type: Date,
+            default: null,
+            // When subscription should activate (for downgrades scheduled for future)
+        },
     },
     { timestamps: true }
 );
 
-subscriptionSchema.index(
-    { tenantId: 1, parentModel: 1, parent_id: 1 },
-    { unique: true }
-);
-subscriptionSchema.pre(/^find/, function (next) {
+subscriptionSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1 });
+/*subscriptionSchema.pre(/^find/, function (next) {
     (this as any).populate({ path: "planId", select: "name" });
     next();
-});
+});*/
 
 const Subscription =
     models.Subscription || model("Subscription", subscriptionSchema);

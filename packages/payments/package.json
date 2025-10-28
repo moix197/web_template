@@ -17,6 +17,7 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
+        "@paypal/checkout-server-sdk": "^1.0.3",
         "mercadopago": "^2.9.0",
         "react": "*",
         "react-dom": "*"

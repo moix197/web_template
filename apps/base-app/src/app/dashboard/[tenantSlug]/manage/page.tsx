@@ -9,6 +9,7 @@ import { useNotifications } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
 import { useParams, useRouter } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 function OptionsPage() {
     const { tenantSlug } = useParams() as { tenantSlug: string };
@@ -19,11 +20,26 @@ function OptionsPage() {
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const [activeTab, setActiveTab] = useState("general");
     const { showNotification } = useNotifications();
-    const { config, getAllItems, cacheVersion } = useContext(DashboardDataContext);
+    const { config, getAllItems, cacheVersion } =
+        useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
+    const [systemMerchantAccounts, setSystemMerchantAccounts] =
+        useState<any>(null);
 
     useDashboardData("tenants", setExistingValues, { slug: tenantSlug });
+
+    // Fetch system merchant accounts for PayPal integration
+    useDashboardData(
+        "system.merchantAccounts",
+        setSystemMerchantAccounts,
+        false,
+        null
+    );
+
+    // Get PayPal client ID from first connected merchant account
+    const paypalClientId =
+        systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
 
     // Get related items configuration
     const relatedItems = useMemo(
@@ -65,7 +81,11 @@ function OptionsPage() {
 
             await Promise.all(
                 showAtMainItems.map(async (item: any) => {
-                    const filter = { [item.relatedValue]: existingValues._id };
+                    const filter = {
+                        [item.relatedValue]: existingValues._id,
+                        ...(item.relatedDataFilters || {}),
+                    };
+                    console.log("filter", filter);
                     const data = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
                 })
@@ -106,7 +126,10 @@ function OptionsPage() {
 
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
-            const filter = { [activeTabItem.relatedValue]: existingValues._id };
+            const filter = {
+                [activeTabItem.relatedValue]: existingValues._id,
+                ...(activeTabItem.relatedDataFilters || {}),
+            };
             const data = await getAllItems(activeTabItem.name, filter);
 
             setRegularTabData((prev) => ({
@@ -140,12 +163,9 @@ function OptionsPage() {
         [activeTenant, existingValues?._id, showNotification]
     );
 
-    const handleTabChange = useCallback(
-        (newTabSlug: string) => {
-            setActiveTab(newTabSlug || "general");
-        },
-        []
-    );
+    const handleTabChange = useCallback((newTabSlug: string) => {
+        setActiveTab(newTabSlug || "general");
+    }, []);
 
     const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
         const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
@@ -171,7 +191,7 @@ function OptionsPage() {
         [relatedItems, getRelatedItemsAndOrderByPosition]
     );
 
-    return (
+    const content = (
         <div>
             {existingValues?._id && (
                 <main className="flex-1  py-6 p-0 md:p-6 flex flex-wrap">
@@ -201,6 +221,26 @@ function OptionsPage() {
             )}
         </div>
     );
+
+    // Wrap with PayPalScriptProvider if clientId is available
+    if (paypalClientId) {
+        return (
+            <PayPalScriptProvider
+                options={{
+                    clientId: paypalClientId,
+                    currency: "USD",
+                    vault: true,
+                    components: "buttons",
+                    intent: "subscription",
+                }}
+            >
+                {content}
+            </PayPalScriptProvider>
+        );
+    }
+
+    // Return content without provider if no PayPal merchant account
+    return content;
 }
 
 export default OptionsPage;

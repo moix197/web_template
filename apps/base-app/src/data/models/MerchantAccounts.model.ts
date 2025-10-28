@@ -82,27 +82,98 @@ MerchantAccountSchema.pre(
     async function (next) {
         const update = this.getUpdate() as any;
 
-        // Check if credentials are being updated
+        // Check for EITHER full credentials object OR flattened credential fields
+        let hasCredentialUpdate = false;
+        let credentialsToEncrypt: any = {};
+
+        // Case 1: Full credentials object (update.$set.credentials)
         if (update && update.$set && update.$set.credentials) {
             const credentials = update.$set.credentials;
-
-            // Only encrypt if credentials exist and are not already encrypted
             if (
                 credentials &&
                 Object.keys(credentials).length > 0 &&
                 !isEncrypted(credentials)
             ) {
-                try {
-                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
-                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                hasCredentialUpdate = true;
+                credentialsToEncrypt = credentials;
+            }
+        }
 
-                    if (!masterKey || !salt) {
-                        throw new Error(
-                            "Missing encryption keys in environment variables"
-                        );
+        // Case 2: Flattened credentials (update.$set["credentials.pp_client_id"])
+        if (!hasCredentialUpdate && update && update.$set) {
+            const flattenedCreds: any = {};
+            let hasAnyCredField = false;
+
+            for (const key in update.$set) {
+                if (key.startsWith("credentials.")) {
+                    const credKey = key.replace("credentials.", "");
+                    flattenedCreds[credKey] = update.$set[key];
+                    hasAnyCredField = true;
+                }
+            }
+
+            if (hasAnyCredField) {
+                // Fetch existing credentials and merge
+                const filter = this.getFilter();
+                const existingDoc = await this.model
+                    .findOne(filter)
+                    .select("credentials tenantId");
+
+                if (existingDoc) {
+                    // Decrypt existing if encrypted
+                    let existingCreds = existingDoc.credentials;
+                    if (
+                        typeof existingCreds === "string" &&
+                        isEncrypted(existingCreds)
+                    ) {
+                        const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
+                        const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                        if (masterKey && salt) {
+                            existingCreds = decryptCredentials(
+                                existingCreds,
+                                masterKey,
+                                salt,
+                                existingDoc.tenantId.toString()
+                            );
+                        }
                     }
 
-                    // Get tenantId by fetching the existing document
+                    // Merge with new values
+                    credentialsToEncrypt = {
+                        ...(typeof existingCreds === "object"
+                            ? existingCreds
+                            : {}),
+                        ...flattenedCreds,
+                    };
+                    hasCredentialUpdate = true;
+
+                    // Remove flattened keys from update
+                    for (const key in update.$set) {
+                        if (key.startsWith("credentials.")) {
+                            delete update.$set[key];
+                        }
+                    }
+                }
+            }
+        }
+
+        // Encrypt if needed
+        if (hasCredentialUpdate) {
+            try {
+                const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
+                const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+
+                if (!masterKey || !salt) {
+                    throw new Error(
+                        "Missing encryption keys in environment variables"
+                    );
+                }
+
+                // Get tenantId
+                let tenantId: string;
+                if (update.$set && update.$set.tenantId) {
+                    tenantId = update.$set.tenantId.toString();
+                } else {
                     const filter = this.getFilter();
                     const existingDoc = await this.model
                         .findOne(filter)
@@ -113,18 +184,22 @@ MerchantAccountSchema.pre(
                             "Could not find document or tenantId for credential encryption"
                         );
                     }
-
-                    // Encrypt credentials with tenant-specific key
-                    update.$set.credentials = encryptCredentials(
-                        credentials,
-                        masterKey,
-                        salt,
-                        existingDoc.tenantId.toString()
-                    );
-                } catch (error) {
-                    console.error("Encryption failed during update:", error);
-                    return next(error as any);
+                    tenantId = existingDoc.tenantId.toString();
                 }
+
+                // Encrypt merged credentials
+                const encrypted = encryptCredentials(
+                    credentialsToEncrypt,
+                    masterKey,
+                    salt,
+                    tenantId
+                );
+
+                // Set encrypted value (replaces all credential fields)
+                update.$set.credentials = encrypted;
+            } catch (error) {
+                console.error("Encryption failed during update:", error);
+                return next(error as any);
             }
         }
 

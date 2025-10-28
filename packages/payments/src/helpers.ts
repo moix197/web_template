@@ -1,5 +1,5 @@
 // Package-specific helpers for payment processing
-import type { MercadoPagoCredentials } from "./types";
+import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
 
 /**
  * Validate MercadoPago credentials format
@@ -9,6 +9,19 @@ export function validateMercadoPagoCredentials(credentials: any): credentials is
         credentials &&
         typeof credentials.access_token === "string" &&
         credentials.access_token.trim().length > 0
+    );
+}
+
+/**
+ * Validate PayPal credentials format
+ */
+export function validatePayPalCredentials(credentials: any): credentials is PayPalCredentials {
+    return (
+        credentials &&
+        typeof credentials.pp_client_id === "string" &&
+        credentials.pp_client_id.trim().length > 0 &&
+        typeof credentials.pp_client_secret === "string" &&
+        credentials.pp_client_secret.trim().length > 0
     );
 }
 
@@ -52,3 +65,46 @@ export function isValidCurrency(currency: string): boolean {
     const validCurrencies = ["ARS", "BRL", "CLP", "MXN", "COP", "PEN", "UYU", "USD"];
     return validCurrencies.includes(currency.toUpperCase());
 }
+
+// Export payment helper functions
+export { findOrCreatePaymentContact } from "./helpers/contact";
+export type { FindOrCreateContactParams } from "./helpers/contact";
+export { findOrCreatePaymentInvoice } from "./helpers/invoice";
+export type { FindOrCreateInvoiceParams } from "./helpers/invoice";
+export { initializePaymentProvider } from "./helpers/provider";
+export type { InitializeProviderParams } from "./helpers/provider";
+
+// Export webhook helpers (shared across providers)
+export {
+    processPaymentWebhook,
+    determineInvoiceStatus,
+    parsePaymentReference,
+    updateSubscriptionFromWebhook,
+    createRecurringInvoiceAndTransaction,
+} from "./helpers/webhook";
+
+// Export subscription helpers (shared across providers)
+export {
+    getOrCreateBillingPlan,
+    mapIntervalToProvider,
+} from "./helpers/subscription";
+
+// Export period calculation helpers (provider-agnostic)
+export {
+    calculatePeriodEnd,
+    calculateDaysBetween,
+    calculateDaysInInterval,
+} from "./helpers/periods";
+
+// Export proration helpers (provider-agnostic)
+export {
+    calculateProratedCharge,
+    shouldProrate,
+} from "./helpers/proration";
+export type {
+    ProratedChargeParams,
+    ProratedChargeResult,
+} from "./helpers/proration";
+
+// Export deduplication helper (provider-agnostic)
+export { findOrReturnExistingPaymentSession } from "./helpers/deduplication";
