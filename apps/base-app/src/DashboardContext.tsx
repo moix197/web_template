@@ -26,6 +26,7 @@ import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
+import invoicesConfig from "@/data/config/invoices";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -51,6 +52,7 @@ const configMetadata: Record<string, any> = {
     addons: { icon: (addonsConfig.data as any)?.icon },
     notifications: { icon: (notificationsConfig.data as any)?.icon },
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
+    invoices: { icon: (invoicesConfig.data as any)?.icon },
 };
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
@@ -130,6 +132,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "memberships",
                                     "notifications",
                                     "filterPresets",
+                                    "invoices",
                                 ].includes(name)
                             )
                             .map(([name, config]) => ({ name, config })),
@@ -178,7 +181,11 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     DataHandlerContainer={DashboardDataContainer}
                     activeTenantSlug=""
                     configByTenant={{
-                        common: { categories: [] },
+                        common: {
+                            categories: [
+                                { name: "tenants", config: tenantsConfig },
+                            ],
+                        },
                         weddings: { categories: [] },
                         gyms: { categories: [] },
                     }}

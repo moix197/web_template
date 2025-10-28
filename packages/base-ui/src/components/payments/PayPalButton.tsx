@@ -1,0 +1,292 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+    PayPalButtons,
+    PayPalButtonsComponentProps,
+    usePayPalScriptReducer,
+} from "@paypal/react-paypal-js";
+import { SolidButton } from "../buttons/GeneralButtons";
+
+export interface PayPalButtonProps {
+    planId: string;
+    merchantAccountId: string;
+    activeTenant: any; // REQUIRED: Active tenant for security/isolation
+    mode?: "one-time" | "subscription"; // Payment mode (default: "one-time")
+    contactId?: string; // Optional: B2B flow (one-time only)
+    parentModel?: string; // Optional: defaults to Plan (one-time only)
+    parentId?: string; // Optional: defaults to planId (one-time only)
+    onSuccess: (orderId: string) => void;
+    onError: (error: any) => void;
+    onCancel?: () => void;
+    className?: string;
+}
+
+/**
+ * Internal component that renders PayPal buttons with loading state
+ * Must be wrapped by PayPalScriptProvider to use usePayPalScriptReducer
+ */
+function PayPalButtonsWrapper({
+    mode,
+    createOrder,
+    createSubscription,
+    handleApprove,
+    handleError,
+    handleCancel,
+}: {
+    mode: "one-time" | "subscription";
+    createOrder: PayPalButtonsComponentProps["createOrder"];
+    createSubscription: PayPalButtonsComponentProps["createSubscription"];
+    handleApprove: PayPalButtonsComponentProps["onApprove"];
+    handleError: PayPalButtonsComponentProps["onError"];
+    handleCancel: PayPalButtonsComponentProps["onCancel"];
+}) {
+    const [{ isPending, isRejected, isResolved, ...others }] =
+        usePayPalScriptReducer();
+
+    if (isPending) {
+        return (
+            <SolidButton disabled isLoading={true}>
+                Loading PayPal...
+            </SolidButton>
+        );
+    }
+
+    if (isRejected) {
+        return (
+            <SolidButton disabled className="!bg-red-600">
+                Failed to load PayPal
+            </SolidButton>
+        );
+    }
+
+    if (isResolved) {
+        return (
+            <PayPalButtons
+                {...(mode === "subscription"
+                    ? { createSubscription }
+                    : { createOrder })}
+                onApprove={handleApprove}
+                onError={handleError}
+                onCancel={handleCancel}
+                style={{
+                    layout: "vertical",
+                    color: "blue",
+                }}
+            />
+        );
+    }
+
+    return <div>okaaaaaaaaaaa</div>;
+}
+
+/**
+ * PayPal Smart Button Component using official React library
+ *
+ * IMPORTANT: This component must be wrapped by PayPalScriptProvider at a higher level
+ * (e.g., page level) with the appropriate clientId.
+ *
+ * Uses @paypal/react-paypal-js for proper React integration
+ */
+export function PayPalButton({
+    planId,
+    merchantAccountId,
+    activeTenant,
+    mode = "one-time",
+    contactId,
+    parentModel,
+    parentId,
+    onSuccess,
+    onError,
+    onCancel,
+    className = "",
+}: PayPalButtonProps) {
+    const [error, setError] = useState<string | null>(null);
+
+    // createOrder handler for PayPal (one-time payments)
+    const createOrder: PayPalButtonsComponentProps["createOrder"] =
+        async () => {
+            try {
+                if (mode === "subscription") {
+                    // For subscriptions, we need to create subscription and get approval URL
+                    // This will be handled by createSubscription instead
+                    throw new Error(
+                        "Use createSubscription for subscription mode"
+                    );
+                }
+
+                const response = await fetch(
+                    "/api/payments/paypal/create-order",
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            planId,
+                            merchantAccountId,
+                            activeTenant,
+                            contactId,
+                            parentModel,
+                            parentId,
+                        }),
+                    }
+                );
+
+                const data = await response.json();
+
+                if (data.err || !data.data?.orderId) {
+                    const errorMessage =
+                        data.message || "Failed to create order";
+                    throw new Error(errorMessage);
+                }
+
+                return data.data.orderId;
+            } catch (err: any) {
+                const errorMsg = err.message || "Unexpected error occurred";
+                setError(errorMsg);
+                onError(err);
+                throw err;
+            }
+        };
+
+    // createSubscription handler for PayPal (subscription payments)
+    const createSubscription: PayPalButtonsComponentProps["createSubscription"] =
+        async () => {
+            try {
+                console.log("Creating subscription...");
+                console.log("planId (newPlanId):", planId);
+                console.log("merchantAccountId:", merchantAccountId);
+                console.log("activeTenant:", activeTenant);
+
+                const response = await fetch(
+                    "/api/payments/upgrade-subscription",
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            newPlanId: planId,
+                            merchantAccountId,
+                            activeTenant,
+                        }),
+                    }
+                );
+
+                const data = await response.json();
+
+                console.log("✅ API Response:", data);
+
+                if (data.err || !data.data?.subscriptionId) {
+                    const errorMessage =
+                        data.message || "Failed to create subscription";
+                    console.error(
+                        "❌ Subscription creation failed:",
+                        errorMessage
+                    );
+                    throw new Error(errorMessage);
+                }
+
+                console.log(
+                    "✅ Subscription ID to return to PayPal:",
+                    data.data.subscriptionId
+                );
+                console.log(
+                    "Subscription ID type:",
+                    typeof data.data.subscriptionId
+                );
+                console.log(
+                    "Subscription ID length:",
+                    data.data.subscriptionId?.length
+                );
+
+                // Return the subscription ID - PayPal SDK will handle approval URL
+                return data.data.subscriptionId;
+            } catch (err: any) {
+                const errorMsg = err.message || "Unexpected error occurred";
+                setError(errorMsg);
+                onError(err);
+                throw err;
+            }
+        };
+
+    // onApprove handler (handles both one-time and subscription approvals)
+    const handleApprove: PayPalButtonsComponentProps["onApprove"] = async (
+        data
+    ) => {
+        try {
+            if (mode === "subscription") {
+                // For subscriptions, approval happens via webhook
+                // No capture needed - just notify success
+                console.log("Subscription approved:", data.subscriptionID);
+                onSuccess(data.subscriptionID || "");
+            } else {
+                // For one-time payments, capture the payment
+                const response = await fetch("/api/payments/paypal/capture", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        orderId: data.orderID,
+                        activeTenant: activeTenant,
+                    }),
+                });
+
+                const result = await response.json();
+
+                if (result.err || !result.data) {
+                    const errorMessage =
+                        result.message || "Failed to capture payment";
+                    throw new Error(errorMessage);
+                }
+
+                // Success - call the onSuccess callback
+                onSuccess(data.orderID);
+            }
+        } catch (err: any) {
+            const errorMsg =
+                err.message ||
+                (mode === "subscription"
+                    ? "Subscription approval failed"
+                    : "Payment capture failed");
+            setError(errorMsg);
+            onError(err);
+        }
+    };
+
+    // onError handler
+    const handleError: PayPalButtonsComponentProps["onError"] = (err) => {
+        const errorMessage =
+            typeof err === "object" && err !== null && "message" in err
+                ? String(err.message)
+                : "Payment failed";
+        setError(errorMessage);
+        onError(err);
+    };
+
+    // onCancel handler
+    const handleCancel: PayPalButtonsComponentProps["onCancel"] = () => {
+        if (onCancel) {
+            onCancel();
+        }
+    };
+
+    if (error) {
+        return (
+            <div className={className}>
+                <SolidButton disabled className="!bg-red-600">
+                    {error}
+                </SolidButton>
+            </div>
+        );
+    }
+
+    return (
+        <div className={className}>
+            <PayPalButtonsWrapper
+                mode={mode}
+                createOrder={createOrder}
+                createSubscription={createSubscription}
+                handleApprove={handleApprove}
+                handleError={handleError}
+                handleCancel={handleCancel}
+            />
+        </div>
+    );
+}

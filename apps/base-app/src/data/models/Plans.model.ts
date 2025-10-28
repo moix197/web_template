@@ -34,15 +34,8 @@ const planSchema = new Schema(
         currency: { type: String, default: "USD", uppercase: true },
         interval: {
             type: String,
-            enum: [
-                "one_time",
-                "per_unit",
-                "per_hour",
-                "per_month",
-                "per_year",
-                "unlimited",
-            ],
-            default: "one_time",
+            enum: ["once", "unit", "hour", "month", "year", "unlimited"],
+            default: "once",
         },
         intervalCount: { type: Number, default: 1 }, // every N intervals
         status: {

@@ -18,7 +18,7 @@ export type DashboardConfig = {
 };
 
 const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
-const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans"]);
+const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans", "merchantAccounts"]);
 
 function arraysHaveSameMembers(a: string[], b: string[]) {
     if (a.length !== b.length) return false;
@@ -157,6 +157,43 @@ function DashboardDataContainer({
     const lastReqIdRef = useRef<Map<string, number>>(new Map());
     const lastSystemReqIdRef = useRef(0);
 
+    const getSystemItems = useCallback(
+        async (category: string, filters?: any) => {
+            if (!category) return;
+
+            const key = `system.${category}`;
+            if (inflightSystemRef.current.has(key)) return;
+            if (Array.isArray(systemDataByCategory[category])) return;
+
+            inflightSystemRef.current.add(key);
+            const requestId = ++lastSystemReqIdRef.current;
+
+            const response = await getCall("/api/global/data", {
+                category,
+                filters: filters ? JSON.stringify(filters) : undefined,
+            });
+
+            if (requestId !== lastSystemReqIdRef.current) {
+                inflightSystemRef.current.delete(key);
+                return;
+            }
+            if (response?.err) {
+                console.error(
+                    "Error fetching system data:",
+                    response.err?.message || response.err
+                );
+                inflightSystemRef.current.delete(key);
+                return;
+            }
+
+            setSystemCategoryData(category, response?.result?.value ?? []);
+            inflightSystemRef.current.delete(key);
+
+            return response?.result?.value;
+        },
+        [systemDataByCategory, setSystemCategoryData]
+    );
+
     const getAllItems = useCallback(
         async function getAllItems(
             category: string,
@@ -171,6 +208,12 @@ function DashboardDataContainer({
 
             // Merge individualFilter (data) with filters
             const mergedFilters = { ...data, ...filters };
+
+            // Detect system. prefix and route to getSystemItems
+            if (category.startsWith("system.")) {
+                const systemCategory = category.substring(7); // Remove "system."
+                return await getSystemItems(systemCategory, mergedFilters);
+            }
 
             const hasFilters = hasActiveFilters(mergedFilters);
 
@@ -245,41 +288,7 @@ function DashboardDataContainer({
             inflightRef.current.delete(key);
             return result;
         },
-        [activeTenantId, preserveCategories, setCategoryData]
-    );
-
-    const getSystemItems = useCallback(
-        async (category: string) => {
-            if (!category) return;
-
-            const key = `system::${category}`;
-            if (inflightSystemRef.current.has(key)) return;
-            if (Array.isArray(systemDataByCategory[category])) return;
-
-            inflightSystemRef.current.add(key);
-            const requestId = ++lastSystemReqIdRef.current;
-
-            const response = await getCall("/api/global/data", { category });
-
-            if (requestId !== lastSystemReqIdRef.current) {
-                inflightSystemRef.current.delete(key);
-                return;
-            }
-            if (response?.err) {
-                console.error(
-                    "Error fetching system data:",
-                    response.err?.message || response.err
-                );
-                inflightSystemRef.current.delete(key);
-                return;
-            }
-
-            setSystemCategoryData(category, response?.result?.value ?? []);
-            inflightSystemRef.current.delete(key);
-
-            return response?.result?.value;
-        },
-        [systemDataByCategory, setSystemCategoryData]
+        [activeTenantId, preserveCategories, setCategoryData, getSystemItems]
     );
 
     const getAssignedItems = useCallback(
@@ -446,12 +455,15 @@ function DashboardDataContainer({
 
     const removeItemFromFrontData = useCallback(
         (category: string, id: string, isError: boolean) => {
+            console.log("category removing", category);
             if (isError) return;
+            console.log("filteredDataCacheRef", filteredDataCacheRef);
 
             console.log(`[Context] Removing ${category}:${id} from all caches`);
 
             // Remove from all filtered caches
             const keysToUpdate: string[] = [];
+
             filteredDataCacheRef.current.forEach((cachedArray, key) => {
                 if (key.startsWith(`${category}::`)) {
                     keysToUpdate.push(key);
@@ -496,9 +508,11 @@ function DashboardDataContainer({
                     keysToDelete.push(key);
                 }
             });
-            keysToDelete.forEach((key) =>
-                filteredDataCacheRef.current.delete(key)
-            );
+            keysToDelete.forEach((key) => {
+                filteredDataCacheRef.current.delete(key);
+                // Clear inflight guard to allow immediate refetch
+                inflightRef.current.delete(key);
+            });
 
             // Clear main category cache
             setCategoryData(category, null);
@@ -546,7 +560,10 @@ function DashboardDataContainer({
                 const response = await getCall("/api/getData", {
                     category: "userTenants",
                     activeTenantId,
-                    filters: JSON.stringify({ userId, tenantId: activeTenantId }),
+                    filters: JSON.stringify({
+                        userId,
+                        tenantId: activeTenantId,
+                    }),
                 });
 
                 if (response?.err) {

@@ -1,0 +1,92 @@
+/**
+ * Payment Contact Helper - designed to be hook-compatible
+ *
+ * Current: Called directly from payment routes
+ * Future: Can be wrapped in custom hook for config-driven payments:
+ *   { type: "payment:findOrCreateContact", params: {...} }
+ *
+ * @package @moix197/payments
+ */
+
+import { getDataFromDb, addItemToDb } from "@moix197/db";
+
+export interface FindOrCreateContactParams {
+    tenantId: string;
+    userTenant?: any;
+    userToken?: any;
+    contactId?: string; // For B2B admin flow
+    models: any;
+}
+
+/**
+ * Find or create a Contact record for payment processing
+ *
+ * Flow:
+ * 1. If contactId provided (B2B) → fetch and validate
+ * 2. Else if userTenant provided (B2C) → find by userTenantId
+ * 3. If not found → auto-create from userToken
+ * 4. Return Contact object
+ */
+export async function findOrCreatePaymentContact(
+    params: FindOrCreateContactParams
+): Promise<any> {
+    const { tenantId, userTenant, userToken, contactId, models } = params;
+
+    // B2B Flow: Admin specifies customer contact
+    if (contactId) {
+        const contacts = await getDataFromDb({
+            category: "contacts",
+            data: {
+                _id: contactId,
+                tenantId: tenantId,
+            },
+            models,
+        });
+
+        if (!contacts || contacts.length === 0) {
+            throw new Error("Specified contact not found or not accessible");
+        }
+
+        return contacts[0];
+    }
+
+    // B2C Flow: Find existing contact linked to user's account
+    if (userTenant) {
+        const existingContacts = await getDataFromDb({
+            category: "contacts",
+            data: {
+                tenantId: tenantId,
+                userTenantId: userTenant._id,
+            },
+            models,
+        });
+
+        if (existingContacts && existingContacts.length > 0) {
+            return existingContacts[0];
+        }
+    }
+
+    // Auto-create Contact from user's account (B2C self-service)
+    if (!userToken) {
+        throw new Error(
+            "Cannot create contact: missing user authentication data"
+        );
+    }
+
+    const newContact = await addItemToDb({
+        category: "contacts",
+        data: {
+            tenantId: tenantId,
+            userTenantId: userTenant?._id || null,
+            displayName: userToken.name || userToken.email,
+            email: userToken.email,
+            kind: "person",
+            roles: ["customer"],
+            defaultCurrency: "USD",
+            isActive: true,
+        },
+        models,
+    });
+
+    return newContact;
+}

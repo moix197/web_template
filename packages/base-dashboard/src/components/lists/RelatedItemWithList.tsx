@@ -1,7 +1,11 @@
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
-import { postCall, ListSkeleton } from "@moix197/base-ui";
+import {
+    postCall,
+    ListSkeleton,
+    SelectionGridRelatedWrapper,
+} from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { useNotifications } from "@moix197/notifications";
 import { useEffect } from "react";
@@ -75,7 +79,17 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
-    return relatedItem?.showListInput ? (
+    return relatedItem?.customComponent === "SelectionGrid" ? (
+        <SelectionGridRelatedWrapper
+            existingValues={relatedItem.values || []}
+            relatedItemData={relatedItem.values || []}
+            category={category}
+            relatedItem={relatedItem}
+            activeTenantId={activeTenantId}
+            parentId={parentId}
+            reloadData={reloadData}
+        />
+    ) : relatedItem?.showListInput ? (
         <RelatedListInput
             existingValues={relatedItem.values}
             category={category}

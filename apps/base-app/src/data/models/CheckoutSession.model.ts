@@ -52,6 +52,18 @@ const CheckoutSessionSchema = new Schema(
             default: () => new Date(Date.now() + 1000 * 60 * 30),
         },
 
+        // Beneficiary tracking (who the payment is for)
+        billToModel: {
+            type: String,
+            required: true,
+            index: true,
+        },
+        billToId: {
+            type: Types.ObjectId,
+            required: true,
+            index: true,
+        },
+
         meta: { type: Schema.Types.Mixed, default: {} },
     },
     { timestamps: true }

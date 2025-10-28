@@ -27,6 +27,20 @@ const checkoutSessions = {
         },
     ],
     forms: {
+        read: {
+            values: [
+                { name: "kind" },
+                { name: "targetModel" },
+                { name: "targetId" },
+                { name: "provider" },
+                { name: "currency" },
+                { name: "amount" },
+                { name: "approvalUrl" },
+                { name: "billToId" },
+                { name: "tenantId" },
+                { name: "status" },
+            ],
+        },
         new: [
             {
                 name: "planId",
@@ -56,13 +70,49 @@ const checkoutSessions = {
                 validation: "textAllowEmptyString",
                 options: "subscriptions", // If paying for subscription
             },
+            {
+                name: "contactId",
+                label: "Customer (Optional - auto-detected for logged-in users)",
+                type: "select",
+                validation: "textAllowEmptyString",
+                options: "contacts",
+            },
+            {
+                name: "parentModel",
+                label: "Parent Model (Optional - defaults to Plan)",
+                type: "text",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "parentId",
+                label: "Parent ID (Optional - defaults to Plan ID)",
+                type: "text",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "billToModel",
+                label: "Bill To Model (Optional - auto-detected)",
+                type: "text",
+                validation: "textAllowEmptyString",
+            },
+            {
+                name: "billToId",
+                label: "Bill To ID (Optional - auto-detected)",
+                type: "text",
+                validation: "textAllowEmptyString",
+            },
         ],
         update: {
             values: [
                 {
                     name: "status",
                     type: "updateToggle",
-                    statusLabels: ["pending", "approved", "canceled", "expired"],
+                    statusLabels: [
+                        "pending",
+                        "approved",
+                        "canceled",
+                        "expired",
+                    ],
                     validation: "text",
                 },
             ],

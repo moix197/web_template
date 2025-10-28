@@ -99,11 +99,11 @@ const expenses = {
                 validation: "text",
                 defaultValue: "per_unit",
                 options: [
-                    { value: "one_time", name: "Once" },
-                    { value: "per_unit", name: "Unit" },
-                    { value: "per_hour", name: "Hour" },
-                    { value: "per_month", name: "monthly" },
-                    { value: "per_year", name: "annual" },
+                    { value: "once", name: "Once" },
+                    { value: "unit", name: "Unit" },
+                    { value: "hour", name: "Hour" },
+                    { value: "month", name: "monthly" },
+                    { value: "year", name: "annual" },
                 ],
             },
             {

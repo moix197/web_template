@@ -1,0 +1,102 @@
+/**
+ * Payment Invoice Helper - designed to be hook-compatible
+ *
+ * Current: Called directly from payment routes
+ * Future: Can be wrapped in custom hook for config-driven payments:
+ *   { type: "payment:findOrCreateInvoice", params: {...} }
+ *
+ * @package @moix197/payments
+ */
+
+import { getDataFromDb, addItemToDb } from "@moix197/db";
+
+export interface FindOrCreateInvoiceParams {
+    tenantId: string;
+    invoiceId?: string; // Optional: use existing invoice
+    contactId: string; // Required: from Contact helper
+    plan: any; // Plan object from DB
+    parentModel?: string; // Defaults to "Plan"
+    parentId?: string; // Defaults to plan._id
+    provider: "paypal" | "mercadopago";
+    models: any;
+}
+
+/**
+ * Find or create an Invoice record for payment processing
+ *
+ * Flow:
+ * 1. If invoiceId provided → fetch and validate
+ * 2. Else → create new Invoice with dynamic parent
+ * 3. Return Invoice object
+ */
+export async function findOrCreatePaymentInvoice(
+    params: FindOrCreateInvoiceParams
+): Promise<any> {
+    const {
+        tenantId,
+        invoiceId,
+        contactId,
+        plan,
+        parentModel,
+        parentId,
+        provider,
+        models,
+    } = params;
+
+    // Use existing invoice if provided
+    if (invoiceId) {
+        const existingInvoices = await getDataFromDb({
+            category: "invoices",
+            data: {
+                _id: invoiceId,
+                tenantId: tenantId,
+            },
+            models,
+        });
+
+        if (!existingInvoices || existingInvoices.length === 0) {
+            throw new Error("Specified invoice not found or not accessible");
+        }
+
+        return existingInvoices[0];
+    }
+
+    // Get Contact for billing info
+    const contacts = await getDataFromDb({
+        category: "contacts",
+        data: {
+            _id: contactId,
+            tenantId: tenantId,
+        },
+        models,
+    });
+
+    if (!contacts || contacts.length === 0) {
+        throw new Error("Contact not found for invoice creation");
+    }
+
+    const contact = contacts[0];
+
+    // Create new invoice
+    const newInvoice = await addItemToDb({
+        category: "invoices",
+        data: {
+            tenantId: tenantId,
+            kind: "one_time",
+            parentModel: parentModel || "Plan",
+            parent_id: parentId || plan._id,
+            payerCustomerId: contactId,
+            billToName: contact.displayName,
+            billToEmail: contact.email,
+            amountDue: plan.totalPrice || plan.price,
+            discount: plan.discount || 0,
+            currency: plan.currency || "USD",
+            status: "pending",
+            provider: provider,
+            transactions: [],
+        },
+        models,
+    });
+
+    return newInvoice;
+}

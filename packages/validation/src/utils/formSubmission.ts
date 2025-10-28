@@ -12,6 +12,7 @@ import {
     validateName,
     validateRelativeURL,
     validateEmail,
+    validateApiCredential,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
@@ -77,6 +78,7 @@ const validationsPerField: any = {
     //participants: [validateEmptyString, validateMultiWalletAddress],
     status: [validateEmptyString, validateUserStatus],
     object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
+    apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
 };
 
 //TODO: I WANT TO ADD ZOD OR OTHER VALIDATION
@@ -111,6 +113,7 @@ function validate(key: any, value: any, items: any, validationValues: any) {
 
     // Check if validation type exists for this field
     const validationType = validationValues[key];
+    console.log("validationType", validationType);
     if (!validationType) {
         // SECURITY CHECK: Determine if this is a parent object of nested fields
         const isParentOfNestedFields = Object.keys(validationValues).some(

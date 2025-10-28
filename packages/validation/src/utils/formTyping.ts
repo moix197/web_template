@@ -246,6 +246,36 @@ function validateEmptyString(value: string) {
     };
 }
 
+function validateApiCredential(value: string) {
+    // Check if empty
+    if (!value || value.length === 0) {
+        return {
+            err: true,
+            message: "API credential cannot be empty",
+        };
+    }
+
+    // Check for null bytes (security)
+    if (value.includes('\0')) {
+        return {
+            err: true,
+            message: "Invalid characters in credential",
+        };
+    }
+
+    // Allow any printable characters
+    // Allows letters, numbers, spaces, and special characters commonly found in API keys
+    // This is intentionally permissive for maximum compatibility
+    const apiCredentialRegex = /^[\x20-\x7E]+$/;  // Printable ASCII characters
+
+    const isValid = apiCredentialRegex.test(value);
+
+    return {
+        err: !isValid,
+        message: isValid ? "" : "Invalid API credential format",
+    };
+}
+
 export {
     validatePlainText,
     validateAmpleText,
@@ -261,4 +291,5 @@ export {
     validateURL,
     validateEmail,
     validateRelativeURL,
+    validateApiCredential,
 };

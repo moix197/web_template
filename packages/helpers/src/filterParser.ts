@@ -47,7 +47,27 @@ export function parseFiltersAndSort(
             if (key === "_sort" || key === "_order") return;
 
             const filterValue = parsedFilters[key];
-            if (
+
+            // Handle arrays - convert to MongoDB $in query (for multiple values)
+            if (Array.isArray(filterValue) && filterValue.length > 0) {
+                // Security: validate array only contains primitives (no objects/nested queries)
+                const isValid = filterValue.every(
+                    (v) =>
+                        typeof v === "string" ||
+                        typeof v === "number" ||
+                        typeof v === "boolean"
+                );
+
+                if (isValid) {
+                    filterQuery[key] = { $in: filterValue };
+                } else {
+                    console.warn(
+                        `Invalid array filter for ${key}: array must contain only primitives`
+                    );
+                }
+            }
+            // Handle strings (existing behavior)
+            else if (
                 filterValue &&
                 typeof filterValue === "string" &&
                 filterValue.trim() !== ""

@@ -99,7 +99,7 @@ const SolidButton = ({
     };
 
     const base =
-        "cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
+        "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
     const defaults = "bg-third hover:bg-third-dark";
     const finalClassName = `${base} ${defaults} ${className}`;
 

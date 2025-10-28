@@ -44,7 +44,7 @@ const basicModels = {
     users: UserModel,
     userTenants: UserTenant,
     merchantAccounts: MerchantAccountsModel,
-    checkoutSession: CheckoutSessionModel,
+    checkoutSessions: CheckoutSessionModel,
     paymentCustomers: PaymentCustomersModel,
     contacts: Contact,
     expenses: Expense,

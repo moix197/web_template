@@ -31,6 +31,8 @@ function NewTenantPage() {
         return result;
     }
 
+    console.log("config", config);
+
     return (
         <div>
             {config[category]?.forms && (
