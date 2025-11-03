@@ -1,8 +1,9 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb } from "@moix197/db";
+import { getDataFromDb, checkIfItemExistsOnDb } from "@moix197/db";
 import { getTenantsForUser } from "@moix197/db/server/crud";
 import { requireUserWithRole } from "@moix197/web_auth";
+import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
@@ -28,7 +29,6 @@ async function getDataRoute(req: Request): Promise<any> {
     //const allowedTenantRoles =
     //	category == "tenants" || category == "users" ? [] : ["owner", "user"];
 
-    console.log("category", category);
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         action: "read",
@@ -157,6 +157,74 @@ async function getDataRoute(req: Request): Promise<any> {
             visibilityConfig,
             sort: sortObject,
         });
+    } else if (category == "fileSystem") {
+        // FileSystem access is controlled by parent item permissions
+        // User must have access to the parent item (e.g., project) to see its files
+        const finalData = filters ? JSON.parse(filters) : {};
+        const { parentCategory, parentItemId, ...otherFilters } = finalData;
+
+        if (parentCategory && parentItemId) {
+            try {
+                // Step 1: Check if parent item exists
+                const parentItem = await checkIfItemExistsOnDb({
+                    category: parentCategory,
+                    data: { _id: parentItemId },
+                    models: basicModels,
+                    skipNotFound: false,
+                });
+
+                // Step 2: Check if user has access to parent item
+                const hasAccess = await checkUpdatePermission({
+                    userId: userTenant._id.toString(),
+                    category: parentCategory,
+                    itemId: parentItemId,
+                    tenantId: userTenant.tenantId._id
+                        ? userTenant.tenantId._id.toString()
+                        : userTenant.tenantId.toString(),
+                    models: basicModels,
+                    item: parentItem,
+                    userRole: userTenant.role,
+                });
+
+                if (!hasAccess) {
+                    // No access to parent = no files returned
+                    dataFromDb = [];
+                } else {
+                    // User has access - return files for this parent item
+                    const pathPattern = `^${parentCategory}/${parentItemId}/`;
+                    dataFromDb = await getDataFromDb({
+                        category: "fileSystems",
+                        data: {
+                            tenantId: activeTenantId,
+                            isDirectory: false,
+                            $or: [
+                                { name: parentItemId },
+                                { rootName: parentItemId },
+                            ],
+                            ...otherFilters,
+                        },
+                        models: basicModels,
+                        select,
+                    });
+                }
+            } catch (error) {
+                // Parent item not found or access check failed
+                console.error("FileSystem access check error:", error);
+                dataFromDb = [];
+            }
+        } else {
+            // No parent validation - use standard filters (for backwards compatibility)
+            dataFromDb = await getDataFromDb({
+                category: "fileSystem",
+                data: {
+                    tenantId: activeTenantId,
+                    ...(typeof data === "string" ? JSON.parse(data) : data),
+                    ...filterQuery,
+                },
+                models: basicModels,
+                select,
+            });
+        }
     } else {
         const modelKey = cfgForCat?.data?.model;
         dataFromDb = await getDataFromDb({

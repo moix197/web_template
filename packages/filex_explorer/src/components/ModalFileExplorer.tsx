@@ -14,6 +14,9 @@ interface ModalFileExplorerProps {
 	setIsOpenModal?: (isOpenModal: boolean) => void;
 	imageCategory: string;
 	useItemIdAsImageParent: boolean;
+	parentCategory?: string;
+	parentItemId?: string;
+	activeTenantId?: string;
 }
 
 const ModalFileExplorer = ({
@@ -24,6 +27,9 @@ const ModalFileExplorer = ({
 	setIsOpenModal,
 	imageCategory,
 	useItemIdAsImageParent,
+	parentCategory,
+	parentItemId,
+	activeTenantId,
 }: ModalFileExplorerProps) => {
 	const [isOpen, setIsModalOpen] = useState(false);
 
@@ -84,6 +90,9 @@ const ModalFileExplorer = ({
 						setValue={setValue}
 						imageCategory={imageCategory}
 						useItemIdAsImageParent={useItemIdAsImageParent}
+						parentCategory={parentCategory}
+						parentItemId={parentItemId}
+						activeTenantId={activeTenantId}
 					></FileExplorer>
 				)}
 			</DrawerBasic>

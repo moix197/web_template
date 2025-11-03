@@ -7,6 +7,11 @@
     --foreground-rgb: 0, 0, 0;
     --background-start-rgb: 214, 219, 220;
     --background-end-rgb: 255, 255, 255;
+    --color-primary: #f9f9f9;
+    --color-secondary: theme(colors.gray.800);
+    --color-third: #1d4ed8;
+    --color-third-dark: #1e3a8a;
+    --color-fourth: theme(colors.gray.300);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -15,6 +20,15 @@
         --background-start-rgb: 0, 0, 0;
         --background-end-rgb: 0, 0, 0;
     }
+}
+
+.dark {
+    /* Override with your Dark theme colors */
+    --color-primary: theme(colors.gray.800);
+    --color-secondary: #f9f9f9;
+    --color-fourth: theme(colors.gray.900);
+    --color-third: #1d4ed8;
+    --color-third-dark: #1e3a8a;
 }
 
 body {

@@ -8,7 +8,7 @@ const notifications = {
         icon: FaBell,
         scopeField: "recipientId", // Scope by recipientId instead of default userTenantId
         scope: "userOnly",
-        //hideFromNav: true, // Don't show in sidebar navigation
+        hideFromNav: true, // Don't show in sidebar navigation
     },
 
     itemsTable: {

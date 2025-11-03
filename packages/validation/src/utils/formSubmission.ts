@@ -13,6 +13,7 @@ import {
     validateRelativeURL,
     validateEmail,
     validateApiCredential,
+    validateFileObject,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
@@ -35,6 +36,7 @@ const validationsPerField: any = {
     parts: [validateEmptyString, validateNumbers],
     number: [validateNumbers],
     letters: [validateEmptyString, validatePlainText],
+    lettersAllowEmptyString: [validatePlainText],
     relativeURL: [validateRelativeURL],
     email: [validateEmptyString, validateEmail],
     date: [validateDate],
@@ -79,6 +81,7 @@ const validationsPerField: any = {
     status: [validateEmptyString, validateUserStatus],
     object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
+    fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
 };
 
 //TODO: I WANT TO ADD ZOD OR OTHER VALIDATION

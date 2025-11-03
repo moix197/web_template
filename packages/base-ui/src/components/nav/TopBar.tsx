@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { NotificationBell, NotificationDropdown } from "@moix197/notifications";
+import { ThemeToggle } from "../buttons/ThemeToggle";
 
 interface TopBarProps {
     userTenantId?: string;
@@ -45,20 +46,21 @@ export function TopBar({
 
     return (
         <div
-            className={`sticky top-0 z-10 w-full bg-gray-800 border-b border-gray-700 px-4 md:px-6 py-3 flex items-center justify-between ${className}`}
+            className={`sticky top-0 z-10 w-full bg-primary border-b border-gray-700 px-4 md:px-6 py-3 flex items-center justify-between ${className}`}
         >
             {/* Left side - Title/Breadcrumbs */}
             <div className="flex items-center">
                 {title && (
-                    <h1 className="text-xl font-semibold text-white">
+                    <h1 className="text-xl font-semibold text-secondary">
                         {title}
                     </h1>
                 )}
             </div>
 
-            {/* Right side - Notifications & User Menu */}
+            {/* Right side - Theme Toggle, Notifications & User Menu */}
             <div className="flex items-center gap-4 relative" ref={dropdownRef}>
                 <>
+                    <ThemeToggle />
                     <NotificationBell
                         notifications={notifications}
                         onOpenDropdown={() =>

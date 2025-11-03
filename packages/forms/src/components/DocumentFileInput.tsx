@@ -1,0 +1,220 @@
+"use client";
+
+import { useState } from "react";
+import { Label } from "flowbite-react";
+import { FaFile } from "@react-icons/all-files/fa/FaFile";
+import { FaImage } from "@react-icons/all-files/fa/FaImage";
+import { FaFilePdf } from "@react-icons/all-files/fa/FaFilePdf";
+import { FaFileWord } from "@react-icons/all-files/fa/FaFileWord";
+import { FaFileExcel } from "@react-icons/all-files/fa/FaFileExcel";
+import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
+import { FaEye } from "@react-icons/all-files/fa/FaEye";
+import {
+    SolidButton,
+    FilePreviewModal,
+    useFileDownload,
+} from "@moix197/base-ui";
+import { FileUploadButton } from "@moix197/base-ui";
+
+interface DocumentFileInputProps {
+    value: {
+        fileId?: string;
+        name?: string;
+        url?: string;
+        mimeType?: string;
+        size?: number;
+        uploadedAt?: string;
+    } | null;
+    setValue: (value: any) => void;
+    label?: string;
+    required?: boolean;
+    rootName: string; // e.g., "projects"
+    parentId: string; // e.g., project._id
+    documentFolder: string; // e.g., "contract"
+    tenantId: string;
+    allowedTypes?: string[];
+}
+
+function DocumentFileInput({
+    value,
+    setValue,
+    label,
+    required = false,
+    rootName,
+    parentId,
+    documentFolder,
+    tenantId,
+    allowedTypes,
+}: DocumentFileInputProps) {
+    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+    const { downloadFile } = useFileDownload();
+
+    // Get file icon based on mime type
+    const getFileIcon = (mimeType?: string) => {
+        if (!mimeType) return <FaFile className="text-gray-500" size={20} />;
+
+        if (mimeType.startsWith("image/"))
+            return <FaImage className="text-blue-500" size={20} />;
+        if (mimeType === "application/pdf")
+            return <FaFilePdf className="text-red-500" size={20} />;
+        if (mimeType.includes("word") || mimeType.includes("document"))
+            return <FaFileWord className="text-blue-600" size={20} />;
+        if (mimeType.includes("excel") || mimeType.includes("spreadsheet"))
+            return <FaFileExcel className="text-green-600" size={20} />;
+
+        return <FaFile className="text-gray-500" size={20} />;
+    };
+
+    // Format file size
+    const formatFileSize = (bytes?: number) => {
+        if (!bytes) return "Unknown size";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    // Handle file upload completion
+    const handleUploadComplete = (files: any[]) => {
+        if (files && files.length > 0) {
+            const file = files[0]; // Only take first file for single document
+            setValue({
+                fileId: file._id,
+                name: file.name,
+                url: file.url,
+                mimeType: file.mimeType,
+                size: file.size,
+                uploadedAt: new Date().toISOString(),
+            });
+        }
+    };
+
+    // Remove file
+    const handleRemove = async () => {
+        if (!value?.fileId) {
+            setValue(null);
+            return;
+        }
+
+        try {
+            // Import dynamically to avoid circular dependencies
+            const { postCall } = await import("@moix197/base-ui");
+
+            // Call delete endpoint - it handles both file AND documentReferences atomically
+            const response = await postCall("/api/fileSystem/delete", {
+                fileId: value.fileId,
+                activeTenantId: tenantId,
+            });
+
+            if (!response.err) {
+                // Only clear form on successful delete
+                setValue(null);
+            } else {
+                console.error("Failed to delete document:", response.message);
+            }
+        } catch (error) {
+            console.error("Failed to delete document:", error);
+        }
+    };
+
+    // Download file
+    const handleDownload = () => {
+        if (value?.url && value?.name) {
+            downloadFile({
+                url: value.url,
+                filename: value.name,
+            });
+        }
+    };
+
+    return (
+        <div>
+            {label && (
+                <Label className="text-secondary uppercase mb-2 block">
+                    {label}
+                    {required && <span className="text-red-500 ml-1">*</span>}
+                </Label>
+            )}
+
+            {value?.fileId ? (
+                // Show uploaded file
+                <div className="flex items-center gap-3 p-4 bg-primary dark:bg-fourth rounded-lg border border-gray-200 dark:border-gray-700">
+                    {/* File Icon */}
+                    <div className="flex-shrink-0">
+                        {getFileIcon(value.mimeType)}
+                    </div>
+
+                    {/* File Info */}
+                    <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-secondary truncate">
+                            {value.name}
+                        </p>
+                        {value.size && (
+                            <p className="text-xs text-gray-500">
+                                {formatFileSize(value.size)}
+                            </p>
+                        )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex gap-2">
+                        <SolidButton
+                            onClick={() => setIsPreviewOpen(true)}
+                            className="p-2 bg-transprent text-secondary hover:text-secondary/60 rounded-md transition-colors cursor-pointer"
+                            title="Preview"
+                        >
+                            <FaEye size={16} />
+                        </SolidButton>
+                        <SolidButton
+                            onClick={handleRemove}
+                            className="p-2 bg-stransaprent text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                            title="Remove"
+                            checkConfirmation={true}
+                            confirmationData={{
+                                titleText: "Delete this file?",
+                                bodyText: `Are you sure you want to delete this item? This action cannot be undone.`,
+                                confirmText: "Delete",
+                                actionColor: "!bg-red-600",
+                            }}
+                        >
+                            <FaTrash size={16} />
+                        </SolidButton>
+                    </div>
+                </div>
+            ) : (
+                // Show upload button
+                <FileUploadButton
+                    imageCategory={rootName}
+                    parentFolderId={parentId}
+                    subFolder={documentFolder}
+                    tenantId={tenantId}
+                    allowedTypes={allowedTypes}
+                    onUploadComplete={handleUploadComplete}
+                    maxFiles={1}
+                    className="bg-primary dark:bg-fourth border-1 border-gray-600 text-secondary"
+                />
+            )}
+
+            {/* Preview Modal */}
+            {value && (
+                <FilePreviewModal
+                    isOpen={isPreviewOpen}
+                    onClose={() => setIsPreviewOpen(false)}
+                    file={{
+                        _id: value.fileId || "",
+                        name: value.name || "",
+                        path: "",
+                        url: value.url,
+                        size: value.size,
+                        mimeType: value.mimeType,
+                        createdAt: value.uploadedAt,
+                    }}
+                    onDownload={handleDownload}
+                    onDelete={() => {}} // No delete from preview in form context
+                    allowDelete={false}
+                />
+            )}
+        </div>
+    );
+}
+
+export { DocumentFileInput };

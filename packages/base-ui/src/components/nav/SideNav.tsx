@@ -24,20 +24,20 @@ import { useParams, usePathname } from "next/navigation";
 //prettier-ignore
 const theme = {
     "root": {
-      "base": "h-full w-full overflow-visible",
+      "base": "h-full w-full overflow-visible text-secondary",
       "collapsed": {
         "on": "",
         "off": ""
       },
-      "inner": "flex flex-col h-full w-full bg-gray-800 rounded px-0 py-4 dark:bg-gray-800 overflow-visible"
+      "inner": "flex flex-col h-full w-full !bg-primary rounded px-0 py-4 overflow-visible"
     },
     "collapse": {
-      "button": "group flex w-full items-center rounded-lg p-2 text-base font-normal text-gray-900 transition duration-75 hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700 cursor-pointer",
+      "button": "group flex w-full items-center rounded-lg p-2 text-secondary font-normal text-secondary transition duration-75 hover:bg-gray-100  cursor-pointer",
       "icon": {
-        "base": "h-5 w-5 text-gray-500 transition duration-75 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white",
+        "base": "h-5 w-5 text-secondary transition duration-75 ",
         "open": {
           "off": "",
-          "on": "text-gray-900"
+          "on": ""
         }
       },
       "label": {
@@ -69,18 +69,18 @@ const theme = {
       }
     },
     "item": {
-      "base": "group flex uppercase mb-1 items-center justify-center rounded-lg p-2 text-base font-medium text-secondary hover:bg-gray-900 dark:text-white dark:hover:bg-gray-700",
+      "base": "group flex uppercase mb-1 items-center justify-center rounded-lg p-2 text-base font-medium text-secondary hover:text-secondary hover:bg-secondary ",
       "active": "bg-gray-400 dark:bg-gray-700",
       "collapsed": {
         "insideCollapse": "group w-full pl-8 transition duration-75",
         "noIcon": "font-bold"
       },
       "content": {
-        "base": "flex-1 text-xs whitespace-nowrap px-3"
+        "base": "flex-1 text-xs whitespace-nowrap px-3 group-hover:text-primary dark:group-hover:text-secondary"
       },
       "icon": {
-        "base": "group-hover:animate-wiggle h-5 w-5 flex-shrink-0 text-gray-500 transition duration-75 group-hover:text-gray-900 dark:text-gray-400 dark:group-hover:text-white",
-        "active": "text-gray-700 dark:text-gray-100"
+        "base": "group-hover:animate-wiggle h-5 w-5 flex-shrink-0 transition duration-75 group-hover:text-primary",
+        "active": "text-gray-700"
       },
       "label": "",
       "listItem": "mb-0"
@@ -95,7 +95,7 @@ const theme = {
       "base": "mb-5 flex items-center pl-2.5",
       "collapsed": {
         "on": "hidden",
-        "off": "self-center whitespace-nowrap text-xl font-semibold dark:text-white"
+        "off": "self-center whitespace-nowrap text-xl font-semibold "
       },
       "img": "mr-3 h-6 sm:h-7"
     }
@@ -165,7 +165,7 @@ function SideNav({
             <Sidebar
                 theme={theme}
                 aria-label="Sidebar with logo branding example"
-                className={`h-full fixed top-0 left-0 z-20 w-64 bg-gray-50 transition-transform transition-duration-300 dark:bg-gray-800
+                className={`h-full fixed top-0 left-0 z-20 w-64 transition-transform transition-duration-300 
 					 rounded  ${className} ${!isOpen ? "-translate-x-full md:translate-x-0" : ""}`}
             >
                 {logo?.src ? (

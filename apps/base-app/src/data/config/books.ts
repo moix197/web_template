@@ -103,7 +103,7 @@ const books = {
                 label: "Book Name",
                 placeholder: "Enter the book name here",
                 type: "text",
-                validation: "name",
+                validation: "letters",
             },
             {
                 name: "plan",
@@ -318,7 +318,7 @@ const books = {
                     label: "Book Name",
                     placeholder: "Enter the book name here",
                     type: "text",
-                    validation: "name",
+                    validation: "letters",
                 },
                 {
                     name: "status",

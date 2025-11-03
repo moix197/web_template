@@ -2,10 +2,8 @@ import { Tabs, TabItem, TabsProps, type TabsRef } from "flowbite-react";
 import { CustomTabStyles } from "../../types/flowbite";
 import { useEffect, useState, ReactNode, memo, useRef } from "react";
 import { ArrayList } from "@moix197/dashboard";
-import { getCall, SectionBorder } from "@moix197/base-ui";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
-import { useDashboardData } from "../../hooks/useDashboardData";
 
 //prettier-ignore
 const theme = {
@@ -25,8 +23,8 @@ const theme = {
 		  "default": {
 			"base": "rounded-t-lg ",
 			"active": {
-			  "on": "bg-gray-100 text-cyan-600 dark:bg-gray-800 dark:text-cyan-500",
-			  "off": "text-gray-500 hover:bg-gray-50 hover:text-gray-600 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+			  "on": "bg-gray-100 text-cyan-600 dark:text-cyan-500",
+			  "off": "text-gray-500 hover:bg-gray-50 hover:text-gray-600 dark:text-gray-400 dark:hover:bg-primary dark:hover:text-gray-300"
 			}
 		  },
 		  "hiddenHeader":{
@@ -47,21 +45,21 @@ const theme = {
 			"base": "",
 			"active": {
 			  "on": "rounded-lg bg-cyan-600 text-secondary",
-			  "off": "rounded-lg hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-800 dark:hover:text-secondary"
+			  "off": "rounded-lg hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-primary dark:hover:text-secondary"
 			}
 		  },
 		  "fullWidth": {
 			"base": "ml-0 py-4 px-3 flex w-full first:ml-0 uppercase ring-0  border-b-2 !border-gray-600",
 			"active": {
 			  "on": "!ring-0 rounded-none bg-thirdDark text-secondary dark:bg-gray-700 dark:text-secondary",
-			  "off": "!ring-0 rounded-none bg-gray-800 hover:bg-gray-700  dark:bg-gray-900 dark:hover:bg-gray-700 dark:hover:text-secondary"
+			  "off": "!ring-0 rounded-none bg-primary hover:bg-gray-700  dark:bg-primary dark:hover:bg-gray-700 dark:hover:text-secondary"
 			}
 		  },
 		  "fullWidthSmall": {
 			"base": "h-10 text-xs md:text-md ml-0 flex w-full first:ml-0 uppercase ring-0 border-b-2 !border-gray-600",
 			"active": {
 			  "on": " !ring-0 rounded-none bg-thirdDark p-4 text-secondary dark:bg-gray-700 dark:text-secondary",
-			  "off": "!ring-0 rounded-none bg-gray-800 hover:bg-gray-700  dark:bg-gray-900 dark:hover:bg-gray-700 dark:hover:text-secondary"
+			  "off": "!ring-0 rounded-none bg-primary hover:bg-gray-700  dark:bg-primary dark:hover:bg-gray-700 dark:hover:text-secondary"
 			}
 		  }
 		},
@@ -304,7 +302,6 @@ const MainWithTabs = memo(function MainWithTabs({
                         );
                     })}
             </TabItem>
-
             {arrayListItems?.map((item, index) => {
                 return (
                     <TabItem
@@ -326,6 +323,7 @@ const MainWithTabs = memo(function MainWithTabs({
                     </TabItem>
                 );
             })}
+
             {relatedItemsAry?.regular?.length > 0 &&
                 relatedItemsAry.regular.map((tempItem, index) => {
                     if (config[tempItem?.name]?.data?.hasNoPermissions) return;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { metaData } from "@/data/general";
+import { ThemeProvider } from "@moix197/base-ui";
 
 export const metadata: Metadata = metaData;
 
@@ -10,10 +11,12 @@ export default function RootLayout({
 	children: React.ReactNode;
 }>) {
 	return (
-		<html lang="en">
+		<html lang="en" suppressHydrationWarning>
 			<body className={``}>
-				{/*<AuthProvider> {children}</AuthProvider>*/}
-				{children}
+				<ThemeProvider>
+					{/*<AuthProvider> {children}</AuthProvider>*/}
+					{children}
+				</ThemeProvider>
 			</body>
 		</html>
 	);

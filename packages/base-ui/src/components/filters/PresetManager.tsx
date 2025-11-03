@@ -17,7 +17,7 @@ import {
 import { GenericDropdown } from "../dropdowns/GenericDropdown";
 import { postCall, getCall } from "../../utils/helpers";
 import { useDashboardData } from "@moix197/dashboard";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 
@@ -59,12 +59,12 @@ function PresetManager({
     const [presetName, setPresetName] = useState("");
     const [setAsDefault, setSetAsDefault] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     // Load presets for this category (filtered by userTenantId and category)
     useDashboardData("filterPresets", setPresets, false, null, {
         userTenantId,
-        category
+        category,
     });
 
     // Cache presets to localStorage for quick nav button loading
@@ -79,7 +79,7 @@ function PresetManager({
                 filters: preset.filters,
                 sortField: preset.sortField,
                 sortOrder: preset.sortOrder,
-                isDefault: preset.isDefault
+                isDefault: preset.isDefault,
             });
 
             // Update default preset pointer if this preset is marked as default
@@ -195,7 +195,10 @@ function PresetManager({
 
             // If this was the default preset, clear the default pointer
             const defaultPresetKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_defaultPreset`;
-            const currentDefault = getLocalStorage<string>(defaultPresetKey, null);
+            const currentDefault = getLocalStorage<string>(
+                defaultPresetKey,
+                null
+            );
             if (currentDefault === presetId) {
                 localStorage.removeItem(defaultPresetKey);
             }

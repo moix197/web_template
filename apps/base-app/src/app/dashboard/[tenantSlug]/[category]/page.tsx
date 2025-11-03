@@ -1,12 +1,6 @@
 "use client";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
-import {
-    useContext,
-    useMemo,
-    useState,
-    useCallback,
-    useEffect,
-} from "react";
+import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
@@ -164,7 +158,10 @@ const CategoryPage = () => {
         // Persist to localStorage for page reloads
         setLocalStorage(filtersStorageKey, urlFilters);
         if (urlSortField) {
-            setLocalStorage(sortingStorageKey, { field: urlSortField, order: urlSortOrder });
+            setLocalStorage(sortingStorageKey, {
+                field: urlSortField,
+                order: urlSortOrder,
+            });
         } else {
             setLocalStorage(sortingStorageKey, { field: "", order: "asc" });
         }
@@ -416,7 +413,7 @@ const CategoryPage = () => {
             <div>
                 <div className="flex justify-between items-center mb-8">
                     <div className="flex items-center uppercase gap-2">
-                        <div className="animate-pop">
+                        <div className="animate-pop text-secondary">
                             {Icon && <Icon size={25} />}
                         </div>
                         <TitleXl>{config[category]?.data?.pluralName}</TitleXl>
@@ -481,10 +478,10 @@ const CategoryPage = () => {
                                     <>
                                         <SolidButton
                                             size={"xs"}
-                                            color={`${
-                                                currentView !== "assigned"
-                                                    ? "third"
-                                                    : "gray"
+                                            className={`${
+                                                currentView == "all"
+                                                    ? "bg-third text-white hover:text-white"
+                                                    : "bg-primary text-secondary hover:text-white"
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("all")
@@ -495,10 +492,10 @@ const CategoryPage = () => {
                                         </SolidButton>
                                         <SolidButton
                                             size={"xs"}
-                                            color={`${
+                                            className={`${
                                                 currentView == "assigned"
-                                                    ? "third"
-                                                    : "gray"
+                                                    ? "bg-third text-white hover:text-white"
+                                                    : "bg-primary text-secondary hover:text-white"
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("assigned")

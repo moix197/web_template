@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+    darkMode: "class", // Enable class-based dark mode
     content: [
         "./packages/**/*.{js,ts,jsx,tsx}",
         ".flowbite-react\\class-list.json",
@@ -12,6 +13,21 @@ const config: Config = {
             height: {
                 screen: "100svh",
             },
+            colors: {
+                text: "#000",
+                primary: "var(--color-primary)",
+                "primary-600": "#111827",
+                secondary: "var(--color-secondary)",
+                third: "var(--color-third)",
+                "third-dark": "var(--color-third-dark)",
+                fourth: "var(--color-fourth)",
+                thirdDark: "#1E3A8A",
+                error: "#ff7171ff",
+                "error-strong": "#c22020ff",
+                success: "#A7F3D0",
+                "success-strong": "#064E3B",
+                successStrong: "#064E3B",
+            },
             backgroundImage: {
                 paperBg: "url(/images/bg/paper_bg.jpg)",
                 leatherBg: "url(/images/bg/leather_bg.png)",
@@ -19,19 +35,7 @@ const config: Config = {
                 "gradient-conic":
                     "conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
             },
-            colors: {
-                primary: "#111827",
-                "primary-600": "#111827",
-                secondary: "#fff",
-                third: "#1D4ED8",
-                thirdDark: "#1E3A8A",
-                "third-dark": "#1E3A8A",
-                error: "#ff7171ff",
-                "error-strong": "#c22020ff",
-                success: "#A7F3D0",
-                "success-strong": "#064E3B",
-                successStrong: "#064E3B",
-            },
+
             boxShadow: {
                 black: "0px -1px 20px 10px rgba(0,0,0,1)",
                 "black-sm": "2px 2px 9px 4px rgba(0,0,0,1)",

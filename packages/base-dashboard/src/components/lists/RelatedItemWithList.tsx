@@ -5,9 +5,10 @@ import {
     postCall,
     ListSkeleton,
     SelectionGridRelatedWrapper,
+    FileListDisplay,
 } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { useEffect } from "react";
 
 interface RelatedItemWithListProps {
@@ -41,7 +42,7 @@ function RelatedItemWithList({
     activeTenantId,
     isLoading = false,
 }: RelatedItemWithListProps) {
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     async function createNew(formItem: object, category: string) {
         let tempObj = { ...formItem } as Record<string, any>;
@@ -79,7 +80,17 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
-    return relatedItem?.customComponent === "SelectionGrid" ? (
+    return relatedItem?.customComponent === "FileListDisplay" ? (
+        <FileListDisplay
+            existingValues={relatedItem.values || []}
+            rootName={relatedItem.rootName || category}
+            itemId={parentId}
+            label={relatedItem.label || sectionTitle}
+            allowUpload={relatedItem.allowUpload !== false}
+            allowDelete={relatedItem.allowDelete !== false}
+            activeTenantId={activeTenantId}
+        />
+    ) : relatedItem?.customComponent === "SelectionGrid" ? (
         <SelectionGridRelatedWrapper
             existingValues={relatedItem.values || []}
             relatedItemData={relatedItem.values || []}

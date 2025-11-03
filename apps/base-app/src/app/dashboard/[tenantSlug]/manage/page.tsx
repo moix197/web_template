@@ -5,7 +5,7 @@ import {
 } from "@moix197/base-dashboard";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall, TitleXl } from "@moix197/base-ui";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
 import { useParams, useRouter } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
@@ -19,7 +19,7 @@ function OptionsPage() {
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const [activeTab, setActiveTab] = useState("general");
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const { config, getAllItems, cacheVersion } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();

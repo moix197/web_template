@@ -10,6 +10,12 @@ const contacts = {
         pluralName: "contacts",
         icon: FaUserFriends,
     },
+    postCreationBehavior: {
+        action: "redirect",
+        delay: 5000, // 3-second countdown
+        showToast: true,
+        clearForm: true,
+    },
     itemsTable: {
         values: [
             {
@@ -85,7 +91,7 @@ const contacts = {
                 label: "Name",
                 placeholder: "Enter the customer name here",
                 type: "text",
-                validation: "name",
+                validation: "letters",
             },
             {
                 name: "email",
@@ -142,7 +148,7 @@ const contacts = {
                     label: "Name",
                     placeholder: "Enter the customer name here",
                     type: "text",
-                    validation: "name",
+                    validation: "letters",
                 },
                 {
                     name: "email",

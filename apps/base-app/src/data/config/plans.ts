@@ -8,6 +8,12 @@ const plans = {
         icon: FaArchive,
         scope: "all",
     },
+    postCreationBehavior: {
+        action: "redirect",
+        delay: 5000, // 3-second countdown
+        showToast: true,
+        clearForm: true,
+    },
     access: {
         system: {
             create: ["owner"],
@@ -98,14 +104,14 @@ const plans = {
                 label: "Plan name",
                 placeholder: "Enter the plan	 name here",
                 type: "text",
-                validation: "name",
+                validation: "text",
             },
             {
                 name: "code",
                 label: "one word code",
                 placeholder: "Enter the plan code here",
                 type: "text",
-                validation: "name",
+                validation: "text",
             },
             {
                 name: "price",
@@ -119,14 +125,14 @@ const plans = {
                 label: "tax %",
                 placeholder: "Enter the plan tax here",
                 type: "number",
-                validation: "number",
+                validation: "price",
             },
             {
                 name: "discount",
                 label: "discount %",
                 placeholder: "Enter the plan discount here",
                 type: "number",
-                validation: "number",
+                validation: "price",
             },
             {
                 name: "totalPrice",
@@ -216,7 +222,7 @@ const plans = {
                             label: "Description",
                             placeholder: "Add a description here",
                             type: "text",
-                            validation: "name",
+                            validation: "text",
                         },
                         {
                             name: "status",
@@ -258,7 +264,7 @@ const plans = {
                     label: "Plan name",
                     placeholder: "Enter the plan name here",
                     type: "text",
-                    validation: "name",
+                    validation: "text",
                     access: {
                         update: ["user", "owner"],
                     },
@@ -268,7 +274,7 @@ const plans = {
                     label: "Plan one word code",
                     placeholder: "Enter the plan code here",
                     type: "text",
-                    validation: "name",
+                    validation: "letters",
                 },
                 {
                     name: "price",
@@ -282,7 +288,7 @@ const plans = {
                     label: "Plan tax %",
                     placeholder: "Enter the plan tax here",
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "discount",

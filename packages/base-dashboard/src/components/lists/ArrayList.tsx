@@ -6,7 +6,7 @@ import { TableHover } from "@moix197/base-ui";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 
 interface ArrayListProps {
     items?: any[];
@@ -41,7 +41,7 @@ function ArrayList({
     useDrawerToUpdate = false,
     isParentLoading,
 }: ArrayListProps) {
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const [componentValues, setComponentValues] = useState(existingValues);
     const [drawerValues, setDrawerValues] = useState({} as Record<string, any>);
     const [isLoading, setIsLoading] = useState(false);
@@ -145,7 +145,7 @@ function ArrayList({
                             ></FormModal>
                         ) : (
                             <SolidButton
-                                className="self-end"
+                                className="self-end !bg-secondary text-secondary"
                                 isLoading={isLoading}
                                 onClick={async () => {
                                     newItemCb

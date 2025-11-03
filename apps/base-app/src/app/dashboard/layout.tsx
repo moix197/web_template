@@ -65,7 +65,7 @@ function buildCategoryHref(
         filtersStorageKey,
         {}
     );
-    const savedSorting = getLocalStorage<{field: string; order: string}>(
+    const savedSorting = getLocalStorage<{ field: string; order: string }>(
         sortingStorageKey,
         { field: "", order: "asc" }
     );
@@ -202,7 +202,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 }}
                 title="WebApp"
             />
-            <main className="md:relative w-full bg-gray-900 md:w-[calc(100%-250px)] md:left-[250px]">
+            <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
                 {children}
             </main>
             <Notification />

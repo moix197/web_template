@@ -9,7 +9,7 @@ import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaUserMinus } from "@react-icons/all-files/fa/FaUserMinus";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { postCall } from "@moix197/base-ui";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { getNestedValue } from "@moix197/helpers";
 import FormDrawer from "./FormDrawer";
 import FormInline from "./FormInline";
@@ -19,7 +19,7 @@ const theme = {
     "root": {
       "base": "fixed inset-x-0 top-0 z-40 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
       "show": {
-        "on": "flex bg-gray-900/80 cursor",
+        "on": "flex bg-primary/80 cursor",
         "off": "hidden"
       },
       "sizes": {
@@ -47,7 +47,7 @@ const theme = {
       }
     },
     "content": {
-      "base": "rounded-lg  bg-primary shadow-black relative h-full w-full  md:h-auto",
+      "base": "rounded-lg  bg-primary shadow-black-xs relative h-full w-full  md:h-auto",
       "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-primary shadow dark:bg-gray-700"
     },
     "body": {
@@ -57,9 +57,9 @@ const theme = {
     "header": {
       "base": "flex items-start  bg-primary justify-between rounded-t border-b p-5 dark:border-gray-600",
       "popup": "border-b-0 p-2",
-      "title": "text-xl font-medium text-secondary dark:text-white",
+      "title": "text-xl font-medium text-secondary dark:text-secondary",
       "close": {
-        "base": "!cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-secondary dark:hover:bg-gray-600 dark:hover:text-white",
+        "base": "!cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-secondary dark:hover:bg-gray-600 dark:hover:text-secondary",
         "icon": "h-5 w-5"
       }
     },
@@ -105,7 +105,7 @@ function RelatedListInput({
     const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>(
         {}
     );
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     const itemCount = existingValues?.length || 0;
 
@@ -222,15 +222,15 @@ function RelatedListInput({
         <div className="w-full">
             <SectionBorder>
                 <SolidButton
-                    className="w-full bg-gray-700"
+                    className="w-full bg-fourth"
                     onClick={() => setOpenModal(true)}
                 >
-                    <span className="flex justify-between items-center w-full">
+                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
                         <span>
                             <span className="text-[10px] ">review </span>
                             {relatedItem?.label}
                         </span>
-                        <span className="ml-2 px-3 py-1 bg-gray-900 rounded-full text-md">
+                        <span className="ml-2 px-3 py-1 bg-primary rounded-full text-md text-secondary">
                             {itemCount}
                         </span>
                     </span>
@@ -290,7 +290,7 @@ function RelatedListInput({
                         </div>
                     )}
                     {itemCount === 0 ? (
-                        <div className="text-center text-gray-400 py-8">
+                        <div className="text-center text-secondary py-8">
                             No {relatedItem?.label} yet
                         </div>
                     ) : (
@@ -298,7 +298,7 @@ function RelatedListInput({
                             {existingValues.map((item, index) => (
                                 <div
                                     key={item._id || index}
-                                    className="flex items-center justify-between p-4 bg-gray-800/50 rounded-lg border border-gray-700 hover:border-gray-600 transition-colors"
+                                    className="flex items-center justify-between p-4 bg-primary/50 rounded-lg border border-gray-700 hover:border-gray-600 transition-colors"
                                 >
                                     <div className="flex-1 space-y-2">
                                         {relatedItem?.itemsTable?.values?.map(
@@ -323,7 +323,7 @@ function RelatedListInput({
                                                         key={fieldIndex}
                                                         className="flex flex-col sm:flex-row justify-start sm:items-center gap-1 sm:gap-2"
                                                     >
-                                                        <span className="text-gray-400 text-sm">
+                                                        <span className="text-secondary text-sm">
                                                             {field.key}:
                                                         </span>
                                                         {field.value ===

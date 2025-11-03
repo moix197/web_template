@@ -27,6 +27,7 @@ import addonsConfig from "@/data/config/addons";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
+import fileSystemConfig from "@/data/config/fileSystem";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -53,6 +54,7 @@ const configMetadata: Record<string, any> = {
     notifications: { icon: (notificationsConfig.data as any)?.icon },
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
     invoices: { icon: (invoicesConfig.data as any)?.icon },
+    fileSystem: { icon: (fileSystemConfig.data as any)?.icon },
 };
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
@@ -133,7 +135,16 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "notifications",
                                     "filterPresets",
                                     "invoices",
+                                    "fileSystem",
                                 ].includes(name)
+                            )
+                            .map(([name, config]) => ({ name, config })),
+                    },
+                    system: {
+                        categories: Object.entries(enrichedConfigs)
+                            .filter(([name]) =>
+                                // Wedding-specific categories
+                                ["addons", "invoices"].includes(name)
                             )
                             .map(([name, config]) => ({ name, config })),
                     },
@@ -142,11 +153,11 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             .filter(([name]) =>
                                 // Wedding-specific categories
                                 [
+                                    "projects",
+                                    "weddings",
                                     "addons",
                                     "applied_addons",
-                                    "projects",
                                     "tasks",
-                                    "weddings",
                                     "interests",
                                 ].includes(name)
                             )
@@ -201,7 +212,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     if (configsLoading || !filteredConfigs) {
         return (
             <NotificationContainer>
-                <div className="flex h-screen items-center justify-center bg-gray-900 text-white">
+                <div className="flex h-screen items-center justify-center bg-primary text-secondary">
                     <div>Loading workspace...</div>
                 </div>
             </NotificationContainer>

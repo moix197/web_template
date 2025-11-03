@@ -7,6 +7,12 @@ const expenses = {
         pluralName: "expenses",
         icon: GiPayMoney,
     },
+    postCreationBehavior: {
+        action: "redirect",
+        delay: 5000, // 3-second countdown
+        showToast: true,
+        clearForm: true,
+    },
     itemsTable: {
         values: [
             { key: "title", value: "title", className: "!col-span-4" },
@@ -83,7 +89,7 @@ const expenses = {
                 label: "title",
                 placeholder: "Enter your expense title here",
                 type: "text",
-                validation: "name",
+                validation: "letters",
             },
             {
                 name: "amount",
@@ -209,7 +215,7 @@ const expenses = {
                     label: "title",
                     placeholder: "Enter your expense title here",
                     type: "text",
-                    validation: "name",
+                    validation: "letters",
                 },
                 {
                     name: "amount",

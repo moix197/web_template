@@ -13,6 +13,13 @@ const videography_tasks = {
         scope: "all", // Tenant-wide: all users see all tasks
     },
 
+    // Post-creation behavior: Stay on page for batch task creation
+    postCreationBehavior: {
+        action: "stay",
+        showToast: true,
+        clearForm: true,
+    },
+
     // Enable assigned view toggle
     views: {
         enabled: true,
@@ -155,7 +162,7 @@ const videography_tasks = {
                 label: "Task Title",
                 placeholder: "e.g., Shoot wedding ceremony",
                 type: "text",
-                validation: "name",
+                validation: "lettetextrs",
             },
             {
                 name: "kind",
@@ -254,7 +261,7 @@ const videography_tasks = {
                 placeholder:
                     "Detailed task description, shot requirements, notes...",
                 type: "textarea",
-                validation: "text",
+                validation: "textAllowEmptyString",
             },
             // Assignment
             /*{
@@ -496,6 +503,20 @@ const videography_tasks = {
                         },
                     ],
                 },
+                {
+                    name: "fileSystem",
+                    label: "Tasks Files",
+                    showAtMain: true,
+                    customComponent: "FileListDisplay",
+                    relatedValue: "parentItemId",
+                    passedValue: "_id",
+                    rootName: "tasks",
+                    aditionalDataForFetching: {
+                        parentCategory: "tasks",
+                    },
+                    allowUpload: true,
+                    allowDelete: true,
+                },
             ],
 
             values: [
@@ -504,7 +525,7 @@ const videography_tasks = {
                     label: "Task Title",
                     placeholder: "e.g., Shoot wedding ceremony",
                     type: "text",
-                    validation: "name",
+                    validation: "letters",
                 },
                 {
                     name: "visibility",

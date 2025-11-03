@@ -96,6 +96,19 @@ export interface WeddingDataDoc {
         notes?: string;
     }>;
 
+    documentReferences?: {
+        [key: string]: {
+            // e.g., "contract", "timeline", etc.
+            fileId?: Types.ObjectId;
+            name?: string;
+            url?: string;
+            mimeType?: string;
+            size?: number;
+            uploadedAt?: Date;
+            uploadedBy?: Types.ObjectId;
+        };
+    };
+
     visibility: string;
     notes?: string;
 
@@ -229,6 +242,11 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
                 notes: String,
             },
         ],
+
+        documentReferences: {
+            type: Schema.Types.Mixed,
+            default: {},
+        },
 
         notes: String,
     },
