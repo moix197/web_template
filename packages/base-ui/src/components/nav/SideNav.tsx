@@ -166,7 +166,9 @@ function SideNav({
                 theme={theme}
                 aria-label="Sidebar with logo branding example"
                 className={`h-full fixed top-0 left-0 z-20 w-64 transition-transform transition-duration-300 
-					 rounded  ${className} ${!isOpen ? "-translate-x-full md:translate-x-0" : ""}`}
+					 border-r-1 border-gray-600  ${className} ${
+                    !isOpen ? "-translate-x-full md:translate-x-0" : ""
+                }`}
             >
                 {logo?.src ? (
                     <SidebarLogo href="#" img={logo.src} imgAlt={logo.alt}>

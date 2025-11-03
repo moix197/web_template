@@ -148,7 +148,7 @@ function QuickMenuWithIcons({
                         confirmText: "Yes, I'm sure",
                         closeText: "No, cancel",
                     }}
-                    className="py-2 px-2 h-[auto] bg-primary hover:bg-gray-700 hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] hover:animate-wiggle"
                 >
                     <AiOutlineDelete className="h-4 w-4 " />
                 </SolidButton>
@@ -317,7 +317,7 @@ function QuickMenuWithIcons({
                             className={
                                 isDisabled
                                     ? "py-2 px-2 h-[auto] bg-gray-600 cursor-not-allowed"
-                                    : "py-2 px-2 h-[auto] bg-yellow-500 hover:bg-blue-700 hover:animate-wiggle"
+                                    : "py-2 px-2 h-[auto] bg-green-500 dark:bg-green-700 hover:bg-blue-700 hover:animate-wiggle"
                             }
                             title={displayConfig.title || displayConfig.label}
                         >
