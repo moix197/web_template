@@ -3,7 +3,7 @@ import { uploadFile } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, updateItemFromDb } from "@moix197/db";
+import { checkIfItemExistsOnDb, updateItemFromDb, deleteItemFromDb } from "@moix197/db";
 import FileSystemModel from "@/data/models/FileSystem.model";
 import {
     getStorageClient,
@@ -159,7 +159,11 @@ async function uploadFileRoute(req: Request): Promise<any> {
                 console.log("Rolling back file upload...");
 
                 // Delete from database
-                await FileSystemModel.findByIdAndDelete(uploadedFile._id);
+                await deleteItemFromDb({
+                    id: uploadedFile._id.toString(),
+                    category: "fileSystem",
+                    models: basicModels,
+                });
 
                 // Delete from Supabase storage
                 if (process.env.STORAGE_ENVIROMENT === "supabase") {

@@ -6,7 +6,7 @@ import {
     getStorageClient,
     getFileExplorerConfig,
 } from "@moix197/file_explorer/config";
-import { updateItemFromDb } from "@moix197/db";
+import { updateItemFromDb, checkIfItemExistsOnDb, getDataFromDb, deleteItemFromDb } from "@moix197/db";
 import { setNestedValue } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
@@ -43,7 +43,12 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     }
 
     // Find the file
-    const file = await FileSystemModel.findById(fileId);
+    const file = await checkIfItemExistsOnDb({
+        category: "fileSystem",
+        data: { _id: fileId },
+        models: basicModels,
+        skipNotFound: true, // Don't throw error if not found, handle it below
+    });
 
     if (!file) {
         return {
@@ -100,7 +105,11 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     // Check if it's a directory
     if (file.isDirectory) {
         // Check if directory has children
-        const children = await FileSystemModel.find({ parentId: file._id });
+        const children = await getDataFromDb({
+            category: "fileSystem",
+            data: { parentId: file._id },
+            models: basicModels,
+        });
         if (children.length > 0) {
             return {
                 err: true,
@@ -167,7 +176,11 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
         }
 
         // Delete from database
-        await FileSystemModel.findByIdAndDelete(fileId);
+        await deleteItemFromDb({
+            id: fileId,
+            category: "fileSystem",
+            models: basicModels,
+        });
 
         console.log(`✅ Deleted file: ${file.name}`);
 

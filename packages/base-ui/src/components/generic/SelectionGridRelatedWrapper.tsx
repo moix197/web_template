@@ -134,7 +134,6 @@ export function SelectionGridRelatedWrapper({
                         }
                     },
                 }}
-                gridCols={componentProps.gridCols || 3}
                 extraData={extraData || []}
             />
         </SectionBorder>
