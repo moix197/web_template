@@ -3,7 +3,7 @@ import ArrayList from "./ArrayList";
 import { RelatedListInput } from "./RelatedListInput";
 import { postCall } from "../../services/apiSkeletons/calls";
 import { SolidButton } from "../buttons/Buttons";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 
 interface RelatedItemWithListProps {
     existingValues: any;
@@ -31,7 +31,7 @@ function RelatedItemWithList({
     reloadData,
     activeTenantId,
 }: RelatedItemWithListProps) {
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     async function createNew(formItem: object, category: string, itemId) {
         let tempObj = { ...formItem };
@@ -55,7 +55,7 @@ function RelatedItemWithList({
 
     return relatedItem?.showListInput ? (
         <RelatedListInput
-            existingValues={relatedItem.values}
+            existingValues={relatedItem?.values}
             category={category}
             relatedItem={relatedItem}
             updateCb={updateCb}

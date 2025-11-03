@@ -77,7 +77,7 @@ function GenericDropdown<T>({
             {/* Dropdown Menu */}
             {isOpen && (
                 <div
-                    className={`absolute right-0 mt-2 w-64 bg-gray-800 border border-gray-700 rounded-lg shadow-lg z-50 ${maxHeight} overflow-y-auto`}
+                    className={`absolute right-0 mt-2 w-64 bg-primary border border-gray-700 rounded-lg shadow-lg z-50 ${maxHeight} overflow-y-auto`}
                 >
                     {items.length === 0 ? (
                         <div className="px-4 py-3 text-sm text-gray-400 text-center">

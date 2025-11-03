@@ -11,7 +11,7 @@ const theme = {
     "root": {
       "base": "fixed inset-x-0 top-0 z-40 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
       "show": {
-        "on": "flex bg-gray-900/80 cursor",
+        "on": "flex bg-primary/80 cursor",
         "off": "hidden"
       },
       "sizes": {
@@ -39,7 +39,7 @@ const theme = {
       }
     },
     "content": {
-      "base": "rounded-lg  bg-primary shadow-black relative h-full w-full  md:h-auto",
+      "base": "rounded-lg  bg-primary shadow-black-xs dark:shadow-black-xs relative h-full w-full  md:h-auto",
       "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-primary shadow dark:bg-gray-700"
     },
     "body": {
@@ -49,9 +49,9 @@ const theme = {
     "header": {
       "base": "flex items-start  bg-primary justify-between rounded-t border-b p-5 dark:border-gray-600",
       "popup": "border-b-0 p-2",
-      "title": "text-xl font-medium text-secondary dark:text-white",
+      "title": "text-xl font-medium text-secondary dark:text-secondary",
       "close": {
-        "base": "!cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-secondary dark:hover:bg-gray-600 dark:hover:text-white",
+        "base": "!cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-secondary dark:hover:bg-gray-600 dark:hover:text-secondary",
         "icon": "h-5 w-5"
       }
     },
@@ -85,7 +85,7 @@ function FormModal({
                     {sectionTitle}{" "}
                 </h4>
                 <SolidButton
-                    className="md:w-auto group bg-primary"
+                    className="md:w-auto group bg-third-dark hover:bg-third"
                     onClick={() => setOpenModal(true)}
                     popoverText={`Add New ${itemName && itemName}`}
                 >

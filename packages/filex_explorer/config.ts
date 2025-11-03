@@ -5,6 +5,7 @@ import {
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 let supabase: SupabaseClient | null = null;
+let serviceClient: SupabaseClient | null = null;
 
 export const config: any = {
 	findOrCreateDocument: defaultFindOrCreateDocument,
@@ -63,4 +64,30 @@ export function getSupabaseClient(): SupabaseClient {
 		throw new Error("Supabase client has not been initialized.");
 	}
 	return supabase;
+}
+
+export function initSupabaseServiceClient({
+	url,
+	serviceKey,
+}: {
+	url: string;
+	serviceKey: string;
+}) {
+	serviceClient = createClient(url, serviceKey);
+}
+
+export function getStorageClient(): SupabaseClient {
+	// Return service client if available (for private buckets)
+	// Otherwise return anon client (for public buckets)
+	if (serviceClient) {
+		return serviceClient;
+	}
+	if (!supabase) {
+		throw new Error("Supabase client has not been initialized.");
+	}
+	return supabase;
+}
+
+export function isPrivateBucketMode(): boolean {
+	return serviceClient !== null;
 }

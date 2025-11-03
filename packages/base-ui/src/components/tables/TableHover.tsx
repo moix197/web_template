@@ -125,17 +125,20 @@ const TableHover = ({
     return (
         <>
             {data?.length > 0 ? (
-                <div className="w-full border border-gray-700 rounded-lg bg-gray-800 ">
+                <div className="w-full border border-gray-700 rounded-lg bg-primary ">
                     <div
                         className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700`}
                     >
                         {headKeys.map((value, index) => {
                             const val = value as any;
-                            const fieldValue = typeof val === "object" ? val.value : val;
-                            const isSortable = sortableFields.includes(fieldValue);
-                            const label = typeof val === "object" && val
-                                ? val?.label || val?.key
-                                : val;
+                            const fieldValue =
+                                typeof val === "object" ? val.value : val;
+                            const isSortable =
+                                sortableFields.includes(fieldValue);
+                            const label =
+                                typeof val === "object" && val
+                                    ? val?.label || val?.key
+                                    : val;
 
                             return (
                                 <div
@@ -147,11 +150,15 @@ const TableHover = ({
                                     key={`table_head_${index}`}
                                 >
                                     {isSortable && onSortChange ? (
-                                        <div className="flex items-center justify-center">
+                                        <div className="flex items-center justify-center uppercase">
                                             <SortToggle
                                                 field={fieldValue}
-                                                currentSortField={currentSortField}
-                                                currentSortOrder={currentSortOrder}
+                                                currentSortField={
+                                                    currentSortField
+                                                }
+                                                currentSortOrder={
+                                                    currentSortOrder
+                                                }
                                                 onSortChange={onSortChange}
                                                 label={label}
                                             />

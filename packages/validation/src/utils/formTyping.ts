@@ -1,12 +1,15 @@
 //import { PublicKey } from "@solana/web3.js";
 
 function validatePlainText(value: string) {
-    // Regular expression to match only letters
-    const textRegex = /^[a-zA-Z]+$/;
-    let isValid = textRegex.test(value);
+    // Allow letters (all languages), spaces, hyphens, and apostrophes
+    // For names like: José García, Mary-Jane, O'Brien, François
+    // Block: numbers, punctuation (periods, commas, etc.), XSS characters
+    const dangerousChars = /<|>|`|[0-9.,;:!?@#$%^&*()+=[\]{}|\\/"]/;
+    let isValid = !dangerousChars.test(value) && value.trim().length > 0;
+
     return {
         err: !isValid,
-        message: isValid ? "" : "only letters are allowed",
+        message: isValid ? "" : "Only letters, spaces, hyphens, and apostrophes are allowed",
     };
 }
 
@@ -20,11 +23,14 @@ function validateAmpleText(value: string) {
         };
     }
 
-    const textRegex = /^[a-zA-Z0-9-:_.,/@\s\\n]+$/;
-    let isValid = textRegex.test(value);
+    // Block dangerous characters that could cause XSS or code injection:
+    // < > (HTML tags), ` (template literals/shell commands)
+    const dangerousChars = /<|>|`/;
+    let isValid = !dangerousChars.test(value);
+
     return {
         err: !isValid,
-        message: isValid ? "" : "only letters, numbers, and -_.,@ are allowed",
+        message: isValid ? "" : "HTML tags and backticks are not allowed",
     };
 }
 
@@ -82,8 +88,8 @@ function validateURL(value: string) {
 
 //add a function to validate emails
 function validateEmail(value: string) {
-    //	const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}$/;
-    const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.com$/;
+    // Supports all TLDs, multi-part domains (.com.ar), and email tags (user+tag@domain.com)
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
     let isValid = emailRegex.test(value);
     return {
@@ -256,7 +262,7 @@ function validateApiCredential(value: string) {
     }
 
     // Check for null bytes (security)
-    if (value.includes('\0')) {
+    if (value.includes("\0")) {
         return {
             err: true,
             message: "Invalid characters in credential",
@@ -266,13 +272,100 @@ function validateApiCredential(value: string) {
     // Allow any printable characters
     // Allows letters, numbers, spaces, and special characters commonly found in API keys
     // This is intentionally permissive for maximum compatibility
-    const apiCredentialRegex = /^[\x20-\x7E]+$/;  // Printable ASCII characters
+    const apiCredentialRegex = /^[\x20-\x7E]+$/; // Printable ASCII characters
 
     const isValid = apiCredentialRegex.test(value);
 
     return {
         err: !isValid,
         message: isValid ? "" : "Invalid API credential format",
+    };
+}
+
+function validateFileObject(value: any) {
+    // Allow null or undefined for optional file fields
+    if (value === null || value === undefined) {
+        return {
+            err: false,
+        };
+    }
+
+    // Must be an object
+    if (typeof value !== "object" || Array.isArray(value)) {
+        return {
+            err: true,
+            message: "File must be an object or null",
+        };
+    }
+
+    // Required fields
+    if (!value.fileId || !value.name || !value.url) {
+        return {
+            err: true,
+            message: "File object must have fileId, name, and url",
+        };
+    }
+
+    // Validate fileId is a string (MongoDB ObjectId)
+    if (typeof value.fileId !== "string" || value.fileId.length === 0) {
+        return {
+            err: true,
+            message: "File ID must be a non-empty string",
+        };
+    }
+
+    // Validate name (prevent XSS)
+    if (typeof value.name !== "string") {
+        return {
+            err: true,
+            message: "File name must be a string",
+        };
+    }
+
+    // Block dangerous characters in filename (XSS prevention)
+    const dangerousChars = /<|>|`|&|\||;/;
+    if (dangerousChars.test(value.name)) {
+        return {
+            err: true,
+            message: "File name contains invalid characters",
+        };
+    }
+
+    // Validate URL
+    if (typeof value.url !== "string" || value.url.length === 0) {
+        return {
+            err: true,
+            message: "File URL must be a non-empty string",
+        };
+    }
+
+    // Optional fields validation
+    if (value.mimeType !== undefined && typeof value.mimeType !== "string") {
+        return {
+            err: true,
+            message: "MIME type must be a string",
+        };
+    }
+
+    if (value.size !== undefined && typeof value.size !== "number") {
+        return {
+            err: true,
+            message: "File size must be a number",
+        };
+    }
+
+    if (value.uploadedAt !== undefined) {
+        const dateValidation = validateDate(value.uploadedAt);
+        if (dateValidation.err) {
+            return {
+                err: true,
+                message: "Invalid uploadedAt date",
+            };
+        }
+    }
+
+    return {
+        err: false,
     };
 }
 
@@ -292,4 +385,5 @@ export {
     validateEmail,
     validateRelativeURL,
     validateApiCredential,
+    validateFileObject,
 };

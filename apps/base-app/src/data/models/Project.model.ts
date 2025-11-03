@@ -43,6 +43,20 @@ export interface ProjectDoc {
     tags?: string[];
     notes?: string;
 
+    // Document references (industry-specific special documents)
+    documentReferences?: {
+        [key: string]: {
+            // e.g., "contract", "timeline", etc.
+            fileId?: Types.ObjectId;
+            name?: string;
+            url?: string;
+            mimeType?: string;
+            size?: number;
+            uploadedAt?: Date;
+            uploadedBy?: Types.ObjectId;
+        };
+    };
+
     createdBy?: Types.ObjectId; // ref UserTenant
     createdByDisplay?: { name?: string; email?: string };
     visibility: string;
@@ -108,6 +122,11 @@ const ProjectSchema = new Schema<ProjectDoc>(
 
         tags: [{ type: String, trim: true }],
         notes: { type: String, trim: true },
+
+        documentReferences: {
+            type: Schema.Types.Mixed,
+            default: {},
+        },
 
         visibility: {
             type: String,

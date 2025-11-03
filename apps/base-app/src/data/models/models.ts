@@ -32,7 +32,7 @@ import FilterPreset from "./FilterPreset.model";
 
 const basicModels = {
     books: BookModel,
-    fileSystem: FileSystemModel,
+    fileSystems: FileSystemModel,
     invites: InviteModel,
     invoices: InvoiceModel,
     plans: PlansModel,

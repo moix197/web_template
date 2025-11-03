@@ -6,7 +6,7 @@ import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { shouldDisableAction } from "@moix197/helpers";
 
 function QuickMenuWithIcons({
@@ -30,7 +30,7 @@ function QuickMenuWithIcons({
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     // Helper function to transform segment data to task data based on config
     function transformSegmentToTaskData(segmentData, hookConfig) {
@@ -118,7 +118,7 @@ function QuickMenuWithIcons({
                 <SolidButton
                     onClick={editItemCb}
                     popoverText={canEdit ? "Edit" : "View"}
-                    className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
                     {canEdit ? (
                         <MdEdit className="h-4 w-4 " />
@@ -130,7 +130,7 @@ function QuickMenuWithIcons({
             {deleteItemCb && (
                 <SolidButton
                     spinner={{
-                        className: `bg-gray-900`,
+                        className: `bg-primary`,
                         color: "info",
                     }}
                     popoverText="Delete"
@@ -148,7 +148,7 @@ function QuickMenuWithIcons({
                         confirmText: "Yes, I'm sure",
                         closeText: "No, cancel",
                     }}
-                    className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] bg-primary hover:bg-gray-700 hover:animate-wiggle"
                 >
                     <AiOutlineDelete className="h-4 w-4 " />
                 </SolidButton>
@@ -158,9 +158,9 @@ function QuickMenuWithIcons({
                 itemsLength > 1 &&
                 itemIndex > 0 && (
                     <SolidButton
-                        className="py-2 px-2 h-[auto] bg-gray-900 hover:bg-gray-700 hover:animate-wiggle"
+                        className="py-2 px-2 h-[auto] bg-primary hover:bg-gray-700 hover:animate-wiggle"
                         spinner={{
-                            className: `!bg-gray-900 `,
+                            className: `!bg-primary `,
                             color: "info",
                         }}
                         isLoading={moveLoading}
@@ -180,9 +180,9 @@ function QuickMenuWithIcons({
                 itemsLength > 1 &&
                 itemsLength - 1 !== itemIndex && (
                     <SolidButton
-                        className="py-2 px-2 h-[auto] min-h-2 min-w-2  bg-gray-900 hover:bg-gray-700 group hover:animate-wiggle"
+                        className="py-2 px-2 h-[auto] min-h-2 min-w-2  bg-primary hover:bg-gray-700 group hover:animate-wiggle"
                         spinner={{
-                            className: `!bg-gray-900 `,
+                            className: `!bg-primary `,
                             color: "info",
                         }}
                         isLoading={moveLoading}
@@ -221,7 +221,7 @@ function QuickMenuWithIcons({
                             disabled={isDisabled}
                             popoverText={displayConfig?.popoverText}
                             spinner={{
-                                className: `bg-gray-900`,
+                                className: `bg-primary`,
                                 color: "info",
                             }}
                             confirmationData={{
@@ -317,7 +317,7 @@ function QuickMenuWithIcons({
                             className={
                                 isDisabled
                                     ? "py-2 px-2 h-[auto] bg-gray-600 cursor-not-allowed"
-                                    : "py-2 px-2 h-[auto] bg-blue-900 hover:bg-blue-700 hover:animate-wiggle"
+                                    : "py-2 px-2 h-[auto] bg-yellow-500 hover:bg-blue-700 hover:animate-wiggle"
                             }
                             title={displayConfig.title || displayConfig.label}
                         >

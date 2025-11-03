@@ -1,6 +1,6 @@
 //import FileSystemModel from "../../../src/data/models/FileSystem.model";
 import path from "path";
-import { getSupabaseClient, getFileExplorerConfig } from "../../config";
+import { getStorageClient, getFileExplorerConfig } from "../../config";
 import fs from "fs";
 const config = getFileExplorerConfig();
 
@@ -46,7 +46,8 @@ async function getParentObjFromDb(
 	name: string,
 	path: string,
 	parentId: string | null = null,
-	rootName: string | null = null
+	rootName: string | null = null,
+	tenantId?: string
 ) {
 	const contentObj = {
 		name: name,
@@ -54,6 +55,7 @@ async function getParentObjFromDb(
 		parentId: parentId,
 		path: path,
 		rootName: rootName,
+		tenantId: tenantId,
 	};
 
 	const result = await config.findOrCreateDocument(
@@ -66,16 +68,24 @@ async function getParentObjFromDb(
 
 async function getOrCreateParentFolder(
 	parentCategory: string,
-	parentFolderId: string
+	parentFolderId: string,
+	tenantId?: string
 ) {
-	let rootParent = await getParentObjFromDb(parentCategory, parentCategory);
+	let rootParent = await getParentObjFromDb(
+		parentCategory,
+		parentCategory,
+		null,
+		null,
+		tenantId
+	);
 
 	if (parentFolderId) {
 		const parentUsingId = await getParentObjFromDb(
 			parentFolderId,
 			`${parentCategory}/${parentFolderId}`,
 			rootParent?._id ? rootParent?._id : null,
-			parentCategory
+			parentCategory,
+			tenantId
 		);
 
 		rootParent = parentUsingId;
@@ -116,7 +126,7 @@ export async function renameSupabase(
 	item: any,
 	newName: string
 ): Promise<string> {
-	const supabase = getSupabaseClient();
+	const supabase = getStorageClient();
 	const { itemPath: newItemPath } = await getRelatedPaths(
 		item.parentId,
 		newName

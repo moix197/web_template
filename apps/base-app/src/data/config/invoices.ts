@@ -6,6 +6,7 @@ const invoices = {
         singularName: "Invoice",
         pluralName: "Invoices",
         icon: FaFileInvoiceDollar,
+        hideFromNav: true,
     },
     access: {
         tenant: {

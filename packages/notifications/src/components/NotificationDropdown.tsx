@@ -139,10 +139,10 @@ export function NotificationDropdown({
     };
 
     return (
-        <div className="absolute right-0 mt-2 w-96 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
+        <div className="absolute right-0 mt-2 w-96 bg-primary rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-secondary">
                     Notifications
                 </h3>
                 <button
@@ -164,9 +164,13 @@ export function NotificationDropdown({
                     notifications.map((notification) => (
                         <div
                             key={notification._id}
-                            onClick={() => handleNotificationClick(notification)}
+                            onClick={() =>
+                                handleNotificationClick(notification)
+                            }
                             className={`p-4 border-b border-gray-100 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${
-                                !notification.read ? "bg-blue-50 dark:bg-blue-900/20" : ""
+                                !notification.read
+                                    ? "bg-blue-50 dark:bg-blue-900/20"
+                                    : ""
                             }`}
                         >
                             <div className="flex items-start gap-3">
@@ -175,7 +179,7 @@ export function NotificationDropdown({
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-start justify-between">
-                                        <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                        <h4 className="text-sm font-semibold text-gray-900 dark:text-secondary">
                                             {notification.title}
                                         </h4>
                                         <button
@@ -195,11 +199,19 @@ export function NotificationDropdown({
                                         {notification.message}
                                     </p>
                                     <div className="flex items-center gap-2 mt-2 text-xs text-gray-500 dark:text-gray-400">
-                                        <span>{getTimeAgo(notification.createdAt)}</span>
+                                        <span>
+                                            {getTimeAgo(notification.createdAt)}
+                                        </span>
                                         {notification.senderDisplay?.name && (
                                             <>
                                                 <span>•</span>
-                                                <span>from {notification.senderDisplay.name}</span>
+                                                <span>
+                                                    from{" "}
+                                                    {
+                                                        notification
+                                                            .senderDisplay.name
+                                                    }
+                                                </span>
                                             </>
                                         )}
                                     </div>

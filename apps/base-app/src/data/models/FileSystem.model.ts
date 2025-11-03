@@ -36,6 +36,19 @@ const fileSystemSchema = new mongoose.Schema(
             type: String,
             default: null, // For files only
         },
+        url: {
+            type: String,
+            default: null, // Signed URL for private buckets or public URL
+        },
+        uploadedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "UserTenant",
+            required: false, // Optional for backwards compatibility
+        },
+        uploadedByDisplay: {
+            name: { type: String },
+            email: { type: String },
+        },
     },
     { timestamps: true }
 );

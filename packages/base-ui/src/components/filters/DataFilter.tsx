@@ -131,7 +131,7 @@ function DataFilter({
                         <FaFilter className="w-4 h-4" />
                         <span>Filters</span>
                         {hasActiveFilters && (
-                            <span className="bg-blue-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                            <span className="bg-blue-500 text-secondary rounded-full w-5 h-5 flex items-center justify-center text-xs">
                                 {
                                     Object.values(filters).filter(
                                         (v) => v && v.toString().trim()
@@ -157,10 +157,10 @@ function DataFilter({
 
             {/* Filter Panel */}
             {isExpanded && (
-                <Card className="border border-gray-600 bg-gray-900">
+                <Card className="border border-gray-600 bg-primary">
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 mb-4">
-                            <FaSearchAlt className="w-4 h-4 text-gray-400" />
+                            <FaSearchAlt className="w-4 h-4 text-secondary" />
                             <h3 className="text-lg font-semibold text-secondary">
                                 Filter Results
                             </h3>
@@ -170,7 +170,7 @@ function DataFilter({
                         {presetManager && (
                             <div className="flex  items-center gap-4 pt-4 border-t border-gray-600">
                                 <div className="flex items-center justify-between">
-                                    <h4 className="text-sm font-medium text-gray-300">
+                                    <h4 className="text-sm font-medium text-secondary">
                                         Filter<br></br>Presets
                                     </h4>
                                 </div>
@@ -212,7 +212,7 @@ function DataFilter({
                         </div>
 
                         <div className="flex justify-between items-center pt-4 border-t border-gray-600">
-                            <span className="text-sm text-gray-400">
+                            <span className="text-sm text-secondary">
                                 {hasActiveFilters
                                     ? `${
                                           Object.values(filters).filter(

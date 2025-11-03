@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { PayPalButton } from "@moix197/base-ui";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { useDashboardData } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 export default function TestPayPalPage() {
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const { activeTenant } = useTenantData();
     const [result, setResult] = useState<any>(null);
     const [plans, setPlans] = useState<any>(null);

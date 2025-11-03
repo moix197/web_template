@@ -8,7 +8,12 @@ const addons = {
         icon: FaBoxes,
         scope: "all",
     },
-
+    postCreationBehavior: {
+        action: "redirect",
+        delay: 5000, // 3-second countdown
+        showToast: true,
+        clearForm: true,
+    },
     itemsTable: {
         values: [
             { key: "name", value: "name", className: "col-span-2" },
@@ -71,7 +76,7 @@ const addons = {
                 placeholder:
                     "e.g., Raw Footage, Extra Hour, Additional Photographer",
                 type: "text",
-                validation: "name",
+                validation: "text",
             },
             {
                 name: "currency",
@@ -150,7 +155,7 @@ const addons = {
                     label: "Addon Name",
                     placeholder: "e.g., Raw Footage, Extra Hour",
                     type: "text",
-                    validation: "name",
+                    validation: "text",
                 },
                 {
                     name: "currency",
@@ -176,14 +181,14 @@ const addons = {
                     label: "tax %",
                     placeholder: "Enter the plan tax here",
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "discount",
                     label: "discount %",
                     placeholder: "Enter the plan discount here",
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "totalPrice",

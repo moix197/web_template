@@ -8,11 +8,11 @@ import { getNestedValue, setNestedValue } from "@moix197/helpers";
 //prettier-ignore
 const theme = {
 	"base": "flex cursor-pointer",
-	"addon": "inline-flex items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-600 dark:text-gray-400",
+	"addon": "inline-flex items-center rounded-l-md border border-r-0 border-gray-300 bg-primary dark:bg-fourth px-3 text-sm text-gray-900 dark:border-gray-600 dark:text-gray-400",
 	"field": {
 	  "select": {
 		"colors": {
-		  "custom": "border-gray-500 !bg-primary text-secondary focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-700 dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
+		  "custom": "border-gray-500 bg-primary dark:!bg-fourth text-secondary focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600  dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
 		  "gray": "border-gray-300 bg-gray-50 text-gray-900 focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-700 dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
 		  "info": "border-cyan-500 bg-cyan-50 text-cyan-900 placeholder-cyan-700 focus:border-cyan-500 focus:ring-cyan-500 dark:border-cyan-400 dark:bg-cyan-100 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
 		  "failure": "border-red-500 bg-red-50 text-red-900 placeholder-red-700 focus:border-red-500 focus:ring-red-500 dark:border-red-400 dark:bg-red-100 dark:focus:border-red-500 dark:focus:ring-red-500",
@@ -144,7 +144,7 @@ function InputSelect({
             <div className="flex relative ">
                 <LoadingCont
                     isLoading={isLoading}
-                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                 ></LoadingCont>
                 <Select
                     className="w-full text-secondary uppercase "
@@ -201,7 +201,7 @@ function InputSelect({
                 >
                     <option
                         value="default"
-                        className="!bg-gray-900"
+                        className="!bg-primary"
                         disabled
                     ></option>
 
@@ -214,7 +214,7 @@ function InputSelect({
                                             ? item[keyToUseAsValue]
                                             : item.value
                                     }
-                                    className="!bg-gray-900 uppercase"
+                                    className="!bg-primary uppercase"
                                     key={`${item._id}_${index}`}
                                 >
                                     {item[keyToDisplay]}

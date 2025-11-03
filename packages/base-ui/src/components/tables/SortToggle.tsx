@@ -34,7 +34,7 @@ function SortToggle({
     return (
         <button
             onClick={handleClick}
-            className="flex items-center gap-1 hover:text-blue-400 transition-colors"
+            className="flex items-center gap-1 hover:text-blue-400 transition-colors uppercase"
             title={`Sort by ${label || field}`}
         >
             {label && <span>{label}</span>}

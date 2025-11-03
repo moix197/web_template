@@ -1,7 +1,7 @@
 "use client";
 import { postCall, getCall } from "@moix197/base-ui";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
 import { useContext, useState, Suspense } from "react";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ function AcceptInviteContent() {
     const searchParams = useSearchParams();
     const token = searchParams.get("token");
     const tenantId = searchParams.get("tenantId");
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const router = useRouter();
     const ctx = useContext(DashboardDataContext);
 

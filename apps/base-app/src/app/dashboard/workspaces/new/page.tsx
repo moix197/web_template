@@ -2,14 +2,14 @@
 import { BasicForm } from "@moix197/forms";
 import React, { useContext } from "react";
 import { postCall } from "@moix197/base-ui";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useRouter } from "next/navigation";
 
 function NewTenantPage() {
     const category = "tenants";
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const { getAllItems, config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();

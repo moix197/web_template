@@ -13,12 +13,13 @@ import InputTextArea from "./InputTextArea";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
 import dynamic from "next/dynamic";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import React from "react";
 import { SimpleToggle } from "./SimpleToggle";
 import { setNestedValue, getNestedValue } from "@moix197/helpers";
 import { CalculatedNumberInput } from "@moix197/base-ui";
+import { DocumentFileInput } from "./DocumentFileInput";
 
 const TextEditor = dynamic(
     () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
@@ -59,7 +60,7 @@ function BasicForm({
     const [isLoading, setIsLoading] = useState(false);
     const [validationValues, setValidationValues] = useState({});
     const [formFields, setFormFields] = useState(formValues || []);
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
 
     // Move setters into useMemo
     const setters = useMemo(() => {
@@ -407,6 +408,22 @@ function BasicForm({
                                         item.useItemIdAsImageParent
                                     }
                                 ></ModalFileExplorer>
+                            </SingleInputParent>
+                        );
+                    } else if (item.type == "file") {
+                        return (
+                            <SingleInputParent key={item.name}>
+                                <DocumentFileInput
+                                    value={getNestedValue(state, item.name)}
+                                    setValue={setters[item.name]}
+                                    label={item.label}
+                                    required={item.required}
+                                    rootName={item.rootName}
+                                    parentId={getNestedValue(existingValues, item.parentId)}
+                                    documentFolder={item.documentFolder}
+                                    tenantId={getNestedValue(existingValues, item.tenantId)}
+                                    allowedTypes={item.allowedTypes}
+                                />
                             </SingleInputParent>
                         );
                     } else if (item.type == "calculated") {

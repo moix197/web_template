@@ -27,6 +27,7 @@ interface Props {
     confirmationData?: any;
     popoverText?: string;
     title?: string;
+    popoverPosition?: string | null;
     onClick?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
@@ -51,6 +52,7 @@ const SolidButton = ({
         actionColor: null,
     },
     popoverText,
+    popoverPosition = null,
     title,
 }: Props) => {
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
@@ -100,7 +102,7 @@ const SolidButton = ({
 
     const base =
         "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
-    const defaults = "bg-third hover:bg-third-dark";
+    const defaults = "text-white bg-third-dark hover:bg-third";
     const finalClassName = `${base} ${defaults} ${className}`;
 
     const buttonProps = {
@@ -144,14 +146,18 @@ const SolidButton = ({
                             isLoading
                             size={spinner?.size || "sm"}
                             color={(spinner?.color as any) || undefined}
-                            className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center ${
+                            className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center  ${
                                 spinner?.className || ""
                             }`}
                         />
                     )}
                 </Button>
                 {popoverText && (
-                    <CustomPopover content={popoverText} show={showPopover} />
+                    <CustomPopover
+                        position={popoverPosition}
+                        content={popoverText}
+                        show={showPopover}
+                    />
                 )}
             </div>
         </>

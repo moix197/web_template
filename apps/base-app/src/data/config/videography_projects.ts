@@ -33,6 +33,12 @@ const videography_projects = {
             },
         ],
     },
+    postCreationBehavior: {
+        action: "redirect",
+        delay: 5000, // 3-second countdown
+        showToast: true,
+        clearForm: true,
+    },
     beforeNew: [
         {
             type: "addValue",
@@ -154,6 +160,8 @@ const videography_projects = {
             values: [
                 { name: "title" },
                 { name: "clientDisplay" },
+                { name: "documentReferences" },
+                { name: "tenantId" },
                 { name: "stage" },
                 { name: "status" },
                 { name: "client" },
@@ -442,6 +450,20 @@ const videography_projects = {
                         },
                     ],
                 },
+                {
+                    name: "fileSystem",
+                    label: "Project Files",
+                    showAtMain: true,
+                    customComponent: "FileListDisplay",
+                    relatedValue: "parentItemId",
+                    passedValue: "_id",
+                    rootName: "projects",
+                    aditionalDataForFetching: {
+                        parentCategory: "projects",
+                    },
+                    allowUpload: true,
+                    allowDelete: true,
+                },
             ],
             values: [
                 {
@@ -505,6 +527,18 @@ const videography_projects = {
                         value: "vendor",
                     },
                     options: "contacts",
+                },
+                {
+                    name: "documentReferences.contract",
+                    label: "Contract",
+                    type: "file",
+                    validation: "fileObject",
+                    rootName: "projects",
+                    parentId: "_id", // Will use project's _id
+                    documentFolder: "contract",
+                    tenantId: "tenantId", // Will use project's tenantId
+                    allowedTypes: ["application/pdf"],
+                    required: false,
                 },
             ],
         },

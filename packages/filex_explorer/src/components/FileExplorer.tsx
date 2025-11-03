@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FileManager } from "@moix197/cubone-explorer";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { getCall, postCall } from "@moix197/base-ui";
 import { usePathname } from "@moix197/next-ui";
 import React from "react";
@@ -12,6 +12,9 @@ interface FileExplorerProps {
     setIsModalOpen: (isModalOpen?: boolean) => void;
     imageCategory: string;
     useItemIdAsImageParent: boolean;
+    parentCategory?: string;
+    parentItemId?: string;
+    activeTenantId?: string;
 }
 
 function FileExplorer({
@@ -21,10 +24,13 @@ function FileExplorer({
     setIsModalOpen,
     imageCategory,
     useItemIdAsImageParent,
+    parentCategory,
+    parentItemId,
+    activeTenantId,
 }: FileExplorerProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [layout, setLayout] = useState("grid");
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const [files, setFiles] = useState([]);
     const path = usePathname();
     //useDashboardData("fileSystem", setFiles, null, null);
@@ -75,23 +81,30 @@ function FileExplorer({
     }
 
     const handleFileUploading = (file: any, parentFolder: any) => {
-        const parentFolderId = getParentFolderIdFromURL();
+        // Use parentItemId from props if available, otherwise fallback to URL
+        const parentFolderId = parentItemId || getParentFolderIdFromURL();
         return {
             imageCategory,
             parentFolderId,
             parentId: parentFolder?._id,
+            parentCategory: parentCategory || imageCategory,
+            parentItemId: parentItemId,
+            tenantId: activeTenantId,
         };
     };
 
     const handleCreateFolder = async (name: any, parentFolder: any) => {
         setIsLoading(true);
-        const parentFolderId = getParentFolderIdFromURL();
+        // Use parentItemId from props if available, otherwise fallback to URL
+        const parentFolderId = parentItemId || getParentFolderIdFromURL();
 
         const result = await postCall("/api/fileSystem/createFolder", {
             name: name,
             parentId: parentFolder?._id,
             parentCategory: imageCategory,
             parentFolderId: parentFolderId,
+            parentItemId: parentItemId,
+            tenantId: activeTenantId,
         });
 
         showNotification(result);

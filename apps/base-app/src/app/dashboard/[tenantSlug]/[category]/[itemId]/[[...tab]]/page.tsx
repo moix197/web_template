@@ -1,5 +1,5 @@
 "use client";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
@@ -15,19 +15,20 @@ import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 
-function Dashboard() {
+function CategoryTabs() {
     const { category, itemId, tab, tenantSlug } = useParams() as {
         category: string;
         itemId: string;
         tab?: string[];
         tenantSlug: string;
     };
+
     const [existingValues, setExistingValues] = useState<any>({});
     const [mainRelatedData, setMainRelatedData] = useState<any>({});
     const [regularTabData, setRegularTabData] = useState<any>({});
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const { config, getAllItems, cacheVersion } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -44,7 +45,9 @@ function Dashboard() {
         // Only check after initial load (when we've attempted to fetch the item)
         // If existingValues is null/empty and we have an itemId, user lost access
         if (itemId && existingValues === null) {
-            console.log(`[Access Removed] Redirecting from ${category}/${itemId} - no access`);
+            console.log(
+                `[Access Removed] Redirecting from ${category}/${itemId} - no access`
+            );
             router.push(`/dashboard/${tenantSlug}/${category}`);
         }
     }, [existingValues, itemId, category, tenantSlug, router]);
@@ -89,7 +92,12 @@ function Dashboard() {
 
             await Promise.all(
                 showAtMainItems.map(async (item: any) => {
-                    const filter = { [item.relatedValue]: existingValues._id };
+                    const filter = {
+                        [item.relatedValue]: existingValues._id,
+                        ...(item?.aditionalDataForFetching
+                            ? item?.aditionalDataForFetching
+                            : {}),
+                    };
                     const data = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
                 })
@@ -130,7 +138,12 @@ function Dashboard() {
 
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
-            const filter = { [activeTabItem.relatedValue]: existingValues._id };
+            const filter = {
+                [activeTabItem.relatedValue]: existingValues._id,
+                ...(activeTabItem?.aditionalDataForFetching
+                    ? activeTabItem?.aditionalDataForFetching
+                    : {}),
+            };
             const data = await getAllItems(activeTabItem.name, filter);
 
             setRegularTabData((prev) => ({
@@ -281,4 +294,4 @@ function Dashboard() {
     );
 }
 
-export default Dashboard;
+export default CategoryTabs;

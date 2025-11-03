@@ -24,9 +24,9 @@ type ConfirmationModalProps = {
 //prettier-ignore
 const theme = {
   "root": {
-    "base": "fixed inset-x-0 top-0 z-50 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
+    "base": "fixed inset-x-0 top-0 z-50 h-screen overflow-y-auto overflow-x-hidden  md:inset-0 md:h-full",
     "show": {
-      "on": "flex bg-gray-900/50 dark:bg-gray-900/80",
+      "on": "flex bg-primary/50 dark:bg-primary/80 shadow-black-sm",
       "off": "hidden"
     },
     "sizes": {
@@ -55,7 +55,7 @@ const theme = {
   },
   "content": {
     "base": "relative h-full w-full p-4 md:h-auto animate-bounce_in",
-    "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-white shadow dark:bg-gray-700"
+    "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-white  dark:bg-gray-700"
   },
   "body": {
     "base": "flex-1 overflow-auto p-6",
@@ -64,9 +64,9 @@ const theme = {
   "header": {
     "base": "flex items-start justify-between rounded-t border-b p-5 dark:border-gray-600",
     "popup": "border-b-0 p-2",
-    "title": "text-xl font-medium text-gray-900 dark:text-white",
+    "title": "text-xl font-medium text-gray-900 dark:text-secondary",
     "close": {
-      "base": "ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-gray-600 dark:hover:text-white",
+      "base": "ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-gray-600 dark:hover:text-secondary",
       "icon": "h-5 w-5"
     }
   },
@@ -96,7 +96,7 @@ function ConfirmationModal({
             onClose={onClose}
             size="md"
             popup
-            className="z-10"
+            className="z-40"
         >
             <ModalBody className="pt-4">
                 {isLoading ? (

@@ -1,8 +1,13 @@
 export { Notification } from "./src/components/Notification";
 export {
 	NotificationContainer,
-	NotificationContext,
+	NotificationStateContext,
+	NotificationActionsContext,
 } from "./src/providers/NotificationContextProvider";
-export { useNotifications } from "./src/hooks/useNotifications";
+export {
+	useNotifications,
+	useNotificationState,
+	useNotificationActions,
+} from "./src/hooks/useNotifications";
 export { NotificationBell } from "./src/components/NotificationBell";
 export { NotificationDropdown } from "./src/components/NotificationDropdown";

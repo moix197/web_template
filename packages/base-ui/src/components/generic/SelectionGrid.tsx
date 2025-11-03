@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { postCall } from "../../utils/helpers";
-import { useNotifications } from "@moix197/notifications";
+import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PayPalButton } from "../payments/PayPalButton";
 import { GenericModal } from "../modals/GenericModal";
@@ -72,7 +72,7 @@ export function SelectionGrid({
     showCurrentBadge = true,
     extraData,
 }: SelectionGridProps) {
-    const { showNotification } = useNotifications();
+    const { showNotification } = useNotificationActions();
     const [isLoading, setIsLoading] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [selectedItem, setSelectedItem] = useState<any>(null);
@@ -103,7 +103,8 @@ export function SelectionGrid({
             const subPlanId = sub.planId?._id || sub.planId;
             return (
                 subPlanId &&
-                (subPlanId === planId || subPlanId.toString() === planId.toString())
+                (subPlanId === planId ||
+                    subPlanId.toString() === planId.toString())
             );
         });
     }
@@ -360,7 +361,10 @@ export function SelectionGrid({
                     priceField={displayConfig.priceField}
                     checkoutSession={
                         getScheduledSubscriptionApprovalUrl()
-                            ? { approvalUrl: getScheduledSubscriptionApprovalUrl() }
+                            ? {
+                                  approvalUrl:
+                                      getScheduledSubscriptionApprovalUrl(),
+                              }
                             : null
                     }
                     onCompletePayment={(session: any) =>
@@ -447,7 +451,7 @@ export function SelectionGrid({
                                     <span
                                         className={`px-3 py-1 text-xs font-semibold rounded-full ${
                                             badge === "Popular"
-                                                ? "bg-blue-600 text-white"
+                                                ? "bg-blue-600 text-secondary"
                                                 : "bg-yellow-100 text-yellow-800"
                                         }`}
                                     >
@@ -459,7 +463,7 @@ export function SelectionGrid({
                             {/* Current Badge */}
                             {isCurrent && (
                                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 ">
-                                    <span className="px-2 py-1 text-xs bg-blue-500 text-white tracking-wider rounded-full uppercase font-bold ">
+                                    <span className="px-2 py-1 text-xs bg-blue-500 text-secondary tracking-wider rounded-full uppercase font-bold ">
                                         Current
                                     </span>
                                 </div>
@@ -468,7 +472,7 @@ export function SelectionGrid({
                             {/* Scheduled Badge */}
                             {isScheduled && (
                                 <div className="absolute -top-3 left-1/2 -translate-x-1/2 ">
-                                    <span className="px-2 py-1 text-xs bg-yellow-500 text-white tracking-wider rounded-full uppercase font-bold ">
+                                    <span className="px-2 py-1 text-xs bg-yellow-500 text-secondary tracking-wider rounded-full uppercase font-bold ">
                                         Scheduled
                                     </span>
                                 </div>
@@ -476,7 +480,7 @@ export function SelectionGrid({
 
                             {/* Title */}
                             <h3
-                                className={`text-lg font-bold text-gray-900 dark:text-white`}
+                                className={`text-lg font-bold text-gray-900 dark:text-secondary`}
                             >
                                 {title}
                             </h3>
@@ -492,7 +496,7 @@ export function SelectionGrid({
                             {price !== null && (
                                 <div className="mt-3 mb-4">
                                     <div className="flex items-baseline">
-                                        <span className="text-4xl font-extrabold text-gray-900 dark:text-white">
+                                        <span className="text-4xl font-extrabold text-gray-900 dark:text-secondary">
                                             {price === 0
                                                 ? "Free"
                                                 : `${currency}${price}`}
@@ -549,7 +553,9 @@ export function SelectionGrid({
                             <div className="mt-6">
                                 {(() => {
                                     const pendingSubscription =
-                                        getPendingSubscriptionByPlanId(item._id);
+                                        getPendingSubscriptionByPlanId(
+                                            item._id
+                                        );
                                     const hasPendingPayment =
                                         !!pendingSubscription?.approvalUrl;
                                     const isDowngradeAction = isDowngrade(item);

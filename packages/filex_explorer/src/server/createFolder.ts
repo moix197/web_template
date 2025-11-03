@@ -7,6 +7,7 @@ interface CreateFolderProps {
 	parentId?: string;
 	parentCategory?: string;
 	parentFolderId?: string;
+	tenantId?: string;
 }
 
 async function createFolder({
@@ -14,13 +15,15 @@ async function createFolder({
 	parentId,
 	parentCategory = "",
 	parentFolderId = "",
+	tenantId,
 }: CreateFolderProps) {
 	const { fileSystemModel, insertDocument, enviroment } =
 		getFileExplorerConfig();
 
 	const rootParent = await getOrCreateParentFolder(
 		parentCategory,
-		parentFolderId
+		parentFolderId,
+		tenantId
 	);
 
 	if (!parentId && !rootParent) {
@@ -47,6 +50,7 @@ async function createFolder({
 		path: itemPath,
 		parentId: parentId || (rootParent?._id && rootParent?._id),
 		rootName: rootParent.name,
+		tenantId,
 	});
 
 	if (!newDoc) {

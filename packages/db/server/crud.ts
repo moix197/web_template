@@ -110,6 +110,7 @@ interface UpdateItemFromDbProps {
     models: any;
     filterValues?: any | undefined;
     modelKey?: string;
+    customUpdateField?: any; // Optional: custom MongoDB update operators (e.g., $unset, $inc)
 }
 async function updateItemFromDb({
     id,
@@ -118,12 +119,14 @@ async function updateItemFromDb({
     models,
     filterValues = {},
     modelKey,
+    customUpdateField,
 }: UpdateItemFromDbProps) {
     const actualModelKey = modelKey || category;
     const updatedItem = await updateDocument(
         models[actualModelKey],
         { _id: new ObjectId(id), ...filterValues },
-        data
+        data,
+        customUpdateField // Pass through custom update field
     );
 
     if (!updatedItem) {

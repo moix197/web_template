@@ -1,12 +1,14 @@
 "use client";
 
-import { useContext } from "react";
-import { NotificationContext } from "../providers/NotificationContextProvider";
+import {
+    useNotificationState,
+    useNotificationActions,
+} from "../providers/NotificationContextProvider";
 import { NotificationBox } from "./NotificationBox";
 
 function Notification() {
-    const { notifications, dismissNotification } =
-        useContext(NotificationContext);
+    const notifications = useNotificationState();
+    const { dismissNotification } = useNotificationActions();
 
     return (
         <div className="fixed flex flex-col bottom-4 right-4 z-[999]">

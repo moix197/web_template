@@ -1,78 +1,216 @@
-import { createContext, useState, useEffect, ReactNode } from "react";
+import {
+    createContext,
+    useState,
+    useEffect,
+    useCallback,
+    useMemo,
+    ReactNode,
+    useContext,
+} from "react";
+
+// Define action button for notifications
+interface NotificationAction {
+    label: string;
+    onClick: () => void;
+    primary?: boolean;
+}
 
 // Define the shape of each notification
 interface Notification {
-	id: number;
-	err?: boolean;
-	title: string;
-	message: string;
-	visible: boolean;
-	type: string;
-	autoHideDuration: number;
+    id: number;
+    err?: boolean;
+    title: string;
+    message: string;
+    visible: boolean;
+    type: string;
+    autoHideDuration: number;
+    actions?: NotificationAction[];
+    countdown?: number; // Countdown in seconds
+    onCountdownComplete?: () => void;
+    currentCountdown?: number; // Internal: tracks current countdown value
 }
 
-const NotificationContext = createContext<any>(null);
+// Split contexts for better performance
+const NotificationStateContext = createContext<Notification[]>([]);
+const NotificationActionsContext = createContext<any>(null);
 
 export default function NotificationContainer({
-	children,
+    children,
 }: {
-	children: ReactNode;
+    children: ReactNode;
 }) {
-	const [notifications, setNotifications] = useState<Notification[]>([]);
-	const [notificationId, setNotificationId] = useState(0);
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [notificationId, setNotificationId] = useState(0);
 
-	// Function to show a new notification
-	const showNotification = (result: Notification) => {
-		const { err, title, message, type, autoHideDuration = 5000 } = result;
-		const id = notificationId + 1;
-		setNotificationId(id);
+    // Function to show a new notification
+    const showNotification = useCallback(
+        (result: Notification) => {
+            const {
+                err,
+                title,
+                message,
+                type,
+                autoHideDuration = 5000,
+                actions,
+                countdown,
+                onCountdownComplete,
+            } = result;
+            const id = notificationId + 1;
+            setNotificationId(id);
 
-		const newNotification: Notification = {
-			id,
-			title: title ? title : err ? "error" : "success",
-			message,
-			type: type ? type : err ? "error" : "success",
-			visible: true,
-			autoHideDuration,
-		};
+            const newNotification: Notification = {
+                id,
+                title: title ? title : err ? "error" : "success",
+                message,
+                type: type ? type : err ? "error" : "success",
+                visible: true,
+                autoHideDuration,
+                actions,
+                countdown,
+                onCountdownComplete,
+                currentCountdown: countdown, // Initialize current countdown
+            };
 
-		setNotifications((prevNotifications) => [
-			...prevNotifications,
-			newNotification,
-		]);
+            setNotifications((prevNotifications) => [
+                ...prevNotifications,
+                newNotification,
+            ]);
 
-		// Start auto-hide timer for this notification
-		setTimeout(() => {
-			setNotifications((prevNotifications) =>
-				prevNotifications.map((notification) =>
-					notification.id === id
-						? { ...notification, visible: false }
-						: notification
-				)
-			);
-		}, autoHideDuration);
-	};
+            // Start auto-hide timer for this notification (only if no countdown)
+            if (!countdown) {
+                setTimeout(() => {
+                    setNotifications((prevNotifications) =>
+                        prevNotifications.map((notification) =>
+                            notification.id === id
+                                ? { ...notification, visible: false }
+                                : notification
+                        )
+                    );
+                }, autoHideDuration);
+            }
+        },
+        [notificationId]
+    );
 
-	// Function to dismiss a notification manually
-	const dismissNotification = (id: number) => {
-		setNotifications((prevNotifications) =>
-			prevNotifications.map((notification) =>
-				notification.id === id
-					? { ...notification, visible: false }
-					: notification
-			)
-		);
-	};
+    // Function to dismiss a notification manually
+    const dismissNotification = useCallback((id: number) => {
+        setNotifications((prevNotifications) =>
+            prevNotifications.map((notification) =>
+                notification.id === id
+                    ? { ...notification, visible: false }
+                    : notification
+            )
+        );
+    }, []);
 
-	return (
-		<NotificationContext.Provider
-			value={{ notifications, showNotification, dismissNotification }}
-		>
-			{children}
-		</NotificationContext.Provider>
-	);
+    // Handle countdown timer
+    useEffect(() => {
+        // Check if any notification has an active countdown
+        const hasActiveCountdown = notifications.some(
+            (n) =>
+                n.countdown &&
+                n.visible &&
+                n.currentCountdown !== undefined &&
+                n.currentCountdown > 0
+        );
+
+        // Don't create interval if no countdowns are active
+        if (!hasActiveCountdown) {
+            return;
+        }
+
+        const interval = setInterval(() => {
+            setNotifications((prevNotifications) => {
+                let changed = false;
+                const updated = prevNotifications.map((notification) => {
+                    // Only process if notification has countdown and is still visible
+                    if (
+                        !notification.countdown ||
+                        !notification.visible ||
+                        notification.currentCountdown === undefined
+                    ) {
+                        return notification;
+                    }
+
+                    const newCountdown = notification.currentCountdown - 1;
+
+                    // If countdown reaches 0, execute callback
+                    if (newCountdown <= 0) {
+                        changed = true;
+                        if (notification.onCountdownComplete) {
+                            notification.onCountdownComplete();
+                        }
+                        // Hide the notification after callback
+                        return { ...notification, visible: false };
+                    }
+
+                    // Otherwise, just decrement
+                    if (newCountdown !== notification.currentCountdown) {
+                        changed = true;
+                    }
+                    return { ...notification, currentCountdown: newCountdown };
+                });
+
+                // Only update state if something actually changed
+                return changed ? updated : prevNotifications;
+            });
+        }, 1000); // Run every second
+
+        return () => clearInterval(interval);
+    }, [notifications]);
+
+    // Memoize actions (stable - never changes)
+    const actions = useMemo(
+        () => ({ showNotification, dismissNotification }),
+        [showNotification, dismissNotification]
+    );
+
+    return (
+        <NotificationActionsContext.Provider value={actions}>
+            <NotificationStateContext.Provider value={notifications}>
+                {children}
+            </NotificationStateContext.Provider>
+        </NotificationActionsContext.Provider>
+    );
 }
 
-export { NotificationContainer, NotificationContext };
+// Hook to get notification state (for display components like NotificationBox)
+// Only re-renders when notifications array changes
+export function useNotificationState() {
+    const context = useContext(NotificationStateContext);
+    if (context === undefined) {
+        throw new Error(
+            "useNotificationState must be used within NotificationContainer"
+        );
+    }
+    return context;
+}
 
-//export { NotificationContainer, NotificationContext };
+// Hook to get notification actions (for components that trigger notifications)
+// Never re-renders when notifications change (stable functions)
+export function useNotificationActions() {
+    const context = useContext(NotificationActionsContext);
+    if (!context) {
+        throw new Error(
+            "useNotificationActions must be used within NotificationContainer"
+        );
+    }
+    return context;
+}
+
+// Legacy hook for backward compatibility
+// Combines both state and actions
+export function useNotifications() {
+    const state = useNotificationState();
+    const actions = useNotificationActions();
+    return {
+        notifications: state,
+        ...actions,
+    };
+}
+
+export {
+    NotificationContainer,
+    NotificationStateContext,
+    NotificationActionsContext,
+};

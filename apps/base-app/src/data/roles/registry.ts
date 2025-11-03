@@ -31,6 +31,7 @@ export const industryRoleRegistry: Record<
             label: "owner",
             permissions: [
                 "plans:*",
+                "invoices:*",
                 "tenants:*",
                 "userTenants:*",
                 "invites:*",
@@ -89,6 +90,7 @@ export const industryRoleRegistry: Record<
                 "notifications:*",
                 "checkoutSessions:*",
                 "filterPresets:*",
+                "fileSystem:*",
             ],
         },
         admin: {

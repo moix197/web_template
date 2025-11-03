@@ -15,26 +15,26 @@ const theme = {
         "arrow": {
             "base": "absolute z-10 h-2 w-2 rotate-45",
             "style": {
-                "dark": "bg-gray-900 dark:bg-gray-700",
-                "light": "bg-white",
-                "auto": "bg-white dark:bg-gray-700",
+                "dark": "bg-primary",
+                "light": "bg-primary",
+                "auto": "bg-primary",
             },
             "placement": "-4px",
         },
-        "base": "bg-gray-800 z-10 !min-w-min w-full  w-fit divide-y divide-gray-100 rounded shadow focus:outline-none",
-        "content": "py-1 text-sm text-white dark:text-gray-200",
+        "base": "bg-primary z-10 !min-w-min w-full  w-fit divide-y divide-gray-100 rounded shadow focus:outline-none",
+        "content": "py-1 text-sm text-secondary dark:text-gray-200",
         "divider": "my-1 h-px bg-gray-100 dark:bg-gray-600",
-        "header": "block px-4 py-2 text-sm text-white dark:text-gray-200",
+        "header": "block px-4 py-2 text-sm text-secondary dark:text-gray-200",
         "hidden": "invisible opacity-0",
         "item": {
             "container": "",
-            "base": "flex items-center justify-start py-2 px-4 text-sm text-white cursor-pointer w-full hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-600 focus:outline-none dark:focus:bg-gray-600",
+            "base": "flex items-center justify-start py-2 px-4 text-sm text-secondary cursor-pointer w-full hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-200 dark:hover:bg-primary focus:outline-none dark:focus:bg-gray-600",
             "icon": "mr-2 h-4 w-4",
         },
         "style": {
-            "dark": "bg-gray-800 text-white dark:bg-gray-800",
-            "light": "border border-gray-200 bg-gray-800 text-white",
-            "auto": "border border-gray-200 bg-gray-800 text-white dark:border-none dark:bg-gray-800 dark:text-white",
+            "dark": "bg-primary text-secondary dark:bg-primary",
+            "light": "border border-gray-200 bg-primary text-secondary",
+            "auto": "border border-gray-200 bg-primary text-secondary dark:border-none dark:bg-primary dark:text-secondary",
         },
         "target": "w-fit",
     },
@@ -42,8 +42,8 @@ const theme = {
 };
 
 const triggerTheme = {
-    base: "flex cursor-pointer items-center justify-between rounded-lg border border-gray-500 bg-primary px-4 py-2.5 text-center text-sm font-medium text-secondary focus:outline-none focus:ring-4 focus:ring-cyan-300 dark:border-gray-600 dark:bg-primary dark:text-secondary dark:focus:ring-cyan-800",
-    inline: "flex items-center justify-center py-2 px-4 text-sm font-medium text-white focus:outline-none bg-gray-800 rounded-lg border border-gray-200 hover:bg-gray-800 hover:text-cyan-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-white dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-800",
+    base: "flex cursor-pointer items-center justify-between rounded-lg border border-gray-500 bg-primary px-4 py-2.5 text-center text-sm font-medium text-secondary focus:outline-none focus:ring-4 focus:ring-cyan-300 dark:border-gray-600 dark:bg-fourth dark:text-secondary dark:focus:ring-cyan-800",
+    inline: "flex items-center justify-center py-2 px-4 text-sm font-medium text-secondary focus:outline-none bg-primary rounded-lg border border-gray-200 hover:bg-primary hover:text-cyan-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-primary dark:text-secondary dark:border-gray-600 dark:hover:text-secondary dark:hover:bg-primary",
 };
 
 interface InputSelectSearchableProps {
@@ -208,7 +208,7 @@ function InputSelectSearchable({
             <div className="flex relative">
                 <LoadingCont
                     isLoading={isLoading}
-                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                 />
                 <div className="w-full">
                     <Dropdown
