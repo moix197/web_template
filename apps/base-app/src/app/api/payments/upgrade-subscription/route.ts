@@ -31,6 +31,7 @@ interface UpgradeSubscriptionResponse {
         approvalUrl?: string;
         scheduledDate?: Date;
         proration?: any;
+        cancelAt?: Date; // When current subscription will be cancelled (for downgrades)
     };
 }
 
