@@ -50,14 +50,14 @@ function NotificationBox({ notification, dismiss }: NotificationBoxProps) {
                         className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg animate-heartbeat_stop ${
                             notification.type == "error"
                                 ? "!bg-error-strong !text-error"
-                                : "!bg-success !text-successStrong"
+                                : "bg-success text-success-strong dark: text-success dark:bg-success-strong"
                         } mr-3`}
                     >
                         {notification.type === "error" && (
                             <HiInformationCircle className="font-bold text-secondary" />
                         )}
                         {notification.type === "success" && (
-                            <HiCheck className="font-bold text-secondary" />
+                            <HiCheck className="font-bold text-white" />
                         )}
                     </div>
                     <div className="ml-3 text-sm font-normal flex-1">

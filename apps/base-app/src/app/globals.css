@@ -12,6 +12,10 @@
     --color-third: #1d4ed8;
     --color-third-dark: #1e3a8a;
     --color-fourth: theme(colors.gray.300);
+    --color-error: theme(colors.red.600);
+    --color-error-strong: theme(colors.red.800);
+    --color-success: theme(colors.green.600);
+    --color-success-strong: theme(colors.green.800);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,6 +33,10 @@
     --color-fourth: theme(colors.gray.900);
     --color-third: #1d4ed8;
     --color-third-dark: #1e3a8a;
+    --color-error: theme(colors.red.600);
+    --color-error-strong: theme(colors.red.800);
+    --color-success: theme(colors.green.300);
+    --color-success-strong: theme(colors.green.600);
 }
 
 body {
