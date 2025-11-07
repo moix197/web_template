@@ -140,6 +140,7 @@ const applied_addons = {
                 name: "addonId",
                 label: "Select Addon",
                 type: "searchableSelect",
+                allowAddNew: true,
                 validation: "text",
                 keyToUseAsValue: "_id",
                 keyToDisplay: "name",

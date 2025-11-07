@@ -277,14 +277,14 @@ function SideNav({
                         </div>*/}
                         <div className="flex gap-2 uppercase px-4">
                             <div>
-                                <Avatar rounded img={user.image}></Avatar>
+                                <Avatar rounded img={user?.image}></Avatar>
                             </div>
                             <div>
                                 <div className="text-sm font-medium">
-                                    {user.name.split(" ")[0]}
+                                    {user?.name?.split(" ")[0]}
                                 </div>
                                 <div className="text-xs font-thin">
-                                    {user.email}
+                                    {user?.email}
                                 </div>
                             </div>
                         </div>

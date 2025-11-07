@@ -57,6 +57,132 @@ const userTenantId = currentUserTenant?.[0]?._id; // ← Use for tenant-scoped d
 7. ❌ **Never hardcode** - Use config properties and `getByPath` for field access
 8. ❌ **Never trust frontend** - Always validate on backend
 
+### CRITICAL: requireUserWithRole Authentication Pattern
+
+**ALWAYS use the complete pattern** - Missing parameters cause auth failures and security issues.
+
+**Standard Pattern:**
+
+```typescript
+const { userToken, userTenant } = await requireUserWithRole({
+    req,                                      // REQUIRED: Request object
+    allowedSystemRoles: ["owner", "user"],    // REQUIRED: System-level roles
+    requiredPermissions: [`${category}:create`], // REQUIRED: Granular permissions
+    models: basicModels,                      // REQUIRED: Model registry
+    action: "create",                         // REQUIRED: Action type
+    category: "userTenants",                  // REQUIRED: Always "userTenants"
+    data: { tenantId: activeTenantId },      // OPTIONAL: Additional filters
+    secret: process.env.NEXTAUTH_SECRET!,    // REQUIRED: JWT secret
+    populate: { path: "tenantId" },          // REQUIRED: Populate tenant data
+});
+```
+
+**Real Examples from Codebase:**
+
+```typescript
+// CREATE route - /api/create/route.ts
+const { userToken, userTenant } = await requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner", "user", "viewer"],
+    requiredPermissions: body?.category == "tenants" ? [] : [`${body?.category}:create`],
+    models: basicModels,
+    action: "create",
+    category: "userTenants",
+    data: { tenantId: activeTenantId },
+    secret: process.env.NEXTAUTH_SECRET!,
+    populate: { path: "tenantId" },
+});
+
+// UPDATE route - /api/update/route.ts
+const { userTenant, userToken } = await requireUserWithRole({
+    req,
+    action: "update",
+    allowedSystemRoles: ["owner", "user"],
+    requiredPermissions: [`${body.category}:update`],
+    category: "userTenants",
+    data: { tenantId: body?.activeTenant?._id },
+    populate: { path: "tenantId" },
+});
+
+// PDF extraction route - /api/pdf/extract-and-update/route.ts
+const { userTenant } = await requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner", "user"],
+    requiredPermissions: [`${category}:update`],
+    models: basicModels,
+    action: "update",
+    category: "userTenants",
+    secret: process.env.NEXTAUTH_SECRET!,
+    populate: { path: "tenantId" },
+});
+```
+
+**Common Mistakes to Avoid:**
+
+```typescript
+// ❌ BAD - Missing secret
+const { userTenant } = await requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner"],
+    // Missing secret parameter!
+});
+
+// ❌ BAD - Missing populate
+const { userTenant } = await requireUserWithRole({
+    req,
+    secret: process.env.NEXTAUTH_SECRET!,
+    // Missing populate - userTenant.tenantId won't have industry!
+});
+
+// ❌ BAD - Missing granular permissions
+const { userTenant } = await requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner", "user"],
+    // Missing requiredPermissions - no category-level check!
+});
+
+// ❌ BAD - Wrong category
+const { userTenant } = await requireUserWithRole({
+    req,
+    category: "projects", // ❌ Should ALWAYS be "userTenants"
+});
+
+// ✅ GOOD - Complete pattern
+const { userToken, userTenant } = await requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner", "user"],
+    requiredPermissions: [`${category}:update`],
+    models: basicModels,
+    action: "update",
+    category: "userTenants",
+    secret: process.env.NEXTAUTH_SECRET!,
+    populate: { path: "tenantId" },
+});
+```
+
+**Parameter Reference:**
+
+| Parameter | Type | Required | Purpose |
+|-----------|------|----------|---------|
+| `req` | Request | ✅ Yes | The Next.js request object |
+| `allowedSystemRoles` | string[] | ✅ Yes | System-level roles (owner, user, viewer) |
+| `requiredPermissions` | string[] | ✅ Yes | Granular permissions like `projects:create` |
+| `models` | ModelsRegistry | ✅ Yes | basicModels for database access |
+| `action` | string | ✅ Yes | Action type: create, update, delete, read |
+| `category` | string | ✅ Yes | Always "userTenants" for user lookup |
+| `secret` | string | ✅ Yes | process.env.NEXTAUTH_SECRET! |
+| `populate` | object | ✅ Yes | `{ path: "tenantId" }` to get industry |
+| `data` | object | ⚠️ Optional | Additional filters like `{ tenantId: "..." }` |
+
+**Why This Matters:**
+
+- Missing `populate` → Can't access `userTenant.tenantId.industry` for configs
+- Missing `secret` → JWT verification fails silently
+- Missing `requiredPermissions` → Category-level access not checked
+- Wrong `category` → Looks up wrong collection
+
+**Rule:** ALWAYS use the complete pattern. Copy from create/update routes as template.
+
 ### CRITICAL: Always Reuse Helpers Package
 
 **BEFORE writing ANY utility function, check `@moix197/helpers` first!**

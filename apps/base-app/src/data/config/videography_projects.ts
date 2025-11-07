@@ -188,6 +188,7 @@ const videography_projects = {
                     value: "customer",
                 },
                 options: "contacts",
+                allowAddNew: true,
             },
             {
                 name: "stage",
@@ -324,12 +325,12 @@ const videography_projects = {
                 {
                     name: "applied_plans",
                     relatedValue: "projectId",
+                    useDrawerToUpdate: true,
                     showAtMain: true,
                     showAsArrayList: true,
                     passedValue: "_id",
                     sectionTitle: "assigned Plan",
                     sectionTitleSingular: "Plan",
-                    useDrawerToUpdate: true,
                     itemsTable: {
                         values: [
                             { key: "Plan", value: "planName" },
@@ -414,7 +415,6 @@ const videography_projects = {
                     passedValue: "_id",
                     showListInput: true,
                     useInlineForm: true,
-                    allowAddNew: true,
                     additionalDataValues: {
                         scope: "projects",
                     },
@@ -521,12 +521,14 @@ const videography_projects = {
                     type: "searchableSelect",
                     validation: "text",
                     keyToUseAsValue: "_id",
+                    useDrawerToUpdate: true,
                     keyToDisplay: "email",
                     optionsFilter: {
                         key: "roles",
-                        value: "vendor",
+                        value: "customer",
                     },
                     options: "contacts",
+                    allowAddNew: true,
                 },
                 {
                     name: "documentReferences.contract",
@@ -539,6 +541,7 @@ const videography_projects = {
                     tenantId: "tenantId", // Will use project's tenantId
                     allowedTypes: ["application/pdf"],
                     required: false,
+                    enablePdfExtraction: true, // Enable PDF data extraction button
                 },
             ],
         },
@@ -595,6 +598,86 @@ const videography_projects = {
             },
         ],
     } as AccessMirroringConfig,
+
+    // PDF Extraction Configuration
+    pdfExtraction: {
+        fieldName: "documentReferences.contract",
+        patterns: [
+            {
+                label: "Partner 1 Name",
+                pattern: /Name of Partner 1\*[\s\n]*([^\n]+)/i,
+                targetField: "couple.partnerA",
+                relatedCategory: "weddings",
+                relatedField: "couple.partnerA",
+                transform: "trim",
+            },
+            {
+                label: "Partner 2 Name",
+                pattern: /Name of Partner 2\*[\s\n]*([^\n]+)/i,
+                targetField: "couple.partnerB",
+                relatedCategory: "weddings",
+                relatedField: "couple.partnerB",
+                transform: "trim",
+            },
+            /*{
+                label: "Event Date",
+                pattern:
+                    /Date of wedding (List every day in cases of multiple day weddings)\*[\s\n]*([^\n]+)/i,
+                targetField: "eventDate",
+                relatedCategory: "weddings",
+                relatedField: "eventDate",
+                transform: "parseDate",
+            },
+            {
+                label: "Location",
+                pattern:
+                    /Reception Location (please use name of the venue and exact address)\*[\s\n]*([^\n]+)/i,
+                targetField: "venue.name",
+                relatedCategory: "weddings",
+                relatedField: "venue.name",
+                transform: "trim",
+            },
+            {
+                label: "Venue Address",
+                pattern: /Venue Address:\s*([^\n]+)/i,
+                targetField: "venue.address",
+                relatedCategory: "weddings",
+                relatedField: "venue.address",
+                transform: "trim",
+            },
+            {
+                label: "Total Amount",
+                pattern: /Total Amount:\s*\$?([\d,]+\.?\d*)/,
+                targetField: "totalPrice",
+                relatedCategory: "weddings",
+                relatedField: "agreedPrice",
+                transform: "parseNumber",
+            },*/
+        ],
+    },
+
+    // Hooks that run ONLY after PDF extraction (not on regular updates)
+    afterPdfExtraction: [
+        {
+            type: "updateItem",
+            category: "projects",
+            itemId: "_id",
+            insertedItemValues: {
+                title: "{extractedData.relatedItems.weddings.couple.partnerA} & {extractedData.relatedItems.weddings.couple.partnerB}",
+            },
+        },
+        {
+            type: "updateItem",
+            category: "weddings",
+            filter: { projectId: "_id" },
+            insertedItemValues: {
+                "couple.partnerA":
+                    "extractedData.relatedItems.weddings.couple.partnerA",
+                "couple.partnerB":
+                    "extractedData.relatedItems.weddings.couple.partnerB",
+            },
+        },
+    ],
 };
 
 export default videography_projects;

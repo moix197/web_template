@@ -1,5 +1,6 @@
 import { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
+import CredentialsProvider from "next-auth/providers/credentials";
 
 export function buildAuthOptions({
     basicModels,
@@ -8,10 +9,59 @@ export function buildAuthOptions({
 }: {
     basicModels: any;
     findOrCreateDocument: any;
-    env: { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string };
+    env: {
+        GOOGLE_CLIENT_ID: string;
+        GOOGLE_CLIENT_SECRET: string;
+        SYSTEM_TENANT_NAME?: string;
+    };
 }): NextAuthOptions {
     return {
         providers: [
+            CredentialsProvider({
+                id: "email-login",
+                name: "Email",
+                credentials: {
+                    email: { label: "Email", type: "email" },
+                    token: { label: "Token", type: "text" },
+                },
+                async authorize(credentials) {
+                    if (!credentials?.email || !credentials?.token) {
+                        return null;
+                    }
+
+                    // Verify the token is valid
+                    const tokenRecord = await basicModels[
+                        "verificationTokens"
+                    ].findOne({
+                        identifier: credentials.email,
+                        token: credentials.token,
+                    });
+
+                    if (!tokenRecord) return null;
+
+                    // Check if token is expired (24 hours)
+                    const now = new Date();
+                    const tokenAge =
+                        now.getTime() - tokenRecord.createdAt.getTime();
+                    if (tokenAge > 24 * 60 * 60 * 1000) {
+                        // Delete expired token
+                        await basicModels["verificationTokens"].deleteOne({
+                            _id: tokenRecord._id,
+                        });
+                        return null;
+                    }
+
+                    // Token is valid, delete it and return user
+                    await basicModels["verificationTokens"].deleteOne({
+                        _id: tokenRecord._id,
+                    });
+
+                    return {
+                        id: credentials.email,
+                        email: credentials.email,
+                    };
+                },
+            }),
             GoogleProvider({
                 clientId: env.GOOGLE_CLIENT_ID,
                 clientSecret: env.GOOGLE_CLIENT_SECRET,
@@ -53,6 +103,9 @@ export function buildAuthOptions({
                     token.id = tokenUser?.id;
                     token.role = tokenUser?.role;
                     token.account = tokenUser?.account;
+                    token.email = user.email;
+                    token.name = tokenUser?.name || user.name;
+                    token.image = tokenUser?.image || user.image;
                 }
 
                 //TODO refactor the user and update calls so that they
@@ -65,24 +118,74 @@ export function buildAuthOptions({
                 session.user.id = token.id;
                 session.user.role = token.role;
                 session.user.account = token.account;
+                session.user.email = token.email || token.account;
+                session.user.name = token.name;
+                session.user.image = token.image;
                 return session;
             },
             async signIn(params: any) {
-                const { profile } = params;
-                const emailDomain = profile?.email?.split("@")[1];
-                if (emailDomain !== "gmail.com") return false;
+                const { user, account, profile } = params;
+
+                // Determine provider type and email
+                const isEmailProvider =
+                    account?.provider === "email-login" ||
+                    account?.type === "credentials";
+                const isGoogleProvider = account?.provider === "google";
+                const email = user?.email || profile?.email;
+
+                if (!email) return false;
+
+                // For Google OAuth, check domain restriction
+                if (isGoogleProvider) {
+                    const emailDomain = email.split("@")[1];
+                    if (emailDomain !== "gmail.com") return false;
+                }
+
+                // Create or find user in database
+                const userData: any = {
+                    account: email,
+                    accountType: isEmailProvider
+                        ? "email"
+                        : isGoogleProvider
+                        ? "google"
+                        : "email",
+                };
+
+                // Set user data based on provider
+                if (isGoogleProvider) {
+                    // Google OAuth - must have profile
+                    if (!profile) {
+                        console.error("Google provider missing profile data");
+                        return false;
+                    }
+                    userData.name = profile.name;
+                    userData.image = profile.picture;
+                } else if (isEmailProvider) {
+                    // Email/magic link - set defaults
+                    userData.name = email.split("@")[0];
+                    userData.image = "";
+                } else {
+                    // Unexpected provider - reject
+                    console.error("Unexpected provider:", account?.provider);
+                    return false;
+                }
 
                 const userDbData = await findOrCreateDocument(
                     basicModels["users"],
-                    { account: profile?.email },
-                    {
-                        account: profile?.email,
-                        name: profile?.name,
-                        image: profile?.picture,
-                    }
+                    { account: email },
+                    userData
                 );
 
-                //return userDbData.role === "owner";
+                // Check if user creation/lookup succeeded
+                if (!userDbData || !userDbData._id) {
+                    console.error(
+                        "Failed to create or find user:",
+                        email,
+                        userDbData
+                    );
+                    return false; // Block login if user doesn't exist in DB
+                }
+
                 return true;
             },
         },

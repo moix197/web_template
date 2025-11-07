@@ -49,3 +49,5 @@ export { ThemeToggle } from "./src/components/buttons/ThemeToggle";
 export { default as FileListDisplay } from "./src/components/files/FileListDisplay";
 export { FileUploadButton } from "./src/components/files/FileUploadButton";
 export { default as FilePreviewModal } from "./src/components/files/FilePreviewModal";
+export { default as PDFExtractionModal } from "./src/components/modals/PDFExtractionModal";
+export type { ExtractionResult, ExtractionPattern, ExtractedValue, TransformType } from "./src/types/pdfExtraction";

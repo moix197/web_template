@@ -134,6 +134,8 @@ function ArrayList({
                                         ? arrayListItem.sectionTitleSingular
                                         : config[category]?.data?.singularName
                                 }
+                                config={config}
+                                activeTenantId={activeTenantId}
                                 cb={async (newItem: any) => {
                                     newItemCb
                                         ? await newItemCb(newItem, category)

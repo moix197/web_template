@@ -57,7 +57,7 @@ function GeneralTab({
             )}
 
             {Object.keys(listInput).length > 0 && existingValues.length > 0 && (
-                <SectionBorder className="flex-auto">
+                <SectionBorder className="flex-auto ">
                     <RelatedListInput
                         existingValues={existingValues}
                         category={category}
@@ -79,6 +79,8 @@ function GeneralTab({
                                 existingValues={existingValues}
                                 btnText={btnText}
                                 operationType={operationType}
+                                config={config}
+                                activeTenant={{ _id: activeTenantId }}
                                 cb={async (item: any) => {
                                     const result = await updateCb(
                                         item,

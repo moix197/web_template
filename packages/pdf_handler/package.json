@@ -1,0 +1,24 @@
+{
+    "name": "@moix197/pdf_handler",
+    "type": "module",
+    "version": "0.0.1",
+    "description": "PDF text extraction and pattern matching for data-driven forms",
+    "main": "src/index.ts",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1"
+    },
+    "author": "",
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "dependencies": {
+        "pdf-parse-new": "^1.2.1"
+    },
+    "devDependencies": {
+        "@types/node": "^20.0.0"
+    }
+}

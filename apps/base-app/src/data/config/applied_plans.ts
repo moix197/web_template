@@ -139,6 +139,7 @@ const applied_plans = {
             {
                 name: "planId",
                 label: "Select Plan",
+                allowAddNew: true,
                 type: "searchableSelect",
                 validation: "text",
                 keyToUseAsValue: "_id",
