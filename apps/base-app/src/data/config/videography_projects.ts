@@ -180,7 +180,7 @@ const videography_projects = {
                 name: "client",
                 label: "customer",
                 type: "searchableSelect",
-                validation: "text",
+                validation: "textAllowEmptyString",
                 keyToUseAsValue: "_id",
                 keyToDisplay: "email",
                 optionsFilter: {
@@ -519,7 +519,7 @@ const videography_projects = {
                     name: "client",
                     label: "customer",
                     type: "searchableSelect",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                     keyToUseAsValue: "_id",
                     useDrawerToUpdate: true,
                     keyToDisplay: "email",

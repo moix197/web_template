@@ -158,11 +158,20 @@ const videography_tasks = {
         },
         new: [
             {
+                name: "projectId",
+                label: "Project",
+                type: "searchableSelect",
+                validation: "textAllowEmptyString",
+                keyToUseAsValue: "_id",
+                keyToDisplay: "title",
+                options: "projects",
+            },
+            {
                 name: "title",
                 label: "Task Title",
                 placeholder: "e.g., Shoot wedding ceremony",
                 type: "text",
-                validation: "lettetextrs",
+                validation: "text",
             },
             {
                 name: "kind",
@@ -551,15 +560,15 @@ const videography_tasks = {
                         },
                     ],
                 },
-                /*{
+                {
                     name: "projectId",
                     label: "Project",
                     type: "searchableSelect",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                     keyToUseAsValue: "_id",
                     keyToDisplay: "title",
                     options: "projects",
-                },*/
+                },
                 {
                     name: "kind",
                     label: "Task Type",

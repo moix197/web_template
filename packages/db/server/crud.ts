@@ -236,7 +236,7 @@ async function checkIfItemExistsOnDb({
 
     if (!dataFromDb && !skipNotFound) {
         throw new Error(
-            `The item doesn't exists in the, please contact a system admin`
+            `The item doesn't exists, please contact a system admin`
         );
     }
 

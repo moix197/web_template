@@ -116,7 +116,6 @@ function validate(key: any, value: any, items: any, validationValues: any) {
 
     // Check if validation type exists for this field
     const validationType = validationValues[key];
-    console.log("validationType", validationType);
     if (!validationType) {
         // SECURITY CHECK: Determine if this is a parent object of nested fields
         const isParentOfNestedFields = Object.keys(validationValues).some(
