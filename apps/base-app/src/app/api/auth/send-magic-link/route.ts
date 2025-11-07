@@ -1,7 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase } from "@moix197/db";
+import { connectToDatabase, addItemToDb } from "@moix197/db";
 import crypto from "crypto";
 
 async function sendMagicLink(req: Request) {
@@ -25,10 +25,14 @@ async function sendMagicLink(req: Request) {
     await connectToDatabase();
 
     // Store token in database
-    await basicModels["verificationTokens"].create({
-        identifier: email,
-        token: token,
-        createdAt: new Date(),
+    await addItemToDb({
+        category: "verificationTokens",
+        data: {
+            identifier: email,
+            token: token,
+            createdAt: new Date(),
+        },
+        models: basicModels,
     });
 
     // Create magic link URL

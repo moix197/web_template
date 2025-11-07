@@ -108,5 +108,5 @@ export interface PDFParseResult {
     numrender: number;
     info: any;
     metadata: any;
-    version: string;
+    version?: string;
 }

@@ -228,7 +228,6 @@ async function buildValuesFromConfig(
                         : getByPath(workingValues, mapping)
                     : mapping;
 
-            console.log("resolved", resolved);
             if (resolved !== undefined) {
                 // Use setNestedValue to support dot notation in fieldName
                 setNestedValue(output, fieldName, resolved);
@@ -351,7 +350,7 @@ async function runConfigActions(options: {
         models: any;
     }) => Promise<any>;
     transactionCb?: (operations: any[]) => Promise<any>;
-    getCb: () => Promise<any>;
+    getCb: (args: any) => Promise<any>;
     models?: any;
     mainOperation?: {
         type: "insert";
@@ -433,6 +432,7 @@ async function runConfigActions(options: {
             if (!shouldRun) continue; // Skip this hook
         }
 
+        console.log("resultValues", resultValues);
         // Build the values this config wants to apply/create
         const computed = await buildValuesFromConfig(
             modType,
@@ -441,6 +441,7 @@ async function runConfigActions(options: {
             getCb,
             models
         );
+        console.log("computed", computed);
 
         // Merge computed values into resultValues for ALL hook types
         // This makes enriched data (from fromDbValues, etc.) available everywhere
@@ -569,6 +570,7 @@ async function runConfigActions(options: {
         }
 
         if (modType?.type === "segmentTaskSync") {
+            console.log("acáaaaaaa");
             if (!cb || !models) {
                 console.warn(
                     "[runConfigActions] 'segmentTaskSync' skipped: cb/models not provided."

@@ -411,7 +411,6 @@ const weddings = {
             targetCategory: "tasks",
             appliesTo: ["segments"],
             // Configurable field mapping from segment data to task data structure
-
             valuesFromParentData: [],
             valuesToUseForNewItem: [
                 {
