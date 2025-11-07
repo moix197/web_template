@@ -136,7 +136,7 @@ function RelatedItemWithList({
             arrayListItems={arrayListItems}
             activeTenantId={activeTenantId}
             variant={
-                relatedItemsAry?.length > 0 ? "fullWidthSmall" : "hiddenHeader"
+                /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
             }
         ></MainWithTabs>
     ); /*: (

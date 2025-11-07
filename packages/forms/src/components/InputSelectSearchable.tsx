@@ -2,18 +2,20 @@ import { Dropdown, DropdownItem, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
 import { useEffect, useState } from "react";
 import { useDashboardData } from "@moix197/dashboard";
-import { LoadingCont } from "@moix197/base-ui";
+import { LoadingCont, SolidButton } from "@moix197/base-ui";
 import { HiChevronDown, HiCheck } from "react-icons/hi2";
 import { getNestedValue } from "@moix197/helpers";
+import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
+import FormModal from "./FormModal";
 
 //prettier-ignore
 const theme = {
     "arrowIcon": "ml-2 h-4 w-4",
-    "content": "py-1 focus:outline-none",
+    "content": "!translate-0 !py-0 focus:outline-none",
     "floating": {
         "animation": "transition-opacity",
         "arrow": {
-            "base": "absolute z-10 h-2 w-2 rotate-45",
+            "base": "absolute z-10 h-2 w-2 rotate-45 ",
             "style": {
                 "dark": "bg-primary",
                 "light": "bg-primary",
@@ -27,14 +29,13 @@ const theme = {
         "header": "block px-4 py-2 text-sm text-secondary dark:text-gray-200",
         "hidden": "invisible opacity-0",
         "item": {
-            "container": "",
+            "container": "py-1",
             "base": "flex items-center justify-start py-2 px-4 text-sm text-secondary cursor-pointer w-full hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-200 dark:hover:bg-primary focus:outline-none dark:focus:bg-gray-600",
             "icon": "mr-2 h-4 w-4",
         },
         "style": {
-            "dark": "bg-primary text-secondary dark:bg-primary",
+            "dark": "border border-gray-200  bg-primary text-secondary dark:bg-primary",
             "light": "border border-gray-200 bg-primary text-secondary",
-            "auto": "border border-gray-200 bg-primary text-secondary dark:border-none dark:bg-primary dark:text-secondary",
         },
         "target": "w-fit",
     },
@@ -66,6 +67,10 @@ interface InputSelectSearchableProps {
     setExtraValueFromOptions?: any;
     setters?: any;
     cb?: any;
+    // Inline creation props
+    allowAddNew?: boolean;
+    config?: any;
+    activeTenant?: any;
 }
 
 function InputSelectSearchable({
@@ -88,6 +93,9 @@ function InputSelectSearchable({
     setExtraValueFromOptions = [],
     setters,
     keyToDisplay = "name",
+    allowAddNew = false,
+    config,
+    activeTenant,
 }: InputSelectSearchableProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
@@ -95,6 +103,12 @@ function InputSelectSearchable({
     const [isLoading, setIsLoading] = useState(false);
     const [searchText, setSearchText] = useState("");
     const [selectedOption, setSelectedOption] = useState<any>(null);
+    const [showCreateModal, setShowCreateModal] = useState(false);
+
+    // Get category metadata for inline creation
+    const categoryName = typeof options === "string" ? options : "";
+    const categoryConfig = config?.[categoryName];
+    const singularName = categoryConfig?.data?.singularName || "Item";
 
     useEffect(() => {
         if (Object.prototype.toString.call(options) === "[object Array]") {
@@ -193,6 +207,16 @@ function InputSelectSearchable({
         setSearchText(event.target.value);
     }
 
+    function handleItemCreated(newItem: any) {
+        // Auto-select newly created item
+        const newItemId = newItem[keyToUseAsValue];
+        setValue(newItemId);
+        setSelectedOption(newItem);
+        setSearchText("");
+
+        // useDashboardData will auto-refresh options via websockets
+    }
+
     useDashboardData(
         typeof options === "string" ? options : "",
         setOptionsToUse
@@ -214,9 +238,10 @@ function InputSelectSearchable({
                     <Dropdown
                         theme={theme}
                         dismissOnClick={true}
+                        className="!transform-none !top-[calc(100%+1px)]"
                         renderTrigger={() => (
                             <div
-                                className={`${triggerTheme.base} w-full ${
+                                className={`${triggerTheme.base} w-full  ${
                                     disable
                                         ? "opacity-50 cursor-not-allowed"
                                         : ""
@@ -246,7 +271,7 @@ function InputSelectSearchable({
                                 sizing="sm"
                             />
                         </div>
-                        <div className="max-h-60 overflow-y-auto">
+                        <div className="max-h-60 overflow-y-auto border-b border-gray-200 dark:border-gray-600">
                             {filteredOptions.length > 0 ? (
                                 filteredOptions.map((option, index) => {
                                     const optionValue =
@@ -261,7 +286,7 @@ function InputSelectSearchable({
                                             onClick={() =>
                                                 handleOptionSelect(option)
                                             }
-                                            className="relative"
+                                            className="relative hover:!text-primary dark:hover:!text-secondary hover:!bg-gray-600"
                                         >
                                             <div className="flex items-center justify-between w-full">
                                                 <span className="uppercase">
@@ -283,9 +308,41 @@ function InputSelectSearchable({
                                 </DropdownItem>
                             )}
                         </div>
+                        {allowAddNew && categoryConfig && (
+                            <div className="border-t border-gray-200 dark:border-gray-600">
+                                <SolidButton
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setShowCreateModal(true);
+                                    }}
+                                    className="w-full flex bg-transparent items-center justify-start gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors normal-case rounded-none"
+                                    aria-label={`Create new ${singularName}`}
+                                >
+                                    <FaPlus className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
+                                    <span>Create New {singularName}</span>
+                                </SolidButton>
+                            </div>
+                        )}
                     </Dropdown>
                 </div>
             </div>
+
+            {/* Modal rendered outside dropdown to prevent conflicts */}
+            {allowAddNew && categoryConfig && (
+                <FormModal
+                    show={showCreateModal}
+                    onClose={() => setShowCreateModal(false)}
+                    hideHeader={true}
+                    itemValues={categoryConfig.forms?.new}
+                    category={categoryName}
+                    itemName={singularName}
+                    sectionTitle={`Create New ${singularName}`}
+                    activeTenant={activeTenant}
+                    autoCreate={true}
+                    onItemCreated={handleItemCreated}
+                    size="2xl"
+                />
+            )}
         </div>
     );
 }

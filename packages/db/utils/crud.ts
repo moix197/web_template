@@ -33,6 +33,7 @@ async function findOrCreateDocument(model: any, query: any, values: any) {
             const insertedNewDocument = await newDocument.save();
             return insertedNewDocument;
         } catch (error) {
+            console.log("error", error);
             return error;
         }
     }

@@ -109,6 +109,8 @@ function Dashboard() {
                             return await createNew(item);
                         }}
                         resetFormOnSubmit={shouldResetForm}
+                        config={config}
+                        activeTenant={activeTenant}
                     ></BasicForm>
                 </SectionBorder>
             )}

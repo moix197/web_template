@@ -223,9 +223,12 @@ async function buildValuesFromConfig(
         )) {
             const resolved =
                 typeof mapping === "string"
-                    ? getByPath(workingValues, mapping)
+                    ? mapping.includes("{")
+                        ? interpolateString(mapping, workingValues)
+                        : getByPath(workingValues, mapping)
                     : mapping;
 
+            console.log("resolved", resolved);
             if (resolved !== undefined) {
                 // Use setNestedValue to support dot notation in fieldName
                 setNestedValue(output, fieldName, resolved);
@@ -525,17 +528,43 @@ async function runConfigActions(options: {
                 );
             }
 
+            const esto = modType.filter
+                ? Object.fromEntries(
+                      Object.entries(modType.filter).map(([key, value]) => [
+                          key,
+                          typeof value === "string"
+                              ? getByPath(resultValues, value)
+                              : value,
+                      ])
+                  )
+                : modType.itemId === "_id"
+                ? { _id: resultValues._id }
+                : { _id: modType.itemId };
+
+            console.log("------------------------------------");
+            console.log("esto", esto);
+            console.log("------------------------------------");
+
             dbOperations.push({
                 type: "update",
                 category: modType.category,
-                filter:
-                    modType.itemId === "_id"
-                        ? { _id: resultValues._id }
-                        : { _id: modType.itemId },
+                filter: modType.filter
+                    ? Object.fromEntries(
+                          Object.entries(modType.filter).map(([key, value]) => [
+                              key,
+                              typeof value === "string"
+                                  ? getByPath(resultValues, value)
+                                  : value,
+                          ])
+                      )
+                    : modType.itemId === "_id"
+                    ? { _id: resultValues._id }
+                    : { _id: modType.itemId },
                 update: updateData,
                 modelKey: modType.modelKey,
                 originalConfig: modType,
             });
+
             continue;
         }
 
@@ -990,15 +1019,81 @@ async function runConfigActions(options: {
                 filter: operation.filter,
             });
         }
+
+        // Broadcast websocket events for all updated items (except main operation)
+        if (broadcastCb) {
+            for (let index = 0; index < updateOps.length; index++) {
+                const operation = updateOps[index];
+
+                // Skip main operation - it's broadcast separately in the route
+                if (operation.isMainOperation) continue;
+
+                try {
+                    // Fetch the updated document
+                    const updatedDoc = await getCb({
+                        category: operation.category,
+                        data: operation.filter,
+                        models,
+                        modelKey: operation.modelKey || operation.category,
+                    });
+
+                    if (updatedDoc) {
+                        const tenantId =
+                            updatedDoc.tenantId?.toString?.() ||
+                            updatedDoc.tenantId ||
+                            values.tenantId?.toString?.() ||
+                            values.tenantId ||
+                            "";
+
+                        await broadcastCb({
+                            category: operation.category,
+                            itemId: updatedDoc._id?.toString() || "",
+                            item: updatedDoc,
+                            tenantId: tenantId as string,
+                        });
+                    }
+                } catch (error) {
+                    console.error(
+                        `[runConfigActions] Failed to broadcast ${operation.category} update:`,
+                        error
+                    );
+                    // Don't fail the transaction if broadcast fails
+                }
+            }
+        }
     } else {
         // Single operation or no transaction support - use existing approach
         for (const operation of dbOperations) {
             if (operation.type === "insert") {
-                await cb({
+                const result = await cb({
                     category: operation.category,
                     data: operation.data,
                     models,
                 });
+
+                // Broadcast if callback provided and not main operation
+                if (broadcastCb && !operation.isMainOperation) {
+                    try {
+                        const tenantId =
+                            result?.tenantId?.toString?.() ||
+                            result?.tenantId ||
+                            values.tenantId?.toString?.() ||
+                            values.tenantId ||
+                            "";
+
+                        await broadcastCb({
+                            category: operation.category,
+                            itemId: result?._id?.toString() || "",
+                            item: result,
+                            tenantId: tenantId as string,
+                        });
+                    } catch (error) {
+                        console.error(
+                            `[runConfigActions] Failed to broadcast ${operation.category} insert:`,
+                            error
+                        );
+                    }
+                }
             } else if (operation.type === "update") {
                 const updateData = { ...operation.update };
                 if (operation.staticValues) {
@@ -1012,6 +1107,40 @@ async function runConfigActions(options: {
                     isUpdate: true,
                     filter: operation.filter,
                 });
+
+                // Broadcast if callback provided and not main operation
+                if (broadcastCb && !operation.isMainOperation) {
+                    try {
+                        // Fetch the updated document
+                        const updatedDoc = await getCb({
+                            category: operation.category,
+                            data: operation.filter,
+                            models,
+                            modelKey: operation.modelKey || operation.category,
+                        });
+
+                        if (updatedDoc) {
+                            const tenantId =
+                                updatedDoc.tenantId?.toString?.() ||
+                                updatedDoc.tenantId ||
+                                values.tenantId?.toString?.() ||
+                                values.tenantId ||
+                                "";
+
+                            await broadcastCb({
+                                category: operation.category,
+                                itemId: updatedDoc._id?.toString() || "",
+                                item: updatedDoc,
+                                tenantId: tenantId as string,
+                            });
+                        }
+                    } catch (error) {
+                        console.error(
+                            `[runConfigActions] Failed to broadcast ${operation.category} update:`,
+                            error
+                        );
+                    }
+                }
             }
         }
     }

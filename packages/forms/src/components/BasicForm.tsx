@@ -20,6 +20,7 @@ import { SimpleToggle } from "./SimpleToggle";
 import { setNestedValue, getNestedValue } from "@moix197/helpers";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
+import type { ExtractionResult } from "@moix197/base-ui";
 
 const TextEditor = dynamic(
     () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
@@ -44,6 +45,8 @@ interface BasicFormProps {
     disabled?: boolean;
     importantText?: string;
     operationType: string;
+    config?: any;
+    activeTenant?: any;
 }
 
 function BasicForm({
@@ -56,6 +59,8 @@ function BasicForm({
     disabled = false,
     importantText = "",
     operationType,
+    config,
+    activeTenant,
 }: BasicFormProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [validationValues, setValidationValues] = useState({});
@@ -286,6 +291,9 @@ function BasicForm({
                                         item?.setExtraValueFromOptions
                                     }
                                     setters={setters}
+                                    allowAddNew={item?.allowAddNew}
+                                    config={config}
+                                    activeTenant={activeTenant}
                                 ></InputSelectSearchable>
                             </SingleInputParent>
                         );
@@ -419,10 +427,19 @@ function BasicForm({
                                     label={item.label}
                                     required={item.required}
                                     rootName={item.rootName}
-                                    parentId={getNestedValue(existingValues, item.parentId)}
+                                    parentId={getNestedValue(
+                                        existingValues,
+                                        item.parentId
+                                    )}
                                     documentFolder={item.documentFolder}
-                                    tenantId={getNestedValue(existingValues, item.tenantId)}
+                                    tenantId={getNestedValue(
+                                        existingValues,
+                                        item.tenantId
+                                    )}
                                     allowedTypes={item.allowedTypes}
+                                    // PDF Extraction props
+                                    category={item?.rootName}
+                                    fieldConfig={item}
                                 />
                             </SingleInputParent>
                         );
