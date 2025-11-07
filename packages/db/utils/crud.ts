@@ -167,7 +167,13 @@ async function updateDocumentWithTransaction(values: any) {
     }
 }
 
-async function insertMultipleDocumentsWithTransaction(operations: any[]) {
+type TransactionResult =
+	| { err: false; results: any[] }
+	| { err: true; error: Error };
+
+async function insertMultipleDocumentsWithTransaction(
+	operations: any[]
+): Promise<TransactionResult> {
     const { client, db } = (await connectToDatabase()) as any;
     const session = client.startSession();
     try {
@@ -231,7 +237,7 @@ async function insertMultipleDocumentsWithTransaction(operations: any[]) {
         session.endSession();
         return {
             err: true,
-            error: error,
+            error: error as Error,
         };
     }
 }

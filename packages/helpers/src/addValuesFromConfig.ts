@@ -5,6 +5,7 @@ import {
     getByPath,
     setNestedValue,
     slugify,
+    interpolateString,
 } from "./utils";
 
 // ---------- types ----------
@@ -75,19 +76,6 @@ const ruleFunctions: Record<string, RuleFn> = {
 
     // add more configs here as you need them…
 };
-
-// Helper function to interpolate template strings with segment data
-function interpolateString(
-    template: string,
-    data: Record<string, any>
-): string {
-    if (!template) return "";
-
-    return template.replace(/\{([^}]+)\}/g, (match, path) => {
-        const value = getByPath(data, path.trim());
-        return value !== undefined ? String(value) : match;
-    });
-}
 
 // Helper function to calculate end time from start time and duration in hours
 function calculateEndTime(
@@ -210,7 +198,7 @@ async function buildValuesFromConfig(
     },
     workingValues: Record<string, unknown>,
     user?: any,
-    getCb?: (any) => Promise<any>,
+    getCb?: (args: any) => Promise<any>,
     models?: any
 ) {
     //TODO remove models from here after injecting it into the DB package
@@ -278,6 +266,13 @@ async function buildValuesFromConfig(
     }
 
     if (ruleConfig.fromDbValues?.length) {
+        if (!getCb) {
+            console.warn(
+                "[buildValuesFromConfig] getCb required for fromDbValues, skipping"
+            );
+            return output;
+        }
+
         for (const item of ruleConfig.fromDbValues) {
             // Check if this is array enrichment mode
             if (item.arrayField && item.matchKey) {
@@ -542,10 +537,6 @@ async function runConfigActions(options: {
                 ? { _id: resultValues._id }
                 : { _id: modType.itemId };
 
-            console.log("------------------------------------");
-            console.log("esto", esto);
-            console.log("------------------------------------");
-
             dbOperations.push({
                 type: "update",
                 category: modType.category,
@@ -570,7 +561,6 @@ async function runConfigActions(options: {
         }
 
         if (modType?.type === "segmentTaskSync") {
-            console.log("acáaaaaaa");
             if (!cb || !models) {
                 console.warn(
                     "[runConfigActions] 'segmentTaskSync' skipped: cb/models not provided."
@@ -745,6 +735,41 @@ async function runConfigActions(options: {
                     error
                 );
                 // Don't fail the main operation if notifications fail
+            }
+            continue;
+        }
+
+        if (modType?.type === "sendEmail") {
+            if (!models) {
+                console.warn(
+                    "[runConfigActions] 'sendEmail' skipped: models not provided."
+                );
+                continue;
+            }
+
+            try {
+                // Delegate to mailer package hook handler
+                // TODO: Consider implementing a reusable queue system (BullMQ)
+                // for async operations (emails, notifications, webhooks, etc.)
+                // For now, sending synchronously but with error isolation
+                const { handleEmailHook } = await import("@moix197/mailer");
+
+                await handleEmailHook({
+                    recipients: modType.recipients,
+                    email: modType.email,
+                    condition: modType.condition,
+                    triggerFields: modType.triggerFields,
+                    itemData: resultValues,
+                    changedFields,
+                    user,
+                    models,
+                });
+            } catch (error) {
+                console.error(
+                    "[runConfigActions] Error sending emails:",
+                    error
+                );
+                // Don't fail the main operation if emails fail
             }
             continue;
         }
@@ -1000,12 +1025,13 @@ async function runConfigActions(options: {
 
             // Resolve any placeholder values from insert operation results
             Object.keys(updateData).forEach((key) => {
+                const value = updateData[key];
                 if (
-                    updateData[key] &&
-                    typeof updateData[key] === "object" &&
-                    updateData[key]._placeholder
+                    value &&
+                    typeof value === "object" &&
+                    "_placeholder" in value
                 ) {
-                    const placeholderValue = updateData[key]._placeholder;
+                    const placeholderValue = (value as any)._placeholder;
                     if (resultMap.has(placeholderValue)) {
                         updateData[key] = resultMap.get(placeholderValue);
                     }
@@ -1066,6 +1092,13 @@ async function runConfigActions(options: {
     } else {
         // Single operation or no transaction support - use existing approach
         for (const operation of dbOperations) {
+            if (!cb) {
+                console.error(
+                    "[runConfigActions] cb required for database operations"
+                );
+                continue;
+            }
+
             if (operation.type === "insert") {
                 const result = await cb({
                     category: operation.category,
@@ -1098,7 +1131,7 @@ async function runConfigActions(options: {
                 }
             } else if (operation.type === "update") {
                 const updateData = { ...operation.update };
-                if (operation.staticValues) {
+                if ("staticValues" in operation && operation.staticValues) {
                     Object.assign(updateData, operation.staticValues);
                 }
 

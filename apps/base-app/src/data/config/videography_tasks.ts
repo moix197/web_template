@@ -135,6 +135,25 @@ const videography_tasks = {
                 },
             },
         },
+        /*{
+            type: "sendEmail",
+            recipients: {
+                type: "relatedMembers",
+                relationField: "projectId",
+                scope: "projects",
+            },
+            email: {
+                subject: "New task in {projectTitle}",
+                body: `
+                <div style="font-family: sans-serif;">
+                    <h2>New Task Created</h2>
+                    <p>A new task was added to the project.</p>
+                    <p><strong>{title}</strong></p>
+                    <p>Assigned to: {assignedTo.name}</p>
+                </div>
+            `,
+            },
+        },*/
     ],
 
     forms: {
@@ -160,11 +179,8 @@ const videography_tasks = {
             {
                 name: "projectId",
                 label: "Project",
-                type: "searchableSelect",
+                type: "hidden",
                 validation: "textAllowEmptyString",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "title",
-                options: "projects",
             },
             {
                 name: "title",

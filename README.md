@@ -157,6 +157,52 @@ beforeNew: [
 ];
 ```
 
+### Email Hooks
+
+Send automated emails from lifecycle hooks using Amazon SES:
+
+```typescript
+afterUpdate: [
+    {
+        type: "sendEmail",
+        triggerFields: ["status"],  // Only when status changes
+        condition: {
+            path: "status",
+            equals: "accepted"
+        },
+        recipients: {
+            type: "specificUsers",  // Same as notification recipients
+            fields: ["userTenantId"]
+        },
+        email: {
+            subject: "Your application to {title} was accepted!",
+            body: `
+                <div style="font-family: sans-serif; padding: 20px;">
+                    <h2>Application Accepted!</h2>
+                    <p>Good news, {userDisplay.name}!</p>
+                    <p>Your application has been accepted.</p>
+                    <a href="https://app.com/{scope}/{scopeId}"
+                       style="background:#3b82f6;color:white;padding:10px 20px;text-decoration:none;">
+                        View Details
+                    </a>
+                </div>
+            `
+        }
+    }
+]
+```
+
+**Features:**
+- ✅ **Reuses notification recipient system** - Same 5 recipient types
+- ✅ **String interpolation** - Use `{field}` syntax for dynamic content
+- ✅ **Multiple templates** - Custom HTML, workspaceInvite, or verification
+- ✅ **Conditional execution** - Optional conditions and triggerFields
+- ✅ **Error isolation** - Email failures don't break main operations
+
+**Recipient Types:** `members`, `roles`, `specificUsers`, `relatedMembers`, `self`
+
+See `CLAUDE.md` for complete email hooks documentation and examples.
+
 ## 📋 Form Field Types
 
 | Type               | Description         | Example              |
@@ -233,6 +279,12 @@ DB_NAME=myapp
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 
+# Email (Amazon SES)
+AWS_SES_ACCESS_KEY_ID=your-aws-access-key-id
+AWS_SES_SECRET_ACCESS_KEY=your-aws-secret-access-key
+AWS_SES_REGION=us-east-2
+EMAIL_FROM=noreply@yourdomain.com
+
 # Security
 PAYMENT_ENCRYPTION_KEY=your-256-bit-key
 SYSTEM_TENANT_ID=your-system-tenant-id
@@ -243,15 +295,16 @@ UPLOADS_ROOT_PATH=/path/to/uploads
 
 ## 📦 Available Packages
 
-| Package               | Purpose        | Key Features                  |
-| --------------------- | -------------- | ----------------------------- |
-| `@moix197/auth`       | Authentication | Google OAuth, role management |
-| `@moix197/dashboard`  | Dashboard UI   | Auto-generated interfaces     |
-| `@moix197/db`         | Database       | CRUD operations, multi-tenant |
-| `@moix197/validation` | Validation     | Form validation engine        |
-| `@moix197/payments`   | Payments       | Multi-provider support        |
-| `@moix197/base-ui`    | UI Components  | Reusable components           |
-| `@moix197/helpers`    | Utilities      | Shared functions              |
+| Package               | Purpose        | Key Features                           |
+| --------------------- | -------------- | -------------------------------------- |
+| `@moix197/auth`       | Authentication | Google OAuth, role management          |
+| `@moix197/dashboard`  | Dashboard UI   | Auto-generated interfaces              |
+| `@moix197/db`         | Database       | CRUD operations, multi-tenant          |
+| `@moix197/validation` | Validation     | Form validation engine                 |
+| `@moix197/payments`   | Payments       | Multi-provider support                 |
+| `@moix197/mailer`     | Email          | Amazon SES integration, lifecycle hooks|
+| `@moix197/base-ui`    | UI Components  | Reusable components                    |
+| `@moix197/helpers`    | Utilities      | Shared functions, lifecycle hooks      |
 
 ## 🎨 UI Customization
 
@@ -711,6 +764,12 @@ GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 NEXTAUTH_SECRET=your_nextauth_secret
 NEXTAUTH_URL=http://localhost:3000
+
+# Email (Amazon SES)
+AWS_SES_ACCESS_KEY_ID=your-aws-access-key-id
+AWS_SES_SECRET_ACCESS_KEY=your-aws-secret-access-key
+AWS_SES_REGION=us-east-2                            # AWS region (e.g., us-east-1, us-east-2, eu-west-1)
+EMAIL_FROM=noreply@yourdomain.com                  # Verified sender email in AWS SES
 
 # Security
 PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials

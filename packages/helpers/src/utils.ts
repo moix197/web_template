@@ -291,6 +291,25 @@ function parseNumber(numStr: string): number | null {
     return isNaN(num) ? null : num;
 }
 
+/**
+ * Interpolate string template with data values
+ * Replaces {field.path} placeholders with actual values from data object
+ * @param template - String template with {field} placeholders
+ * @param data - Data object to extract values from
+ * @returns Interpolated string
+ */
+function interpolateString(
+    template: string,
+    data: Record<string, any>
+): string {
+    if (!template) return "";
+
+    return template.replace(/\{([^}]+)\}/g, (match, path) => {
+        const value = getByPath(data, path.trim());
+        return value !== undefined ? String(value) : match;
+    });
+}
+
 export {
     slugify,
     getByPath,
@@ -310,4 +329,5 @@ export {
     getLocalStorage,
     parseDate,
     parseNumber,
+    interpolateString,
 };

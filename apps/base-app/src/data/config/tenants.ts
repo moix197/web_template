@@ -137,7 +137,7 @@ const tenants = {
                 label: "Workspace name",
                 placeholder: "Enter your workspace name here",
                 type: "text",
-                validation: "letters",
+                validation: "text",
             },
             {
                 name: "industry",

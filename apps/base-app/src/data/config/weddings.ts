@@ -232,6 +232,7 @@ const weddings = {
                             placeHolder: "rehearsal, ceremony...",
                             type: "select",
                             validation: "text",
+                            defaultValue: "prep",
                             options: [
                                 { name: "prep", value: "preparation" },
                                 { name: "rehearsal", value: "rehearsal" },

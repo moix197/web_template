@@ -749,6 +749,178 @@ itemsTable: {
 }
 ```
 
+### Email Hooks
+
+**Send emails from lifecycle hooks** using `type: "sendEmail"`:
+
+**Basic Configuration:**
+
+```typescript
+afterUpdate: [
+    {
+        type: "sendEmail",
+
+        // Optional: Only run if condition matches
+        condition: {
+            path: "status",
+            equals: "accepted"
+        },
+
+        // Optional: Only run if these fields changed (afterUpdate only)
+        triggerFields: ["status"],
+
+        // Required: Who receives the email (same as notifications)
+        recipients: {
+            type: "specificUsers",
+            fields: ["userTenantId"]  // or "members", "roles", "relatedMembers", "self"
+        },
+
+        // Required: Email configuration
+        email: {
+            template: "custom",  // or "workspaceInvite", "verification"
+            subject: "Your application to {title} was accepted!",
+            body: `
+                <div style="font-family: sans-serif; padding: 20px;">
+                    <h2>Good news, {userDisplay.name}!</h2>
+                    <p>Your application has been accepted.</p>
+                    <a href="https://app.com/{scope}/{scopeId}"
+                       style="background:#3b82f6;color:white;padding:10px 20px;text-decoration:none;border-radius:8px;">
+                        View Details
+                    </a>
+                </div>
+            `
+        }
+    }
+]
+```
+
+**Recipient Types (Reuses Notification System):**
+
+Same as notifications - supports:
+- `type: "members"` - All members with access to item
+- `type: "roles"` - Users with specific tenant roles
+- `type: "specificUsers"` - Users from specific fields
+- `type: "relatedMembers"` - Members of related items
+- `type: "self"` - Current user
+
+**Template Types:**
+
+1. **Custom Template** (most flexible):
+```typescript
+email: {
+    template: "custom",  // or omit template field
+    subject: "Task '{title}' assigned to you",
+    body: `
+        <div style="font-family: sans-serif;">
+            <h2>New Task Assignment</h2>
+            <p>You've been assigned to: {title}</p>
+            <p>Due: {dueDate}</p>
+        </div>
+    `
+}
+```
+
+2. **Workspace Invite Template**:
+```typescript
+email: {
+    template: "workspaceInvite",
+    subject: "Join {workspaceName}",
+    templateData: {
+        workspaceName: "{tenantName}",
+        approveUrl: "https://app.com/approve/{_id}"
+    }
+}
+```
+
+3. **Verification/Magic Link Template**:
+```typescript
+email: {
+    template: "verification",
+    subject: "Sign in to {appName}",
+    templateData: {
+        magicLink: "https://app.com/auth/verify/{token}",
+        appName: "MyApp"
+    }
+}
+```
+
+**String Interpolation:**
+
+Use `{field}` syntax (same as notifications):
+- Simple fields: `{title}`, `{status}`
+- Nested fields: `{userDisplay.name}`, `{userDisplay.email}`
+- Dynamic categories: `{scope}`
+
+**Real-World Examples:**
+
+```typescript
+// Example 1: Email when task completed
+afterUpdate: [
+    {
+        type: "sendEmail",
+        triggerFields: ["status"],
+        condition: { path: "status", equals: "completed" },
+        recipients: { type: "specificUsers", fields: ["createdBy"] },
+        email: {
+            subject: "Task '{title}' completed!",
+            body: `
+                <h2>Task Completed</h2>
+                <p>The task "{title}" has been marked as completed.</p>
+            `
+        }
+    }
+]
+
+// Example 2: Email project members about new task
+afterNew: [
+    {
+        type: "sendEmail",
+        recipients: {
+            type: "relatedMembers",
+            relationField: "projectId",
+            scope: "projects"
+        },
+        email: {
+            subject: "New task in {projectTitle}",
+            body: `
+                <div style="font-family: sans-serif;">
+                    <h2>New Task Created</h2>
+                    <p>A new task was added to the project.</p>
+                    <p><strong>{title}</strong></p>
+                    <p>Assigned to: {assignedTo.name}</p>
+                </div>
+            `
+        }
+    }
+]
+
+// Example 3: Email with condition
+afterUpdate: [
+    {
+        type: "sendEmail",
+        triggerFields: ["status"],
+        condition: { path: "status", equals: "declined" },
+        recipients: { type: "specificUsers", fields: ["userId"] },
+        email: {
+            subject: "Application Update",
+            body: `<p>Your application has been declined.</p>`
+        }
+    }
+]
+```
+
+**Important Notes:**
+
+- Emails sent immediately (no queuing yet - future enhancement)
+- Email failures don't break main operation (error isolation)
+- HTML in body supports full styling (inline CSS recommended)
+- Reuses same recipient resolution as notifications
+- Each recipient gets individual email (no CC/BCC)
+
+**Future Enhancement:**
+
+A reusable queue system (BullMQ) can be added later for ALL async operations (emails, notifications, webhooks, etc.), not just emails.
+
 ## Helper Functions - ALWAYS Reuse
 
 **Before writing ANY utility function**, check `@moix197/helpers`!
