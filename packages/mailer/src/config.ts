@@ -1,12 +1,26 @@
-const config = { mailUser: "", mailPassword: "", emailFrom: "" };
+const config = {
+	awsAccessKeyId: "",
+	awsSecretAccessKey: "",
+	awsRegion: "",
+	emailFrom: ""
+};
 
-function setMailConfig({ mailUser = "", mailPassword = "", emailFrom = "" }) {
-	if (mailUser) {
-		config.mailUser = mailUser;
+function setMailConfig({
+	awsAccessKeyId = "",
+	awsSecretAccessKey = "",
+	awsRegion = "",
+	emailFrom = ""
+}) {
+	if (awsAccessKeyId) {
+		config.awsAccessKeyId = awsAccessKeyId;
 	}
 
-	if (mailPassword) {
-		config.mailPassword = mailPassword;
+	if (awsSecretAccessKey) {
+		config.awsSecretAccessKey = awsSecretAccessKey;
+	}
+
+	if (awsRegion) {
+		config.awsRegion = awsRegion;
 	}
 
 	if (emailFrom) {
