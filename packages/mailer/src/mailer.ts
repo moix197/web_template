@@ -1,17 +1,22 @@
 import * as nodemailer from "nodemailer";
+import { SESClient, SendRawEmailCommand } from "@aws-sdk/client-ses";
 import { getMailConfig } from "./config";
 
 function getMailer() {
-    const { mailUser, mailPassword } = getMailConfig();
-    const user = mailUser;
-    const pass = mailPassword;
+    const { awsAccessKeyId, awsSecretAccessKey, awsRegion } = getMailConfig();
 
-    // SMTP over SSL (Gmail)
+    // Create SES client
+    const ses = new SESClient({
+        region: awsRegion,
+        credentials: {
+            accessKeyId: awsAccessKeyId,
+            secretAccessKey: awsSecretAccessKey,
+        },
+    });
+
+    // Create nodemailer transporter using AWS SES
     const transporter = nodemailer.createTransport({
-        host: "smtp.gmail.com",
-        port: 465,
-        secure: true,
-        auth: { user, pass },
+        SES: { ses, aws: { SendRawEmailCommand } },
     });
 
     return transporter;
@@ -28,10 +33,10 @@ async function sendWorkspaceInviteEmail({
     workspaceName,
     approveUrl,
 }: InviteEmailParams) {
-    const { mailUser, emailFrom } = getMailConfig();
+    const { emailFrom } = getMailConfig();
 
     const transporter = getMailer();
-    const from = mailUser || emailFrom;
+    const from = emailFrom;
 
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
@@ -71,10 +76,10 @@ async function sendVerificationEmail({
     magicLink,
     appName = "Timioo",
 }: VerificationEmailParams) {
-    const { mailUser, emailFrom } = getMailConfig();
+    const { emailFrom } = getMailConfig();
 
     const transporter = getMailer();
-    const from = mailUser || emailFrom;
+    const from = emailFrom;
 
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
