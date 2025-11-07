@@ -17,7 +17,7 @@ function getMailer() {
     // Create nodemailer transporter using AWS SES
     const transporter = nodemailer.createTransport({
         SES: { ses, aws: { SendRawEmailCommand } },
-    });
+    } as any); // Type cast for AWS SDK v3 compatibility
 
     return transporter;
 }
@@ -106,6 +106,32 @@ async function sendVerificationEmail({
     return { messageId: info.messageId, response: info.response };
 }
 
+type CustomEmailParams = {
+    to: string;
+    subject: string;
+    html: string;
+};
+
+async function sendCustomEmail({
+    to,
+    subject,
+    html,
+}: CustomEmailParams) {
+    const { emailFrom } = getMailConfig();
+
+    const transporter = getMailer();
+    const from = emailFrom;
+
+    const info = await transporter.sendMail({
+        from,
+        to,
+        subject,
+        html,
+    });
+
+    return { messageId: info.messageId, response: info.response };
+}
+
 // very small HTML escaper for safety in templates
 function escapeHtml(s: string) {
     return s.replace(
@@ -121,4 +147,9 @@ function escapeHtml(s: string) {
     );
 }
 
-export { sendWorkspaceInviteEmail, sendVerificationEmail, getMailer };
+export {
+    sendWorkspaceInviteEmail,
+    sendVerificationEmail,
+    sendCustomEmail,
+    getMailer,
+};

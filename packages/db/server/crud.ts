@@ -203,13 +203,13 @@ async function addItemsWithTransaction({
         preparedOperations
     );
 
-    if (result.err) {
-        throw new Error(
-            `Transaction failed: ${result.error?.message || "Unknown error"}`
-        );
+    if (!result.err) {
+        return (result as { err: false; results: any[] }).results;
     }
 
-    return result.results;
+    throw new Error(
+        `Transaction failed: ${result.error?.message || "Unknown error"}`
+    );
 }
 
 async function checkIfItemExistsOnDb({
