@@ -4,7 +4,12 @@ import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
-import { ListSkeleton, TitleXl, DataFilter } from "@moix197/base-ui";
+import {
+    ListSkeleton,
+    TitleXl,
+    DataFilter,
+    LoadingCont,
+} from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
@@ -511,28 +516,23 @@ const CategoryPage = () => {
                     )}
                 </div>
 
-                {!isLoading ? (
-                    <TableHover
-                        data={displayData}
-                        valuesToUse={config[category]?.itemsTable?.values}
-                        category={category}
-                        config={config}
-                        customActions={
-                            config[category]?.itemsTable?.customActions
-                        }
-                        itemUrl={`/dashboard${
-                            activeTenant?.slug && "/" + activeTenant?.slug
-                        }/${category}/`}
-                        activeTenantId={activeTenant?._id}
-                        relatedDataByCategory={relatedDataByCategory}
-                        sortableFields={sortableFields}
-                        currentSortField={sortField}
-                        currentSortOrder={sortOrder}
-                        onSortChange={handleSortChange}
-                    ></TableHover>
-                ) : (
-                    <ListSkeleton></ListSkeleton>
-                )}
+                <TableHover
+                    data={displayData}
+                    valuesToUse={config[category]?.itemsTable?.values}
+                    category={category}
+                    config={config}
+                    customActions={config[category]?.itemsTable?.customActions}
+                    itemUrl={`/dashboard${
+                        activeTenant?.slug && "/" + activeTenant?.slug
+                    }/${category}/`}
+                    activeTenantId={activeTenant?._id}
+                    relatedDataByCategory={relatedDataByCategory}
+                    sortableFields={sortableFields}
+                    currentSortField={sortField}
+                    currentSortOrder={sortOrder}
+                    isLoading={isLoading}
+                    onSortChange={handleSortChange}
+                ></TableHover>
             </div>
         </>
     );

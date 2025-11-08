@@ -415,6 +415,7 @@ const videography_projects = {
                     passedValue: "_id",
                     showListInput: true,
                     useInlineForm: true,
+                    allowAddNew: true,
                     additionalDataValues: {
                         scope: "projects",
                     },

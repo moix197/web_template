@@ -4,6 +4,7 @@ import { TopBar } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData } from "@moix197/dashboard";
+import { AutoSaveStatusProvider } from "@moix197/forms";
 
 export default function TenantLayout({
     children,
@@ -33,7 +34,7 @@ export default function TenantLayout({
     useDashboardData("notifications", setNotifications, false, null, {});
 
     return (
-        <>
+        <AutoSaveStatusProvider>
             <TopBar
                 userTenantId={userTenantId}
                 activeTenantId={activeTenant?._id}
@@ -41,6 +42,6 @@ export default function TenantLayout({
                 notifications={notifications || []}
             />
             <div className="p-2 md:p-6">{children}</div>
-        </>
+        </AutoSaveStatusProvider>
     );
 }

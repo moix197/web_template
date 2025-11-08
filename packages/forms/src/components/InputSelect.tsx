@@ -1,8 +1,12 @@
 import { Select } from "flowbite-react";
 import FormLabel from "./FormLabel";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
-import { LoadingCont } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SaveStatusIndicator,
+    useAutoSave,
+} from "@moix197/base-ui";
 import { getNestedValue, setNestedValue } from "@moix197/helpers";
 
 //prettier-ignore
@@ -43,6 +47,8 @@ interface InputSelectProps {
     setExtraValueFromOptions?: any;
     setters?: any;
     cb?: any;
+    calculatedFieldDependencies?: string[];
+    getCalculatedFieldValue?: (fieldName: string) => any;
 }
 function InputSelect({
     value,
@@ -63,45 +69,55 @@ function InputSelect({
     setExtraValueFromOptions = [],
     setters,
     keyToDisplay = "name",
+    calculatedFieldDependencies,
+    getCalculatedFieldValue,
 }: InputSelectProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
-    const [latestValue, setLatestValue] = useState(value);
-    const [isLoading, setIsLoading] = useState(false);
+
+    // Store selected option in ref for customDataBuilder
+    const selectedOptionRef = useRef<any>(null);
+
+    // Auto-save hook with custom data builder for multi-field extraction
+    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+        name,
+        value,
+        operationType,
+        cb,
+        calculatedFieldDependencies,
+        getCalculatedFieldValue,
+        customDataBuilder: (newValue, calculatedFields) => {
+            const tempObj = {};
+            tempObj[name] = newValue;
+
+            // Extract extra values from the selected option
+            if (setExtraValueFromOptions && selectedOptionRef.current) {
+                for (const item of setExtraValueFromOptions) {
+                    const valueToSet = item?.value
+                        ? getNestedValue(selectedOptionRef.current, item.value)
+                        : selectedOptionRef.current.innerHTML;
+
+                    if (item?.key.includes(".")) {
+                        setNestedValue(tempObj, item.key, valueToSet);
+                    } else {
+                        tempObj[item?.key] = valueToSet;
+                    }
+                }
+            }
+
+            // Add calculated fields
+            Object.entries(calculatedFields).forEach(([key, val]) => {
+                setNestedValue(tempObj, key, val);
+            });
+
+            return tempObj;
+        },
+    });
 
     useEffect(() => {
         if (Array.isArray(options)) {
             setOptionsToUse(options);
         }
     }, [options]);
-
-    async function update(newValue, selectedOption) {
-        if (latestValue == newValue || operationType !== "update") return;
-        setIsLoading(true);
-        const tempObj = {};
-        tempObj[name] = newValue;
-
-        if (setExtraValueFromOptions) {
-            for (const item of setExtraValueFromOptions) {
-                // Extract value from selected option using nested path if specified
-                const valueToSet = item?.value
-                    ? getNestedValue(selectedOption, item.value)
-                    : selectedOption.innerHTML; // fallback to label for backward compatibility
-
-                // Set value using nested path if specified
-                if (item?.key.includes(".")) {
-                    setNestedValue(tempObj, item.key, valueToSet);
-                } else {
-                    tempObj[item?.key] = valueToSet;
-                }
-            }
-        }
-
-        const response = await cb(tempObj);
-        setIsLoading(false);
-        if (!response.err) {
-            setLatestValue(newValue);
-        }
-    }
 
     function setValueForExtraOptions(selectedOption) {
         for (const item of setExtraValueFromOptions) {
@@ -146,6 +162,21 @@ function InputSelect({
                     isLoading={isLoading}
                     className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                 ></LoadingCont>
+                {/* Save status indicator (modified/saved/error states) */}
+                {!isLoading && (
+                    <SaveStatusIndicator
+                        status={
+                            error
+                                ? "error"
+                                : success
+                                  ? "saved"
+                                  : hasChanges
+                                    ? "modified"
+                                    : "idle"
+                        }
+                        error={error || undefined}
+                    />
+                )}
                 <Select
                     className="w-full text-secondary uppercase "
                     theme={theme}
@@ -183,19 +214,21 @@ function InputSelect({
                         }
                         setValue(e.target.value);
 
-                        // Find the selected option object for update function
+                        // Find the selected option object and store in ref
                         const selectedOption = optionsToUse.find(
                             (option) =>
                                 (option[keyToUseAsValue] || option.value) ===
                                 e.target.value
                         );
-                        update(
-                            e.target.value,
+
+                        selectedOptionRef.current =
                             selectedOption || {
                                 innerHTML:
                                     e.target.selectedOptions[0].innerHTML,
-                            }
-                        );
+                            };
+
+                        // Trigger auto-save
+                        triggerSave();
                     }}
                     disabled={disable}
                 >
