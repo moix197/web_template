@@ -17,6 +17,7 @@ import {
     PDFExtractionModal,
 } from "@moix197/base-ui";
 import { FileUploadButton } from "@moix197/base-ui";
+import { useNotificationActions } from "@moix197/notifications";
 
 interface DocumentFileInputProps {
     value: {
@@ -55,7 +56,9 @@ function DocumentFileInput({
 }: DocumentFileInputProps) {
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [isExtractionModalOpen, setIsExtractionModalOpen] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
     const { downloadFile } = useFileDownload();
+    const { showNotification } = useNotificationActions();
 
     // Check if PDF extraction is enabled for this field
     // Backend handles everything - frontend just checks if feature is enabled and file exists
@@ -101,6 +104,12 @@ function DocumentFileInput({
                 size: file.size,
                 uploadedAt: new Date().toISOString(),
             });
+
+            // Show success notification
+            showNotification({
+                err: false,
+                message: `${label || "File"} uploaded successfully`,
+            });
         }
     };
 
@@ -110,6 +119,7 @@ function DocumentFileInput({
             setValue(null);
             return;
         }
+        setIsLoading(true);
 
         try {
             // Import dynamically to avoid circular dependencies
@@ -124,12 +134,18 @@ function DocumentFileInput({
             if (!response.err) {
                 // Only clear form on successful delete
                 setValue(null);
+                showNotification(response); // Auto-detects success from response
             } else {
-                console.error("Failed to delete document:", response.message);
+                showNotification(response); // Auto-detects error from response
             }
         } catch (error) {
             console.error("Failed to delete document:", error);
+            showNotification({
+                err: true,
+                message: "Failed to delete file. Please try again.",
+            });
         }
+        setIsLoading(false);
     };
 
     // Download file
@@ -193,6 +209,7 @@ function DocumentFileInput({
                         <SolidButton
                             onClick={handleRemove}
                             className="p-2 bg-stransaprent text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors"
+                            isLoading={isLoading}
                             popoverText={`Remove ${label}`}
                             checkConfirmation={true}
                             confirmationData={{

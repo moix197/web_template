@@ -55,6 +55,7 @@ const SolidButton = ({
     popoverPosition = null,
     title,
 }: Props) => {
+    const [isLocalLoading, setIsLocalLoading] = useState(false);
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
         useState(false);
     const [showPopover, setShowPopover] = useState(false);
@@ -75,7 +76,9 @@ const SolidButton = ({
         }
 
         if (onClick) {
+            setIsLocalLoading(true);
             await onClick(e);
+            setIsLocalLoading(false);
         }
     };
 
@@ -141,9 +144,9 @@ const SolidButton = ({
             >
                 <Button {...buttonProps}>
                     {children}
-                    {isLoading && (
+                    {(isLoading || isLocalLoading) && (
                         <LoadingCont
-                            isLoading
+                            isLoading={isLoading || isLocalLoading}
                             size={spinner?.size || "sm"}
                             color={(spinner?.color as any) || undefined}
                             className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center  ${

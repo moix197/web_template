@@ -58,7 +58,10 @@ export function TopBar({
             </div>
 
             {/* Right side - Theme Toggle, Notifications & User Menu */}
-            <div className="flex items-center gap-4 relative" ref={dropdownRef}>
+            <div
+                className="flex w-full justify-end items-center gap-4 relative"
+                ref={dropdownRef}
+            >
                 <>
                     <ThemeToggle />
                     <NotificationBell
@@ -69,14 +72,12 @@ export function TopBar({
                     />
 
                     {showNotifications && activeTenantId && (
-                        <div className="absolute top-full right-0">
-                            <NotificationDropdown
-                                notifications={notifications}
-                                activeTenantId={activeTenantId}
-                                tenantSlug={tenantSlug}
-                                onClose={() => setShowNotifications(false)}
-                            />
-                        </div>
+                        <NotificationDropdown
+                            notifications={notifications}
+                            activeTenantId={activeTenantId}
+                            tenantSlug={tenantSlug}
+                            onClose={() => setShowNotifications(false)}
+                        />
                     )}
                 </>
             </div>

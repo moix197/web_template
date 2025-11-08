@@ -21,6 +21,7 @@ export { SectionWithContent } from "./src/components/sections/SectionWithContent
 export { VideoWithReview } from "./src/components/sections/VideoWithReview";
 export { ImageSmoother } from "./src/components/images/ImageSmoother";
 export { SolidButton } from "./src/components/buttons/GeneralButtons";
+export { CloseButton } from "./src/components/buttons/CloseButton";
 export { ListSkeleton } from "./src/components/skeletons/ListSekeleton";
 export * from "./src/components/others/ValuesSwitcher";
 export { DataFilter } from "./src/components/filters/DataFilter";

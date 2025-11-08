@@ -72,13 +72,12 @@ function FileListDisplay({
 
     // Delete file - parent component will auto-refresh the list
     const handleDelete = async (fileId: string, fileName: string) => {
+        setIsLoading(true);
         try {
-            setIsLoading(true);
             const response = await postCall("/api/fileSystem/delete", {
                 fileId,
                 activeTenantId,
             });
-            setIsLoading(false);
             showNotification(response);
             // Parent component handles refresh automatically
         } catch (error) {
@@ -87,6 +86,7 @@ function FileListDisplay({
                 message: "Failed to delete file",
             });
         }
+        setIsLoading(false);
     };
 
     // Download file
