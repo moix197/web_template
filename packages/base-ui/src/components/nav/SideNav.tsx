@@ -24,12 +24,12 @@ import { useParams, usePathname } from "next/navigation";
 //prettier-ignore
 const theme = {
     "root": {
-      "base": "h-full w-full overflow-visible text-secondary",
+      "base": "h-full w-full text-secondary overflow-y-auto",
       "collapsed": {
         "on": "",
         "off": ""
       },
-      "inner": "flex flex-col h-full w-full !bg-primary rounded px-0 py-4 overflow-visible"
+      "inner": "flex flex-col h-full w-full !bg-primary rounded px-0 py-4 overflow-visible "
     },
     "collapse": {
       "button": "group flex w-full items-center rounded-lg p-2 text-secondary font-normal text-secondary transition duration-75 hover:bg-gray-100  cursor-pointer",
@@ -166,7 +166,7 @@ function SideNav({
                 theme={theme}
                 aria-label="Sidebar with logo branding example"
                 className={`h-full fixed top-0 left-0 z-20 w-64 transition-transform transition-duration-300 
-					 border-r-1 border-gray-600  ${className} ${
+					 border-r-1 border-gray-600 ${className} ${
                     !isOpen ? "-translate-x-full md:translate-x-0" : ""
                 }`}
             >
