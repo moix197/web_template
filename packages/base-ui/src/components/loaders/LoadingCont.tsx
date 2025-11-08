@@ -52,36 +52,36 @@ const theme = {
   }
 }
 interface LoadingContProps {
-	className?: string;
-	children?: React.ReactNode;
-	isLoading: boolean;
-	size?: "xs" | "sm" | "md" | "lg";
-	color?: "info" | "success" | "failure" | "warning" | "pink" | "purple";
+    className?: string;
+    children?: React.ReactNode;
+    isLoading: boolean;
+    size?: "xs" | "sm" | "md" | "lg" | "xl";
+    color?: "info" | "success" | "failure" | "warning" | "pink" | "purple";
 }
 
 function LoadingCont({
-	className,
-	children,
-	isLoading = false,
-	size = "md",
-	color,
+    className,
+    children,
+    isLoading = false,
+    size = "md",
+    color,
 }: LoadingContProps) {
-	return (
-		<>
-			{isLoading ? (
-				<div className={className}>
-					<Spinner
-						aria-label="Loading Button"
-						size={size}
-						theme={theme}
-						color={color || undefined}
-					></Spinner>
-				</div>
-			) : (
-				children && children
-			)}
-		</>
-	);
+    return (
+        <>
+            {isLoading ? (
+                <div className={className}>
+                    <Spinner
+                        aria-label="Loading Button"
+                        size={size}
+                        theme={theme}
+                        color={color || undefined}
+                    ></Spinner>
+                </div>
+            ) : (
+                children && children
+            )}
+        </>
+    );
 }
 
 export { LoadingCont };

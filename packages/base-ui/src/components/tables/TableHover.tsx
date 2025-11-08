@@ -6,6 +6,7 @@ import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { Badge } from "flowbite-react";
 import { SortToggle } from "./SortToggle";
+import { LoadingCont } from "../loaders/LoadingCont";
 
 interface TableProps {
     data: any;
@@ -38,6 +39,7 @@ interface TableProps {
     // Optional sorting support
     sortableFields?: string[]; // Field names that can be sorted
     currentSortField?: string;
+    isLoading?: boolean;
     currentSortOrder?: "asc" | "desc";
     onSortChange?: (field: string, order: "asc" | "desc") => void;
 }
@@ -64,6 +66,7 @@ const TableHover = ({
     sortableFields = [],
     currentSortField = "",
     currentSortOrder = "asc",
+    isLoading = false,
     onSortChange,
 }: TableProps) => {
     const router = useRouter();
@@ -305,6 +308,10 @@ const TableHover = ({
                                 );
                             })}
                     </div>
+                </div>
+            ) : isLoading ? (
+                <div className="w-full text-center p-4">
+                    <LoadingCont isLoading={isLoading} size="xl"></LoadingCont>
                 </div>
             ) : (
                 <div className="w-full text-center">

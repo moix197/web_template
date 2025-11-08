@@ -1,7 +1,11 @@
 import { Label, Textarea, HelperText } from "flowbite-react";
 import { useState } from "react";
 import FormLabel from "./FormLabel";
-import { LoadingCont } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SaveStatusIndicator,
+    useAutoSave,
+} from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
 import { validateAmpleText } from "@moix197/validation";
 
@@ -32,6 +36,8 @@ interface InputTextAreaProps {
     cb?: any;
     validation?: any;
     disable?: boolean;
+    calculatedFieldDependencies?: string[];
+    getCalculatedFieldValue?: (fieldName: string) => any;
 }
 
 function InputTextArea({
@@ -44,11 +50,30 @@ function InputTextArea({
     placeholder,
     validation,
     disable = false,
+    calculatedFieldDependencies,
+    getCalculatedFieldValue,
 }: InputTextAreaProps) {
-    const [error, setError] = useState<string | null>(null);
-    const [success, setSuccess] = useState(false);
-    const [latestValue, setLatestValue] = useState<string | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
+    // Validation error state (separate from save errors)
+    const [validationError, setValidationError] = useState<string | null>(null);
+
+    // Auto-save hook for save logic
+    const {
+        isLoading,
+        error: saveError,
+        success,
+        hasChanges,
+        triggerSave,
+    } = useAutoSave({
+        name,
+        value,
+        operationType,
+        cb,
+        calculatedFieldDependencies,
+        getCalculatedFieldValue,
+    });
+
+    // Merge validation and save errors
+    const error = validationError || saveError;
 
     function validate(newValue: any, validationValue = validation) {
         if (!validationValue) return false;
@@ -56,34 +81,15 @@ function InputTextArea({
         let hasError = validateAmpleText(newValue);
 
         if (hasError.err) {
-            setSuccess(false);
             handleError(hasError);
         }
         return hasError.err;
     }
 
-    async function updateOnMouseLeave() {
-        // Only proceed if we have an update operation and the value has actually changed
-        if (operationType !== "update" || latestValue === value) return;
-
-        setIsLoading(true);
-        const tempObj = {};
-
-        // Use setNestedValue to support both flat and nested field names
-        // For example: "event.location.name" becomes { event: { location: { name: "value" } } }
-        setNestedValue(tempObj, name, value);
-
-        const response = await cb(tempObj);
-        setIsLoading(false);
-        if (!response.err) {
-            setLatestValue(value);
-        }
-    }
-
     async function handleError(errorValue: any) {
-        if (error) return;
-        setError(errorValue.message);
-        setTimeout(() => setError(null), 3000);
+        if (validationError) return;
+        setValidationError(errorValue.message);
+        setTimeout(() => setValidationError(null), 3000);
     }
 
     return (
@@ -99,14 +105,29 @@ function InputTextArea({
                         isLoading={isLoading}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
                     ></LoadingCont>
+                    {/* Save status indicator (modified/saved/error states) */}
+                    {!isLoading && (
+                        <SaveStatusIndicator
+                            status={
+                                saveError
+                                    ? "error"
+                                    : success
+                                      ? "saved"
+                                      : hasChanges
+                                        ? "modified"
+                                        : "idle"
+                            }
+                            error={saveError || undefined}
+                        />
+                    )}
                     <Textarea
                         theme={theme}
                         color={error ? "failure" : "custom"}
                         className="w-full"
                         disabled={disable}
                         onBlur={(e) => {
-                            updateOnMouseLeave();
-                            setError("");
+                            triggerSave();
+                            setValidationError("");
                         }}
                         onChange={(e) => {
                             let hasError = validate(e.target.value);

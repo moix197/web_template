@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
@@ -82,6 +82,34 @@ function BasicForm({
         return settersObj;
     }, [formFields]);
 
+    // Build dependency mapping for calculated fields
+    // Maps each field to the calculated fields that depend on it
+    // Example: { "quantity": ["totalPrice"], "priceSnapshot": ["totalPrice"] }
+    const calculatedFieldDependencies = useMemo(() => {
+        const dependencyMap: Record<string, string[]> = {};
+
+        formFields.forEach((field) => {
+            if (field.type === "calculated" && field.calculationFields) {
+                // For each calculated field, map its dependencies
+                Object.entries(field.calculationFields).forEach(
+                    ([paramName, fieldName]: [string, any]) => {
+                        // fieldName is the dependency field
+                        // field.name is the calculated field
+                        if (!dependencyMap[fieldName]) {
+                            dependencyMap[fieldName] = [];
+                        }
+
+                        if (!dependencyMap[fieldName].includes(field.name)) {
+                            dependencyMap[fieldName].push(field.name);
+                        }
+                    }
+                );
+            }
+        });
+
+        return dependencyMap;
+    }, [formFields]);
+
     const [state, setState] = useState(() => {
         const initialState: any = {};
         formFields.forEach((item) => {
@@ -102,6 +130,12 @@ function BasicForm({
     useEffect(() => {
         stateRef.current = state;
     }, [state]);
+
+    // Callback to get calculated field values from current form state
+    // Used by input components to include calculated values in onBlur updates
+    const getCalculatedFieldValue = useCallback((fieldName: string) => {
+        return getNestedValue(stateRef.current, fieldName);
+    }, []);
 
     useEffect(() => {
         setFormFields(formValues || []);
@@ -213,6 +247,12 @@ function BasicForm({
                                     disable={item.disabled}
                                     operationType={operationType}
                                     cb={cb}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputText>
                             </SingleInputParent>
                         );
@@ -268,6 +308,12 @@ function BasicForm({
                                         item?.setExtraValueFromOptions
                                     }
                                     setters={setters}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputSelect>
                             </SingleInputParent>
                         );
@@ -294,6 +340,12 @@ function BasicForm({
                                     allowAddNew={item?.allowAddNew}
                                     config={config}
                                     activeTenant={activeTenant}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputSelectSearchable>
                             </SingleInputParent>
                         );
@@ -343,6 +395,12 @@ function BasicForm({
                                     maxDate={item?.maxDate}
                                     autoHide={item?.autoHide}
                                     weekStart={item?.weekStart}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputDate>
                             </SingleInputParent>
                         );
@@ -381,6 +439,12 @@ function BasicForm({
                                     cb={cb}
                                     operationType={operationType}
                                     disable={item.disabled}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputTextArea>
                             </SingleInputParent>
                         );

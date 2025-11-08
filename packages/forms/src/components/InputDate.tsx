@@ -1,7 +1,11 @@
 import { useState, useEffect } from "react";
 import { Datepicker } from "flowbite-react";
 import FormLabel from "./FormLabel";
-import { LoadingCont } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SaveStatusIndicator,
+    useAutoSave,
+} from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
 
 interface InputDateProps {
@@ -18,6 +22,8 @@ interface InputDateProps {
     maxDate?: Date;
     autoHide?: boolean;
     weekStart?: number;
+    calculatedFieldDependencies?: string[];
+    getCalculatedFieldValue?: (fieldName: string) => any;
 }
 
 function InputDate({
@@ -33,10 +39,24 @@ function InputDate({
     maxDate,
     autoHide = true,
     weekStart = 1, // Monday as default
+    calculatedFieldDependencies,
+    getCalculatedFieldValue,
 }: InputDateProps) {
-    const [latestValue, setLatestValue] = useState(value);
-    const [isLoading, setIsLoading] = useState(false);
     const [selectedDate, setSelectedDate] = useState<Date | null>();
+
+    // Auto-save hook with date formatting
+    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+        name,
+        value,
+        operationType,
+        cb,
+        calculatedFieldDependencies,
+        getCalculatedFieldValue,
+        extractValueFn: (dateValue: Date | null) => {
+            // Convert Date to ISO string (YYYY-MM-DD) for database
+            return dateValue ? dateValue.toISOString().split("T")[0] : null;
+        },
+    });
 
     useEffect(() => {
         // Convert value to Date if it's a string
@@ -64,25 +84,6 @@ function InputDate({
         }
     }, [value]);
 
-    async function update(newValue: Date | null) {
-        if (latestValue === newValue || operationType !== "update") return;
-        setIsLoading(true);
-        const tempObj = {};
-
-        // Use setNestedValue to support both flat and nested field names
-        // For UTC dates, we can safely use toISOString to get YYYY-MM-DD
-        const dateValue = newValue
-            ? newValue.toISOString().split("T")[0]
-            : null;
-        setNestedValue(tempObj, name, dateValue);
-
-        const response = await cb(tempObj);
-        setIsLoading(false);
-        if (!response.err) {
-            setLatestValue(newValue);
-        }
-    }
-
     function handleDateChange(date: Date | null) {
         setSelectedDate(date);
 
@@ -102,7 +103,9 @@ function InputDate({
             : null;
 
         setValue(utcDate);
-        update(utcDate);
+
+        // Trigger auto-save
+        triggerSave();
     }
 
     return (
@@ -118,6 +121,21 @@ function InputDate({
                         isLoading={isLoading}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
                     />
+                    {/* Save status indicator (modified/saved/error states) */}
+                    {!isLoading && (
+                        <SaveStatusIndicator
+                            status={
+                                error
+                                    ? "error"
+                                    : success
+                                      ? "saved"
+                                      : hasChanges
+                                        ? "modified"
+                                        : "idle"
+                            }
+                            error={error || undefined}
+                        />
+                    )}
                     <div className="w-full">
                         <Datepicker
                             value={selectedDate}

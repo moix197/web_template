@@ -1,10 +1,15 @@
 import { Dropdown, DropdownItem, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
-import { LoadingCont, SolidButton } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SolidButton,
+    SaveStatusIndicator,
+    useAutoSave,
+} from "@moix197/base-ui";
 import { HiChevronDown, HiCheck } from "react-icons/hi2";
-import { getNestedValue } from "@moix197/helpers";
+import { getNestedValue, setNestedValue } from "@moix197/helpers";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import FormModal from "./FormModal";
 
@@ -71,6 +76,8 @@ interface InputSelectSearchableProps {
     allowAddNew?: boolean;
     config?: any;
     activeTenant?: any;
+    calculatedFieldDependencies?: string[];
+    getCalculatedFieldValue?: (fieldName: string) => any;
 }
 
 function InputSelectSearchable({
@@ -96,14 +103,45 @@ function InputSelectSearchable({
     allowAddNew = false,
     config,
     activeTenant,
+    calculatedFieldDependencies,
+    getCalculatedFieldValue,
 }: InputSelectSearchableProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
-    const [latestValue, setLatestValue] = useState(value);
-    const [isLoading, setIsLoading] = useState(false);
     const [searchText, setSearchText] = useState("");
     const [selectedOption, setSelectedOption] = useState<any>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
+
+    // Store label value in ref for customDataBuilder
+    const labelValueRef = useRef<any>(null);
+
+    // Auto-save hook with custom data builder for label extraction
+    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+        name,
+        value,
+        operationType,
+        cb,
+        calculatedFieldDependencies,
+        getCalculatedFieldValue,
+        customDataBuilder: (newValue, calculatedFields) => {
+            const tempObj = {};
+            tempObj[name] = newValue;
+
+            // Set extra values from labelValueRef
+            if (setExtraValueFromOptions && labelValueRef.current) {
+                for (const item of setExtraValueFromOptions) {
+                    tempObj[item?.key] = labelValueRef.current;
+                }
+            }
+
+            // Add calculated fields
+            Object.entries(calculatedFields).forEach(([key, val]) => {
+                setNestedValue(tempObj, key, val);
+            });
+
+            return tempObj;
+        },
+    });
 
     // Get category metadata for inline creation
     const categoryName = typeof options === "string" ? options : "";
@@ -149,25 +187,6 @@ function InputSelectSearchable({
         setSelectedOption(selected);
     }, [value, optionsToUse, keyToUseAsValue]);
 
-    async function update(newValue, labelValue) {
-        if (latestValue == newValue || operationType !== "update") return;
-        setIsLoading(true);
-        const tempObj = {};
-        tempObj[name] = newValue;
-
-        if (setExtraValueFromOptions) {
-            for (const item of setExtraValueFromOptions) {
-                tempObj[item?.key] = labelValue;
-            }
-        }
-
-        const response = await cb(tempObj);
-        setIsLoading(false);
-        if (!response.err) {
-            setLatestValue(newValue);
-        }
-    }
-
     function setValueForExtraOptions(value) {
         if (!value) return;
         for (const item of setExtraValueFromOptions) {
@@ -178,6 +197,9 @@ function InputSelectSearchable({
     function handleOptionSelect(option) {
         const optionValue = option[keyToUseAsValue] || option.value;
         const optionLabel = getNestedValue(option, keyToDisplay);
+
+        // Store label value in ref for customDataBuilder
+        labelValueRef.current = optionLabel;
 
         if (isMultiValue) {
             const itemExists = multiValue.findIndex(
@@ -199,7 +221,9 @@ function InputSelectSearchable({
         setValue(optionValue);
         setSelectedOption(option);
         setSearchText(""); // Clear search after selection
-        update(optionValue, optionLabel);
+
+        // Trigger auto-save
+        triggerSave();
     }
 
     function handleSearchInputChange(event) {
@@ -234,6 +258,21 @@ function InputSelectSearchable({
                     isLoading={isLoading}
                     className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                 />
+                {/* Save status indicator (modified/saved/error states) */}
+                {!isLoading && (
+                    <SaveStatusIndicator
+                        status={
+                            error
+                                ? "error"
+                                : success
+                                  ? "saved"
+                                  : hasChanges
+                                    ? "modified"
+                                    : "idle"
+                        }
+                        error={error || undefined}
+                    />
+                )}
                 <div className="w-full">
                     <Dropdown
                         theme={theme}

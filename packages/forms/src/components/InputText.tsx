@@ -12,7 +12,11 @@ import {
 } from "@moix197/validation";
 import { HelperText, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
-import { LoadingCont } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SaveStatusIndicator,
+    useAutoSave,
+} from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
 
 //prettier-ignore
@@ -82,6 +86,8 @@ interface InputTextProps {
     toolTipData?: string;
     operationType?: string;
     cb?: any;
+    calculatedFieldDependencies?: string[];
+    getCalculatedFieldValue?: (fieldName: string) => any;
 }
 
 function InputText({
@@ -102,11 +108,31 @@ function InputText({
     disable = false,
     cb,
     toolTipData = "",
+    calculatedFieldDependencies,
+    getCalculatedFieldValue,
 }: InputTextProps) {
-    const [error, setError] = useState<string | null>(null);
-    const [success, setSuccess] = useState(false);
-    const [latestValue, setLatestValue] = useState(() => value);
-    const [isLoading, setIsLoading] = useState(false);
+    // Validation error state (separate from save errors)
+    const [validationError, setValidationError] = useState<string | null>(null);
+
+    // Auto-save hook for save logic
+    const {
+        isLoading,
+        error: saveError,
+        success,
+        hasChanges,
+        triggerSave,
+    } = useAutoSave({
+        name,
+        value,
+        operationType,
+        cb,
+        calculatedFieldDependencies,
+        getCalculatedFieldValue,
+    });
+
+    // Merge validation and save errors
+    const error = validationError || saveError;
+
     let validationFuncs: any = {
         //wallet: validateWalletAddress,
         //multiWallet: validateMultiWalletAddress,
@@ -134,32 +160,15 @@ function InputText({
         let hasError = validationFuncs[validationValue](newValue, true);
 
         if (hasError.err) {
-            setSuccess(false);
             handleError(hasError);
         }
         return hasError.err;
     }
 
-    async function updateOnMouseLeave() {
-        if (latestValue === value || operationType !== "update") return;
-        setIsLoading(true);
-        const tempObj = {};
-
-        // Use setNestedValue to support both flat and nested field names
-        // For example: "event.location.name" becomes { event: { location: { name: "value" } } }
-        setNestedValue(tempObj, name, value);
-
-        const response = await cb(tempObj);
-        setIsLoading(false);
-        if (!response.err) {
-            setLatestValue(value);
-        }
-    }
-
     async function handleError(errorValue: any) {
-        if (error) return;
-        setError(errorValue.message);
-        setError(null);
+        if (validationError) return;
+        setValidationError(errorValue.message);
+        setValidationError(null);
     }
 
     function selectVal(isChild: boolean) {
@@ -198,6 +207,21 @@ function InputText({
                         isLoading={isLoading}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     ></LoadingCont>
+                    {/* Save status indicator (modified/saved/error states) */}
+                    {!isLoading && (
+                        <SaveStatusIndicator
+                            status={
+                                saveError
+                                    ? "error"
+                                    : success
+                                    ? "saved"
+                                    : hasChanges
+                                    ? "modified"
+                                    : "idle"
+                            }
+                            error={saveError || undefined}
+                        />
+                    )}
                     <TextInput
                         theme={theme}
                         color={error ? "failure" : "custom"}
@@ -210,13 +234,13 @@ function InputText({
                             if (validation === "email") {
                                 validate(e.target.value, validation, true);
                             }
-                            updateOnMouseLeave();
-                            // Only clear error if it's not an email validation or if email is valid
+                            triggerSave();
+                            // Only clear validation error if it's not an email validation or if email is valid
                             if (
                                 validation !== "email" ||
                                 !validateEmail(e.target.value).err
                             ) {
-                                setError("");
+                                setValidationError("");
                             }
                         }}
                         onChange={(e) => {

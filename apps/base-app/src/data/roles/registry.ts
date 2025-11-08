@@ -132,7 +132,7 @@ export const industryRoleRegistry: Record<
                 "applied_plans:read",
                 "applied_addons:read",
                 "interests:create",
-                "tasks:update",
+                "tasks:read",
                 "filterPresets:*",
             ],
             fieldPermissions: {
@@ -141,9 +141,6 @@ export const industryRoleRegistry: Record<
                 },
                 plans: {
                     read: ["name", "seqId", "code", "_id"],
-                },
-                tasks: {
-                    update: ["description"],
                 },
             },
         },

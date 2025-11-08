@@ -550,7 +550,7 @@ const videography_tasks = {
                     label: "Task Title",
                     placeholder: "e.g., Shoot wedding ceremony",
                     type: "text",
-                    validation: "letters",
+                    validation: "twxt",
                 },
                 {
                     name: "visibility",
