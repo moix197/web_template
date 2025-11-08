@@ -6,7 +6,12 @@ import {
     getStorageClient,
     getFileExplorerConfig,
 } from "@moix197/file_explorer/config";
-import { updateItemFromDb, checkIfItemExistsOnDb, getDataFromDb, deleteItemFromDb } from "@moix197/db";
+import {
+    updateItemFromDb,
+    checkIfItemExistsOnDb,
+    getDataFromDb,
+    deleteItemFromDb,
+} from "@moix197/db";
 import { setNestedValue } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
@@ -23,13 +28,12 @@ interface DeleteFileResponse {
 async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     const body = (await req.json()) as DeleteFileRequest;
     const { fileId, activeTenantId } = body;
-    console.log("body", body);
     // Get authenticated user info
     const { userTenant } = await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`fileSystem:delete`],
-        category: "fileSystem",
+        category: "fileSystems",
         models: basicModels,
         data: { tenantId: activeTenantId },
         populate: { path: "tenantId" },
@@ -44,7 +48,7 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
 
     // Find the file
     const file = await checkIfItemExistsOnDb({
-        category: "fileSystem",
+        category: "fileSystems",
         data: { _id: fileId },
         models: basicModels,
         skipNotFound: true, // Don't throw error if not found, handle it below
@@ -109,6 +113,7 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
             category: "fileSystem",
             data: { parentId: file._id },
             models: basicModels,
+            modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
         });
         if (children.length > 0) {
             return {
@@ -159,20 +164,28 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     // Proceed with file deletion only if parent update succeeded (or not needed)
     try {
         // Delete from Supabase storage if it's a file
+
         if (
             !file.isDirectory &&
             process.env.STORAGE_ENVIROMENT === "supabase"
         ) {
             const supabase = getStorageClient();
             const config = getFileExplorerConfig();
-            const { error: deleteError } = await supabase.storage
+            const { data, error: deleteError } = await supabase.storage
                 .from(config.bucketName)
                 .remove([file.path]);
 
-            if (deleteError) {
+            // Log the full response to debug
+            console.log("Supabase delete response:", { data, error: deleteError });
+
+            // Supabase returns data array with deleted file info on success
+            // Only treat as error if deletion actually failed (no data returned)
+            if (deleteError && (!data || data.length === 0)) {
                 console.error("Supabase delete error:", deleteError);
                 throw new Error("Failed to delete file from storage");
             }
+
+            console.log(`✅ Deleted from storage: ${file.path}`);
         }
 
         // Delete from database
@@ -180,6 +193,7 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
             id: fileId,
             category: "fileSystem",
             models: basicModels,
+            modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
         });
 
         console.log(`✅ Deleted file: ${file.name}`);
