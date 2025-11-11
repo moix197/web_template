@@ -34,6 +34,9 @@ interface Props {
     onMouseEnter?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
+    onTouchStart?: (
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+    ) => void | Promise<void> | null;
 }
 
 const SolidButton = ({
@@ -57,6 +60,7 @@ const SolidButton = ({
     popoverText,
     popoverPosition = null,
     onMouseEnter = undefined,
+    onTouchStart = undefined,
     title,
 }: Props) => {
     const [isLocalLoading, setIsLocalLoading] = useState(false);
@@ -118,6 +122,7 @@ const SolidButton = ({
         size: size,
         onClick: handleClick,
         onMouseEnter: onMouseEnter && onMouseEnter,
+        onTouchStart: onTouchStart && onTouchStart,
         ...(href ? { as: Link, href } : {}),
         disabled: disabled || isLoading,
         "aria-busy": isLoading || undefined,
