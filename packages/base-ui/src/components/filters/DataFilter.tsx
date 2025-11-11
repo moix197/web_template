@@ -35,6 +35,10 @@ interface DataFilterProps {
     children?: React.ReactNode;
     initialFilters?: Record<string, any>;
     presetManager?: PresetManagerConfig;
+    renderCustomFilters?: (
+        handleFilterChange: (name: string, value: any) => void,
+        filters: Record<string, any>
+    ) => React.ReactNode;
 }
 
 function DataFilter({
@@ -45,6 +49,7 @@ function DataFilter({
     children,
     initialFilters = {},
     presetManager,
+    renderCustomFilters,
 }: DataFilterProps) {
     const [filters, setFilters] = useState<Record<string, any>>(initialFilters);
     const [isExpanded, setIsExpanded] = useState(false);
@@ -209,6 +214,9 @@ function DataFilter({
                                     />
                                 </div>
                             ))}
+
+                            {/* Render custom filters */}
+                            {renderCustomFilters && renderCustomFilters(handleFilterChange, filters)}
                         </div>
 
                         <div className="flex justify-between items-center pt-4 border-t border-gray-600">

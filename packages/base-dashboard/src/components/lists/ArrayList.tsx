@@ -19,7 +19,7 @@ interface ArrayListProps {
     isRelated?: boolean;
     newItemCb?: (item: any, category: string) => void;
     updateCb: any;
-    itemUrl: string;
+    itemUrl?: string;
     activeTenantId: string;
     useDrawerToUpdate?: boolean;
     sourceConfig?: string;
@@ -204,8 +204,7 @@ function ArrayList({
                     existingValues={existingValues}
                     activeTenantId={activeTenantId}
                 ></TableHover>
-                {console.log("drawerValues", drawerValues)}
-                {console.log("arrayListItem", arrayListItem)}
+
                 {useDrawerToUpdate && (
                     <FormDrawer
                         updateValues={arrayListItem}
