@@ -11,7 +11,7 @@ import { validateAmpleText } from "@moix197/validation";
 
 //prettier-ignore
 const theme = {
-	"base": "block w-full rounded-lg border text-sm disabled:cursor-text disabled:opacity-100 disabled:text-gray-400",
+	"base": "block w-full rounded-lg border text-sm disabled:cursor-text disabled:opacity-100 disabled:text-gray-400 min-h-[150px]",
 	"colors": {
 	  "custom": "border-gray-500 bg-primary dark:bg-fourth text-secondary focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600 dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
 	  "gray": "border-gray-300 bg-gray-50 text-gray-900 focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-700 dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
@@ -112,10 +112,10 @@ function InputTextArea({
                                 saveError
                                     ? "error"
                                     : success
-                                      ? "saved"
-                                      : hasChanges
-                                        ? "modified"
-                                        : "idle"
+                                    ? "saved"
+                                    : hasChanges
+                                    ? "modified"
+                                    : "idle"
                             }
                             error={saveError || undefined}
                         />

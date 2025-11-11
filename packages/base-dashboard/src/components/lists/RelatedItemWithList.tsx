@@ -1,6 +1,7 @@
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
+import { RelatedListInputGroup } from "@moix197/forms/src/components/RelatedListInputGroup";
 import {
     postCall,
     ListSkeleton,
@@ -25,6 +26,8 @@ interface RelatedItemWithListProps {
     reloadData?: any;
     activeTenantId: string;
     isLoading?: boolean;
+    itemUrl?: string;
+    allRelatedItems?: any[]; // For group rendering
 }
 
 function RelatedItemWithList({
@@ -40,7 +43,9 @@ function RelatedItemWithList({
     parentId,
     reloadData,
     activeTenantId,
+    itemUrl,
     isLoading = false,
+    allRelatedItems = [],
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
 
@@ -80,6 +85,11 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
+    // Early return if part of a group (will be rendered by group trigger)
+    if (relatedItem?.partOfGroup) {
+        return null;
+    }
+
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
             existingValues={relatedItem.values || []}
@@ -99,6 +109,33 @@ function RelatedItemWithList({
             activeTenantId={activeTenantId}
             parentId={parentId}
             reloadData={reloadData}
+        />
+    ) : relatedItem?.renderGroup ? (
+        <RelatedListInputGroup
+            groupConfig={{
+                name: relatedItem.renderGroup.id,
+                label: relatedItem.renderGroup.label,
+                lists: relatedItem.renderGroup.items.map((itemName: string) => {
+                    // Find the related item config from allRelatedItems
+                    const itemConfig = allRelatedItems.find((item: any) => item.name === itemName);
+                    return {
+                        name: itemName,
+                        tabLabel: relatedItem.renderGroup.tabs[itemName],
+                        ...itemConfig, // Spread full config (label, actions, tables, etc.)
+                    };
+                }),
+            }}
+            existingValues={
+                relatedItem.renderGroup.items.reduce((acc: Record<string, any[]>, itemName: string) => {
+                    const itemConfig = allRelatedItems.find((item: any) => item.name === itemName);
+                    acc[itemName] = itemConfig?.values || [];
+                    return acc;
+                }, {})
+            }
+            activeTenantId={activeTenantId}
+            config={config}
+            updateCb={updateCb}
+            createNew={createNew}
         />
     ) : relatedItem?.showListInput ? (
         <RelatedListInput
@@ -123,6 +160,7 @@ function RelatedItemWithList({
             updateCb={updateCb}
             newItemCb={createNew}
             activeTenantId={activeTenantId}
+            itemUrl={itemUrl}
             isParentLoading={isLoading}
         ></ArrayList>
     ) : (

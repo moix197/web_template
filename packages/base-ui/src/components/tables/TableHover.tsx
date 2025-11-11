@@ -32,6 +32,7 @@ interface TableProps {
     sourceConfig?: string;
     sourceField?: string;
     category?: string;
+    isRelated: boolean;
     config?: any;
     existingValues?: any;
     activeTenantId?: string;
@@ -59,6 +60,7 @@ const TableHover = ({
     sourceConfig,
     sourceField,
     category,
+    isRelated = false,
     config,
     existingValues,
     activeTenantId,
@@ -77,13 +79,18 @@ const TableHover = ({
     const [lastclickedItem, setLastClickedItem] = useState({});
 
     useEffect(() => {
-        cb && cb(data[activeItemIndex], activeItemIndex);
+        // Only call if we have a valid active item (prevents undefined after data updates)
+        if (cb && activeItemIndex !== null && data[activeItemIndex]) {
+            cb(data[activeItemIndex], activeItemIndex);
+        }
     }, [data]);
 
     function handleRowClick(item: any, index: number) {
         setActiveItemIndex(index);
         setLastClickedItem;
-        itemUrl && router.push(`${itemUrl}${item?.seqId || item._id}`);
+        itemUrl &&
+            !isRelated &&
+            router.push(`${itemUrl}${item?.seqId || item._id}`);
         cb && cb(item, index);
     }
 
@@ -299,6 +306,7 @@ const TableHover = ({
                                                                 relatedDataByCategory
                                                             }
                                                             display={null}
+                                                            itemUrl={itemUrl}
                                                         ></QuickMenuWithIcons>
                                                     )}
                                                 </div>

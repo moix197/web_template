@@ -171,7 +171,9 @@ const videography_tasks = {
                 { name: "assignees" },
                 { name: "checklist" },
                 { name: "attachments" },
+                { name: "visibility" },
                 { name: "event" },
+                { name: "_id" },
                 { name: "seqId" },
             ],
         },
@@ -366,6 +368,21 @@ const videography_tasks = {
                     passedValue: "_id",
                     showListInput: true,
                     allowAddNew: false, // Only accept/decline existing interests
+                    badgeIndicator: {
+                        field: "status",
+                        value: "pending",
+                        color: "yellow",
+                        label: "NEW",
+                    },
+                    renderGroup: {
+                        id: "taskManagement",
+                        label: "Task Management",
+                        items: ["interests", "memberships"],
+                        tabs: {
+                            interests: "Applications",
+                            memberships: "Team Access",
+                        },
+                    },
                     additionalDataValues: {
                         scope: "tasks",
                     },
@@ -488,11 +505,12 @@ const videography_tasks = {
                     name: "memberships",
                     label: "Users Access",
                     relatedValue: "scopeId",
+                    useInlineForm: true,
                     showAtMainTop: true,
                     passedValue: "_id",
                     showListInput: true,
-                    useInlineForm: true,
                     allowAddNew: true,
+                    partOfGroup: "taskManagement",
                     additionalDataValues: {
                         scope: "tasks",
                     },
@@ -513,6 +531,11 @@ const videography_tasks = {
                         ],
                     },
                     customActions: [
+                        {
+                            icon: "FaEdit",
+                            color: "blue",
+                            actionType: "edit",
+                        },
                         {
                             icon: "FaUserMinus",
                             color: "red",
@@ -550,7 +573,7 @@ const videography_tasks = {
                     label: "Task Title",
                     placeholder: "e.g., Shoot wedding ceremony",
                     type: "text",
-                    validation: "twxt",
+                    validation: "text",
                 },
                 {
                     name: "visibility",
@@ -671,6 +694,12 @@ const videography_tasks = {
                     name: "event.location.address",
                     label: "Address",
                     type: "text",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "deliverables",
+                    label: "Deliverables",
+                    type: "textarea",
                     validation: "textAllowEmptyString",
                 },
                 {

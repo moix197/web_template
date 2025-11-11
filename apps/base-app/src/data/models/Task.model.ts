@@ -22,6 +22,7 @@ export interface TaskDoc {
     kind?: string; // e.g. "shoot", "edit", "inspection", "consult", ...
 
     title: string;
+    deliverables?: string;
     description?: string;
 
     status: TaskStatus;
@@ -101,6 +102,7 @@ const TaskSchema = new Schema<TaskDoc>(
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
         kind: { type: String, trim: true, index: true },
         title: { type: String, required: true, trim: true },
+        deliverables: { type: String, trim: true },
         description: { type: String, trim: true },
         status: {
             type: String,

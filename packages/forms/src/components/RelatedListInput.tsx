@@ -8,6 +8,7 @@ import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaUserMinus } from "@react-icons/all-files/fa/FaUserMinus";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
+import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
 import { postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { getNestedValue } from "@moix197/helpers";
@@ -78,6 +79,7 @@ interface RelatedListInputProps {
     config: any;
     parentId?: string;
     createNew?: (formItem: object, category: string) => Promise<void>;
+    renderMode?: "standalone" | "embedded"; // For use within tabbed modals
 }
 
 // Icon mapping for dynamic action buttons
@@ -87,6 +89,7 @@ const iconMap: Record<string, any> = {
     FaTrash,
     FaUserMinus,
     FaPlus,
+    FaEdit,
 };
 
 function RelatedListInput({
@@ -98,6 +101,7 @@ function RelatedListInput({
     config,
     parentId,
     createNew,
+    renderMode = "standalone",
 }: RelatedListInputProps) {
     const [openModal, setOpenModal] = useState(false);
     const [newItemTrigger, setNewItemTrigger] = useState<any>(null);
@@ -105,6 +109,7 @@ function RelatedListInput({
     const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>(
         {}
     );
+    const [editingItemId, setEditingItemId] = useState<string | null>(null);
     const { showNotification } = useNotificationActions();
 
     const itemCount = existingValues?.length || 0;
@@ -117,6 +122,13 @@ function RelatedListInput({
 
     async function handleAction(item: any, action: any): Promise<void> {
         const itemId = item._id;
+
+        // Edit action - just open inline form, no API call
+        if (action.actionType === "edit") {
+            setEditingItemId(itemId);
+            return;
+        }
+
         setLoadingItems((prev) => ({ ...prev, [itemId]: true }));
 
         try {
@@ -146,10 +158,7 @@ function RelatedListInput({
 
             showNotification(result);
 
-            if (!result?.err) {
-                // Call the parent update callback to refresh data
-                await updateCb?.();
-            }
+            // Websocket handles data refresh automatically - no need to call updateCb
         } catch (error) {
             showNotification({
                 err: true,
@@ -218,36 +227,9 @@ function RelatedListInput({
         return colorMap[color] || "bg-gray-700 hover:bg-gray-600";
     }
 
-    return (
-        <div className="w-full">
-            <SectionBorder>
-                <SolidButton
-                    className="w-full bg-fourth"
-                    onClick={() => setOpenModal(true)}
-                >
-                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
-                        <span>
-                            <span className="text-[10px] ">review </span>
-                            {relatedItem?.label}
-                        </span>
-                        <span className="ml-2 px-3 py-1 bg-primary rounded-full text-md text-secondary">
-                            {itemCount}
-                        </span>
-                    </span>
-                </SolidButton>
-            </SectionBorder>
-            <Modal
-                theme={theme}
-                show={openModal}
-                dismissible
-                onClose={() => setOpenModal(false)}
-                className="z-10"
-                size="2xl"
-            >
-                <ModalHeader className="uppercase">
-                    {relatedItem?.label} ({itemCount})
-                </ModalHeader>
-                <ModalBody>
+    // Render list content (used in both standalone and embedded modes)
+    const renderListContent = () => (
+        <>
                     {/* Add New Button */}
                     {relatedItem?.allowAddNew && (
                         <div className="pb-6 border-gray-700">
@@ -298,155 +280,265 @@ function RelatedListInput({
                             {existingValues.map((item, index) => (
                                 <div
                                     key={item._id || index}
-                                    className="flex items-center justify-between p-4 bg-primary/50 rounded-lg border border-gray-700 hover:border-gray-600 transition-colors"
+                                    className="flex flex-col items-center justify-between p-4 bg-primary/50 rounded-lg border border-gray-700 hover:border-gray-600 transition-colors"
                                 >
-                                    <div className="flex-1 space-y-2">
-                                        {relatedItem?.itemsTable?.values?.map(
-                                            (
-                                                field: any,
-                                                fieldIndex: number
-                                            ) => {
-                                                if (
-                                                    field.value === "actions" ||
-                                                    field.type === "quickMenu"
-                                                ) {
-                                                    return null;
-                                                }
+                                    <div className="w-full flex items-center justify-between">
+                                        <div className="flex-1 space-y-2">
+                                            {relatedItem?.itemsTable?.values?.map(
+                                                (
+                                                    field: any,
+                                                    fieldIndex: number
+                                                ) => {
+                                                    if (
+                                                        field.value ===
+                                                            "actions" ||
+                                                        field.type ===
+                                                            "quickMenu"
+                                                    ) {
+                                                        return null;
+                                                    }
 
-                                                const value = getNestedValue(
-                                                    item,
-                                                    field.value
-                                                );
+                                                    const value =
+                                                        getNestedValue(
+                                                            item,
+                                                            field.value
+                                                        );
 
-                                                return (
-                                                    <div
-                                                        key={fieldIndex}
-                                                        className="flex flex-col sm:flex-row justify-start sm:items-center gap-1 sm:gap-2"
-                                                    >
-                                                        <span className="text-secondary text-sm">
-                                                            {field.key}:
-                                                        </span>
-                                                        {field.value ===
-                                                        "status" ? (
-                                                            <span
-                                                                className={`px-2 w-min py-0.5 rounded border text-xs font-medium ${getStatusColor(
-                                                                    value
-                                                                )}`}
-                                                            >
-                                                                {value}
-                                                            </span>
-                                                        ) : (
+                                                    return (
+                                                        <div
+                                                            key={fieldIndex}
+                                                            className="flex flex-col sm:flex-row justify-start sm:items-center gap-1 sm:gap-2"
+                                                        >
                                                             <span className="text-secondary text-sm">
-                                                                {value || "-"}
+                                                                {field.key}:
                                                             </span>
-                                                        )}
-                                                    </div>
-                                                );
-                                            }
+                                                            {field.value ===
+                                                            "status" ? (
+                                                                <span
+                                                                    className={`px-2 w-min py-0.5 rounded border text-xs font-medium ${getStatusColor(
+                                                                        value
+                                                                    )}`}
+                                                                >
+                                                                    {value}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-secondary text-sm">
+                                                                    {value ||
+                                                                        "-"}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                }
+                                            )}
+                                        </div>
+
+                                        {/* Dynamic Action Buttons from customActions config */}
+                                        {relatedItem?.customActions && (
+                                            <div className="flex flex-col sm:flex-row gap-2 ml-4">
+                                                {relatedItem.customActions
+                                                    .filter((action: any) =>
+                                                        shouldShowAction(
+                                                            item,
+                                                            action
+                                                        )
+                                                    )
+                                                    .map(
+                                                        (
+                                                            action: any,
+                                                            actionIndex: number
+                                                        ) => {
+                                                            const IconComponent =
+                                                                iconMap[
+                                                                    action.icon
+                                                                ];
+                                                            return (
+                                                                <SolidButton
+                                                                    key={
+                                                                        actionIndex
+                                                                    }
+                                                                    className={`py-2 px-3 h-auto ${
+                                                                        action.color
+                                                                            ? getButtonColor(
+                                                                                  action.color
+                                                                              )
+                                                                            : "bg-gray-700 hover:bg-gray-600"
+                                                                    }`}
+                                                                    onClick={() =>
+                                                                        handleAction(
+                                                                            item,
+                                                                            action
+                                                                        )
+                                                                    }
+                                                                    isLoading={
+                                                                        loadingItems[
+                                                                            item
+                                                                                ._id
+                                                                        ]
+                                                                    }
+                                                                    checkConfirmation={
+                                                                        action
+                                                                            .confirmModal
+                                                                            ?.active
+                                                                    }
+                                                                    confirmationData={{
+                                                                        titleText:
+                                                                            action
+                                                                                .confirmModal
+                                                                                ?.titleText,
+                                                                        bodyText:
+                                                                            action
+                                                                                .confirmModal
+                                                                                ?.bodyText,
+                                                                        confirmText:
+                                                                            action
+                                                                                .confirmModal
+                                                                                ?.confirmText,
+                                                                        closeText:
+                                                                            action
+                                                                                .confirmModal
+                                                                                ?.closeText,
+                                                                        actionColor:
+                                                                            getButtonColor(
+                                                                                action.color
+                                                                            ),
+                                                                    }}
+                                                                >
+                                                                    {IconComponent && (
+                                                                        <IconComponent className="h-4 w-4" />
+                                                                    )}
+                                                                </SolidButton>
+                                                            );
+                                                        }
+                                                    )}
+                                            </div>
                                         )}
                                     </div>
-
-                                    {/* Dynamic Action Buttons from customActions config */}
-                                    {relatedItem?.customActions && (
-                                        <div className="flex flex-col sm:flex-row gap-2 ml-4">
-                                            {relatedItem.customActions
-                                                .filter((action: any) =>
-                                                    shouldShowAction(
-                                                        item,
-                                                        action
-                                                    )
-                                                )
-                                                .map(
-                                                    (
-                                                        action: any,
-                                                        actionIndex: number
-                                                    ) => {
-                                                        const IconComponent =
-                                                            iconMap[
-                                                                action.icon
-                                                            ];
-                                                        return (
-                                                            <SolidButton
-                                                                key={
-                                                                    actionIndex
-                                                                }
-                                                                className={`py-2 px-3 h-auto ${
-                                                                    action.color
-                                                                        ? getButtonColor(
-                                                                              action.color
-                                                                          )
-                                                                        : "bg-gray-700 hover:bg-gray-600"
-                                                                }`}
-                                                                onClick={() =>
-                                                                    handleAction(
-                                                                        item,
-                                                                        action
-                                                                    )
-                                                                }
-                                                                isLoading={
-                                                                    loadingItems[
-                                                                        item._id
-                                                                    ]
-                                                                }
-                                                                checkConfirmation={
-                                                                    action
-                                                                        .confirmModal
-                                                                        ?.active
-                                                                }
-                                                                confirmationData={{
-                                                                    titleText:
-                                                                        action
-                                                                            .confirmModal
-                                                                            ?.titleText,
-                                                                    bodyText:
-                                                                        action
-                                                                            .confirmModal
-                                                                            ?.bodyText,
-                                                                    confirmText:
-                                                                        action
-                                                                            .confirmModal
-                                                                            ?.confirmText,
-                                                                    closeText:
-                                                                        action
-                                                                            .confirmModal
-                                                                            ?.closeText,
-                                                                    actionColor:
-                                                                        getButtonColor(
-                                                                            action.color
-                                                                        ),
-                                                                }}
-                                                            >
-                                                                {IconComponent && (
-                                                                    <IconComponent className="h-4 w-4" />
-                                                                )}
-                                                            </SolidButton>
+                                    {/* Inline Edit Form - same pattern as "Add New" */}
+                                    {editingItemId === item._id && (
+                                        <div className="w-full mt-4 pt-4">
+                                            <FormInline
+                                                updateValues={{
+                                                    name: relatedItem.name,
+                                                    values: config[
+                                                        relatedItem.name
+                                                    ]?.forms?.update?.values,
+                                                }}
+                                                category={relatedItem.name}
+                                                item={item}
+                                                show={true}
+                                                resetValues={() =>
+                                                    setEditingItemId(null)
+                                                }
+                                                cb={async (
+                                                    updatedItem: any
+                                                ) => {
+                                                    const result =
+                                                        await postCall(
+                                                            "/api/update",
+                                                            {
+                                                                data: updatedItem,
+                                                                category:
+                                                                    relatedItem.name,
+                                                                id: item._id,
+                                                                activeTenant: {
+                                                                    _id: activeTenantId,
+                                                                },
+                                                            }
                                                         );
+                                                    showNotification(result);
+                                                    if (!result?.err) {
+                                                        setEditingItemId(null);
+                                                        // Websocket handles data refresh automatically
                                                     }
-                                                )}
+                                                }}
+                                            />
                                         </div>
                                     )}
                                 </div>
                             ))}
                         </div>
                     )}
+        </>
+    );
+
+    // Embedded mode - just render content without wrapper
+    if (renderMode === "embedded") {
+        return (
+            <div className="w-full">
+                {renderListContent()}
+                {/* FormDrawer for Adding New Items */}
+                {relatedItem?.allowAddNew &&
+                    !relatedItem?.useInlineForm &&
+                    createNew && (
+                        <FormDrawer
+                            updateValues={{
+                                name: `_create_${relatedItem.name}`,
+                                values: config[relatedItem.name]?.forms?.new,
+                            }}
+                            category={relatedItem.name}
+                            item={newItemTrigger}
+                            resetValues={() => setNewItemTrigger(null)}
+                            cb={async (newItem: any) => {
+                                await createNew(newItem, relatedItem.name);
+                                setNewItemTrigger(null);
+                            }}
+                        />
+                    )}
+            </div>
+        );
+    }
+
+    // Standalone mode - render with button and modal
+    return (
+        <div className="w-full">
+            <SectionBorder>
+                <SolidButton
+                    className="w-full bg-fourth"
+                    onClick={() => setOpenModal(true)}
+                >
+                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
+                        <span>
+                            <span className="text-[10px] ">review </span>
+                            {relatedItem?.label}
+                        </span>
+                        <span className="ml-2 px-3 py-1 bg-primary rounded-full text-md text-secondary">
+                            {itemCount}
+                        </span>
+                    </span>
+                </SolidButton>
+            </SectionBorder>
+            <Modal
+                theme={theme}
+                show={openModal}
+                dismissible
+                onClose={() => setOpenModal(false)}
+                className="z-10"
+                size="2xl"
+            >
+                <ModalHeader className="uppercase">
+                    {relatedItem?.label} ({itemCount})
+                </ModalHeader>
+                <ModalBody>
+                    {renderListContent()}
                 </ModalBody>
             </Modal>
 
-            {/* FormDrawer for Adding New Items - only when NOT using inline form */}
+            {/* FormDrawer for Adding New Items */}
             {relatedItem?.allowAddNew &&
                 !relatedItem?.useInlineForm &&
                 createNew && (
                     <FormDrawer
                         updateValues={{
-                            name: `_create_${relatedItem.name}`, // Non-existent name forces fallback to values
-                            values: config[relatedItem.name]?.forms?.new, // Use forms.new for creating
+                            name: `_create_${relatedItem.name}`,
+                            values: config[relatedItem.name]?.forms?.new,
                         }}
-                        category={relatedItem.name} // Use related category, not parent
-                        item={newItemTrigger} // Changes from null to {} triggers FormDrawer to open
+                        category={relatedItem.name}
+                        item={newItemTrigger}
                         resetValues={() => setNewItemTrigger(null)}
                         cb={async (newItem: any) => {
                             await createNew(newItem, relatedItem.name);
-                            setNewItemTrigger(null); // Close drawer by resetting to null
+                            setNewItemTrigger(null);
                         }}
                     />
                 )}

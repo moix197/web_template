@@ -121,6 +121,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
 
     // Track last successfully saved value
     const [latestValue, setLatestValue] = useState(value);
+    const latestValueRef = useRef(value); // Ref for immediate access in triggerSave (avoids stale closure)
 
     // Loading state
     const [isLoading, setIsLoading] = useState(false);
@@ -152,6 +153,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             if (!initialDataLoadedRef.current) {
                 // First value change = initial data load from server
                 setLatestValue(value);
+                latestValueRef.current = value; // Keep ref in sync
                 initialDataLoadedRef.current = true;
             } else if (value !== latestValue) {
                 // Subsequent changes = user typing/interaction
@@ -160,7 +162,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         }
 
         prevValueRef.current = value;
-    }, [value, operationType, latestValue]);
+    }, [value, operationType]);
 
     // Cleanup timeouts on unmount
     useEffect(() => {
@@ -182,7 +184,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             const valueToSave = customValue ?? value;
 
             // Don't save if no changes or not in update mode
-            if (latestValue === valueToSave || operationType !== "update") {
+            if (latestValueRef.current === valueToSave || operationType !== "update") {
                 return;
             }
 
@@ -272,6 +274,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                     // Success
                     setSuccess(true);
                     setLatestValue(valueToSave);
+                    latestValueRef.current = valueToSave; // Keep ref in sync
                     setUserHasInteracted(false); // Reset interaction flag after successful save
 
                     // Call success callback

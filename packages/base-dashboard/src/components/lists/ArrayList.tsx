@@ -19,6 +19,7 @@ interface ArrayListProps {
     isRelated?: boolean;
     newItemCb?: (item: any, category: string) => void;
     updateCb: any;
+    itemUrl: string;
     activeTenantId: string;
     useDrawerToUpdate?: boolean;
     sourceConfig?: string;
@@ -36,6 +37,7 @@ function ArrayList({
     className = "",
     isRelated = false,
     activeTenantId,
+    itemUrl,
     newItemCb,
     sourceConfig,
     useDrawerToUpdate = false,
@@ -111,6 +113,9 @@ function ArrayList({
     }
 
     function setActiveItemCb(item: any, index: number) {
+        // Don't update if item is undefined (prevents stale callbacks from overwriting valid data)
+        if (!item) return;
+
         let tempItem = { ...drawerValues } as Record<string, any>;
         tempItem[arrayListItem.name] = tempItem[arrayListItem.name] ?? {}; // Ensure that arrayListItem.name exists
 
@@ -176,9 +181,13 @@ function ArrayList({
                             : componentValues
                     }
                     deleteItemCb={deleteItem}
+                    isRelated={isRelated}
                     moveItemCb={moveItem}
                     //TODO UPDATE itemUrl so items open in it's own page
-                    //itemUrl={useDrawerToUpdate ? null : `dashboard/`}
+                    itemUrl={
+                        itemUrl &&
+                        itemUrl /*useDrawerToUpdate ? null : `dashboard/`*/
+                    }
                     arrayListActiveItem={
                         drawerValues[arrayListItem.name]?.activeItemValues
                     }
@@ -195,6 +204,8 @@ function ArrayList({
                     existingValues={existingValues}
                     activeTenantId={activeTenantId}
                 ></TableHover>
+                {console.log("drawerValues", drawerValues)}
+                {console.log("arrayListItem", arrayListItem)}
                 {useDrawerToUpdate && (
                     <FormDrawer
                         updateValues={arrayListItem}

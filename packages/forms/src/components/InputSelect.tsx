@@ -170,9 +170,7 @@ function InputSelect({
                                 ? "error"
                                 : success
                                   ? "saved"
-                                  : hasChanges
-                                    ? "modified"
-                                    : "idle"
+                                  : "idle"
                         }
                         error={error || undefined}
                     />
@@ -228,7 +226,7 @@ function InputSelect({
                             };
 
                         // Trigger auto-save
-                        triggerSave();
+                        triggerSave(e.target.value);
                     }}
                     disabled={disable}
                 >

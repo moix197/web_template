@@ -38,6 +38,8 @@ export { SelectionGrid } from "./src/components/generic/SelectionGrid";
 export type { SelectionGridProps } from "./src/components/generic/SelectionGrid";
 export { SelectionGridRelatedWrapper } from "./src/components/generic/SelectionGridRelatedWrapper";
 export { GenericModal } from "./src/components/modals/GenericModal";
+export { GenericTabs } from "./src/components/tabs/GenericTabs";
+export { GenericTabItem } from "./src/components/tabs/GenericTabItem";
 export { AlertBanner } from "./src/components/alerts/AlertBanner";
 export type { AlertBannerProps } from "./src/components/alerts/AlertBanner";
 export { ExpiryAlert } from "./src/components/alerts/ExpiryAlert";

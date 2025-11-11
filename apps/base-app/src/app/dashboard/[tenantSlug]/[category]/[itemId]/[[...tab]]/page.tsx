@@ -275,6 +275,7 @@ function CategoryTabs() {
                         itemId={existingValues?._id}
                         updateCb={update}
                         config={config}
+                        activeTenant={activeTenant}
                         activeTenantId={activeTenant?._id}
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={

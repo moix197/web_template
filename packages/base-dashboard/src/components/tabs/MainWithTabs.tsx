@@ -87,6 +87,7 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     category: string;
     config: any;
     updateCb: any;
+    activeTenant: any;
     activeTenantId: string;
     relatedItemsAry: any;
     arrayListItems: any[];
@@ -108,6 +109,7 @@ const MainWithTabs = memo(function MainWithTabs({
     category,
     config,
     updateCb,
+    activeTenant,
     activeTenantId,
     relatedItemsAry = {},
     mainRelatedData = [],
@@ -243,6 +245,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
                                     isLoading={isLoadingMainRelated}
+                                    allRelatedItems={relatedItemsDataMainTop}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -297,6 +300,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
                                     isLoading={isLoadingMainRelated}
+                                    allRelatedItems={relatedItemsDataMain}
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -341,6 +345,8 @@ const MainWithTabs = memo(function MainWithTabs({
                             key={`related_item${item.name}_${index}`}
                         >
                             <div className="w-full flex justify-between items-center">
+                                {console.log("item", item)}
+
                                 <RelatedItemWithList
                                     sectionTitle={
                                         item.sectionTitle || item.name
@@ -366,6 +372,10 @@ const MainWithTabs = memo(function MainWithTabs({
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
                                     isLoading={isLoadingRegularTab}
+                                    itemUrl={`/dashboard/${
+                                        activeTenant?.slug &&
+                                        "/" + activeTenant?.slug
+                                    }/${item?.name}/`}
                                 ></RelatedItemWithList>
                             </div>
                         </TabItem>

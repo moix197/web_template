@@ -26,7 +26,7 @@ function FormInline({
     if (!show) return null;
 
     return (
-        <div className="w-full p-4 bg-primary/50 rounded-lg border border-gray-700 mt-4">
+        <div className="w-full">
             <GeneralTab
                 btnText="Save"
                 formValues={
