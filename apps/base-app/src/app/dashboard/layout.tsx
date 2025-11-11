@@ -201,6 +201,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     },
                 }}
                 title="WebApp"
+                activeTenantId={activeTenant?._id}
             />
             <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
                 {children}

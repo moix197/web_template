@@ -11,7 +11,7 @@ import {
     Avatar,
 } from "flowbite-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
 import { FaMinus } from "@react-icons/all-files/fa/FaMinus";
@@ -20,6 +20,8 @@ import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckbo
 import type { FC, SVGProps } from "react";
 import { LogOutButton } from "@moix197/web_auth";
 import { useParams, usePathname } from "next/navigation";
+import { DashboardDataContext } from "@moix197/dashboard";
+import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 
 //prettier-ignore
 const theme = {
@@ -128,6 +130,7 @@ type SideNavProps = {
         alt: string;
     };
     className?: string;
+    activeTenantId?: string;
 };
 
 function SideNav({
@@ -137,10 +140,30 @@ function SideNav({
     title = "",
     logo = { src: "", alt: "" },
     className = "",
+    activeTenantId,
 }: SideNavProps) {
     const [isOpen, setIsOpen] = useState(false);
     const params = useParams();
     const pathName = usePathname();
+    const { getAllItems } = useContext(DashboardDataContext);
+
+    // TODO: Future Enhancement - Option 3: Smart Prefetch
+    // Add the following optimizations to reduce unnecessary requests:
+    // 1. Debounce prefetch calls (300ms delay) to prevent rapid-fire requests from quick mouse movements
+    // 2. Detect connection speed using navigator.connection.effectiveType
+    // 3. Skip prefetch on slow connections (2G, slow-3G) to save bandwidth
+    // 4. Add concurrent request limiter (max 2-3 simultaneous prefetches)
+    // 5. Optional: Add user preference toggle to enable/disable prefetching
+    // Implementation: Create packages/base-dashboard/src/utils/prefetch.ts with debounce and connection detection utilities
+
+    // Detect if device supports touch (mobile/tablet)
+    const isTouch = isTouchDevice();
+
+    // Prefetch dashboard data when user hovers (desktop) or touches (mobile) nav items
+    const handlePrefetch = (href: string) => {
+        if (!href || !activeTenantId) return;
+        prefetchDashboardData(getAllItems, { href });
+    };
 
     const lastSegment = useMemo(
         () => pathName.split("/").filter(Boolean).pop() ?? "",
@@ -243,6 +266,16 @@ function SideNav({
                                             ] ||
                                         (!params?.category &&
                                             item.label.toLowerCase() == "home")
+                                    }
+                                    onMouseEnter={
+                                        !isTouch
+                                            ? () => handlePrefetch(item.href!)
+                                            : undefined
+                                    }
+                                    onTouchStart={
+                                        isTouch
+                                            ? () => handlePrefetch(item.href!)
+                                            : undefined
                                     }
                                 >
                                     {item.label}
