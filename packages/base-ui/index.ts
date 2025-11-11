@@ -8,6 +8,7 @@ export { TrueFalseWithIcons } from "./src/components/others/TrueFalseWithIcons";
 export { SaveStatusIndicator } from "./src/components/indicators/SaveStatusIndicator";
 export type { SaveStatusType } from "./src/components/indicators/SaveStatusIndicator";
 export { LoadingCont } from "./src/components/loaders/LoadingCont";
+export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
 export { TopBar } from "./src/components/nav/TopBar";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";

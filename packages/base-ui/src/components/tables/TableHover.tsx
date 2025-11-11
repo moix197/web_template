@@ -7,6 +7,7 @@ import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { Badge } from "flowbite-react";
 import { SortToggle } from "./SortToggle";
 import { LoadingCont } from "../loaders/LoadingCont";
+import { SectionBorder } from "../borders/SectionBorder";
 
 interface TableProps {
     data: any;
@@ -322,9 +323,11 @@ const TableHover = ({
                     <LoadingCont isLoading={isLoading} size="xl"></LoadingCont>
                 </div>
             ) : (
-                <div className="w-full text-center">
-                    There's no Item to show here
-                </div>
+                <SectionBorder>
+                    <div className="w-full text-center">
+                        There's no Item to show here
+                    </div>
+                </SectionBorder>
             )}
         </>
     );

@@ -6,18 +6,18 @@ import { ThemeProvider } from "@moix197/base-ui";
 export const metadata: Metadata = metaData;
 
 export default function RootLayout({
-	children,
+    children,
 }: Readonly<{
-	children: React.ReactNode;
+    children: React.ReactNode;
 }>) {
-	return (
-		<html lang="en" suppressHydrationWarning>
-			<body className={``}>
-				<ThemeProvider>
-					{/*<AuthProvider> {children}</AuthProvider>*/}
-					{children}
-				</ThemeProvider>
-			</body>
-		</html>
-	);
+    return (
+        <html lang="en">
+            <body className={``}>
+                <ThemeProvider>
+                    {/*<AuthProvider> {children}</AuthProvider>*/}
+                    {children}
+                </ThemeProvider>
+            </body>
+        </html>
+    );
 }

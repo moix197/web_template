@@ -4,5 +4,6 @@ export * from "./src/customActionHelpers";
 export * from "./src/dataScopeHelpers";
 export * from "./src/filterParser";
 export * from "./src/filterHelpers";
+export * from "./src/configCache";
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts

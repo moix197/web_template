@@ -1,6 +1,5 @@
 "use client";
 
-import { Button, Tooltip } from "flowbite-react";
 import { HiMoon } from "@react-icons/all-files/hi/HiMoon";
 import { HiSun } from "@react-icons/all-files/hi/HiSun";
 import { useTheme } from "../../providers/ThemeProvider";
