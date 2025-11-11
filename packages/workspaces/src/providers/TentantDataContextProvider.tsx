@@ -55,7 +55,7 @@ function TenantDataContainer({
 
     const selectedConfig = useMemo(() => {
         console.log("activeTenantIndustry", activeTenantIndustry);
-        const common = configByTenant.common?.categories || [];
+        const common = configByTenant?.common?.categories || [];
         const byIndustry =
             activeTenantIndustry &&
             configByTenant[activeTenantIndustry]?.categories

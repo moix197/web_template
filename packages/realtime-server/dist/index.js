@@ -23,41 +23,71 @@ app.use(express.json({ limit: "64kb" }));
 const DEBUG_WS = process.env.DEBUG_WS === "1";
 app.use((req, _res, next) => {
     if (DEBUG_WS) {
-        console.log("[WS] HTTP", req.method, req.path, "has-secret?", !!req.header("x-ws-secret"));
+        console.log(
+            "[WS] HTTP",
+            req.method,
+            req.path,
+            "has-secret?",
+            !!req.header("x-ws-secret")
+        );
     }
     next();
 });
 console.log("[WS] boot. secret length:", WS_SECRET.length);
-app.get("/whoami", (_req, res) => res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length }));
+app.get("/whoami", (_req, res) =>
+    res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length })
+);
 app.get("/health", (_req, res) => res.json({ ok: true }));
 app.post("/broadcast", (req, res) => {
     const secret = (req.header("x-ws-secret") || "").trim();
     // do not log the secret values; just compare
     if (secret !== WS_SECRET)
         return res.status(401).json({ error: "unauthorized" });
-    const { tenantId, event, payload, excludeSocketId, targetUserTenantId, targetUserTenantIds, } = req.body;
+    const {
+        tenantId,
+        event,
+        payload,
+        excludeSocketId,
+        targetUserTenantId,
+        targetUserTenantIds,
+    } = req.body;
     if (!tenantId || !event || !payload)
         return res.status(400).json({ error: "bad request" });
     // Priority 1: Batch broadcast to multiple users (SECURE)
     if (targetUserTenantIds && Array.isArray(targetUserTenantIds)) {
         targetUserTenantIds.forEach((userId) => {
             const room = userRoomFor(userId);
-            (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
+            (excludeSocketId
+                ? io.to(room).except(excludeSocketId)
+                : io.to(room)
+            ).emit(event, payload);
         });
-        console.log(`[HTTP] batch broadcast → ${targetUserTenantIds.length} users for ${event}`);
+        console.log(
+            `[HTTP] batch broadcast → ${targetUserTenantIds.length} users for ${event}`
+        );
         return res.json({ ok: true, recipients: targetUserTenantIds.length });
     }
     // Priority 2: Single user broadcast (SECURE)
     if (targetUserTenantId) {
         const room = userRoomFor(targetUserTenantId);
-        (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
-        console.log(`[HTTP] user broadcast → ${targetUserTenantId} for ${event}`);
+        (excludeSocketId
+            ? io.to(room).except(excludeSocketId)
+            : io.to(room)
+        ).emit(event, payload);
+        console.log(
+            `[HTTP] user broadcast → ${targetUserTenantId} for ${event}`
+        );
         return res.json({ ok: true, recipients: 1 });
     }
     // Priority 3: Tenant-wide broadcast (LESS SECURE - use sparingly)
     const room = roomFor(tenantId);
-    (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
-    console.log(`[HTTP] tenant broadcast → tenant:${tenantId} for ${event} (WARNING: tenant-wide)`);
+    (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(
+        event,
+        payload
+    );
+    console.log(
+        `[HTTP] tenant broadcast → tenant:${tenantId} for ${event} (WARNING: tenant-wide)`
+    );
     return res.json({ ok: true, recipients: "tenant-wide" });
 });
 const server = http.createServer(app);
@@ -78,7 +108,8 @@ io.use(async (socket, next) => {
         // Parse cookies
         const cookies = cookie.parse(cookieHeader);
         // NextAuth session token (try both production and development names)
-        const sessionToken = cookies["next-auth.session-token"] ||
+        const sessionToken =
+            cookies["next-auth.session-token"] ||
             cookies["__Secure-next-auth.session-token"];
         if (!sessionToken) {
             return next(new Error("No session token found"));
@@ -90,16 +121,23 @@ io.use(async (socket, next) => {
         }
         // Validate session and fetch userTenantId from API
         // The API will use NextAuth to validate the session token
-        console.log("cookieHeader", cookieHeader);
-        const response = await fetch(`${API_URL}/api/getUserTenantForSocket?tenantId=${encodeURIComponent(tenantId)}`, {
-            method: "GET",
-            headers: {
-                // forward cookies exactly as we received them from the client handshake
-                cookie: cookieHeader,
-            },
-        });
+        const response = await fetch(
+            `${API_URL}/api/getUserTenantForSocket?tenantId=${encodeURIComponent(
+                tenantId
+            )}`,
+            {
+                method: "GET",
+                headers: {
+                    // forward cookies exactly as we received them from the client handshake
+                    cookie: cookieHeader,
+                },
+            }
+        );
         if (!response.ok) {
-            console.error("[WS] Failed to fetch userTenant:", response.statusText);
+            console.error(
+                "[WS] Failed to fetch userTenant:",
+                response.statusText
+            );
             return next(new Error("Failed to fetch user tenant"));
         }
         const data = await response.json();
@@ -115,15 +153,8 @@ io.use(async (socket, next) => {
         // Auto-join both tenant and user rooms
         socket.join(roomFor(tenantId));
         socket.join(userRoomFor(userTenantId));
-        console.log("[WS] Authenticated socket:", {
-            socketId: socket.id,
-            userId,
-            tenantId,
-            userTenantId,
-        });
         next();
-    }
-    catch (error) {
+    } catch (error) {
         console.error("[WS] Authentication error:", error);
         next(new Error("Authentication failed"));
     }

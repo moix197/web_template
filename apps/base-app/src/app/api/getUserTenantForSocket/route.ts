@@ -17,7 +17,6 @@ async function getUserTenantRoute(req: Request): Promise<any> {
 
     // Authenticate user via cookies and verify they have access to this tenant
     // requireUserWithRole will validate the session using NextAuth
-    console.log("tenantId", tenantId);
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         allowedSystemRoles: ["owner", "user", "viewer"],

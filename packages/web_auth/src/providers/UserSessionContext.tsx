@@ -13,7 +13,7 @@ export default function UserSessionDataContainer({
     const { data: session, status, update } = useSession();
 
     // Show loading screen while session is being fetched
-    if (status === "loading") {
+    /*if (status === "loading") {
         return (
             <div className="min-h-screen flex items-center justify-center bg-primary">
                 <div className="text-center">
@@ -22,7 +22,7 @@ export default function UserSessionDataContainer({
                 </div>
             </div>
         );
-    }
+    }*/
 
     return (
         <UserSessionDataContext.Provider

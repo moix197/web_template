@@ -3,8 +3,9 @@ import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
 import { useContext, useEffect, useState } from "react";
-import { getCall } from "@moix197/base-ui";
+import { getCall, DashboardSkeleton } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
+import { getCachedConfigs, setCachedConfigs } from "@moix197/helpers";
 
 // Import configs for metadata only (icons, etc.) - not for filtering
 import videography_projects from "@/data/config/videography_projects";
@@ -60,17 +61,38 @@ const configMetadata: Record<string, any> = {
 function DashboardContext({ children }: { children: React.ReactNode }) {
     const { tenantSlug } = useParams();
     const { session } = useContext(UserSessionDataContext);
+
     const [filteredConfigs, setFilteredConfigs] = useState<any>(null);
     const [configsLoading, setConfigsLoading] = useState(true);
+    const [initialCheckDone, setInitialCheckDone] = useState(false);
 
-    // Fetch filtered configs from server on mount
+    // Check cache once, then fetch fresh configs
     useEffect(() => {
-        // Don't fetch if no tenant selected yet
+        // Handle case where no tenant selected
         if (!tenantSlug) {
             setConfigsLoading(false);
+            setInitialCheckDone(true);
             return;
         }
 
+        // Wait for session to be ready
+        if (!session?.user?.id) {
+            return;
+        }
+
+        // Check cache synchronously (instant, no delay)
+        const cached = getCachedConfigs(tenantSlug as string, session.user.id);
+
+        if (cached) {
+            console.log("✅ Instant cache load:", tenantSlug);
+            setFilteredConfigs(cached);
+            setConfigsLoading(false);
+        }
+
+        // Mark that we've checked cache (allows rendering to proceed)
+        setInitialCheckDone(true);
+
+        // Fetch fresh configs in background
         async function fetchFilteredConfigs() {
             try {
                 const response = await getCall("/api/getFilteredConfigs", {
@@ -173,6 +195,16 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
                 setFilteredConfigs(configByTenant);
                 setConfigsLoading(false);
+
+                // Cache the configs for next visit
+                if (session?.user?.id) {
+                    setCachedConfigs(
+                        tenantSlug as string,
+                        session.user.id,
+                        configByTenant
+                    );
+                    console.log("💾 Configs cached for:", tenantSlug);
+                }
             } catch (error) {
                 console.error("Failed to fetch configs:", error);
                 setConfigsLoading(false);
@@ -180,7 +212,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         }
 
         fetchFilteredConfigs();
-    }, [tenantSlug]); // Re-fetch when tenant changes
+    }, [tenantSlug, session?.user?.id]); // Re-fetch when tenant or user changes
 
     // If no tenant selected (e.g., at /dashboard root), render without data container
 
@@ -208,19 +240,21 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         );
     }
 
-    // Show loading while configs are being fetched
-    if (configsLoading || !filteredConfigs) {
+    // Block rendering until we've checked cache (show invisible placeholder matching dashboard background)
+    if (!initialCheckDone) {
+        return <div className="min-h-screen bg-primary" />;
+    }
+
+    // Checked cache but no configs found - show skeleton
+    if (!filteredConfigs) {
         return (
             <NotificationContainer>
-                <div className="flex h-screen items-center justify-center bg-primary text-secondary">
-                    <div>Loading workspace...</div>
-                </div>
+                <DashboardSkeleton />
             </NotificationContainer>
         );
     }
 
-    // Render with filtered configs
-
+    // Have configs - render content
     return (
         <NotificationContainer>
             <TenantDataContainer
