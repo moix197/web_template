@@ -26,12 +26,19 @@ function FormDrawer({
     title = "",
 }: FormDrawerProps) {
     const [openDrawer, setOpenDrawer] = useState(false);
+    const [drawerItem, setDrawerItem] = useState<any>(null);
     const { config } = useContext(DashboardDataContext);
 
     useEffect(() => {
         if (!item || triggerBtnText) return;
+
+        // Store stable copy when drawer first opens
+        if (!openDrawer) {
+            setDrawerItem(item);
+        }
+
         setOpenDrawer(true);
-    }, [item, triggerBtnText]);
+    }, [item, triggerBtnText, openDrawer]);
 
     return (
         <>
@@ -58,7 +65,7 @@ function FormDrawer({
                     }
                     activationToggle={updateValues?.hasSepareteActivationToggle}
                     activationList={updateValues?.activationList}
-                    existingValues={item}
+                    existingValues={drawerItem}
                     updateCb={async (newItem: any) => {
                         if (cb) {
                             const result = await cb(newItem);

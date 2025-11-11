@@ -143,10 +143,23 @@ const memberships = {
                 options: "userTenants",
                 required: true,
             },
+            {
+                name: "role",
+                label: "Role",
+                type: "select",
+                validation: "text",
+                options: [
+                    { value: "assignee", name: "Assignee" },
+                    { value: "viewer", name: "Viewer" },
+                    { value: "owner", name: "Owner" },
+                    { value: "creator", name: "Creator" },
+                    { value: "editor", name: "Editor" },
+                ],
+            },
         ],
         update: {
             values: [
-                /*{
+                {
                     name: "role",
                     label: "Role",
                     type: "select",
@@ -157,8 +170,13 @@ const memberships = {
                         { value: "owner", name: "Owner" },
                         { value: "creator", name: "Creator" },
                         { value: "editor", name: "Editor" },
+                        {
+                            value: "lead_videographer",
+                            name: "Lead Videographer",
+                        },
+                        { value: "videographer", name: "Videographer" },
                     ],
-                },*/
+                },
                 /*{
                     name: "direct",
                     label: "Direct Assignment",

@@ -223,7 +223,7 @@ function InputSelectSearchable({
         setSearchText(""); // Clear search after selection
 
         // Trigger auto-save
-        triggerSave();
+        triggerSave(optionValue);
     }
 
     function handleSearchInputChange(event) {
@@ -261,15 +261,7 @@ function InputSelectSearchable({
                 {/* Save status indicator (modified/saved/error states) */}
                 {!isLoading && (
                     <SaveStatusIndicator
-                        status={
-                            error
-                                ? "error"
-                                : success
-                                  ? "saved"
-                                  : hasChanges
-                                    ? "modified"
-                                    : "idle"
-                        }
+                        status={error ? "error" : success ? "saved" : "idle"}
                         error={error || undefined}
                     />
                 )}

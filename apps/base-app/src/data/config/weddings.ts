@@ -234,7 +234,7 @@ const weddings = {
                             validation: "text",
                             defaultValue: "prep",
                             options: [
-                                { name: "prep", value: "preparation" },
+                                { name: "preparation", value: "prep" },
                                 { name: "rehearsal", value: "rehearsal" },
                                 { name: "ceremony", value: "ceremony" },
                                 { name: "reception", value: "reception" },

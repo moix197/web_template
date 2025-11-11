@@ -6,6 +6,7 @@ import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
+import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
 import { useNotificationActions } from "@moix197/notifications";
 import { shouldDisableAction } from "@moix197/helpers";
 
@@ -26,6 +27,7 @@ function QuickMenuWithIcons({
     activeTenantId,
     relatedDataByCategory = {},
     display,
+    itemUrl,
 }) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
@@ -125,6 +127,19 @@ function QuickMenuWithIcons({
                     ) : (
                         <FaEye className="h-4 w-4 " />
                     )}
+                </SolidButton>
+            )}
+            {itemUrl && (
+                <SolidButton
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        window.open(`${itemUrl}${item?._id}`, "_blank");
+                    }}
+                    popoverText="Open in New Tab"
+                    className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
+                >
+                    <FaExternalLinkAlt className="h-4 w-4" />
                 </SolidButton>
             )}
             {deleteItemCb && (

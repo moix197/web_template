@@ -25,9 +25,9 @@ type GenericModalProps = {
 //prettier-ignore
 const theme = {
   "root": {
-    "base": "fixed inset-x-0 top-0 z-90 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
+    "base": "fixed inset-x-0 top-0 z-90 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full bg-primary",
     "show": {
-      "on": "flex bg-primary/50 dark:bg-primary/80",
+      "on": "flex bg-primary",
       "off": "hidden"
     },
     "sizes": {
@@ -59,12 +59,12 @@ const theme = {
     "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-white shadow "
   },
   "body": {
-    "base": "flex-1 overflow-auto p-6",
-    "popup": "pt-0"
+    "base": "flex-1 overflow-auto p-6 bg-primary rounded-b-lg",
+    "popup": "pt-0 bg-primary"
   },
   "header": {
-    "base": "flex items-start justify-between rounded-t border-b p-5 dark:border-gray-600",
-    "popup": "border-b-0 p-2",
+    "base": "flex items-start justify-between rounded-t border-b p-5 dark:border-gray-600 bg-primary",
+    "popup": "border-b-0 p-2 ",
     "title": "text-xl font-medium text-gray-900 dark:text-secondary",
     "close": {
       "base": "cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-gray-900 dark:hover:bg-gray-600 dark:hover:text-secondary",
@@ -83,7 +83,7 @@ function GenericModal({
     title,
     children,
     size = "md",
-    dismissible = false,
+    dismissible = true,
 }: GenericModalProps) {
     return (
         <Modal
