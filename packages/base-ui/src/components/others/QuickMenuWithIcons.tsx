@@ -1,5 +1,5 @@
 import { SolidButton } from "../buttons/GeneralButtons";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
@@ -8,7 +8,12 @@ import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
 import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
 import { useNotificationActions } from "@moix197/notifications";
-import { shouldDisableAction } from "@moix197/helpers";
+import {
+    shouldDisableAction,
+    prefetchDashboardData,
+    isTouchDevice,
+} from "@moix197/helpers";
+import { DashboardDataContext } from "@moix197/dashboard";
 
 function QuickMenuWithIcons({
     item,
@@ -33,6 +38,10 @@ function QuickMenuWithIcons({
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
     const { showNotification } = useNotificationActions();
+    const { getAllItems } = useContext(DashboardDataContext);
+
+    // Detect if device supports touch (mobile/tablet) for prefetch event
+    const isTouch = isTouchDevice();
 
     // Helper function to transform segment data to task data based on config
     function transformSegmentToTaskData(segmentData, hookConfig) {
@@ -119,6 +128,24 @@ function QuickMenuWithIcons({
             {editItemCb && (
                 <SolidButton
                     onClick={editItemCb}
+                    onMouseEnter={
+                        !isTouch && category && item?._id
+                            ? () =>
+                                  prefetchDashboardData(getAllItems, {
+                                      category: category,
+                                      itemId: item._id,
+                                  })
+                            : undefined
+                    }
+                    onTouchStart={
+                        isTouch && category && item?._id
+                            ? () =>
+                                  prefetchDashboardData(getAllItems, {
+                                      category: category,
+                                      itemId: item._id,
+                                  })
+                            : undefined
+                    }
                     popoverText={canEdit ? "Edit" : "View"}
                     className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
