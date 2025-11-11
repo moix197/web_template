@@ -1,14 +1,14 @@
 "use client";
 
-import { TabItem, Tabs } from "flowbite-react";
-import { ReactNode } from "react";
+import { TabItem } from "flowbite-react";
+import { ReactNode, FC, SVGProps } from "react";
 
 type GenericTabItemProps = {
     title: string;
     children: ReactNode;
     className?: string;
     disabled?: boolean;
-    icon?: React.ReactNode;
+    icon?: FC<SVGProps<SVGSVGElement>>;
 };
 
 function GenericTabItem({
@@ -23,7 +23,7 @@ function GenericTabItem({
             title={title}
             className={className}
             disabled={disabled}
-            icon={icon}
+            {...(icon && { icon })}
         >
             {children}
         </TabItem>

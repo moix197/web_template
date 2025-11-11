@@ -4,6 +4,7 @@ import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
+import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
 import {
     ListSkeleton,
     TitleXl,
@@ -78,6 +79,7 @@ const CategoryPage = () => {
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
     const [data, setData] = useState<any[] | null>(null);
     const [assignedData, setAssignedData] = useState<any[] | null>(null);
+    const [teamMembers, setTeamMembers] = useState<any[]>([]);
 
     // Sync view with URL changes
     useEffect(() => {
@@ -240,6 +242,18 @@ const CategoryPage = () => {
     useDashboardData(cat1 || "", setData1, false, null, {});
     useDashboardData(cat2 || "", setData2, false, null, {});
 
+    // Fetch team members if member filter is enabled
+    const allowMemberFilter =
+        categoryConfig?.filters?.allowFilterByMember === true;
+    useDashboardData(
+        allowMemberFilter && activeTenant?._id ? "userTenants" : "",
+        setTeamMembers,
+        false,
+        null,
+        {}
+        //{ tenantId: activeTenant?._id }
+    );
+
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
         const result: Record<string, any[]> = {};
@@ -363,14 +377,18 @@ const CategoryPage = () => {
         [router, viewStorageKey, searchParams]
     );
 
-    // Fetch assigned items when in "assigned" view or filters change
+    // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
     useEffect(() => {
-        if (
-            !categoryConfig ||
-            currentView !== "assigned" ||
-            !categoryConfig?.views?.enabled
-        )
-            return;
+        if (!categoryConfig || !categoryConfig?.views?.enabled) return;
+
+        // Use getAssignedItems if:
+        // 1. In "assigned" view (current user's tasks), OR
+        // 2. In "all" view with memberId filter (specific member's tasks)
+        const useAssignedItems =
+            currentView === "assigned" ||
+            (currentView === "all" && filters.memberId);
+
+        if (!useAssignedItems) return;
 
         const fetchAssigned = async () => {
             const filtersWithSort = { ...filters };
@@ -382,7 +400,14 @@ const CategoryPage = () => {
                 category,
                 filtersWithSort
             );
-            setAssignedData(result || []);
+
+            // Update appropriate state based on current view
+            if (currentView === "assigned") {
+                setAssignedData(result || []);
+            } else {
+                // "all" view with member filter
+                setData(result || []);
+            }
         };
 
         fetchAssigned();
@@ -397,9 +422,12 @@ const CategoryPage = () => {
         sortOrder,
     ]);
 
-    // Use filters in dashboard data hook (only for "all" view)
+    // Use filters in dashboard data hook (only for "all" view WITHOUT member filter)
+    // When memberId is present, we use getAssignedItems instead
     useDashboardData(
-        categoryConfig && currentView === "all" ? category : "",
+        categoryConfig && currentView === "all" && !filters.memberId
+            ? category
+            : "",
         handleSetData,
         false,
         null,
@@ -476,6 +504,30 @@ const CategoryPage = () => {
                                       }
                                     : undefined
                             }
+                            renderCustomFilters={(
+                                handleFilterChange,
+                                filters
+                            ) =>
+                                allowMemberFilter && currentView === "all" ? (
+                                    <div>
+                                        <InputSelectSearchable
+                                            value={filters.memberId || ""}
+                                            setValue={(value) =>
+                                                handleFilterChange(
+                                                    "memberId",
+                                                    value
+                                                )
+                                            }
+                                            name="memberId"
+                                            label="Member"
+                                            placeholder="All Members"
+                                            options={teamMembers}
+                                            keyToUseAsValue="_id"
+                                            keyToDisplay="display.name"
+                                        />
+                                    </div>
+                                ) : null
+                            }
                         >
                             <div className="flex gap-2 items-center flex-wrap">
                                 {/* View Toggle */}
@@ -531,6 +583,7 @@ const CategoryPage = () => {
                     currentSortField={sortField}
                     currentSortOrder={sortOrder}
                     isLoading={isLoading}
+                    isRelated={false}
                     onSortChange={handleSortChange}
                 ></TableHover>
             </div>

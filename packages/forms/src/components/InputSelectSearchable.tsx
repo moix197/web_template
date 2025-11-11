@@ -317,7 +317,7 @@ function InputSelectSearchable({
                                             onClick={() =>
                                                 handleOptionSelect(option)
                                             }
-                                            className="relative hover:!text-primary dark:hover:!text-secondary hover:!bg-gray-600"
+                                            className="relative hover:!text-primary dark:hover:!text-secondary text-left hover:!bg-gray-600"
                                         >
                                             <div className="flex items-center justify-between w-full">
                                                 <span className="uppercase">

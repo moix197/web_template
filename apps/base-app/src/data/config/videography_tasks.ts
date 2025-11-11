@@ -84,6 +84,10 @@ const videography_tasks = {
         ],
     },
 
+    filters: {
+        allowFilterByMember: true,
+    },
+
     beforeNew: [
         //TODO FIX SO THIS CAN BE FIRED FROM THE RELATED CONFIG IN THE PROJECTS CONFIG DOC
         {

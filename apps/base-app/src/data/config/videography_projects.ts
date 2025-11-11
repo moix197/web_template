@@ -39,6 +39,9 @@ const videography_projects = {
         showToast: true,
         clearForm: true,
     },
+    filters: {
+        allowFilterByMember: true,
+    },
     beforeNew: [
         {
             type: "addValue",

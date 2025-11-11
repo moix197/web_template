@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb } from "@moix197/db";
+import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
@@ -18,11 +18,18 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
     const filtersParam = searchParams.get("filters");
 
     if (!category || !activeTenantId) {
-        throw new Error("Missing required parameters: category, activeTenantId");
+        throw new Error(
+            "Missing required parameters: category, activeTenantId"
+        );
     }
 
     // Parse filters and sorting from URL parameters
     let { filterQuery, sortObject } = parseFiltersAndSort(filtersParam);
+
+    // Extract memberId from filters if provided
+    const memberId = filterQuery.memberId;
+    // Remove memberId from filterQuery so it doesn't interfere with data filtering
+    delete filterQuery.memberId;
 
     // SECURITY: Same authentication as getData
     const { userToken, userTenant } = await requireUserWithRole({
@@ -58,10 +65,31 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
 
     const select = [...readAllowed, "_id"].join(" ");
 
+    // Determine target user for membership query
+    let targetUserId = userTenant._id; // Default to authenticated user
+
+    if (memberId && memberId !== userTenant._id.toString()) {
+        // Validate memberId exists in this tenant
+        const targetMember = await checkIfItemExistsOnDb({
+            category: "userTenants",
+            data: {
+                _id: memberId,
+                tenantId: activeTenantId,
+            },
+            models: basicModels,
+        });
+
+        if (!targetMember) {
+            throw new Error("Member not found in this tenant");
+        }
+
+        targetUserId = targetMember._id;
+    }
+
     // Get user's memberships for this category
     const memberships = await getUserMemberships(
         {
-            userId: userTenant._id,
+            userId: targetUserId,
             scope: category,
             tenantId: activeTenantId,
         },
