@@ -89,9 +89,7 @@ const TableHover = ({
     function handleRowClick(item: any, index: number) {
         setActiveItemIndex(index);
         setLastClickedItem;
-        itemUrl &&
-            !isRelated &&
-            router.push(`${itemUrl}${item?.seqId || item._id}`);
+        // Removed router.push - navigation now handled by Link in QuickMenu
         cb && cb(item, index);
     }
 

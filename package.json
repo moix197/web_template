@@ -7,6 +7,7 @@
     ],
     "scripts": {
         "build": "turbo run build",
+        "start": "turbo run start",
         "dev": "turbo run dev --parallel",
         "postinstall": "flowbite-react patch && flowbite-react register",
         "seed:system": "npm run seed:system --workspace=apps/base-app"
