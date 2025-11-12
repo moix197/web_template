@@ -175,9 +175,6 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
                 .from(config.bucketName)
                 .remove([file.path]);
 
-            // Log the full response to debug
-            console.log("Supabase delete response:", { data, error: deleteError });
-
             // Supabase returns data array with deleted file info on success
             // Only treat as error if deletion actually failed (no data returned)
             if (deleteError && (!data || data.length === 0)) {

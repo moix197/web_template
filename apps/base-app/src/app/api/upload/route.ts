@@ -3,7 +3,11 @@ import { uploadFile } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, updateItemFromDb, deleteItemFromDb } from "@moix197/db";
+import {
+    checkIfItemExistsOnDb,
+    updateItemFromDb,
+    deleteItemFromDb,
+} from "@moix197/db";
 import FileSystemModel from "@/data/models/FileSystem.model";
 import {
     getStorageClient,
@@ -156,8 +160,6 @@ async function uploadFileRoute(req: Request): Promise<any> {
 
             // ROLLBACK: Delete the uploaded file to maintain atomicity
             try {
-                console.log("Rolling back file upload...");
-
                 // Delete from database
                 await deleteItemFromDb({
                     id: uploadedFile._id.toString(),
@@ -173,8 +175,6 @@ async function uploadFileRoute(req: Request): Promise<any> {
                         .from(config.bucketName)
                         .remove([uploadedFile.path]);
                 }
-
-                console.log("✅ Rollback successful");
             } catch (rollbackError) {
                 console.error(
                     "CRITICAL: Upload rollback failed:",

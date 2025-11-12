@@ -21,12 +21,6 @@ const Form = () => {
             });
 
             const data = await response.json();
-
-            if (response.ok) {
-                console.log("Page saved successfully!");
-            } else {
-                console.log(`Error: ${data.error}`);
-            }
         } catch (err) {
             console.error(err);
             console.log("Failed to save page");

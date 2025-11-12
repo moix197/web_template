@@ -41,11 +41,6 @@ export async function findOrReturnExistingPaymentSession(
 } | null> {
     const SESSION_EXPIRY_MINUTES = 30;
 
-    console.log("-------------------------------------");
-    console.log("type", type);
-    console.log("filters", filters);
-    console.log("-------------------------------------");
-
     if (type === "order") {
         // One-time payment deduplication
         // Look for existing pending invoice with matching criteria
@@ -140,10 +135,6 @@ export async function findOrReturnExistingPaymentSession(
         }
 
         const subscription = existingSubscriptions[0];
-
-        console.log("/////////////////////////////////////////////");
-        console.log("subscription", subscription);
-        console.log("/////////////////////////////////////////////");
 
         // Check for valid checkout session linked to this subscription
         const existingCheckoutSessions = await getDataFromDb({

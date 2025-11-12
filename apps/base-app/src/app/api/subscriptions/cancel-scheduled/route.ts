@@ -157,9 +157,6 @@ async function cancelScheduledSubscription(
     });
 
     // 8. BROADCAST: Notify tenant owner to refresh data
-    console.log("///////////////////////////////////////");
-    console.log("subscription", subscription);
-    console.log("///////////////////////////////////////");
     await secureBroadcast({
         event: "category:itemDeleted",
         category: "subscriptions",

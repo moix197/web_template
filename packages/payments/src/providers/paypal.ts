@@ -244,7 +244,6 @@ export class PayPalProvider {
             }
 
             const result = await response.json();
-            console.log("Created PayPal product:", result.id);
             return result.id;
         } catch (error) {
             console.error("PayPal getOrCreateProduct error:", error);
