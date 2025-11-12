@@ -1,4 +1,5 @@
 "use client";
+export const revalidate = 3600; // 1 hour cache
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
