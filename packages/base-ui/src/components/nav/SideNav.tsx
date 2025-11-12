@@ -276,9 +276,9 @@ function SideNav({
                                                       handlePrefetch(
                                                           item.href!
                                                       );
-                                                      router
-                                                          .prefetch(item.href)
-                                                          .catch(() => {});
+                                                      router.prefetch(
+                                                          item.href
+                                                      );
                                                   }
                                                 : undefined
                                         }
