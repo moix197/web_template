@@ -23,7 +23,7 @@ const nextConfig = {
     images: {
         domains: ["rojdgmekxxsgaheyuzhz.supabase.co"],
     },
-    reactStrictMode: false,
+    //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
 };
 
