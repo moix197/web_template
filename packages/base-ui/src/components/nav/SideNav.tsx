@@ -19,7 +19,7 @@ import { IoIosArrowBack } from "@react-icons/all-files/io/IoIosArrowBack";
 import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
 import type { FC, SVGProps } from "react";
 import { LogOutButton } from "@moix197/web_auth";
-import { useParams, usePathname } from "next/navigation";
+import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 
@@ -146,6 +146,7 @@ function SideNav({
     const params = useParams();
     const pathName = usePathname();
     const { getAllItems } = useContext(DashboardDataContext);
+    const router = useRouter();
 
     // TODO: Future Enhancement - Option 3: Smart Prefetch
     // Add the following optimizations to reduce unnecessary requests:
@@ -271,8 +272,14 @@ function SideNav({
                                         }
                                         onMouseEnter={
                                             !isTouch
-                                                ? () =>
-                                                      handlePrefetch(item.href!)
+                                                ? () => {
+                                                      handlePrefetch(
+                                                          item.href!
+                                                      );
+                                                      router
+                                                          .prefetch(item.href)
+                                                          .catch(() => {});
+                                                  }
                                                 : undefined
                                         }
                                         onTouchStart={
