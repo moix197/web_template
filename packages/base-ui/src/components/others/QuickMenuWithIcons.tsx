@@ -11,6 +11,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import {
     shouldDisableAction,
     prefetchDashboardData,
+    prefetchRelatedItems,
     isTouchDevice,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "@moix197/dashboard";
@@ -123,29 +124,28 @@ function QuickMenuWithIcons({
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
+    // Prefetch handler for edit button (main item + related items)
+    const handleItemPrefetch = () => {
+        if (!category || !item?._id) return;
+
+        // Prefetch main item data
+        prefetchDashboardData(getAllItems, {
+            category: category,
+            itemId: item._id,
+        });
+
+        // Prefetch related items that will be shown on detail page
+        // This includes items with showAtMain: true or showAtMainTop: true
+        prefetchRelatedItems(getAllItems, category, item._id, config);
+    };
+
     return (
         <div className="flex gap-2">
             {editItemCb && (
                 <SolidButton
                     onClick={editItemCb}
-                    onMouseEnter={
-                        !isTouch && category && item?._id
-                            ? () =>
-                                  prefetchDashboardData(getAllItems, {
-                                      category: category,
-                                      itemId: item._id,
-                                  })
-                            : undefined
-                    }
-                    onTouchStart={
-                        isTouch && category && item?._id
-                            ? () =>
-                                  prefetchDashboardData(getAllItems, {
-                                      category: category,
-                                      itemId: item._id,
-                                  })
-                            : undefined
-                    }
+                    onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
+                    onTouchStart={isTouch ? handleItemPrefetch : undefined}
                     popoverText={canEdit ? "Edit" : "View"}
                     className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
