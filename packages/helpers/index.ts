@@ -8,5 +8,6 @@ export * from "./src/configCache";
 export * from "./src/prefetchDashboardData";
 export * from "./src/prefetchRelatedItems";
 export * from "./src/isTouchDevice";
+export * from "./src/NavigationContext";
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts

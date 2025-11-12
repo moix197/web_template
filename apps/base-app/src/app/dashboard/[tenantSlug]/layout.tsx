@@ -5,12 +5,15 @@ import { UserSessionDataContext } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
+import { NavigationProvider } from "@moix197/helpers";
+import { useRouter } from "next/navigation";
 
 export default function TenantLayout({
     children,
 }: {
     children: React.ReactNode;
 }) {
+    const router = useRouter();
     const { session } = useContext(UserSessionDataContext);
     const { activeTenant } = useTenantData();
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
@@ -34,14 +37,16 @@ export default function TenantLayout({
     useDashboardData("notifications", setNotifications, false, null, {});
 
     return (
-        <AutoSaveStatusProvider>
-            <TopBar
-                userTenantId={userTenantId}
-                activeTenantId={activeTenant?._id}
-                tenantSlug={activeTenant?.slug}
-                notifications={notifications || []}
-            />
-            <div className="p-2 md:p-6">{children}</div>
-        </AutoSaveStatusProvider>
+        <NavigationProvider prefetch={(href) => router.prefetch(href)}>
+            <AutoSaveStatusProvider>
+                <TopBar
+                    userTenantId={userTenantId}
+                    activeTenantId={activeTenant?._id}
+                    tenantSlug={activeTenant?.slug}
+                    notifications={notifications || []}
+                />
+                <div className="p-2 md:p-6">{children}</div>
+            </AutoSaveStatusProvider>
+        </NavigationProvider>
     );
 }
