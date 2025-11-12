@@ -191,7 +191,7 @@ const MainWithTabs = memo(function MainWithTabs({
             {...props}
             onActiveTabChange={(activeTabIndex) => {
                 // Ignore programmatic tab changes (from useEffect)
-                /* if (isProgrammaticChange.current) {
+                if (isProgrammaticChange.current) {
                     return;
                 }
 
@@ -212,7 +212,7 @@ const MainWithTabs = memo(function MainWithTabs({
                     if (regularTab) {
                         onTabChange?.(regularTab.name);
                     }
-                }*/
+                }
             }}
         >
             <TabItem title="General">
