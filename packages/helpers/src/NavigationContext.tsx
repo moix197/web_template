@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, ReactNode } from "react";
+import { createContext, useContext, useMemo, ReactNode } from "react";
 
 /**
  * NavigationContext - Framework-agnostic navigation interface
@@ -81,8 +81,12 @@ export const NavigationProvider = ({
     children: ReactNode;
     prefetch: (href: string) => void;
 }) => {
+    // Memoize the provider value to prevent unnecessary re-renders
+    // and maintain Next.js RSC caching
+    const value = useMemo(() => ({ prefetch }), [prefetch]);
+
     return (
-        <NavigationContext.Provider value={{ prefetch }}>
+        <NavigationContext.Provider value={value}>
             {children}
         </NavigationContext.Provider>
     );

@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useCallback } from "react";
 import { TopBar } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
@@ -36,8 +36,18 @@ export default function TenantLayout({
     // Always provide a filter (never null) to ensure we fetch from API, not empty main array
     useDashboardData("notifications", setNotifications, false, null, {});
 
+    // Memoize prefetch function to prevent breaking RSC caching
+    // Without useCallback, a new function is created on every render,
+    // causing NavigationProvider to pass new props and break Next.js caching
+    const handlePrefetch = useCallback(
+        (href: string) => {
+            router.prefetch(href);
+        },
+        [router]
+    );
+
     return (
-        <NavigationProvider prefetch={(href) => router.prefetch(href)}>
+        <NavigationProvider prefetch={handlePrefetch}>
             <AutoSaveStatusProvider>
                 <TopBar
                     userTenantId={userTenantId}
