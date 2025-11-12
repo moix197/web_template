@@ -423,11 +423,9 @@ async function runConfigActions(options: {
                 changedFields.includes(field)
             );
 
-            console.log("shouldRun", shouldRun);
             if (!shouldRun) continue; // Skip this hook
         }
 
-        console.log("resultValues", resultValues);
         // Build the values this config wants to apply/create
         const computed = await buildValuesFromConfig(
             modType,
@@ -436,7 +434,6 @@ async function runConfigActions(options: {
             getCb,
             models
         );
-        console.log("computed", computed);
 
         // Merge computed values into resultValues for ALL hook types
         // This makes enriched data (from fromDbValues, etc.) available everywhere

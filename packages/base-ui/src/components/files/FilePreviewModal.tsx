@@ -46,7 +46,6 @@ function FilePreviewModal({
     const fileUrl =
         file.url || `${process.env.NEXT_PUBLIC_IMAGE_BASE_URL}/${file.path}`;
 
-    console.log("fileUrl", fileUrl);
     // Format file size
     const formatFileSize = (bytes?: number) => {
         if (!bytes) return "Unknown size";

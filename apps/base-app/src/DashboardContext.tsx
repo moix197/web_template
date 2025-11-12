@@ -84,7 +84,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         const cached = getCachedConfigs(tenantSlug as string, session.user.id);
 
         if (cached) {
-            console.log("✅ Instant cache load:", tenantSlug);
             setFilteredConfigs(cached);
             setConfigsLoading(false);
         }
@@ -203,7 +202,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                         session.user.id,
                         configByTenant
                     );
-                    console.log("💾 Configs cached for:", tenantSlug);
                 }
             } catch (error) {
                 console.error("Failed to fetch configs:", error);

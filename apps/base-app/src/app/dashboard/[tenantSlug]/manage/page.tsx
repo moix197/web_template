@@ -85,7 +85,6 @@ function OptionsPage() {
                         [item.relatedValue]: existingValues._id,
                         ...(item.relatedDataFilters || {}),
                     };
-                    console.log("filter", filter);
                     const data = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
                 })
