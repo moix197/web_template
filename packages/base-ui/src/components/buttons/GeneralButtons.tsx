@@ -6,6 +6,7 @@ import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
 import { CustomPopover } from "../popovers/CustomPopover";
 import { LoadingCont } from "@moix197/base-ui";
+import { useNavigationPrefetch, isTouchDevice } from "@moix197/helpers";
 
 interface SpinnerOpts {
     size?: "xs" | "sm" | "md" | "lg";
@@ -71,6 +72,17 @@ const SolidButton = ({
         null
     );
 
+    // Automatic route prefetch when href is provided
+    const prefetchRoute = useNavigationPrefetch();
+    const isTouch = isTouchDevice();
+
+    // Internal handler for route prefetch (RSC payload)
+    const handleRoutePrefetch = () => {
+        if (href) {
+            prefetchRoute(href);
+        }
+    };
+
     const handleClick = async (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => {
@@ -132,7 +144,11 @@ const SolidButton = ({
             onTouchStart={(e) => {
                 // Internal handler for long-press popover
                 handleTouchStart(e);
-                // Prop handler for prefetch (if provided)
+                // Automatic route prefetch on touch (mobile)
+                if (isTouch && href) {
+                    handleRoutePrefetch();
+                }
+                // Prop handler for custom prefetch logic (if provided)
                 if (onTouchStart) onTouchStart(e);
             }}
             onTouchEnd={(e) => {
@@ -186,10 +202,28 @@ const SolidButton = ({
             )}
             {href ? (
                 <Link href={href}>
-                    <div onMouseEnter={onMouseEnter}>{content}</div>
+                    <div
+                        onMouseEnter={(e) => {
+                            // Automatic route prefetch on hover (desktop)
+                            if (!isTouch) {
+                                handleRoutePrefetch();
+                            }
+                            // Prop handler for custom prefetch logic (if provided)
+                            if (onMouseEnter) onMouseEnter(e);
+                        }}
+                    >
+                        {content}
+                    </div>
                 </Link>
             ) : (
-                <div onMouseEnter={onMouseEnter}>{content}</div>
+                <div
+                    onMouseEnter={(e) => {
+                        // Prop handler (if provided)
+                        if (onMouseEnter) onMouseEnter(e);
+                    }}
+                >
+                    {content}
+                </div>
             )}
         </>
     );
