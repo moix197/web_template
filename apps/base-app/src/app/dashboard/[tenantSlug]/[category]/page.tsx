@@ -1,4 +1,5 @@
 "use client";
+export const revalidate = 3600; // 1 hour cache
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";

@@ -1,4 +1,5 @@
 "use client";
+export const revalidate = 86400; // 1 hour cache
 import { BasicForm } from "@moix197/forms";
 import { useParams, useRouter } from "next/navigation";
 import React, { useContext } from "react";
