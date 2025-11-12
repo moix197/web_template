@@ -253,33 +253,38 @@ function SideNav({
                     <SidebarItemGroup>
                         {navItems.map((item: NavItem, index: number) =>
                             item?.href ? (
-                                <SidebarItem
-                                    as={Link}
-                                    href={item.href}
-                                    key={`nav-item-${index}`}
-                                    className={`!cursor-pointer`}
-                                    icon={item?.icon}
-                                    active={
-                                        params?.category ==
-                                            item.href.split("/")[
-                                                item.href.split("/").length - 1
-                                            ] ||
-                                        (!params?.category &&
-                                            item.label.toLowerCase() == "home")
-                                    }
-                                    onMouseEnter={
-                                        !isTouch
-                                            ? () => handlePrefetch(item.href!)
-                                            : undefined
-                                    }
-                                    onTouchStart={
-                                        isTouch
-                                            ? () => handlePrefetch(item.href!)
-                                            : undefined
-                                    }
-                                >
-                                    {item.label}
-                                </SidebarItem>
+                                <Link href={item.href} className="mb-0">
+                                    <SidebarItem
+                                        as={"span"}
+                                        key={`nav-item-${index}`}
+                                        className={`!cursor-pointer`}
+                                        icon={item?.icon}
+                                        active={
+                                            params?.category ==
+                                                item.href.split("/")[
+                                                    item.href.split("/")
+                                                        .length - 1
+                                                ] ||
+                                            (!params?.category &&
+                                                item.label.toLowerCase() ==
+                                                    "home")
+                                        }
+                                        onMouseEnter={
+                                            !isTouch
+                                                ? () =>
+                                                      handlePrefetch(item.href!)
+                                                : undefined
+                                        }
+                                        onTouchStart={
+                                            isTouch
+                                                ? () =>
+                                                      handlePrefetch(item.href!)
+                                                : undefined
+                                        }
+                                    >
+                                        {item.label}
+                                    </SidebarItem>
+                                </Link>
                             ) : (
                                 <SidebarItem
                                     className={`!cursor-pointer`}

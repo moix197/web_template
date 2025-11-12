@@ -32,11 +32,10 @@ interface Props {
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
     onMouseEnter?: (
-        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+        e: React.MouseEvent<HTMLElement>
     ) => void | Promise<void> | null;
-    onTouchStart?: (
-        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
-    ) => void | Promise<void> | null;
+    onTouchStart?: (e: React.TouchEvent<HTMLElement>) => void;
+    onTouchEnd?: (e: React.TouchEvent<HTMLElement>) => void;
 }
 
 const SolidButton = ({
@@ -61,6 +60,7 @@ const SolidButton = ({
     popoverPosition = null,
     onMouseEnter = undefined,
     onTouchStart = undefined,
+    onTouchEnd = undefined,
     title,
 }: Props) => {
     const [isLocalLoading, setIsLocalLoading] = useState(false);
@@ -121,12 +121,49 @@ const SolidButton = ({
         color: color,
         size: size,
         onClick: handleClick,
-        onMouseEnter: onMouseEnter && onMouseEnter,
-        onTouchStart: onTouchStart && onTouchStart,
-        ...(href ? { as: Link, href } : {}),
         disabled: disabled || isLoading,
         "aria-busy": isLoading || undefined,
     };
+
+    // Extract button content with all internal functionality
+    const content = (
+        <div
+            className="relative group"
+            onTouchStart={(e) => {
+                // Internal handler for long-press popover
+                handleTouchStart(e);
+                // Prop handler for prefetch (if provided)
+                if (onTouchStart) onTouchStart(e);
+            }}
+            onTouchEnd={(e) => {
+                // Internal handler for popover cleanup
+                handleTouchEnd(e);
+                // Prop handler (if provided)
+                if (onTouchEnd) onTouchEnd(e);
+            }}
+        >
+            <Button {...buttonProps}>
+                {children}
+                {(isLoading || isLocalLoading) && (
+                    <LoadingCont
+                        isLoading={isLoading || isLocalLoading}
+                        size={spinner?.size || "sm"}
+                        color={(spinner?.color as any) || undefined}
+                        className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center  ${
+                            spinner?.className || ""
+                        }`}
+                    />
+                )}
+            </Button>
+            {popoverText && (
+                <CustomPopover
+                    position={popoverPosition}
+                    content={popoverText}
+                    show={showPopover}
+                />
+            )}
+        </div>
+    );
 
     return (
         <>
@@ -147,32 +184,13 @@ const SolidButton = ({
                     onConfirm={onClick as any}
                 />
             )}
-            <div
-                className="relative group"
-                onTouchStart={handleTouchStart}
-                onTouchEnd={handleTouchEnd}
-            >
-                <Button {...buttonProps}>
-                    {children}
-                    {(isLoading || isLocalLoading) && (
-                        <LoadingCont
-                            isLoading={isLoading || isLocalLoading}
-                            size={spinner?.size || "sm"}
-                            color={(spinner?.color as any) || undefined}
-                            className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center  ${
-                                spinner?.className || ""
-                            }`}
-                        />
-                    )}
-                </Button>
-                {popoverText && (
-                    <CustomPopover
-                        position={popoverPosition}
-                        content={popoverText}
-                        show={showPopover}
-                    />
-                )}
-            </div>
+            {href ? (
+                <Link href={href}>
+                    <div onMouseEnter={onMouseEnter}>{content}</div>
+                </Link>
+            ) : (
+                <div onMouseEnter={onMouseEnter}>{content}</div>
+            )}
         </>
     );
 };
