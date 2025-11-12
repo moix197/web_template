@@ -13,6 +13,7 @@ import {
     prefetchDashboardData,
     prefetchRelatedItems,
     isTouchDevice,
+    useNavigationPrefetch,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "@moix197/dashboard";
 
@@ -40,6 +41,7 @@ function QuickMenuWithIcons({
     const [customLoading, setCustomLoading] = useState({});
     const { showNotification } = useNotificationActions();
     const { getAllItems } = useContext(DashboardDataContext);
+    const prefetchRoute = useNavigationPrefetch();
 
     // Detect if device supports touch (mobile/tablet) for prefetch event
     const isTouch = isTouchDevice();
@@ -124,7 +126,7 @@ function QuickMenuWithIcons({
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
-    // Prefetch handler for edit button (main item + related items)
+    // Prefetch handler for edit button (main item + related items + route)
     const handleItemPrefetch = () => {
         if (!category || !item?._id) return;
 
@@ -137,6 +139,11 @@ function QuickMenuWithIcons({
         // Prefetch related items that will be shown on detail page
         // This includes items with showAtMain: true or showAtMainTop: true
         prefetchRelatedItems(getAllItems, category, item._id, config);
+
+        // Prefetch the route (RSC payload) for instant navigation
+        if (itemUrl) {
+            prefetchRoute(`${itemUrl}${item._id}`);
+        }
     };
 
     return (
