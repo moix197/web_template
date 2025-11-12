@@ -142,9 +142,9 @@ function QuickMenuWithIcons({
 
     return (
         <div className="flex gap-2">
-            {editItemCb && itemUrl && (
+            {editItemCb && (
                 <SolidButton
-                    href={`${itemUrl}${item._id}`}
+                    href={itemUrl && !editItemCb && `${itemUrl}${item._id}`}
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}
