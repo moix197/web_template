@@ -276,14 +276,22 @@ function SideNav({
                                                       handlePrefetch(
                                                           item.href!
                                                       );
-                                                      router.prefetch(item.href!);
+                                                      router.prefetch(
+                                                          item.href!
+                                                      );
                                                   }
                                                 : undefined
                                         }
                                         onTouchStart={
                                             isTouch
-                                                ? () =>
-                                                      handlePrefetch(item.href!)
+                                                ? () => {
+                                                      handlePrefetch(
+                                                          item.href!
+                                                      );
+                                                      router.prefetch(
+                                                          item.href!
+                                                      );
+                                                  }
                                                 : undefined
                                         }
                                     >

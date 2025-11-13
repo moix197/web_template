@@ -4,6 +4,8 @@ import { useEffect, useState, ReactNode, memo, useRef } from "react";
 import { ArrayList } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
+import Link from "next/link";
+import { useNavigationPrefetch, isTouchDevice } from "@moix197/helpers";
 
 //prettier-ignore
 const theme = {
@@ -18,7 +20,7 @@ const theme = {
 		"fullWidthSmall": "w-full flex flex-row flex-wrap gap-1 px-0 md:px-20 mt-0 pt-0 outline-none border-none rounded-none text-sm font-medium shadow dark:divide-gray-700 dark:text-gray-400"
 	  },
 	  "tabitem": {
-		"base": "!cursor-pointer !border-r-0 text-md flex-1 flex items-center justify-center rounded-t-lg p-4 font-medium first:ml-0 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400 disabled:dark:text-gray-500",
+		"base": "!cursor-pointer !border-r-0 text-md flex-1 flex items-center justify-center rounded-t-lg p-0 font-medium first:ml-0 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400 disabled:dark:text-gray-500",
 		"variant": {
 		  "default": {
 			"base": "rounded-t-lg ",
@@ -94,8 +96,7 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     mainRelatedData?: any;
     regularTabData?: any;
     activeTab?: string;
-    router?: any;
-    onTabChange?: any;
+    tenantSlug: string;
     itemId: string;
     isLoadingMainRelated?: boolean;
     isLoadingRegularTab?: boolean;
@@ -116,9 +117,8 @@ const MainWithTabs = memo(function MainWithTabs({
     regularTabData = {},
     activeTab = "general",
     arrayListItems = [],
-    router,
+    tenantSlug,
     itemId,
-    onTabChange,
     isLoadingMainRelated = false,
     isLoadingRegularTab = false,
     ...props
@@ -126,6 +126,8 @@ const MainWithTabs = memo(function MainWithTabs({
     // Use pre-loaded data from props (no hooks violation)
     const tabsRef = useRef<TabsRef>(null);
     const isProgrammaticChange = useRef(false);
+    const prefetchRoute = useNavigationPrefetch();
+    const isTouch = isTouchDevice();
 
     const relatedItemsDataMainTop =
         relatedItemsAry?.showAtMainTop?.map((item: any) => ({
@@ -189,33 +191,36 @@ const MainWithTabs = memo(function MainWithTabs({
             className={`!w-full ${className}`}
             ref={tabsRef}
             {...props}
-            onActiveTabChange={(activeTabIndex) => {
-                // Ignore programmatic tab changes (from useEffect)
-                if (isProgrammaticChange.current) {
-                    return;
-                }
-
-                // Only process user-initiated tab clicks
-                // Calculate tab slug based on index
-                // Tab 0 = "general"
-                // Tabs 1...n (arrayListItems) = don't change URL (handled by arrayListItems)
-                // Tabs after arrayListItems = regular tabs
-                const arrayListCount = arrayListItems?.length || 0;
-                const regularTabIndex = activeTabIndex - 1 - arrayListCount;
-
-                if (activeTabIndex === 0) {
-                    // General tab
-                    onTabChange?.("");
-                } else if (regularTabIndex >= 0 && relatedItemsAry?.regular) {
-                    // Regular tab
-                    const regularTab = relatedItemsAry.regular[regularTabIndex];
-                    if (regularTab) {
-                        onTabChange?.(regularTab.name);
-                    }
-                }
-            }}
         >
-            <TabItem title="General">
+            <TabItem
+                title={
+                    <Link
+                        href={`/dashboard/${tenantSlug}/${category}/${itemId}`}
+                        scroll={false}
+                        onMouseEnter={
+                            !isTouch
+                                ? () => {
+                                      prefetchRoute(
+                                          `/dashboard/${tenantSlug}/${category}/${itemId}`
+                                      );
+                                  }
+                                : undefined
+                        }
+                        onTouchStart={
+                            isTouch
+                                ? () => {
+                                      prefetchRoute(
+                                          `/dashboard/${tenantSlug}/${category}/${itemId}`
+                                      );
+                                  }
+                                : undefined
+                        }
+                        className="cursor-pointer w-full h-full p-4"
+                    >
+                        General
+                    </Link>
+                }
+            >
                 {relatedItemsDataMainTop?.length > 0 &&
                     relatedItemsDataMainTop.map((item, index) => {
                         return (
@@ -244,6 +249,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    tenantSlug={tenantSlug}
                                     isLoading={isLoadingMainRelated}
                                     allRelatedItems={relatedItemsDataMainTop}
                                 ></RelatedItemWithList>
@@ -299,6 +305,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    tenantSlug={tenantSlug}
                                     isLoading={isLoadingMainRelated}
                                     allRelatedItems={relatedItemsDataMain}
                                 ></RelatedItemWithList>
@@ -338,10 +345,34 @@ const MainWithTabs = memo(function MainWithTabs({
                         values: regularTabData[tempItem.name] || [],
                     };
 
+                    const tabHref = `/dashboard/${tenantSlug}/${category}/${itemId}/${tempItem.name}`;
+
                     return (
                         <TabItem
                             className="!w-full"
-                            title={config[item?.name]?.data?.pluralName}
+                            title={
+                                <Link
+                                    href={tabHref}
+                                    scroll={false}
+                                    onMouseEnter={
+                                        !isTouch
+                                            ? () => {
+                                                  prefetchRoute(tabHref);
+                                              }
+                                            : undefined
+                                    }
+                                    onTouchStart={
+                                        isTouch
+                                            ? () => {
+                                                  prefetchRoute(tabHref);
+                                              }
+                                            : undefined
+                                    }
+                                    className="cursor-pointer w-full h-full p-4"
+                                >
+                                    {config[item?.name]?.data?.pluralName}
+                                </Link>
+                            }
                             key={`related_item${item.name}_${index}`}
                         >
                             <div className="w-full flex justify-between items-center">
@@ -369,6 +400,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     relatedItem={item}
                                     parentId={itemId}
                                     activeTenantId={activeTenantId}
+                                    tenantSlug={tenantSlug}
                                     isLoading={isLoadingRegularTab}
                                     itemUrl={
                                         activeTenant

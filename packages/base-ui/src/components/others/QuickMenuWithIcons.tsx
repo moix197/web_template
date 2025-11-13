@@ -32,6 +32,7 @@ function QuickMenuWithIcons({
     existingValues,
     activeTenantId,
     relatedDataByCategory = {},
+    useDrawerToUpdate = false,
     display,
     itemUrl,
 }) {
@@ -144,7 +145,9 @@ function QuickMenuWithIcons({
         <div className="flex gap-2">
             {editItemCb && (
                 <SolidButton
-                    href={itemUrl && !editItemCb && `${itemUrl}${item._id}`}
+                    href={
+                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item._id}`
+                    }
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}

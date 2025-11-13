@@ -25,6 +25,7 @@ interface RelatedItemWithListProps {
     parentId: string;
     reloadData?: any;
     activeTenantId: string;
+    tenantSlug: string;
     isLoading?: boolean;
     itemUrl?: string;
     allRelatedItems?: any[]; // For group rendering
@@ -43,6 +44,7 @@ function RelatedItemWithList({
     parentId,
     reloadData,
     activeTenantId,
+    tenantSlug,
     itemUrl,
     isLoading = false,
     allRelatedItems = [],
@@ -168,6 +170,7 @@ function RelatedItemWithList({
             existingValues={existingValues || []}
             category={category}
             itemId={itemId}
+            tenantSlug={tenantSlug}
             updateCb={updateCb}
             config={config}
             relatedItemsAry={relatedItemsAry}
