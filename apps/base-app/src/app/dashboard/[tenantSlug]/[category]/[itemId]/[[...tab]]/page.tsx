@@ -3,7 +3,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import { postCall } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import React, {
     useContext,
     useEffect,
@@ -14,6 +14,7 @@ import React, {
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
+import { useRouter } from "next/navigation";
 
 function CategoryTabs() {
     const { category, itemId, tab, tenantSlug } = useParams() as {
@@ -220,16 +221,6 @@ function CategoryTabs() {
         [activeTenant, category, itemId, showNotification]
     );
 
-    const handleTabChange = useCallback(
-        (newTabSlug: string) => {
-            router.push(
-                `/dashboard/${tenantSlug}/${category}/${itemId}/${newTabSlug}`,
-                { scroll: false }
-            );
-        },
-        [router, tenantSlug, category, itemId]
-    );
-
     const Icon = useMemo(
         () => config[category]?.data?.icon,
         [config, category]
@@ -273,6 +264,7 @@ function CategoryTabs() {
                         existingValues={existingValues}
                         category={category}
                         itemId={existingValues?._id}
+                        tenantSlug={tenantSlug}
                         updateCb={update}
                         config={config}
                         activeTenant={activeTenant}
@@ -284,8 +276,6 @@ function CategoryTabs() {
                         mainRelatedData={mainRelatedData}
                         regularTabData={regularTabData}
                         activeTab={activeTab}
-                        router={router}
-                        onTabChange={handleTabChange}
                         isLoadingMainRelated={isLoadingMainRelated}
                         isLoadingRegularTab={isLoadingRegularTab}
                     ></MainWithTabs>

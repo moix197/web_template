@@ -203,6 +203,7 @@ function ArrayList({
                     config={config}
                     existingValues={existingValues}
                     activeTenantId={activeTenantId}
+                    useDrawerToUpdate={useDrawerToUpdate}
                 ></TableHover>
 
                 {useDrawerToUpdate && (

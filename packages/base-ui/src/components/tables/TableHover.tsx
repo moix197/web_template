@@ -42,6 +42,7 @@ interface TableProps {
     sortableFields?: string[]; // Field names that can be sorted
     currentSortField?: string;
     isLoading?: boolean;
+    useDrawerToUpdate?: boolean;
     currentSortOrder?: "asc" | "desc";
     onSortChange?: (field: string, order: "asc" | "desc") => void;
 }
@@ -67,6 +68,7 @@ const TableHover = ({
     activeTenantId,
     relatedDataByCategory = {},
     sortableFields = [],
+    useDrawerToUpdate = false,
     currentSortField = "",
     currentSortOrder = "asc",
     isLoading = false,
@@ -305,6 +307,9 @@ const TableHover = ({
                                                                 relatedDataByCategory
                                                             }
                                                             display={null}
+                                                            useDrawerToUpdate={
+                                                                useDrawerToUpdate
+                                                            }
                                                             itemUrl={itemUrl}
                                                         ></QuickMenuWithIcons>
                                                     )}
