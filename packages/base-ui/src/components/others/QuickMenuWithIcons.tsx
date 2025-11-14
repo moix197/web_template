@@ -161,14 +161,10 @@ function QuickMenuWithIcons({
                     )}
                 </SolidButton>
             )}
-            {itemUrl && (
+            {itemUrl && useDrawerToUpdate && (
                 <SolidButton
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        window.open(`${itemUrl}${item?._id}`, "_blank");
-                    }}
-                    popoverText="Open in New Tab"
+                    href={`${itemUrl}${item?._id}`}
+                    popoverText={`Open full ${category}`}
                     className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
                     <FaExternalLinkAlt className="h-4 w-4" />

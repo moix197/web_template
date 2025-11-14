@@ -1,12 +1,12 @@
 "use client";
 import { useContext, useEffect, useState, useCallback, useRef } from "react";
-import { TopBar } from "@moix197/base-ui";
+import { TopBar, CommandPalette, CommandPaletteFAB, useKeyboardShortcut } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
-import { useDashboardData } from "@moix197/dashboard";
+import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 
 export default function TenantLayout({
     children,
@@ -14,10 +14,13 @@ export default function TenantLayout({
     children: React.ReactNode;
 }) {
     const router = useRouter();
+    const params = useParams();
     const { session } = useContext(UserSessionDataContext);
     const { activeTenant } = useTenantData();
+    const dashboardContext = useContext(DashboardDataContext);
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const [notifications, setNotifications] = useState<any>(null);
+    const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
     // Store router in ref for maximum stability
     // useRouter() may return new references, but we want a stable callback
@@ -50,6 +53,18 @@ export default function TenantLayout({
         routerRef.current.prefetch(href);
     }, []); // Empty deps = stable forever
 
+    // Keyboard shortcut for Command Palette (Cmd+K / Ctrl+K)
+    useKeyboardShortcut("k", () => setIsPaletteOpen(true));
+
+    // Extract current category and item from URL params
+    const currentCategory = params?.category as string;
+    const currentItemId = params?.itemId as string;
+
+    // Get current item from dashboard context
+    const currentItem = currentItemId && currentCategory && dashboardContext?.[currentCategory]
+        ? dashboardContext[currentCategory]?.find((item: any) => item._id === currentItemId)
+        : null;
+
     return (
         <NavigationProvider prefetch={handlePrefetch}>
             <AutoSaveStatusProvider>
@@ -58,6 +73,18 @@ export default function TenantLayout({
                     activeTenantId={activeTenant?._id}
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications || []}
+                    onCommandPaletteOpen={() => setIsPaletteOpen(true)}
+                />
+                <CommandPalette
+                    isOpen={isPaletteOpen}
+                    onClose={() => setIsPaletteOpen(false)}
+                    currentCategory={currentCategory}
+                    currentItem={currentItem}
+                    dashboardContext={dashboardContext}
+                />
+                <CommandPaletteFAB
+                    onClick={() => setIsPaletteOpen(true)}
+                    isOpen={isPaletteOpen}
                 />
                 <div className="p-2 md:p-6">{children}</div>
             </AutoSaveStatusProvider>

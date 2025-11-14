@@ -83,8 +83,11 @@ const videography_projects = {
         /*{
             type: "newItem",
             category: "tasks",
+            staticValues: {
+                scope: "projects",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 createdBy: "userTenant._id",
@@ -109,8 +112,11 @@ const videography_projects = {
         {
             type: "newItem",
             category: "tasks",
+            staticValues: {
+                scope: "projects",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 createdBy: "userTenant._id",
@@ -135,8 +141,11 @@ const videography_projects = {
         {
             type: "newItem",
             category: "weddings",
+            staticValues: {
+                scope: "projects",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 tenantId: "userTenant.tenantId",
@@ -277,7 +286,7 @@ const videography_projects = {
             related: [
                 {
                     name: "weddings",
-                    relatedValue: "projectId",
+                    relatedValue: "scopeId",
                     passedValue: "_id",
                     //showAtMain: true,
                     /*showAsArrayList: true,
@@ -288,7 +297,7 @@ const videography_projects = {
                 },
                 {
                     name: "tasks",
-                    relatedValue: "projectId",
+                    relatedValue: "scopeId",
                     passedValue: "_id",
                     showAsArrayList: true,
                     useDrawerToUpdate: true,
@@ -327,7 +336,7 @@ const videography_projects = {
                 },
                 {
                     name: "applied_plans",
-                    relatedValue: "projectId",
+                    relatedValue: "scopeId",
                     useDrawerToUpdate: true,
                     showAtMain: true,
                     showAsArrayList: true,
@@ -597,8 +606,8 @@ const videography_projects = {
         targets: [
             {
                 category: "weddings",
-                strategy: "indirect", // Find weddings where wedding.projectId = project._id
-                matchField: "projectId", // The field in weddings to match
+                strategy: "indirect", // Find weddings where wedding.scopeId = project._id
+                matchField: "scopeId", // The field in weddings to match
             },
         ],
     } as AccessMirroringConfig,
@@ -673,7 +682,7 @@ const videography_projects = {
         {
             type: "updateItem",
             category: "weddings",
-            filter: { projectId: "_id" },
+            filter: { scopeId: "_id" },
             insertedItemValues: {
                 "couple.partnerA":
                     "extractedData.relatedItems.weddings.couple.partnerA",

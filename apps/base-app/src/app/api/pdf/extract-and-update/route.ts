@@ -263,7 +263,7 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
                     const modelKey = args.modelKey || category;
 
                     // WORKAROUND: If filter is empty, manually resolve it
-                    // The config has filter: { projectId: "_id" } which should be resolved by runConfigActions
+                    // The config has filter: { scopeId: "_id" } which should be resolved by runConfigActions
                     // but it's coming through empty, so we resolve it manually
 
                     let resolvedFilter = filter;
@@ -272,7 +272,7 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
                         Object.keys(filter).length === 0 &&
                         category === "weddings"
                     ) {
-                        resolvedFilter = { projectId: valuesToPass._id };
+                        resolvedFilter = { scopeId: valuesToPass._id };
 
                         console.log(
                             "Manually resolved filter:",
@@ -283,11 +283,11 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
                     // Check if we have a direct _id or need to find by other fields
                     let targetId = resolvedFilter._id;
 
-                    // If no direct _id but we have projectId filter, find the wedding
-                    if (!targetId && resolvedFilter.projectId) {
+                    // If no direct _id but we have scopeId filter, find the wedding
+                    if (!targetId && resolvedFilter.scopeId) {
                         const foundItem = await checkIfItemExistsOnDb({
                             category,
-                            data: { projectId: resolvedFilter.projectId },
+                            data: { scopeId: resolvedFilter.scopeId },
                             models,
                             modelKey,
                         });
@@ -296,11 +296,11 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
                             targetId = foundItem._id;
                         } else {
                             console.error(
-                                `No ${category} found with projectId:`,
-                                resolvedFilter.projectId
+                                `No ${category} found with scopeId:`,
+                                resolvedFilter.scopeId
                             );
                             throw new Error(
-                                `No ${category} found with projectId: ${resolvedFilter.projectId}`
+                                `No ${category} found with scopeId: ${resolvedFilter.scopeId}`
                             );
                         }
                     }

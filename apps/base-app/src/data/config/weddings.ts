@@ -29,6 +29,9 @@ const weddings = {
     beforeNew: [
         {
             type: "addValue",
+            staticValues: {
+                scope: "projects",
+            },
             userValues: {
                 tenantId: "userTenant.tenantId",
             },
@@ -38,7 +41,7 @@ const weddings = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "projectId",
+                            value: "scopeId",
                         },
                     ],
                     valuesToUse: [
@@ -54,7 +57,8 @@ const weddings = {
     forms: {
         read: {
             values: [
-                { name: "projectId" },
+                { name: "scope" },
+                { name: "scopeId" },
                 { name: "eventDate" },
                 { name: "timezone" },
                 { name: "coverageHours" },
@@ -74,7 +78,13 @@ const weddings = {
         },
         new: [
             {
-                name: "projectId",
+                name: "scope",
+                type: "hidden",
+                defaultValue: "projects",
+                validation: "text",
+            },
+            {
+                name: "scopeId",
                 label: "Project",
                 type: "searchableSelect",
                 validation: "text",
@@ -415,8 +425,12 @@ const weddings = {
             valuesFromParentData: [],
             valuesToUseForNewItem: [
                 {
-                    keyForNewItem: "projectId",
-                    keyToGetValueFrom: "projectId",
+                    keyForNewItem: "scope",
+                    staticValue: "projects",
+                },
+                {
+                    keyForNewItem: "scopeId",
+                    keyToGetValueFrom: "scopeId",
                     useDataFromParent: true,
                 },
                 {
@@ -475,7 +489,7 @@ const weddings = {
         targets: [
             {
                 category: "projects", // Mirror wedding access to projects
-                relationField: "projectId", // wedding.projectId → projects._id
+                relationField: "scopeId", // wedding.scopeId → projects._id
                 strategy: "direct",
             },
         ],

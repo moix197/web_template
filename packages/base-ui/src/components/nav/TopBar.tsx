@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from "react";
 import { NotificationBell, NotificationDropdown } from "@moix197/notifications";
 import { ThemeToggle } from "../buttons/ThemeToggle";
+import { SolidButton } from "../buttons/GeneralButtons";
+import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
 
 interface TopBarProps {
     userTenantId?: string;
@@ -11,6 +13,7 @@ interface TopBarProps {
     title?: string;
     className?: string;
     notifications?: any[];
+    onCommandPaletteOpen?: () => void;
 }
 
 export function TopBar({
@@ -20,6 +23,7 @@ export function TopBar({
     title,
     className = "",
     notifications = [],
+    onCommandPaletteOpen,
 }: TopBarProps) {
     const [showNotifications, setShowNotifications] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
@@ -57,13 +61,28 @@ export function TopBar({
                 )}
             </div>
 
-            {/* Right side - Theme Toggle, Notifications & User Menu */}
+            {/* Right side - Theme Toggle, Command Palette, Notifications & User Menu */}
             <div
                 className="flex w-full justify-end items-center gap-4 relative"
                 ref={dropdownRef}
             >
                 <>
                     <ThemeToggle />
+
+                    {/* Command Palette Button (Desktop only) */}
+                    {onCommandPaletteOpen && (
+                        <SolidButton
+                            onClick={onCommandPaletteOpen}
+                            className="hidden md:flex"
+                            size="icon"
+                            variant="ghost"
+                            aria-label="Open quick navigation (Cmd+K)"
+                            title="Quick navigation (⌘K)"
+                        >
+                            <FaCompass size={18} />
+                        </SolidButton>
+                    )}
+
                     <NotificationBell
                         notifications={notifications}
                         onOpenDropdown={() =>

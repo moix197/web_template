@@ -63,7 +63,7 @@ const applied_plans = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "projectId",
+                            value: "scopeId",
                         },
                     ],
                     skipNotFound: false,
@@ -116,7 +116,8 @@ const applied_plans = {
     forms: {
         read: {
             values: [
-                { name: "projectId" },
+                { name: "scope" },
+                { name: "scopeId" },
                 { name: "planName" },
                 { name: "planDescription" },
                 { name: "basePrice" },
@@ -163,7 +164,13 @@ const applied_plans = {
                 validation: "textAllowEmptyString",
             },
             {
-                name: "projectId",
+                name: "scope",
+                type: "hidden",
+                defaultValue: "projects",
+                validation: "text",
+            },
+            {
+                name: "scopeId",
                 type: "hidden",
                 validation: "textAllowEmptyString",
             },

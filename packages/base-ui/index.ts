@@ -41,6 +41,9 @@ export { SelectionGridRelatedWrapper } from "./src/components/generic/SelectionG
 export { GenericModal } from "./src/components/modals/GenericModal";
 export { GenericTabs } from "./src/components/tabs/GenericTabs";
 export { GenericTabItem } from "./src/components/tabs/GenericTabItem";
+export { CommandPalette } from "./src/components/navigation/CommandPalette";
+export { CommandPaletteFAB } from "./src/components/navigation/CommandPaletteFAB";
+export type { RelatedItem, RelatedItemsSection, CommandPaletteConfig } from "./src/types/navigation";
 export { AlertBanner } from "./src/components/alerts/AlertBanner";
 export type { AlertBannerProps } from "./src/components/alerts/AlertBanner";
 export { ExpiryAlert } from "./src/components/alerts/ExpiryAlert";

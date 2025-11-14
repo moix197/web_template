@@ -954,4 +954,386 @@ in order to run the replica set the first tmie you need to :
 1. Create a tunnel by runing this command in a terminal ssh -L 27018:localhost:27017 deploy-staging@94.72.117.179 -N
 2. Then connect trough mongoDB compass witht the correct conneciton string.
 
+---
+
+## 🔍 Command Palette & Contextual Navigation
+
+### Overview
+
+The **Command Palette** (Cmd+K) provides instant access to related items based on your current page. It uses explicit relationship configuration to show parent items and siblings using cached data with no duplicate API calls.
+
+### Quick Start
+
+1. **Navigate to any detail page** (e.g., viewing a Task)
+2. **Press `Cmd+K`** (Mac) or `Ctrl+K` (Windows)
+3. **See related items**:
+   - **Parent** - The parent item (e.g., Project)
+   - **Siblings** - Other items with the same parent (e.g., other Tasks in the Project)
+4. **Click any item** → Navigate instantly (data is already cached)
+5. **Press `Esc`** → Close palette
+
+### Configuration
+
+The Command Palette uses a unified `commandPaletteConfig` that includes both navigation behavior and optional parent relationships.
+
+**For items WITH a parent (e.g., Tasks):**
+
+```typescript
+// tasks.ts config
+const tasksConfig = {
+    data: {
+        name: "tasks",
+        singularName: "Task",
+        pluralName: "Tasks"
+    },
+
+    // Unified Command Palette configuration
+    commandPaletteConfig: {
+        enabled: true,           // Enable/disable (default: true)
+        showParent: true,        // Show parent item (default: true)
+        showSiblings: true,      // Show sibling items (default: true)
+        maxSiblings: 5,         // Limit siblings (default: 5)
+        parentRelationship: {
+            category: "projects",      // Parent category name
+            foreignKey: "projectId",   // Field in task linking to parent
+            parentKey: "_id"           // Field in parent (default: "_id")
+        }
+    },
+
+    forms: {
+        update: {
+            values: [
+                {
+                    name: "projectId",
+                    type: "select",
+                    options: "projects"
+                }
+            ]
+        }
+    }
+};
+```
+
+**For items WITHOUT a parent (e.g., Projects):**
+
+```typescript
+// projects.ts config
+const projectsConfig = {
+    data: {
+        name: "projects",
+        singularName: "Project",
+        pluralName: "Projects"
+    },
+
+    // Show siblings only (no parent)
+    commandPaletteConfig: {
+        enabled: true,
+        showSiblings: true,
+        maxSiblings: 5,
+        // No parentRelationship = shows all other Projects as siblings
+    }
+};
+```
+
+### How It Works
+
+**For items WITH a parent (e.g., Tasks):**
+1. **Parent Relationship Defined** - Config includes `parentRelationship`
+2. **Foreign Key Lookup** - System reads foreign key from item (e.g., `task.projectId`)
+3. **Fetch Parent** - Uses `getAllItems(parentCategory, { [parentKey]: foreignKeyValue })`
+4. **Fetch Siblings** - Uses `getAllItems(currentCategory, { [foreignKey]: foreignKeyValue })`
+5. **Cache Usage** - All queries leverage DashboardDataContext cache (no duplicate API calls)
+
+**Result**: Task palette shows **Parent Project** + **Sibling Tasks** (same projectId)
+
+**For items WITHOUT a parent (e.g., Projects):**
+1. **No Parent Relationship** - Config omits `parentRelationship`
+2. **Fetch All Siblings** - Uses `getAllItems(currentCategory)` to get all items
+3. **Filter Current** - Removes current item from list
+4. **Apply Limit** - Shows up to `maxSiblings` items (default: 5)
+
+**Result**: Project palette shows **Sibling Projects** (all other projects, limited by maxSiblings)
+
+### Configuration Options
+
+All Command Palette behavior is configured through a single `commandPaletteConfig` object:
+
+```typescript
+commandPaletteConfig: {
+    // Navigation Behavior
+    enabled?: boolean;           // Enable/disable (default: true)
+    showParent?: boolean;        // Show parent item (default: true)
+    showSiblings?: boolean;      // Show sibling items (default: true)
+    maxSiblings?: number;        // Limit siblings (default: 5)
+
+    // Optional: Parent Relationship
+    parentRelationship?: {
+        category: string;        // Parent category name (e.g., "projects")
+        foreignKey: string;      // Field in current item linking to parent
+        parentKey?: string;      // Field in parent to match (default: "_id")
+    }
+}
+```
+
+**Defaults (if not specified):**
+- `enabled: true` - Command Palette enabled for category
+- `showParent: true` - Shows parent if `parentRelationship` exists
+- `showSiblings: true` - Shows siblings (contextual or all items)
+- `maxSiblings: 5` - Limits sibling count
+- `parentRelationship: undefined` - No parent (shows all siblings)
+
+### Examples
+
+**Example 1: Task → Project (Parent + Siblings)**
+```typescript
+// User viewing: Task "Design Header"
+// Command Palette shows:
+// ┌─────────────────────────────────┐
+// │ 🔗 Related to "Task: Design Header" │
+// ├─────────────────────────────────┤
+// │ 📁 PARENT                       │
+// │ Project ABC                     │
+// │                                 │
+// │ ↔️ SIBLINGS (4)                 │
+// │ Task - Build Footer             │
+// │ Task - Add Navigation           │
+// │ Task - Design Hero Section      │
+// │ Task - Setup Database           │
+// └─────────────────────────────────┘
+```
+
+**Example 2: Project → Siblings Only (No Parent)**
+```typescript
+// User viewing: Project "Website Redesign"
+// Command Palette shows:
+// ┌─────────────────────────────────┐
+// │ 🔗 Related to "Project: Website Redesign" │
+// ├─────────────────────────────────┤
+// │ ↔️ SIBLINGS (5)                 │
+// │ Project - Mobile App            │
+// │ Project - Branding Update       │
+// │ Project - E-commerce Platform   │
+// │ Project - Marketing Campaign    │
+// │ Project - SEO Optimization      │
+// └─────────────────────────────────┘
+```
+
+**Example 3: Invoice → Contact (Parent Only)**
+```typescript
+// User viewing: Invoice #1234
+// Command Palette shows:
+// ┌─────────────────────────────────┐
+// │ 🔗 Related to "Invoice #1234"   │
+// ├─────────────────────────────────┤
+// │ 📁 PARENT                       │
+// │ Contact - John Smith            │
+// └─────────────────────────────────┘
+```
+
+**Example 4: Custom Configuration**
+```typescript
+// tasks.ts - Limit siblings to 3
+const tasksConfig = {
+    data: { name: "tasks" },
+
+    // Unified configuration
+    commandPaletteConfig: {
+        enabled: true,
+        showParent: true,
+        showSiblings: true,
+        maxSiblings: 3,  // Only show 3 siblings
+        parentRelationship: {
+            category: "projects",
+            foreignKey: "projectId",
+            parentKey: "_id"
+        }
+    },
+
+    forms: {
+        update: {
+            values: [
+                {
+                    name: "projectId",
+                    type: "select",
+                    options: "projects"
+                }
+            ]
+        }
+    }
+};
+```
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Cmd+K` / `Ctrl+K` | Open Command Palette |
+| `Esc` | Close palette |
+| `Click item` | Navigate to item |
+
+### Performance
+
+**Zero API Calls** - The Command Palette uses `getAllItems()` from DashboardDataContext, which:
+- Checks cache first (instant if data exists)
+- Only fetches if not cached
+- Shares cache with rest of dashboard
+- Updates via WebSocket automatically
+
+**Result**: Instant navigation with always-fresh data.
+
+### Troubleshooting
+
+**Problem: No related items showing (for items WITH parent)**
+
+**Solution**:
+1. **Add `commandPaletteConfig` with `parentRelationship`**:
+```typescript
+commandPaletteConfig: {
+    enabled: true,
+    showParent: true,
+    showSiblings: true,
+    parentRelationship: {
+        category: "projects",      // Parent category name
+        foreignKey: "projectId",   // Field in current item
+        parentKey: "_id"           // Field in parent (optional)
+    }
+}
+```
+2. Verify the current item has data in the foreign key field (e.g., `task.projectId` exists)
+3. Ensure the parent category exists in config (e.g., "projects")
+4. Check console logs for debugging info (search for `[useRelatedItems]`)
+
+**Problem: No siblings showing (for items WITHOUT parent)**
+
+**Solution**: Add `commandPaletteConfig` to enable siblings:
+```typescript
+commandPaletteConfig: {
+    enabled: true,
+    showSiblings: true,
+    maxSiblings: 5
+    // No parentRelationship = shows all items in category
+}
+```
+
+**Problem: Wrong parent category**
+
+**Solution**: Update the `parentRelationship.category` field:
+```typescript
+commandPaletteConfig: {
+    parentRelationship: {
+        category: "correct-parent-category",  // ← Fix category name
+        foreignKey: "parentId"
+    }
+}
+```
+
+**Problem: Too many/few siblings showing**
+
+**Solution**: Adjust `maxSiblings`:
+```typescript
+commandPaletteConfig: {
+    maxSiblings: 10  // Show up to 10 siblings
+}
+```
+
+**Problem: Parent not found**
+
+**Solution**: Verify `parentKey` matches the field in parent collection:
+```typescript
+commandPaletteConfig: {
+    parentRelationship: {
+        category: "projects",
+        foreignKey: "projectId",
+        parentKey: "_id"  // Must match field in projects collection
+    }
+}
+```
+
+### Future Enhancements
+
+**Phase 2: History Browser** (Coming Soon)
+- Recent pages visited (localStorage)
+- Time-based grouping (Today, Yesterday, This Week)
+- Quick navigation back to previous work
+
+**Phase 3: Quick Actions** (Coming Soon)
+- Config-defined actions (e.g., "New Task in this Project")
+- Direct creation without leaving current page
+- Bulk operations
+
+**Phase 4: Context Bar** (Coming Soon)
+- Alternative to traditional breadcrumbs
+- Visual parent/sibling browsing
+- Inline without modal
+
+### Technical Details
+
+**Location**:
+- Hook: `packages/base-ui/src/hooks/useRelatedItems.ts`
+- Component: `packages/base-ui/src/components/navigation/CommandPalette.tsx`
+- Integration: `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`
+
+**Dependencies**:
+- `DashboardDataContext` - For `getAllItems()` and `config`
+- `GenericModal` - Reused modal component
+- `useKeyboardShortcut` - Generic keyboard listener hook
+
+**How Relationships Work**:
+
+**Scenario 1: Items WITH parent (e.g., Task → Project)**
+1. Reads `commandPaletteConfig.parentRelationship` from category config
+2. Gets foreign key value from current item (e.g., `task.projectId`)
+3. Handles both object references and string IDs automatically
+4. Uses `getAllItems(parentCategory, { [parentKey]: parentId })` to fetch parent
+5. Uses `getAllItems(currentCategory, { [foreignKey]: parentId })` to fetch siblings (same parent)
+6. All queries use existing cache, no duplicate fetches
+
+**Scenario 2: Items WITHOUT parent (e.g., Project)**
+1. No `parentRelationship` in config
+2. Uses `getAllItems(currentCategory)` to fetch all items in category
+3. Filters out current item
+4. Limits to `maxSiblings` (default: 5)
+5. All queries use existing cache
+
+**Example Flow for Task → Project (WITH parent)**:
+```typescript
+// 1. Config defines relationship
+commandPaletteConfig: {
+    parentRelationship: {
+        category: "projects",
+        foreignKey: "projectId",
+        parentKey: "_id"
+    }
+}
+
+// 2. Hook reads foreign key from current task
+const parentId = task.projectId; // e.g., "proj_123"
+
+// 3. Fetch parent project
+const parentItems = await getAllItems("projects", { _id: "proj_123" });
+
+// 4. Fetch sibling tasks (same projectId)
+const siblings = await getAllItems("tasks", { projectId: "proj_123" });
+```
+
+**Example Flow for Project (WITHOUT parent)**:
+```typescript
+// 1. Config has no parentRelationship
+commandPaletteConfig: {
+    enabled: true,
+    showSiblings: true,
+    maxSiblings: 5
+}
+
+// 2. Fetch all projects
+const allProjects = await getAllItems("projects");
+
+// 3. Filter and limit
+const siblings = allProjects
+    .filter(p => p._id !== currentProject._id)
+    .slice(0, 5);
+```
+
+---
+
 **Built with ❤️ using Next.js, TypeScript, and MongoDB**

@@ -14,7 +14,8 @@ export type TaskPriority = "low" | "normal" | "high" | "urgent";
 export interface TaskDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
-    projectId: Types.ObjectId; // ref Project
+    scope?: string;
+    scopeId?: Types.ObjectId;
     parentTaskId?: Types.ObjectId; // ref Task (subtask)
     seqId: number;
 
@@ -92,11 +93,12 @@ const TaskSchema = new Schema<TaskDoc>(
             required: true,
             index: true,
         },
-        projectId: {
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
-            required: true,
+            required: false,
             index: true,
+            refPath: 'scope' // Dynamic reference based on scope field
         },
         seqId: { type: Number, index: true, unique: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
@@ -172,7 +174,8 @@ const TaskSchema = new Schema<TaskDoc>(
 );
 
 // Indexes for speed
-TaskSchema.index({ tenantId: 1, projectId: 1, status: 1 });
+TaskSchema.index({ tenantId: 1, scopeId: 1 }); // Filter by parent scope
+TaskSchema.index({ tenantId: 1, scopeId: 1, status: 1 }); // Filter by parent and status
 TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
