@@ -571,7 +571,8 @@ async function runConfigActions(options: {
                     // Build task data from template and segment
                     const taskData: any = {
                         tenantId: resultValues.tenantId,
-                        projectId: resultValues.projectId,
+                        scope: resultValues.scope,
+                        scopeId: resultValues.scopeId,
                         kind: template.kind,
                         title: interpolateString(template.title, resultValues),
                         description: template.description

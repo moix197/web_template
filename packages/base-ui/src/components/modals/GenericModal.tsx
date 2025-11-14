@@ -19,7 +19,8 @@ type GenericModalProps = {
         | "4xl"
         | "5xl"
         | "6xl"
-        | "7xl";
+        | "7xl"
+        | "full";
 };
 
 //prettier-ignore
@@ -40,7 +41,8 @@ const theme = {
       "4xl": "max-w-4xl",
       "5xl": "max-w-5xl",
       "6xl": "max-w-6xl",
-      "7xl": "max-w-7xl"
+      "7xl": "max-w-7xl",
+      "full": "w-full h-full max-w-full max-h-full m-0"
     },
     "positions": {
       "top-left": "items-start justify-start",

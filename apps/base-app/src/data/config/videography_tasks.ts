@@ -20,6 +20,19 @@ const videography_tasks = {
         clearForm: true,
     },
 
+    commandPaletteConfig: {
+        // Optional: Parent Relationship
+        enabled: true, // Enable/disable (default: true)
+        showParent: true, // Show parent item (default: true)
+        showSiblings: true, // Show sibling items (default: true)
+        maxSiblings: 5, // Limit siblings (default: 5)
+        parentRelationship: {
+            category: "projects", // Dynamic parent category from scope field
+            foreignKey: "scopeId", // Field in task that links to parent
+            parentKey: "_id", // Field in parent to match (default: "_id")
+        },
+    },
+
     // Enable assigned view toggle
     views: {
         enabled: true,
@@ -94,6 +107,7 @@ const videography_tasks = {
             type: "addValue",
             staticValues: {
                 kind: "video_task",
+                scope: "projects",
             },
             userValues: {
                 createdBy: "userTenant._id",
@@ -106,7 +120,7 @@ const videography_tasks = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "projectId",
+                            value: "scopeId",
                         },
                     ],
                     valuesToUse: [
@@ -125,8 +139,8 @@ const videography_tasks = {
             type: "sendNotification",
             recipients: {
                 type: "relatedMembers",
-                relationField: "projectId",
-                scope: "projects",
+                relationField: "scopeId",
+                scope: "scope",
             },
             notification: {
                 title: "New Task Created",
@@ -143,8 +157,8 @@ const videography_tasks = {
             type: "sendEmail",
             recipients: {
                 type: "relatedMembers",
-                relationField: "projectId",
-                scope: "projects",
+                relationField: "scopeId",
+                scope: "scope",
             },
             email: {
                 subject: "New task in {projectTitle}",
@@ -168,7 +182,8 @@ const videography_tasks = {
                 { name: "status" },
                 { name: "priority" },
                 { name: "description" },
-                { name: "projectId" },
+                { name: "scope" },
+                { name: "scopeId" },
                 { name: "dueAt" },
                 { name: "estimateMin" },
                 { name: "actualMin" },
@@ -183,8 +198,8 @@ const videography_tasks = {
         },
         new: [
             {
-                name: "projectId",
-                label: "Project",
+                name: "scopeId",
+                label: "Parent",
                 type: "hidden",
                 validation: "textAllowEmptyString",
             },
@@ -604,8 +619,19 @@ const videography_tasks = {
                     ],
                 },
                 {
-                    name: "projectId",
-                    label: "Project",
+                    name: "scope",
+                    label: "Parent Type",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "projects", name: "Project" },
+                        { value: "weddings", name: "Wedding" },
+                        { value: "tasks", name: "Task" },
+                    ],
+                },
+                {
+                    name: "scopeId",
+                    label: "Parent Item",
                     type: "searchableSelect",
                     validation: "textAllowEmptyString",
                     keyToUseAsValue: "_id",
@@ -809,14 +835,14 @@ const videography_tasks = {
         targets: [
             {
                 category: "projects", // Mirror task access to projects
-                relationField: "projectId", // task.projectId → projects._id
+                relationField: "scopeId", // task.scopeId → projects._id
                 strategy: "direct",
             },
             {
                 category: "weddings", // Mirror task access to weddings
-                relationField: "projectId", // task.projectId → projects.projectId
+                relationField: "scopeId", // task.scopeId → weddings.scopeId
                 strategy: "indirect",
-                matchField: "projectId",
+                matchField: "scopeId",
             },
         ],
     } as AccessMirroringConfig,

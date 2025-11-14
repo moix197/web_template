@@ -70,8 +70,9 @@ export function CloseButton({
             className={`
                 inline-flex items-center justify-center
                 rounded-lg
-                focus:outline-none focus:ring-2 focus:ring-third focus:ring-offset-2
+                focus:outline-none 
                 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-transparent p-1 py-1 px-1
+                
                 ${sizes[size]}
                 ${variants[variant]}
                 ${className}

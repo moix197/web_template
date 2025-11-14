@@ -15,10 +15,11 @@ export type CommentVisibility =
 export interface CommentDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
-    projectId: Types.ObjectId;
+    scope?: string;
+    scopeId?: Types.ObjectId;
     taskId?: Types.ObjectId; // required if scope = "task"
 
-    scope: CommentScope;
+    commentScope: CommentScope;
     visibility: CommentVisibility;
 
     body: string; // markdown/plain
@@ -44,15 +45,16 @@ const CommentSchema = new Schema<CommentDoc>(
             required: true,
             index: true,
         },
-        projectId: {
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
-            required: true,
+            required: false,
             index: true,
+            refPath: 'scope' // Dynamic reference based on scope field
         },
         taskId: { type: Schema.Types.ObjectId, ref: "Task" },
 
-        scope: {
+        commentScope: {
             type: String,
             enum: ["project", "task"],
             required: true,
@@ -86,8 +88,13 @@ const CommentSchema = new Schema<CommentDoc>(
 );
 
 // Speedy filters
-CommentSchema.index({ tenantId: 1, projectId: 1, scope: 1, createdAt: -1 });
-CommentSchema.index({ tenantId: 1, taskId: 1, createdAt: -1 });
+CommentSchema.index({
+    tenantId: 1,
+    scopeId: 1,
+    commentScope: 1,
+    createdAt: -1,
+});
+CommentSchema.index({ tenantId: 1, createdAt: -1 });
 
 const Comment = models.Comment || model<CommentDoc>("Comment", CommentSchema);
 
