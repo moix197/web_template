@@ -123,9 +123,10 @@ function RelatedListInput({
     async function handleAction(item: any, action: any): Promise<void> {
         const itemId = item._id;
 
-        // Edit action - just open inline form, no API call
+        // Edit action - toggle inline form open/closed, no API call
         if (action.actionType === "edit") {
-            setEditingItemId(itemId);
+            // Toggle: if already editing this item, close it; otherwise open it
+            setEditingItemId(editingItemId === itemId ? null : itemId);
             return;
         }
 
@@ -230,8 +231,8 @@ function RelatedListInput({
     // Render list content (used in both standalone and embedded modes)
     const renderListContent = () => (
         <>
-                    {/* Add New Button */}
-                    {relatedItem?.allowAddNew && (
+                    {/* Add New Button - hidden when inline form is open */}
+                    {relatedItem?.allowAddNew && !showInlineForm && (
                         <div className="pb-6 border-gray-700">
                             <SolidButton
                                 className="w-full bg-blue-700 hover:bg-blue-600"
@@ -248,27 +249,30 @@ function RelatedListInput({
                                     <span>Add New {singularName}</span>
                                 </span>
                             </SolidButton>
-                            {/* Inline Form - appears under button */}
-                            {relatedItem?.useInlineForm && createNew && (
-                                <FormInline
-                                    updateValues={{
-                                        name: `_create_${relatedItem.name}`,
-                                        values: config[relatedItem.name]?.forms
-                                            ?.new,
-                                    }}
-                                    category={relatedItem.name}
-                                    item={{}}
-                                    show={showInlineForm}
-                                    resetValues={() => setShowInlineForm(false)}
-                                    cb={async (newItem: any) => {
-                                        await createNew(
-                                            newItem,
-                                            relatedItem.name
-                                        );
-                                        setShowInlineForm(false);
-                                    }}
-                                />
-                            )}
+                        </div>
+                    )}
+                    {/* Inline Form - appears when button is clicked */}
+                    {relatedItem?.useInlineForm && createNew && (
+                        <div className="pb-6">
+                            <FormInline
+                                updateValues={{
+                                    name: `_create_${relatedItem.name}`,
+                                    values: config[relatedItem.name]?.forms
+                                        ?.new,
+                                }}
+                                category={relatedItem.name}
+                                item={{}}
+                                show={showInlineForm}
+                                operationType="create"
+                                resetValues={() => setShowInlineForm(false)}
+                                cb={async (newItem: any) => {
+                                    await createNew(
+                                        newItem,
+                                        relatedItem.name
+                                    );
+                                    setShowInlineForm(false);
+                                }}
+                            />
                         </div>
                     )}
                     {itemCount === 0 ? (
@@ -478,6 +482,7 @@ function RelatedListInput({
                             }}
                             category={relatedItem.name}
                             item={newItemTrigger}
+                            operationType="create"
                             resetValues={() => setNewItemTrigger(null)}
                             cb={async (newItem: any) => {
                                 await createNew(newItem, relatedItem.name);
@@ -535,6 +540,7 @@ function RelatedListInput({
                         }}
                         category={relatedItem.name}
                         item={newItemTrigger}
+                        operationType="create"
                         resetValues={() => setNewItemTrigger(null)}
                         cb={async (newItem: any) => {
                             await createNew(newItem, relatedItem.name);

@@ -125,6 +125,12 @@ async function create(req: Request): Promise<CreateResponse> {
         getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
         broadcastCb: broadcastCallback,
+        getConfigByCategoryCb: (category: string, industry?: string) => {
+            const configs = getConfigByCategory(
+                industry || userTenant?.tenantId?.industry
+            );
+            return configs[category];
+        },
     });
 
     const modelKey = categoryConfig?.data?.model;
@@ -175,6 +181,12 @@ async function create(req: Request): Promise<CreateResponse> {
             modelKey,
         },
         broadcastCb: broadcastCallback,
+        getConfigByCategoryCb: (category: string, industry?: string) => {
+            const configs = getConfigByCategory(
+                industry || userTenant?.tenantId?.industry
+            );
+            return configs[category];
+        },
     });
 
     const insertedItem = resultValues;

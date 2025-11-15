@@ -113,6 +113,44 @@ const applied_plans = {
         },
     ],
 
+    afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "applied_to",
+                "from.kind": "applied_plans",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Applied plan ID
+                "to.id": "scopeId", // Parent ID (project, subscription, etc.)
+                "to.kind": "scope", // Gets value from applied_plan.scope field
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+    ],
+
+    afterDelete: [
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "from.id": "_id", // Delete relationships where applied_plan is the "from" side
+                "from.kind": "applied_plans",
+            },
+        },
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "to.id": "_id", // Delete relationships where applied_plan is the "to" side
+                "to.kind": "applied_plans",
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [

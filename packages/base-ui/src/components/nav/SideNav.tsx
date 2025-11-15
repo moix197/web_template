@@ -22,6 +22,7 @@ import { LogOutButton } from "@moix197/web_auth";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
+import { CollapsibleNavItem } from "./CollapsibleNavItem";
 
 //prettier-ignore
 const theme = {
@@ -108,6 +109,9 @@ type NavItem = {
     label: string;
     icon?: FC<SVGProps<SVGSVGElement>>;
     onClick?: () => void;
+    navParent?: string; // Category name to nest under
+    navOrder?: number; // Order within parent
+    categoryKey?: string; // The config key for this nav item
 };
 
 type SideNavProps = {
@@ -143,6 +147,7 @@ function SideNav({
     activeTenantId,
 }: SideNavProps) {
     const [isOpen, setIsOpen] = useState(false);
+    const [openCollapses, setOpenCollapses] = useState<Set<string>>(new Set());
     const params = useParams();
     const pathName = usePathname();
     const { getAllItems } = useContext(DashboardDataContext);
@@ -164,6 +169,28 @@ function SideNav({
     const handlePrefetch = (href: string) => {
         if (!href || !activeTenantId) return;
         prefetchDashboardData(getAllItems, { href });
+    };
+
+    // Handle label click: navigate + ensure collapse is open
+    const handleLabelClick = (categoryKey: string) => {
+        setOpenCollapses((prev) => {
+            const next = new Set(prev);
+            next.add(categoryKey);
+            return next;
+        });
+    };
+
+    // Handle chevron click: toggle collapse only (no navigation)
+    const handleChevronToggle = (categoryKey: string) => {
+        setOpenCollapses((prev) => {
+            const next = new Set(prev);
+            if (next.has(categoryKey)) {
+                next.delete(categoryKey);
+            } else {
+                next.add(categoryKey);
+            }
+            return next;
+        });
     };
 
     const lastSegment = useMemo(
@@ -252,63 +279,205 @@ function SideNav({
                         </SidebarItemGroup>
                     )}
                     <SidebarItemGroup>
-                        {navItems.map((item: NavItem, index: number) =>
-                            item?.href ? (
-                                <Link href={item.href} className="mb-0">
-                                    <SidebarItem
-                                        as={"span"}
-                                        key={`nav-item-${index}`}
-                                        className={`!cursor-pointer`}
-                                        icon={item?.icon}
-                                        active={
-                                            params?.category ==
-                                                item.href.split("/")[
-                                                    item.href.split("/")
-                                                        .length - 1
-                                                ] ||
-                                            (!params?.category &&
-                                                item.label.toLowerCase() ==
-                                                    "home")
-                                        }
-                                        onMouseEnter={
-                                            !isTouch
-                                                ? () => {
-                                                      handlePrefetch(
-                                                          item.href!
-                                                      );
-                                                      router.prefetch(
-                                                          item.href!
-                                                      );
-                                                  }
-                                                : undefined
-                                        }
-                                        onTouchStart={
-                                            isTouch
-                                                ? () => {
-                                                      handlePrefetch(
-                                                          item.href!
-                                                      );
-                                                      router.prefetch(
-                                                          item.href!
-                                                      );
-                                                  }
-                                                : undefined
-                                        }
-                                    >
-                                        {item.label}
-                                    </SidebarItem>
-                                </Link>
-                            ) : (
-                                <SidebarItem
-                                    className={`!cursor-pointer`}
-                                    onClick={() => item?.onClick?.()}
-                                    key={`nav-item-${index}`}
-                                    icon={item?.icon}
-                                >
-                                    {item.label}
-                                </SidebarItem>
-                            )
-                        )}
+                        {/* Organize items: top-level and nested */}
+                        {(() => {
+                            // Separate top-level items and children
+                            const topLevelItems = navItems.filter(
+                                (item) => !item.navParent
+                            );
+                            const childrenMap = navItems.reduce((acc, item) => {
+                                if (item.navParent) {
+                                    if (!acc[item.navParent]) {
+                                        acc[item.navParent] = [];
+                                    }
+                                    acc[item.navParent].push(item);
+                                }
+                                return acc;
+                            }, {} as Record<string, NavItem[]>);
+                            return topLevelItems.map(
+                                (item: NavItem, index: number) => {
+                                    const children =
+                                        childrenMap[item.categoryKey || ""] ||
+                                        [];
+                                    const hasChildren = children.length > 0;
+                                    const isExpanded = openCollapses.has(
+                                        item.categoryKey || ""
+                                    );
+
+                                    // If item has children, render as collapsible with dual-purpose interaction
+                                    if (hasChildren) {
+                                        return (
+                                            <CollapsibleNavItem
+                                                key={`nav-item-${index}`}
+                                                icon={item?.icon}
+                                                label={item.label}
+                                                href={item.href || "#"}
+                                                isOpen={isExpanded}
+                                                onToggle={() =>
+                                                    handleChevronToggle(
+                                                        item.categoryKey || ""
+                                                    )
+                                                }
+                                                onLabelClick={() =>
+                                                    handleLabelClick(
+                                                        item.categoryKey || ""
+                                                    )
+                                                }
+                                                onPrefetch={() =>
+                                                    handlePrefetch(
+                                                        item.href || ""
+                                                    )
+                                                }
+                                                isTouch={isTouch}
+                                            >
+                                                {children
+                                                    .sort((a, b) => {
+                                                        const getOrder = (
+                                                            navOrder?: number
+                                                        ) =>
+                                                            navOrder ===
+                                                            undefined
+                                                                ? Infinity
+                                                                : navOrder;
+                                                        return (
+                                                            getOrder(
+                                                                a.navOrder
+                                                            ) -
+                                                            getOrder(b.navOrder)
+                                                        );
+                                                    })
+                                                    .map((child, childIndex) =>
+                                                        child?.href ? (
+                                                            <SidebarItem
+                                                                key={`nav-child-${childIndex}`}
+                                                                as={Link}
+                                                                href={
+                                                                    child.href
+                                                                }
+                                                                className={`!cursor-pointer ml-6`}
+                                                                icon={
+                                                                    child?.icon
+                                                                }
+                                                                active={
+                                                                    params?.category ==
+                                                                    child.href.split(
+                                                                        "/"
+                                                                    )[
+                                                                        child.href.split(
+                                                                            "/"
+                                                                        )
+                                                                            .length -
+                                                                            1
+                                                                    ]
+                                                                }
+                                                                onMouseEnter={
+                                                                    !isTouch
+                                                                        ? () => {
+                                                                              handlePrefetch(
+                                                                                  child.href!
+                                                                              );
+                                                                              router.prefetch(
+                                                                                  child.href!
+                                                                              );
+                                                                          }
+                                                                        : undefined
+                                                                }
+                                                                onTouchStart={
+                                                                    isTouch
+                                                                        ? () => {
+                                                                              handlePrefetch(
+                                                                                  child.href!
+                                                                              );
+                                                                              router.prefetch(
+                                                                                  child.href!
+                                                                              );
+                                                                          }
+                                                                        : undefined
+                                                                }
+                                                            >
+                                                                {child.label}
+                                                            </SidebarItem>
+                                                        ) : (
+                                                            <SidebarItem
+                                                                className={`!cursor-pointer`}
+                                                                onClick={() =>
+                                                                    child?.onClick?.()
+                                                                }
+                                                                key={`nav-child-${childIndex}`}
+                                                                icon={
+                                                                    child?.icon
+                                                                }
+                                                            >
+                                                                {child.label}
+                                                            </SidebarItem>
+                                                        )
+                                                    )}
+                                            </CollapsibleNavItem>
+                                        );
+                                    }
+
+                                    // Render as regular item if no children
+                                    return item?.href ? (
+                                        <Link
+                                            href={item.href}
+                                            className="mb-0"
+                                            key={`nav-item-${index}`}
+                                        >
+                                            <SidebarItem
+                                                as={"span"}
+                                                className={`!cursor-pointer`}
+                                                icon={item?.icon}
+                                                active={
+                                                    params?.category ==
+                                                        item.href.split("/")[
+                                                            item.href.split("/")
+                                                                .length - 1
+                                                        ] ||
+                                                    (!params?.category &&
+                                                        item.label.toLowerCase() ==
+                                                            "home")
+                                                }
+                                                onMouseEnter={
+                                                    !isTouch
+                                                        ? () => {
+                                                              handlePrefetch(
+                                                                  item.href!
+                                                              );
+                                                              router.prefetch(
+                                                                  item.href!
+                                                              );
+                                                          }
+                                                        : undefined
+                                                }
+                                                onTouchStart={
+                                                    isTouch
+                                                        ? () => {
+                                                              handlePrefetch(
+                                                                  item.href!
+                                                              );
+                                                              router.prefetch(
+                                                                  item.href!
+                                                              );
+                                                          }
+                                                        : undefined
+                                                }
+                                            >
+                                                {item.label}
+                                            </SidebarItem>
+                                        </Link>
+                                    ) : (
+                                        <SidebarItem
+                                            className={`!cursor-pointer`}
+                                            onClick={() => item?.onClick?.()}
+                                            key={`nav-item-${index}`}
+                                            icon={item?.icon}
+                                        >
+                                            {item.label}
+                                        </SidebarItem>
+                                    );
+                                }
+                            );
+                        })()}
                     </SidebarItemGroup>
                 </SidebarItems>
                 {user && (

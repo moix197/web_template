@@ -82,7 +82,10 @@ export function SaveStatusIndicator({
 
             {status === "modified" && (
                 <div className="flex items-center justify-center">
-                    <SolidButton className="w-3 h-3 p-0 border-3 border-primary dark:border-fourth outline-1 outline-yellow-500  rounded-full bg-yellow-500"></SolidButton>
+                    <SolidButton
+                        className="w-3 h-3 p-0 border-3 border-primary dark:border-fourth outline-1 outline-yellow-500 rounded-full bg-yellow-500 hover:bg-yellow-500"
+                        popoverText="Unsaved changes - will auto-save when you unfocus this field"
+                    />
                 </div>
             )}
         </div>

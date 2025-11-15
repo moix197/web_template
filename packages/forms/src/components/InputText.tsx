@@ -227,13 +227,28 @@ function InputText({
                         color={error ? "failure" : "custom"}
                         className="w-full"
                         placeholder={placeholder}
-                        value={!isChild ? value : value[childName]}
+                        value={!isChild ? (value ?? "") : (value[childName] ?? "")}
                         disabled={disable}
                         onBlur={(e) => {
                             // Validate emails on blur
                             if (validation === "email") {
                                 validate(e.target.value, validation, true);
                             }
+
+                            // Convert number fields to actual numbers on blur
+                            if (type === "number" && e.target.value !== "") {
+                                const numValue = parseFloat(e.target.value);
+                                if (!isNaN(numValue)) {
+                                    if (isChild) {
+                                        const newVal = JSON.parse(JSON.stringify(value));
+                                        newVal[childName] = numValue;
+                                        setValue(newVal);
+                                    } else {
+                                        setValue(numValue);
+                                    }
+                                }
+                            }
+
                             triggerSave();
                             // Only clear validation error if it's not an email validation or if email is valid
                             if (
@@ -280,15 +295,9 @@ function InputText({
                                 }
                             }
 
-                            if (
-                                type == "number" &&
-                                newVal[newVal.length - 1] == "."
-                            ) {
-                                newVal = parseFloat(newVal).toFixed(1);
-                            } else if (type == "number") {
-                                newVal = parseFloat(newVal);
-                            }
-
+                            // Keep value as string during typing (don't convert to number yet)
+                            // This allows users to type trailing zeros and dots naturally
+                            // Conversion to number happens on blur
                             setValue(newVal);
                         }}
                     ></TextInput>

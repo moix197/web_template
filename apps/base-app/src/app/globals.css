@@ -161,3 +161,19 @@ body {
 .min-w-min-content {
     min-width: min-content !important;
 }
+
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: brightness(0) saturate(100%) invert(13%) sepia(12%) saturate(1547%)
+        hue-rotate(186deg) brightness(98%) contrast(92%);
+    cursor: pointer;
+}
+
+.dark input[type="time"]::-webkit-calendar-picker-indicator,
+.dark input[type="date"]::-webkit-calendar-picker-indicator,
+.dark input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: brightness(0) saturate(100%) invert(99%) sepia(0%) saturate(770%)
+        hue-rotate(201deg) brightness(116%) contrast(94%);
+    cursor: pointer;
+}

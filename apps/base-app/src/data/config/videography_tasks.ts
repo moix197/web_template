@@ -8,18 +8,20 @@ const videography_tasks = {
         name: "videography_tasks",
         model: "tasks",
         singularName: "Task",
-        pluralName: "Tasks",
+        pluralName: "Video Tasks",
         icon: FaTasks,
         scope: "all", // Tenant-wide: all users see all tasks
+        navParent: "video_projects", // Nest under Video Projects
+        navOrder: 1, // First child under parent
     },
-
+    preventNewItemFromCategoryPage: true,
     // Post-creation behavior: Stay on page for batch task creation
     postCreationBehavior: {
-        action: "stay",
+        action: "redirect",
+        delay: 5000,
         showToast: true,
         clearForm: true,
     },
-
     commandPaletteConfig: {
         // Optional: Parent Relationship
         enabled: true, // Enable/disable (default: true)
@@ -128,6 +130,14 @@ const videography_tasks = {
                             key: "projectTitle",
                             value: "title",
                         },
+                        {
+                            key: "dataId",
+                            value: "dataId",
+                        },
+                        {
+                            key: "dataModel",
+                            value: "dataModel",
+                        },
                     ],
                 },
             ],
@@ -135,6 +145,47 @@ const videography_tasks = {
     ],
 
     afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "child_of",
+                "from.kind": "tasks",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Task ID
+                "to.id": "scopeId", // Parent ID
+                "to.kind": "scope", // Gets value from task.scope field
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "has_data",
+                "from.kind": "tasks",
+                "to.kind": "weddings",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Task's own ID
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+            fromDbValues: [
+                {
+                    name: "projects",
+                    dynamicData: [{ key: "_id", value: "scopeId" }],
+                    skipNotFound: true,
+                    valuesToUse: [
+                        { key: "to.id", value: "dataId" }, // project.data = weddingId
+                    ],
+                },
+            ],
+        },
         {
             type: "sendNotification",
             recipients: {
@@ -174,6 +225,25 @@ const videography_tasks = {
         },*/
     ],
 
+    afterDelete: [
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "from.id": "_id", // Delete relationships where task is the "from" side
+                "from.kind": "tasks",
+            },
+        },
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "to.id": "_id", // Delete relationships where task is the "to" side
+                "to.kind": "tasks",
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [
@@ -184,14 +254,13 @@ const videography_tasks = {
                 { name: "description" },
                 { name: "scope" },
                 { name: "scopeId" },
+                { name: "data" },
+                { name: "dataId" },
                 { name: "dueAt" },
-                { name: "estimateMin" },
-                { name: "actualMin" },
                 { name: "assignees" },
                 { name: "checklist" },
                 { name: "attachments" },
                 { name: "visibility" },
-                { name: "event" },
                 { name: "_id" },
                 { name: "seqId" },
             ],
@@ -264,43 +333,7 @@ const videography_tasks = {
                 validation: "date",
                 placeholder: "Select deadline",
             },
-            {
-                name: "estimateMin",
-                label: "Estimated Time (minutes)",
-                type: "number",
-                validation: "number",
-                placeholder: "e.g., 480 for 8 hours",
-            },
-            // Event details for shoots
-            {
-                name: "event.startAt",
-                label: "Start Date/Time",
-                type: "date",
-                validation: "date",
-                placeholder: "When does this task start?",
-            },
-            {
-                name: "event.endAt",
-                label: "End Date/Time",
-                type: "date",
-                dateView: "full",
-                validation: "date",
-                placeholder: "When does this task end?",
-            },
-            {
-                name: "event.location.name",
-                label: "Location Name",
-                type: "text",
-                validation: "textAllowEmptyString",
-                placeholder: "e.g., St. Mary's Church, Bride's Home",
-            },
-            {
-                name: "event.location.address",
-                label: "Address",
-                type: "text",
-                validation: "textAllowEmptyString",
-                placeholder: "Full address for GPS",
-            },
+
             {
                 name: "description",
                 label: "Description",
@@ -379,6 +412,17 @@ const videography_tasks = {
             ],
 
             related: [
+                {
+                    name: "weddings",
+                    relatedValue: "scopeId",
+                    passedValue: "scopeId",
+                    //showAtMain: true,
+                    /*showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    itemsTable: {
+                        values: [{ key: "city", value: "city" }],
+                    },*/
+                },
                 {
                     name: "interests",
                     label: "Task applications",
@@ -618,7 +662,7 @@ const videography_tasks = {
                         },
                     ],
                 },
-                {
+                /* {
                     name: "scope",
                     label: "Parent Type",
                     type: "select",
@@ -637,7 +681,7 @@ const videography_tasks = {
                     keyToUseAsValue: "_id",
                     keyToDisplay: "title",
                     options: "projects",
-                },
+                },*/
                 {
                     name: "kind",
                     label: "Task Type",
@@ -676,7 +720,6 @@ const videography_tasks = {
                     options: [
                         { value: "todo", name: "To Do" },
                         { value: "in_progress", name: "In Progress" },
-                        { value: "blocked", name: "Blocked" },
                         { value: "review", name: "Under Review" },
                         { value: "done", name: "Done" },
                         { value: "canceled", name: "Canceled" },
@@ -688,44 +731,7 @@ const videography_tasks = {
                     type: "date",
                     validation: "date",
                 },
-                {
-                    name: "estimateMin",
-                    label: "Estimated Time (minutes)",
-                    type: "number",
-                    validation: "number",
-                },
-                {
-                    name: "actualMin",
-                    label: "Actual Time (minutes)",
-                    type: "number",
-                    validation: "number",
-                },
-                {
-                    name: "event.startAt",
-                    label: "Start Date/Time",
-                    type: "date",
-                    dateView: "full",
-                    validation: "date",
-                },
-                {
-                    name: "event.endAt",
-                    label: "End Date/Time",
-                    type: "date",
-                    dateView: "full",
-                    validation: "date",
-                },
-                {
-                    name: "event.location.name",
-                    label: "Location Name",
-                    type: "text",
-                    validation: "textAllowEmptyString",
-                },
-                {
-                    name: "event.location.address",
-                    label: "Address",
-                    type: "text",
-                    validation: "textAllowEmptyString",
-                },
+
                 {
                     name: "deliverables",
                     label: "Deliverables",
@@ -738,45 +744,6 @@ const videography_tasks = {
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
-
-                /*{
-                    name: "attachments",
-                    label: "File Attachments",
-                    type: "arrayList",
-                    validation: "text",
-                    arrayItemFields: [
-                        {
-                            name: "name",
-                            label: "File Name",
-                            type: "text",
-                            validation: "text",
-                        },
-                        {
-                            name: "url",
-                            label: "File URL",
-                            type: "text",
-                            validation: "text",
-                        },
-                        {
-                            name: "kind",
-                            label: "File Type",
-                            type: "select",
-                            validation: "text",
-                            options: [
-                                { value: "raw", name: "Raw Footage" },
-                                { value: "proxy", name: "Proxy/Preview" },
-                                { value: "final", name: "Final Export" },
-                                { value: "audio", name: "Audio File" },
-                                { value: "graphics", name: "Graphics/Assets" },
-                                {
-                                    value: "reference",
-                                    name: "Reference Material",
-                                },
-                                { value: "doc", name: "Document" },
-                            ],
-                        },
-                    ],
-                },*/
             ],
         },
     },

@@ -11,6 +11,8 @@ export type CategoryConfig = {
         icon?: any;
         hideFromNav?: boolean;
         menuPosition?: number | string;
+        navParent?: string; // Category name to nest under (e.g., "video_projects")
+        navOrder?: number; // Order within parent (defaults to menuPosition)
         [key: string]: any;
     };
     forms?: {

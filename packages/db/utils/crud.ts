@@ -223,6 +223,22 @@ async function insertMultipleDocumentsWithTransaction(
                     category: operation.category,
                     modifiedCount: result.modifiedCount,
                 });
+            } else if (operation.type === "delete") {
+                // Delete matching documents
+                result = await operation.collection.deleteMany(
+                    operation.filter
+                ).session(session);
+
+                if (!result) {
+                    throw new Error(
+                        `Failed to delete documents in ${operation.category}`
+                    );
+                }
+
+                results.push({
+                    category: operation.category,
+                    deletedCount: result.deletedCount,
+                });
             }
         }
 

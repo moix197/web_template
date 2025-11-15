@@ -395,6 +395,7 @@ function BasicForm({
                                     maxDate={item?.maxDate}
                                     autoHide={item?.autoHide}
                                     weekStart={item?.weekStart}
+                                    includeTime={item?.includeTime}
                                     calculatedFieldDependencies={
                                         calculatedFieldDependencies[item.name]
                                     }
