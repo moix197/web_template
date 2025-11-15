@@ -1,9 +1,13 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { deleteItemFromDb, checkIfItemExistsOnDb } from "@moix197/db";
+import {
+    deleteItemFromDb,
+    checkIfItemExistsOnDb,
+    addItemsWithTransaction,
+} from "@moix197/db";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
 
@@ -80,17 +84,78 @@ async function deleteDataRoute(req: Request): Promise<any> {
     }
 
     // Store item data before deletion (needed for afterDelete hooks)
-    const deletedItemData = { ...itemToDelete.toObject?.() || itemToDelete };
+    const deletedItemData = {
+        ...itemToDelete.toObject?.(),
+        ...itemToDelete,
+    };
 
-    // Delete the item
-    await deleteItemFromDb({
-        id: body.id,
+    // Build database operations array
+    const dbOperations = [];
+
+    // Add main delete operation
+    dbOperations.push({
+        type: "delete" as const,
         category: body.category,
-        models: basicModels,
+        filter: { _id: body.id },
         modelKey,
     });
 
-    // Broadcast realtime event for deletion
+    // Add hook delete operations if afterDelete exists
+    if (cfgForCat?.afterDelete) {
+        for (const hook of cfgForCat.afterDelete) {
+            if (hook.type === "deleteItem") {
+                // Resolve filter with same logic as runConfigActions
+                const filter = hook.filter
+                    ? Object.fromEntries(
+                          Object.entries(hook.filter).map(([key, value]) => {
+                              // If it's a string and starts with "_", it's a field reference
+                              if (
+                                  typeof value === "string" &&
+                                  value.startsWith("_")
+                              ) {
+                                  return [
+                                      key,
+                                      getByPath(
+                                          deletedItemData,
+                                          value.substring(1)
+                                      ),
+                                  ];
+                              }
+                              // If it's a string and exists as a field in deletedItemData, resolve it
+                              if (
+                                  typeof value === "string" &&
+                                  deletedItemData[value] !== undefined
+                              ) {
+                                  return [
+                                      key,
+                                      getByPath(deletedItemData, value),
+                                  ];
+                              }
+                              // Otherwise, it's a static value - use as-is
+                              return [key, value];
+                          })
+                      )
+                    : {};
+
+                dbOperations.push({
+                    type: "delete" as const,
+                    category: hook.category,
+                    filter,
+                    modelKey: hook.modelKey || hook.category,
+                });
+            }
+        }
+    }
+
+    // Execute all deletions in a single transaction
+    const results = await addItemsWithTransaction({
+        operations: dbOperations,
+        models: basicModels,
+    });
+
+    console.log("[Delete] Transaction completed:", results);
+
+    // Broadcast realtime event for deletion (only if transaction succeeded)
     const tenantId =
         body?.activeTenant?._id ||
         userTenant?.tenantId?._id ||
@@ -118,19 +183,24 @@ async function deleteDataRoute(req: Request): Promise<any> {
         });
     }
 
-    // Run afterDelete hooks after successful deletion
+    // Run non-delete hooks (like broadcastRefetch) after transaction
     if (cfgForCat?.afterDelete) {
-        await runConfigActions({
-            config: cfgForCat.afterDelete,
-            values: deletedItemData,
-            user: {
-                ...userToken,
-                userTenant,
-            },
-            getCb: async () => deletedItemData, // Return deleted item data for hooks
-            models: basicModels,
-            broadcastCb: broadcastCallback,
-        });
+        for (const hook of cfgForCat.afterDelete) {
+            if (hook.type === "broadcastRefetch") {
+                // Handle broadcastRefetch hook
+                await runConfigActions({
+                    config: [hook],
+                    values: deletedItemData,
+                    user: {
+                        ...userToken,
+                        userTenant,
+                    },
+                    getCb: async () => deletedItemData,
+                    models: basicModels,
+                    broadcastCb: broadcastCallback,
+                });
+            }
+        }
     }
 
     return {

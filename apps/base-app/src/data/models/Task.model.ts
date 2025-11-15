@@ -11,6 +11,15 @@ export type TaskStatus =
     | "canceled";
 export type TaskPriority = "low" | "normal" | "high" | "urgent";
 
+export interface DateEntry {
+    _id?: Types.ObjectId;
+    kind: string; // "scheduled" | "started" | "paused" | "resumed" | custom
+    label?: string; // Human-readable description
+    utc: Date; // Canonical timestamp (required)
+    tz?: string; // IANA timezone: "America/Chicago"
+    meta?: Record<string, any>; // Flexible metadata
+}
+
 export interface TaskDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
@@ -23,6 +32,7 @@ export interface TaskDoc {
     kind?: string; // e.g. "shoot", "edit", "inspection", "consult", ...
 
     title: string;
+    assets?: string;
     deliverables?: string;
     description?: string;
 
@@ -30,13 +40,13 @@ export interface TaskDoc {
     priority: TaskPriority;
     labels?: string[]; // free tags: ["drone","church","rush"]
 
-    estimateMin?: number;
-    actualMin?: number;
-
-    // Generic scheduling
+    // Root-level dates (frequently-queried)
     startAt?: Date;
     dueAt?: Date;
     completedAt?: Date;
+
+    // Flexible milestone tracking
+    dates?: DateEntry[];
 
     // Optional event block for time/place/contacts (used by weddings, field ops, etc.)
     event?: {
@@ -74,6 +84,10 @@ export interface TaskDoc {
         kind?: string; // "proxy","raw","doc","ref"
     }>;
 
+    // link to industry-specific doc (optional)
+    dataModel?: string; // e.g., "WeddingBooking"
+    dataId?: Types.ObjectId;
+
     // Industry-specific payload (validated in service layer by your config/Zod)
     custom?: Record<string, any>;
 
@@ -98,7 +112,7 @@ const TaskSchema = new Schema<TaskDoc>(
             type: Schema.Types.ObjectId,
             required: false,
             index: true,
-            refPath: 'scope' // Dynamic reference based on scope field
+            refPath: "scope", // Dynamic reference based on scope field
         },
         seqId: { type: Number, index: true, unique: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
@@ -126,30 +140,19 @@ const TaskSchema = new Schema<TaskDoc>(
         },
         labels: [{ type: String, trim: true }],
 
-        estimateMin: Number,
-        actualMin: Number,
-        startAt: Date,
-        dueAt: Date,
-        completedAt: Date,
-        event: {
-            timezone: String,
-            startAt: Date,
-            endAt: Date,
-            location: {
-                name: String,
-                address: String,
-                geo: { lat: Number, lng: Number },
-                room: String,
-            },
-            contacts: [
-                {
-                    contactId: { type: Schema.Types.ObjectId, ref: "Contact" },
-                    role: String,
-                    display: { name: String, email: String, phone: String },
-                },
-            ],
-        },
+        startAt: { type: Date, index: true },
+        dueAt: { type: Date, index: true },
+        completedAt: { type: Date, index: true },
 
+        dates: [
+            {
+                kind: { type: String, required: true, index: true },
+                label: String,
+                utc: { type: Date, required: true },
+                tz: String,
+                meta: { type: Schema.Types.Mixed },
+            },
+        ],
         checklist: [
             {
                 label: { type: String, required: true, trim: true },
@@ -169,6 +172,9 @@ const TaskSchema = new Schema<TaskDoc>(
         custom: { type: Schema.Types.Mixed },
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
+
+        dataModel: { type: String },
+        dataId: { type: Schema.Types.ObjectId, refPath: "dataModel" },
     },
     { timestamps: true }
 );

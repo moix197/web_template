@@ -11,6 +11,24 @@ const weddings = {
         pluralName: "Weddings",
         icon: FaRing,
         scope: "all",
+        navParent: "video_projects", // Nest under Video Projects
+        navOrder: 2, // Second child under parent
+    },
+    preventNewItemFromCategoryPage: true,
+    commandPaletteConfig: {
+        // Optional: Parent Relationship
+        enabled: true, // Enable/disable (default: true)
+        showParent: true, // Show parent item (default: true)
+        showSiblings: true, // Show sibling items (default: true)
+        maxSiblings: 5, // Limit siblings (default: 5)
+        parentRelationship: {
+            category: "projects", // Dynamic parent category from scope field
+            foreignKey: "scopeId", // Field in task that links to parent
+            parentKey: "_id", // Field in parent to match (default: "_id")
+        },
+    },
+    views: {
+        enabled: true,
     },
     itemsTable: {
         values: [
@@ -52,6 +70,24 @@ const weddings = {
                     ],
                 },
             ],
+        },
+    ],
+    afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "has_data",
+                "from.kind": "projects",
+                "to.kind": "weddings",
+            },
+            insertedItemValues: {
+                "from.id": "scopeId", // Project ID
+                "to.id": "_id", // Wedding ID
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
         },
     ],
     forms: {
@@ -127,7 +163,7 @@ const weddings = {
                 name: "coverageHours",
                 label: "Coverage Hours",
                 type: "number",
-                validation: "number",
+                validation: "price",
                 placeholder: "Total hours of coverage",
             },
             {
@@ -173,6 +209,50 @@ const weddings = {
                 },
             ],
             related: [
+                {
+                    name: "memberships",
+                    label: "Users Access",
+                    showAtMainTop: true,
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showListInput: true,
+                    useInlineForm: true,
+                    allowAddNew: true,
+                    additionalDataValues: {
+                        scope: "weddings",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                            },
+                        ],
+                    },
+                    customActions: [
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the user access to this project, are you sure?",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
+                },
                 {
                     name: "fileSystem",
                     label: "Wedding Files",
@@ -257,12 +337,14 @@ const weddings = {
                             name: "startAt",
                             label: "start date/time",
                             type: "date",
+                            includeTime: true,
                             validation: "date",
                         },
                         {
                             name: "endAt",
                             label: "end date/time",
                             type: "date",
+                            includeTime: true,
                             validation: "date",
                         },
                         /*{

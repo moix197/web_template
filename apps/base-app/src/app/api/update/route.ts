@@ -18,6 +18,8 @@ const WS_SECRET = process.env.WS_SECRET!;
 async function updateDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
+    console.log("body", body);
+    console.log("body.data.segments", body.data.segments);
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "update",

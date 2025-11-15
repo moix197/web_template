@@ -94,7 +94,9 @@ function CategoryTabs() {
             await Promise.all(
                 showAtMainItems.map(async (item: any) => {
                     const filter = {
-                        [item.relatedValue]: existingValues._id,
+                        [item.relatedValue]:
+                            existingValues[item?.passedValue] ||
+                            existingValues._id,
                         ...(item?.aditionalDataForFetching
                             ? item?.aditionalDataForFetching
                             : {}),
@@ -139,8 +141,14 @@ function CategoryTabs() {
 
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
+            if (activeTabItem.name == "weddings") {
+                console.log("activeTabItem", activeTabItem);
+                console.log("existingValues", existingValues);
+            }
             const filter = {
-                [activeTabItem.relatedValue]: existingValues._id,
+                [activeTabItem.relatedValue]:
+                    existingValues[activeTabItem?.passedValue] ||
+                    existingValues._id,
                 ...(activeTabItem?.aditionalDataForFetching
                     ? activeTabItem?.aditionalDataForFetching
                     : {}),

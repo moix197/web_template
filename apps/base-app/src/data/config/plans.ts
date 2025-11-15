@@ -118,21 +118,21 @@ const plans = {
                 label: "price",
                 placeholder: "Enter the plan price here",
                 type: "number",
-                validation: "price",
+                validation: "number",
             },
             {
                 name: "tax",
                 label: "tax %",
                 placeholder: "Enter the plan tax here",
                 type: "number",
-                validation: "price",
+                validation: "number",
             },
             {
                 name: "discount",
                 label: "discount %",
                 placeholder: "Enter the plan discount here",
                 type: "number",
-                validation: "price",
+                validation: "number",
             },
             {
                 name: "totalPrice",
@@ -145,7 +145,7 @@ const plans = {
                     discount: "discount",
                     currency: "currency",
                 },
-                validation: "price",
+                validation: "number",
             },
             {
                 name: "currency",
@@ -181,7 +181,7 @@ const plans = {
 				label: "Discount percentage",
 				placeholder: "Enter your discount percentage here",
 				type: "number",
-				validation: "price",
+				validation: "number",
 			},*/
             /*{
 				name: "features",
@@ -281,14 +281,14 @@ const plans = {
                     label: "Plan price",
                     placeholder: "Enter the plan price here",
                     type: "number",
-                    validation: "price",
+                    validation: "number",
                 },
                 {
                     name: "tax",
                     label: "Plan tax %",
                     placeholder: "Enter the plan tax here",
                     type: "number",
-                    validation: "price",
+                    validation: "number",
                 },
                 {
                     name: "discount",
@@ -308,7 +308,7 @@ const plans = {
                         discount: "discount",
                         currency: "currency",
                     },
-                    validation: "price",
+                    validation: "number",
                 },
                 {
                     name: "currency",

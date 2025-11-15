@@ -14,6 +14,7 @@ interface FormDrawerProps {
     updateValues?: any;
     resetValues?: () => void;
     title?: string;
+    operationType?: "create" | "update";
 }
 
 function FormDrawer({
@@ -24,6 +25,7 @@ function FormDrawer({
     updateValues,
     resetValues,
     title = "",
+    operationType = "update",
 }: FormDrawerProps) {
     const [openDrawer, setOpenDrawer] = useState(false);
     const [drawerItem, setDrawerItem] = useState<any>(null);
@@ -39,6 +41,13 @@ function FormDrawer({
 
         setOpenDrawer(true);
     }, [item, triggerBtnText, openDrawer]);
+
+    // Determine which form values to use based on operationType
+    const formValues = config[updateValues?.name]
+        ? operationType === "create"
+            ? config[updateValues?.name]?.forms?.new
+            : config[updateValues?.name]?.forms?.update?.values
+        : updateValues?.values;
 
     return (
         <>
@@ -57,15 +66,12 @@ function FormDrawer({
                 title={title}
             >
                 <GeneralTab
-                    btnText="Save"
-                    formValues={
-                        config[updateValues?.name]
-                            ? config[updateValues?.name]?.forms?.update?.values
-                            : updateValues?.values
-                    }
+                    btnText={operationType === "create" ? "Create" : "Save"}
+                    formValues={formValues}
                     activationToggle={updateValues?.hasSepareteActivationToggle}
                     activationList={updateValues?.activationList}
                     existingValues={drawerItem}
+                    operationType={operationType}
                     updateCb={async (newItem: any) => {
                         if (cb) {
                             const result = await cb(newItem);

@@ -6,13 +6,14 @@ import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
 const videography_projects = {
     data: {
-        name: "video",
+        name: "video_projects",
         model: "projects",
         singularName: "Project",
-        pluralName: "Projects",
+        pluralName: "Video Projects",
         icon: FaCamera,
         //icon: FaLayerGroup,
         scope: "all",
+        menuPosition: 1, // Position in nav
     },
 
     // Enable assigned view toggle
@@ -35,7 +36,7 @@ const videography_projects = {
     },
     postCreationBehavior: {
         action: "redirect",
-        delay: 5000, // 3-second countdown
+        delay: 5000,
         showToast: true,
         clearForm: true,
     },
@@ -109,11 +110,15 @@ const videography_projects = {
                 },
             ],
         },*/
-        {
+        /*{
             type: "newItem",
             category: "tasks",
+            triggerAfterHooks: true, // Enable recursive hooks - task will create relationship
             staticValues: {
                 scope: "projects",
+                kind: "edit",
+                status: "todo",
+                priority: "normal",
             },
             insertedItemValues: {
                 scopeId: "_id",
@@ -124,11 +129,6 @@ const videography_projects = {
                 "createdByDisplay.email": "userTenant.display.email",
                 "createdByDisplay.name": "userTenant.display.name",
             },
-            staticValues: {
-                kind: "edit",
-                status: "todo",
-                priority: "normal",
-            },
             modifiedValues: [
                 {
                     name: "title",
@@ -137,22 +137,21 @@ const videography_projects = {
                     params: { appendValue: " - edit task" },
                 },
             ],
-        },
+        },*/
         {
             type: "newItem",
             category: "weddings",
+            triggerAfterHooks: true, // Enable recursive hooks - wedding will create relationship
             staticValues: {
                 scope: "projects",
+                eventDate: new Date(),
+                timezone: "America/New_York",
             },
             insertedItemValues: {
                 scopeId: "_id",
             },
             userValues: {
                 tenantId: "userTenant.tenantId",
-            },
-            staticValues: {
-                eventDate: new Date(),
-                timezone: "America/New_York",
             },
         },
         {
@@ -163,7 +162,26 @@ const videography_projects = {
                 dataModel: "Wedding",
             },
             insertedItemValues: {
-                data: "weddingsId",
+                dataId: "weddingsId",
+            },
+        },
+        {
+            type: "newItem",
+            category: "memberships",
+            triggerAfterHooks: true, // Enable recursive hooks - membership will create relationship
+            staticValues: {
+                scope: "projects",
+                role: "owner",
+                status: "active",
+            },
+            insertedItemValues: {
+                scopeId: "_id",
+            },
+            userValues: {
+                userId: "userTenant._id",
+                tenantId: "userTenant.tenantId",
+                "userDisplay.email": "userTenant.display.email",
+                "userDisplay.name": "userTenant.display.name",
             },
         },
     ],
@@ -174,6 +192,8 @@ const videography_projects = {
                 { name: "clientDisplay" },
                 { name: "documentReferences" },
                 { name: "tenantId" },
+                { name: "data" },
+                { name: "dataId" },
                 { name: "stage" },
                 { name: "status" },
                 { name: "client" },

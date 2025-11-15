@@ -123,16 +123,20 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             label: "Home",
             menuPosition: 0,
             icon: FaHome,
+            categoryKey: "home",
         },
         ...Object.entries(
             config as Record<
                 string,
                 {
                     data: {
+                        name?: string;
                         hideFromNav?: boolean;
                         pluralName?: string;
                         menuPosition?: string;
                         icon?: FC<SVGProps<SVGSVGElement>>;
+                        navParent?: string;
+                        navOrder?: number;
                     };
                 }
             >
@@ -149,6 +153,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     label: value.data.pluralName || key,
                     menuPosition: value?.data?.menuPosition || "",
                     icon: value?.data?.icon || undefined,
+                    navParent: value?.data?.navParent,
+                    navOrder: value?.data?.navOrder,
+                    categoryKey: value.data.name || key,
                 };
             }),
     ].sort((a, b) => {

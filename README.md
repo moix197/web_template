@@ -125,6 +125,115 @@ const videographyProjects = {
 };
 ```
 
+## Relationships Collection
+
+Graph-like relationship tracking between entities using a generic  
+ collection.
+
+Structure:
+{
+\_id: ObjectId(),
+tenantId: ObjectId(),
+from: { kind: 'tasks', id: ObjectId() },
+to: { kind: 'projects', id: ObjectId() },
+rel: 'child_of' | 'has_data' | 'member_of',
+meta: { custom: 'fields' },
+createdAt: Date,
+updatedAt: Date
+}
+
+Relationship Types:
+
+-   child_of - Hierarchical parent-child (task → project)
+-   has_data - Data association (project → wedding)
+-   member_of - Access membership (userTenant → scope)
+
+Auto-Creation:
+Relationships are automatically created via afterNew hooks with recursive execution:
+
+-   **Tasks**: Creates `child_of` relationship to parent
+-   **Weddings**: Creates `has_data` relationship to project
+-   **Memberships**: Creates `member_of` relationship to scope
+-   **Applied Addons**: Creates `applied_to` relationship to parent
+-   **Applied Plans**: Creates `applied_to` relationship to parent
+
+**Recursive Hook Execution**:
+Nested items now automatically trigger their own afterNew hooks!
+
+Example - Creating a videography project:
+1. Project created (depth 0)
+2. Project's afterNew → creates task with `triggerAfterHooks: true` (depth 1)
+3. Task's afterNew → creates relationship automatically (depth 2) ✅
+4. Project's afterNew → creates wedding with `triggerAfterHooks: true` (depth 1)
+5. Wedding's afterNew → creates relationship automatically (depth 2) ✅
+6. Project's afterNew → creates membership with `triggerAfterHooks: true` (depth 1)
+7. Membership's afterNew → creates relationship automatically (depth 2) ✅
+
+Configuration:
+```typescript
+afterNew: [
+    {
+        type: "newItem",
+        category: "tasks",
+        triggerAfterHooks: true,  // Enable recursive hooks
+        staticValues: { scope: "projects" },
+        insertedItemValues: { scopeId: "_id" }
+    }
+]
+```
+
+Safety features:
+- Max depth: 3 levels (prevents infinite recursion)
+- Transaction integrity: All operations atomic
+- Full rollback on any error
+
+**Auto-Deletion**:
+Relationships automatically cleaned up on deletion via afterDelete hooks:
+
+```typescript
+afterDelete: [
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "from.id": "_id",        // Field reference - resolves to actual ID
+            "from.kind": "tasks",    // Static value - used as-is
+        }
+    },
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "to.id": "_id",
+            "to.kind": "tasks",
+        }
+    }
+]
+```
+
+All deletions execute in atomic transactions - either ALL succeed or ALL rollback.
+
+Query Helpers:
+```typescript
+import { getRelationships, getRelatedItems } from '@moix197/helpers';
+
+// Get all relationships for an item
+const rels = await getRelationships({
+    tenantId, entityKind: 'tasks', entityId: taskId,
+    direction: 'from', // or 'to' or 'both'
+    models
+});
+
+// Get related items directly
+const projects = await getRelatedItems({
+    tenantId, entityKind: 'tasks', entityId: taskId,
+    direction: 'from', relType: 'child_of',
+    targetKind: 'projects', models
+});
+```
+
+Status: ✅ Backend complete, ✅ Recursive hooks complete, ✅ Transaction support complete, ✅ Auto-deletion complete
+
 ### Lifecycle Hooks with Dot Notation
 
 Auto-populate data when creating records:
@@ -165,14 +274,14 @@ Send automated emails from lifecycle hooks using Amazon SES:
 afterUpdate: [
     {
         type: "sendEmail",
-        triggerFields: ["status"],  // Only when status changes
+        triggerFields: ["status"], // Only when status changes
         condition: {
             path: "status",
-            equals: "accepted"
+            equals: "accepted",
         },
         recipients: {
-            type: "specificUsers",  // Same as notification recipients
-            fields: ["userTenantId"]
+            type: "specificUsers", // Same as notification recipients
+            fields: ["userTenantId"],
         },
         email: {
             subject: "Your application to {title} was accepted!",
@@ -186,22 +295,87 @@ afterUpdate: [
                         View Details
                     </a>
                 </div>
-            `
+            `,
+        },
+    },
+];
+```
+
+**Features:**
+
+-   ✅ **Reuses notification recipient system** - Same 5 recipient types
+-   ✅ **String interpolation** - Use `{field}` syntax for dynamic content
+-   ✅ **Multiple templates** - Custom HTML, workspaceInvite, or verification
+-   ✅ **Conditional execution** - Optional conditions and triggerFields
+-   ✅ **Error isolation** - Email failures don't break main operations
+
+**Recipient Types:** `members`, `roles`, `specificUsers`, `relatedMembers`, `self`
+
+See `CLAUDE.md` for complete email hooks documentation and examples.
+
+### deleteItem Hook Type
+
+Automatically delete related items when a record is deleted:
+
+```typescript
+afterDelete: [
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "from.id": "_id",        // Resolves to deleted item's ID
+            "from.kind": "tasks",    // Static value
+        }
+    },
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "to.id": "_id",
+            "to.kind": "tasks",
         }
     }
 ]
 ```
 
-**Features:**
-- ✅ **Reuses notification recipient system** - Same 5 recipient types
-- ✅ **String interpolation** - Use `{field}` syntax for dynamic content
-- ✅ **Multiple templates** - Custom HTML, workspaceInvite, or verification
-- ✅ **Conditional execution** - Optional conditions and triggerFields
-- ✅ **Error isolation** - Email failures don't break main operations
+**Filter Resolution Rules**:
+- **Static values**: Used as-is (e.g., `"tasks"`, `"userTenants"`)
+- **Field references (with `_`)**: Resolved from deleted item (e.g., `"_id"` → actual ID)
+- **Field references (without `_`)**: Resolved if field exists in deleted item (e.g., `"userId"` → actual user ID)
 
-**Recipient Types:** `members`, `roles`, `specificUsers`, `relatedMembers`, `self`
+**Transaction Safety**:
+All delete operations (main item + hook deletions) execute atomically in a MongoDB transaction:
+- If ANY deletion fails, ALL deletions rollback
+- No orphaned data
+- Clean error messages
 
-See `CLAUDE.md` for complete email hooks documentation and examples.
+**Example - Complete Cleanup**:
+```typescript
+// When a membership is deleted:
+afterDelete: [
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "from.id": "userId",        // membership.userId
+            "from.kind": "userTenants",
+        }
+    },
+    {
+        type: "deleteItem",
+        category: "relationships",
+        filter: {
+            "to.id": "userId",
+            "to.kind": "userTenants",
+        }
+    },
+    {
+        type: "broadcastRefetch",  // Non-delete hooks run after transaction
+    }
+]
+```
+
+Result: Membership + all its relationships deleted atomically. If relationship deletion fails, membership stays intact (rollback).
 
 ## 📋 Form Field Types
 
@@ -226,6 +400,231 @@ See `CLAUDE.md` for complete email hooks documentation and examples.
     maxDate: new Date(2030, 11, 31)
 }
 ```
+
+## 📅 Flexible Date Tracking System
+
+The system supports **flexible, industry-specific date milestones** through a `dates` array, while maintaining root-level dates for common queries.
+
+### Why Flexible Dates?
+
+Different industries need different date milestones:
+
+-   **Weddings**: Lead date, booked date, ceremony date, reception date
+-   **Gyms**: Membership start, trial end, renewal date
+-   **Video Production**: Shoot date, edit due, delivery date
+-   **Consulting**: Discovery call, proposal sent, contract signed, project start
+
+### Model Structure
+
+Both **Projects** and **Tasks** support flexible dates:
+
+```typescript
+// DateEntry interface (shared by both models)
+interface DateEntry {
+    _id?: ObjectId;
+    kind: string;        // "lead" | "booked" | "event" | "ceremony" | custom
+    label?: string;      // Human-readable: "Lead created", "Wedding ceremony"
+    utc: Date;           // Canonical timestamp (required)
+    tz?: string;         // IANA timezone: "America/Chicago"
+    meta?: object;       // Optional metadata
+}
+
+// Projects Model
+{
+    // Root-level dates (frequently-queried, indexed)
+    startsAt?: Date,        // When work begins
+    dueAt?: Date,           // Final deadline
+    completedAt?: Date,     // When completed
+
+    // Flexible industry-specific milestones
+    dates?: DateEntry[]
+}
+
+// Tasks Model
+{
+    // Root-level dates (frequently-queried, indexed)
+    startAt?: Date,         // Task start
+    dueAt?: Date,           // Task deadline
+    completedAt?: Date,     // Task completion
+
+    // Flexible milestone tracking
+    dates?: DateEntry[]
+}
+```
+
+### Helper Functions
+
+Use the date helpers from `@moix197/helpers` to work with the dates array:
+
+```typescript
+import {
+    getDateByKind,
+    setDateByKind,
+    removeDateByKind,
+    getLatestDate,
+    getEarliestDate,
+    sortDatesByTime,
+} from "@moix197/helpers";
+
+// Set a date milestone
+const updatedDates = setDateByKind(
+    project.dates,
+    "lead", // kind
+    new Date(), // utc
+    "Lead created", // label
+    "America/Chicago" // timezone
+);
+
+// Get a specific date
+const ceremonyDate = getDateByKind(wedding.dates, "ceremony");
+console.log(ceremonyDate?.utc); // Date object
+console.log(ceremonyDate?.label); // "Wedding ceremony"
+console.log(ceremonyDate?.tz); // "America/Chicago"
+
+// Get latest milestone
+const lastMilestone = getLatestDate(project.dates);
+
+// Get earliest milestone
+const firstMilestone = getEarliestDate(project.dates);
+
+// Sort all dates chronologically
+const sortedDates = sortDatesByTime(project.dates, "asc");
+
+// Remove a date milestone
+const updatedDates = removeDateByKind(project.dates, "lead");
+```
+
+### Industry Examples
+
+**Wedding Videography**:
+
+```typescript
+// Wedding project with multiple ceremony dates
+const weddingProject = {
+    title: "Smith Wedding",
+    startsAt: new Date("2025-06-01"), // Start prep work
+    dueAt: new Date("2025-07-15"), // Final delivery
+    dates: [
+        {
+            kind: "lead",
+            label: "Lead created",
+            utc: new Date("2025-01-10"),
+            tz: "America/New_York",
+        },
+        {
+            kind: "booked",
+            label: "Contract signed",
+            utc: new Date("2025-02-01"),
+            tz: "America/New_York",
+        },
+        {
+            kind: "ceremony",
+            label: "Wedding ceremony",
+            utc: new Date("2025-06-20T18:00:00"),
+            tz: "America/Chicago",
+        },
+        {
+            kind: "reception",
+            label: "Reception start",
+            utc: new Date("2025-06-20T19:00:00"),
+            tz: "America/Chicago",
+        },
+    ],
+};
+```
+
+**Gym Membership**:
+
+```typescript
+// Gym member project
+const memberProject = {
+    title: "John Smith Membership",
+    startsAt: new Date("2025-01-01"), // Membership start
+    dueAt: new Date("2026-01-01"), // Renewal date
+    dates: [
+        {
+            kind: "trial_start",
+            label: "Free trial begins",
+            utc: new Date("2024-12-15"),
+            tz: "America/Los_Angeles",
+        },
+        {
+            kind: "trial_end",
+            label: "Trial expires",
+            utc: new Date("2024-12-31"),
+            tz: "America/Los_Angeles",
+        },
+        {
+            kind: "membership_start",
+            label: "Full membership activated",
+            utc: new Date("2025-01-01"),
+            tz: "America/Los_Angeles",
+        },
+        {
+            kind: "assessment",
+            label: "Initial fitness assessment",
+            utc: new Date("2025-01-05"),
+            tz: "America/Los_Angeles",
+        },
+    ],
+};
+```
+
+**Consulting Project**:
+
+```typescript
+// Consulting engagement
+const consultingProject = {
+    title: "Digital Transformation Project",
+    startsAt: new Date("2025-02-01"), // Engagement start
+    dueAt: new Date("2025-08-31"), // Project end
+    dates: [
+        {
+            kind: "discovery_call",
+            label: "Initial discovery call",
+            utc: new Date("2025-01-10T10:00:00"),
+            tz: "America/New_York",
+        },
+        {
+            kind: "proposal_sent",
+            label: "Proposal delivered",
+            utc: new Date("2025-01-15"),
+            tz: "America/New_York",
+        },
+        {
+            kind: "contract_signed",
+            label: "Contract executed",
+            utc: new Date("2025-01-25"),
+            tz: "America/New_York",
+        },
+        {
+            kind: "kickoff",
+            label: "Project kickoff meeting",
+            utc: new Date("2025-02-01T09:00:00"),
+            tz: "America/New_York",
+        },
+    ],
+};
+```
+
+### Backward Compatibility
+
+The system maintains backward compatibility with existing date fields:
+
+```typescript
+// Deprecated fields (still work, kept for migration)
+leadAt?: Date;
+bookedAt?: Date;
+eventDate?: Date;  // Projects only
+```
+
+These fields continue to work but new code should use the `dates` array for industry-specific milestones and root-level fields (`startsAt`, `dueAt`, `completedAt`) for common dates.
+
+### Performance
+
+-   **Root-level dates are indexed** for fast queries and sorting
+-   **Dates array supports flexible milestones** without schema changes
+-   **Timezone preservation** maintains event context across regions
 
 ## 🔒 Security & Multi-Tenancy
 
@@ -295,16 +694,16 @@ UPLOADS_ROOT_PATH=/path/to/uploads
 
 ## 📦 Available Packages
 
-| Package               | Purpose        | Key Features                           |
-| --------------------- | -------------- | -------------------------------------- |
-| `@moix197/auth`       | Authentication | Google OAuth, role management          |
-| `@moix197/dashboard`  | Dashboard UI   | Auto-generated interfaces              |
-| `@moix197/db`         | Database       | CRUD operations, multi-tenant          |
-| `@moix197/validation` | Validation     | Form validation engine                 |
-| `@moix197/payments`   | Payments       | Multi-provider support                 |
-| `@moix197/mailer`     | Email          | Amazon SES integration, lifecycle hooks|
-| `@moix197/base-ui`    | UI Components  | Reusable components                    |
-| `@moix197/helpers`    | Utilities      | Shared functions, lifecycle hooks      |
+| Package               | Purpose        | Key Features                            |
+| --------------------- | -------------- | --------------------------------------- |
+| `@moix197/auth`       | Authentication | Google OAuth, role management           |
+| `@moix197/dashboard`  | Dashboard UI   | Auto-generated interfaces               |
+| `@moix197/db`         | Database       | CRUD operations, multi-tenant           |
+| `@moix197/validation` | Validation     | Form validation engine                  |
+| `@moix197/payments`   | Payments       | Multi-provider support                  |
+| `@moix197/mailer`     | Email          | Amazon SES integration, lifecycle hooks |
+| `@moix197/base-ui`    | UI Components  | Reusable components                     |
+| `@moix197/helpers`    | Utilities      | Shared functions, lifecycle hooks       |
 
 ## 🎨 UI Customization
 
@@ -679,11 +1078,11 @@ function NotificationDisplay() {
 
 ### Available Hooks
 
-| Hook                        | Purpose                    | Re-renders              |
-| --------------------------- | -------------------------- | ----------------------- |
-| `useNotificationActions()`  | Trigger notifications      | Never (performance)     |
-| `useNotificationState()`    | Display notifications      | Only when list changes  |
-| `useNotifications()`        | Legacy - both state/action | On every change (avoid) |
+| Hook                       | Purpose                    | Re-renders              |
+| -------------------------- | -------------------------- | ----------------------- |
+| `useNotificationActions()` | Trigger notifications      | Never (performance)     |
+| `useNotificationState()`   | Display notifications      | Only when list changes  |
+| `useNotifications()`       | Legacy - both state/action | On every change (avoid) |
 
 ### Performance Benefits
 
@@ -967,8 +1366,8 @@ The **Command Palette** (Cmd+K) provides instant access to related items based o
 1. **Navigate to any detail page** (e.g., viewing a Task)
 2. **Press `Cmd+K`** (Mac) or `Ctrl+K` (Windows)
 3. **See related items**:
-   - **Parent** - The parent item (e.g., Project)
-   - **Siblings** - Other items with the same parent (e.g., other Tasks in the Project)
+    - **Parent** - The parent item (e.g., Project)
+    - **Siblings** - Other items with the same parent (e.g., other Tasks in the Project)
 4. **Click any item** → Navigate instantly (data is already cached)
 5. **Press `Esc`** → Close palette
 
@@ -984,20 +1383,20 @@ const tasksConfig = {
     data: {
         name: "tasks",
         singularName: "Task",
-        pluralName: "Tasks"
+        pluralName: "Tasks",
     },
 
     // Unified Command Palette configuration
     commandPaletteConfig: {
-        enabled: true,           // Enable/disable (default: true)
-        showParent: true,        // Show parent item (default: true)
-        showSiblings: true,      // Show sibling items (default: true)
-        maxSiblings: 5,         // Limit siblings (default: 5)
+        enabled: true, // Enable/disable (default: true)
+        showParent: true, // Show parent item (default: true)
+        showSiblings: true, // Show sibling items (default: true)
+        maxSiblings: 5, // Limit siblings (default: 5)
         parentRelationship: {
-            category: "projects",      // Parent category name
-            foreignKey: "projectId",   // Field in task linking to parent
-            parentKey: "_id"           // Field in parent (default: "_id")
-        }
+            category: "projects", // Parent category name
+            foreignKey: "projectId", // Field in task linking to parent
+            parentKey: "_id", // Field in parent (default: "_id")
+        },
     },
 
     forms: {
@@ -1006,11 +1405,11 @@ const tasksConfig = {
                 {
                     name: "projectId",
                     type: "select",
-                    options: "projects"
-                }
-            ]
-        }
-    }
+                    options: "projects",
+                },
+            ],
+        },
+    },
 };
 ```
 
@@ -1022,7 +1421,7 @@ const projectsConfig = {
     data: {
         name: "projects",
         singularName: "Project",
-        pluralName: "Projects"
+        pluralName: "Projects",
     },
 
     // Show siblings only (no parent)
@@ -1031,13 +1430,14 @@ const projectsConfig = {
         showSiblings: true,
         maxSiblings: 5,
         // No parentRelationship = shows all other Projects as siblings
-    }
+    },
 };
 ```
 
 ### How It Works
 
 **For items WITH a parent (e.g., Tasks):**
+
 1. **Parent Relationship Defined** - Config includes `parentRelationship`
 2. **Foreign Key Lookup** - System reads foreign key from item (e.g., `task.projectId`)
 3. **Fetch Parent** - Uses `getAllItems(parentCategory, { [parentKey]: foreignKeyValue })`
@@ -1047,6 +1447,7 @@ const projectsConfig = {
 **Result**: Task palette shows **Parent Project** + **Sibling Tasks** (same projectId)
 
 **For items WITHOUT a parent (e.g., Projects):**
+
 1. **No Parent Relationship** - Config omits `parentRelationship`
 2. **Fetch All Siblings** - Uses `getAllItems(currentCategory)` to get all items
 3. **Filter Current** - Removes current item from list
@@ -1076,15 +1477,17 @@ commandPaletteConfig: {
 ```
 
 **Defaults (if not specified):**
-- `enabled: true` - Command Palette enabled for category
-- `showParent: true` - Shows parent if `parentRelationship` exists
-- `showSiblings: true` - Shows siblings (contextual or all items)
-- `maxSiblings: 5` - Limits sibling count
-- `parentRelationship: undefined` - No parent (shows all siblings)
+
+-   `enabled: true` - Command Palette enabled for category
+-   `showParent: true` - Shows parent if `parentRelationship` exists
+-   `showSiblings: true` - Shows siblings (contextual or all items)
+-   `maxSiblings: 5` - Limits sibling count
+-   `parentRelationship: undefined` - No parent (shows all siblings)
 
 ### Examples
 
 **Example 1: Task → Project (Parent + Siblings)**
+
 ```typescript
 // User viewing: Task "Design Header"
 // Command Palette shows:
@@ -1103,6 +1506,7 @@ commandPaletteConfig: {
 ```
 
 **Example 2: Project → Siblings Only (No Parent)**
+
 ```typescript
 // User viewing: Project "Website Redesign"
 // Command Palette shows:
@@ -1119,6 +1523,7 @@ commandPaletteConfig: {
 ```
 
 **Example 3: Invoice → Contact (Parent Only)**
+
 ```typescript
 // User viewing: Invoice #1234
 // Command Palette shows:
@@ -1131,6 +1536,7 @@ commandPaletteConfig: {
 ```
 
 **Example 4: Custom Configuration**
+
 ```typescript
 // tasks.ts - Limit siblings to 3
 const tasksConfig = {
@@ -1141,12 +1547,12 @@ const tasksConfig = {
         enabled: true,
         showParent: true,
         showSiblings: true,
-        maxSiblings: 3,  // Only show 3 siblings
+        maxSiblings: 3, // Only show 3 siblings
         parentRelationship: {
             category: "projects",
             foreignKey: "projectId",
-            parentKey: "_id"
-        }
+            parentKey: "_id",
+        },
     },
 
     forms: {
@@ -1155,29 +1561,30 @@ const tasksConfig = {
                 {
                     name: "projectId",
                     type: "select",
-                    options: "projects"
-                }
-            ]
-        }
-    }
+                    options: "projects",
+                },
+            ],
+        },
+    },
 };
 ```
 
 ### Keyboard Shortcuts
 
-| Shortcut | Action |
-|----------|--------|
+| Shortcut           | Action               |
+| ------------------ | -------------------- |
 | `Cmd+K` / `Ctrl+K` | Open Command Palette |
-| `Esc` | Close palette |
-| `Click item` | Navigate to item |
+| `Esc`              | Close palette        |
+| `Click item`       | Navigate to item     |
 
 ### Performance
 
 **Zero API Calls** - The Command Palette uses `getAllItems()` from DashboardDataContext, which:
-- Checks cache first (instant if data exists)
-- Only fetches if not cached
-- Shares cache with rest of dashboard
-- Updates via WebSocket automatically
+
+-   Checks cache first (instant if data exists)
+-   Only fetches if not cached
+-   Shares cache with rest of dashboard
+-   Updates via WebSocket automatically
 
 **Result**: Instant navigation with always-fresh data.
 
@@ -1186,7 +1593,9 @@ const tasksConfig = {
 **Problem: No related items showing (for items WITH parent)**
 
 **Solution**:
+
 1. **Add `commandPaletteConfig` with `parentRelationship`**:
+
 ```typescript
 commandPaletteConfig: {
     enabled: true,
@@ -1199,6 +1608,7 @@ commandPaletteConfig: {
     }
 }
 ```
+
 2. Verify the current item has data in the foreign key field (e.g., `task.projectId` exists)
 3. Ensure the parent category exists in config (e.g., "projects")
 4. Check console logs for debugging info (search for `[useRelatedItems]`)
@@ -1206,6 +1616,7 @@ commandPaletteConfig: {
 **Problem: No siblings showing (for items WITHOUT parent)**
 
 **Solution**: Add `commandPaletteConfig` to enable siblings:
+
 ```typescript
 commandPaletteConfig: {
     enabled: true,
@@ -1218,6 +1629,7 @@ commandPaletteConfig: {
 **Problem: Wrong parent category**
 
 **Solution**: Update the `parentRelationship.category` field:
+
 ```typescript
 commandPaletteConfig: {
     parentRelationship: {
@@ -1230,15 +1642,17 @@ commandPaletteConfig: {
 **Problem: Too many/few siblings showing**
 
 **Solution**: Adjust `maxSiblings`:
+
 ```typescript
 commandPaletteConfig: {
-    maxSiblings: 10  // Show up to 10 siblings
+    maxSiblings: 10; // Show up to 10 siblings
 }
 ```
 
 **Problem: Parent not found**
 
 **Solution**: Verify `parentKey` matches the field in parent collection:
+
 ```typescript
 commandPaletteConfig: {
     parentRelationship: {
@@ -1252,35 +1666,41 @@ commandPaletteConfig: {
 ### Future Enhancements
 
 **Phase 2: History Browser** (Coming Soon)
-- Recent pages visited (localStorage)
-- Time-based grouping (Today, Yesterday, This Week)
-- Quick navigation back to previous work
+
+-   Recent pages visited (localStorage)
+-   Time-based grouping (Today, Yesterday, This Week)
+-   Quick navigation back to previous work
 
 **Phase 3: Quick Actions** (Coming Soon)
-- Config-defined actions (e.g., "New Task in this Project")
-- Direct creation without leaving current page
-- Bulk operations
+
+-   Config-defined actions (e.g., "New Task in this Project")
+-   Direct creation without leaving current page
+-   Bulk operations
 
 **Phase 4: Context Bar** (Coming Soon)
-- Alternative to traditional breadcrumbs
-- Visual parent/sibling browsing
-- Inline without modal
+
+-   Alternative to traditional breadcrumbs
+-   Visual parent/sibling browsing
+-   Inline without modal
 
 ### Technical Details
 
 **Location**:
-- Hook: `packages/base-ui/src/hooks/useRelatedItems.ts`
-- Component: `packages/base-ui/src/components/navigation/CommandPalette.tsx`
-- Integration: `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`
+
+-   Hook: `packages/base-ui/src/hooks/useRelatedItems.ts`
+-   Component: `packages/base-ui/src/components/navigation/CommandPalette.tsx`
+-   Integration: `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`
 
 **Dependencies**:
-- `DashboardDataContext` - For `getAllItems()` and `config`
-- `GenericModal` - Reused modal component
-- `useKeyboardShortcut` - Generic keyboard listener hook
+
+-   `DashboardDataContext` - For `getAllItems()` and `config`
+-   `GenericModal` - Reused modal component
+-   `useKeyboardShortcut` - Generic keyboard listener hook
 
 **How Relationships Work**:
 
 **Scenario 1: Items WITH parent (e.g., Task → Project)**
+
 1. Reads `commandPaletteConfig.parentRelationship` from category config
 2. Gets foreign key value from current item (e.g., `task.projectId`)
 3. Handles both object references and string IDs automatically
@@ -1289,6 +1709,7 @@ commandPaletteConfig: {
 6. All queries use existing cache, no duplicate fetches
 
 **Scenario 2: Items WITHOUT parent (e.g., Project)**
+
 1. No `parentRelationship` in config
 2. Uses `getAllItems(currentCategory)` to fetch all items in category
 3. Filters out current item
@@ -1296,6 +1717,7 @@ commandPaletteConfig: {
 5. All queries use existing cache
 
 **Example Flow for Task → Project (WITH parent)**:
+
 ```typescript
 // 1. Config defines relationship
 commandPaletteConfig: {
@@ -1317,6 +1739,7 @@ const siblings = await getAllItems("tasks", { projectId: "proj_123" });
 ```
 
 **Example Flow for Project (WITHOUT parent)**:
+
 ```typescript
 // 1. Config has no parentRelationship
 commandPaletteConfig: {

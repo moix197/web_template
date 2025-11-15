@@ -115,6 +115,44 @@ const applied_addons = {
         },
     ],
 
+    afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "applied_to",
+                "from.kind": "applied_addons",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Applied addon ID
+                "to.id": "scopeId", // Parent ID (project, subscription, etc.)
+                "to.kind": "scope", // Gets value from applied_addon.scope field
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+    ],
+
+    afterDelete: [
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "from.id": "_id", // Delete relationships where applied_addon is the "from" side
+                "from.kind": "applied_addons",
+            },
+        },
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "to.id": "_id", // Delete relationships where applied_addon is the "to" side
+                "to.kind": "applied_addons",
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [

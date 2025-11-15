@@ -74,8 +74,6 @@ export function TopBar({
                         <SolidButton
                             onClick={onCommandPaletteOpen}
                             className="hidden md:flex"
-                            size="icon"
-                            variant="ghost"
                             aria-label="Open quick navigation (Cmd+K)"
                             title="Quick navigation (⌘K)"
                         >

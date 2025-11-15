@@ -7,6 +7,7 @@ import {
     useAutoSave,
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
+import InputTime from "./InputTime";
 
 interface InputDateProps {
     value: any;
@@ -24,6 +25,7 @@ interface InputDateProps {
     weekStart?: number;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
+    includeTime?: boolean; // NEW: Show time input next to date
 }
 
 function InputDate({
@@ -41,6 +43,7 @@ function InputDate({
     weekStart = 1, // Monday as default
     calculatedFieldDependencies,
     getCalculatedFieldValue,
+    includeTime = false,
 }: InputDateProps) {
     const [selectedDate, setSelectedDate] = useState<Date | null>();
 
@@ -53,8 +56,14 @@ function InputDate({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
         extractValueFn: (dateValue: Date | null) => {
-            // Convert Date to ISO string (YYYY-MM-DD) for database
-            return dateValue ? dateValue.toISOString().split("T")[0] : null;
+            if (!dateValue) return null;
+            if (includeTime) {
+                // Full datetime with time
+                return dateValue.toISOString();
+            } else {
+                // Date only (YYYY-MM-DD)
+                return dateValue.toISOString().split("T")[0];
+            }
         },
     });
 
@@ -87,25 +96,44 @@ function InputDate({
     function handleDateChange(date: Date | null) {
         setSelectedDate(date);
 
-        // Convert to UTC date at noon to avoid timezone issues
-        // Using noon (12:00) ensures that timezone conversions don't shift the date
-        const utcDate = date
-            ? new Date(
-                  Date.UTC(
-                      date.getFullYear(),
-                      date.getMonth(),
-                      date.getDate(),
-                      12,
-                      0,
-                      0
-                  )
-              )
-            : null;
+        if (!date) {
+            setValue(null);
+            triggerSave(null);
+            return;
+        }
 
-        setValue(utcDate);
+        let finalDate: Date;
 
-        // Trigger auto-save
-        triggerSave();
+        if (includeTime && value) {
+            // Preserve the time from the existing value
+            const existingDate =
+                value instanceof Date ? value : new Date(value);
+            finalDate = new Date(
+                date.getFullYear(),
+                date.getMonth(),
+                date.getDate(),
+                existingDate.getHours(),
+                existingDate.getMinutes(),
+                existingDate.getSeconds(),
+                existingDate.getMilliseconds()
+            );
+        } else {
+            // Convert to UTC date at noon to avoid timezone issues
+            // Using noon (12:00) ensures that timezone conversions don't shift the date
+            finalDate = new Date(
+                Date.UTC(
+                    date.getFullYear(),
+                    date.getMonth(),
+                    date.getDate(),
+                    12,
+                    0,
+                    0
+                )
+            );
+        }
+
+        setValue(finalDate);
+        triggerSave(finalDate);
     }
 
     return (
@@ -116,41 +144,36 @@ function InputDate({
                         <FormLabel>{label}</FormLabel>
                     </div>
                 )}
-                <div className="flex relative">
-                    <LoadingCont
-                        isLoading={isLoading}
-                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
-                    />
-                    {/* Save status indicator (modified/saved/error states) */}
-                    {!isLoading && (
-                        <SaveStatusIndicator
-                            status={
-                                error
-                                    ? "error"
-                                    : success
-                                      ? "saved"
-                                      : hasChanges
-                                        ? "modified"
-                                        : "idle"
-                            }
-                            error={error || undefined}
+                <div className="flex gap-2">
+                    <div className="flex relative flex-1">
+                        <LoadingCont
+                            isLoading={isLoading}
+                            className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
                         />
-                    )}
-                    <div className="w-full">
-                        <Datepicker
-                            value={selectedDate}
-                            onChange={handleDateChange}
-                            placeholder={placeholder}
-                            disabled={disable}
-                            autoHide={autoHide}
-                            minDate={minDate}
-                            maxDate={maxDate}
-                            showClearButton={!disable}
-                            showTodayButton={!disable}
-                            weekStart={0}
-                            theme={
-                                //prettier-ignore
-                                {
+                        {/* Save status indicator (saved/error states) */}
+                        {!isLoading && (
+                            <SaveStatusIndicator
+                                status={
+                                    error ? "error" : success ? "saved" : "idle"
+                                }
+                                error={error || undefined}
+                            />
+                        )}
+                        <div className="w-full">
+                            <Datepicker
+                                value={selectedDate}
+                                onChange={handleDateChange}
+                                placeholder={placeholder}
+                                disabled={disable}
+                                autoHide={autoHide}
+                                minDate={minDate}
+                                maxDate={maxDate}
+                                showClearButton={!disable}
+                                showTodayButton={!disable}
+                                weekStart={0}
+                                theme={
+                                    //prettier-ignore
+                                    {
                                 "root": {
                                     "base": "relative",
                                     "input": {
@@ -244,9 +267,22 @@ function InputDate({
                                     },
                                 },
                             }
-                            }
-                        />
+                                }
+                            />
+                        </div>
                     </div>
+                    {includeTime && (
+                        <div className="w-48">
+                            <InputTime
+                                value={value}
+                                setValue={setValue}
+                                name={name}
+                                disable={disable}
+                                operationType={operationType}
+                                cb={cb}
+                            />
+                        </div>
+                    )}
                 </div>
             </div>
         )

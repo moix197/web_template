@@ -27,6 +27,7 @@ import applied_plans from "./applied_plans";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
+import relationships from "./relationships";
 
 const basicConfigs = {
     books,
@@ -58,6 +59,7 @@ const basicConfigs = {
     applied_plans,
     filterPresets,
     fileSystem,
+    relationships,
 };
 
 const dashboardConfig = {
@@ -86,6 +88,7 @@ const dashboardConfig = {
         applied_plans,
         filterPresets,
         fileSystem,
+        relationships,
     },
     weddings: {
         projects: videography_projects,

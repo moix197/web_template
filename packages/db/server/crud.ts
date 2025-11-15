@@ -161,7 +161,7 @@ async function addItemToDb({
 
 interface AddItemsWithTransactionProps {
     operations: Array<{
-        type: "insert" | "update";
+        type: "insert" | "update" | "delete";
         category: string;
         data?: any;
         filter?: any;
@@ -193,6 +193,13 @@ async function addItemsWithTransaction({
                 collection: models[actualModelKey],
                 filter: operation.filter,
                 update: operation.update,
+            };
+        } else if (operation.type === "delete") {
+            return {
+                type: "delete",
+                category: operation.category,
+                collection: models[actualModelKey],
+                filter: operation.filter,
             };
         }
 

@@ -80,13 +80,6 @@ export function useRelatedItems(
                         return;
                     }
 
-                    console.log("[useRelatedItems] Looking for parent:", {
-                        parentCategory: parentRel.category,
-                        parentId,
-                        foreignKey: parentRel.foreignKey,
-                        parentKey: parentRel.parentKey || "_id",
-                    });
-
                     // Fetch parent item
                     if (paletteConfig.showParent) {
                         const parentKey = parentRel.parentKey || "_id";
@@ -95,17 +88,17 @@ export function useRelatedItems(
                             { [parentKey]: parentId }
                         );
 
-                        console.log("[useRelatedItems] Parent fetch result:", parentItems);
-
                         const parentItem = parentItems?.[0];
 
                         if (parentItem) {
-                            const parentConfig = context.config[parentRel.category];
+                            const parentConfig =
+                                context.config[parentRel.category];
                             items.push({
                                 id: parentItem._id,
                                 title:
                                     parentItem[
-                                        parentConfig?.data?.titleField || "title"
+                                        parentConfig?.data?.titleField ||
+                                            "title"
                                     ] ||
                                     parentItem.name ||
                                     "Untitled",
@@ -122,30 +115,17 @@ export function useRelatedItems(
 
                             // Fetch siblings (other items with same parent)
                             if (paletteConfig.showSiblings) {
-                                console.log(
-                                    "[useRelatedItems] Fetching siblings for:",
-                                    {
-                                        category: currentCategory,
-                                        filter: {
-                                            [parentRel.foreignKey]: parentId,
-                                        },
-                                    }
-                                );
-
                                 const siblings = await context.getAllItems(
                                     currentCategory,
                                     { [parentRel.foreignKey]: parentId }
                                 );
 
-                                console.log(
-                                    "[useRelatedItems] Siblings fetch result:",
-                                    siblings
-                                );
-
-                                const maxSiblings = paletteConfig.maxSiblings || 5;
+                                const maxSiblings =
+                                    paletteConfig.maxSiblings || 5;
                                 const filteredSiblings = (siblings || [])
                                     .filter(
-                                        (item: any) => item._id !== currentItem._id
+                                        (item: any) =>
+                                            item._id !== currentItem._id
                                     )
                                     .slice(0, maxSiblings);
 
@@ -154,8 +134,8 @@ export function useRelatedItems(
                                         id: sibling._id,
                                         title:
                                             sibling[
-                                                categoryConfig?.data?.titleField ||
-                                                    "title"
+                                                categoryConfig?.data
+                                                    ?.titleField || "title"
                                             ] ||
                                             sibling.name ||
                                             "Untitled",
@@ -178,19 +158,9 @@ export function useRelatedItems(
                 }
                 // SCENARIO 2: Item has NO parent (e.g., Project) - show all siblings
                 else if (paletteConfig.showSiblings) {
-                    console.log(
-                        "[useRelatedItems] No parent relationship - fetching all siblings:",
-                        {
-                            category: currentCategory,
-                        }
-                    );
-
                     // Fetch all items in the same category (siblings)
-                    const allSiblings = await context.getAllItems(currentCategory);
-
-                    console.log(
-                        "[useRelatedItems] All siblings fetch result:",
-                        allSiblings
+                    const allSiblings = await context.getAllItems(
+                        currentCategory
                     );
 
                     const maxSiblings = paletteConfig.maxSiblings || 5;
@@ -215,10 +185,12 @@ export function useRelatedItems(
                     });
                 }
 
-                console.log("[useRelatedItems] Final items:", items);
                 setRelatedItems(items);
             } catch (error) {
-                console.error("[useRelatedItems] Error fetching related items:", error);
+                console.error(
+                    "[useRelatedItems] Error fetching related items:",
+                    error
+                );
                 setRelatedItems([]);
             } finally {
                 setIsLoading(false);

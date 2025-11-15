@@ -359,6 +359,8 @@ async function runConfigActions(options: {
         item: any;
         tenantId: string;
     }) => Promise<void>;
+    executionDepth?: number; // Track recursion depth for nested hooks
+    getConfigByCategoryCb?: (category: string, industry?: string) => any; // Get config for recursive hooks
 }) {
     const {
         config,
@@ -371,10 +373,20 @@ async function runConfigActions(options: {
         models,
         mainOperation,
         broadcastCb,
+        executionDepth,
+        getConfigByCategoryCb,
     } = options;
 
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
+
+    // Safety check: prevent infinite recursion
+    const depth = executionDepth || 0;
+    if (depth > 3) {
+        throw new Error(
+            `Maximum hook execution depth exceeded (limit: 3 levels). This prevents infinite recursion in hook chains.`
+        );
+    }
 
     if (!Array.isArray(config) || config.length === 0) {
         // If no config but we have a main operation, execute it
@@ -1008,6 +1020,49 @@ async function runConfigActions(options: {
                         error
                     );
                     // Don't fail the transaction if broadcast fails
+                }
+            }
+        }
+
+        // Trigger afterNew hooks recursively for items with triggerAfterHooks flag
+        if (getConfigByCategoryCb) {
+            for (let index = 0; index < insertResults.length; index++) {
+                const result = insertResults[index];
+                const operation = insertOps[index];
+
+                // Check if this operation should trigger afterNew hooks
+                if (operation.originalConfig?.triggerAfterHooks) {
+                    try {
+                        // Get user's industry for config lookup
+                        const userIndustry = user?.userTenant?.tenantId?.industry;
+                        const targetConfig = getConfigByCategoryCb(
+                            operation.category,
+                            userIndustry
+                        );
+
+                        if (targetConfig?.afterNew) {
+                            // Recursively execute the target item's afterNew hooks
+                            await runConfigActions({
+                                config: targetConfig.afterNew,
+                                values: result.data,
+                                user,
+                                cb,
+                                getCb,
+                                transactionCb,
+                                broadcastCb,
+                                models,
+                                executionDepth: depth + 1,
+                                getConfigByCategoryCb,
+                            });
+                        }
+                    } catch (error) {
+                        console.error(
+                            `[runConfigActions] Failed to execute afterNew hooks for ${operation.category}:`,
+                            error
+                        );
+                        // Re-throw to rollback the entire transaction
+                        throw error;
+                    }
                 }
             }
         }

@@ -10,6 +10,7 @@ export type { SaveStatusType } from "./src/components/indicators/SaveStatusIndic
 export { LoadingCont } from "./src/components/loaders/LoadingCont";
 export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
+export { CollapsibleNavItem } from "./src/components/nav/CollapsibleNavItem";
 export { TopBar } from "./src/components/nav/TopBar";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";
 export { BasicButton } from "./src/components/buttons/Basic";
@@ -30,6 +31,8 @@ export * from "./src/components/others/ValuesSwitcher";
 export { DataFilter } from "./src/components/filters/DataFilter";
 export { PresetManager } from "./src/components/filters/PresetManager";
 export { GenericDropdown } from "./src/components/dropdowns/GenericDropdown";
+export { DropdownButton } from "./src/components/dropdowns/DropdownButton";
+export type { DropdownAction } from "./src/components/dropdowns/DropdownButton";
 export { SortToggle } from "./src/components/tables/SortToggle";
 export { PriceCalculationBreakdown } from "./src/components/calculations/PriceCalculationBreakdown";
 export { CalculatedNumberInput } from "./src/components/inputs/CalculatedNumberInput";

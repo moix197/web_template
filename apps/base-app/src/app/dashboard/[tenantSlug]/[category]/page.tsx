@@ -453,7 +453,8 @@ const CategoryPage = () => {
                     </div>
                     {category != "usersData" &&
                         config[category]?.forms?.new?.length > 0 &&
-                        config[category]?.perm?.create && (
+                        config[category]?.perm?.create &&
+                        !config[category]?.preventNewItemFromCategoryPage && (
                             <div className="text-center flex justify-end">
                                 <SolidButton
                                     className="!w-full md:!w-auto self-end"

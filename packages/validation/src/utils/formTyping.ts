@@ -35,24 +35,34 @@ function validateAmpleText(value: string) {
 }
 
 function validateNumbers(value: string) {
-    // Regular expression to match only numbers
-    const numbersRegex = /^[0-9]*$/;
-    let isValid = numbersRegex.test(value);
+    // Empty string is valid (handled separately by validateEmptyString)
+    if (value === "") {
+        return { err: false };
+    }
+
+    // Pattern: optional digits, optional single decimal point, optional digits
+    // Examples: "19", "19.99", ".99", "19." all valid
+    // Rejects: "19..99", "19.99.00", "abc"
+    const numbersRegex = /^[0-9]*\.?[0-9]*$/;
+
+    // Ensure at least one digit exists (reject "." alone)
+    const hasDigit = /[0-9]/.test(value);
+
+    let isValid = numbersRegex.test(value) && hasDigit;
+
     return {
         err: !isValid,
-        message: isValid ? "" : "only numbers are allowed",
+        message: isValid ? "" : "only numbers and decimal point are allowed",
     };
 }
 
+/**
+ * @deprecated Use validateNumbers instead - both now support decimals
+ * Kept for backward compatibility
+ */
 function validatePrice(value: string) {
-    const numbersRegex = /^[0-9.]*$/;
-    let isValid = numbersRegex.test(value);
-    return {
-        err: !isValid,
-        message: isValid
-            ? ""
-            : "Price format is incorrect, please only use numbers and .",
-    };
+    // Deprecated: Use validateNumbers instead
+    return validateNumbers(value);
 }
 
 function validateName(value: string) {
