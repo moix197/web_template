@@ -1,0 +1,160 @@
+import type { JobsOptions, Queue, Worker } from "bullmq";
+import type { RedisOptions } from "ioredis";
+
+// ============================================================================
+// Queue Configuration Types
+// ============================================================================
+
+export interface QueueConfig {
+    redis: RedisOptions;
+    workers?: {
+        subscription?: WorkerConfig;
+        email?: WorkerConfig;
+        notification?: WorkerConfig;
+    };
+    defaultJobOptions?: JobsOptions;
+}
+
+export interface WorkerConfig {
+    concurrency?: number;
+    limiter?: {
+        max: number;
+        duration: number;
+    };
+}
+
+// ============================================================================
+// Job Data Types
+// ============================================================================
+
+export interface BaseJobData {
+    tenantId: string;
+    createdBy?: string;
+    metadata?: Record<string, any>;
+}
+
+// Subscription Job Types
+export interface SubscriptionJobData extends BaseJobData {
+    jobType:
+        | "cancel-expired"
+        | "activate-scheduled"
+        | "cancel-paypal"
+        | "process-webhook";
+    subscriptionId?: string;
+    planId?: string;
+}
+
+// Email Job Types
+export interface EmailJobData extends BaseJobData {
+    recipientEmail: string;
+    subject: string;
+    body: string;
+    template?: "custom" | "workspaceInvite" | "verification";
+    templateData?: Record<string, any>;
+    itemData?: Record<string, any>;
+}
+
+// Notification Job Types
+export interface NotificationJobData extends BaseJobData {
+    recipientId: string;
+    title: string;
+    message: string;
+    type?: "info" | "success" | "warning" | "error";
+    priority?: "low" | "normal" | "high";
+    relatedItem?: {
+        category: string;
+        itemId: string;
+    };
+}
+
+// Generic Job Data (for config-driven jobs)
+export interface GenericJobData extends BaseJobData {
+    category: string;
+    itemId?: string;
+    data: Record<string, any>;
+}
+
+export type JobData =
+    | SubscriptionJobData
+    | EmailJobData
+    | NotificationJobData
+    | GenericJobData;
+
+// ============================================================================
+// Job Result Types
+// ============================================================================
+
+export interface JobResult {
+    success: boolean;
+    message?: string;
+    data?: any;
+    error?: string;
+}
+
+// ============================================================================
+// Queue Metrics Types
+// ============================================================================
+
+export interface QueueMetrics {
+    waiting: number;
+    active: number;
+    completed: number;
+    failed: number;
+    delayed: number;
+    paused: number;
+}
+
+export interface AllQueueMetrics {
+    [queueName: string]: QueueMetrics;
+}
+
+export interface WorkerStatus {
+    name: string;
+    running: boolean;
+    processing: number;
+    concurrency: number;
+}
+
+// ============================================================================
+// Queue Manager Types
+// ============================================================================
+
+export interface QueueRegistry {
+    [queueName: string]: Queue;
+}
+
+export interface WorkerRegistry {
+    [workerName: string]: Worker;
+}
+
+// ============================================================================
+// Job Options Types
+// ============================================================================
+
+export interface AddJobOptions extends JobsOptions {
+    priority?: number;
+    delay?: number;
+    attempts?: number;
+    backoff?: {
+        type: "exponential" | "fixed";
+        delay: number;
+    };
+}
+
+// ============================================================================
+// Config Hook Types (for lifecycle integration)
+// ============================================================================
+
+export interface ScheduleJobHook {
+    type: "scheduleJob";
+    queueName: string;
+    jobName: string;
+    delay?: number;
+    priority?: number;
+    data: Record<string, any>;
+    condition?: {
+        path: string;
+        equals?: any;
+        notEquals?: any;
+    };
+}
