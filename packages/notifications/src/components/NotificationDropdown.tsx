@@ -72,6 +72,41 @@ export function NotificationDropdown({
         }
     };
 
+    // Mark all notifications as read
+    const markAllAsRead = async () => {
+        const unreadIds = notifications
+            .filter((n) => !n.read)
+            .map((n) => n._id);
+
+        if (unreadIds.length === 0) return;
+
+        setIsLoading(true);
+        try {
+            const response = await fetch("/api/bulkUpdate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    category: "notifications",
+                    ids: unreadIds,
+                    data: {
+                        read: true,
+                        readAt: new Date().toISOString(),
+                    },
+                    activeTenant: { _id: activeTenantId },
+                }),
+            });
+
+            if (response.ok) {
+                // Refresh notifications from parent (if provided)
+                // Otherwise, websocket will update automatically via RealtimeDashboardBridge
+                onRefresh?.();
+            }
+        } catch (error) {
+            console.error("Error marking all notifications as read:", error);
+        }
+        setIsLoading(false);
+    };
+
     // Handle notification click - mark as read and navigate
     const handleNotificationClick = async (notification: NotificationItem) => {
         // Mark as read
@@ -161,12 +196,24 @@ export function NotificationDropdown({
                         <span className="sr-only">, {unreadCount} unread</span>
                     )}
                 </h3>
-                <CloseButton
-                    onClick={onClose}
-                    label="Close notifications"
-                    size="md"
-                    variant="ghost"
-                />
+                <div className="flex items-center gap-2">
+                    {unreadCount > 0 && (
+                        <button
+                            onClick={markAllAsRead}
+                            disabled={isLoading}
+                            className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label={`Mark all ${unreadCount} notifications as read`}
+                        >
+                            {isLoading ? "Marking..." : "Mark all read"}
+                        </button>
+                    )}
+                    <CloseButton
+                        onClick={onClose}
+                        label="Close notifications"
+                        size="md"
+                        variant="ghost"
+                    />
+                </div>
             </div>
 
             {/* Notifications List */}
