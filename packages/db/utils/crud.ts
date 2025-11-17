@@ -258,6 +258,39 @@ async function insertMultipleDocumentsWithTransaction(
     }
 }
 
+/**
+ * Update multiple documents at once
+ * @param model - Mongoose model
+ * @param ids - Array of document IDs to update
+ * @param update - Fields to be updated (will be flattened and applied to all documents)
+ * @returns Result with number of modified documents
+ */
+async function bulkUpdateDocuments(
+    model: any,
+    ids: string[],
+    update: any
+) {
+    try {
+        await connectToDatabase();
+
+        // Flatten nested update objects to use MongoDB dot notation
+        const flattenedUpdate = flattenUpdateObject(update);
+        const updateField = { $set: flattenedUpdate };
+
+        // Use updateMany with $in operator to update all matching IDs
+        const result = await model.updateMany(
+            { _id: { $in: ids } },
+            updateField,
+            { runValidators: true }
+        );
+
+        return result;
+    } catch (error) {
+        console.error("Error bulk updating documents:", error);
+        throw error;
+    }
+}
+
 async function deleteDocument(collectionName: any, filter: any) {
     try {
         const { db, client } = (await connectToDatabase()) as any;
@@ -280,6 +313,7 @@ export {
     findSingleDocument,
     joinDocuments,
     updateDocument,
+    bulkUpdateDocuments,
     deleteDocument,
     updateDocumentWithTransaction,
     insertMultipleDocumentsWithTransaction,

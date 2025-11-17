@@ -125,9 +125,76 @@ const videographyProjects = {
 };
 ```
 
+### Hierarchical Navigation
+
+Create nested, expandable navigation menus with dual-purpose interaction and automatic prefetching:
+
+**Parent Configuration:**
+
+```typescript
+// ./src/data/config/video_projects.ts
+const video_projects = {
+    data: {
+        name: "video_projects",
+        pluralName: "Video Projects",
+        icon: FaCamera,
+        menuPosition: 1, // Position in nav
+    },
+    // ... rest of config
+};
+```
+
+**Child Configurations:**
+
+```typescript
+// ./src/data/config/videography_tasks.ts
+const videography_tasks = {
+    data: {
+        name: "videography_tasks",
+        pluralName: "Video Tasks",
+        navParent: "video_projects", // ← Nest under parent
+        navOrder: 1, // ← Order within parent (optional)
+    },
+};
+
+// ./src/data/config/weddings.ts
+const weddings = {
+    data: {
+        name: "weddings",
+        pluralName: "Weddings",
+        navParent: "video_projects", // ← Same parent
+        navOrder: 2,
+    },
+};
+```
+
+**Navigation Result:**
+
+```
+🏠 Home
+📹 Video Projects [clickable + expandable]
+  ✅ Video Tasks
+  💍 Weddings
+⚙️ Settings
+```
+
+**Interaction Behavior:**
+
+-   **Click label**: Navigate to parent page + ensure menu is open
+-   **Click chevron**: Toggle children visibility (no navigation)
+-   **Hover/Touch**: Automatic prefetching for instant navigation
+
+**Key Features:**
+
+-   ✅ Automatic prefetching on hover/touch for instant page loads
+-   ✅ Children can only close via chevron (label always keeps menu open)
+-   ✅ Supports unlimited nesting depth
+-   ✅ Works with any config category
+-   ✅ Mobile-responsive with touch support
+
 ## Relationships Collection
 
-Graph-like relationship tracking between entities using a generic  
+Graph-like relationship tracking between entities using a generic
  collection.
 
 Structure:
@@ -966,6 +1033,64 @@ Update existing items with access control validation.
     }
 }
 ```
+
+#### POST `/api/bulkUpdate`
+
+Update multiple items at once with a single request.
+
+**Request Body:**
+
+```typescript
+{
+    category: string,          // Target category
+    ids: string[],            // Array of item IDs to update
+    data: object              // Fields to update (applied to all items)
+}
+```
+
+**Response:**
+
+```typescript
+{
+    message: "Successfully updated N items",
+    modifiedCount: number,    // Number of items actually modified
+    matchedCount: number      // Number of items matched by IDs
+}
+```
+
+**Features:**
+
+-   Same authentication and permission checks as `/api/update`
+-   All items must belong to the current tenant
+-   Validates update fields against category config
+-   Broadcasts real-time updates for each modified item
+-   Atomic operation: all updates succeed or all fail
+
+**Example Usage:**
+
+```typescript
+// Mark all notifications as read
+await fetch("/api/bulkUpdate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+        category: "notifications",
+        ids: ["id1", "id2", "id3"],
+        data: {
+            read: true,
+            readAt: new Date().toISOString(),
+        },
+        activeTenant: { _id: tenantId },
+    }),
+});
+```
+
+**Security:**
+
+-   Requires `{category}:update` permission
+-   Validates tenant ownership of all items
+-   Uses same field validation as single update
+-   Backend helper: `bulkUpdateDocuments()` in `@moix197/db`
 
 ### Authentication Context
 
