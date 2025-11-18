@@ -1,0 +1,107 @@
+// Reusable database queries for subscription lifecycle management
+// Used by subscription workers to find subscriptions needing processing
+
+interface SubscriptionQuery {
+    tenantId: string;
+    status: string | { $in: string[] };
+    [key: string]: any;
+}
+
+/**
+ * Get subscriptions that are expired and need to be cancelled
+ *
+ * Criteria:
+ * - status: "active"
+ * - cancelAt <= now() (cancellation date has passed)
+ *
+ * Used by: cancel-expired worker
+ */
+export function getExpiredSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    const now = new Date();
+
+    return {
+        tenantId: systemTenantId,
+        status: "active",
+        cancelAt: { $lte: now },
+    };
+}
+
+/**
+ * Get subscriptions that are scheduled and ready to be activated
+ *
+ * Criteria:
+ * - status: "scheduled"
+ * - scheduledActivationDate <= now() (activation date has arrived)
+ *
+ * Used by: activate-scheduled worker
+ */
+export function getScheduledSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    const now = new Date();
+
+    return {
+        tenantId: systemTenantId,
+        status: "scheduled",
+        scheduledActivationDate: { $lte: now },
+    };
+}
+
+/**
+ * Get subscriptions that need PayPal cancellation (48 hour grace period)
+ *
+ * Criteria:
+ * - status: "active" (still active but scheduled for cancellation)
+ * - cancelAt is set (downgrade scheduled)
+ * - cancelAt - 48 hours <= now() (within 48 hour window)
+ * - paypalCancelledAt is null (not already cancelled in PayPal)
+ *
+ * Purpose: Allow users to cancel scheduled downgrades up to 48 hours before
+ * activation, while ensuring PayPal subscription is cancelled before period end
+ *
+ * Used by: cancel-paypal worker
+ */
+export function getSubscriptionsPendingPayPalCancellationQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    const now = new Date();
+    const fortyEightHoursFromNow = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+
+    return {
+        tenantId: systemTenantId,
+        status: "active",
+        cancelAt: {
+            $ne: null, // cancelAt is set
+            $lte: fortyEightHoursFromNow, // cancelAt is within 48 hours or already passed
+        },
+        paypalCancelledAt: null, // Not already cancelled in PayPal
+    };
+}
+
+/**
+ * Helper to execute subscription queries with getDataFromDb
+ *
+ * @param queryBuilder - Function that returns the query object
+ * @param systemTenantId - System tenant ID
+ * @param getDataFromDb - Database query function
+ * @param models - Model registry
+ * @returns Array of matching subscriptions
+ */
+export async function executeSubscriptionQuery(
+    queryBuilder: (systemTenantId: string) => SubscriptionQuery,
+    systemTenantId: string,
+    getDataFromDb: any,
+    models: any
+): Promise<any[]> {
+    const query = queryBuilder(systemTenantId);
+
+    const subscriptions = await getDataFromDb({
+        category: "subscriptions",
+        data: query,
+        models,
+    });
+
+    return subscriptions || [];
+}

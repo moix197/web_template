@@ -6,4 +6,6 @@ export * from "./periods";
 export * from "./proration";
 export * from "./provider";
 export * from "./subscription";
+export * from "./subscriptionQueries";
+export * from "./subscriptionLifecycle";
 export * from "./webhook";

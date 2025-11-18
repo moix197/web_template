@@ -222,7 +222,7 @@ class QueueManagerClass {
         return Object.entries(this.workers).map(([name, worker]) => ({
             name,
             running: worker.isRunning(),
-            processing: worker.activeJobs ? worker.activeJobs.length : 0,
+            processing: 0, // BullMQ Worker doesn't expose activeJobs count synchronously
             concurrency: worker.opts.concurrency || 1,
         }));
     }

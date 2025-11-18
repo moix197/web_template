@@ -1,0 +1,161 @@
+// Subscription Workers Initialization
+// Registers subscription lifecycle workers with BullMQ
+
+import { QueueManager } from "@moix197/queue";
+import { QUEUE_NAMES, CRON_PATTERNS } from "@moix197/queue";
+import { getDataFromDb, updateItemFromDb } from "@moix197/db";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { initializePaymentProvider } from "../helpers/provider";
+import {
+    cancelExpiredSubscriptions,
+    activateScheduledSubscriptions,
+    cancelPayPalSubscriptionsBeforeExpiry,
+} from "../helpers/subscriptionLifecycle";
+
+interface SubscriptionWorkerConfig {
+    models: any;
+    systemTenantId: string;
+}
+
+/**
+ * Subscription processor - handles all subscription lifecycle jobs
+ *
+ * Job Types:
+ * - cancel-expired: Cancel subscriptions where cancelAt <= now()
+ * - activate-scheduled: Activate subscriptions where scheduledActivationDate <= now()
+ * - cancel-paypal: Cancel PayPal subscriptions 48hrs before expiry
+ */
+async function subscriptionProcessor(
+    job: any,
+    config: SubscriptionWorkerConfig
+) {
+    const { models, systemTenantId } = config;
+    const { jobType } = job.data;
+    console.log(
+        `[SubscriptionWorker] Processing job: ${job.id}, type: ${jobType}`
+    );
+
+    // Prepare dependencies for lifecycle functions
+    const deps = {
+        getDataFromDb,
+        updateItemFromDb,
+        initializePaymentProvider,
+        secureBroadcast,
+        models,
+        systemTenantId,
+    };
+
+    try {
+        let result;
+
+        switch (jobType) {
+            case "cancel-expired":
+                result = await cancelExpiredSubscriptions(deps);
+                break;
+
+            case "activate-scheduled":
+                result = await activateScheduledSubscriptions(deps);
+                break;
+
+            case "cancel-paypal":
+                result = await cancelPayPalSubscriptionsBeforeExpiry(deps);
+                break;
+
+            default:
+                throw new Error(`Unknown job type: ${jobType}`);
+        }
+
+        console.log(`[SubscriptionWorker] Job ${job.id} completed:`, result);
+
+        return result;
+    } catch (error) {
+        console.error(`[SubscriptionWorker] Job ${job.id} failed:`, error);
+        throw error;
+    }
+}
+
+/**
+ * Initialize subscription workers
+ *
+ * Registers workers with BullMQ and schedules recurring jobs
+ *
+ * @param config - Worker configuration (models, systemTenantId)
+ */
+export async function initializeSubscriptionWorkers(
+    config: SubscriptionWorkerConfig
+): Promise<void> {
+    const { models, systemTenantId } = config;
+
+    console.log("[SubscriptionWorkers] Initializing subscription workers...");
+
+    try {
+        // Register subscription worker with BullMQ
+        QueueManager.registerWorker(
+            QUEUE_NAMES.SUBSCRIPTION,
+            (job) => subscriptionProcessor(job, config),
+            parseInt(process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5")
+        );
+
+        console.log("[SubscriptionWorkers] Worker registered");
+
+        // Schedule recurring jobs (every 15 minutes)
+        const cronPattern =
+            process.env.QUEUE_SUBSCRIPTION_CRON ||
+            CRON_PATTERNS.EVERY_15_MINUTES;
+
+        // Job 1: Cancel expired subscriptions
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "cancel-expired",
+            {
+                jobType: "cancel-expired",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled cancel-expired job (${cronPattern})`
+        );
+
+        // Job 2: Activate scheduled subscriptions
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "activate-scheduled",
+            {
+                jobType: "activate-scheduled",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled activate-scheduled job (${cronPattern})`
+        );
+
+        // Job 3: Cancel PayPal subscriptions before expiry
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "cancel-paypal",
+            {
+                jobType: "cancel-paypal",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled cancel-paypal job (${cronPattern})`
+        );
+
+        console.log(
+            "[SubscriptionWorkers] All subscription workers initialized successfully"
+        );
+    } catch (error) {
+        console.error(
+            "[SubscriptionWorkers] Failed to initialize subscription workers:",
+            error
+        );
+        throw error;
+    }
+}
