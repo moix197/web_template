@@ -11,6 +11,7 @@ export interface QueueConfig {
         subscription?: WorkerConfig;
         email?: WorkerConfig;
         notification?: WorkerConfig;
+        scheduled?: WorkerConfig;
     };
     defaultJobOptions?: JobsOptions;
 }
@@ -74,11 +75,19 @@ export interface GenericJobData extends BaseJobData {
     data: Record<string, any>;
 }
 
+// Scheduled Job Types (for global recurring jobs)
+export interface ScheduledJobData extends BaseJobData {
+    jobType: string; // e.g., "notification-digest", "cleanup-expired", etc.
+    jobName: string; // Unique identifier for the job
+    data?: Record<string, any>; // Optional job-specific data
+}
+
 export type JobData =
     | SubscriptionJobData
     | EmailJobData
     | NotificationJobData
-    | GenericJobData;
+    | GenericJobData
+    | ScheduledJobData;
 
 // ============================================================================
 // Job Result Types

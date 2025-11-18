@@ -9,6 +9,7 @@ export const QUEUE_NAMES = {
     EMAIL: "emails",
     NOTIFICATION: "notifications",
     CLEANUP: "cleanup",
+    SCHEDULED: "scheduled",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -46,6 +47,11 @@ export const getQueueConfig = (): QueueConfig => {
             notification: {
                 concurrency: parseInt(
                     process.env.QUEUE_CONCURRENCY_NOTIFICATION || "10"
+                ),
+            },
+            scheduled: {
+                concurrency: parseInt(
+                    process.env.QUEUE_CONCURRENCY_SCHEDULED || "5"
                 ),
             },
         },

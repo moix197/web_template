@@ -1,4 +1,9 @@
 import { interpolateString } from "@moix197/helpers";
+import {
+	queueWorkspaceInviteEmail,
+	queueVerificationEmail,
+	queueCustomEmail,
+} from "./queueAdapter";
 
 /**
  * Email configuration interface
@@ -11,14 +16,14 @@ export interface EmailConfig {
 }
 
 /**
- * Send email from hook configuration
+ * Send email from hook configuration (via queue with sync fallback)
  */
 export async function sendEmailFromHook(
 	recipientEmail: string,
 	emailConfig: EmailConfig,
 	itemData: Record<string, any>,
-	mailerFunctions: any
-): Promise<{ success: boolean; messageId?: string; error?: string }> {
+	mailerFunctions?: any // Deprecated: kept for backwards compatibility
+): Promise<{ success: boolean; messageId?: string; error?: string; mode?: "queue" | "sync" }> {
 	try {
 		// Interpolate subject
 		const subject = interpolateString(emailConfig.subject, itemData);
@@ -35,16 +40,14 @@ export async function sendEmailFromHook(
 				? interpolateString(emailConfig.templateData.approveUrl, itemData)
 				: "";
 
-			const result = await mailerFunctions.sendWorkspaceInviteEmail({
+			// Queue email (with sync fallback)
+			const result = await queueWorkspaceInviteEmail({
 				to: recipientEmail,
 				workspaceName,
 				approveUrl,
 			});
 
-			return {
-				success: true,
-				messageId: result.messageId,
-			};
+			return result;
 		} else if (emailConfig.template === "verification") {
 			// Use predefined verification/magic link template
 			const magicLink = emailConfig.templateData?.magicLink
@@ -54,16 +57,14 @@ export async function sendEmailFromHook(
 				? interpolateString(emailConfig.templateData.appName, itemData)
 				: "Timioo";
 
-			const result = await mailerFunctions.sendVerificationEmail({
+			// Queue email (with sync fallback)
+			const result = await queueVerificationEmail({
 				to: recipientEmail,
 				magicLink,
 				appName,
 			});
 
-			return {
-				success: true,
-				messageId: result.messageId,
-			};
+			return result;
 		} else {
 			// Use custom template (default)
 			if (!emailConfig.body) {
@@ -76,16 +77,14 @@ export async function sendEmailFromHook(
 			// Interpolate HTML body
 			const html = interpolateString(emailConfig.body, itemData);
 
-			const result = await mailerFunctions.sendCustomEmail({
+			// Queue email (with sync fallback)
+			const result = await queueCustomEmail({
 				to: recipientEmail,
 				subject,
 				html,
 			});
 
-			return {
-				success: true,
-				messageId: result.messageId,
-			};
+			return result;
 		}
 	} catch (error: any) {
 		console.error("[sendEmailFromHook] Error sending email:", error);
