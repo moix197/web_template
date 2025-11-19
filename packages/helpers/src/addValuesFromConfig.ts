@@ -759,14 +759,12 @@ async function runConfigActions(options: {
 
             try {
                 // Delegate to mailer package hook handler
-                // TODO: Consider implementing a reusable queue system (BullMQ)
-                // for async operations (emails, notifications, webhooks, etc.)
-                // For now, sending synchronously but with error isolation
                 const { handleEmailHook } = await import("@moix197/mailer");
 
                 await handleEmailHook({
                     recipients: modType.recipients,
                     email: modType.email,
+                    sendingStrategy: modType.sendingStrategy,
                     condition: modType.condition,
                     triggerFields: modType.triggerFields,
                     itemData: resultValues,

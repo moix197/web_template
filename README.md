@@ -1302,6 +1302,351 @@ afterUpdate: [
 -   **Workspace Invite**: Pre-built template for team invitations
 -   **Verification**: Magic link / verification emails
 
+### Configurable Email Sending Strategies
+
+Reusable email utility with smart strategy selection for optimal performance.
+
+#### Overview
+
+The `sendEmails()` utility provides a flexible, reusable way to send emails with configurable strategies. It automatically chooses the best sending method based on recipient count, or allows explicit control for specific use cases.
+
+**Key Benefits:**
+
+-   ✅ **Smart Auto-Selection** - Automatically picks optimal strategy based on recipient count
+-   ✅ **Reusable Anywhere** - Use in lifecycle hooks, API routes, background jobs, or any backend code
+-   ✅ **Three Strategies** - Sequential (1-by-1), Batch (parallel), Queue (async)
+-   ✅ **Type-Safe** - Full TypeScript support with interfaces
+-   ✅ **Flexible Input** - Accepts email addresses OR userTenant IDs (auto-resolves)
+
+#### Auto-Strategy (Default)
+
+The utility automatically selects the best strategy based on recipient count:
+
+```typescript
+// Auto-selection logic:
+if (recipients.length <= 3) {
+    → sequential (wait for completion, fast enough for small batches)
+} else {
+    → queue (fire-and-forget async, don't block API for large batches)
+}
+```
+
+**Why these defaults:**
+
+-   **≤3 recipients**: Sequential sending is fast enough (~1 second) and provides immediate feedback
+-   **>3 recipients**: Queue async to avoid blocking API responses, workers handle sending in background
+
+#### Explicit Strategies
+
+Override auto-selection when you need specific behavior:
+
+**Sequential** - Wait for each email one-by-one:
+
+```typescript
+strategy: "sequential"
+```
+
+-   **Use when**: 1-3 recipients or need confirmation emails were sent
+-   **Performance**: ~300-500ms per email
+-   **API blocking**: Yes (waits for all to complete)
+
+**Batch** - Send 50 emails concurrently, wait for completion:
+
+```typescript
+strategy: "batch"
+```
+
+-   **Use when**: Many recipients AND need confirmation before responding
+-   **Performance**: 50 concurrent emails per batch
+-   **API blocking**: Yes (waits for all batches to complete)
+-   **Example**: ~10 minutes → ~1 minute for 1000 emails (10x faster)
+
+**Queue** - Fire-and-forget async via BullMQ:
+
+```typescript
+strategy: "queue"
+```
+
+-   **Use when**: Large batches where immediate feedback not needed
+-   **Performance**: Immediate return (~10ms to queue)
+-   **API blocking**: No (background workers send)
+-   **Example**: Queue 1000 emails instantly, workers process in background
+
+#### Usage in Lifecycle Hooks
+
+**Auto-strategy** (recommended for most cases):
+
+```typescript
+// In config (e.g., videography_tasks.ts)
+afterNew: [
+    {
+        type: "sendEmail",
+        // strategy: "auto" is default (≤3 sequential, >3 queue)
+        recipients: {
+            type: "roles",
+            roles: ["videographer"],
+        },
+        email: {
+            subject: "New task: {title}",
+            body: `
+                <div style="font-family: sans-serif;">
+                    <h2>New Task Available</h2>
+                    <p>Check out this task: <strong>{title}</strong></p>
+                </div>
+            `,
+        },
+    },
+];
+
+// Result: 10 videographers → auto-selects "queue" strategy
+// Console: [sendEmails] Auto-selected strategy: queue (10 recipients)
+```
+
+**Explicit batch** (wait for confirmation):
+
+```typescript
+afterUpdate: [
+    {
+        type: "sendEmail",
+        sendingStrategy: "batch", // Force parallel batch
+        recipients: {
+            type: "roles",
+            roles: ["admin"],
+        },
+        email: {
+            subject: "Urgent: {title}",
+            body: "...",
+        },
+    },
+];
+
+// Result: Sends to all admins in parallel, waits for completion
+```
+
+#### Usage in API Routes
+
+Import and use directly in any backend code:
+
+```typescript
+import { sendEmails } from "@moix197/mailer";
+
+// Auto-strategy (simple usage)
+const result = await sendEmails({
+    recipients: ["user1@example.com", "user2@example.com"],
+    subject: "Welcome to our platform",
+    body: "<h1>Welcome!</h1><p>We're glad you're here.</p>",
+});
+
+console.log(`Sent: ${result.sent}, Failed: ${result.failed}`);
+```
+
+**With userTenant IDs** (auto-resolves to emails):
+
+```typescript
+// Using userTenant IDs instead of emails
+const result = await sendEmails({
+    recipients: [userTenant1._id, userTenant2._id], // IDs, not emails
+    subject: "Task assigned: {title}",
+    body: "You've been assigned to a new task",
+    models: basicModels, // Required for ID → email resolution
+    itemData: { title: "Design Homepage" }, // For string interpolation
+});
+```
+
+**Explicit queue strategy**:
+
+```typescript
+// Force async queue for large batch
+const userEmails = users.map((u) => u.email); // 1000+ emails
+
+const result = await sendEmails({
+    recipients: userEmails,
+    subject: "Monthly Newsletter",
+    body: newsletterHtml,
+    strategy: "queue", // Force async (immediate return)
+});
+
+// Returns immediately, workers process in background
+console.log(`Queued: ${result.queued}, Failed: ${result.failed}`);
+```
+
+#### Configuration Options
+
+```typescript
+interface SendEmailsOptions {
+    // Recipients (email addresses OR userTenant IDs)
+    recipients: string[];
+
+    // Email content
+    subject: string; // Supports {field} interpolation
+    body?: string; // HTML with {field} interpolation
+    template?: "custom" | "workspaceInvite" | "verification";
+    templateData?: Record<string, any>;
+
+    // Strategy selection
+    strategy?: "auto" | "sequential" | "batch" | "queue"; // Default: "auto"
+
+    // Optional: For string interpolation
+    itemData?: Record<string, any>;
+
+    // Optional: For ID → email resolution
+    models?: any;
+
+    // Optional: Batch size (default: 50)
+    batchSize?: number;
+}
+
+interface SendEmailsResult {
+    sent: number; // Emails successfully sent/queued
+    failed: number; // Emails that failed
+    queued?: number; // Only for "queue" strategy
+    errors: Array<{ recipient: string; error: string }>;
+    strategyUsed: "auto" | "sequential" | "batch" | "queue";
+}
+```
+
+#### Performance Comparison
+
+| Scenario                  | Sequential                  | Batch                            | Queue                        |
+| ------------------------- | --------------------------- | -------------------------------- | ---------------------------- |
+| **2 recipients**          | ~1 second (auto-selected)   | ~1 second (overkill)             | ~10ms (unnecessary async)    |
+| **10 recipients**         | ~5 seconds (blocks API)     | ~1 second (waits for completion) | ~10ms (auto-selected)        |
+| **100 recipients**        | ~50 seconds (too slow)      | ~5 seconds (2 batches of 50)     | ~10ms (recommended)          |
+| **1000 recipients**       | ~10 minutes (unusable)      | ~1 minute (wait for completion)  | ~10ms (background processing) |
+| **API blocking**          | ✅ Yes                      | ✅ Yes                           | ❌ No (immediate return)     |
+| **Immediate confirmation**| ✅ Yes                      | ✅ Yes                           | ❌ No (async)                |
+
+**Recommendations:**
+
+-   **1-3 recipients**: Use auto (selects sequential)
+-   **4-50 recipients + need confirmation**: Use batch
+-   **4+ recipients + no confirmation needed**: Use auto (selects queue)
+-   **100+ recipients**: Always use queue
+
+#### Real-World Examples
+
+**Example 1: Task Assignment** (auto-strategy)
+
+```typescript
+// When task assigned to 2 users
+afterUpdate: [
+    {
+        type: "sendEmail",
+        // Auto selects "sequential" (2 recipients)
+        recipients: { type: "specificUsers", fields: ["assignedTo"] },
+        email: {
+            subject: "Task assigned: {title}",
+            body: "You've been assigned to {title}",
+        },
+    },
+];
+```
+
+**Example 2: Broadcast to Videographers** (auto-selects queue)
+
+```typescript
+// When new task created, notify all videographers
+afterNew: [
+    {
+        type: "sendEmail",
+        // Auto selects "queue" (10+ recipients)
+        recipients: { type: "roles", roles: ["videographer"] },
+        email: {
+            subject: "New task available: {title}",
+            body: "Check out this new task",
+        },
+    },
+];
+```
+
+**Example 3: Urgent Alert to Admins** (explicit batch)
+
+```typescript
+// Critical system alert - wait for confirmation
+{
+    type: "sendEmail",
+    sendingStrategy: "batch",  // Force parallel + wait
+    recipients: { type: "roles", roles: ["admin", "owner"] },
+    email: {
+        subject: "URGENT: System Alert",
+        body: "Immediate action required",
+    },
+}
+```
+
+**Example 4: Newsletter** (explicit queue)
+
+```typescript
+// API route for newsletter
+import { sendEmails } from "@moix197/mailer";
+
+async function sendNewsletter(req: Request) {
+    const subscribers = await getSubscribers(); // 5000+ users
+
+    const result = await sendEmails({
+        recipients: subscribers.map((s) => s.email),
+        subject: "Monthly Newsletter - November 2024",
+        body: newsletterHtml,
+        strategy: "queue", // Force async
+    });
+
+    // Returns immediately
+    return Response.json({
+        message: `Newsletter queued for ${result.queued} recipients`,
+    });
+}
+```
+
+#### Architecture
+
+**Location:** `packages/mailer/src/sendEmails.ts`
+
+**Dependencies:**
+
+-   `processInBatchesWithProgress` - From `@moix197/helpers` (batch processing)
+-   `queueEmail` - From queue adapter (async queuing)
+-   `getUserEmail` - From recipient helpers (ID resolution)
+
+**How It Works:**
+
+1. **Validates inputs** - Checks recipients array
+2. **Selects strategy** - Auto-detection or explicit override
+3. **Resolves emails** - Converts userTenant IDs to emails if needed
+4. **Prepares email data** - Interpolates subject/body with item data
+5. **Sends based on strategy**:
+    - Sequential: Loop with await
+    - Batch: `processInBatchesWithProgress` with 50 concurrent
+    - Queue: `queueEmail` for each recipient
+6. **Returns result** - Success/failure counts and errors
+
+#### Migration from Old Pattern
+
+**Before** (old hook implementation):
+
+```typescript
+// In hooks.ts (old way)
+for (const recipientId of recipientIds) {
+    const email = await getUserEmail(recipientId, models);
+    await sendEmailFromHook(email, emailConfig, itemData);
+}
+// Result: Sequential, no strategy control
+```
+
+**After** (new reusable utility):
+
+```typescript
+// In hooks.ts (new way)
+const result = await sendEmails({
+    recipients: recipientIds,
+    subject: email.subject,
+    body: email.body,
+    strategy: sendingStrategy || "auto",
+    itemData,
+    models,
+});
+// Result: Configurable strategies, reusable anywhere
+```
+
 ### Parallel Batch Processing
 
 Process thousands of operations efficiently with concurrent batching (10x performance boost).

@@ -1,4 +1,5 @@
-import { setMailConfig } from "@moix197/mailer";
+// Import only config, not the entire package (avoids bundling BullMQ workers)
+import { setMailConfig } from "@moix197/mailer/src/config";
 
 function setupMailer() {
     setMailConfig({

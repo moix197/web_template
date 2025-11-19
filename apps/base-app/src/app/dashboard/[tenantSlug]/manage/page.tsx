@@ -210,6 +210,8 @@ function OptionsPage() {
                         activeTab={activeTab}
                         isLoadingMainRelated={isLoadingMainRelated}
                         isLoadingRegularTab={isLoadingRegularTab}
+                        useUrlNavigation={false}
+                        onTabChange={setActiveTab}
                     ></MainWithTabs>
                 </main>
             )}

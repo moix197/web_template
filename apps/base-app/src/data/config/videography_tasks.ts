@@ -187,6 +187,26 @@ const videography_tasks = {
             ],
         },
         {
+            type: "newItem",
+            category: "relationships",
+            condition: {
+                path: "meta.segmentId",
+                exists: true,
+            },
+            staticValues: {
+                rel: "created_from",
+                "from.kind": "tasks",
+                "to.kind": "segments",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Task ID
+                "to.id": "meta.segmentId", // Segment ID from meta
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+        {
             type: "sendNotification",
             recipients: {
                 type: "relatedMembers",
@@ -204,25 +224,79 @@ const videography_tasks = {
                 },
             },
         },
-        /*{
+        {
             type: "sendEmail",
             recipients: {
-                type: "relatedMembers",
-                relationField: "scopeId",
-                scope: "scope",
+                type: "roles",
+                roles: ["videographer"],
             },
             email: {
-                subject: "New task in {projectTitle}",
+                subject: "New Task: {title}",
                 body: `
-                <div style="font-family: sans-serif;">
-                    <h2>New Task Created</h2>
-                    <p>A new task was added to the project.</p>
-                    <p><strong>{title}</strong></p>
-                    <p>Assigned to: {assignedTo.name}</p>
-                </div>
-            `,
+                    <h2 style="margin: 0 0 8px 0; color: #111827; font-size: 24px; font-weight: 700;">
+                        New Task Available
+                    </h2>
+                    <p style="margin: 0 0 24px 0; color: #6b7280; font-size: 16px;">
+                        A new videography task has been added to your project
+                    </p>
+
+                    <div style="background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); border-left: 4px solid #3b82f6; padding: 20px; margin: 24px 0; border-radius: 8px;">
+                        <h3 style="margin: 0 0 12px 0; color: #1e40af; font-size: 18px; font-weight: 600;">
+                            {title}
+                        </h3>
+                        <p style="margin: 0; color: #1e3a8a; font-size: 14px; line-height: 1.6;">
+                            {description}
+                        </p>
+                    </div>
+
+                    <table role="presentation" style="width: 100%; margin: 24px 0; border-collapse: collapse;">
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px; width: 35%;">
+                                <strong>Project</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {projectTitle}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Task Type</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {kind}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Priority</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {priority}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; color: #6b7280; font-size: 14px;">
+                                <strong>Due Date</strong>
+                            </td>
+                            <td style="padding: 12px 0; color: #111827; font-size: 14px; font-weight: 500;">
+                                {dueAt}
+                            </td>
+                        </tr>
+                    </table>
+
+                    <div style="margin: 32px 0; text-align: center;">
+                        <a href="{BASE_URL}/dashboard/{tenantSlug}/videography_tasks/{_id}"
+                           style="display: inline-block; padding: 14px 32px; background-color: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
+                            View Task &amp; Show Interest
+                        </a>
+                    </div>
+
+                    <p style="margin: 24px 0 0 0; color: #6b7280; font-size: 14px; line-height: 1.6;">
+                        Click "Show Interest" on the task page to apply. The project owner will review applications and grant access.
+                    </p>
+                `,
             },
-        },*/
+        },
     ],
 
     afterDelete: [
@@ -422,6 +496,14 @@ const videography_tasks = {
                     itemsTable: {
                         values: [{ key: "city", value: "city" }],
                     },*/
+                    // Filter segments array to only show the segment this task was created from
+                    arrayFilter: {
+                        arrayField: "segments",
+                        arrayIdField: "_id",
+                        strategy: "meta",
+                        sourceField: "meta.segmentId",
+                        fallbackBehavior: "show_all", // Show all segments for old tasks without segmentId
+                    },
                 },
                 {
                     name: "interests",

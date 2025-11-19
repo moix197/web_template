@@ -101,10 +101,11 @@ export async function initializeScheduledJobWorkers(
 
     try {
         // Register scheduled job worker with BullMQ
+        // Concurrency set to 1 to prevent duplicate digest emails and ensure sequential processing
         QueueManager.registerWorker(
             QUEUE_NAMES.SCHEDULED,
             (job) => scheduledJobProcessor(job, config),
-            parseInt(process.env.QUEUE_CONCURRENCY_SCHEDULED || "5")
+            parseInt(process.env.QUEUE_CONCURRENCY_SCHEDULED || "1")
         );
 
         console.log("[ScheduledJobWorkers] Worker registered successfully");

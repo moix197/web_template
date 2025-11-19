@@ -17,6 +17,18 @@ let workersInitialized = false;
  * @param systemTenantId - System tenant ID for job data
  */
 async function registerScheduledJobs(systemTenantId: string): Promise<void> {
+    // Clean slate: Remove old repeating jobs before registering new ones
+    // This ensures schedule updates take effect immediately and prevents duplicates
+    console.log("[Setup] Cleaning old scheduled jobs before re-registering...");
+
+    try {
+        await QueueManager.removeAllRepeatingJobs(QUEUE_NAMES.SCHEDULED);
+    } catch (error) {
+        console.error("[Setup] Failed to clean old jobs:", error);
+        // Continue anyway - first startup won't have old jobs to remove
+    }
+
+    // Register current jobs from config
     console.log(
         `[Setup] Registering ${scheduledJobs.length} scheduled jobs from config...`
     );
