@@ -96,6 +96,7 @@ export const DEFAULT_JOB_OPTIONS: AddJobOptions = {
 // ============================================================================
 
 export const CRON_PATTERNS = {
+    EVERY_5_MINUTES: "*/5 * * * *",
     EVERY_15_MINUTES: "*/15 * * * *",
     HOURLY: "0 * * * *",
     DAILY: "0 0 * * *",

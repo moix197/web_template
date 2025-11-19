@@ -89,7 +89,7 @@ export interface TaskDoc {
     dataId?: Types.ObjectId;
 
     // Industry-specific payload (validated in service layer by your config/Zod)
-    custom?: Record<string, any>;
+    meta?: Record<string, any>;
 
     // Audit
     createdBy?: Types.ObjectId; // UserTenant
@@ -169,7 +169,7 @@ const TaskSchema = new Schema<TaskDoc>(
             required: true,
             default: "private",
         },
-        custom: { type: Schema.Types.Mixed },
+        meta: { type: Schema.Types.Mixed },
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
 

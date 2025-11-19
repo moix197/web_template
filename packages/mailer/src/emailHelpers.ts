@@ -13,6 +13,14 @@ export interface EmailConfig {
 	subject: string; // Supports {field} interpolation
 	body?: string; // HTML with {field} interpolation (for custom template)
 	templateData?: Record<string, string>; // For predefined templates
+	useBrandedTemplate?: boolean; // Use branded email wrapper (default: true)
+	brandingOptions?: {
+		// Branding customization
+		appName?: string;
+		brandColor?: string;
+		showFooterLinks?: boolean;
+		footerText?: string;
+	};
 }
 
 /**

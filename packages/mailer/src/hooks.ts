@@ -2,15 +2,10 @@ import { getByPath } from "@moix197/helpers";
 // Import backend-only helpers directly (not from public exports to avoid frontend bundling issues)
 import {
 	resolveRecipients,
-	getUserEmail,
 	RecipientsConfig,
 } from "@moix197/helpers/src/recipientHelpers";
-import { sendEmailFromHook, EmailConfig } from "./emailHelpers";
-import {
-	sendWorkspaceInviteEmail,
-	sendVerificationEmail,
-	sendCustomEmail,
-} from "./mailer";
+import { EmailConfig } from "./emailHelpers";
+import { sendEmails, EmailSendingStrategy } from "./sendEmails";
 
 /**
  * Email hook parameters
@@ -18,6 +13,7 @@ import {
 export interface EmailHookParams {
 	recipients: RecipientsConfig;
 	email: EmailConfig;
+	sendingStrategy?: EmailSendingStrategy;
 	condition?: {
 		path: string;
 		equals: any;
@@ -48,6 +44,7 @@ export async function handleEmailHook(
 	const {
 		recipients,
 		email,
+		sendingStrategy,
 		condition,
 		triggerFields,
 		itemData,
@@ -102,53 +99,27 @@ export async function handleEmailHook(
 			return result;
 		}
 
-		// Prepare mailer functions object
-		const mailerFunctions = {
-			sendWorkspaceInviteEmail,
-			sendVerificationEmail,
-			sendCustomEmail,
-		};
+		// Convert recipient IDs to strings for sendEmails utility
+		const recipientStrings = recipientIds.map((id) => id.toString());
 
-		// Send email to each recipient
-		for (const recipientId of recipientIds) {
-			const recipientEmail = await getUserEmail(
-				recipientId.toString(),
-				models
-			);
+		// Use the reusable sendEmails utility
+		const sendResult = await sendEmails({
+			recipients: recipientStrings,
+			subject: email.subject,
+			body: email.body,
+			template: email.template || "custom",
+			templateData: email.templateData,
+			strategy: sendingStrategy || "auto",
+			itemData,
+			models,
+			useBrandedTemplate: email.useBrandedTemplate,
+			brandingOptions: email.brandingOptions,
+		});
 
-			if (!recipientEmail) {
-				const error = `No email found for recipient: ${recipientId}`;
-				console.warn(`[handleEmailHook] ${error}`);
-				result.errors = result.errors || [];
-				result.errors.push(error);
-				continue;
-			}
-
-			// Send email (with error isolation)
-			const emailResult = await sendEmailFromHook(
-				recipientEmail,
-				email,
-				itemData,
-				mailerFunctions
-			);
-
-			if (emailResult.success) {
-				console.log(
-					`[handleEmailHook] Email sent successfully to ${recipientEmail}: ${emailResult.messageId}`
-				);
-				result.emailsSent++;
-			} else {
-				const error = `Failed to send email to ${recipientEmail}: ${emailResult.error}`;
-				console.error(`[handleEmailHook] ${error}`);
-				result.errors = result.errors || [];
-				result.errors.push(error);
-			}
-		}
-
-		// Set success to false if we had errors
-		if (result.errors && result.errors.length > 0) {
-			result.success = false;
-		}
+		// Map result to hook result format
+		result.emailsSent = sendResult.sent;
+		result.success = sendResult.failed === 0;
+		result.errors = sendResult.errors.map((e) => e.error);
 
 		return result;
 	} catch (error: any) {

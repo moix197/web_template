@@ -104,11 +104,11 @@ export async function sendDailyNotificationDigest(
                 continue;
             }
 
-            const user = notifications[0].recipientId; // User already populated
+            const user = notifications[0].recipientId; // UserTenant already populated
 
-            if (!user || !user.email) {
+            if (!user || !user.display?.email) {
                 console.warn(
-                    `[ScheduledJobs] User ${userId} has no email, skipping`
+                    `[ScheduledJobs] User ${userId} has no email in display field, skipping`
                 );
                 continue;
             }
@@ -134,13 +134,13 @@ export async function sendDailyNotificationDigest(
 
                 // Send email
                 const result = await sendCustomEmail({
-                    to: user.email,
+                    to: user.display.email,
                     subject: `You have ${notifications.length} unread notification${notifications.length > 1 ? "s" : ""}`,
                     html: emailHtml,
                 });
 
                 console.log(
-                    `[ScheduledJobs] Sent digest to ${user.email} (${notifications.length} notifications)`
+                    `[ScheduledJobs] Sent digest to ${user.display.email} (${notifications.length} notifications)`
                 );
 
                 return result;
@@ -274,8 +274,8 @@ export async function sendDailyTasksDigest(
                 (a: any) => a.subjectId?._id?.toString() === userId
             )?.subjectId;
 
-            if (!user || !user.email) {
-                console.warn(`[ScheduledJobs] User ${userId} has no email, skipping`);
+            if (!user || !user.display?.email) {
+                console.warn(`[ScheduledJobs] User ${userId} has no email in display field, skipping`);
                 continue;
             }
 
@@ -297,13 +297,13 @@ export async function sendDailyTasksDigest(
 
                 // Send email
                 const result = await sendCustomEmail({
-                    to: user.email,
+                    to: user.display.email,
                     subject: `You have ${tasks.length} upcoming task${tasks.length > 1 ? "s" : ""}`,
                     html: emailHtml,
                 });
 
                 console.log(
-                    `[ScheduledJobs] Sent tasks digest to ${user.email} (${tasks.length} tasks)`
+                    `[ScheduledJobs] Sent tasks digest to ${user.display.email} (${tasks.length} tasks)`
                 );
 
                 return result;
@@ -349,7 +349,7 @@ function generateNotificationDigestEmail(
     user: any,
     notifications: any[]
 ): string {
-    const userName = user.name || user.email.split("@")[0];
+    const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
     // Group notifications by type for better organization
@@ -455,7 +455,7 @@ function generateNotificationDigestEmail(
  * @returns HTML string
  */
 function generateTasksDigestEmail(user: any, tasks: any[]): string {
-    const userName = user.name || user.email.split("@")[0];
+    const userName = user.display?.name || user.display?.email?.split("@")[0];
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
     // Sort tasks by due date (soonest first)

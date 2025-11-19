@@ -100,6 +100,8 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     itemId: string;
     isLoadingMainRelated?: boolean;
     isLoadingRegularTab?: boolean;
+    useUrlNavigation?: boolean; // If true (default), uses Link for navigation; if false, uses onClick
+    onTabChange?: (tabName: string) => void; // Callback for tab changes when useUrlNavigation is false
 }
 
 const MainWithTabs = memo(function MainWithTabs({
@@ -121,6 +123,8 @@ const MainWithTabs = memo(function MainWithTabs({
     itemId,
     isLoadingMainRelated = false,
     isLoadingRegularTab = false,
+    useUrlNavigation = true,
+    onTabChange,
     ...props
 }: MainWithTabsProps) {
     // Use pre-loaded data from props (no hooks violation)
@@ -194,31 +198,40 @@ const MainWithTabs = memo(function MainWithTabs({
         >
             <TabItem
                 title={
-                    <Link
-                        href={`/dashboard/${tenantSlug}/${category}/${itemId}`}
-                        scroll={false}
-                        onMouseEnter={
-                            !isTouch
-                                ? () => {
-                                      prefetchRoute(
-                                          `/dashboard/${tenantSlug}/${category}/${itemId}`
-                                      );
-                                  }
-                                : undefined
-                        }
-                        onTouchStart={
-                            isTouch
-                                ? () => {
-                                      prefetchRoute(
-                                          `/dashboard/${tenantSlug}/${category}/${itemId}`
-                                      );
-                                  }
-                                : undefined
-                        }
-                        className="cursor-pointer w-full h-full p-4"
-                    >
-                        General
-                    </Link>
+                    useUrlNavigation ? (
+                        <Link
+                            href={`/dashboard/${tenantSlug}/${category}/${itemId}`}
+                            scroll={false}
+                            onMouseEnter={
+                                !isTouch
+                                    ? () => {
+                                          prefetchRoute(
+                                              `/dashboard/${tenantSlug}/${category}/${itemId}`
+                                          );
+                                      }
+                                    : undefined
+                            }
+                            onTouchStart={
+                                isTouch
+                                    ? () => {
+                                          prefetchRoute(
+                                              `/dashboard/${tenantSlug}/${category}/${itemId}`
+                                          );
+                                      }
+                                    : undefined
+                            }
+                            className="cursor-pointer w-full h-full p-4"
+                        >
+                            General
+                        </Link>
+                    ) : (
+                        <span
+                            onClick={() => onTabChange?.("general")}
+                            className="cursor-pointer w-full h-full p-4 block"
+                        >
+                            General
+                        </span>
+                    )
                 }
             >
                 {relatedItemsDataMainTop?.length > 0 &&
@@ -351,27 +364,36 @@ const MainWithTabs = memo(function MainWithTabs({
                         <TabItem
                             className="!w-full"
                             title={
-                                <Link
-                                    href={tabHref}
-                                    scroll={false}
-                                    onMouseEnter={
-                                        !isTouch
-                                            ? () => {
-                                                  prefetchRoute(tabHref);
-                                              }
-                                            : undefined
-                                    }
-                                    onTouchStart={
-                                        isTouch
-                                            ? () => {
-                                                  prefetchRoute(tabHref);
-                                              }
-                                            : undefined
-                                    }
-                                    className="cursor-pointer w-full h-full p-4"
-                                >
-                                    {config[item?.name]?.data?.pluralName}
-                                </Link>
+                                useUrlNavigation ? (
+                                    <Link
+                                        href={tabHref}
+                                        scroll={false}
+                                        onMouseEnter={
+                                            !isTouch
+                                                ? () => {
+                                                      prefetchRoute(tabHref);
+                                                  }
+                                                : undefined
+                                        }
+                                        onTouchStart={
+                                            isTouch
+                                                ? () => {
+                                                      prefetchRoute(tabHref);
+                                                  }
+                                                : undefined
+                                        }
+                                        className="cursor-pointer w-full h-full p-4"
+                                    >
+                                        {config[item?.name]?.data?.pluralName}
+                                    </Link>
+                                ) : (
+                                    <span
+                                        onClick={() => onTabChange?.(tempItem.name)}
+                                        className="cursor-pointer w-full h-full p-4 block"
+                                    >
+                                        {config[item?.name]?.data?.pluralName}
+                                    </span>
+                                )
                             }
                             key={`related_item${item.name}_${index}`}
                         >

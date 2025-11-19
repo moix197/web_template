@@ -12,11 +12,12 @@ import {
 } from "@moix197/helpers/src/visibilitySystem";
 import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
+import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
     const paramsObject = Object.fromEntries(searchParams.entries());
-    const { category, data, activeTenantId, filters } = paramsObject;
+    const { category, data, activeTenantId, filters, arrayFilter, parentItemId, parentCategory } = paramsObject;
     let dataFromDb;
 
     const skippedCategoriesFromTenantRole = [
@@ -241,6 +242,34 @@ async function getDataRoute(req: Request): Promise<any> {
             visibilityConfig,
             sort: sortObject,
         });
+    }
+
+    // Apply array filtering if configured (for related items with nested arrays)
+    if (arrayFilter && parentItemId && parentCategory && dataFromDb) {
+        try {
+            // Parse arrayFilter config from JSON string
+            const arrayFilterConfig = JSON.parse(arrayFilter);
+
+            // Fetch parent item to get reference data
+            const parentItem = await getDataFromDb({
+                category: parentCategory,
+                data: { _id: parentItemId },
+                models: basicModels,
+            });
+
+            if (parentItem && parentItem.length > 0) {
+                // Apply array filtering
+                dataFromDb = await filterNestedArrays(
+                    dataFromDb,
+                    arrayFilterConfig,
+                    parentItem[0],
+                    basicModels
+                );
+            }
+        } catch (error) {
+            console.error("[getData] Array filtering failed:", error);
+            // Continue without filtering on error
+        }
     }
 
     return {

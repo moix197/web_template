@@ -70,10 +70,10 @@ export const scheduledJobs: ScheduledJob[] = [
         description:
             "Send daily email digest to users with unread notifications",
         jobType: "notification-digest",
-        schedule: CRON_PATTERNS.DAILY, // Default: Daily at midnight (0 0 * * *)
+        schedule: CRON_PATTERNS.EVERY_15_MINUTES, // Default: Daily at midnight (0 0 * * *)
         enabled: true,
-        scheduleEnvVar: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
-        enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
+        //scheduleEnvVar: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
+        //enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
         data: {
             // Optional: Add threshold (e.g., only send if user has 3+ notifications)
             minNotifications: 1,

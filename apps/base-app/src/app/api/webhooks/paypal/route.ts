@@ -1,14 +1,14 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db";
+import { PayPalProvider } from "@moix197/payments/src/providers/paypal";
 import {
-    PayPalProvider,
     processPaymentWebhook,
     parsePaymentReference,
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,
-    calculatePeriodEnd,
-} from "@moix197/payments";
+} from "@moix197/payments/src/helpers/webhook";
+import { calculatePeriodEnd } from "@moix197/payments/src/helpers/periods";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface WebhookResponse {

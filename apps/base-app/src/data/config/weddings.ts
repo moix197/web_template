@@ -549,6 +549,10 @@ const weddings = {
                     staticValue: "480",
                 },
                 {
+                    keyForNewItem: "meta.segmentId",
+                    keyToGetValueFrom: "_id",
+                },
+                {
                     keyForNewItem: "title",
                     dynamicVariablesValue:
                         "{couple.partnerA} and {couple.partnerB} filming {kind} session",

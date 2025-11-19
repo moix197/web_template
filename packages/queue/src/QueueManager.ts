@@ -154,6 +154,8 @@ class QueueManagerClass {
                     pattern: cronPattern,
                 },
                 jobId: `recurring-${jobName}`, // Prevents duplicates
+                removeOnComplete: true, // Clean up completed jobs
+                removeOnFail: { count: 5 }, // Keep last 5 failures for debugging
             });
             console.log(
                 `[Queue] Added recurring job ${jobName} to ${queueName} (${cronPattern})`
@@ -161,6 +163,43 @@ class QueueManagerClass {
         } catch (error) {
             console.error(
                 `[Queue] Failed to add recurring job to ${queueName}:`,
+                error
+            );
+            throw error;
+        }
+    }
+
+    /**
+     * Remove all repeating jobs from a queue
+     * Used on server startup to ensure clean slate before re-registering
+     *
+     * @param queueName - Name of the queue to clean
+     * @returns Number of jobs removed
+     */
+    async removeAllRepeatingJobs(queueName: string): Promise<number> {
+        if (!this.initialized) {
+            throw new Error("Queue system not initialized");
+        }
+
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not found: ${queueName}`);
+        }
+
+        try {
+            const repeatableJobs = await queue.getRepeatableJobs();
+
+            for (const job of repeatableJobs) {
+                await queue.removeRepeatableByKey(job.key);
+            }
+
+            console.log(
+                `[Queue] Removed ${repeatableJobs.length} old repeating jobs from ${queueName}`
+            );
+            return repeatableJobs.length;
+        } catch (error) {
+            console.error(
+                `[Queue] Failed to remove repeating jobs from ${queueName}:`,
                 error
             );
             throw error;
