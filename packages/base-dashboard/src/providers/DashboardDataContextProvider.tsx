@@ -198,7 +198,8 @@ function DashboardDataContainer({
         async function getAllItems(
             category: string,
             data: any = null,
-            filters: any = null
+            filters: any = null,
+            parentContext?: { parentCategory?: string; parentItemId?: string }
         ) {
             if (
                 !category ||
@@ -255,6 +256,15 @@ function DashboardDataContainer({
                 category,
                 activeTenantId: activeTenantId ? activeTenantId : null,
             };
+
+            // Add parent context if provided (for array filtering)
+            if (parentContext?.parentCategory) {
+                requestParams.parentCategory = parentContext.parentCategory;
+            }
+            if (parentContext?.parentItemId) {
+                requestParams.parentItemId = parentContext.parentItemId;
+            }
+
             if (Object.keys(mergedFilters).length > 0)
                 requestParams.filters = JSON.stringify(mergedFilters);
 

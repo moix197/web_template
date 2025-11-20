@@ -11,7 +11,8 @@ import {
 // ---------- types ----------
 type Condition = {
     path: string; // e.g., "userTenant.tenantId.isSystem"
-    equals: any; // value to match
+    equals?: any; // value to match
+    exists?: boolean; // check if value exists (truthy)
 };
 
 // ---------- rule functions (simple, pure) ----------
@@ -334,6 +335,107 @@ async function buildValuesFromConfig(
     return output;
 }
 
+/**
+ * Execute collected side effects after successful database transaction
+ * Side effects include emails, notifications (via broadcast), and websocket refetch broadcasts
+ *
+ * @param sideEffects - Array of collected side effects from hooks
+ * @param context - Execution context containing itemData, user, models, etc.
+ */
+async function executeSideEffects(
+    sideEffects: any[],
+    context: {
+        itemData: Record<string, any>;
+        changedFields?: string[];
+        user?: any;
+        models?: any;
+        broadcastCb?: (args: {
+            category: string;
+            itemId: string;
+            item: any;
+            tenantId: string;
+        }) => Promise<void>;
+    }
+): Promise<void> {
+    const { itemData, changedFields, user, models, broadcastCb } = context;
+
+    for (const sideEffect of sideEffects) {
+        try {
+            if (sideEffect.type === "sendEmail") {
+                // Import and execute email hook
+                const { handleEmailHook } = await import("@moix197/mailer");
+
+                await handleEmailHook({
+                    recipients: sideEffect.recipients,
+                    email: sideEffect.email,
+                    sendingStrategy: sideEffect.sendingStrategy,
+                    condition: sideEffect.condition,
+                    triggerFields: sideEffect.triggerFields,
+                    itemData,
+                    changedFields,
+                    user,
+                    models,
+                });
+
+                console.log(`[executeSideEffects] Email sent successfully`);
+            } else if (sideEffect.type === "broadcastRefetch") {
+                // Import and execute broadcast
+                const { broadcastRealtimeEvent } = await import(
+                    "./realtimeBroadcast"
+                );
+
+                // Extract scope and userId from itemData for user-specific broadcasts
+                const scope = getByPath(itemData, "scope");
+                const userId = getByPath(itemData, "userId");
+
+                // Determine tenant ID
+                const tenantId =
+                    itemData.tenantId?.toString?.() ||
+                    itemData.tenantId ||
+                    user?.userTenant?.tenantId?._id?.toString?.() ||
+                    user?.userTenant?.tenantId ||
+                    "";
+
+                if (scope && userId) {
+                    // User-specific broadcast (membership deletions)
+                    await broadcastRealtimeEvent({
+                        event: "scope:refetch",
+                        category: scope,
+                        tenantId,
+                        targetUserTenantId: userId.toString(),
+                    });
+
+                    console.log(
+                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to user: ${userId}`
+                    );
+                } else if (sideEffect.category) {
+                    // Tenant-wide broadcast (visibility changes)
+                    await broadcastRealtimeEvent({
+                        event: "scope:refetch",
+                        category: sideEffect.category,
+                        tenantId,
+                    });
+
+                    console.log(
+                        `[executeSideEffects] Broadcast tenant-wide refetch for category: ${sideEffect.category}`
+                    );
+                } else {
+                    console.warn(
+                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found"
+                    );
+                }
+            }
+        } catch (error) {
+            console.error(
+                `[executeSideEffects] Error executing ${sideEffect.type} side effect:`,
+                error
+            );
+            // Don't fail the main operation if side effect fails
+            // Side effects are isolated from the main transaction
+        }
+    }
+}
+
 async function runConfigActions(options: {
     config: any[] | undefined;
     values: Record<string, unknown>;
@@ -396,13 +498,14 @@ async function runConfigActions(options: {
                 data: mainOperation.data,
                 models,
             });
-            return result || resultValues;
+            return { resultValues: result || resultValues, sideEffects: [] };
         }
-        return resultValues;
+        return { resultValues, sideEffects: [] };
     }
 
     // First pass: handle addValue operations and collect database operations
     const dbOperations = [];
+    const sideEffects: any[] = []; // Collect side effects to execute AFTER transaction
 
     // Add main operation as first operation if provided
     if (mainOperation) {
@@ -425,7 +528,18 @@ async function runConfigActions(options: {
             const actualValue =
                 getByPath(resultValues, modType.condition.path) ??
                 getByPath(user, modType.condition.path);
-            const conditionMet = actualValue === modType.condition.equals;
+
+            let conditionMet = false;
+
+            // Support different condition operators
+            if ("equals" in modType.condition) {
+                conditionMet = actualValue === modType.condition.equals;
+            } else if ("exists" in modType.condition) {
+                // Check if value exists (truthy check)
+                const valueExists = actualValue !== undefined && actualValue !== null;
+                conditionMet = modType.condition.exists ? valueExists : !valueExists;
+            }
+
             if (!conditionMet) continue; // Skip this entire config block
         }
 
@@ -569,76 +683,56 @@ async function runConfigActions(options: {
             continue;
         }
 
-        if (modType?.type === "segmentTaskSync") {
+        if (modType?.type === "customActionNewItem") {
             if (!cb || !models) {
                 console.warn(
-                    "[runConfigActions] 'segmentTaskSync' skipped: cb/models not provided."
+                    "[runConfigActions] 'customActionNewItem' skipped: cb/models not provided."
                 );
                 continue;
             }
 
-            // Create tasks based on segment data and task templates
-            if (modType.taskTemplates?.length > 0) {
-                for (const template of modType.taskTemplates) {
-                    // Build task data from template and segment
-                    const taskData: any = {
-                        tenantId: resultValues.tenantId,
-                        scope: resultValues.scope,
-                        scopeId: resultValues.scopeId,
-                        kind: template.kind,
-                        title: interpolateString(template.title, resultValues),
-                        description: template.description
-                            ? interpolateString(
-                                  template.description,
-                                  resultValues
-                              )
-                            : undefined,
-                        priority: template.priority || "normal",
-                        estimateMin: template.estimateMin,
-                        status: "todo",
-                        // Sync event data from segment
-                        event: {
-                            startAt: resultValues.startAt,
-                            endAt: calculateEndTime(
-                                resultValues.startAt as string | Date,
-                                resultValues.hours as number
-                            ),
-                            timezone: resultValues.timezone,
-                            location: resultValues.location
-                                ? {
-                                      name: (resultValues.location as any).name,
-                                      address: (resultValues.location as any)
-                                          .address,
-                                      room: (resultValues.location as any).room,
-                                      geo: (resultValues.location as any).geo,
-                                  }
-                                : undefined,
-                            contacts: (resultValues.contacts as any) || [],
-                        },
-                        // Store segment reference for future sync
-                        custom: {
-                            segmentId: resultValues._id,
-                            segmentKind: resultValues.kind,
-                            syncFields: modType.syncFields || [
-                                "startAt",
-                                "endAt",
-                                "location",
-                                "contacts",
-                            ],
-                        },
-                        visibility: "private",
-                    };
+            // Get hook configuration from customActionHooks
+            const hookConfig = modType.hookConfig;
 
-                    // Add to database operations
-                    dbOperations.push({
-                        type: "insert",
-                        category: "tasks",
-                        data: taskData,
-                        modelKey: "tasks",
-                        isSegmentTask: true,
-                    });
-                }
+            if (!hookConfig || !hookConfig.valuesToUseForNewItem) {
+                console.warn(
+                    "[runConfigActions] 'customActionNewItem' skipped: hookConfig or valuesToUseForNewItem not provided."
+                );
+                continue;
             }
+
+            // Convert config format to buildValuesFromConfig format (stays DRY!)
+            const { convertCustomActionConfig } = await import(
+                "./customActionHelpers"
+            );
+            const { insertedItemValues, staticValues } =
+                convertCustomActionConfig(
+                    hookConfig.valuesToUseForNewItem,
+                    resultValues, // parent data (e.g., wedding)
+                    resultValues // item data (e.g., segment)
+                );
+
+            // Reuse existing buildValuesFromConfig infrastructure!
+            const newItemData = await buildValuesFromConfig(
+                {
+                    insertedItemValues,
+                    staticValues,
+                    userValues: { tenantId: "userTenant.tenantId" },
+                },
+                resultValues,
+                user,
+                getCb,
+                models
+            );
+
+            // Add to database operations for atomic execution
+            dbOperations.push({
+                type: "insert",
+                category: hookConfig.targetCategory,
+                data: newItemData,
+                modelKey: hookConfig.targetCategory,
+            });
+
             continue;
         }
 
@@ -757,28 +851,15 @@ async function runConfigActions(options: {
                 continue;
             }
 
-            try {
-                // Delegate to mailer package hook handler
-                const { handleEmailHook } = await import("@moix197/mailer");
-
-                await handleEmailHook({
-                    recipients: modType.recipients,
-                    email: modType.email,
-                    sendingStrategy: modType.sendingStrategy,
-                    condition: modType.condition,
-                    triggerFields: modType.triggerFields,
-                    itemData: resultValues,
-                    changedFields,
-                    user,
-                    models,
-                });
-            } catch (error) {
-                console.error(
-                    "[runConfigActions] Error sending emails:",
-                    error
-                );
-                // Don't fail the main operation if emails fail
-            }
+            // COLLECT email side effect instead of executing immediately
+            sideEffects.push({
+                type: "sendEmail",
+                recipients: modType.recipients,
+                email: modType.email,
+                sendingStrategy: modType.sendingStrategy,
+                condition: modType.condition,
+                triggerFields: modType.triggerFields,
+            });
             continue;
         }
 
@@ -894,68 +975,18 @@ async function runConfigActions(options: {
                 continue;
             }
 
-            try {
-                // Import broadcastRealtimeEvent
-                const { broadcastRealtimeEvent } = await import(
-                    "./realtimeBroadcast"
-                );
-
-                // Extract scope and userId from resultValues for user-specific broadcasts (membership deletions)
-                const scope = getByPath(resultValues, "scope");
-                const userId = getByPath(resultValues, "userId");
-
-                // Determine tenant ID
-                const tenantId =
-                    resultValues.tenantId?.toString?.() ||
-                    resultValues.tenantId ||
-                    user?.userTenant?.tenantId?._id?.toString?.() ||
-                    user?.userTenant?.tenantId ||
-                    "";
-
-                if (scope && userId) {
-                    // User-specific broadcast (membership deletions)
-                    await broadcastRealtimeEvent({
-                        event: "scope:refetch",
-                        category: scope,
-                        tenantId,
-                        targetUserTenantId: userId.toString(),
-                    });
-
-                    console.log(
-                        `[runConfigActions] Broadcast refetch for scope: ${scope} to user: ${userId}`
-                    );
-                } else if (modType.category) {
-                    // Tenant-wide broadcast (visibility changes)
-                    // Use category from hook config
-                    await broadcastRealtimeEvent({
-                        event: "scope:refetch",
-                        category: modType.category,
-                        tenantId,
-                        // No targetUserTenantId = broadcasts to entire tenant room
-                    });
-
-                    console.log(
-                        `[runConfigActions] Broadcast tenant-wide refetch for category: ${modType.category}`
-                    );
-                } else {
-                    console.warn(
-                        "[runConfigActions] 'broadcastRefetch' skipped: neither (scope + userId) nor category found"
-                    );
-                }
-            } catch (error) {
-                console.error(
-                    "[runConfigActions] Error broadcasting refetch:",
-                    error
-                );
-                // Don't fail the main operation if broadcast fails
-            }
+            // COLLECT broadcast side effect instead of executing immediately
+            sideEffects.push({
+                type: "broadcastRefetch",
+                category: modType.category,
+            });
             continue;
         }
     }
 
     // Execute database operations
     if (dbOperations.length === 0) {
-        return resultValues;
+        return { resultValues, sideEffects };
     }
 
     // If there are multiple operations OR we have a main operation, use transaction; otherwise, use existing single-item approach
@@ -1032,7 +1063,8 @@ async function runConfigActions(options: {
                 if (operation.originalConfig?.triggerAfterHooks) {
                     try {
                         // Get user's industry for config lookup
-                        const userIndustry = user?.userTenant?.tenantId?.industry;
+                        const userIndustry =
+                            user?.userTenant?.tenantId?.industry;
                         const targetConfig = getConfigByCategoryCb(
                             operation.category,
                             userIndustry
@@ -1231,7 +1263,12 @@ async function runConfigActions(options: {
         }
     }
 
-    return resultValues;
+    return { resultValues, sideEffects };
 }
 
-export { buildValuesFromConfig, runConfigActions, interpolateString };
+export {
+    buildValuesFromConfig,
+    runConfigActions,
+    executeSideEffects,
+    interpolateString,
+};

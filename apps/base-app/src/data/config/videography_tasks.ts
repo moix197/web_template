@@ -191,7 +191,7 @@ const videography_tasks = {
             category: "relationships",
             condition: {
                 path: "meta.segmentId",
-                exists: true,
+                exists: true, // Only create relationship if task has segmentId
             },
             staticValues: {
                 rel: "created_from",
@@ -200,7 +200,7 @@ const videography_tasks = {
             },
             insertedItemValues: {
                 "from.id": "_id", // Task ID
-                "to.id": "meta.segmentId", // Segment ID from meta
+                "to.id": "meta.segmentId", // Segment ID from custom field
             },
             userValues: {
                 tenantId: "userTenant.tenantId",
@@ -335,6 +335,7 @@ const videography_tasks = {
                 { name: "checklist" },
                 { name: "attachments" },
                 { name: "visibility" },
+                { name: "meta.segmentId" },
                 { name: "_id" },
                 { name: "seqId" },
             ],
@@ -345,6 +346,13 @@ const videography_tasks = {
                 label: "Parent",
                 type: "hidden",
                 validation: "textAllowEmptyString",
+            },
+            {
+                name: "meta.segmentId",
+                label: "Segment ID",
+                type: "hidden",
+                validation: "objectId",
+                required: false,
             },
             {
                 name: "title",
@@ -490,7 +498,7 @@ const videography_tasks = {
                     name: "weddings",
                     relatedValue: "scopeId",
                     passedValue: "scopeId",
-                    //showAtMain: true,
+                    showAtMain: true,
                     /*showAsArrayList: true,
                     useDrawerToUpdate: true,
                     itemsTable: {
@@ -500,7 +508,7 @@ const videography_tasks = {
                     arrayFilter: {
                         arrayField: "segments",
                         arrayIdField: "_id",
-                        strategy: "meta",
+                        strategy: "field",
                         sourceField: "meta.segmentId",
                         fallbackBehavior: "show_all", // Show all segments for old tasks without segmentId
                     },

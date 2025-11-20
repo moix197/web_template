@@ -379,6 +379,22 @@ function validateFileObject(value: any) {
     };
 }
 
+function validateObjectId(value: string) {
+    // Allow empty/undefined for new items (MongoDB generates _id on save)
+    if (!value || value === "" || value === undefined || value === null) {
+        return { err: false };
+    }
+
+    // MongoDB ObjectId is exactly 24 hexadecimal characters
+    const objectIdPattern = /^[0-9a-fA-F]{24}$/;
+
+    let isValid = objectIdPattern.test(value);
+    return {
+        err: !isValid,
+        message: isValid ? "" : "Invalid ObjectId format (must be 24 hex characters)",
+    };
+}
+
 export {
     validatePlainText,
     validateAmpleText,
@@ -396,4 +412,5 @@ export {
     validateRelativeURL,
     validateApiCredential,
     validateFileObject,
+    validateObjectId,
 };

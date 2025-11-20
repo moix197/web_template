@@ -14,6 +14,7 @@ import {
     validateEmail,
     validateApiCredential,
     validateFileObject,
+    validateObjectId,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
@@ -73,7 +74,7 @@ const validationsPerField: any = {
     initialAmount: [validateEmptyString, validateNumbers],
     teamId: [validateEmptyString],
     vaultId: [validateEmptyString],
-    objectId: [validateEmptyString],
+    objectId: [validateEmptyString, validateObjectId],
     availableAmount: [validateEmptyString, validateNumbers],
     toBuyAmount: [validateEmptyString, validateNumbers],
     lockedAmount: [validateEmptyString, validateNumbers],
@@ -340,21 +341,6 @@ function validateUserStatus(value: any) {
     return {
         err: true,
         message: "Invalid status value, please check and try again",
-    };
-}
-
-function checkObjectId(value: any) {
-    const objectIdPattern = /^[0-9a-fA-F]{24}$/;
-
-    if (!objectIdPattern.test(value)) {
-        return {
-            err: true,
-            message: "Invalid item Id",
-        };
-    }
-
-    return {
-        err: false,
     };
 }
 

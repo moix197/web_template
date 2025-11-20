@@ -17,8 +17,20 @@ import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
     const paramsObject = Object.fromEntries(searchParams.entries());
-    const { category, data, activeTenantId, filters, arrayFilter, parentItemId, parentCategory } = paramsObject;
+    const {
+        category,
+        data,
+        activeTenantId,
+        filters,
+        parentItemId,
+        parentCategory,
+    } = paramsObject;
     let dataFromDb;
+
+    if (category == "weddings") {
+        console.log("category", category);
+        console.log("parentCategory", parentCategory);
+    }
 
     const skippedCategoriesFromTenantRole = [
         "tenants",
@@ -245,30 +257,43 @@ async function getDataRoute(req: Request): Promise<any> {
     }
 
     // Apply array filtering if configured (for related items with nested arrays)
-    if (arrayFilter && parentItemId && parentCategory && dataFromDb) {
+    // Backend-driven: Looks up arrayFilter from parent category's config (SECURE)
+    if (parentItemId && parentCategory && dataFromDb) {
         try {
-            // Parse arrayFilter config from JSON string
-            const arrayFilterConfig = JSON.parse(arrayFilter);
+            // Get parent category's config
+            const parentCategoryConfig = activeTenantConfigs[parentCategory];
 
-            // Fetch parent item to get reference data
-            const parentItem = await getDataFromDb({
-                category: parentCategory,
-                data: { _id: parentItemId },
-                models: basicModels,
-            });
+            // Check if parent config has related items defined
+            if (parentCategoryConfig?.forms?.update?.related) {
+                // Find the related item config for the requested category
+                const relatedConfig =
+                    parentCategoryConfig.forms.update.related.find(
+                        (rel: any) => rel.name === category
+                    );
 
-            if (parentItem && parentItem.length > 0) {
-                // Apply array filtering
-                dataFromDb = await filterNestedArrays(
-                    dataFromDb,
-                    arrayFilterConfig,
-                    parentItem[0],
-                    basicModels
-                );
+                // Check if this related item has arrayFilter configured
+                if (relatedConfig?.arrayFilter) {
+                    // Fetch parent item to get reference data (e.g., task with meta.segmentId)
+                    const parentItem = await getDataFromDb({
+                        category: parentCategory,
+                        data: { _id: parentItemId },
+                        models: basicModels,
+                    });
+
+                    if (parentItem && parentItem.length > 0) {
+                        // Apply array filtering using arrayFilter from CONFIG (not frontend input)
+                        dataFromDb = await filterNestedArrays(
+                            dataFromDb,
+                            relatedConfig.arrayFilter, // ✅ Trusted config, not user input
+                            parentItem[0],
+                            basicModels
+                        );
+                    }
+                }
             }
         } catch (error) {
             console.error("[getData] Array filtering failed:", error);
-            // Continue without filtering on error
+            // Continue without filtering on error (fail-safe)
         }
     }
 

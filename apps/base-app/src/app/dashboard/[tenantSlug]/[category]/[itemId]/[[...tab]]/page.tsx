@@ -101,7 +101,15 @@ function CategoryTabs() {
                             ? item?.aditionalDataForFetching
                             : {}),
                     };
-                    const data = await getAllItems(item.name, filter);
+                    const data = await getAllItems(
+                        item.name,
+                        filter,
+                        null,
+                        {
+                            parentCategory: category,
+                            parentItemId: existingValues._id,
+                        }
+                    );
                     result[item.name] = data || [];
                 })
             );
@@ -153,7 +161,15 @@ function CategoryTabs() {
                     ? activeTabItem?.aditionalDataForFetching
                     : {}),
             };
-            const data = await getAllItems(activeTabItem.name, filter);
+            const data = await getAllItems(
+                activeTabItem.name,
+                filter,
+                null,
+                {
+                    parentCategory: category,
+                    parentItemId: existingValues._id,
+                }
+            );
 
             setRegularTabData((prev) => ({
                 ...prev,
