@@ -8,7 +8,10 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
+import {
+    runConfigActions,
+    executeSideEffects,
+} from "@moix197/helpers/src/addValuesFromConfig";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
@@ -134,7 +137,7 @@ async function updateDataRoute(req: Request): Promise<any> {
         }
     };
 
-    const finalValues = await runConfigActions({
+    const beforeUpdateResult = await runConfigActions({
         config: cfgForCat?.forms?.update?.beforeUpdate,
         values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
         changedFields,
@@ -146,6 +149,8 @@ async function updateDataRoute(req: Request): Promise<any> {
         models: basicModels,
         broadcastCb: broadcastCallback,
     });
+    const finalValues = beforeUpdateResult.resultValues;
+    const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
 
     const modelKey = cfgForCat?.data?.model;
 
@@ -166,6 +171,7 @@ async function updateDataRoute(req: Request): Promise<any> {
     });
 
     // Run afterUpdate hooks
+    let afterUpdateSideEffects: any[] = [];
     if (cfgForCat?.forms?.update?.afterUpdate) {
         // Get updated document with all fields for hooks
         const updatedDoc = await checkIfItemExistsOnDb({
@@ -176,7 +182,7 @@ async function updateDataRoute(req: Request): Promise<any> {
         });
 
         if (updatedDoc) {
-            await runConfigActions({
+            const afterUpdateResult = await runConfigActions({
                 config: cfgForCat.forms.update.afterUpdate,
                 values: updatedDoc,
                 changedFields, // Pass changed fields for triggerFields check
@@ -188,6 +194,25 @@ async function updateDataRoute(req: Request): Promise<any> {
                 models: basicModels,
                 broadcastCb: broadcastCallback,
             });
+            afterUpdateSideEffects = afterUpdateResult.sideEffects;
+
+            // Execute side effects AFTER successful update
+            const allSideEffects = [
+                ...beforeUpdateSideEffects,
+                ...afterUpdateSideEffects,
+            ];
+            if (allSideEffects.length > 0) {
+                await executeSideEffects(allSideEffects, {
+                    itemData: updatedDoc,
+                    changedFields,
+                    user: {
+                        ...userToken,
+                        userTenant: { ...((userTenant && userTenant) || {}) },
+                    },
+                    models: basicModels,
+                    broadcastCb: broadcastCallback,
+                });
+            }
         }
     }
 
@@ -297,7 +322,7 @@ async function updateDataRoute(req: Request): Promise<any> {
                         };
 
                         // Run the configured hooks
-                        await runConfigActions({
+                        const parentHooksResult = await runConfigActions({
                             config: hookToRun.hooks,
                             values: updatedDoc,
                             user: {
@@ -311,6 +336,25 @@ async function updateDataRoute(req: Request): Promise<any> {
                             models: basicModels,
                             broadcastCb: broadcastCallback,
                         });
+
+                        // Execute side effects from parent hooks
+                        if (parentHooksResult.sideEffects.length > 0) {
+                            await executeSideEffects(
+                                parentHooksResult.sideEffects,
+                                {
+                                    itemData: updatedDoc,
+                                    user: {
+                                        ...userToken,
+                                        userTenant: {
+                                            ...((userTenant && userTenant) ||
+                                                {}),
+                                        },
+                                    },
+                                    models: basicModels,
+                                    broadcastCb: broadcastCallback,
+                                }
+                            );
+                        }
                     }
                 }
             }

@@ -500,7 +500,7 @@ const weddings = {
     // Custom action hooks - can be used by any field list in this config
     customActionHooks: {
         segmentTaskSync: {
-            type: "segmentTaskSync",
+            type: "customActionNewItem",
             targetCategory: "tasks",
             appliesTo: ["segments"],
             // Configurable field mapping from segment data to task data structure

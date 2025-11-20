@@ -10,7 +10,10 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
+import {
+    runConfigActions,
+    executeSideEffects,
+} from "@moix197/helpers/src/addValuesFromConfig";
 import {
     checkIfItemExistsOnDb,
     type GetDataFromDbProps,
@@ -115,7 +118,7 @@ async function create(req: Request): Promise<CreateResponse> {
         }
     };
 
-    const finalValues = await runConfigActions({
+    const beforeNewResult = await runConfigActions({
         config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
         user: {
@@ -132,6 +135,8 @@ async function create(req: Request): Promise<CreateResponse> {
             return configs[category];
         },
     });
+    const finalValues = beforeNewResult.resultValues;
+    const beforeNewSideEffects = beforeNewResult.sideEffects;
 
     const modelKey = categoryConfig?.data?.model;
 
@@ -162,7 +167,7 @@ async function create(req: Request): Promise<CreateResponse> {
 
     // Execute all operations atomically - main project + afterNew hooks
 
-    const resultValues = await runConfigActions({
+    const afterNewResult = await runConfigActions({
         config: categoryConfig?.afterNew,
         values: finalValuesWithId,
         user: {
@@ -189,7 +194,23 @@ async function create(req: Request): Promise<CreateResponse> {
         },
     });
 
-    const insertedItem = resultValues;
+    const insertedItem = afterNewResult.resultValues;
+    const afterNewSideEffects = afterNewResult.sideEffects;
+
+    // Execute side effects AFTER successful transaction
+    // Combine beforeNew and afterNew side effects
+    const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
+    if (allSideEffects.length > 0) {
+        await executeSideEffects(allSideEffects, {
+            itemData: insertedItem,
+            user: {
+                ...userToken,
+                userTenant: { ...((userTenant && userTenant) || {}) },
+            },
+            models: basicModels,
+            broadcastCb: broadcastCallback,
+        });
+    }
 
     // Run access mirroring hook after successful creation
     try {
