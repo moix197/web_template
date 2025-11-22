@@ -1,6 +1,5 @@
 "use client";
 
-import { SolidButton } from "../buttons/GeneralButtons";
 import {
     Sidebar,
     SidebarLogo,
@@ -14,8 +13,6 @@ import Link from "next/link";
 import { useContext, useMemo, useState } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
-import { FaMinus } from "@react-icons/all-files/fa/FaMinus";
-import { IoIosArrowBack } from "@react-icons/all-files/io/IoIosArrowBack";
 import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
 import type { FC, SVGProps } from "react";
 import { LogOutButton } from "@moix197/web_auth";
@@ -23,6 +20,7 @@ import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 import { CollapsibleNavItem } from "./CollapsibleNavItem";
+import { useAppLayout } from "../../providers/AppLayoutProvider";
 
 //prettier-ignore
 const theme = {
@@ -146,7 +144,7 @@ function SideNav({
     className = "",
     activeTenantId,
 }: SideNavProps) {
-    const [isOpen, setIsOpen] = useState(false);
+    const { state } = useAppLayout();
     const [openCollapses, setOpenCollapses] = useState<Set<string>>(new Set());
     const params = useParams();
     const pathName = usePathname();
@@ -199,28 +197,14 @@ function SideNav({
     );
 
     return (
-        <>
-            <SolidButton
-                onClick={() => setIsOpen(!isOpen)}
-                className={`md:hidden fixed bottom-4 left-4 z-50 p-1 w-12 h-12 rounded-full transition-translate duration-500 ${
-                    isOpen ? "left-[calc(100%-70px)]" : ""
-                }`}
-            >
-                <IoIosArrowBack
-                    className={`w-12 h-12 !p-0 transition-transform duration-500 ${
-                        isOpen ? "" : "rotate-180"
-                    }`}
-                />
-            </SolidButton>
-
-            <Sidebar
-                theme={theme}
-                aria-label="Sidebar with logo branding example"
-                className={`h-full fixed top-0 left-0 z-20 w-64 transition-transform transition-duration-300 
-					 border-r-1 border-gray-600 ${className} ${
-                    !isOpen ? "-translate-x-full md:translate-x-0" : ""
-                }`}
-            >
+        <Sidebar
+            theme={theme}
+            aria-label="Sidebar with logo branding example"
+            className={`h-full fixed top-0 left-0 z-20 w-64 transition-transform transition-duration-300
+				 border-r-1 border-gray-600 ${className} ${
+                !state.isMobileNavOpen ? "-translate-x-full md:translate-x-0" : ""
+            }`}
+        >
                 {logo?.src ? (
                     <SidebarLogo href="#" img={logo.src} imgAlt={logo.alt}>
                         {title && <div>{title}</div>}
@@ -514,7 +498,6 @@ function SideNav({
                     </div>
                 )}
             </Sidebar>
-        </>
     );
 }
 

@@ -164,10 +164,10 @@ function FormModal({
         <div className="w-full">
             {/* Show header section with title and small button (default) */}
             {!hideHeader && (
-                <div className="w-full flex justify-between items-center mb-4">
-                    <h4 className="text-md font-medium text-secondary uppercase">
+                <div className="w-full flex justify-between items-center">
+                    {/*<h4 className="text-md font-medium text-secondary uppercase">
                         {sectionTitle}{" "}
-                    </h4>
+                    </h4> */}
                     <SolidButton
                         className="md:w-auto group bg-third-dark hover:bg-third"
                         onClick={handleOpen}
@@ -212,6 +212,7 @@ function FormModal({
                             activationToggle={
                                 itemValues?.hasSepareteActivationToggle
                             }
+                            isCollapsible={false}
                             activationList={itemValues?.activationList}
                             category={category}
                             btnText={autoCreate ? "Create" : "ADD"}

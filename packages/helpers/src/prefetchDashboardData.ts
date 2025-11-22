@@ -8,9 +8,10 @@
  * @param options.itemId - For individual item prefetch (e.g., item._id)
  * @param options.filters - Query filters (e.g., { status: "active" })
  * @param options.href - URL to parse category and filters from (e.g., "/dashboard/tenant/projects?status=active")
+ * @returns Promise that resolves to the fetched data (for chaining), or undefined if prefetch was skipped
  *
  * @example
- * // For nav items (parse from href)
+ * // Fire-and-forget (backward compatible)
  * prefetchDashboardData(getAllItems, {
  *   href: "/dashboard/tenant/projects?status=active"
  * });
@@ -28,6 +29,17 @@
  *   category: "tasks",
  *   filters: { status: "active" }
  * });
+ *
+ * @example
+ * // Await pattern for chaining (new capability)
+ * const data = await prefetchDashboardData(getAllItems, {
+ *   category: "weddings",
+ *   filters: { projectId: "abc123" }
+ * });
+ * // Chain with prefetchRelatedItems
+ * if (data?.[0]?._id) {
+ *   prefetchRelatedItems(getAllItems, "weddings", data[0]._id, config);
+ * }
  */
 export function prefetchDashboardData(
     getAllItems: Function,
@@ -37,7 +49,7 @@ export function prefetchDashboardData(
         filters?: Record<string, any>;
         href?: string;
     }
-): void {
+): Promise<any> | undefined {
     try {
         let category = options.category;
         let filters = options.filters || {};
@@ -46,7 +58,7 @@ export function prefetchDashboardData(
         if (options.href && !category) {
             // Extract category from URL pattern: /dashboard/{tenantSlug}/{category}
             const urlMatch = options.href.match(/\/dashboard\/[^/]+\/([^/?]+)/);
-            if (!urlMatch) return;
+            if (!urlMatch) return undefined;
 
             category = urlMatch[1];
 
@@ -60,13 +72,14 @@ export function prefetchDashboardData(
             });
         }
 
-        if (!category) return;
+        if (!category) return undefined;
 
         // Trigger prefetch via DashboardDataContext
-        // Uses existing cache infrastructure, prevents duplicate requests
-        getAllItems(category, options.itemId || null, filters);
+        // Returns promise for chaining, but can still be used fire-and-forget
+        return getAllItems(category, options.itemId || null, filters);
     } catch (error) {
         // Silently fail - prefetch is an optimization, not critical
         console.error("Prefetch error:", error);
+        return undefined;
     }
 }

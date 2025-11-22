@@ -7,7 +7,9 @@ import { GenericModal } from "../modals/GenericModal";
 import { CloseButton } from "../buttons/CloseButton";
 import { useRelatedItems } from "../../hooks/useRelatedItems";
 import { RelatedItem } from "../../types/navigation";
-import { FaLink, FaArrowDown, FaArrowRight } from "react-icons/fa";
+import { FaLink } from "@react-icons/all-files/fa/FaLink";
+import { FaArrowDown } from "@react-icons/all-files/fa/FaArrowDown";
+import { FaArrowRight } from "@react-icons/all-files/fa/FaArrowRight";
 
 interface CommandPaletteProps {
     isOpen: boolean;

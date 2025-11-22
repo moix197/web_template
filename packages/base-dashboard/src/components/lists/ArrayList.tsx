@@ -14,6 +14,7 @@ interface ArrayListProps {
     existingValues?: any;
     formValues: any[];
     category: string;
+    parentCategory: string;
     sectionTitle: string;
     className?: string;
     isRelated?: boolean;
@@ -32,6 +33,7 @@ function ArrayList({
     existingValues = {},
     formValues = [],
     category = "",
+    parentCategory = "",
     sectionTitle,
     updateCb,
     className = "",
@@ -124,56 +126,63 @@ function ArrayList({
         setDrawerValues(tempItem);
     }
 
+    const formAndButton = (
+        <div className="w-full flex justify-between items-center">
+            {config[category]?.perm?.create &&
+                (!arrayListItem?.newItem ? (
+                    <FormModal
+                        itemValues={formValues}
+                        category={category}
+                        sectionTitle={sectionTitle}
+                        itemName={
+                            arrayListItem?.sectionTitleSingular
+                                ? arrayListItem.sectionTitleSingular
+                                : config[category]?.data?.singularName
+                        }
+                        config={config}
+                        activeTenantId={activeTenantId}
+                        cb={async (newItem: any) => {
+                            newItemCb
+                                ? await newItemCb(newItem, category)
+                                : await addNewItem(arrayListItem.name, newItem);
+                        }}
+                    ></FormModal>
+                ) : (
+                    <SolidButton
+                        className="self-end !bg-secondary text-secondary"
+                        isLoading={isLoading}
+                        onClick={async () => {
+                            newItemCb
+                                ? await newItemCb(
+                                      arrayListItem.newItem,
+                                      category
+                                  )
+                                : await addNewItem(
+                                      arrayListItem.name,
+                                      arrayListItem.newItem
+                                  );
+                        }}
+                    >
+                        <span className="flex justify-center items-center">
+                            <span className="mr-2">Add New</span>{" "}
+                            <FaPlus className="w-4 h-4"></FaPlus>
+                        </span>
+                    </SolidButton>
+                ))}
+        </div>
+    );
+
     return (
         <div className="w-full">
-            <SectionBorder>
-                <div className="w-full flex justify-between items-center">
-                    {config[category]?.perm?.create &&
-                        (!arrayListItem?.newItem ? (
-                            <FormModal
-                                itemValues={formValues}
-                                category={category}
-                                sectionTitle={sectionTitle}
-                                itemName={
-                                    arrayListItem?.sectionTitleSingular
-                                        ? arrayListItem.sectionTitleSingular
-                                        : config[category]?.data?.singularName
-                                }
-                                config={config}
-                                activeTenantId={activeTenantId}
-                                cb={async (newItem: any) => {
-                                    newItemCb
-                                        ? await newItemCb(newItem, category)
-                                        : await addNewItem(
-                                              arrayListItem.name,
-                                              newItem
-                                          );
-                                }}
-                            ></FormModal>
-                        ) : (
-                            <SolidButton
-                                className="self-end !bg-secondary text-secondary"
-                                isLoading={isLoading}
-                                onClick={async () => {
-                                    newItemCb
-                                        ? await newItemCb(
-                                              arrayListItem.newItem,
-                                              category
-                                          )
-                                        : await addNewItem(
-                                              arrayListItem.name,
-                                              arrayListItem.newItem
-                                          );
-                                }}
-                            >
-                                <span className="flex justify-center items-center">
-                                    <span className="mr-2">Add New</span>{" "}
-                                    <FaPlus className="w-4 h-4"></FaPlus>
-                                </span>
-                            </SolidButton>
-                        ))}
-                </div>
-
+            <SectionBorder
+                title={sectionTitle}
+                collapsible={true}
+                headerContent={formAndButton}
+                pageKey={`${parentCategory}_${category}_${sectionTitle.replace(
+                    " ",
+                    "_"
+                )}`}
+            >
                 <TableHover
                     data={
                         componentValues[arrayListItem.name]
