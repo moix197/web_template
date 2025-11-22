@@ -8,6 +8,7 @@ interface GeneralTabProps {
     existingValues?: any;
     activationToggle: boolean;
     category?: string;
+    parentCategory?: string;
     config?: any;
     updateCb: any;
     resetFormOnSubmit?: boolean;
@@ -19,11 +20,13 @@ interface GeneralTabProps {
     fieldList?: any[];
     activeTenantId?: string;
     sourceConfig?: string;
+    isCollapsible?: boolean;
 }
 
 function GeneralTab({
     existingValues,
     activationToggle,
+    parentCategory = "",
     category = "",
     config,
     updateCb,
@@ -36,6 +39,7 @@ function GeneralTab({
     fieldList = [],
     activeTenantId = "",
     sourceConfig,
+    isCollapsible = true,
 }: GeneralTabProps) {
     return (
         <div className="flex flex-wrap">
@@ -71,7 +75,12 @@ function GeneralTab({
 
             {formValues?.length > 0 &&
                 !config?.[category]?.forms?.update?.hideForm && (
-                    <SectionBorder className="flex-auto">
+                    <SectionBorder
+                        className="flex-auto"
+                        collapsible={isCollapsible}
+                        pageKey={`${parentCategory}_${category}`}
+                        title={`${category} data`}
+                    >
                         {
                             <BasicForm
                                 formValues={formValues}
@@ -129,6 +138,7 @@ function GeneralTab({
                             key={`${item.name.split(" ").join("_")}_${index}`}
                             arrayListItem={item}
                             sectionTitle={item.sectionTitle || item.name}
+                            parentCategory={parentCategory}
                             category={category}
                             formValues={item.values}
                             existingValues={existingValues}

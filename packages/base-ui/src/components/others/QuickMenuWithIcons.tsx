@@ -332,7 +332,9 @@ function QuickMenuWithIcons({
     const dropdownActions = allActions.slice(maxInlineActions);
 
     // Helper to render an action button
-    const renderActionButton = (action: DropdownAction & { priority: number }) => {
+    const renderActionButton = (
+        action: DropdownAction & { priority: number }
+    ) => {
         // Special case: external link needs href
         if (action.priority === 1 && itemUrl && useDrawerToUpdate) {
             return (
@@ -361,9 +363,14 @@ function QuickMenuWithIcons({
                 confirmationData={
                     action.confirmModal
                         ? {
-                              titleText: action.confirmModal.titleText || "Are you sure?",
-                              confirmText: action.confirmModal.confirmText || "Yes, I'm sure",
-                              closeText: action.confirmModal.closeText || "No, cancel",
+                              titleText:
+                                  action.confirmModal.titleText ||
+                                  "Are you sure?",
+                              confirmText:
+                                  action.confirmModal.confirmText ||
+                                  "Yes, I'm sure",
+                              closeText:
+                                  action.confirmModal.closeText || "No, cancel",
                           }
                         : undefined
                 }

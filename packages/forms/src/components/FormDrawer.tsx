@@ -72,6 +72,7 @@ function FormDrawer({
                     activationList={updateValues?.activationList}
                     existingValues={drawerItem}
                     operationType={operationType}
+                    isCollapsible={false}
                     updateCb={async (newItem: any) => {
                         if (cb) {
                             const result = await cb(newItem);

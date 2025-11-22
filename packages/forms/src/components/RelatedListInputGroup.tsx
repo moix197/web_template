@@ -15,6 +15,8 @@ interface RelatedListInputGroupProps {
     existingValues: Record<string, any[]>; // mainRelatedData object
     activeTenantId: string;
     config: any;
+    category?: string;
+    parentCategory?: string;
     updateCb: any;
     createNew?: (formItem: object, category: string) => Promise<void>;
 }
@@ -27,7 +29,10 @@ function getBadgeColorClasses(color: string): string {
         red: "bg-red-500/20 text-red-400 border border-red-500/50",
         blue: "bg-blue-500/20 text-blue-400 border border-blue-500/50",
     };
-    return colorMap[color] || "bg-gray-500/20 text-gray-400 border border-gray-500/50";
+    return (
+        colorMap[color] ||
+        "bg-gray-500/20 text-gray-400 border border-gray-500/50"
+    );
 }
 
 function RelatedListInputGroup({
@@ -35,6 +40,8 @@ function RelatedListInputGroup({
     existingValues,
     activeTenantId,
     config,
+    category,
+    parentCategory,
     updateCb,
     createNew,
 }: RelatedListInputGroupProps) {
@@ -57,7 +64,8 @@ function RelatedListInputGroup({
             const values = existingValues[list.name] || [];
             const matchingItems = values.filter(
                 (item: any) =>
-                    item[list.badgeIndicator.field] === list.badgeIndicator.value
+                    item[list.badgeIndicator.field] ===
+                    list.badgeIndicator.value
             );
             pendingCount += matchingItems.length;
 

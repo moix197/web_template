@@ -1,6 +1,6 @@
 "use client";
 import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
-import { SideNav } from "@moix197/base-ui";
+import { SideNav, AppLayoutProvider } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext } from "@/DashboardContext";
@@ -166,55 +166,57 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     });
 
     return (
-        <div className="flex h-screen bg-primary">
-            <SideNav
-                navItems={activeTenant?._id ? navItems : []}
-                user={
-                    session?.user
-                        ? {
-                              name: session.user.name,
-                              role: session?.user?.role, //session?.user?.role,
-                              image: session?.user?.image,
-                              email: session?.user?.email,
-                          }
-                        : undefined
-                }
-                workspaceData={{
-                    items:
-                        workspaceData?.map((item: any) => ({
-                            _id: item?._id,
-                            label: item?.name,
-                            url: `/dashboard/${item?.slug}`,
-                        })) || [],
-                    //TODO add config items and pass menu items for this
-                    configItems: [
-                        {
-                            label: "new workspace",
-                            url: "/dashboard/workspaces/new",
+        <AppLayoutProvider>
+            <div className="flex h-screen bg-primary">
+                <SideNav
+                    navItems={activeTenant?._id ? navItems : []}
+                    user={
+                        session?.user
+                            ? {
+                                  name: session.user.name,
+                                  role: session?.user?.role, //session?.user?.role,
+                                  image: session?.user?.image,
+                                  email: session?.user?.email,
+                              }
+                            : undefined
+                    }
+                    workspaceData={{
+                        items:
+                            workspaceData?.map((item: any) => ({
+                                _id: item?._id,
+                                label: item?.name,
+                                url: `/dashboard/${item?.slug}`,
+                            })) || [],
+                        //TODO add config items and pass menu items for this
+                        configItems: [
+                            {
+                                label: "new workspace",
+                                url: "/dashboard/workspaces/new",
+                            },
+                            {
+                                label: "manage",
+                                url: activeTenant?.slug
+                                    ? `/dashboard/${activeTenant?.slug}/manage`
+                                    : "",
+                            },
+                        ],
+                        activeItem: activeTenant,
+                        cb: async (tenant) => {
+                            if (tenant?._id == activeTenant?._id) return;
+                            // Save the selected tenant to localStorage
+                            setLocalStorage("lastTenantSlug", tenant?.slug);
+                            router.push(`/dashboard/${tenant?.slug}`);
                         },
-                        {
-                            label: "manage",
-                            url: activeTenant?.slug
-                                ? `/dashboard/${activeTenant?.slug}/manage`
-                                : "",
-                        },
-                    ],
-                    activeItem: activeTenant,
-                    cb: async (tenant) => {
-                        if (tenant?._id == activeTenant?._id) return;
-                        // Save the selected tenant to localStorage
-                        setLocalStorage("lastTenantSlug", tenant?.slug);
-                        router.push(`/dashboard/${tenant?.slug}`);
-                    },
-                }}
-                title="WebApp"
-                activeTenantId={activeTenant?._id}
-            />
-            <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
-                {children}
-            </main>
-            <Notification />
-        </div>
+                    }}
+                    title="WebApp"
+                    activeTenantId={activeTenant?._id}
+                />
+                <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
+                    {children}
+                </main>
+                <Notification />
+            </div>
+        </AppLayoutProvider>
     );
 }
 

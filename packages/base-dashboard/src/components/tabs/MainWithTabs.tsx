@@ -1,11 +1,25 @@
 import { Tabs, TabItem, TabsProps, type TabsRef } from "flowbite-react";
 import { CustomTabStyles } from "../../types/flowbite";
-import { useEffect, useState, ReactNode, memo, useRef } from "react";
+import {
+    useEffect,
+    useState,
+    ReactNode,
+    memo,
+    useRef,
+    useContext,
+    useCallback,
+} from "react";
 import { ArrayList } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
 import Link from "next/link";
-import { useNavigationPrefetch, isTouchDevice } from "@moix197/helpers";
+import {
+    useNavigationPrefetch,
+    isTouchDevice,
+    prefetchDashboardData,
+    prefetchRelatedItems,
+} from "@moix197/helpers";
+import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
 
 //prettier-ignore
 const theme = {
@@ -87,6 +101,7 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     className?: string;
     existingValues: any;
     category: string;
+    parentCategory: string;
     config: any;
     updateCb: any;
     activeTenant?: any;
@@ -102,6 +117,9 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     isLoadingRegularTab?: boolean;
     useUrlNavigation?: boolean; // If true (default), uses Link for navigation; if false, uses onClick
     onTabChange?: (tabName: string) => void; // Callback for tab changes when useUrlNavigation is false
+    depth?: number; // Current nesting depth for nested items
+    maxDepth?: number; // Maximum nesting depth
+    visitedCategories?: string[]; // Track visited categories for circular ref prevention
 }
 
 const MainWithTabs = memo(function MainWithTabs({
@@ -110,6 +128,7 @@ const MainWithTabs = memo(function MainWithTabs({
     className = "",
     existingValues,
     category,
+    parentCategory = "",
     config,
     updateCb,
     activeTenant,
@@ -125,13 +144,33 @@ const MainWithTabs = memo(function MainWithTabs({
     isLoadingRegularTab = false,
     useUrlNavigation = true,
     onTabChange,
+    depth = 0,
+    maxDepth = 2,
+    visitedCategories = [],
     ...props
 }: MainWithTabsProps) {
     // Use pre-loaded data from props (no hooks violation)
     const tabsRef = useRef<TabsRef>(null);
     const isProgrammaticChange = useRef(false);
+    const { getAllItems } = useContext(DashboardDataContext);
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
+
+    // Data prefetch handler for hover
+
+    const handleItemPrefetch = (category: string, itemId: string) => {
+        if (!category || !itemId) return;
+
+        // Prefetch main item data
+        prefetchDashboardData(getAllItems, {
+            category,
+            itemId,
+        });
+
+        // Prefetch related items that will be shown on detail page
+        // This includes items with showAtMain: true or showAtMainTop: true
+        prefetchRelatedItems(getAllItems, category, itemId, config);
+    };
 
     const relatedItemsDataMainTop =
         relatedItemsAry?.showAtMainTop?.map((item: any) => ({
@@ -144,6 +183,84 @@ const MainWithTabs = memo(function MainWithTabs({
             ...item,
             values: mainRelatedData[item.name] || [],
         })) || [];
+
+    // Reusable tab prefetch handler - DRY principle
+    const handleTabPrefetch = useCallback(
+        async (tabHref: string, tempItem: any) => {
+            // Prefetch Next.js route
+            prefetchRoute(tabHref);
+
+            // Get data for this specific tab
+            const tabData = regularTabData[tempItem.name];
+            const isArrayList = tempItem.showAsArrayList === true;
+
+            if (isArrayList) {
+                // Array list tab - prefetch the list with filters
+                const filters = {
+                    [tempItem.relatedValue]:
+                        existingValues[tempItem?.passedValue] || itemId,
+                    ...(tempItem?.aditionalDataForFetching || {}),
+                };
+
+                prefetchDashboardData(getAllItems, {
+                    category: tempItem.name,
+                    filters: filters,
+                });
+            } else {
+                // Single item tab - prefetch item and its related items
+                const singleItem = tabData?.[0];
+                const singleItemId = singleItem?._id;
+
+                if (singleItemId) {
+                    // Case 1: Data already loaded - use specific item ID (most efficient)
+                    prefetchDashboardData(getAllItems, {
+                        category: tempItem.name,
+                        itemId: singleItemId,
+                    });
+
+                    // Prefetch related items (e.g., wedding → memberships, fileSystem)
+                    prefetchRelatedItems(
+                        getAllItems,
+                        tempItem.name,
+                        singleItemId,
+                        config
+                    );
+                } else {
+                    // Case 2: Data not loaded yet - fetch main item first, then related items
+                    const filters = {
+                        [tempItem.relatedValue]:
+                            existingValues[tempItem?.passedValue] || itemId,
+                        ...(tempItem?.aditionalDataForFetching || {}),
+                    };
+
+                    // Clean chaining using only helper functions
+                    // Await ensures main item loads before prefetching related items
+                    const data = await prefetchDashboardData(getAllItems, {
+                        category: tempItem.name,
+                        filters: filters,
+                    });
+
+                    // Now prefetch related items with the loaded data
+                    if (data?.[0]?._id) {
+                        prefetchRelatedItems(
+                            getAllItems,
+                            tempItem.name,
+                            data[0]._id,
+                            config
+                        );
+                    }
+                }
+            }
+        },
+        [
+            prefetchRoute,
+            regularTabData,
+            existingValues,
+            itemId,
+            getAllItems,
+            config,
+        ]
+    );
 
     const getAdditionalFormValues = () => {
         // Return only the main category form values
@@ -205,18 +322,18 @@ const MainWithTabs = memo(function MainWithTabs({
                             onMouseEnter={
                                 !isTouch
                                     ? () => {
-                                          prefetchRoute(
-                                              `/dashboard/${tenantSlug}/${category}/${itemId}`
-                                          );
+                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          prefetchRoute(href);
+                                          handleItemPrefetch(category, itemId);
                                       }
                                     : undefined
                             }
                             onTouchStart={
                                 isTouch
                                     ? () => {
-                                          prefetchRoute(
-                                              `/dashboard/${tenantSlug}/${category}/${itemId}`
-                                          );
+                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          prefetchRoute(href);
+                                          handleItemPrefetch(category, itemId);
                                       }
                                     : undefined
                             }
@@ -248,6 +365,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                             : item?.values[0]
                                     }
                                     category={item?.name}
+                                    parentCategory={category}
                                     itemId={item?.values[0]?._id}
                                     updateCb={updateCb}
                                     config={config}
@@ -265,6 +383,10 @@ const MainWithTabs = memo(function MainWithTabs({
                                     tenantSlug={tenantSlug}
                                     isLoading={isLoadingMainRelated}
                                     allRelatedItems={relatedItemsDataMainTop}
+                                    depth={depth}
+                                    maxDepth={maxDepth}
+                                    visitedCategories={visitedCategories}
+                                    activeTab="general"
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -282,6 +404,7 @@ const MainWithTabs = memo(function MainWithTabs({
                     fieldList={
                         config[category]?.forms?.update?.["fieldList"] || []
                     }
+                    parentCategory={parentCategory}
                     category={category}
                     config={config}
                     updateCb={updateCb}
@@ -304,6 +427,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                             : item?.values[0]
                                     }
                                     category={item?.name}
+                                    parentCategory={category}
                                     itemId={item?.values[0]?._id}
                                     updateCb={updateCb}
                                     config={config}
@@ -321,6 +445,10 @@ const MainWithTabs = memo(function MainWithTabs({
                                     tenantSlug={tenantSlug}
                                     isLoading={isLoadingMainRelated}
                                     allRelatedItems={relatedItemsDataMain}
+                                    depth={depth}
+                                    maxDepth={maxDepth}
+                                    visitedCategories={visitedCategories}
+                                    activeTab="general"
                                 ></RelatedItemWithList>
                             </div>
                         );
@@ -336,6 +464,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         <ArrayList
                             //TODO PASS CONFIG FROM PARENT
                             arrayListItem={item}
+                            parentCategory={parentCategory}
                             category={category}
                             sectionTitle={item.sectionTitle}
                             formValues={item.values}
@@ -370,16 +499,20 @@ const MainWithTabs = memo(function MainWithTabs({
                                         scroll={false}
                                         onMouseEnter={
                                             !isTouch
-                                                ? () => {
-                                                      prefetchRoute(tabHref);
-                                                  }
+                                                ? () =>
+                                                      handleTabPrefetch(
+                                                          tabHref,
+                                                          tempItem
+                                                      )
                                                 : undefined
                                         }
                                         onTouchStart={
                                             isTouch
-                                                ? () => {
-                                                      prefetchRoute(tabHref);
-                                                  }
+                                                ? () =>
+                                                      handleTabPrefetch(
+                                                          tabHref,
+                                                          tempItem
+                                                      )
                                                 : undefined
                                         }
                                         className="cursor-pointer w-full h-full p-4"
@@ -388,7 +521,9 @@ const MainWithTabs = memo(function MainWithTabs({
                                     </Link>
                                 ) : (
                                     <span
-                                        onClick={() => onTabChange?.(tempItem.name)}
+                                        onClick={() =>
+                                            onTabChange?.(tempItem.name)
+                                        }
                                         className="cursor-pointer w-full h-full p-4 block"
                                     >
                                         {config[item?.name]?.data?.pluralName}
@@ -408,6 +543,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                             : item?.values[0]
                                     }
                                     category={item?.name}
+                                    parentCategory={category}
                                     itemId={item?.values[0]?._id}
                                     updateCb={updateCb}
                                     config={config}
@@ -432,6 +568,10 @@ const MainWithTabs = memo(function MainWithTabs({
                                               }/${item?.name}/`
                                             : ""
                                     }
+                                    depth={depth}
+                                    maxDepth={maxDepth}
+                                    visitedCategories={visitedCategories}
+                                    activeTab="general"
                                 ></RelatedItemWithList>
                             </div>
                         </TabItem>

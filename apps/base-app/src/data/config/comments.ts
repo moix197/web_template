@@ -3,6 +3,7 @@ const comments = {
         name: "projects",
         singularName: "Project",
         pluralName: "Projects",
+        hideFromNav: true,
     },
     itemsTable: {
         values: [

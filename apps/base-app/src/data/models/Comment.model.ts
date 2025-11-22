@@ -17,7 +17,7 @@ export interface CommentDoc {
     tenantId: Types.ObjectId;
     scope?: string;
     scopeId?: Types.ObjectId;
-    taskId?: Types.ObjectId; // required if scope = "task"
+    parentId?: Types.ObjectId;
 
     commentScope: CommentScope;
     visibility: CommentVisibility;
@@ -45,15 +45,18 @@ const CommentSchema = new Schema<CommentDoc>(
             required: true,
             index: true,
         },
-        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scope: { type: String, required: true }, // Dynamic collection name (e.g., "projects", "weddings")
         scopeId: {
             type: Schema.Types.ObjectId,
-            required: false,
+            required: true,
             index: true,
-            refPath: 'scope' // Dynamic reference based on scope field
+            refPath: "scope", // Dynamic reference based on scope field
         },
-        taskId: { type: Schema.Types.ObjectId, ref: "Task" },
-
+        parentId: {
+            type: Schema.Types.ObjectId,
+            required: true,
+            index: true,
+        },
         commentScope: {
             type: String,
             enum: ["project", "task"],

@@ -28,8 +28,12 @@ interface Props {
     confirmationData?: any;
     popoverText?: string;
     title?: string;
+    ref?: any;
     popoverPosition?: string | null;
     onClick?: (
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+    ) => void | Promise<void> | null;
+    onKeyDown?: (
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
     onMouseEnter?: (
@@ -47,6 +51,7 @@ const SolidButton = ({
     size,
     spinner = { size: "sm", color: "info", className: "" },
     onClick = undefined,
+    onKeyDown = undefined,
     disabled = false,
     isLoading = false,
     checkConfirmation = false,
@@ -63,6 +68,7 @@ const SolidButton = ({
     onTouchStart = undefined,
     onTouchEnd = undefined,
     title,
+    ref,
 }: Props) => {
     const [isLocalLoading, setIsLocalLoading] = useState(false);
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
@@ -133,7 +139,9 @@ const SolidButton = ({
         color: color,
         size: size,
         onClick: handleClick,
+        onKeyDown: onKeyDown,
         disabled: disabled || isLoading,
+        ref,
         "aria-busy": isLoading || undefined,
     };
 

@@ -1,7 +1,7 @@
 "use client";
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
-import { postCall } from "@moix197/base-ui";
+import { postCall, SectionNavigator } from "@moix197/base-ui";
 import { TitleXl } from "@moix197/base-ui";
 import { useParams } from "next/navigation";
 import React, {
@@ -11,7 +11,7 @@ import React, {
     useCallback,
     useMemo,
 } from "react";
-import { useDashboardData } from "@moix197/dashboard";
+import { useDashboardData, useRelatedItemsData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useRouter } from "next/navigation";
@@ -25,13 +25,8 @@ function CategoryTabs() {
     };
 
     const [existingValues, setExistingValues] = useState<any>({});
-    const [mainRelatedData, setMainRelatedData] = useState<any>({});
-    const [regularTabData, setRegularTabData] = useState<any>({});
-    const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
-    const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const { showNotification } = useNotificationActions();
-    const { config, getAllItems, cacheVersion } =
-        useContext(DashboardDataContext);
+    const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
 
@@ -40,6 +35,29 @@ function CategoryTabs() {
 
     // Load main item data
     useDashboardData(category, setExistingValues, itemId);
+
+    // Get related items config
+    const relatedItems = useMemo(
+        () => config[category]?.forms?.update?.related || [],
+        [config, category]
+    );
+
+    // Load related items data using reusable hook
+    const {
+        mainRelatedData,
+        regularTabData,
+        isLoadingMainRelated,
+        isLoadingRegularTab,
+    } = useRelatedItemsData({
+        relatedItems,
+        parentCategory: category,
+        parentItemId: existingValues?._id || null,
+        parentItemData: existingValues,
+        activeTab,
+        depth: 0,
+        maxDepth: 2,
+        visitedCategories: [],
+    });
 
     // Redirect if user loses access to this item
     useEffect(() => {
@@ -52,140 +70,6 @@ function CategoryTabs() {
             router.push(`/dashboard/${tenantSlug}/${category}`);
         }
     }, [existingValues, itemId, category, tenantSlug, router]);
-
-    // Get related items that should show at main/mainTop
-    const relatedItems = useMemo(
-        () => config[category]?.forms?.update?.related || [],
-        [config, category]
-    );
-
-    const showAtMainItems = useMemo(
-        () =>
-            relatedItems.filter(
-                (item: any) => item.showAtMain || item.showAtMainTop
-            ),
-        [relatedItems]
-    );
-
-    const regularTabItems = useMemo(
-        () =>
-            relatedItems.filter(
-                (item: any) => !item.showAtMain && !item.showAtMainTop
-            ),
-        [relatedItems]
-    );
-
-    // Load data for showAtMain/showAtMainTop items
-    useEffect(() => {
-        if (!existingValues?._id || showAtMainItems.length === 0) {
-            setIsLoadingMainRelated(false);
-            return;
-        }
-
-        if (activeTab !== "general") {
-            setIsLoadingMainRelated(false);
-            return;
-        }
-
-        const loadMainRelatedData = async () => {
-            setIsLoadingMainRelated(true);
-            const result: Record<string, any> = {};
-
-            await Promise.all(
-                showAtMainItems.map(async (item: any) => {
-                    const filter = {
-                        [item.relatedValue]:
-                            existingValues[item?.passedValue] ||
-                            existingValues._id,
-                        ...(item?.aditionalDataForFetching
-                            ? item?.aditionalDataForFetching
-                            : {}),
-                    };
-                    const data = await getAllItems(
-                        item.name,
-                        filter,
-                        null,
-                        {
-                            parentCategory: category,
-                            parentItemId: existingValues._id,
-                        }
-                    );
-                    result[item.name] = data || [];
-                })
-            );
-
-            setMainRelatedData(result);
-            setIsLoadingMainRelated(false);
-        };
-
-        loadMainRelatedData();
-    }, [
-        existingValues?._id,
-        activeTab,
-        getAllItems,
-        showAtMainItems,
-        cacheVersion,
-    ]);
-
-    // Load data for regular tabs (only for active tab)
-    useEffect(() => {
-        if (
-            !existingValues?._id ||
-            activeTab === "general" ||
-            regularTabItems.length === 0
-        ) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
-
-        const activeTabItem = regularTabItems.find(
-            (item: any) => item.name === activeTab
-        );
-
-        if (!activeTabItem) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
-
-        const loadTabData = async () => {
-            setIsLoadingRegularTab(true);
-            if (activeTabItem.name == "weddings") {
-                console.log("activeTabItem", activeTabItem);
-                console.log("existingValues", existingValues);
-            }
-            const filter = {
-                [activeTabItem.relatedValue]:
-                    existingValues[activeTabItem?.passedValue] ||
-                    existingValues._id,
-                ...(activeTabItem?.aditionalDataForFetching
-                    ? activeTabItem?.aditionalDataForFetching
-                    : {}),
-            };
-            const data = await getAllItems(
-                activeTabItem.name,
-                filter,
-                null,
-                {
-                    parentCategory: category,
-                    parentItemId: existingValues._id,
-                }
-            );
-
-            setRegularTabData((prev) => ({
-                ...prev,
-                [activeTabItem.name]: data || [],
-            }));
-            setIsLoadingRegularTab(false);
-        };
-
-        loadTabData();
-    }, [
-        existingValues?._id,
-        activeTab,
-        getAllItems,
-        regularTabItems,
-        cacheVersion,
-    ]);
 
     const update = useCallback(
         async (
@@ -303,6 +187,9 @@ function CategoryTabs() {
                         isLoadingMainRelated={isLoadingMainRelated}
                         isLoadingRegularTab={isLoadingRegularTab}
                     ></MainWithTabs>
+
+                    {/* Section Navigator - Floating "Jump to..." button for mobile */}
+                    {/*<SectionNavigator showOnDesktop={false} />*/}
                 </main>
             )}
         </div>

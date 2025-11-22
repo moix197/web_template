@@ -12,6 +12,8 @@ export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton"
 export { SideNav } from "./src/components/nav/SideNav";
 export { CollapsibleNavItem } from "./src/components/nav/CollapsibleNavItem";
 export { TopBar } from "./src/components/nav/TopBar";
+export { SectionNavigator } from "./src/components/nav/SectionNavigator";
+export type { SectionNavigatorProps, Section } from "./src/components/nav/SectionNavigator";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";
 export { BasicButton } from "./src/components/buttons/Basic";
 export { FooterCompact } from "./src/components/sections/FooterCompact";
@@ -57,6 +59,7 @@ export { PendingPaymentAlert } from "./src/components/alerts/PendingPaymentAlert
 export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPaymentAlert";
 export type { PostCreationBehavior } from "./src/types/postCreation";
 export { ThemeProvider, useTheme } from "./src/providers/ThemeProvider";
+export { AppLayoutProvider, useAppLayout } from "./src/providers/AppLayoutProvider";
 export { ThemeToggle } from "./src/components/buttons/ThemeToggle";
 export { default as FileListDisplay } from "./src/components/files/FileListDisplay";
 export { FileUploadButton } from "./src/components/files/FileUploadButton";
