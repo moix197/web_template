@@ -7,6 +7,7 @@ const applied_plans = {
         pluralName: "Applied Plans",
         icon: FaFileContract,
         hideFromNav: true, // Managed through parent project items
+        scope: "related",
     },
 
     itemsTable: {

@@ -62,9 +62,9 @@ export function useRelatedItemsData({
     const [mainRelatedData, setMainRelatedData] = useState<
         Record<string, any[]>
     >({});
-    const [regularTabData, setRegularTabData] = useState<
-        Record<string, any[]>
-    >({});
+    const [regularTabData, setRegularTabData] = useState<Record<string, any[]>>(
+        {}
+    );
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
 
@@ -110,15 +110,11 @@ export function useRelatedItemsData({
                             ? item?.aditionalDataForFetching
                             : {}),
                     };
-                    const data = await getAllItems(
-                        item.name,
-                        filter,
-                        null,
-                        {
-                            parentCategory: parentCategory,
-                            parentItemId: parentItemId,
-                        }
-                    );
+                    const data = await getAllItems(item.name, filter, null, {
+                        parentCategory: parentCategory,
+                        parentItemId: parentItemId,
+                    });
+
                     result[item.name] = data || [];
                 })
             );
@@ -163,21 +159,15 @@ export function useRelatedItemsData({
 
             const filter = {
                 [activeTabItem.relatedValue]:
-                    parentItemData[activeTabItem?.passedValue] ||
-                    parentItemId,
+                    parentItemData[activeTabItem?.passedValue] || parentItemId,
                 ...(activeTabItem?.aditionalDataForFetching
                     ? activeTabItem?.aditionalDataForFetching
                     : {}),
             };
-            const data = await getAllItems(
-                activeTabItem.name,
-                filter,
-                null,
-                {
-                    parentCategory: parentCategory,
-                    parentItemId: parentItemId,
-                }
-            );
+            const data = await getAllItems(activeTabItem.name, filter, null, {
+                parentCategory: parentCategory,
+                parentItemId: parentItemId,
+            });
 
             setRegularTabData((prev) => ({
                 ...prev,

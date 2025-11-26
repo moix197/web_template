@@ -284,6 +284,8 @@ function DashboardDataContainer({
                 return;
             }
 
+            console.log("response", response);
+
             const result = response?.result?.value ?? [];
             // Cache based on whether we have ANY params (filters or sorting)
 
