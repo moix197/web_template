@@ -75,6 +75,17 @@ body {
     }
 }
 
+@layer components {
+    /* Style for mentions in comment bodies */
+    .comment-body [data-type="mention"] {
+        @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-600 text-white mx-0.5;
+    }
+
+    .dark .comment-body [data-type="mention"] {
+        @apply bg-blue-500;
+    }
+}
+
 .demoPage {
     background-color: #fff;
     border: 1px solid #000;

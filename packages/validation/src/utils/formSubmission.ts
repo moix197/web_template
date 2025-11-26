@@ -5,6 +5,7 @@ import {
     validatePlainTextNumber,
     validatePlainText,
     validateAmpleText,
+    validateRichText,
     validateDate,
     validateDateIsCompleted,
     validateEmptyString,
@@ -15,6 +16,7 @@ import {
     validateApiCredential,
     validateFileObject,
     validateObjectId,
+    validateMentionsArray,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
@@ -33,6 +35,7 @@ const validationsPerField: any = {
     amount: [validateEmptyString, validateNumbers],
     integer: [validateEmptyString, validateNumbers],
     text: [validateEmptyString, validateAmpleText],
+    richText: [validateRichText],
     textAllowEmptyString: [validateAmpleText],
     parts: [validateEmptyString, validateNumbers],
     number: [validateNumbers],
@@ -83,6 +86,7 @@ const validationsPerField: any = {
     object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
     fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
+    mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
 };
 
 //TODO: I WANT TO ADD ZOD OR OTHER VALIDATION

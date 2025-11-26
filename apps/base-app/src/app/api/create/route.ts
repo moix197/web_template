@@ -10,16 +10,15 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import {
-    runConfigActions,
-    executeSideEffects,
-} from "@moix197/helpers/src/addValuesFromConfig";
+import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import {
     checkIfItemExistsOnDb,
     type GetDataFromDbProps,
 } from "@moix197/db/server/crud";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { GiConsoleController } from "react-icons/gi";
 
 interface CreateRequestBody {
     category: string;
@@ -35,12 +34,15 @@ interface CreateResponse {
         [key: string]: unknown;
     };
 }
-
 async function create(req: Request): Promise<CreateResponse> {
     const body = (await req.json()) as CreateRequestBody;
     const tenantIdObj: { tenantId?: string } = {};
 
     const skippedCategories = ["tenants", "users", "userTenants"];
+
+    body.data.scope = "sdfsdfds";
+
+    console.log("body", body);
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
     if (activeTenantId) {
@@ -72,11 +74,41 @@ async function create(req: Request): Promise<CreateResponse> {
 
     const categoryConfig = activeTenantConfigs[body?.category];
 
+    // Extract scope from incoming data (for "related" categories)
+    const parentCategory = body.data?.scope as string | undefined;
+
+    console.log("body.category", body.category);
+    console.log("parentCategory", parentCategory);
+    // Get allowed fields with scope context
+    const allowed = allowedFieldsForAction(
+        categoryConfig,
+        "create",
+        {
+            tenantRole: userTenant?.role,
+            systemRole: userToken?.role,
+        },
+        {
+            categoryName: body.category,
+            industry: userTenant?.tenantId?.industry,
+            tenantRoleKey: userTenant?.role,
+            parentCategory: parentCategory,
+        }
+    );
+
+    console.log("allowed", allowed);
+
+    // Filter form fields by allowed fields
+    const allFormFields = categoryConfig?.forms?.["create"]?.values ?? [];
+    const filteredFormFields = allFormFields.filter((f: any) =>
+        allowed.has(f.name)
+    );
+
+    // Validation will handle rejecting if no fields are allowed
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
         values: body.data,
-        validFields: categoryConfig?.forms?.["new"],
+        validFields: filteredFormFields,
     });
 
     // Get tenant ID for webhook broadcasting

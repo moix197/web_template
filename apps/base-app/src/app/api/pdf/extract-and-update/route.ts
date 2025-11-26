@@ -11,7 +11,7 @@ import {
 } from "@moix197/pdf_handler";
 import type { ExtractionPattern } from "@moix197/pdf_handler";
 import { getNestedValue, broadcastRealtimeEvent } from "@moix197/helpers";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
+import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
 

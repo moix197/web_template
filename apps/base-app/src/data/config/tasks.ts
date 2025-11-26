@@ -21,15 +21,17 @@ const tasks = {
                 { name: "status" },
             ],
         },
-        new: [
-            {
-                name: "",
-                label: "",
-                placeholder: "",
-                type: "",
-                validation: "",
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "",
+                    label: "",
+                    placeholder: "",
+                    type: "",
+                    validation: "",
+                },
+            ],
+        },
     },
 };
 

@@ -30,7 +30,7 @@ function FormInline({
     // Determine which form values to use based on operationType
     const formValues = config[updateValues?.name]
         ? operationType === "create"
-            ? config[updateValues?.name]?.forms?.new
+            ? config[updateValues?.name]?.forms?.create?.values
             : config[updateValues?.name]?.forms?.update?.values
         : updateValues?.values;
 

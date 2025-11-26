@@ -97,29 +97,31 @@ const books = {
         defaultValues: {
             isActive: false,
         },
-        new: [
-            {
-                name: "name",
-                label: "Book Name",
-                placeholder: "Enter the book name here",
-                type: "text",
-                validation: "letters",
-            },
-            {
-                name: "plan",
-                label: "Plan",
-                type: "searchableSelect",
-                validation: "text",
-                options: "plans",
-            },
-            {
-                name: "customers",
-                label: "Customer",
-                type: "searchableSelect",
-                validation: "text",
-                options: "plans",
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Book Name",
+                    placeholder: "Enter the book name here",
+                    type: "text",
+                    validation: "letters",
+                },
+                {
+                    name: "plan",
+                    label: "Plan",
+                    type: "searchableSelect",
+                    validation: "text",
+                    options: "plans",
+                },
+                {
+                    name: "customers",
+                    label: "Customer",
+                    type: "searchableSelect",
+                    validation: "text",
+                    options: "plans",
+                },
+            ],
+        },
         update: {
             //hasSepareteActivationToggle: true,
             related: [

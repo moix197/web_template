@@ -46,7 +46,7 @@ const invoices = {
         void: "red",
     },
     forms: {
-        new: [], // No manual creation - system only
+        create: [], // No manual creation - system only
         read: {
             values: [
                 { name: "seqId" },

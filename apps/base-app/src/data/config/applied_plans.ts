@@ -174,65 +174,67 @@ const applied_plans = {
                 { name: "notes" },
             ],
         },
-        new: [
-            {
-                name: "planId",
-                label: "Select Plan",
-                allowAddNew: true,
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "name",
-                options: "plans",
-                optionsFilter: {
-                    key: "status",
-                    value: "active",
+        create: {
+            values: [
+                {
+                    name: "planId",
+                    label: "Select Plan",
+                    allowAddNew: true,
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "name",
+                    options: "plans",
+                    optionsFilter: {
+                        key: "status",
+                        value: "active",
+                    },
                 },
-            },
-            {
-                name: "notes",
-                label: "Notes (Optional)",
-                placeholder: "Add any notes about this plan application",
-                type: "textarea",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "basePrice",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "scope",
-                type: "hidden",
-                defaultValue: "projects",
-                validation: "text",
-            },
-            {
-                name: "scopeId",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "taxSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "discountSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "totalPrice",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "currency",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-        ],
+                {
+                    name: "notes",
+                    label: "Notes (Optional)",
+                    placeholder: "Add any notes about this plan application",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "basePrice",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scope",
+                    type: "hidden",
+                    defaultValue: "projects",
+                    validation: "text",
+                },
+                {
+                    name: "scopeId",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "taxSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "discountSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "totalPrice",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "currency",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+            ],
+        },
         update: {
             values: [
                 {

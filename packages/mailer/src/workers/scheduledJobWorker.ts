@@ -1,8 +1,7 @@
 // Scheduled Job Worker for BullMQ
 // Handles global recurring jobs (daily digests, cleanup tasks, etc.)
 
-import { QueueManager } from "@moix197/queue";
-import { QUEUE_NAMES } from "@moix197/queue";
+import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
 import {
     sendDailyNotificationDigest,
     sendDailyTasksDigest,

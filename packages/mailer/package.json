@@ -3,6 +3,10 @@
   "version": "0.0.1",
   "description": "Email functionality for workspace invitations and notifications",
   "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./server": "./server.ts"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch"

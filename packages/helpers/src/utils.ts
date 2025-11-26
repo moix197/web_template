@@ -11,12 +11,51 @@ function slugify(input: string): string {
 
 function getByPath(source: any, path: string) {
     if (!source || typeof path !== "string") return undefined;
-    return path
-        .split(".")
-        .reduce(
-            (acc: any, key: string) => (acc == null ? acc : acc[key]),
-            source
-        );
+
+    const keys = path.split(".");
+    let current: any = source;
+
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+
+        if (key === "*") {
+            // Wildcard: current must be an array
+            if (!Array.isArray(current)) {
+                return undefined;
+            }
+
+            // If this is the last key, return the array itself
+            if (i === keys.length - 1) {
+                return current;
+            }
+
+            // Otherwise, extract the remaining path from each array element
+            const remainingPath = keys.slice(i + 1).join(".");
+            const results: any[] = [];
+
+            for (const item of current) {
+                const value = getByPath(item, remainingPath);
+                if (value !== undefined) {
+                    // If nested result is also an array, flatten it
+                    if (Array.isArray(value)) {
+                        results.push(...value);
+                    } else {
+                        results.push(value);
+                    }
+                }
+            }
+
+            return results.length > 0 ? results : undefined;
+        }
+
+        // Normal key access
+        if (current == null) {
+            return undefined;
+        }
+        current = current[key];
+    }
+
+    return current;
 }
 
 function setNestedValue(obj: any, path: string, value: any): void {

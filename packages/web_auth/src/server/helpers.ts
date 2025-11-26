@@ -185,7 +185,8 @@ function getFieldWhitelist(
     industry: string,
     roleKey: string | null | undefined,
     category: string,
-    action: "read" | "update" | "create" | "delete"
+    action: "read" | "update" | "create" | "delete",
+    parentCategory?: string  // ← NEW: scope/parent category for scope-based permissions
 ): Set<string> | null {
     if (!roleKey) return null;
     const config = getAuthConfig();
@@ -194,10 +195,29 @@ function getFieldWhitelist(
     if (!tpl?.fieldPermissions) return null;
 
     const fields = tpl.fieldPermissions[category]?.[action];
-    if (!fields || fields.length === 0) return null; // no cap
+    if (!fields) return null; // no cap
+
+    // Check if fields is scope-based (object) or simple (array)
+    const isArray = Array.isArray(fields);
+
+    if (!isArray && typeof fields === "object") {
+        // Scope-based permissions
+        if (!parentCategory) {
+            // No scope provided - deny access for safety
+            return new Set([]);
+        }
+
+        const scopeFields = (fields as Record<string, string[] | ["*"]>)[parentCategory];
+        if (!scopeFields) return new Set([]); // No permission for this scope
+        if (scopeFields.includes("*")) return new Set(["*"]); // All fields
+        return new Set(scopeFields);
+    }
+
+    // Simple array - existing behavior
+    if (fields.length === 0) return null; // no cap
     if (fields.includes("*" as any)) return new Set(["*"]); // no cap
 
-    return new Set(fields);
+    return new Set(fields as string[]);
 }
 
 export {

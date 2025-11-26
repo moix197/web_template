@@ -159,41 +159,43 @@ const memberships = {
                 { name: "tenantId" },
             ],
         },
-        new: [
-            {
-                name: "scope",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "scopeId",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "userId",
-                label: "User",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "display.email",
-                options: "userTenants",
-                required: true,
-            },
-            {
-                name: "role",
-                label: "Role",
-                type: "select",
-                validation: "text",
-                options: [
-                    { value: "assignee", name: "Assignee" },
-                    { value: "viewer", name: "Viewer" },
-                    { value: "owner", name: "Owner" },
-                    { value: "creator", name: "Creator" },
-                    { value: "editor", name: "Editor" },
-                ],
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "scope",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scopeId",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "userId",
+                    label: "User",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "display.email",
+                    options: "userTenants",
+                    required: true,
+                },
+                {
+                    name: "role",
+                    label: "Role",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "assignee", name: "Assignee" },
+                        { value: "viewer", name: "Viewer" },
+                        { value: "owner", name: "Owner" },
+                        { value: "creator", name: "Creator" },
+                        { value: "editor", name: "Editor" },
+                    ],
+                },
+            ],
+        },
         update: {
             values: [
                 {

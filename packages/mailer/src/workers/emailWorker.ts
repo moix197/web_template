@@ -1,8 +1,7 @@
 // Email Worker for BullMQ
 // Handles async email sending with retries
 
-import { QueueManager } from "@moix197/queue";
-import { QUEUE_NAMES } from "@moix197/queue";
+import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
 import {
     sendCustomEmail,
     sendWorkspaceInviteEmail,

@@ -6,7 +6,7 @@ import {
     setNestedValue,
     slugify,
     interpolateString,
-} from "./utils";
+} from "@moix197/helpers";
 
 // ---------- types ----------
 type Condition = {
@@ -363,7 +363,7 @@ async function executeSideEffects(
         try {
             if (sideEffect.type === "sendEmail") {
                 // Import and execute email hook
-                const { handleEmailHook } = await import("@moix197/mailer");
+                const { handleEmailHook } = await import("@moix197/mailer/server");
 
                 await handleEmailHook({
                     recipients: sideEffect.recipients,
@@ -381,7 +381,7 @@ async function executeSideEffects(
             } else if (sideEffect.type === "broadcastRefetch") {
                 // Import and execute broadcast
                 const { broadcastRealtimeEvent } = await import(
-                    "./realtimeBroadcast"
+                    "@moix197/helpers"
                 );
 
                 // Extract scope and userId from itemData for user-specific broadcasts
@@ -703,7 +703,7 @@ async function runConfigActions(options: {
 
             // Convert config format to buildValuesFromConfig format (stays DRY!)
             const { convertCustomActionConfig } = await import(
-                "./customActionHelpers"
+                "@moix197/helpers"
             );
             const { insertedItemValues, staticValues } =
                 convertCustomActionConfig(

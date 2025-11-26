@@ -3,7 +3,7 @@
 
 import { interpolateString } from "@moix197/helpers";
 import { processInBatchesWithProgress } from "@moix197/helpers/src/batchProcessing";
-import { getUserEmail } from "@moix197/helpers/src/recipientHelpers";
+import { getUserEmail } from "@moix197/server-helpers";
 import { queueEmail, queueCustomEmail, queueWorkspaceInviteEmail, queueVerificationEmail } from "./queueAdapter";
 import type { EmailJobData } from "./workers/emailWorker";
 import { buildBrandedEmail } from "./emailTemplates";

@@ -59,23 +59,25 @@ const invites = {
                 { name: "expiresAt" },
             ],
         },
-        new: [
-            {
-                name: "account",
-                label: "Invitee Email",
-                placeholder: "Enter the invited user email here",
-                type: "text",
-                validation: "email",
-            },
-            {
-                name: "role",
-                label: "Role",
-                type: "select",
-                validation: "text",
-                defaultValue: "user",
-                options: "roles",
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "account",
+                    label: "Invitee Email",
+                    placeholder: "Enter the invited user email here",
+                    type: "text",
+                    validation: "email",
+                },
+                {
+                    name: "role",
+                    label: "Role",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "user",
+                    options: "roles",
+                },
+            ],
+        },
         update: {
             values: [
                 {

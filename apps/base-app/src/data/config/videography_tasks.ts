@@ -340,92 +340,93 @@ const videography_tasks = {
                 { name: "seqId" },
             ],
         },
-        new: [
-            {
-                name: "scopeId",
-                label: "Parent",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "meta.segmentId",
-                label: "Segment ID",
-                type: "hidden",
-                validation: "objectId",
-                required: false,
-            },
-            {
-                name: "title",
-                label: "Task Title",
-                placeholder: "e.g., Shoot wedding ceremony",
-                type: "text",
-                validation: "text",
-            },
-            {
-                name: "kind",
-                label: "Task Type",
-                type: "select",
-                validation: "text",
-                defaultValue: "shoot",
-                options: [
-                    { value: "pre_production", name: "Pre-Production" },
-                    { value: "video_task", name: "Filming" },
-                    { value: "edit", name: "Video Editing" },
-                    { value: "color_grade", name: "Color Grading" },
-                    { value: "audio_mix", name: "Audio Mix" },
-                    { value: "graphics", name: "Graphics/Animation" },
-                    { value: "review", name: "Client Review" },
-                    { value: "delivery", name: "Final Delivery" },
-                    { value: "backup", name: "Backup/Archive" },
-                ],
-            },
+        create: {
+            values: [
+                {
+                    name: "scopeId",
+                    label: "Parent",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "meta.segmentId",
+                    label: "Segment ID",
+                    type: "hidden",
+                    validation: "objectId",
+                    required: false,
+                },
+                {
+                    name: "title",
+                    label: "Task Title",
+                    placeholder: "e.g., Shoot wedding ceremony",
+                    type: "text",
+                    validation: "text",
+                },
+                {
+                    name: "kind",
+                    label: "Task Type",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "shoot",
+                    options: [
+                        { value: "pre_production", name: "Pre-Production" },
+                        { value: "video_task", name: "Filming" },
+                        { value: "edit", name: "Video Editing" },
+                        { value: "color_grade", name: "Color Grading" },
+                        { value: "audio_mix", name: "Audio Mix" },
+                        { value: "graphics", name: "Graphics/Animation" },
+                        { value: "review", name: "Client Review" },
+                        { value: "delivery", name: "Final Delivery" },
+                        { value: "backup", name: "Backup/Archive" },
+                    ],
+                },
 
-            {
-                name: "priority",
-                label: "Priority",
-                type: "select",
-                validation: "text",
-                defaultValue: "normal",
-                options: [
-                    { value: "low", name: "Low" },
-                    { value: "normal", name: "Normal" },
-                    { value: "high", name: "High" },
-                    { value: "urgent", name: "Urgent" },
-                ],
-            },
-            {
-                name: "status",
-                label: "Status",
-                type: "select",
-                defaultValue: "todo",
-                validation: "text",
-                options: [
-                    { value: "todo", name: "To Do" },
-                    { value: "in_progress", name: "In Progress" },
-                    { value: "blocked", name: "Blocked" },
-                    { value: "review", name: "Under Review" },
-                    { value: "done", name: "Done" },
-                    { value: "canceled", name: "Canceled" },
-                ],
-            },
-            {
-                name: "dueAt",
-                label: "Due Date",
-                type: "date",
-                validation: "date",
-                placeholder: "Select deadline",
-            },
+                {
+                    name: "priority",
+                    label: "Priority",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "normal",
+                    options: [
+                        { value: "low", name: "Low" },
+                        { value: "normal", name: "Normal" },
+                        { value: "high", name: "High" },
+                        { value: "urgent", name: "Urgent" },
+                    ],
+                },
+                {
+                    name: "status",
+                    label: "Status",
+                    type: "select",
+                    defaultValue: "todo",
+                    validation: "text",
+                    options: [
+                        { value: "todo", name: "To Do" },
+                        { value: "in_progress", name: "In Progress" },
+                        { value: "blocked", name: "Blocked" },
+                        { value: "review", name: "Under Review" },
+                        { value: "done", name: "Done" },
+                        { value: "canceled", name: "Canceled" },
+                    ],
+                },
+                {
+                    name: "dueAt",
+                    label: "Due Date",
+                    type: "date",
+                    validation: "date",
+                    placeholder: "Select deadline",
+                },
 
-            {
-                name: "description",
-                label: "Description",
-                placeholder:
-                    "Detailed task description, shot requirements, notes...",
-                type: "textarea",
-                validation: "textAllowEmptyString",
-            },
-            // Assignment
-            /*{
+                {
+                    name: "description",
+                    label: "Description",
+                    placeholder:
+                        "Detailed task description, shot requirements, notes...",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+                // Assignment
+                /*{
                 name: "assignees",
                 label: "Assigned Team Members",
                 type: "multiSelectSearchable",
@@ -434,8 +435,8 @@ const videography_tasks = {
                 keyToDisplay: "displayName",
                 options: "userTenants",
             },*/
-            // Checklist for equipment/requirements
-            /*{
+                // Checklist for equipment/requirements
+                /*{
                 name: "checklist",
                 label: "Task Checklist",
                 type: "arrayList",
@@ -458,7 +459,8 @@ const videography_tasks = {
                     },
                 ],
             },*/
-        ],
+            ],
+        },
 
         update: {
             afterUpdate: [
@@ -717,6 +719,17 @@ const videography_tasks = {
                     },
                     allowUpload: true,
                     allowDelete: true,
+                },
+                {
+                    name: "comments",
+                    label: "Comments",
+                    showAtMain: true,
+                    customComponent: "CommentList",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    componentProps: {
+                        parentScope: "tasks",
+                    },
                 },
             ],
 

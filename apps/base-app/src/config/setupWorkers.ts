@@ -1,9 +1,12 @@
-import { initializeQueues, QueueManager, QUEUE_NAMES } from "@moix197/queue";
+import { initializeQueues, QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments";
-import { initializeEmailWorkers, initializeScheduledJobWorkers } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
+import {
+    initializeEmailWorkers,
+    initializeScheduledJobWorkers,
+} from "@moix197/mailer/server";
 
 // Singleton flag to ensure workers only initialize once
 let workersInitialized = false;
@@ -155,10 +158,7 @@ function setupWorkers() {
                 console.log("[Setup] All workers initialized successfully");
             })
             .catch((error) => {
-                console.error(
-                    "[Setup] Failed to initialize workers:",
-                    error
-                );
+                console.error("[Setup] Failed to initialize workers:", error);
                 // Don't throw - allow app to continue running
                 // Workers can be initialized manually later if needed
             });
@@ -190,12 +190,16 @@ export function setupGracefulShutdown(): void {
 
     const handleShutdown = async (signal: string) => {
         if (shuttingDown) {
-            console.log(`[Shutdown] ${signal} received, but shutdown already in progress`);
+            console.log(
+                `[Shutdown] ${signal} received, but shutdown already in progress`
+            );
             return;
         }
 
         shuttingDown = true;
-        console.log(`[Shutdown] ${signal} received, initiating graceful shutdown...`);
+        console.log(
+            `[Shutdown] ${signal} received, initiating graceful shutdown...`
+        );
 
         try {
             // Give workers time to finish active jobs (max 30 seconds)

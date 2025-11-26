@@ -106,12 +106,16 @@ function filterCategoryConfig(
               // Create form uses CREATE permissions from registry
               new:
                   registryCreateFields && !registryCreateFields.has("*")
-                      ? categoryConfig.forms.new?.filter((field: any) => {
-                            const fieldName =
-                                typeof field === "string" ? field : field.name;
-                            return registryCreateFields.has(fieldName);
-                        })
-                      : categoryConfig.forms.new,
+                      ? categoryConfig.forms.create?.values?.filter(
+                            (field: any) => {
+                                const fieldName =
+                                    typeof field === "string"
+                                        ? field
+                                        : field.name;
+                                return registryCreateFields.has(fieldName);
+                            }
+                        )
+                      : categoryConfig.forms.create?.values,
               // Update form uses registry READ permissions, marks non-UPDATE fields as read-only
               update: categoryConfig.forms.update
                   ? {

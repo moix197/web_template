@@ -1,7 +1,7 @@
 // Global Scheduled Jobs Configuration
 // Jobs that run on cron schedules independent of item lifecycle events
 
-import { CRON_PATTERNS } from "@moix197/queue";
+import { CRON_PATTERNS } from "@moix197/queue/server";
 
 /**
  * Global Scheduled Job Definition

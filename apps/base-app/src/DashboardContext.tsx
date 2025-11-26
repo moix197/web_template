@@ -29,6 +29,7 @@ import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
 import fileSystemConfig from "@/data/config/fileSystem";
+import commentsConfig from "@/data/config/comments";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -56,6 +57,7 @@ const configMetadata: Record<string, any> = {
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
     invoices: { icon: (invoicesConfig.data as any)?.icon },
     fileSystem: { icon: (fileSystemConfig.data as any)?.icon },
+    comments: { icon: (commentsConfig.data as any)?.icon },
 };
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
@@ -157,6 +159,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "filterPresets",
                                     "invoices",
                                     "fileSystem",
+                                    "comments",
                                 ].includes(name)
                             )
                             .map(([name, config]) => ({ name, config })),

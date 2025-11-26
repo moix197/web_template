@@ -1,10 +1,17 @@
 // roles/registry.ts
 export type Permission = string; // e.g. "plans:read", "plans:update", "tenants.fields:industry:update"
+
+// Scope-based field list (for "related" categories like comments)
+type ScopeFieldList = Record<string, string[] | ["*"]>;
+
+// Field list can be either simple array OR scope-based object
+type FieldList = string[] | ["*"] | ScopeFieldList;
+
 type FieldActions = Partial<{
-    read: string[] | ["*"];
-    update: string[] | ["*"];
-    create: string[] | ["*"]; // for array elements / dynamic fields
-    delete: string[] | ["*"]; // for array elements / dynamic fields
+    read: FieldList;
+    update: FieldList;
+    create: FieldList; // for array elements / dynamic fields
+    delete: FieldList; // for array elements / dynamic fields
 }>;
 export type FieldPermissions = {
     // category -> per-action whitelists of field names
@@ -91,6 +98,7 @@ export const industryRoleRegistry: Record<
                 "checkoutSessions:*",
                 "filterPresets:*",
                 "fileSystem:*",
+                "comments:*",
             ],
         },
         admin: {
@@ -133,7 +141,9 @@ export const industryRoleRegistry: Record<
                 "applied_addons:read",
                 "interests:create",
                 "tasks:read",
+                "comments:*",
                 "filterPresets:*",
+                "fileSystem:*",
             ],
             fieldPermissions: {
                 projects: {
@@ -141,6 +151,35 @@ export const industryRoleRegistry: Record<
                 },
                 plans: {
                     read: ["name", "seqId", "code", "_id"],
+                },
+                /*comments: {
+                    read: {
+                        // Scope-based: Different access per parent type
+                        videography_tasks: ["*"],           // All fields for task comments
+                        videography_projects: [],           // No fields for project comments
+                        weddings: [],                       // No fields for wedding comments
+                    },
+                    create: {
+                        videography_tasks: ["*"],           // Can create task comments
+                        videography_projects: [],           // Can't create project comments
+                        weddings: [],                       // Can't create wedding comments
+                    },
+                },*/
+                fileSystem: {
+                    read: {
+                        tasks: ["*"],
+                    },
+                },
+                comments: {
+                    read: {
+                        tasks: ["*"],
+                    },
+                    delete: {
+                        tasks: ["*"],
+                    },
+                    create: {
+                        tasks: ["*"],
+                    },
                 },
             },
         },

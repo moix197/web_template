@@ -167,16 +167,17 @@ const SolidButton = ({
             }}
         >
             <Button {...buttonProps}>
-                {children}
-                {(isLoading || isLocalLoading) && (
+                {isLoading || isLocalLoading ? (
                     <LoadingCont
                         isLoading={isLoading || isLocalLoading}
                         size={spinner?.size || "sm"}
                         color={(spinner?.color as any) || undefined}
-                        className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-third flex justify-center items-center  ${
+                        className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-transparent flex justify-center items-center  ${
                             spinner?.className || ""
                         }`}
                     />
+                ) : (
+                    children
                 )}
             </Button>
             {popoverText && (
