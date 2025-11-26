@@ -8,10 +8,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import {
-    runConfigActions,
-    executeSideEffects,
-} from "@moix197/helpers/src/addValuesFromConfig";
+import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
@@ -21,8 +18,6 @@ const WS_SECRET = process.env.WS_SECRET!;
 async function updateDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
-    console.log("body", body);
-    console.log("body.data.segments", body.data.segments);
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "update",
@@ -40,18 +35,30 @@ async function updateDataRoute(req: Request): Promise<any> {
     );
     const cfgForCat = activeTenantConfigs[body.category];
 
-    // Check membership requirement before allowing any field updates
-    if (cfgForCat?.requireMembershipToUpdate) {
-        const modelKey = cfgForCat?.data?.model;
+    const modelKey = cfgForCat?.data?.model;
 
-        // Get current item for membership check and owner bypass
-        const currentItem = await checkIfItemExistsOnDb({
+    // Fetch existing item for membership check AND/OR scope extraction
+    const needsItem =
+        cfgForCat?.requireMembershipToUpdate ||
+        cfgForCat?.data?.scope === "related";
+
+    let currentItem: any = null;
+    let itemScope: string | undefined = undefined;
+
+    if (needsItem) {
+        currentItem = await checkIfItemExistsOnDb({
             category: body.category,
             data: { _id: body.id },
             models: basicModels,
             modelKey,
         });
 
+        // Extract scope for scope-based permissions
+        itemScope = currentItem?.scope;
+    }
+
+    // Check membership requirement before allowing any field updates
+    if (cfgForCat?.requireMembershipToUpdate) {
         // Check if user has permission to update (membership or bypass)
         const hasPermission = await checkUpdatePermission({
             userId: userTenant._id,
@@ -83,6 +90,7 @@ async function updateDataRoute(req: Request): Promise<any> {
             categoryName: body.category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
+            parentCategory: itemScope, // ← For scope-based permissions
         }
     );
 
@@ -151,8 +159,6 @@ async function updateDataRoute(req: Request): Promise<any> {
     });
     const finalValues = beforeUpdateResult.resultValues;
     const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
-
-    const modelKey = cfgForCat?.data?.model;
 
     // Get the old document before updating for membership cleanup
     const oldDoc = await checkIfItemExistsOnDb({

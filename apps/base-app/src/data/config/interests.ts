@@ -90,8 +90,9 @@ const interests = {
                 { name: "scopeId" },
             ],
         },
-        new: [
-            /* { name: "scope", type: "hidden", validation: "text" },
+        create: {
+            values: [
+                /* { name: "scope", type: "hidden", validation: "text" },
             { name: "scopeId", type: "hidden", validation: "text" },
             {
                 name: "note",
@@ -100,9 +101,10 @@ const interests = {
                 validation: "textAllowEmptyString",
                 placeholder: "Share your experience or availability...",
             },*/
-            { name: "scopeId", type: "hidden", validation: "text" },
-            { name: "scope", type: "hidden", validation: "text" },
-        ],
+                { name: "scopeId", type: "hidden", validation: "text" },
+                { name: "scope", type: "hidden", validation: "text" },
+            ],
+        },
         update: {
             hideForm: true,
             // Trigger parent hooks when status changes to accepted
@@ -198,7 +200,10 @@ const interests = {
                                 <p>Good news, {userDisplay.name}!</p>
                                 <p>Your application has been <strong>accepted</strong>.</p>
                                 <div style="margin: 20px 0;">
-                                    <a href="${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"}/dashboard/{tenantId.slug}/{scope}/{scopeId}"
+                                    <a href="${
+                                        process.env.NEXT_PUBLIC_API_URL ||
+                                        "http://localhost:3000"
+                                    }/dashboard/{tenantId.slug}/{scope}/{scopeId}"
                                        style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                                         View Details
                                     </a>

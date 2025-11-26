@@ -24,7 +24,7 @@
 //   "metrics": {...}
 // }
 
-import { QueueManager } from "@moix197/queue";
+import { QueueManager } from "@moix197/queue/server";
 import { NextResponse } from "next/server";
 
 export async function GET() {

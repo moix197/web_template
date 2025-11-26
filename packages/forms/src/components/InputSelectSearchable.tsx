@@ -364,7 +364,7 @@ function InputSelectSearchable({
                     show={showCreateModal}
                     onClose={() => setShowCreateModal(false)}
                     hideHeader={true}
-                    itemValues={categoryConfig.forms?.new}
+                    itemValues={categoryConfig.forms?.create?.values}
                     category={categoryName}
                     itemName={singularName}
                     sectionTitle={`Create New ${singularName}`}

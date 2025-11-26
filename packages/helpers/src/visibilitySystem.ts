@@ -259,6 +259,73 @@ export async function buildMembershipBasedVisibilityQuery(
 }
 
 /**
+ * Build query for items that inherit access from parent items
+ * Example: Comments visible if user has membership to parent task/project
+ *
+ * @param context - Visibility context with user info
+ * @param category - Current category (e.g., "comments")
+ * @param categoryConfig - Category configuration
+ * @param models - Database models registry
+ * @returns MongoDB query filter
+ */
+export async function buildRelatedItemVisibilityQuery(
+    context: VisibilityContext,
+    category: string,
+    categoryConfig: any,
+    models: any
+): Promise<any> {
+    // Owner bypass
+    if (context.isTenantOwner) {
+        return {};
+    }
+
+    const userId =
+        typeof context.userId === "string"
+            ? new Types.ObjectId(context.userId)
+            : context.userId;
+
+    try {
+        const Model = models[category];
+
+        // Get all unique parent categories from the "scope" field (convention)
+        const uniqueScopes = await Model.distinct('scope', {
+            tenantId: context.tenantId
+        });
+
+        if (!uniqueScopes || uniqueScopes.length === 0) {
+            return { _id: { $in: [] } };
+        }
+
+        const orConditions = [];
+
+        // For each parent category, get user's memberships
+        for (const scopeValue of uniqueScopes) {
+            const parentMemberships = await models.memberships
+                .find({
+                    userId: userId,
+                    scope: scopeValue,
+                    tenantId: context.tenantId
+                })
+                .distinct('scopeId');
+
+            if (parentMemberships.length > 0) {
+                orConditions.push({
+                    scope: scopeValue,              // Match parent category
+                    scopeId: { $in: parentMemberships } // Match parent IDs
+                });
+            }
+        }
+
+        return orConditions.length > 0
+            ? { $or: orConditions }
+            : { _id: { $in: [] } };
+    } catch (error) {
+        console.error('[buildRelatedItemVisibilityQuery] Error:', error);
+        return { _id: { $in: [] } };
+    }
+}
+
+/**
  * Check if a user can access an item with specific visibility
  * Simplified since membership checking is now handled by queries
  */
@@ -379,4 +446,50 @@ export function getDefaultVisibility(
 ): string {
     const config = mergeVisibilityConfig(industryConfig);
     return config.defaultVisibility || "private";
+}
+
+/**
+ * Prepare visibility context and config for a category
+ * Creates context if category has EITHER:
+ * 1. visibility config (standard visibility rules)
+ * 2. scope="related" (inherits from parent items)
+ */
+export function prepareVisibilityContext(
+    categoryConfig: any,
+    userTenant: any,
+    userToken: any
+): {
+    visibilityContext: VisibilityContext | undefined;
+    visibilityConfig: VisibilityConfig | undefined;
+} {
+    let visibilityContext: VisibilityContext | undefined;
+    let visibilityConfig: VisibilityConfig | undefined;
+
+    // Create visibilityContext if EITHER:
+    // 1. Category has visibility config (standard visibility rules)
+    // 2. Category has scope="related" (inherits from parent items)
+    const needsVisibilityContext =
+        categoryConfig?.visibility ||
+        categoryConfig?.data?.scope === "related";
+
+    if (needsVisibilityContext && userTenant?.tenantId) {
+        // Only merge visibility config if it exists
+        if (categoryConfig?.visibility) {
+            visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
+        }
+
+        // Check if user is tenant owner
+        const isTenantOwner =
+            userTenant?.role === "owner" || userToken?.role === "owner";
+
+        // Create context for both standard and related scope visibility
+        visibilityContext = {
+            userId: userTenant._id,
+            userRole: userTenant?.role || userToken?.role || "user",
+            tenantId: userTenant.tenantId._id || userTenant.tenantId,
+            isTenantOwner,
+        };
+    }
+
+    return { visibilityContext, visibilityConfig };
 }

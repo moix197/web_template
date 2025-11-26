@@ -143,9 +143,10 @@ function allowedFieldsForAction(
         categoryName: string;
         industry: string;
         tenantRoleKey?: string | null;
+        parentCategory?: string; // ← NEW: scope/parent category for scope-based permissions
     }
 ) {
-    const { categoryName, industry, tenantRoleKey } = opts;
+    const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
 
     // Check category-level permission first
     const perms = expandPermissions(industry, tenantRoleKey);
@@ -221,7 +222,8 @@ function allowedFieldsForAction(
         industry,
         tenantRoleKey,
         categoryName,
-        action
+        action,
+        parentCategory // ← NEW: Pass parentCategory for scope-based permissions
     );
 
     if (!cap || cap.has("*")) return base; // no cap
@@ -233,4 +235,51 @@ function allowedFieldsForAction(
     return out;
 }
 
-export { requireUserWithRole, allowedFieldsForAction };
+/**
+ * Checks if user has permission to delete an item.
+ * For scope-based categories (like comments), checks field-level delete restrictions.
+ *
+ * @throws Error if user doesn't have permission to delete
+ */
+function requireDeletePermission(
+    categoryConfig: any,
+    opts: {
+        categoryName: string;
+        industry: string;
+        tenantRoleKey?: string | null;
+        parentCategory?: string; // For scope-based categories
+    }
+): void {
+    const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
+
+    // Check category-level delete permission
+    const perms = expandPermissions(industry, tenantRoleKey);
+    const hasCategoryPermission = hasAnyPerm(perms, [
+        `${categoryName}:delete`,
+        `${categoryName}:*`,
+        `*`,
+    ]);
+
+    if (!hasCategoryPermission) {
+        throw new Error("You don't have permission to delete this item");
+    }
+
+    // For scope-based categories, check field-level restrictions
+    if (categoryConfig?.data?.scope === "related" && parentCategory) {
+        const cap = getFieldWhitelist(
+            industry,
+            tenantRoleKey,
+            categoryName,
+            "delete",
+            parentCategory
+        );
+
+        // If cap is explicitly empty Set, deny delete
+        // null = no restrictions (allow), Set([]) = explicit deny, Set([...]) = allow
+        if (cap !== null && cap.size === 0) {
+            throw new Error("You don't have permission to delete this item");
+        }
+    }
+}
+
+export { requireUserWithRole, allowedFieldsForAction, requireDeletePermission };

@@ -1,10 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
 
-// Where does the comment live?
-export type CommentScope =
-    | "project" // general project chatter
-    | "task"; // attached to a specific task
-
 // Who can see it?
 export type CommentVisibility =
     | "internal" // admins/owners/managers only (never shooters/editors/clients)
@@ -19,7 +14,6 @@ export interface CommentDoc {
     scopeId?: Types.ObjectId;
     parentId?: Types.ObjectId;
 
-    commentScope: CommentScope;
     visibility: CommentVisibility;
 
     body: string; // markdown/plain
@@ -54,13 +48,7 @@ const CommentSchema = new Schema<CommentDoc>(
         },
         parentId: {
             type: Schema.Types.ObjectId,
-            required: true,
-            index: true,
-        },
-        commentScope: {
-            type: String,
-            enum: ["project", "task"],
-            required: true,
+            required: false,
             index: true,
         },
         visibility: {
@@ -94,7 +82,6 @@ const CommentSchema = new Schema<CommentDoc>(
 CommentSchema.index({
     tenantId: 1,
     scopeId: 1,
-    commentScope: 1,
     createdAt: -1,
 });
 CommentSchema.index({ tenantId: 1, createdAt: -1 });

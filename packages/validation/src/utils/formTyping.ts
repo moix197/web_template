@@ -34,6 +34,44 @@ function validateAmpleText(value: string) {
     };
 }
 
+function validateRichText(value: string) {
+    // Validate rich text HTML from TipTap editor
+    // Allows safe HTML tags while blocking XSS attempts
+
+    if (value === "") {
+        return { err: false };
+    }
+
+    // Block dangerous HTML tags (XSS prevention)
+    const dangerousTags = /<(script|iframe|object|embed|style|link|meta|form|input|button|select|textarea)[^>]*>/gi;
+    if (dangerousTags.test(value)) {
+        return {
+            err: true,
+            message: "Unsafe HTML tags detected",
+        };
+    }
+
+    // Block dangerous attributes (XSS prevention)
+    // Matches: onclick, onerror, onload, javascript:, data:text/html, etc.
+    const dangerousAttrs = /\s(on\w+|javascript:|data:text\/html|formaction|srcdoc)\s*=/gi;
+    if (dangerousAttrs.test(value)) {
+        return {
+            err: true,
+            message: "Unsafe HTML attributes detected",
+        };
+    }
+
+    // Block backticks (shell injection prevention)
+    if (value.includes("`")) {
+        return {
+            err: true,
+            message: "Backticks are not allowed",
+        };
+    }
+
+    return { err: false };
+}
+
 function validateNumbers(value: string) {
     // Empty string is valid (handled separately by validateEmptyString)
     if (value === "") {
@@ -395,9 +433,100 @@ function validateObjectId(value: string) {
     };
 }
 
+function validateMentionsArray(value: any) {
+    // Allow empty array or null/undefined (no mentions is valid)
+    if (!value || value === null || value === undefined) {
+        return { err: false };
+    }
+
+    if (Array.isArray(value) && value.length === 0) {
+        return { err: false };
+    }
+
+    // Must be an array
+    if (!Array.isArray(value)) {
+        return {
+            err: true,
+            message: "Mentions must be an array",
+        };
+    }
+
+    // Validate each mention object
+    for (const mention of value) {
+        // Each mention must be an object
+        if (typeof mention !== "object" || mention === null) {
+            return {
+                err: true,
+                message: "Each mention must be an object",
+            };
+        }
+
+        // Validate required subjectId field (userTenant ID)
+        if (!mention.subjectId || typeof mention.subjectId !== "string") {
+            return {
+                err: true,
+                message: "Each mention must have a valid subjectId",
+            };
+        }
+
+        // Validate subjectId is a valid ObjectId
+        const objectIdValidation = validateObjectId(mention.subjectId);
+        if (objectIdValidation.err) {
+            return {
+                err: true,
+                message: "Mention subjectId must be a valid ObjectId",
+            };
+        }
+
+        // Validate display object (REQUIRED)
+        if (!mention.display || typeof mention.display !== "object") {
+            return {
+                err: true,
+                message: "Mention display object is required",
+            };
+        }
+
+        // Validate name (REQUIRED, XSS prevention)
+        if (!mention.display.name || typeof mention.display.name !== "string") {
+            return {
+                err: true,
+                message: "Mention display name is required",
+            };
+        }
+        const dangerousChars = /<|>|`/;
+        if (dangerousChars.test(mention.display.name)) {
+            return {
+                err: true,
+                message: "Mention name contains invalid characters",
+            };
+        }
+
+        // Validate email (REQUIRED - every user must have an email)
+        if (
+            !mention.display.email ||
+            typeof mention.display.email !== "string"
+        ) {
+            return {
+                err: true,
+                message: "Mention display email is required",
+            };
+        }
+        const emailValidation = validateEmail(mention.display.email);
+        if (emailValidation.err) {
+            return {
+                err: true,
+                message: "Invalid email in mention display",
+            };
+        }
+    }
+
+    return { err: false };
+}
+
 export {
     validatePlainText,
     validateAmpleText,
+    validateRichText,
     validateNumbers,
     validatePlainTextNumber,
     //validateWalletAddress,
@@ -413,4 +542,5 @@ export {
     validateApiCredential,
     validateFileObject,
     validateObjectId,
+    validateMentionsArray,
 };

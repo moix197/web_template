@@ -20,7 +20,7 @@ function initializeQueueImports() {
     if (addJobFunction) return true;
 
     try {
-        const queueModule = require("@moix197/queue");
+        const queueModule = require("@moix197/queue/server");
         addJobFunction = queueModule.addJob;
         QueueManagerInstance = queueModule.QueueManager;
         return true;

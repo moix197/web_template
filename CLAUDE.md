@@ -65,15 +65,15 @@ const userTenantId = currentUserTenant?.[0]?._id; // ← Use for tenant-scoped d
 
 ```typescript
 const { userToken, userTenant } = await requireUserWithRole({
-    req,                                      // REQUIRED: Request object
-    allowedSystemRoles: ["owner", "user"],    // REQUIRED: System-level roles
+    req, // REQUIRED: Request object
+    allowedSystemRoles: ["owner", "user"], // REQUIRED: System-level roles
     requiredPermissions: [`${category}:create`], // REQUIRED: Granular permissions
-    models: basicModels,                      // REQUIRED: Model registry
-    action: "create",                         // REQUIRED: Action type
-    category: "userTenants",                  // REQUIRED: Always "userTenants"
-    data: { tenantId: activeTenantId },      // OPTIONAL: Additional filters
-    secret: process.env.NEXTAUTH_SECRET!,    // REQUIRED: JWT secret
-    populate: { path: "tenantId" },          // REQUIRED: Populate tenant data
+    models: basicModels, // REQUIRED: Model registry
+    action: "create", // REQUIRED: Action type
+    category: "userTenants", // REQUIRED: Always "userTenants"
+    data: { tenantId: activeTenantId }, // OPTIONAL: Additional filters
+    secret: process.env.NEXTAUTH_SECRET!, // REQUIRED: JWT secret
+    populate: { path: "tenantId" }, // REQUIRED: Populate tenant data
 });
 ```
 
@@ -84,7 +84,8 @@ const { userToken, userTenant } = await requireUserWithRole({
 const { userToken, userTenant } = await requireUserWithRole({
     req,
     allowedSystemRoles: ["owner", "user", "viewer"],
-    requiredPermissions: body?.category == "tenants" ? [] : [`${body?.category}:create`],
+    requiredPermissions:
+        body?.category == "tenants" ? [] : [`${body?.category}:create`],
     models: basicModels,
     action: "create",
     category: "userTenants",
@@ -162,24 +163,24 @@ const { userToken, userTenant } = await requireUserWithRole({
 
 **Parameter Reference:**
 
-| Parameter | Type | Required | Purpose |
-|-----------|------|----------|---------|
-| `req` | Request | ✅ Yes | The Next.js request object |
-| `allowedSystemRoles` | string[] | ✅ Yes | System-level roles (owner, user, viewer) |
-| `requiredPermissions` | string[] | ✅ Yes | Granular permissions like `projects:create` |
-| `models` | ModelsRegistry | ✅ Yes | basicModels for database access |
-| `action` | string | ✅ Yes | Action type: create, update, delete, read |
-| `category` | string | ✅ Yes | Always "userTenants" for user lookup |
-| `secret` | string | ✅ Yes | process.env.NEXTAUTH_SECRET! |
-| `populate` | object | ✅ Yes | `{ path: "tenantId" }` to get industry |
-| `data` | object | ⚠️ Optional | Additional filters like `{ tenantId: "..." }` |
+| Parameter             | Type           | Required    | Purpose                                       |
+| --------------------- | -------------- | ----------- | --------------------------------------------- |
+| `req`                 | Request        | ✅ Yes      | The Next.js request object                    |
+| `allowedSystemRoles`  | string[]       | ✅ Yes      | System-level roles (owner, user, viewer)      |
+| `requiredPermissions` | string[]       | ✅ Yes      | Granular permissions like `projects:create`   |
+| `models`              | ModelsRegistry | ✅ Yes      | basicModels for database access               |
+| `action`              | string         | ✅ Yes      | Action type: create, update, delete, read     |
+| `category`            | string         | ✅ Yes      | Always "userTenants" for user lookup          |
+| `secret`              | string         | ✅ Yes      | process.env.NEXTAUTH_SECRET!                  |
+| `populate`            | object         | ✅ Yes      | `{ path: "tenantId" }` to get industry        |
+| `data`                | object         | ⚠️ Optional | Additional filters like `{ tenantId: "..." }` |
 
 **Why This Matters:**
 
-- Missing `populate` → Can't access `userTenant.tenantId.industry` for configs
-- Missing `secret` → JWT verification fails silently
-- Missing `requiredPermissions` → Category-level access not checked
-- Wrong `category` → Looks up wrong collection
+-   Missing `populate` → Can't access `userTenant.tenantId.industry` for configs
+-   Missing `secret` → JWT verification fails silently
+-   Missing `requiredPermissions` → Category-level access not checked
+-   Wrong `category` → Looks up wrong collection
 
 **Rule:** ALWAYS use the complete pattern. Copy from create/update routes as template.
 
@@ -557,7 +558,7 @@ const exampleConfig = {
         pluralName: "Items",
     },
     forms: {
-        new: [
+        create: [
             /* form fields */
         ],
         update: {
@@ -763,7 +764,7 @@ afterUpdate: [
         // Optional: Only run if condition matches
         condition: {
             path: "status",
-            equals: "accepted"
+            equals: "accepted",
         },
 
         // Optional: Only run if these fields changed (afterUpdate only)
@@ -772,12 +773,12 @@ afterUpdate: [
         // Required: Who receives the email (same as notifications)
         recipients: {
             type: "specificUsers",
-            fields: ["userTenantId"]  // or "members", "roles", "relatedMembers", "self"
+            fields: ["userTenantId"], // or "members", "roles", "relatedMembers", "self"
         },
 
         // Required: Email configuration
         email: {
-            template: "custom",  // or "workspaceInvite", "verification"
+            template: "custom", // or "workspaceInvite", "verification"
             subject: "Your application to {title} was accepted!",
             body: `
                 <div style="font-family: sans-serif; padding: 20px;">
@@ -788,24 +789,26 @@ afterUpdate: [
                         View Details
                     </a>
                 </div>
-            `
-        }
-    }
-]
+            `,
+        },
+    },
+];
 ```
 
 **Recipient Types (Reuses Notification System):**
 
 Same as notifications - supports:
-- `type: "members"` - All members with access to item
-- `type: "roles"` - Users with specific tenant roles
-- `type: "specificUsers"` - Users from specific fields
-- `type: "relatedMembers"` - Members of related items
-- `type: "self"` - Current user
+
+-   `type: "members"` - All members with access to item
+-   `type: "roles"` - Users with specific tenant roles
+-   `type: "specificUsers"` - Users from specific fields
+-   `type: "relatedMembers"` - Members of related items
+-   `type: "self"` - Current user
 
 **Template Types:**
 
 1. **Custom Template** (most flexible):
+
 ```typescript
 email: {
     template: "custom",  // or omit template field
@@ -821,6 +824,7 @@ email: {
 ```
 
 2. **Workspace Invite Template**:
+
 ```typescript
 email: {
     template: "workspaceInvite",
@@ -833,6 +837,7 @@ email: {
 ```
 
 3. **Verification/Magic Link Template**:
+
 ```typescript
 email: {
     template: "verification",
@@ -847,9 +852,10 @@ email: {
 **String Interpolation:**
 
 Use `{field}` syntax (same as notifications):
-- Simple fields: `{title}`, `{status}`
-- Nested fields: `{userDisplay.name}`, `{userDisplay.email}`
-- Dynamic categories: `{scope}`
+
+-   Simple fields: `{title}`, `{status}`
+-   Nested fields: `{userDisplay.name}`, `{userDisplay.email}`
+-   Dynamic categories: `{scope}`
 
 **Real-World Examples:**
 
@@ -866,10 +872,10 @@ afterUpdate: [
             body: `
                 <h2>Task Completed</h2>
                 <p>The task "{title}" has been marked as completed.</p>
-            `
-        }
-    }
-]
+            `,
+        },
+    },
+];
 
 // Example 2: Email project members about new task
 afterNew: [
@@ -878,7 +884,7 @@ afterNew: [
         recipients: {
             type: "relatedMembers",
             relationField: "projectId",
-            scope: "projects"
+            scope: "projects",
         },
         email: {
             subject: "New task in {projectTitle}",
@@ -889,10 +895,10 @@ afterNew: [
                     <p><strong>{title}</strong></p>
                     <p>Assigned to: {assignedTo.name}</p>
                 </div>
-            `
-        }
-    }
-]
+            `,
+        },
+    },
+];
 
 // Example 3: Email with condition
 afterUpdate: [
@@ -903,19 +909,19 @@ afterUpdate: [
         recipients: { type: "specificUsers", fields: ["userId"] },
         email: {
             subject: "Application Update",
-            body: `<p>Your application has been declined.</p>`
-        }
-    }
-]
+            body: `<p>Your application has been declined.</p>`,
+        },
+    },
+];
 ```
 
 **Important Notes:**
 
-- Emails sent immediately (no queuing yet - future enhancement)
-- Email failures don't break main operation (error isolation)
-- HTML in body supports full styling (inline CSS recommended)
-- Reuses same recipient resolution as notifications
-- Each recipient gets individual email (no CC/BCC)
+-   Emails sent immediately (no queuing yet - future enhancement)
+-   Email failures don't break main operation (error isolation)
+-   HTML in body supports full styling (inline CSS recommended)
+-   Reuses same recipient resolution as notifications
+-   Each recipient gets individual email (no CC/BCC)
 
 **Future Enhancement:**
 

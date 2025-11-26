@@ -173,73 +173,75 @@ const applied_addons = {
                 { name: "notes" },
             ],
         },
-        new: [
-            {
-                name: "addonId",
-                label: "Select Addon",
-                type: "searchableSelect",
-                allowAddNew: true,
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "name",
-                options: "addons",
-                optionsFilter: {
-                    key: "status",
-                    value: "active",
+        create: {
+            values: [
+                {
+                    name: "addonId",
+                    label: "Select Addon",
+                    type: "searchableSelect",
+                    allowAddNew: true,
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "name",
+                    options: "addons",
+                    optionsFilter: {
+                        key: "status",
+                        value: "active",
+                    },
+                    required: true,
                 },
-                required: true,
-            },
-            {
-                name: "quantity",
-                label: "Quantity",
-                placeholder: "Enter quantity",
-                type: "number",
-                defaultValue: 1,
-                validation: "number",
-            },
-            {
-                name: "notes",
-                label: "Notes (Optional)",
-                placeholder: "Add any notes about this addon",
-                type: "textarea",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "totalPrice",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "unit",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "priceSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "taxSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "discountSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "scopeId",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "scope",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-        ],
+                {
+                    name: "quantity",
+                    label: "Quantity",
+                    placeholder: "Enter quantity",
+                    type: "number",
+                    defaultValue: 1,
+                    validation: "number",
+                },
+                {
+                    name: "notes",
+                    label: "Notes (Optional)",
+                    placeholder: "Add any notes about this addon",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "totalPrice",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "unit",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "priceSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "taxSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "discountSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scopeId",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scope",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+            ],
+        },
         update: {
             values: [
                 {

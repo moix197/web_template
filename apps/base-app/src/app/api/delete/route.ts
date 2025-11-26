@@ -1,20 +1,25 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import {
-    deleteItemFromDb,
-    checkIfItemExistsOnDb,
-    addItemsWithTransaction,
-} from "@moix197/db";
+import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
+import { runConfigActions } from "@moix197/helpers/server";
+import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 
 async function deleteDataRoute(req: Request): Promise<any> {
     const body = await req.json();
 
+    // Normalize ID field - accept id, _id, or itemId
+    const itemId = body.id || body._id || body.itemId;
+
+    if (!itemId) {
+        throw new Error("Item ID is required (provide id, _id, or itemId)");
+    }
+
     // Authentication & Authorization
+
     const { userTenant, userToken } = await requireUserWithRole({
         req,
         action: "delete",
@@ -74,7 +79,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
     // Verify item exists and user has access
     const itemToDelete = await checkIfItemExistsOnDb({
         category: body.category,
-        data: { _id: body.id },
+        data: { _id: itemId },
         models: basicModels,
         modelKey,
     });
@@ -82,6 +87,14 @@ async function deleteDataRoute(req: Request): Promise<any> {
     if (!itemToDelete) {
         throw new Error(`${body.category} item not found`);
     }
+
+    // Check delete permission (including scope-based restrictions for related categories)
+    requireDeletePermission(cfgForCat, {
+        categoryName: body.category,
+        industry: userTenant?.tenantId?.industry,
+        tenantRoleKey: userTenant?.role,
+        parentCategory: cfgForCat?.data?.scope === "related" ? itemToDelete?.scope : undefined,
+    });
 
     // Store item data before deletion (needed for afterDelete hooks)
     const deletedItemData = {
@@ -96,7 +109,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
     dbOperations.push({
         type: "delete" as const,
         category: body.category,
-        filter: { _id: body.id },
+        filter: { _id: itemId },
         modelKey,
     });
 
@@ -109,18 +122,16 @@ async function deleteDataRoute(req: Request): Promise<any> {
                     ? Object.fromEntries(
                           Object.entries(hook.filter).map(([key, value]) => {
                               // If it's a string and starts with "_", it's a field reference
-                              if (
+                              /*if (
                                   typeof value === "string" &&
                                   value.startsWith("_")
                               ) {
+                                  console.log("value.substring(1)", value);
                                   return [
                                       key,
-                                      getByPath(
-                                          deletedItemData,
-                                          value.substring(1)
-                                      ),
+                                      getByPath(deletedItemData, value),
                                   ];
-                              }
+                              }*/
                               // If it's a string and exists as a field in deletedItemData, resolve it
                               if (
                                   typeof value === "string" &&
@@ -137,6 +148,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
                       )
                     : {};
 
+                console.log("filter", filter);
                 dbOperations.push({
                     type: "delete" as const,
                     category: hook.category,
@@ -153,8 +165,6 @@ async function deleteDataRoute(req: Request): Promise<any> {
         models: basicModels,
     });
 
-    console.log("[Delete] Transaction completed:", results);
-
     // Broadcast realtime event for deletion (only if transaction succeeded)
     const tenantId =
         body?.activeTenant?._id ||
@@ -169,7 +179,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
         await broadcastRealtimeEvent({
             event: "category:itemDeleted",
             category: body.category,
-            itemId: body.id,
+            itemId: itemId,
             tenantId: tenantId || "",
             targetUserTenantId: deletedItemData[scopeField],
         });
@@ -178,7 +188,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
         await secureBroadcast({
             event: "category:itemDeleted",
             category: body.category,
-            itemId: body.id,
+            itemId: itemId,
             tenantId: tenantId || "",
         });
     }

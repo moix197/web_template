@@ -9,6 +9,7 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
     mergeVisibilityConfig,
     VisibilityContext,
+    prepareVisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
 import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
@@ -26,11 +27,6 @@ async function getDataRoute(req: Request): Promise<any> {
         parentCategory,
     } = paramsObject;
     let dataFromDb;
-
-    if (category == "weddings") {
-        console.log("category", category);
-        console.log("parentCategory", parentCategory);
-    }
 
     const skippedCategoriesFromTenantRole = [
         "tenants",
@@ -72,31 +68,18 @@ async function getDataRoute(req: Request): Promise<any> {
             categoryName: category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
+            parentCategory: parentCategory,  // ← For scope-based permissions
         }
     );
 
     const select = [...readAllowed, "_id"].join(" ");
 
     // Prepare visibility filtering
-    let visibilityContext: VisibilityContext | undefined;
-    let visibilityConfig = undefined;
-
-    // Check if category supports visibility and user has appropriate context
-    const categoryConfig = cfgForCat;
-    if (categoryConfig?.visibility && userTenant?.tenantId) {
-        visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
-
-        // Check if user is tenant owner
-        const isTenantOwner =
-            userTenant?.role === "owner" || userToken?.role === "owner";
-
-        visibilityContext = {
-            userId: userTenant._id,
-            userRole: userTenant?.role || userToken?.role || "user",
-            tenantId: userTenant.tenantId._id || userTenant.tenantId,
-            isTenantOwner,
-        };
-    }
+    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        cfgForCat,
+        userTenant,
+        userToken
+    );
 
     // Parse filters and sorting from URL parameters
     let { filterQuery, sortObject } = parseFiltersAndSort(filters);
@@ -252,6 +235,7 @@ async function getDataRoute(req: Request): Promise<any> {
             modelKey,
             visibilityContext,
             visibilityConfig,
+            categoryConfig: cfgForCat,
             sort: sortObject,
         });
     }

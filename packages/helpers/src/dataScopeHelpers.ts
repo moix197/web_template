@@ -72,6 +72,12 @@ export function buildDataScopeFilter(
         return existingFilters;
     }
 
+    // If scope is "related", return filters unchanged
+    // Parent membership check will happen in visibility layer
+    if (dataScope === "related") {
+        return existingFilters;
+    }
+
     // Default: user-scoped (secure by default)
     // Override any frontend filter for userTenantId with actual current user
     // This prevents malicious users from accessing other users' data

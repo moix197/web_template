@@ -452,8 +452,8 @@ const CategoryPage = () => {
                         <TitleXl>{config[category]?.data?.pluralName}</TitleXl>
                     </div>
                     {category != "usersData" &&
-                        config[category]?.forms?.new?.length > 0 &&
-                        config[category]?.perm?.create &&
+                        config[category]?.forms?.create?.values?.length > 0 &&
+                        config[category]?.perm?.create?.values &&
                         !config[category]?.preventNewItemFromCategoryPage && (
                             <div className="text-center flex justify-end">
                                 <SolidButton

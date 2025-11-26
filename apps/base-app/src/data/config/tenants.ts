@@ -131,26 +131,28 @@ const tenants = {
             isActive: false,
             isSystem: false,
         },
-        new: [
-            {
-                name: "name",
-                label: "Workspace name",
-                placeholder: "Enter your workspace name here",
-                type: "text",
-                validation: "text",
-            },
-            {
-                name: "industry",
-                label: "Industry",
-                type: "select",
-                validation: "text",
-                defaultValue: "weddings",
-                options: [
-                    { value: "weddings", name: "Weddings" },
-                    { value: "gyms", name: "Gyms" },
-                ],
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Workspace name",
+                    placeholder: "Enter your workspace name here",
+                    type: "text",
+                    validation: "text",
+                },
+                {
+                    name: "industry",
+                    label: "Industry",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "weddings",
+                    options: [
+                        { value: "weddings", name: "Weddings" },
+                        { value: "gyms", name: "Gyms" },
+                    ],
+                },
+            ],
+        },
         update: {
             //hasSepareteActivationToggle: true,
             related: [

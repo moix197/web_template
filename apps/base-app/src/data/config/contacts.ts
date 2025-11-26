@@ -85,56 +85,58 @@ const contacts = {
                 { name: "isActive" },
             ],
         },
-        new: [
-            {
-                name: "displayName",
-                label: "Name",
-                placeholder: "Enter the customer name here",
-                type: "text",
-                validation: "text",
-            },
-            {
-                name: "email",
-                label: "Email",
-                placeholder: "Enter the customer email here",
-                type: "text",
-                validation: "email",
-            },
-            {
-                name: "kind",
-                label: "Type",
-                type: "searchableSelect",
-                defaultValue: "person",
-                validation: "text",
-                options: [
-                    { value: "person", name: "person" },
-                    { value: "organization", name: "organization" },
-                ],
-            },
-            {
-                name: "defaultCurrency",
-                label: "Default currency",
-                type: "searchableSelect",
-                validation: "text",
-                defaultValue: "USD",
-                options: [
-                    { value: "USD", name: "USD" },
-                    { value: "ARS", name: "ARS" },
-                ],
-            },
-            {
-                name: "roles",
-                label: "Roles",
-                type: "multiSearchableSelect",
-                validation: "text",
-                options: [
-                    { value: "lead", name: "lead" },
-                    { value: "customer", name: "customer" },
-                    { value: "vendor", name: "vendor" },
-                    { value: "partner", name: "partner" },
-                ],
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "displayName",
+                    label: "Name",
+                    placeholder: "Enter the customer name here",
+                    type: "text",
+                    validation: "text",
+                },
+                {
+                    name: "email",
+                    label: "Email",
+                    placeholder: "Enter the customer email here",
+                    type: "text",
+                    validation: "email",
+                },
+                {
+                    name: "kind",
+                    label: "Type",
+                    type: "searchableSelect",
+                    defaultValue: "person",
+                    validation: "text",
+                    options: [
+                        { value: "person", name: "person" },
+                        { value: "organization", name: "organization" },
+                    ],
+                },
+                {
+                    name: "defaultCurrency",
+                    label: "Default currency",
+                    type: "searchableSelect",
+                    validation: "text",
+                    defaultValue: "USD",
+                    options: [
+                        { value: "USD", name: "USD" },
+                        { value: "ARS", name: "ARS" },
+                    ],
+                },
+                {
+                    name: "roles",
+                    label: "Roles",
+                    type: "multiSearchableSelect",
+                    validation: "text",
+                    options: [
+                        { value: "lead", name: "lead" },
+                        { value: "customer", name: "customer" },
+                        { value: "vendor", name: "vendor" },
+                        { value: "partner", name: "partner" },
+                    ],
+                },
+            ],
+        },
         update: {
             values: [
                 {

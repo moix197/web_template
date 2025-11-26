@@ -4,6 +4,10 @@
     "version": "0.0.1",
     "description": "BullMQ-based queue package for background job processing",
     "main": "index.ts",
+    "exports": {
+        ".": "./index.ts",
+        "./server": "./server.ts"
+    },
     "scripts": {
         "test": "echo \"Error: no test specified\" && exit 1"
     },

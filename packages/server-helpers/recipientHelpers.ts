@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
-import { getByPath } from "./utils";
-import { getScopeMemberships } from "./membershipOperations";
+import { getByPath } from "@moix197/helpers";
+import { getScopeMemberships } from "@moix197/helpers/src/membershipOperations";
 
 /**
  * Generic recipients configuration
@@ -133,9 +133,14 @@ export async function resolveRecipients(
 				}
 
 				for (const field of recipientsConfig.fields) {
-					const userId = getByPath(workingValues, field);
-					if (userId) {
-						recipients.push(userId as Types.ObjectId);
+					const result = getByPath(workingValues, field);
+					if (result) {
+						// Handle both single values and arrays (from wildcard expansion)
+						if (Array.isArray(result)) {
+							recipients.push(...(result as Types.ObjectId[]));
+						} else {
+							recipients.push(result as Types.ObjectId);
+						}
 					}
 				}
 			} catch (error) {
@@ -179,8 +184,11 @@ export async function resolveRecipients(
 					break;
 				}
 
+				// Resolve scope - support field references like "scope" or literal categories like "projects"
+				const scopeCategory = workingValues[recipientsConfig.scope] || recipientsConfig.scope;
+
 				const memberships = await getScopeMemberships(
-					recipientsConfig.scope,
+					scopeCategory,
 					relationId,
 					tenantId,
 					models

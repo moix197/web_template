@@ -7,6 +7,7 @@ import {
     ListSkeleton,
     SelectionGridRelatedWrapper,
     FileListDisplay,
+    CommentList,
 } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
@@ -194,6 +195,13 @@ function RelatedItemWithList({
             parentId={parentId}
             reloadData={reloadData}
         />
+    ) : relatedItem?.customComponent === "CommentList" ? (
+        <CommentList
+            relatedItemData={relatedItem.values || []}
+            relatedItem={relatedItem}
+            parentId={parentId}
+            parentCategory={parentCategory}
+        />
     ) : relatedItem?.renderGroup ? (
         <RelatedListInputGroup
             groupConfig={{
@@ -245,7 +253,7 @@ function RelatedItemWithList({
             existingValues={relatedItem.values || []}
             arrayListItem={relatedItem}
             useDrawerToUpdate={relatedItem?.useDrawerToUpdate}
-            formValues={config[category]?.forms?.new || []}
+            formValues={config[category]?.forms?.create?.values || []}
             isRelated={true}
             updateCb={updateCb}
             newItemCb={createNew}

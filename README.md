@@ -59,7 +59,7 @@ const projects = {
         pluralName: "Projects",
     },
     forms: {
-        new: [
+        create: [
             {
                 name: "title",
                 label: "Project Title",
@@ -105,7 +105,7 @@ const weddingPlannerProjects = {
         model: "projects", // ← Same database table
     },
     forms: {
-        new: [
+        create: [
             { name: "weddingDate", type: "date" },
             { name: "venue", type: "text" },
             { name: "guestCount", type: "number" },
@@ -120,7 +120,7 @@ const videographyProjects = {
         model: "projects", // ← Same database table
     },
     forms: {
-        new: [
+        create: [
             { name: "shootDate", type: "date" },
             { name: "equipment", type: "text" },
             { name: "deliverables", type: "text" },
@@ -199,7 +199,7 @@ const weddings = {
 ## Relationships Collection
 
 Graph-like relationship tracking between entities using a generic
- collection.
+collection.
 
 Structure:
 {
@@ -232,6 +232,7 @@ Relationships are automatically created via afterNew hooks with recursive execut
 Nested items now automatically trigger their own afterNew hooks!
 
 Example - Creating a videography project:
+
 1. Project created (depth 0)
 2. Project's afterNew → creates task with `triggerAfterHooks: true` (depth 1)
 3. Task's afterNew → creates relationship automatically (depth 2) ✅
@@ -241,22 +242,24 @@ Example - Creating a videography project:
 7. Membership's afterNew → creates relationship automatically (depth 2) ✅
 
 Configuration:
+
 ```typescript
 afterNew: [
     {
         type: "newItem",
         category: "tasks",
-        triggerAfterHooks: true,  // Enable recursive hooks
+        triggerAfterHooks: true, // Enable recursive hooks
         staticValues: { scope: "projects" },
-        insertedItemValues: { scopeId: "_id" }
-    }
-]
+        insertedItemValues: { scopeId: "_id" },
+    },
+];
 ```
 
 Safety features:
-- Max depth: 3 levels (prevents infinite recursion)
-- Transaction integrity: All operations atomic
-- Full rollback on any error
+
+-   Max depth: 3 levels (prevents infinite recursion)
+-   Transaction integrity: All operations atomic
+-   Full rollback on any error
 
 **Auto-Deletion**:
 Relationships automatically cleaned up on deletion via afterDelete hooks:
@@ -267,9 +270,9 @@ afterDelete: [
         type: "deleteItem",
         category: "relationships",
         filter: {
-            "from.id": "_id",        // Field reference - resolves to actual ID
-            "from.kind": "tasks",    // Static value - used as-is
-        }
+            "from.id": "_id", // Field reference - resolves to actual ID
+            "from.kind": "tasks", // Static value - used as-is
+        },
     },
     {
         type: "deleteItem",
@@ -277,29 +280,36 @@ afterDelete: [
         filter: {
             "to.id": "_id",
             "to.kind": "tasks",
-        }
-    }
-]
+        },
+    },
+];
 ```
 
 All deletions execute in atomic transactions - either ALL succeed or ALL rollback.
 
 Query Helpers:
+
 ```typescript
-import { getRelationships, getRelatedItems } from '@moix197/helpers';
+import { getRelationships, getRelatedItems } from "@moix197/helpers";
 
 // Get all relationships for an item
 const rels = await getRelationships({
-    tenantId, entityKind: 'tasks', entityId: taskId,
-    direction: 'from', // or 'to' or 'both'
-    models
+    tenantId,
+    entityKind: "tasks",
+    entityId: taskId,
+    direction: "from", // or 'to' or 'both'
+    models,
 });
 
 // Get related items directly
 const projects = await getRelatedItems({
-    tenantId, entityKind: 'tasks', entityId: taskId,
-    direction: 'from', relType: 'child_of',
-    targetKind: 'projects', models
+    tenantId,
+    entityKind: "tasks",
+    entityId: taskId,
+    direction: "from",
+    relType: "child_of",
+    targetKind: "projects",
+    models,
 });
 ```
 
@@ -394,9 +404,9 @@ afterDelete: [
         type: "deleteItem",
         category: "relationships",
         filter: {
-            "from.id": "_id",        // Resolves to deleted item's ID
-            "from.kind": "tasks",    // Static value
-        }
+            "from.id": "_id", // Resolves to deleted item's ID
+            "from.kind": "tasks", // Static value
+        },
     },
     {
         type: "deleteItem",
@@ -404,23 +414,26 @@ afterDelete: [
         filter: {
             "to.id": "_id",
             "to.kind": "tasks",
-        }
-    }
-]
+        },
+    },
+];
 ```
 
 **Filter Resolution Rules**:
-- **Static values**: Used as-is (e.g., `"tasks"`, `"userTenants"`)
-- **Field references (with `_`)**: Resolved from deleted item (e.g., `"_id"` → actual ID)
-- **Field references (without `_`)**: Resolved if field exists in deleted item (e.g., `"userId"` → actual user ID)
+
+-   **Static values**: Used as-is (e.g., `"tasks"`, `"userTenants"`)
+-   **Field references (with `_`)**: Resolved from deleted item (e.g., `"_id"` → actual ID)
+-   **Field references (without `_`)**: Resolved if field exists in deleted item (e.g., `"userId"` → actual user ID)
 
 **Transaction Safety**:
 All delete operations (main item + hook deletions) execute atomically in a MongoDB transaction:
-- If ANY deletion fails, ALL deletions rollback
-- No orphaned data
-- Clean error messages
+
+-   If ANY deletion fails, ALL deletions rollback
+-   No orphaned data
+-   Clean error messages
 
 **Example - Complete Cleanup**:
+
 ```typescript
 // When a membership is deleted:
 afterDelete: [
@@ -428,9 +441,9 @@ afterDelete: [
         type: "deleteItem",
         category: "relationships",
         filter: {
-            "from.id": "userId",        // membership.userId
+            "from.id": "userId", // membership.userId
             "from.kind": "userTenants",
-        }
+        },
     },
     {
         type: "deleteItem",
@@ -438,12 +451,12 @@ afterDelete: [
         filter: {
             "to.id": "userId",
             "to.kind": "userTenants",
-        }
+        },
     },
     {
-        type: "broadcastRefetch",  // Non-delete hooks run after transaction
-    }
-]
+        type: "broadcastRefetch", // Non-delete hooks run after transaction
+    },
+];
 ```
 
 Result: Membership + all its relationships deleted atomically. If relationship deletion fails, membership stays intact (rollback).
@@ -903,7 +916,8 @@ export const scheduledJobs: ScheduledJob[] = [
     // Existing: Daily notification digest
     {
         name: "daily-notification-digest",
-        description: "Send daily email digest to users with unread notifications",
+        description:
+            "Send daily email digest to users with unread notifications",
         jobType: "notification-digest",
         schedule: "0 9 * * *", // Daily at 9 AM
         enabled: true,
@@ -1012,11 +1026,11 @@ CRON_PATTERNS.DAILY; // 0 0 * * *
 CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 
 // Custom patterns:
-"*/5 * * * *"; // Every 5 minutes
-"0 9 * * *"; // Daily at 9 AM
-"0 8 * * 1"; // Every Monday at 8 AM
-"0 0 1 * *"; // First day of month at midnight
-"0 */6 * * *"; // Every 6 hours
+("*/5 * * * *"); // Every 5 minutes
+("0 9 * * *"); // Daily at 9 AM
+("0 8 * * 1"); // Every Monday at 8 AM
+("0 0 1 * *"); // First day of month at midnight
+("0 */6 * * *"); // Every 6 hours
 ```
 
 **Cron syntax:** `minute hour day-of-month month day-of-week`
@@ -1146,16 +1160,12 @@ export interface ScheduledJob {
 // In your test file or API endpoint
 import { QueueManager, QUEUE_NAMES } from "@moix197/queue";
 
-await QueueManager.addJob(
-    QUEUE_NAMES.SCHEDULED,
-    "daily-notification-digest",
-    {
-        jobType: "notification-digest",
-        jobName: "daily-notification-digest",
-        tenantId: systemTenantId,
-        data: { minNotifications: 1 },
-    }
-);
+await QueueManager.addJob(QUEUE_NAMES.SCHEDULED, "daily-notification-digest", {
+    jobType: "notification-digest",
+    jobName: "daily-notification-digest",
+    tenantId: systemTenantId,
+    data: { minNotifications: 1 },
+});
 ```
 
 **2. Set short schedule** for testing:
@@ -1206,15 +1216,15 @@ await QueueManager.addJob(
 
 #### Differences from Item Lifecycle Hooks
 
-| Feature              | **Lifecycle Hooks**                | **Scheduled Jobs**                   |
-| -------------------- | ---------------------------------- | ------------------------------------ |
-| **Trigger**          | User action (create/update item)   | Time-based (cron schedule)           |
-| **Scope**            | Per-item                           | System-wide                          |
-| **Config Location**  | Category config (tasks.ts, etc.)   | scheduledJobs.ts                     |
-| **Examples**         | Send email when task assigned      | Daily digest, hourly cleanup         |
-| **Data Context**     | Item data (task, project, etc.)    | System-wide queries                  |
-| **Hook Types**       | beforeNew, afterUpdate, afterNew   | N/A (time-based)                     |
-| **When to Use**      | Respond to user actions            | Recurring maintenance/notifications  |
+| Feature             | **Lifecycle Hooks**              | **Scheduled Jobs**                  |
+| ------------------- | -------------------------------- | ----------------------------------- |
+| **Trigger**         | User action (create/update item) | Time-based (cron schedule)          |
+| **Scope**           | Per-item                         | System-wide                         |
+| **Config Location** | Category config (tasks.ts, etc.) | scheduledJobs.ts                    |
+| **Examples**        | Send email when task assigned    | Daily digest, hourly cleanup        |
+| **Data Context**    | Item data (task, project, etc.)  | System-wide queries                 |
+| **Hook Types**      | beforeNew, afterUpdate, afterNew | N/A (time-based)                    |
+| **When to Use**     | Respond to user actions          | Recurring maintenance/notifications |
 
 #### Common Use Cases
 
@@ -1343,7 +1353,7 @@ Override auto-selection when you need specific behavior:
 **Sequential** - Wait for each email one-by-one:
 
 ```typescript
-strategy: "sequential"
+strategy: "sequential";
 ```
 
 -   **Use when**: 1-3 recipients or need confirmation emails were sent
@@ -1353,7 +1363,7 @@ strategy: "sequential"
 **Batch** - Send 50 emails concurrently, wait for completion:
 
 ```typescript
-strategy: "batch"
+strategy: "batch";
 ```
 
 -   **Use when**: Many recipients AND need confirmation before responding
@@ -1364,7 +1374,7 @@ strategy: "batch"
 **Queue** - Fire-and-forget async via BullMQ:
 
 ```typescript
-strategy: "queue"
+strategy: "queue";
 ```
 
 -   **Use when**: Large batches where immediate feedback not needed
@@ -1507,14 +1517,14 @@ interface SendEmailsResult {
 
 #### Performance Comparison
 
-| Scenario                  | Sequential                  | Batch                            | Queue                        |
-| ------------------------- | --------------------------- | -------------------------------- | ---------------------------- |
-| **2 recipients**          | ~1 second (auto-selected)   | ~1 second (overkill)             | ~10ms (unnecessary async)    |
-| **10 recipients**         | ~5 seconds (blocks API)     | ~1 second (waits for completion) | ~10ms (auto-selected)        |
-| **100 recipients**        | ~50 seconds (too slow)      | ~5 seconds (2 batches of 50)     | ~10ms (recommended)          |
-| **1000 recipients**       | ~10 minutes (unusable)      | ~1 minute (wait for completion)  | ~10ms (background processing) |
-| **API blocking**          | ✅ Yes                      | ✅ Yes                           | ❌ No (immediate return)     |
-| **Immediate confirmation**| ✅ Yes                      | ✅ Yes                           | ❌ No (async)                |
+| Scenario                   | Sequential                | Batch                            | Queue                         |
+| -------------------------- | ------------------------- | -------------------------------- | ----------------------------- |
+| **2 recipients**           | ~1 second (auto-selected) | ~1 second (overkill)             | ~10ms (unnecessary async)     |
+| **10 recipients**          | ~5 seconds (blocks API)   | ~1 second (waits for completion) | ~10ms (auto-selected)         |
+| **100 recipients**         | ~50 seconds (too slow)    | ~5 seconds (2 batches of 50)     | ~10ms (recommended)           |
+| **1000 recipients**        | ~10 minutes (unusable)    | ~1 minute (wait for completion)  | ~10ms (background processing) |
+| **API blocking**           | ✅ Yes                    | ✅ Yes                           | ❌ No (immediate return)      |
+| **Immediate confirmation** | ✅ Yes                    | ✅ Yes                           | ❌ No (async)                 |
 
 **Recommendations:**
 
@@ -1656,6 +1666,7 @@ Process thousands of operations efficiently with concurrent batching (10x perfor
 Instead of processing items one-by-one (slow) or all at once (overwhelming), batch processing handles items in controlled parallel batches.
 
 **Performance Comparison:**
+
 ```
 Sequential:  1000 emails one-by-one     → ~10 minutes
 All at once: 1000 concurrent emails     → May crash/rate limit
@@ -1689,11 +1700,15 @@ const { results, summary } = await processInBatchesWithProgress(
     {
         batchSize: 50,
         onProgress: (current, total) => {
-            console.log(`Progress: ${current}/${total} (${Math.round(current/total*100)}%)`);
+            console.log(
+                `Progress: ${current}/${total} (${Math.round(
+                    (current / total) * 100
+                )}%)`
+            );
         },
         onBatchComplete: (batchNum, totalBatches) => {
             console.log(`Completed batch ${batchNum}/${totalBatches}`);
-        }
+        },
     }
 );
 
@@ -1752,16 +1767,19 @@ export async function myCustomDigest(deps, jobData) {
 #### Helper Functions
 
 **processInBatches(items, processor, batchSize)**
-- Simple parallel batch processing
-- Returns array of results
+
+-   Simple parallel batch processing
+-   Returns array of results
 
 **processInBatchesWithProgress(items, processor, options)**
-- Includes progress tracking
-- Returns `{ results, summary }` with stats
+
+-   Includes progress tracking
+-   Returns `{ results, summary }` with stats
 
 **chunkArray(array, chunkSize)**
-- Utility to split arrays into chunks
-- Useful for manual batch control
+
+-   Utility to split arrays into chunks
+-   Useful for manual batch control
 
 ### Graceful Shutdown
 
@@ -1797,7 +1815,9 @@ Located in `apps/base-app/src/config/setupWorkers.ts`:
 ```typescript
 export function setupGracefulShutdown(): void {
     const handleShutdown = async (signal: string) => {
-        console.log(`[Shutdown] ${signal} received, initiating graceful shutdown...`);
+        console.log(
+            `[Shutdown] ${signal} received, initiating graceful shutdown...`
+        );
 
         // Shutdown queue system (closes workers and Redis)
         if (QueueManager.isInitialized()) {
@@ -1815,16 +1835,18 @@ export function setupGracefulShutdown(): void {
 #### Why This Matters
 
 **Without graceful shutdown:**
-- Jobs interrupted mid-execution
-- Database in inconsistent state
-- Emails partially sent
-- Subscriptions not updated
+
+-   Jobs interrupted mid-execution
+-   Database in inconsistent state
+-   Emails partially sent
+-   Subscriptions not updated
 
 **With graceful shutdown:**
-- ✅ Active jobs complete before exit
-- ✅ No data loss
-- ✅ Clean Redis disconnect
-- ✅ Safe deployments
+
+-   ✅ Active jobs complete before exit
+-   ✅ No data loss
+-   ✅ Clean Redis disconnect
+-   ✅ Safe deployments
 
 ### Health Check Endpoint
 
@@ -1840,18 +1862,38 @@ GET /api/health/queue
 
 ```json
 {
-  "healthy": true,
-  "workers": [
-    { "name": "subscriptions", "running": true, "processing": 2, "concurrency": 5 },
-    { "name": "emails", "running": true, "processing": 5, "concurrency": 10 },
-    { "name": "scheduled", "running": true, "processing": 1, "concurrency": 5 }
-  ],
-  "metrics": {
-    "subscriptions": { "waiting": 0, "active": 2, "completed": 145, "failed": 0 },
-    "emails": { "waiting": 3, "active": 5, "completed": 1024, "failed": 2 },
-    "scheduled": { "waiting": 0, "active": 1, "completed": 5, "failed": 0 }
-  },
-  "timestamp": "2025-11-18T10:30:00.000Z"
+    "healthy": true,
+    "workers": [
+        {
+            "name": "subscriptions",
+            "running": true,
+            "processing": 2,
+            "concurrency": 5
+        },
+        {
+            "name": "emails",
+            "running": true,
+            "processing": 5,
+            "concurrency": 10
+        },
+        {
+            "name": "scheduled",
+            "running": true,
+            "processing": 1,
+            "concurrency": 5
+        }
+    ],
+    "metrics": {
+        "subscriptions": {
+            "waiting": 0,
+            "active": 2,
+            "completed": 145,
+            "failed": 0
+        },
+        "emails": { "waiting": 3, "active": 5, "completed": 1024, "failed": 2 },
+        "scheduled": { "waiting": 0, "active": 1, "completed": 5, "failed": 0 }
+    },
+    "timestamp": "2025-11-18T10:30:00.000Z"
 }
 ```
 
@@ -1882,6 +1924,7 @@ HTTP Status: **503 Service Unavailable**
 #### Usage in Monitoring
 
 **Uptime monitoring** (UptimeRobot, Pingdom, etc.):
+
 ```
 Monitor: https://your-app.com/api/health/queue
 Check: HTTP 200 response
@@ -1889,19 +1932,21 @@ Alert: If 503 or timeout
 ```
 
 **Docker health check:**
+
 ```dockerfile
 HEALTHCHECK --interval=30s --timeout=3s \
   CMD curl -f http://localhost:3000/api/health/queue || exit 1
 ```
 
 **Kubernetes liveness probe:**
+
 ```yaml
 livenessProbe:
-  httpGet:
-    path: /api/health/queue
-    port: 3000
-  initialDelaySeconds: 30
-  periodSeconds: 30
+    httpGet:
+        path: /api/health/queue
+        port: 3000
+    initialDelaySeconds: 30
+    periodSeconds: 30
 ```
 
 ### Performance Benchmarks
@@ -1911,6 +1956,7 @@ Real-world performance improvements from batch processing.
 #### Notification Digest (1000 users)
 
 **Before (Sequential):**
+
 ```
 Processing: One email at a time
 Duration: ~10 minutes
@@ -1919,6 +1965,7 @@ Resource usage: Low CPU, low memory
 ```
 
 **After (Parallel Batches of 50):**
+
 ```
 Processing: 20 batches × 50 concurrent emails
 Duration: ~1 minute
@@ -1930,11 +1977,13 @@ Performance: 10x faster ⚡
 #### Tasks Digest (5000 users)
 
 **Before (Sequential):**
+
 ```
 Duration: ~50 minutes
 ```
 
 **After (Parallel Batches of 50):**
+
 ```
 Duration: ~5 minutes
 Performance: 10x faster ⚡
@@ -1942,11 +1991,11 @@ Performance: 10x faster ⚡
 
 #### Key Takeaways
 
-- ✅ **10x faster** for bulk email operations
-- ✅ **Graceful failure handling** - some failures don't stop entire batch
-- ✅ **Progress visibility** - know exactly where you are
-- ✅ **Resource efficient** - controlled concurrency prevents overload
-- ✅ **Production ready** - handles thousands of operations reliably
+-   ✅ **10x faster** for bulk email operations
+-   ✅ **Graceful failure handling** - some failures don't stop entire batch
+-   ✅ **Progress visibility** - know exactly where you are
+-   ✅ **Resource efficient** - controlled concurrency prevents overload
+-   ✅ **Production ready** - handles thousands of operations reliably
 
 ### Architecture & Patterns
 

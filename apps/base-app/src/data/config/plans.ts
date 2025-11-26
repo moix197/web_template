@@ -98,92 +98,93 @@ const plans = {
             paymentMethods: [],
             features: [],
         },
-        new: [
-            {
-                name: "name",
-                label: "Plan name",
-                placeholder: "Enter the plan	 name here",
-                type: "text",
-                validation: "text",
-            },
-            {
-                name: "code",
-                label: "one word code",
-                placeholder: "Enter the plan code here",
-                type: "text",
-                validation: "text",
-            },
-            {
-                name: "price",
-                label: "price",
-                placeholder: "Enter the plan price here",
-                type: "number",
-                validation: "number",
-            },
-            {
-                name: "tax",
-                label: "tax %",
-                placeholder: "Enter the plan tax here",
-                type: "number",
-                validation: "number",
-            },
-            {
-                name: "discount",
-                label: "discount %",
-                placeholder: "Enter the plan discount here",
-                type: "number",
-                validation: "number",
-            },
-            {
-                name: "totalPrice",
-                label: "Total Price (Auto-calculated)",
-                type: "calculated",
-                calculation: "priceWithTaxAndDiscount",
-                calculationFields: {
-                    basePrice: "price",
-                    tax: "tax",
-                    discount: "discount",
-                    currency: "currency",
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Plan name",
+                    placeholder: "Enter the plan	 name here",
+                    type: "text",
+                    validation: "text",
                 },
-                validation: "number",
-            },
-            {
-                name: "currency",
-                label: "Currency",
-                placeholder: "Select the pla currency",
-                defaultValue: "usd",
-                type: "select",
-                validation: "text",
-                options: [
-                    { value: "usd", name: "USD" },
-                    { value: "eur", name: "EUR" },
-                    { value: "ars", name: "ARS" },
-                ],
-            },
-            {
-                name: "interval",
-                label: "Interval",
-                placeholder: "Select the interval of your plan",
-                defaultValue: "once",
-                type: "select",
-                validation: "text",
-                options: [
-                    { value: "once", name: "Once" },
-                    { value: "unit", name: "Unit" },
-                    { value: "hour", name: "Hour" },
-                    { value: "month", name: "monthly" },
-                    { value: "year", name: "annual" },
-                ],
-            },
+                {
+                    name: "code",
+                    label: "one word code",
+                    placeholder: "Enter the plan code here",
+                    type: "text",
+                    validation: "text",
+                },
+                {
+                    name: "price",
+                    label: "price",
+                    placeholder: "Enter the plan price here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "tax",
+                    label: "tax %",
+                    placeholder: "Enter the plan tax here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "discount",
+                    label: "discount %",
+                    placeholder: "Enter the plan discount here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "totalPrice",
+                    label: "Total Price (Auto-calculated)",
+                    type: "calculated",
+                    calculation: "priceWithTaxAndDiscount",
+                    calculationFields: {
+                        basePrice: "price",
+                        tax: "tax",
+                        discount: "discount",
+                        currency: "currency",
+                    },
+                    validation: "number",
+                },
+                {
+                    name: "currency",
+                    label: "Currency",
+                    placeholder: "Select the pla currency",
+                    defaultValue: "usd",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "usd", name: "USD" },
+                        { value: "eur", name: "EUR" },
+                        { value: "ars", name: "ARS" },
+                    ],
+                },
+                {
+                    name: "interval",
+                    label: "Interval",
+                    placeholder: "Select the interval of your plan",
+                    defaultValue: "once",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "once", name: "Once" },
+                        { value: "unit", name: "Unit" },
+                        { value: "hour", name: "Hour" },
+                        { value: "month", name: "monthly" },
+                        { value: "year", name: "annual" },
+                    ],
+                },
 
-            /*{
+                /*{
 				name: "discount",
 				label: "Discount percentage",
 				placeholder: "Enter your discount percentage here",
 				type: "number",
 				validation: "number",
 			},*/
-            /*{
+                /*{
 				name: "features",
 				label: "Package features",
 				placeholder: "Enter a single feature here",
@@ -191,7 +192,8 @@ const plans = {
 				defaultValue: "",
 				validation: "text",
 			},*/
-        ],
+            ],
+        },
 
         update: {
             //hasSepareteActivationToggle: true,

@@ -39,25 +39,27 @@ const merchantAccount = {
                 { name: "credentials" },
             ],
         },
-        new: [
-            {
-                name: "provider",
-                type: "select",
-                label: "Select the payment provider",
-                defaultValue: "mercadopago",
-                validation: "text",
-                options: [
-                    {
-                        value: "mercadopago",
-                        name: "mercadopago",
-                    },
-                    {
-                        value: "paypal",
-                        name: "paypal",
-                    },
-                ],
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "provider",
+                    type: "select",
+                    label: "Select the payment provider",
+                    defaultValue: "mercadopago",
+                    validation: "text",
+                    options: [
+                        {
+                            value: "mercadopago",
+                            name: "mercadopago",
+                        },
+                        {
+                            value: "paypal",
+                            name: "paypal",
+                        },
+                    ],
+                },
+            ],
+        },
         update: {
             values: [
                 //TODO THE FIRST VALUE HERE

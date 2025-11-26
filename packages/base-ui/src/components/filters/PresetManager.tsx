@@ -181,7 +181,7 @@ function PresetManager({
                 "/api/delete",
                 {
                     category: "filterPresets",
-                    itemId: presetId,
+                    id: presetId,
                     activeTenant: activeTenant || null,
                 },
                 "DELETE"
