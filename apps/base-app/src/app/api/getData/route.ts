@@ -68,9 +68,23 @@ async function getDataRoute(req: Request): Promise<any> {
             categoryName: category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
-            parentCategory: parentCategory,  // ← For scope-based permissions
+            parentCategory: parentCategory, // ← For scope-based permissions
         }
     );
+
+    // Early return if no fields allowed
+    if (
+        !skippedCategoriesFromTenantRole.includes(category) &&
+        readAllowed.size === 0
+    ) {
+        return {
+            result: {
+                message: `No readable fields for ${category}`,
+                value: [],
+                allowed: false,
+            },
+        };
+    }
 
     const select = [...readAllowed, "_id"].join(" ");
 
@@ -285,6 +299,7 @@ async function getDataRoute(req: Request): Promise<any> {
         result: {
             message: `${paramsObject.category} data retrieved successfully`,
             value: dataFromDb,
+            allowed: true,
         },
     };
 }

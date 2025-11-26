@@ -131,17 +131,15 @@ export const industryRoleRegistry: Record<
                 "userTenants:*",
                 "projects:read",
                 "weddings:read",
-                "plans:read",
+                "plans:*",
+                "applied_plans:*",
                 "interests:read",
                 "memberships:read",
                 "notifications:read",
                 "notifications:update",
                 "notifications:delete",
-                "applied_plans:read",
-                "applied_addons:read",
                 "interests:create",
                 "tasks:read",
-                "comments:*",
                 "filterPresets:*",
                 "fileSystem:*",
             ],
@@ -152,6 +150,10 @@ export const industryRoleRegistry: Record<
                 plans: {
                     read: ["name", "seqId", "code", "_id"],
                 },
+                applied_plans: {
+                    read: ["planName", "seqId", "_id"],
+                },
+
                 /*comments: {
                     read: {
                         // Scope-based: Different access per parent type
@@ -178,6 +180,9 @@ export const industryRoleRegistry: Record<
                         tasks: ["*"],
                     },
                     create: {
+                        tasks: ["*"],
+                    },
+                    update: {
                         tasks: ["*"],
                     },
                 },

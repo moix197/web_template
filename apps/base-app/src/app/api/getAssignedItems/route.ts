@@ -63,6 +63,17 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         }
     );
 
+    // Early return if no fields allowed
+    if (readAllowed.size === 0) {
+        return {
+            result: {
+                message: `No readable fields for ${category}`,
+                value: [],
+                allowed: false,
+            },
+        };
+    }
+
     const select = [...readAllowed, "_id"].join(" ");
 
     // Determine target user for membership query
@@ -160,6 +171,7 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         result: {
             message: `Assigned ${category} retrieved successfully`,
             value: dataFromDb,
+            allowed: true,
         },
     };
 }
