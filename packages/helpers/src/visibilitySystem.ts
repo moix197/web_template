@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { getUsersWithScopeAccess } from "./membershipOperations";
+import { roleHasAnyGlobalVisibility } from "./roleHelpers";
 
 export interface VisibilityRule {
     allowedRoles?: string[]; // tenant roles that can access
@@ -20,6 +21,7 @@ export interface VisibilityContext {
     userRole: string;
     tenantId: string | Types.ObjectId;
     isTenantOwner: boolean;
+    industry: string; // Required for registry lookups (e.g., "weddings", "gyms", "system")
 }
 
 // Default visibility rules - can be overridden by industry configs
@@ -107,7 +109,9 @@ export function buildVisibilityRulesQuery(
     const visibilityConditions: any[] = [];
 
     // Loop through all visibility rules to find which ones the user can access
-    for (const [visibilityName, rule] of Object.entries(visibilityConfig.rules)) {
+    for (const [visibilityName, rule] of Object.entries(
+        visibilityConfig.rules
+    )) {
         const ruleConditions: any[] = [];
 
         // Check role-based access
@@ -133,10 +137,7 @@ export function buildVisibilityRulesQuery(
         // If there are conditions for this visibility level, add them
         if (ruleConditions.length > 0) {
             visibilityConditions.push({
-                $and: [
-                    { visibility: visibilityName },
-                    { $or: ruleConditions }
-                ]
+                $and: [{ visibility: visibilityName }, { $or: ruleConditions }],
             });
         }
     }
@@ -180,11 +181,11 @@ export function buildVisibilityQuery(
                 assignees: {
                     $elemMatch: {
                         subjectId: userId,
-                        subjectModel: "UserTenant"
-                    }
-                }
-            }
-        ]
+                        subjectModel: "UserTenant",
+                    },
+                },
+            },
+        ],
     };
 }
 
@@ -210,15 +211,17 @@ export async function buildMembershipBasedVisibilityQuery(
 
     try {
         // Get all item IDs this user has membership for in this category
-        const memberships = await models.memberships.find({
-            userId: userId,
-            scope: category,
-            tenantId: context.tenantId
-        }).distinct('scopeId');
+        const memberships = await models.memberships
+            .find({
+                userId: userId,
+                scope: category,
+                tenantId: context.tenantId,
+            })
+            .distinct("scopeId");
 
         // Path 1: Membership-based access (existing system)
         const membershipQuery = {
-            _id: { $in: memberships }
+            _id: { $in: memberships },
         };
 
         // Path 2: Visibility rule-based access (new - role/creator/owner checks)
@@ -229,17 +232,17 @@ export async function buildMembershipBasedVisibilityQuery(
         // Combine both access paths
         if (visibilityQuery && Object.keys(visibilityQuery).length > 0) {
             return {
-                $or: [
-                    membershipQuery,
-                    visibilityQuery
-                ]
+                $or: [membershipQuery, visibilityQuery],
             };
         }
 
         // If no visibility config, fall back to membership-only
         return membershipQuery;
     } catch (error) {
-        console.error('Failed to build membership-based visibility query:', error);
+        console.error(
+            "Failed to build membership-based visibility query:",
+            error
+        );
         // Fallback to basic query without membership lookup
         return {
             $or: [
@@ -249,11 +252,11 @@ export async function buildMembershipBasedVisibilityQuery(
                     assignees: {
                         $elemMatch: {
                             subjectId: userId,
-                            subjectModel: "UserTenant"
-                        }
-                    }
-                }
-            ]
+                            subjectModel: "UserTenant",
+                        },
+                    },
+                },
+            ],
         };
     }
 }
@@ -288,8 +291,8 @@ export async function buildRelatedItemVisibilityQuery(
         const Model = models[category];
 
         // Get all unique parent categories from the "scope" field (convention)
-        const uniqueScopes = await Model.distinct('scope', {
-            tenantId: context.tenantId
+        const uniqueScopes = await Model.distinct("scope", {
+            tenantId: context.tenantId,
         });
 
         if (!uniqueScopes || uniqueScopes.length === 0) {
@@ -304,14 +307,14 @@ export async function buildRelatedItemVisibilityQuery(
                 .find({
                     userId: userId,
                     scope: scopeValue,
-                    tenantId: context.tenantId
+                    tenantId: context.tenantId,
                 })
-                .distinct('scopeId');
+                .distinct("scopeId");
 
             if (parentMemberships.length > 0) {
                 orConditions.push({
-                    scope: scopeValue,              // Match parent category
-                    scopeId: { $in: parentMemberships } // Match parent IDs
+                    scope: scopeValue, // Match parent category
+                    scopeId: { $in: parentMemberships }, // Match parent IDs
                 });
             }
         }
@@ -320,7 +323,7 @@ export async function buildRelatedItemVisibilityQuery(
             ? { $or: orConditions }
             : { _id: { $in: [] } };
     } catch (error) {
-        console.error('[buildRelatedItemVisibilityQuery] Error:', error);
+        console.error("[buildRelatedItemVisibilityQuery] Error:", error);
         return { _id: { $in: [] } };
     }
 }
@@ -407,7 +410,12 @@ export async function canUserAccessItemWithMembership(
     models: any
 ): Promise<boolean> {
     // First check the basic access rules
-    const hasBasicAccess = canUserAccessItem(visibility, visibilityConfig, context, itemData);
+    const hasBasicAccess = canUserAccessItem(
+        visibility,
+        visibilityConfig,
+        context,
+        itemData
+    );
     if (hasBasicAccess) {
         return true;
     }
@@ -418,12 +426,12 @@ export async function canUserAccessItemWithMembership(
             userId: context.userId,
             scope: category,
             scopeId: itemData._id,
-            tenantId: context.tenantId
+            tenantId: context.tenantId,
         });
 
         return !!membership;
     } catch (error) {
-        console.error('Failed to check membership access:', error);
+        console.error("Failed to check membership access:", error);
         return false;
     }
 }
@@ -469,8 +477,7 @@ export function prepareVisibilityContext(
     // 1. Category has visibility config (standard visibility rules)
     // 2. Category has scope="related" (inherits from parent items)
     const needsVisibilityContext =
-        categoryConfig?.visibility ||
-        categoryConfig?.data?.scope === "related";
+        categoryConfig?.visibility || categoryConfig?.data?.scope === "related";
 
     if (needsVisibilityContext && userTenant?.tenantId) {
         // Only merge visibility config if it exists
@@ -478,9 +485,13 @@ export function prepareVisibilityContext(
             visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
         }
 
-        // Check if user is tenant owner
-        const isTenantOwner =
-            userTenant?.role === "owner" || userToken?.role === "owner";
+        // Check if user is tenant owner (using registry-based global visibility)
+        const industry = userTenant?.tenantId?.industry || "system";
+        const isTenantOwner = roleHasAnyGlobalVisibility(
+            userTenant?.role,
+            industry,
+            userToken?.role
+        );
 
         // Create context for both standard and related scope visibility
         visibilityContext = {
@@ -488,6 +499,7 @@ export function prepareVisibilityContext(
             userRole: userTenant?.role || userToken?.role || "user",
             tenantId: userTenant.tenantId._id || userTenant.tenantId,
             isTenantOwner,
+            industry,
         };
     }
 

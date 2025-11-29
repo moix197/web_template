@@ -68,6 +68,7 @@ async function updateDataRoute(req: Request): Promise<any> {
             models: basicModels,
             item: currentItem,
             userRole: userTenant.role,
+            industry: userTenant.tenantId.industry,
         });
 
         if (!hasPermission) {

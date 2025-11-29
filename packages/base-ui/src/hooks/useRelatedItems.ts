@@ -83,12 +83,12 @@ export function useRelatedItems(
                     // Fetch parent item
                     if (paletteConfig.showParent) {
                         const parentKey = parentRel.parentKey || "_id";
-                        const parentItems = await context.getAllItems(
+                        const { data } = await context.getAllItems(
                             parentRel.category,
                             { [parentKey]: parentId }
                         );
 
-                        const parentItem = parentItems?.[0];
+                        const parentItem = data?.[0];
 
                         if (parentItem) {
                             const parentConfig =
@@ -115,14 +115,14 @@ export function useRelatedItems(
 
                             // Fetch siblings (other items with same parent)
                             if (paletteConfig.showSiblings) {
-                                const siblings = await context.getAllItems(
+                                const { data } = await context.getAllItems(
                                     currentCategory,
                                     { [parentRel.foreignKey]: parentId }
                                 );
 
                                 const maxSiblings =
                                     paletteConfig.maxSiblings || 5;
-                                const filteredSiblings = (siblings || [])
+                                const filteredSiblings = (data || [])
                                     .filter(
                                         (item: any) =>
                                             item._id !== currentItem._id
@@ -159,12 +159,10 @@ export function useRelatedItems(
                 // SCENARIO 2: Item has NO parent (e.g., Project) - show all siblings
                 else if (paletteConfig.showSiblings) {
                     // Fetch all items in the same category (siblings)
-                    const allSiblings = await context.getAllItems(
-                        currentCategory
-                    );
+                    const { data } = await context.getAllItems(currentCategory);
 
                     const maxSiblings = paletteConfig.maxSiblings || 5;
-                    const filteredSiblings = (allSiblings || [])
+                    const filteredSiblings = (data || [])
                         .filter((item: any) => item._id !== currentItem._id)
                         .slice(0, maxSiblings);
 

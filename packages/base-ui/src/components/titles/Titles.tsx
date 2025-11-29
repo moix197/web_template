@@ -18,7 +18,7 @@ function TitleXl({ children, className }: Props) {
 function TitleLg({ children, className }: Props) {
     return (
         <div
-            className={`w-full text-center text-lg uppercase text-secondary font-bold ${className}`}
+            className={`w-full text-lg uppercase text-secondary font-bold ${className}`}
         >
             <div>{children}</div>
         </div>

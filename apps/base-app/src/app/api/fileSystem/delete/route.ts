@@ -12,7 +12,7 @@ import {
     getDataFromDb,
     deleteItemFromDb,
 } from "@moix197/db";
-import { setNestedValue } from "@moix197/helpers";
+import { setNestedValue, roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface DeleteFileRequest {
@@ -97,7 +97,11 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     // Permission check: Only uploader or admin can delete
     const isUploader =
         file.uploadedBy?.toString() === userTenant._id.toString();
-    const isAdmin = userTenant.role === "owner" || userTenant.role === "admin";
+    const isAdmin = roleHasGlobalVisibilityForCategory(
+        userTenant.role,
+        userTenant.tenantId?.industry || "system",
+        "fileSystem"
+    );
 
     if (!isUploader && !isAdmin) {
         return {

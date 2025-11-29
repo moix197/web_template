@@ -9,7 +9,7 @@ import {
     mergeVisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
-import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
+import { buildDataScopeFilter, parseFiltersAndSort, roleHasAnyGlobalVisibility } from "@moix197/helpers";
 
 async function getAssignedItemsRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
@@ -127,14 +127,19 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
     if (cfgForCat?.visibility && userTenant?.tenantId) {
         visibilityConfig = mergeVisibilityConfig(cfgForCat.visibility);
 
-        const isTenantOwner =
-            userTenant?.role === "owner" || userToken?.role === "owner";
+        const industry = userTenant?.tenantId?.industry || "system";
+        const isTenantOwner = roleHasAnyGlobalVisibility(
+            userTenant?.role,
+            industry,
+            userToken?.role
+        );
 
         visibilityContext = {
             userId: userTenant._id,
             userRole: userTenant?.role || userToken?.role || "user",
             tenantId: userTenant.tenantId._id || userTenant.tenantId,
             isTenantOwner,
+            industry,
         };
     }
 

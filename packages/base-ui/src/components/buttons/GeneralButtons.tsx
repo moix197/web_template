@@ -34,7 +34,7 @@ interface Props {
         e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
     onKeyDown?: (
-        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+        e: React.KeyboardEvent<HTMLButtonElement | HTMLAnchorElement>
     ) => void | Promise<void> | null;
     onMouseEnter?: (
         e: React.MouseEvent<HTMLElement>

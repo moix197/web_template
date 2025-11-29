@@ -1,4 +1,8 @@
-import { initializeQueues, QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import {
+    initializeQueues,
+    QueueManager,
+    QUEUE_NAMES,
+} from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db";

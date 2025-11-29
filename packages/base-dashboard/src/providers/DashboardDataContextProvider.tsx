@@ -173,9 +173,10 @@ function DashboardDataContainer({
                 filters: filters ? JSON.stringify(filters) : undefined,
             });
 
+            // Return undefined if this request was superseded (race condition)
             if (requestId !== lastSystemReqIdRef.current) {
                 inflightSystemRef.current.delete(key);
-                return;
+                return undefined;
             }
             if (response?.err) {
                 console.error(
@@ -183,13 +184,15 @@ function DashboardDataContainer({
                     response.err?.message || response.err
                 );
                 inflightSystemRef.current.delete(key);
-                return;
+                return { data: [], metadata: { allowed: false } };
             }
 
-            setSystemCategoryData(category, response?.result?.value ?? []);
+            const result = response?.result?.value ?? [];
+            setSystemCategoryData(category, result);
             inflightSystemRef.current.delete(key);
 
-            return response?.result?.value;
+            // System items always allowed (no permission restrictions)
+            return { data: result, metadata: { allowed: true } };
         },
         [systemDataByCategory, setSystemCategoryData]
     );
@@ -205,7 +208,7 @@ function DashboardDataContainer({
                 !category ||
                 (!preserveCategories.includes(category) && !activeTenantId)
             )
-                return;
+                return { data: [], metadata: { allowed: false } };
 
             // Merge individualFilter (data) with filters
             const mergedFilters = { ...data, ...filters };
@@ -228,14 +231,16 @@ function DashboardDataContainer({
                 activeTenantId || "none"
             }::${filterKey}`;
 
-            if (inflightRef.current.has(key)) return;
+            // Return undefined if request is already inflight (caller handles with optional chaining)
+            if (inflightRef.current.has(key)) return undefined;
 
             // Check if we have ANY params (filters or sorting)
             const hasAnyParams = Object.keys(mergedFilters).length > 0;
 
             // Check filtered data cache first (for ANY params, not just filters)
             if (hasAnyParams && filteredDataCacheRef.current.has(key)) {
-                return filteredDataCacheRef.current.get(key);
+                const cachedData = filteredDataCacheRef.current.get(key);
+                return { data: cachedData, metadata: { allowed: true } };
             }
 
             // Check unfiltered data cache (ONLY if no params at all)
@@ -244,7 +249,7 @@ function DashboardDataContainer({
                 : null;
 
             if (cached && !hasAnyParams) {
-                return cached;
+                return { data: cached, metadata: { allowed: true } };
             }
 
             inflightRef.current.add(key);
@@ -270,9 +275,10 @@ function DashboardDataContainer({
 
             const response = await getCall("/api/getData", requestParams);
 
+            // Return undefined if this request was superseded by a newer one (race condition)
             if (currentReqId !== lastReqIdRef.current.get(category)) {
                 inflightRef.current.delete(key);
-                return;
+                return undefined;
             }
             if (response?.err) {
                 console.error(
@@ -281,14 +287,14 @@ function DashboardDataContainer({
                 );
                 setIsLoading(false);
                 inflightRef.current.delete(key);
-                return;
+                return { data: [], metadata: { allowed: false } };
             }
 
-            console.log("response", response);
-
             const result = response?.result?.value ?? [];
-            // Cache based on whether we have ANY params (filters or sorting)
+            const allowed = response?.result?.allowed ?? true;
 
+            // Cache based on whether we have ANY params (filters or sorting)
+            // IMPORTANT: Keep storing arrays in cache (no breaking change)
             if (!hasAnyParams) {
                 setCategoryData(category, result);
             } else {
@@ -298,7 +304,9 @@ function DashboardDataContainer({
 
             setIsLoading(false);
             inflightRef.current.delete(key);
-            return result;
+
+            // Return object with metadata (breaking change for callers only)
+            return { data: result, metadata: { allowed } };
         },
         [activeTenantId, preserveCategories, setCategoryData, getSystemItems]
     );
@@ -322,7 +330,8 @@ function DashboardDataContainer({
 
             // Check filtered cache
             if (filteredDataCacheRef.current.has(key)) {
-                return filteredDataCacheRef.current.get(key);
+                const cachedData = filteredDataCacheRef.current.get(key);
+                return { data: cachedData, metadata: { allowed: true } };
             }
 
             inflightRef.current.add(key);
@@ -342,26 +351,33 @@ function DashboardDataContainer({
                 requestParams
             );
 
+            // Return undefined if this request was superseded by a newer one (race condition)
             if (currentReqId !== lastReqIdRef.current.get(category)) {
                 inflightRef.current.delete(key);
-                return;
+                return undefined;
             }
 
             if (response?.err) {
                 console.error("Error fetching assigned items:", response.err);
                 setIsLoading(false);
                 inflightRef.current.delete(key);
-                return;
+                return { data: [], metadata: { allowed: false } };
             }
 
+            console.log("response", response);
+
             const result = response?.result?.value ?? [];
+            const allowed = response?.result?.allowed ?? true;
 
             // Cache the result (uses same filtered cache system)
+            // IMPORTANT: Keep storing array in cache
             filteredDataCacheRef.current.set(key, result);
 
             setIsLoading(false);
             inflightRef.current.delete(key);
-            return result;
+
+            // Return object with metadata
+            return { data: result, metadata: { allowed } };
         },
         [activeTenantId]
     );

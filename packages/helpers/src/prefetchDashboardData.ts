@@ -41,7 +41,7 @@
  *   prefetchRelatedItems(getAllItems, "weddings", data[0]._id, config);
  * }
  */
-export function prefetchDashboardData(
+export async function prefetchDashboardData(
     getAllItems: Function,
     options: {
         category?: string;
@@ -49,7 +49,7 @@ export function prefetchDashboardData(
         filters?: Record<string, any>;
         href?: string;
     }
-): Promise<any> | undefined {
+): Promise<any | undefined> {
     try {
         let category = options.category;
         let filters = options.filters || {};
@@ -76,7 +76,13 @@ export function prefetchDashboardData(
 
         // Trigger prefetch via DashboardDataContext
         // Returns promise for chaining, but can still be used fire-and-forget
-        return getAllItems(category, options.itemId || null, filters);
+        const result = await getAllItems(
+            category,
+            options.itemId || null,
+            filters
+        );
+        // Handle undefined from inflight/race conditions with optional chaining
+        return result?.data;
     } catch (error) {
         // Silently fail - prefetch is an optimization, not critical
         console.error("Prefetch error:", error);

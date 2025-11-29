@@ -84,7 +84,7 @@ function OptionsPage() {
                         [item.relatedValue]: existingValues._id,
                         ...(item.relatedDataFilters || {}),
                     };
-                    const data = await getAllItems(item.name, filter);
+                    const { data } = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
                 })
             );
@@ -128,7 +128,7 @@ function OptionsPage() {
                 [activeTabItem.relatedValue]: existingValues._id,
                 ...(activeTabItem.relatedDataFilters || {}),
             };
-            const data = await getAllItems(activeTabItem.name, filter);
+            const { data } = await getAllItems(activeTabItem.name, filter);
 
             setRegularTabData((prev) => ({
                 ...prev,
@@ -195,6 +195,7 @@ function OptionsPage() {
                     <MainWithTabs
                         existingValues={existingValues}
                         category={"tenants"}
+                        parentCategory=""
                         itemId={existingValues?._id}
                         tenantSlug={tenantSlug}
                         updateCb={update}

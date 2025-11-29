@@ -46,6 +46,37 @@ const config: Config = {
             fill: {
                 third: "#1D4ED8",
             },
+            fontSize: {
+                // Body sizes
+                "body-sm": "clamp(0.75rem, 0.35rem + 0.8vw, 0.9rem)", // ~12px -> 14px
+                body: "clamp(0.875rem, 0.45rem + 0.9vw, 1rem)", // ~14px -> 16px
+                "body-lg": "clamp(1rem, 0.55rem + 1vw, 1.125rem)", // ~16px -> 18px
+
+                // Headings
+                h6: "clamp(0.9rem, 0.45rem + 1.2vw, 1rem)", // small heading
+                h5: "clamp(1rem, 0.6rem + 1.4vw, 1.125rem)",
+                h4: "clamp(1.125rem, 0.7rem + 1.6vw, 1.375rem)",
+                h3: "clamp(1.25rem, 0.8rem + 1.8vw, 1.625rem)",
+                h2: "clamp(1.5rem, 0.9rem + 2.1vw, 2rem)",
+                h1: "clamp(1.875rem, 1rem + 2.8vw, 2.75rem)",
+
+                // Utility sizes (if you want the exact traditional names available)
+                xs: "clamp(0.7rem, 0.35rem + 0.6vw, 0.8rem)",
+                sm: "clamp(0.8rem, 0.4rem + 0.7vw, 0.9rem)",
+                base: "clamp(0.9rem, 0.45rem + 0.9vw, 1rem)",
+                lg: "clamp(1.05rem, 0.55rem + 1.1vw, 1.125rem)",
+                xl: "clamp(1.25rem, 0.75rem + 1.6vw, 1.5rem)",
+                "2xl": "clamp(1.5rem, 0.9rem + 2.0vw, 2rem)",
+                "3xl": "clamp(1.875rem, 1.1rem + 2.4vw, 2.5rem)",
+                "4xl": "clamp(2.25rem, 1.4rem + 2.8vw, 3rem)",
+                "5xl": "clamp(2.5rem, 1.6rem + 3.2vw, 3.5rem)",
+            },
+
+            // Optional: default line-heights tuned for readability with fluid sizes
+            lineHeight: {
+                relaxed: "1.6",
+                prose: "1.65",
+            },
             keyframes: {
                 // === Fades ===
                 fade_in: {

@@ -23,23 +23,23 @@ import { DashboardDataContext } from "../../providers/DashboardDataContextProvid
 
 //prettier-ignore
 const theme = {
-	"base": "flex flex-col gap-2",
+	"base": "flex flex-col gap-0",
 	"tablist": {
 	  "base": "flex text-center",
 	  "variant": {
-		"default": "flex-wrap border-b border-gray-200 dark:border-gray-700",
-		"underline": "-mb-px flex-wrap border-b  border-gray-200 dark:border-gray-700",
+		"default": "flex-wrap border-b-0 mb-2 border-gray-200 dark:border-gray-700",
+		"underline": "-mb-px flex-wrap border-b-0  border-gray-200 dark:border-gray-700",
 		"pills": "flex-wrap space-x-2 text-sm font-medium text-gray-500 dark:text-gray-400",
 		"fullWidth": "w-full flex flex-row flex-wrap gap-1 outline-none border-none  rounded-none text-sm font-medium shadow dark:divide-gray-700 dark:text-gray-400",
 		"fullWidthSmall": "w-full flex flex-row flex-wrap gap-1 px-0 md:px-20 mt-0 pt-0 outline-none border-none rounded-none text-sm font-medium shadow dark:divide-gray-700 dark:text-gray-400"
 	  },
 	  "tabitem": {
-		"base": "!cursor-pointer !border-r-0 text-md flex-1 flex items-center justify-center rounded-t-lg p-0 font-medium first:ml-0 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400 disabled:dark:text-gray-500",
+		"base": "!cursor-pointer !border-r-0 border-b-1   text-md flex-1 flex items-center justify-center rounded-t-lg p-0 font-medium first:ml-0 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400 disabled:dark:text-gray-500",
 		"variant": {
 		  "default": {
 			"base": "rounded-t-lg ",
 			"active": {
-			  "on": "bg-gray-100 text-cyan-600 dark:text-cyan-500",
+			  "on": "bg-gray-100 text-cyan-600 dark:text-cyan-400",
 			  "off": "text-gray-500 hover:bg-gray-50 hover:text-gray-600 dark:text-gray-400 dark:hover:bg-primary dark:hover:text-gray-300"
 			}
 		  },
@@ -54,7 +54,7 @@ const theme = {
 			"base": "rounded-t-lg",
 			"active": {
 			  "on": "active rounded-t-lg border-b-2 border-cyan-600 text-cyan-600 dark:border-cyan-500 dark:text-cyan-500",
-			  "off": "border-b-2 border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
+			  "off": "border-b-0 border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
 			}
 		  },
 		  "pills": {
@@ -115,6 +115,7 @@ interface MainWithTabsProps extends Omit<TabsProps, "children"> {
     itemId: string;
     isLoadingMainRelated?: boolean;
     isLoadingRegularTab?: boolean;
+    parentHasOwnTab?: boolean;
     useUrlNavigation?: boolean; // If true (default), uses Link for navigation; if false, uses onClick
     onTabChange?: (tabName: string) => void; // Callback for tab changes when useUrlNavigation is false
     depth?: number; // Current nesting depth for nested items
@@ -138,6 +139,7 @@ const MainWithTabs = memo(function MainWithTabs({
     regularTabData = {},
     activeTab = "general",
     arrayListItems = [],
+    parentHasOwnTab,
     tenantSlug,
     itemId,
     isLoadingMainRelated = false,
@@ -353,6 +355,13 @@ const MainWithTabs = memo(function MainWithTabs({
             >
                 {relatedItemsDataMainTop?.length > 0 &&
                     relatedItemsDataMainTop.map((item, index) => {
+                        if (
+                            (item.hideWhenNestedRelated && !parentHasOwnTab) ||
+                            !config[item?.name]?.perm ||
+                            (!config[item?.name]?.perm[category]?.read &&
+                                !config[item?.name]?.perm[item?.name]?.read)
+                        )
+                            return;
                         return (
                             <div key={`showAtMainTop_${item.name}_${index}`}>
                                 <RelatedItemWithList
@@ -415,6 +424,12 @@ const MainWithTabs = memo(function MainWithTabs({
                 {/* Render separate sections for showAtMain related items */}
                 {relatedItemsDataMain?.length > 0 &&
                     relatedItemsDataMain.map((item, index) => {
+                        if (
+                            !config[item?.name]?.perm ||
+                            (!config[item?.name]?.perm[category]?.read &&
+                                !config[item?.name]?.perm[item?.name]?.read)
+                        )
+                            return;
                         return (
                             <div key={`showAtMain_${item.name}_${index}`}>
                                 <RelatedItemWithList
@@ -517,7 +532,9 @@ const MainWithTabs = memo(function MainWithTabs({
                                         }
                                         className="cursor-pointer w-full h-full p-4"
                                     >
-                                        {config[item?.name]?.data?.pluralName}
+                                        {item.sectionTitle ||
+                                            config[item?.name]?.data
+                                                ?.pluralName}
                                     </Link>
                                 ) : (
                                     <span
@@ -569,6 +586,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                             : ""
                                     }
                                     depth={depth}
+                                    hasOwnTab={true}
                                     maxDepth={maxDepth}
                                     visitedCategories={visitedCategories}
                                     activeTab="general"

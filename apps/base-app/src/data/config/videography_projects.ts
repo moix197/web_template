@@ -308,6 +308,7 @@ const videography_projects = {
             related: [
                 {
                     name: "weddings",
+                    sectionTitle: "Wedding",
                     relatedValue: "scopeId",
                     passedValue: "_id",
                     //showAtMain: true,
@@ -319,6 +320,7 @@ const videography_projects = {
                 },
                 {
                     name: "tasks",
+                    sectionTitle: "Tasks",
                     relatedValue: "scopeId",
                     passedValue: "_id",
                     showAsArrayList: true,
@@ -597,7 +599,7 @@ const videography_projects = {
     visibility: {
         rules: {
             private: {
-                allowedRoles: [],
+                allowedRoles: ["powerAdmin"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,

@@ -7,6 +7,7 @@ const interests = {
         pluralName: "Interests",
         icon: FaHandPaper,
         hideFromNav: true,
+        scope: "related",
     },
 
     // Use existing "addValue" hook
