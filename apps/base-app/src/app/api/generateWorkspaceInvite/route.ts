@@ -61,7 +61,7 @@ async function create(req: Request): Promise<CreateResponse> {
         validFields: categoryConfig?.forms?.["new"],
     });
 
-    const finalValues = await runConfigActions({
+    const result = await runConfigActions({
         config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
         user: {
@@ -72,6 +72,7 @@ async function create(req: Request): Promise<CreateResponse> {
         models: basicModels,
     });
 
+    const finalValues = result.resultValues;
     const { token, tokenHash } = generateInviteToken();
     finalValues.tokenHash = tokenHash;
 

@@ -1,3 +1,4 @@
+import { roleHasAnyGlobalVisibility } from "@moix197/helpers";
 import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
 
 /**
@@ -19,6 +20,7 @@ import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
  * @param models - Mongoose models object
  * @param item - The current item document (for checking createdBy)
  * @param userRole - The user's role in the tenant (e.g., "owner", "videographer")
+ * @param industry - The tenant's industry (e.g., "weddings", "gyms", "system")
  * @returns true if user can update, false otherwise
  */
 export async function checkUpdatePermission({
@@ -29,6 +31,7 @@ export async function checkUpdatePermission({
     models,
     item,
     userRole,
+    industry,
 }: {
     userId: string;
     category: string;
@@ -37,9 +40,10 @@ export async function checkUpdatePermission({
     models: any;
     item: any;
     userRole: string | null | undefined;
+    industry: string;
 }): Promise<boolean> {
-    // Bypass 1: Tenant owner always has full access
-    if (userRole === "owner") {
+    // Bypass 1: Tenant owner always has full access (registry-based check)
+    if (roleHasAnyGlobalVisibility(userRole, industry)) {
         return true;
     }
 
@@ -49,11 +53,5 @@ export async function checkUpdatePermission({
     }
 
     // Check if user has membership for this specific item
-    return await hasUserMembership(
-        userId,
-        category,
-        itemId,
-        tenantId,
-        models
-    );
+    return await hasUserMembership(userId, category, itemId, tenantId, models);
 }

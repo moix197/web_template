@@ -36,7 +36,7 @@ Open [http://localhost:3000](http://localhost:3000) to see your app.
 -   🏗️ **Data-Driven Architecture**: Define configs, get full CRUD automatically
 -   🔄 **Multi-Config Support**: Multiple workflows sharing same database
 -   🎨 **Auto-Generated UI**: Forms, tables, and validation from configs
--   🔐 **Multi-Tenant Security**: Role-based permissions with data isolation
+-   🔐 **Scope-Aware Permissions**: Granular access control per parent category
 -   👁️ **Visibility System**: Query-level access control with configurable rules
 -   🔗 **Access Mirroring**: Automatic permission propagation to related items
 -   💳 **Payment Integration**: Secure payment processing with auto-encryption
@@ -720,19 +720,253 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Input Validation**: Config-driven validation rules
 -   **Payment Security**: Auto-encrypted merchant credentials
 
-### Permission Example
+### Permission System
+
+The system supports two permission models that can be used together:
+
+#### Category-Level Permissions
+
+Grant broad access to all instances of a category:
 
 ```typescript
 // roles/registry.ts
 weddings: {
     owner: {
+        // Full access to all categories
         permissions: ["projects:*", "contacts:*", "payments:*"]
     },
-    videographer: {
-        permissions: ["videography_projects:*", "assets:read"]
+    planner: {
+        // Read-only access to projects
+        permissions: ["projects:read", "contacts:*"]
     }
 }
 ```
+
+**Format:** `"{category}:{action}"` where action is `create`, `read`, `update`, `delete`, or `*` (all)
+
+#### Scope-Aware Field Permissions
+
+Restrict permissions based on parent category context using `fieldPermissions`:
+
+```typescript
+weddings: {
+    videographer: {
+        // Category-level: Can work with tasks
+        permissions: ["tasks:*"],
+
+        // Scope-based: Different access per parent category
+        fieldPermissions: {
+            comments: {
+                read: {
+                    tasks: ["*"],              // Can read all comment fields on tasks
+                    projects: [],              // Cannot read comments on projects
+                },
+                create: {
+                    tasks: ["content", "attachments"],  // Limited fields when creating
+                },
+            },
+            fileSystem: {
+                read: {
+                    tasks: ["*"],              // Can see files on tasks
+                    // No access to files on projects/weddings
+                }
+            }
+        }
+    }
+}
+```
+
+**Format:** `fieldPermissions.{category}.{action}.{parentCategory}: string[]`
+
+**Field Arrays:**
+- `["*"]` - All fields (full access)
+- `["field1", "field2"]` - Specific fields only
+- `[]` - No access (empty array)
+- Omitted - No access (undefined)
+
+#### How It Works
+
+1. **Permission Check Flow:**
+   ```
+   User views task → Opens comments
+   ↓
+   Check: Does user have "comments:read"? (category-level)
+   ↓ No
+   Check: Does user have fieldPermissions.comments.read.tasks? (scope-based)
+   ↓ Yes: ["*"]
+   ↓
+   User can see all comment fields on this task
+   ```
+
+2. **Mixed Permissions:**
+   ```typescript
+   {
+       permissions: ["comments:create"],  // Category-level: can create everywhere
+       fieldPermissions: {
+           comments: {
+               read: {
+                   tasks: ["*"],       // Scope-based: read only on tasks
+                   projects: ["*"]     // Scope-based: read only on projects
+               }
+           }
+       }
+   }
+   ```
+
+   Result:
+   - ✅ Can **create** comments on tasks, projects, weddings (category-level)
+   - ✅ Can **read** comments on tasks (scope-based)
+   - ✅ Can **read** comments on projects (scope-based)
+   - ❌ Cannot **read** comments on weddings (no scope permission)
+
+3. **Automatic Related Items Filtering:**
+
+   Related items in forms are automatically filtered based on permissions:
+
+   ```typescript
+   // Videographer viewing a task
+   // Has: fieldPermissions.comments.read.tasks: ["*"]
+
+   // Config returned to frontend:
+   forms.update.related = [
+       { name: "comments", ... }  // ✅ Included
+   ]
+
+   // Same videographer viewing a project
+   // No permission for comments on projects
+
+   // Config returned to frontend:
+   forms.update.related = []  // ✅ Empty - no access
+   ```
+
+#### Real-World Example
+
+Wedding videography business with restricted access:
+
+```typescript
+weddings: {
+    videographer: {
+        permissions: ["tasks:*", "interests:create"],
+
+        fieldPermissions: {
+            // Can only see comments on their assigned tasks
+            comments: {
+                read: { tasks: ["*"] },
+                create: { tasks: ["*"] },
+                update: { tasks: ["*"] },
+                delete: { tasks: ["*"] },
+            },
+
+            // Can only access files on their tasks
+            fileSystem: {
+                read: { tasks: ["*"] },
+                create: { tasks: ["*"] },
+            },
+
+            // Can see limited project info
+            projects: {
+                read: ["title", "dueDate", "client"]
+            }
+        }
+    }
+}
+```
+
+**Result:**
+- Full CRUD on tasks (category-level)
+- Can create interests anywhere (category-level)
+- Comments visible ONLY on tasks (scope-based)
+- Files visible ONLY on tasks (scope-based)
+- Projects show limited fields (field-level)
+- Related items automatically filtered based on context
+
+#### Permission Precedence
+
+When both patterns exist:
+
+1. **Category-level** checked first (e.g., `comments:read`)
+2. **Scope-based** checked if no category-level permission
+3. **Field-level** checked last for field restrictions
+
+**Example:**
+```typescript
+permissions: ["comments:read"],  // ← Takes precedence (grants access everywhere)
+fieldPermissions: {
+    comments: {
+        read: { tasks: ["*"] }   // ← Ignored (category-level already grants access)
+    }
+}
+```
+
+#### Global Visibility
+
+Registry-based configuration that allows specific roles to see **ALL items** in certain categories, bypassing normal membership/visibility filtering while still respecting permission checks.
+
+**Configuration:**
+
+```typescript
+// apps/base-app/src/data/roles/registry.ts
+weddings: {
+    owner: {
+        permissions: ["projects:*", "tasks:*", ...],
+        globalVisibility: ["*"],  // See all items in ALL categories
+    },
+
+    admin: {
+        permissions: ["projects:*", "tasks:*"],
+        globalVisibility: ["projects", "tasks"],  // Only specific categories
+    },
+
+    projectManager: {
+        permissions: ["projects:*", "tasks:read"],
+        globalVisibility: ["projects"],  // Only see all projects
+    },
+
+    videographer: {
+        permissions: ["tasks:read"],
+        // No globalVisibility - sees only assigned items
+    }
+}
+```
+
+**Options:**
+- `["*"]` - See all items in all categories (typical for owner)
+- `["projects", "tasks"]` - See all items in specific categories only
+- Omit or `[]` - Normal visibility/membership rules apply
+
+**Key Features:**
+- ✅ Works with role inheritance (child inherits parent's `globalVisibility`)
+- ✅ Still requires category-level permission (e.g., `projects:read`)
+- ✅ No hardcoding required - single source of truth in registry
+- ✅ Category-specific control for fine-grained access
+
+**Example Use Cases:**
+
+1. **Tenant Owner**: Full visibility across all categories
+   ```typescript
+   owner: {
+       permissions: ["*"],
+       globalVisibility: ["*"],  // See everything
+   }
+   ```
+
+2. **Project Manager**: Limited to work-related items
+   ```typescript
+   projectManager: {
+       permissions: ["projects:*", "tasks:*"],
+       globalVisibility: ["projects", "tasks"],  // Only work items
+   }
+   ```
+
+3. **Team Member**: Normal visibility rules (assigned items only)
+   ```typescript
+   teamMember: {
+       permissions: ["tasks:read", "projects:read"],
+       // No globalVisibility property
+   }
+   ```
+
+**Important:** `globalVisibility` only bypasses visibility/membership filtering, NOT permission checks. Users still need the appropriate permissions to access categories.
 
 ## 💳 Payment Integration
 

@@ -7,11 +7,11 @@ const videography_tasks = {
     data: {
         name: "videography_tasks",
         model: "tasks",
-        singularName: "Task",
+        singularName: "Video Task",
         pluralName: "Video Tasks",
         icon: FaTasks,
         scope: "all", // Tenant-wide: all users see all tasks
-        navParent: "video_projects", // Nest under Video Projects
+        //navParent: "video_projects", // Nest under Video Projects
         navOrder: 1, // First child under parent
     },
     preventNewItemFromCategoryPage: true,
@@ -516,19 +516,9 @@ const videography_tasks = {
                     },
                 },
                 {
-                    name: "interests",
-                    label: "Task applications",
-                    showAtMainTop: true,
+                    name: "memberships",
+                    label: "Users Access",
                     relatedValue: "scopeId",
-                    passedValue: "_id",
-                    showListInput: true,
-                    allowAddNew: false, // Only accept/decline existing interests
-                    badgeIndicator: {
-                        field: "status",
-                        value: "pending",
-                        color: "yellow",
-                        label: "NEW",
-                    },
                     renderGroup: {
                         id: "taskManagement",
                         label: "Task Management",
@@ -537,6 +527,66 @@ const videography_tasks = {
                             interests: "Applications",
                             memberships: "Team Access",
                         },
+                    },
+                    useInlineForm: true,
+                    showAtMainTop: true,
+                    passedValue: "_id",
+                    showListInput: true,
+                    allowAddNew: true,
+                    additionalDataValues: {
+                        scope: "tasks",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                            },
+                        ],
+                    },
+                    customActions: [
+                        {
+                            icon: "FaEdit",
+                            color: "blue",
+                            actionType: "edit",
+                        },
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the user access to this project, are you sure?",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
+                },
+                {
+                    name: "interests",
+                    label: "Task applications",
+                    showAtMainTop: true,
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showListInput: true,
+                    allowAddNew: false, // Only accept/decline existing interests
+                    partOfGroup: "taskManagement",
+                    badgeIndicator: {
+                        field: "status",
+                        value: "pending",
+                        color: "yellow",
+                        label: "NEW",
                     },
                     additionalDataValues: {
                         scope: "tasks",
@@ -656,56 +706,7 @@ const videography_tasks = {
                         applyAccessMirroring: true,
                     },
                 },
-                {
-                    name: "memberships",
-                    label: "Users Access",
-                    relatedValue: "scopeId",
-                    useInlineForm: true,
-                    showAtMainTop: true,
-                    passedValue: "_id",
-                    showListInput: true,
-                    allowAddNew: true,
-                    partOfGroup: "taskManagement",
-                    additionalDataValues: {
-                        scope: "tasks",
-                    },
-                    itemsTable: {
-                        values: [
-                            {
-                                key: "User",
-                                value: "userDisplay.name",
-                            },
-                            {
-                                key: "Email",
-                                value: "userDisplay.email",
-                            },
-                            {
-                                key: "role",
-                                value: "role",
-                            },
-                        ],
-                    },
-                    customActions: [
-                        {
-                            icon: "FaEdit",
-                            color: "blue",
-                            actionType: "edit",
-                        },
-                        {
-                            icon: "FaUserMinus",
-                            color: "red",
-                            actionType: "delete",
-                            confirmModal: {
-                                active: true,
-                                titleText: "Remove this user?",
-                                bodyText:
-                                    "This will remove the user access to this project, are you sure?",
-                                confirmText: "Remove",
-                                closeText: "Cancel",
-                            },
-                        },
-                    ],
-                },
+
                 {
                     name: "fileSystem",
                     label: "Tasks Files",

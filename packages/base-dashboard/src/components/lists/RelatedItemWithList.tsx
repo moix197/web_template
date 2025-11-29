@@ -35,6 +35,7 @@ interface RelatedItemWithListProps {
     depth?: number; // Current nesting depth
     maxDepth?: number; // Maximum allowed depth
     visitedCategories?: string[]; // Track visited categories for circular ref prevention
+    hasOwnTab?: boolean;
     activeTab?: string; // Active tab for nested items
 }
 
@@ -59,6 +60,7 @@ function RelatedItemWithList({
     depth = 0,
     maxDepth = 2,
     visitedCategories = [],
+    hasOwnTab,
     activeTab = "general",
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
@@ -280,7 +282,9 @@ function RelatedItemWithList({
             regularTabData={nestedRegularTabData}
             isLoadingMainRelated={isLoadingNestedMain}
             isLoadingRegularTab={isLoadingNestedTab}
+            parentHasOwnTab={hasOwnTab}
             activeTab={activeTab}
+            depth={depth + 1}
         ></MainWithTabs>
     ); /*: (
         <div className="w-full">

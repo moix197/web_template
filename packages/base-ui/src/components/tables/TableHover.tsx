@@ -153,7 +153,7 @@ const TableHover = ({
 
                             return (
                                 <div
-                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${
+                                    className={`col-span-2  text-secondary uppercase font-bold text-xs text-center tracking-wider border-r border-gray-700 last:border-0 ${
                                         typeof val === "object" && val
                                             ? val?.className
                                             : ""

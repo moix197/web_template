@@ -5,12 +5,7 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
-import {
-    ListSkeleton,
-    TitleXl,
-    DataFilter,
-    LoadingCont,
-} from "@moix197/base-ui";
+import { DataFilter, LoadingCont, TitleLg } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
@@ -396,17 +391,17 @@ const CategoryPage = () => {
                 filtersWithSort._sort = sortField;
                 filtersWithSort._order = sortOrder;
             }
-            const result = await ctx.getAssignedItems(
+            const { data } = await ctx.getAssignedItems(
                 category,
                 filtersWithSort
             );
 
             // Update appropriate state based on current view
             if (currentView === "assigned") {
-                setAssignedData(result || []);
+                setAssignedData(data || []);
             } else {
                 // "all" view with member filter
-                setData(result || []);
+                setData(data || []);
             }
         };
 
@@ -446,14 +441,17 @@ const CategoryPage = () => {
             <div>
                 <div className="flex justify-between items-center mb-8">
                     <div className="flex items-center uppercase gap-2">
-                        <div className="animate-pop text-secondary">
+                        <div className="text-secondary">
                             {Icon && <Icon size={25} />}
                         </div>
-                        <TitleXl>{config[category]?.data?.pluralName}</TitleXl>
+                        <TitleLg>
+                            {config[category]?.data?.singularName} - All
+                        </TitleLg>
                     </div>
+
                     {category != "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&
-                        config[category]?.perm?.create?.values &&
+                        config[category]?.perm[category]?.create &&
                         !config[category]?.preventNewItemFromCategoryPage && (
                             <div className="text-center flex justify-end">
                                 <SolidButton

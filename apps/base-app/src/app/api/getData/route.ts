@@ -75,7 +75,8 @@ async function getDataRoute(req: Request): Promise<any> {
     // Early return if no fields allowed
     if (
         !skippedCategoriesFromTenantRole.includes(category) &&
-        readAllowed.size === 0
+        readAllowed.size === 0 &&
+        category !== "roles"
     ) {
         return {
             result: {
@@ -194,6 +195,7 @@ async function getDataRoute(req: Request): Promise<any> {
                     models: basicModels,
                     item: parentItem,
                     userRole: userTenant.role,
+                    industry: userTenant.tenantId.industry,
                 });
 
                 if (!hasAccess) {

@@ -33,7 +33,7 @@ export function useDashboardData(
     // Only watch ctx[category] when NOT using filters or sorting
     // Use stable reference to prevent dependency array size changes
     const watchedCategoryData = useMemo(() => {
-        return (hasFilters || hasSorting) ? null : ctx[category];
+        return hasFilters || hasSorting ? null : ctx[category];
     }, [hasFilters, hasSorting, ctx, category]);
 
     useEffect(() => {
@@ -93,7 +93,7 @@ export function useDashboardData(
         const currentReq = ++reqIdRef.current;
 
         (async () => {
-            const fetched = await ctx.getAllItems(
+            const data = await ctx.getAllItems(
                 category,
                 individualFilter,
                 mergedFilters
@@ -102,8 +102,8 @@ export function useDashboardData(
             if (cancelled) return;
             if (currentReq !== reqIdRef.current) return;
             // Only apply if we got actual data (not undefined from inflight request)
-            if (fetched !== undefined) {
-                apply(fetched);
+            if (data?.data !== undefined) {
+                apply(data.data);
             }
         })();
 

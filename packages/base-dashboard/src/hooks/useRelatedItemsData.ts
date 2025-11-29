@@ -110,10 +110,15 @@ export function useRelatedItemsData({
                             ? item?.aditionalDataForFetching
                             : {}),
                     };
-                    const data = await getAllItems(item.name, filter, null, {
-                        parentCategory: parentCategory,
-                        parentItemId: parentItemId,
-                    });
+                    const { data } = await getAllItems(
+                        item.name,
+                        filter,
+                        null,
+                        {
+                            parentCategory: parentCategory,
+                            parentItemId: parentItemId,
+                        }
+                    );
 
                     result[item.name] = data || [];
                 })
@@ -164,10 +169,15 @@ export function useRelatedItemsData({
                     ? activeTabItem?.aditionalDataForFetching
                     : {}),
             };
-            const data = await getAllItems(activeTabItem.name, filter, null, {
-                parentCategory: parentCategory,
-                parentItemId: parentItemId,
-            });
+            const { data } = await getAllItems(
+                activeTabItem.name,
+                filter,
+                null,
+                {
+                    parentCategory: parentCategory,
+                    parentItemId: parentItemId,
+                }
+            );
 
             setRegularTabData((prev) => ({
                 ...prev,

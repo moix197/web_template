@@ -78,6 +78,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
             models: basicModels,
             item: parentItem,
             userRole: userTenant.role,
+            industry: userTenant.tenantId.industry,
         });
 
         if (!hasAccess) {

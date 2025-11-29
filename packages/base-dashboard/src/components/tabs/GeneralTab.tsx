@@ -61,7 +61,7 @@ function GeneralTab({
             )}
 
             {Object.keys(listInput).length > 0 && existingValues.length > 0 && (
-                <SectionBorder className="flex-auto ">
+                <SectionBorder className="flex-auto">
                     <RelatedListInput
                         existingValues={existingValues}
                         category={category}
@@ -79,7 +79,11 @@ function GeneralTab({
                         className="flex-auto"
                         collapsible={isCollapsible}
                         pageKey={`${parentCategory}_${category}`}
-                        title={`${category} data`}
+                        title={`${
+                            config
+                                ? config[category]?.data?.singularName
+                                : category
+                        } data`}
                     >
                         {
                             <BasicForm

@@ -11,6 +11,7 @@ const weddings = {
         pluralName: "Weddings",
         icon: FaRing,
         scope: "all",
+        hideFromNav: true,
         navParent: "video_projects", // Nest under Video Projects
         navOrder: 2, // Second child under parent
     },
@@ -220,6 +221,7 @@ const weddings = {
                     showListInput: true,
                     useInlineForm: true,
                     allowAddNew: true,
+                    hideWhenNestedRelated: true,
                     additionalDataValues: {
                         scope: "weddings",
                     },
@@ -454,7 +456,7 @@ const weddings = {
     visibility: {
         rules: {
             private: {
-                allowedRoles: [],
+                allowedRoles: ["power_admin"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
