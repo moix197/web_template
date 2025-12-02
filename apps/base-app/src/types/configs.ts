@@ -37,3 +37,31 @@ export type CategoryConfig = {
 };
 
 export type DashboardConfigs = Record<string, CategoryConfig>;
+
+/**
+ * Dashboard widget configuration types for industry home pages
+ */
+export interface DashboardWidget {
+    type: "stats" | "recent" | "upcoming";
+    layout?: {
+        className?: string; // Tailwind classes like "col-span-1 md:col-span-2 lg:col-span-3"
+    };
+    props: {
+        title: string;
+        category: string;
+        statType?: "count" | "sum" | "average";
+        field?: string;
+        icon?: string;
+        limit?: number;
+        dateField?: string;
+        displayFields?: Array<{ key: string; label: string }>;
+        linkPattern?: string;
+        filters?: Record<string, any>;
+    };
+}
+
+export interface HomeConfig {
+    dashboardWidgets: {
+        [role: string]: DashboardWidget[];
+    };
+}

@@ -28,6 +28,9 @@ import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
 import relationships from "./relationships";
+import homeWeddings from "./home_weddings";
+import homeGyms from "./home_gyms";
+import homeSystem from "./home_system";
 
 const basicConfigs = {
     books,
@@ -100,7 +103,7 @@ const dashboardConfig = {
     gyms: { transactions },
 };
 
-import type { DashboardConfigs } from "@/types/configs";
+import type { DashboardConfigs, HomeConfig } from "@/types/configs";
 
 function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
     return {
@@ -109,6 +112,27 @@ function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
             ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig]
             : {}),
     } as DashboardConfigs;
+}
+
+/**
+ * Home page configurations per industry
+ * Each industry can define custom dashboard widgets for different roles
+ */
+const homePageConfigs = {
+    weddings: homeWeddings,
+    gyms: homeGyms,
+    system: homeSystem,
+};
+
+/**
+ * Get home page configuration for a specific industry
+ * @param industry - The industry identifier (e.g., "weddings", "gyms")
+ * @returns HomeConfig object with dashboard widgets, or null if not configured
+ */
+export function getHomeConfig(industry: string): HomeConfig | null {
+    return (
+        homePageConfigs[industry as keyof typeof homePageConfigs] || null
+    );
 }
 
 export { basicConfigs, getConfigByCategory };

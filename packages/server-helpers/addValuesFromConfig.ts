@@ -15,6 +15,26 @@ type Condition = {
     exists?: boolean; // check if value exists (truthy)
 };
 
+// ---------- helper functions ----------
+/**
+ * Checks if a value is considered "empty" for condition evaluation
+ * Same logic as validation isValueEmpty() to maintain consistency
+ *
+ * Empty values:
+ * - undefined (field not present)
+ * - null (explicitly cleared)
+ * - "" (empty string)
+ * - [] (empty array)
+ */
+function isValueEmpty(value: any): boolean {
+    return (
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0)
+    );
+}
+
 // ---------- rule functions (simple, pure) ----------
 type RuleFn = (args: {
     workingValues: Record<string, unknown>; // the object we're basing values on
@@ -535,8 +555,9 @@ async function runConfigActions(options: {
             if ("equals" in modType.condition) {
                 conditionMet = actualValue === modType.condition.equals;
             } else if ("exists" in modType.condition) {
-                // Check if value exists (truthy check)
-                const valueExists = actualValue !== undefined && actualValue !== null;
+                // Check if value exists (not empty)
+                // Uses isValueEmpty to exclude undefined, null, "", and []
+                const valueExists = !isValueEmpty(actualValue);
                 conditionMet = modType.condition.exists ? valueExists : !valueExists;
             }
 

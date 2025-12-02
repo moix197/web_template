@@ -440,14 +440,16 @@ const CategoryPage = () => {
         <>
             <div>
                 <div className="flex justify-between items-center mb-8">
-                    <div className="flex items-center uppercase gap-2">
-                        <div className="text-secondary">
-                            {Icon && <Icon size={25} />}
+                    {config[category]?.data?.singularName && (
+                        <div className="flex items-center uppercase gap-2">
+                            <div className="text-secondary">
+                                {Icon && <Icon size={25} />}
+                            </div>
+                            <TitleLg>
+                                {config[category]?.data?.singularName} - All
+                            </TitleLg>
                         </div>
-                        <TitleLg>
-                            {config[category]?.data?.singularName} - All
-                        </TitleLg>
-                    </div>
+                    )}
 
                     {category != "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&

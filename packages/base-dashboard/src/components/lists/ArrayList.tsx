@@ -128,7 +128,7 @@ function ArrayList({
 
     const formAndButton = (
         <div className="w-full flex justify-between items-center">
-            {config[category]?.perm?.create &&
+            {config[category]?.perm[category].create &&
                 (!arrayListItem?.newItem ? (
                     <FormModal
                         itemValues={formValues}
