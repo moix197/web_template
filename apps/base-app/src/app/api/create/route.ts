@@ -40,8 +40,6 @@ async function create(req: Request): Promise<CreateResponse> {
 
     const skippedCategories = ["tenants", "users", "userTenants"];
 
-    body.data.scope = "sdfsdfds";
-
     console.log("body", body);
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;

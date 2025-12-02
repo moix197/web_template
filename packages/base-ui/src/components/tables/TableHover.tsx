@@ -9,9 +9,17 @@ import { SortToggle } from "./SortToggle";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { SectionBorder } from "../borders/SectionBorder";
 
+type TableValue = {
+    key: string;
+    value: string;
+    label?: string;
+    className?: string;
+    type?: string;
+};
+
 interface TableProps {
     data: any;
-    valuesToUse: string[];
+    valuesToUse: TableValue[];
     indexValueName?: string;
     itemUrl?: string;
     quickMenuData?: string[];
@@ -124,7 +132,10 @@ const TableHover = ({
 
     useEffect(() => {
         if (indexValueName) {
-            setHeadKeys([indexValueName, ...valuesToUse]);
+            setHeadKeys([
+                { key: indexValueName, value: indexValueName, type: "indexValueName" },
+                ...valuesToUse
+            ]);
         }
     }, [indexValueName, valuesToUse]);
 

@@ -147,7 +147,11 @@ function BasicForm({
             if (item.defaultValue) {
                 setters[item.name](item.defaultValue);
             }
-            newTempObj[item.name] = item.validation;
+            // Build validation map in new format with required flag
+            newTempObj[item.name] = {
+                validation: item.validation,
+                required: item.required !== false, // Default to true if undefined
+            };
         });
         setValidationValues(newTempObj);
     }, [formFields, setters]);

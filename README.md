@@ -196,6 +196,213 @@ const weddings = {
 -   ✅ Works with any config category
 -   ✅ Mobile-responsive with touch support
 
+## 📊 Dashboard Widgets System
+
+Transform your dashboard homepage with **role-based, configurable widgets** that show relevant data based on user role and industry.
+
+### Overview
+
+The dashboard widgets system provides:
+- **Generic, reusable widgets** that work with any data category
+- **Config-driven** - no code changes needed to add widgets
+- **Role-based** - different roles see different widgets
+- **Industry-specific** - weddings industry shows different widgets than gyms
+- **DRY architecture** - reuses existing components and patterns
+
+### Available Widget Types
+
+#### 1. RecentItemsWidget
+Shows the N most recent items from a category in a compact table.
+
+```typescript
+{
+    type: "recent",
+    props: {
+        title: "Recent Projects",
+        category: "wedding-projects",
+        limit: 5,
+        displayFields: [
+            { key: "clientName", label: "Client" },
+            { key: "eventDate", label: "Date" },
+            { key: "status", label: "Status" }
+        ],
+        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}",
+        filters: {} // Optional filters
+    }
+}
+```
+
+#### 2. StatsWidget
+Displays count, sum, or average statistics with optional icon.
+
+```typescript
+{
+    type: "stats",
+    props: {
+        title: "Active Projects",
+        category: "wedding-projects",
+        filters: { status: "active" },
+        statType: "count", // "count" | "sum" | "average"
+        field: "totalPrice", // Required for sum/average
+        icon: "FaBriefcase" // Optional Font Awesome icon
+    }
+}
+```
+
+#### 3. UpcomingItemsWidget
+Shows upcoming items sorted by a date field (future dates only).
+
+```typescript
+{
+    type: "upcoming",
+    props: {
+        title: "Upcoming Events",
+        category: "wedding-projects",
+        dateField: "eventDate",
+        limit: 5,
+        displayFields: [
+            { key: "clientName", label: "Client" },
+            { key: "eventDate", label: "Date" },
+            { key: "venue", label: "Venue" }
+        ],
+        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}"
+    }
+}
+```
+
+### Configuration
+
+Create a dedicated home config file for your industry (e.g., `src/data/config/home_weddings.ts`):
+
+```typescript
+import type { HomeConfig } from "@/types/configs";
+
+export const homeWeddingsConfig: HomeConfig = {
+    dashboardWidgets: {
+        owner: [
+            {
+                type: "stats",
+                props: {
+                    title: "Total Weddings",
+                    category: "weddings",
+                    statType: "count",
+                    icon: "FaHeart"
+                }
+            },
+            {
+                type: "upcoming",
+                props: {
+                    title: "Upcoming Events",
+                    category: "weddings",
+                    dateField: "eventDate",
+                    limit: 5,
+                    displayFields: [
+                        { key: "title", label: "Client" },
+                        { key: "eventDate", label: "Date" }
+                    ]
+                }
+            }
+        ],
+        user: [
+            {
+                type: "recent",
+                props: {
+                    title: "My Assigned Projects",
+                    category: "projects",
+                    filters: { "assignees.subjectId": "{userTenantId}" },
+                    limit: 5,
+                    displayFields: [
+                        { key: "title", label: "Client" },
+                        { key: "eventDate", label: "Date" }
+                    ]
+                }
+            }
+        ],
+        viewer: [
+            {
+                type: "stats",
+                props: {
+                    title: "Total Projects",
+                    category: "projects",
+                    statType: "count"
+                }
+            }
+        ]
+    }
+};
+
+export default homeWeddingsConfig;
+```
+
+**Then register it in `src/data/config/configs.ts`:**
+
+```typescript
+import homeWeddings from "./home_weddings";
+
+const homePageConfigs = {
+    weddings: homeWeddings,
+    // Add other industries...
+};
+
+export function getHomeConfig(industry: string): HomeConfig | null {
+    return homePageConfigs[industry as keyof typeof homePageConfigs] || null;
+}
+```
+
+### Dynamic Value Interpolation
+
+Use `{placeholder}` syntax for dynamic values:
+
+-   **`{userTenantId}`** - Current user's tenant membership ID
+    -   Use in filters: `{ "assignees.subjectId": "{userTenantId}" }`
+-   **`{tenantSlug}`** - Current tenant's URL slug
+    -   Use in links: `"/dashboard/{tenantSlug}/projects/{_id}"`
+
+The system automatically replaces these placeholders at runtime.
+
+### Example Use Cases
+
+**Owner Dashboard:**
+```typescript
+dashboardWidgets: {
+    owner: [
+        { type: "stats", props: { title: "Total Revenue", category: "invoices", statType: "sum", field: "totalAmount" } },
+        { type: "upcoming", props: { title: "This Week's Events", category: "events", dateField: "startDate" } },
+        { type: "recent", props: { title: "Recent Clients", category: "clients", limit: 10 } }
+    ]
+}
+```
+
+**Team Member Dashboard:**
+```typescript
+dashboardWidgets: {
+    user: [
+        { type: "upcoming", props: {
+            title: "My Tasks",
+            category: "tasks",
+            filters: { assigneeId: "{userTenantId}", status: "active" },
+            dateField: "dueDate"
+        } }
+    ]
+}
+```
+
+### Technical Details
+
+**Components:**
+- `DashboardWidgets` - Main wrapper component
+- `RecentItemsWidget` - Recent items table
+- `StatsWidget` - Count/sum/average display
+- `UpcomingItemsWidget` - Future-dated items sorted by date
+
+**Reused Components:**
+- `SectionBorder` - Card wrapper
+- `useDashboardData` - Data fetching hook
+- `getByPath` - Nested field access helper
+- `Link` - Navigation
+
+**See:** `apps/base-app/src/data/config/home_weddings.ts` for a complete working example of an industry home config.
+
 ## Relationships Collection
 
 Graph-like relationship tracking between entities using a generic

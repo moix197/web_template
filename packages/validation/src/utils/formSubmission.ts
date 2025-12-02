@@ -89,6 +89,27 @@ const validationsPerField: any = {
     mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
 };
 
+/**
+ * Checks if a value is considered "empty" for optional field validation
+ *
+ * Empty values:
+ * - undefined (field not in payload)
+ * - null (explicitly cleared)
+ * - "" (empty string from inputs)
+ * - [] (empty array from multi-select)
+ *
+ * @param value - The value to check
+ * @returns true if value is empty, false otherwise
+ */
+function isValueEmpty(value: any): boolean {
+    return (
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0)
+    );
+}
+
 //TODO: I WANT TO ADD ZOD OR OTHER VALIDATION
 // LIBRARY AS VALIDATION METHOD BUT
 //  THERE'S OTHER PRIORITIES, LEAVING THIS HERE FOR WHEN THE
@@ -119,9 +140,9 @@ function validate(key: any, value: any, items: any, validationValues: any) {
         result: [],
     };
 
-    // Check if validation type exists for this field
-    const validationType = validationValues[key];
-    if (!validationType) {
+    // Check if validation metadata exists for this field
+    const validationMeta = validationValues[key];
+    if (!validationMeta) {
         // SECURITY CHECK: Determine if this is a parent object of nested fields
         const isParentOfNestedFields = Object.keys(validationValues).some(
             (fieldName) => fieldName.startsWith(key + ".")
@@ -145,6 +166,25 @@ function validate(key: any, value: any, items: any, validationValues: any) {
             });
             return obj;
         }
+    }
+
+    // Extract validation type and required flag
+    // Support both old format (string) and new format (object) for backward compatibility
+    const validationType =
+        typeof validationMeta === "string"
+            ? validationMeta
+            : validationMeta.validation;
+    const isRequired =
+        typeof validationMeta === "string"
+            ? true // Old format defaults to required
+            : validationMeta.required !== false; // New format: default to true if undefined
+
+    // CRITICAL FIX: Skip validation for optional fields with empty values
+    // When required: false AND value is empty → allow the field (no validation)
+    // When required: false AND value is PROVIDED → run validation normally
+    // When required: true → always validate (preserves current behavior)
+    if (!isRequired && isValueEmpty(value)) {
+        return { err: false, name: key, result: [] };
     }
 
     // Get validation functions array with defensive fallback

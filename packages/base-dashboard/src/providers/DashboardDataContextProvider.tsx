@@ -176,7 +176,7 @@ function DashboardDataContainer({
             // Return undefined if this request was superseded (race condition)
             if (requestId !== lastSystemReqIdRef.current) {
                 inflightSystemRef.current.delete(key);
-                return undefined;
+                return { data: [], metadata: { allowed: false } };
             }
             if (response?.err) {
                 console.error(
@@ -232,7 +232,8 @@ function DashboardDataContainer({
             }::${filterKey}`;
 
             // Return undefined if request is already inflight (caller handles with optional chaining)
-            if (inflightRef.current.has(key)) return undefined;
+            if (inflightRef.current.has(key))
+                return { data: [], metadata: { allowed: false } };
 
             // Check if we have ANY params (filters or sorting)
             const hasAnyParams = Object.keys(mergedFilters).length > 0;
@@ -278,7 +279,8 @@ function DashboardDataContainer({
             // Return undefined if this request was superseded by a newer one (race condition)
             if (currentReqId !== lastReqIdRef.current.get(category)) {
                 inflightRef.current.delete(key);
-                return undefined;
+                return { data: [], metadata: { allowed: false } };
+                //return undefined;
             }
             if (response?.err) {
                 console.error(

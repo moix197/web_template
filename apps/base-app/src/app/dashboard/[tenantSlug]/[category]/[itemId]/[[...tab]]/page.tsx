@@ -161,12 +161,14 @@ function CategoryTabs() {
         <div>
             {existingValues && (
                 <main className="flex-1  py-6 p-0 md:px-0 md:py-0 flex flex-wrap">
-                    <div className="w-full flex justify-start items-center uppercase mb-6 gap-2  ">
-                        <div>{Icon && <Icon size={25} />}</div>
-                        <TitleLg>
-                            {config[category]?.data?.singularName} - Update
-                        </TitleLg>
-                    </div>
+                    {config[category]?.data?.singularName && (
+                        <div className="w-full flex justify-start items-center uppercase mb-6 gap-2  ">
+                            <div>{Icon && <Icon size={25} />}</div>
+                            <TitleLg>
+                                {config[category]?.data?.singularName} - Update
+                            </TitleLg>
+                        </div>
+                    )}
                     <MainWithTabs
                         existingValues={existingValues}
                         category={category}

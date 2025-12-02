@@ -48,7 +48,25 @@ export function useDashboardData(
         const slice = getNestedValue(ctx, category);
 
         const apply = (val: any) => {
+            if (category == "projects") {
+                console.log("[apply] Called with:", {
+                    isArray: Array.isArray(val),
+                    length: Array.isArray(val) ? val.length : "N/A",
+                    individualItem,
+                    val,
+                });
+            }
             if (individualItem && Array.isArray(val)) {
+                if (category == "projects") {
+                    console.log("val", val);
+                }
+
+                // If array is empty, data is still loading - don't set to null
+                // This prevents false redirects before backend data arrives
+                if (val.length === 0) {
+                    return; // Keep current state (usually {})
+                }
+
                 const found =
                     val.find((item: any) => {
                         if (typeof individualItem == "string") {
