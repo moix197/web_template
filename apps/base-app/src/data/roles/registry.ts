@@ -221,7 +221,7 @@ export const industryRoleRegistry: Record<
                     read: ["planName", "seqId", "_id"],
                 },
                 tasks: {
-                    update: ["status"],
+                    update: ["status", "delivrables"],
                     read: [
                         "title",
                         "priority",
@@ -314,7 +314,7 @@ export const industryRoleRegistry: Record<
                     read: ["planName", "seqId", "_id"],
                 },
                 tasks: {
-                    update: ["status"],
+                    update: ["status", "delivrables"],
                     read: [
                         "title",
                         "priority",

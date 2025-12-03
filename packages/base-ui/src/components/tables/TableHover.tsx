@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
-import { Badge } from "flowbite-react";
+import { Badge } from "../badges/Badge";
 import { SortToggle } from "./SortToggle";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { SectionBorder } from "../borders/SectionBorder";

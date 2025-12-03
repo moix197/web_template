@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { Avatar, Select } from "flowbite-react";
+import { Select } from "../forms/Select";
+import { Avatar } from "../avatars/Avatar";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useNotificationActions } from "@moix197/notifications";
 import { postCall } from "../../utils/helpers";
@@ -116,16 +117,9 @@ export function InlineCommentForm({
                 onClick={() => setIsExpanded(true)}
             >
                 <Avatar
-                    placeholderInitials={
-                        currentUserTenant?.display?.name
-                            ?.split(" ")
-                            .map((n: string) => n[0])
-                            .join("")
-                            .toUpperCase()
-                            .slice(0, 2) || "?"
-                    }
-                    rounded
-                    size="sm"
+                    name={currentUserTenant?.display?.name}
+                    img={currentUserTenant?.display?.image}
+                    alt={currentUserTenant?.display?.name || "User"}
                 />
                 <span className="w-full p-3 text-sm bg-fourth border rounded-lg border-gray-600 text-gray-500 dark:text-gray-400">
                     Write a comment...
@@ -138,16 +132,9 @@ export function InlineCommentForm({
     return (
         <div className="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
             <Avatar
-                placeholderInitials={
-                    currentUserTenant?.display?.name
-                        ?.split(" ")
-                        .map((n: string) => n[0])
-                        .join("")
-                        .toUpperCase()
-                        .slice(0, 2) || "?"
-                }
-                rounded
-                size="sm"
+                name={currentUserTenant?.display?.name}
+                img={currentUserTenant?.display?.image}
+                alt={currentUserTenant?.display?.name || "User"}
             />
 
             <div className="flex-1 space-y-3">
@@ -167,15 +154,12 @@ export function InlineCommentForm({
                     <Select
                         value={visibility}
                         onChange={(e) => setVisibility(e.target.value)}
+                        options={visibilityOptions.map((opt: any) => ({
+                            value: opt.value,
+                            label: opt.name
+                        }))}
                         className="text-sm max-w-[200px]"
-                        sizing="sm"
-                    >
-                        {visibilityOptions.map((option: any) => (
-                            <option key={option.value} value={option.value}>
-                                {option.name}
-                            </option>
-                        ))}
-                    </Select>
+                    />
 
                     {/* Action buttons */}
                     <div className="flex gap-2">

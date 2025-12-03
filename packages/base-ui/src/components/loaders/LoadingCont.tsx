@@ -1,87 +1,62 @@
 import React from "react";
-import { Spinner } from "flowbite-react";
+import { Loader2 } from "lucide-react";
+import { cn } from "../../lib/utils";
 
-//prettier-ignore
-const theme = {
-  "base": "inline animate-spin text-gray-200",
-  "color": {
-    "default": "fill-primary-600",
-    "failure": "fill-red-600",
-    "gray": "fill-gray-600",
-    "third": "fill-third",
-    "info": "fill-cyan-600",
-    "pink": "fill-pink-600",
-    "purple": "fill-purple-600",
-    "success": "fill-green-500",
-    "warning": "fill-yellow-400"
-  },
-  "light": {
-    "off": {
-      "base": "dark:text-gray-600",
-      "color": {
-        "default": "",
-        "failure": "",
-        "gray": "dark:fill-gray-300",
-        "info": "",
-        "pink": "",
-        "purple": "",
-        "success": "",
-        "warning": ""
-      }
-    },
-    "on": {
-      "base": "",
-      "color": {
-        "default": "",
-        "failure": "",
-        "gray": "",
-        "info": "",
-        "pink": "",
-        "purple": "",
-        "success": "",
-        "warning": ""
-      }
-    }
-  },
-  "size": {
-    "xs": "h-3 w-3",
-    "sm": "h-4 w-4",
-    "md": "h-6 w-6",
-    "lg": "h-8 w-8",
-    "xl": "h-10 w-10"
-  }
-}
+// Map size variants to Tailwind classes
+const sizeMap = {
+	xs: "h-3 w-3",
+	sm: "h-4 w-4",
+	md: "h-6 w-6",
+	lg: "h-8 w-8",
+	xl: "h-10 w-10",
+};
+
+// Map color variants to Tailwind classes (matching existing theme)
+const colorMap = {
+	default: "text-primary-600",
+	failure: "text-red-600",
+	gray: "text-gray-600 dark:text-gray-300",
+	third: "text-third",
+	info: "text-cyan-600",
+	pink: "text-pink-600",
+	purple: "text-purple-600",
+	success: "text-green-500",
+	warning: "text-yellow-400",
+};
+
 interface LoadingContProps {
-    className?: string;
-    children?: React.ReactNode;
-    isLoading: boolean;
-    size?: "xs" | "sm" | "md" | "lg" | "xl";
-    color?: "info" | "success" | "failure" | "warning" | "pink" | "purple";
+	className?: string;
+	children?: React.ReactNode;
+	isLoading: boolean;
+	size?: "xs" | "sm" | "md" | "lg" | "xl";
+	color?: "info" | "success" | "failure" | "warning" | "pink" | "purple" | "default" | "gray" | "third";
 }
 
 function LoadingCont({
-    className,
-    children,
-    isLoading = false,
-    size = "md",
-    color,
+	className,
+	children,
+	isLoading = false,
+	size = "md",
+	color = "default",
 }: LoadingContProps) {
-    return (
-        <>
-            {isLoading ? (
-                <div className={className}>
-                    <Spinner
-                        aria-label="Loading Button"
-                        size={size}
-                        theme={theme}
-                        color={color || undefined}
-                    ></Spinner>
-                </div>
-            ) : (
-                children && children
-            )}
-        </>
-    );
+	return (
+		<>
+			{isLoading ? (
+				<div className={cn("flex items-center justify-center", className)}>
+					<Loader2
+						className={cn(
+							"animate-spin",
+							sizeMap[size],
+							colorMap[color]
+						)}
+						aria-label="Loading"
+					/>
+				</div>
+			) : (
+				children && children
+			)}
+		</>
+	);
 }
 
 export { LoadingCont };

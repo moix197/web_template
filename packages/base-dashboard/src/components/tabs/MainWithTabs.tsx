@@ -1,4 +1,4 @@
-import { Tabs, TabItem, TabsProps, type TabsRef } from "flowbite-react";
+import { Tabs, TabItem, type TabsRef } from "@moix197/base-ui";
 import { CustomTabStyles } from "../../types/flowbite";
 import {
     useEffect,
@@ -95,7 +95,7 @@ const theme = {
 	"tabpanel": "py-0"
   }
 
-interface MainWithTabsProps extends Omit<TabsProps, "children"> {
+interface MainWithTabsProps {
     children?: ReactNode;
     variant?: CustomTabStyles;
     className?: string;
@@ -303,7 +303,6 @@ const MainWithTabs = memo(function MainWithTabs({
 
     return (
         <Tabs
-            theme={theme}
             aria-label="Tabs with underline"
             variant={
                 arrayListItems.length == 0 &&

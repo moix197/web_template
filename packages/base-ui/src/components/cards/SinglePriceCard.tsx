@@ -1,4 +1,5 @@
-import { Card, Tooltip } from "flowbite-react";
+import { Card } from "../ui/card";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { FaRegCheckCircle } from "@react-icons/all-files/fa/FaRegCheckCircle";
 import { IoIosCloseCircleOutline } from "@react-icons/all-files/io/IoIosCloseCircleOutline";
 import { SolidButton } from "../buttons/GeneralButtons";
@@ -69,9 +70,16 @@ const SinglePriceCard = ({
 												</div>
 												{itemValue?.hint && (
 													<div>
-														<Tooltip content={itemValue?.hint} placement="left">
-															<BsExclamationCircle className="ml-2 mt-1 text-yellow-600 justify-self-end cursor-pointer"></BsExclamationCircle>
-														</Tooltip>
+														<TooltipProvider>
+															<Tooltip>
+																<TooltipTrigger asChild>
+																	<BsExclamationCircle className="ml-2 mt-1 text-yellow-600 justify-self-end cursor-pointer" />
+																</TooltipTrigger>
+																<TooltipContent side="left">
+																	<p>{itemValue.hint}</p>
+																</TooltipContent>
+															</Tooltip>
+														</TooltipProvider>
 													</div>
 												)}
 											</div>
