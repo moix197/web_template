@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Blockquote, Rating, RatingStar } from "flowbite-react";
+import { Blockquote } from "../ui/blockquote";
+import { Rating, RatingStar } from "../ui/rating";
 
 interface Props {
 	items:

@@ -14,6 +14,7 @@ const config: Config = {
                 screen: "100svh",
             },
             colors: {
+                // Existing custom colors (KEEP ALL)
                 text: "#000",
                 primary: "var(--color-primary)",
                 "primary-600": "#111827",
@@ -27,6 +28,33 @@ const config: Config = {
                 success: "var(--color-success)",
                 "success-strong": "var(--color-success-strong)",
                 successStrong: "#064E3B",
+
+                // shadcn/ui CSS variables
+                border: "hsl(var(--border))",
+                input: "hsl(var(--input))",
+                ring: "hsl(var(--ring))",
+                background: "hsl(var(--background))",
+                foreground: "hsl(var(--foreground))",
+                destructive: {
+                    DEFAULT: "hsl(var(--destructive))",
+                    foreground: "hsl(var(--destructive-foreground))",
+                },
+                muted: {
+                    DEFAULT: "hsl(var(--muted))",
+                    foreground: "hsl(var(--muted-foreground))",
+                },
+                accent: {
+                    DEFAULT: "hsl(var(--accent))",
+                    foreground: "hsl(var(--accent-foreground))",
+                },
+                popover: {
+                    DEFAULT: "hsl(var(--popover))",
+                    foreground: "hsl(var(--popover-foreground))",
+                },
+                card: {
+                    DEFAULT: "hsl(var(--card))",
+                    foreground: "hsl(var(--card-foreground))",
+                },
             },
             backgroundImage: {
                 paperBg: "url(/images/bg/paper_bg.jpg)",
@@ -76,6 +104,13 @@ const config: Config = {
             lineHeight: {
                 relaxed: "1.6",
                 prose: "1.65",
+            },
+
+            // shadcn/ui border radius
+            borderRadius: {
+                lg: "var(--radius)",
+                md: "calc(var(--radius) - 2px)",
+                sm: "calc(var(--radius) - 4px)",
             },
             keyframes: {
                 // === Fades ===
@@ -231,6 +266,7 @@ const config: Config = {
         },
     },
     plugins: [
+        require("tailwindcss-animate"),
         function ({ addVariant }: { addVariant: Function }) {
             addVariant("child", "& > *");
             addVariant("child-hover", "& > *:hover");

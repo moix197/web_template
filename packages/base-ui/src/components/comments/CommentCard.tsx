@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { Card, Avatar, Badge, Select } from "flowbite-react";
+import { Card } from "../ui/card";
+import { Select } from "../forms/Select";
+import { Badge } from "../badges/Badge";
+import { Avatar } from "../avatars/Avatar";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
@@ -13,7 +16,10 @@ import { useDashboardData } from "@moix197/dashboard";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
-    () => import("@moix197/text-editor").then((mod) => ({ default: mod.MentionTextarea })),
+    () =>
+        import("@moix197/text-editor").then((mod) => ({
+            default: mod.MentionTextarea,
+        })),
     {
         ssr: false,
         loading: () => (
@@ -173,20 +179,13 @@ export function CommentCard({
 
     return (
         <>
-            <Card className="mb-3">
+            <Card className="mb-3 p-6">
                 <div className="flex items-start gap-3">
                     {/* Avatar */}
                     <Avatar
-                        placeholderInitials={
-                            comment?.createdByDisplay?.name
-                                ?.split(" ")
-                                .map((n: string) => n[0])
-                                .join("")
-                                .toUpperCase()
-                                .slice(0, 2) || "?"
-                        }
-                        rounded
-                        size="sm"
+                        name={comment?.createdByDisplay?.name}
+                        img={comment?.createdByDisplay?.image}
+                        alt={comment?.createdByDisplay?.name || "User"}
                     />
 
                     <div className="flex-1">
@@ -226,9 +225,10 @@ export function CommentCard({
                                         checkConfirmation={true}
                                         confirmationData={{
                                             titleText: "Delete Comment",
-                                            bodyText: "Are you sure you want to delete this comment? This action cannot be undone.",
+                                            bodyText:
+                                                "Are you sure you want to delete this comment? This action cannot be undone.",
                                             confirmText: "Delete",
-                                            actionColor: "!bg-red-600"
+                                            actionColor: "!bg-red-600",
                                         }}
                                         className="p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                                         color="light"
@@ -261,21 +261,14 @@ export function CommentCard({
                                         onChange={(e) =>
                                             setEditVisibility(e.target.value)
                                         }
-                                        className="text-sm"
-                                        style={{ maxWidth: "200px" }}
-                                        sizing="sm"
-                                    >
-                                        {visibilityOptions.map(
-                                            (option: any) => (
-                                                <option
-                                                    key={option.value}
-                                                    value={option.value}
-                                                >
-                                                    {option.name}
-                                                </option>
-                                            )
+                                        options={visibilityOptions.map(
+                                            (opt: any) => ({
+                                                value: opt.value,
+                                                label: opt.name,
+                                            })
                                         )}
-                                    </Select>
+                                        className="text-sm"
+                                    />
 
                                     {/* Action buttons */}
                                     <div className="flex gap-2">

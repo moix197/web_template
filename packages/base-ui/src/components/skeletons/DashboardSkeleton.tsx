@@ -1,6 +1,6 @@
 "use client";
 
-import { Card } from "flowbite-react";
+import { Card } from "../ui/card";
 
 /**
  * DashboardSkeleton - Loading skeleton for dashboard

@@ -17,6 +17,24 @@
     --color-error-strong: theme(colors.red.800);
     --color-success: theme(colors.green.600);
     --color-success-strong: theme(colors.green.800);
+
+    /* shadcn/ui variables - UPDATED to use project colors */
+    --background: 249 249 249; /* matches --color-primary #f9f9f9 */
+    --foreground: 31 41 55; /* matches --color-secondary gray.800 */
+    --card: 249 249 249; /* matches primary */
+    --card-foreground: 31 41 55; /* matches secondary */
+    --popover: 249 249 249; /* matches primary */
+    --popover-foreground: 31 41 55; /* matches secondary */
+    --muted: 229 231 235; /* gray.200 - lighter than primary */
+    --muted-foreground: 107 114 128; /* gray.500 - muted text */
+    --accent: 29 78 216; /* matches --color-third #1d4ed8 */
+    --accent-foreground: 249 249 249; /* light text on accent */
+    --destructive: 220 38 38; /* matches --color-error */
+    --destructive-foreground: 249 249 249; /* light text */
+    --border: 209 213 219; /* gray.300 - matches fourth */
+    --input: 209 213 219; /* gray.300 - matches fourth */
+    --ring: 29 78 216; /* matches third (blue focus ring) */
+    --radius: 0.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -38,6 +56,23 @@
     --color-error-strong: theme(colors.red.800);
     --color-success: theme(colors.green.300);
     --color-success-strong: theme(colors.green.600);
+
+    /* shadcn/ui dark mode variables - UPDATED */
+    --background: 3 7 18; /* matches --color-primary gray.800 */
+    --foreground: 249 249 249; /* matches --color-secondary #f9f9f9 */
+    --card: 3 7 18; /* matches primary */
+    --card-foreground: 249 249 249; /* matches secondary */
+    --popover: 3 7 18; /* matches primary */
+    --popover-foreground: 249 249 249; /* matches secondary */
+    --muted: 17 24 39; /* gray.900 - darker than primary */
+    --muted-foreground: 156 163 175; /* gray.400 - muted text */
+    --accent: 29 78 216; /* matches --color-third #1d4ed8 */
+    --accent-foreground: 249 249 249; /* light text on accent */
+    --destructive: 220 38 38; /* matches --color-error */
+    --destructive-foreground: 249 249 249; /* light text */
+    --border: 17 24 39; /* gray.900 - matches fourth */
+    --input: 17 24 39; /* gray.900 - matches fourth */
+    --ring: 29 78 216; /* matches third (blue focus ring) */
 }
 
 body {
