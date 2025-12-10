@@ -1,4 +1,4 @@
-import { getDataFromDb } from "@moix197/db";
+import { getDataFromDb } from "@moix197/db/server";
 
 /**
  * Query relationships for an entity

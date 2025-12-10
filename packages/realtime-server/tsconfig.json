@@ -2,6 +2,8 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "target": "ES2020",
+        "module": "ESNext", // ← Add this
+        "moduleResolution": "node", // ← Add this (Node.js resolution, not bundler)
         "outDir": "dist",
         "rootDir": "src",
         "noEmit": false,

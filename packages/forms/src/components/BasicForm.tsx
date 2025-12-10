@@ -22,11 +22,6 @@ import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
 import type { ExtractionResult } from "@moix197/base-ui";
 
-const TextEditor = dynamic(
-    () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
-    { ssr: false, loading: () => <div>Loading...</div> }
-);
-
 const ModalFileExplorer = dynamic(
     () =>
         import("@moix197/file_explorer/client").then(

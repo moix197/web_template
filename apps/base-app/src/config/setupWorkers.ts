@@ -3,7 +3,7 @@ import {
     QueueManager,
     QUEUE_NAMES,
 } from "@moix197/queue/server";
-import { initializeSubscriptionWorkers } from "@moix197/payments";
+import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { basicModels } from "@/data/models/models";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import {

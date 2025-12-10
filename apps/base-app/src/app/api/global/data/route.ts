@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb } from "@moix197/db";
+import { getDataFromDb } from "@moix197/db/server";
 
 async function getSystemData(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);

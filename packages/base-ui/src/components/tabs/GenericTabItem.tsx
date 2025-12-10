@@ -4,7 +4,7 @@ import { TabItem } from "../ui/tabs-compat";
 import { ReactNode, FC, SVGProps } from "react";
 
 type GenericTabItemProps = {
-    title: string;
+    title: ReactNode;
     children: ReactNode;
     className?: string;
     disabled?: boolean;

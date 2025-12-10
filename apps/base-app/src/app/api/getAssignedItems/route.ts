@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db";
+import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";

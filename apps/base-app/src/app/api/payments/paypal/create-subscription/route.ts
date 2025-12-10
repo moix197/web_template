@@ -1,14 +1,14 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db";
+import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import {
     PayPalProvider,
     initializePaymentProvider,
     getOrCreateBillingPlan,
-} from "@moix197/payments";
+} from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface CreateSubscriptionRequest {

@@ -1,13 +1,13 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemToDb, getDataFromDb } from "@moix197/db";
+import { addItemToDb, getDataFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import {
     MercadoPagoProvider,
     validateMercadoPagoCredentials,
-} from "@moix197/payments";
+} from "@moix197/payments/server";
 
 interface CheckoutRequestBody {
     planId: string;

@@ -1,0 +1,47 @@
+/**
+ * Server-only exports from @moix197/db
+ *
+ * This file contains exports that depend on the MongoDB driver
+ * and should ONLY be imported in server-side code (API routes, workers, etc.).
+ *
+ * DO NOT import from this file in client-side code or Mongoose model definitions!
+ *
+ * Includes:
+ * - CRUD operations (getDataFromDb, addItemToDb, updateItemFromDb, deleteItemFromDb)
+ * - Database connection management (connectToDatabase)
+ * - Configuration (setDatabaseConfig, getDatabaseConfig)
+ * - Low-level utilities (findOrCreateDocument, findDocuments, insertDocument, etc.)
+ * - Transaction support (addItemsWithTransaction, updateDocumentWithTransaction, etc.)
+ */
+
+// Re-export all server-side CRUD operations
+export {
+    getDataFromDb,
+    updateItemFromDb,
+    addItemToDb,
+    deleteItemFromDb,
+    addItemsWithTransaction,
+    checkIfItemExistsOnDb,
+    getTenantsForUser,
+    type GetDataFromDbProps,
+} from "./server/crud";
+
+// Re-export database connection utilities
+export { connectToDatabase } from "./utils/connection";
+
+// Re-export configuration functions
+export { setDatabaseConfig, getDatabaseConfig } from "./config";
+
+// Re-export low-level CRUD utilities
+export {
+    findOrCreateDocument,
+    findDocuments,
+    insertDocument,
+    insertMultipleDocuments,
+    joinDocuments,
+    updateDocument,
+    bulkUpdateDocuments,
+    deleteDocument,
+    updateDocumentWithTransaction,
+    insertMultipleDocumentsWithTransaction,
+} from "./utils/crud";

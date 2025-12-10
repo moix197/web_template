@@ -1,7 +1,7 @@
 import {
 	findOrCreateDocument as defaultFindOrCreateDocument,
 	insertDocument as defaultInsertDocument,
-} from "@moix197/db";
+} from "@moix197/db/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
 let supabase: SupabaseClient | null = null;

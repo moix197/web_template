@@ -7,7 +7,7 @@ import { cn } from "../../lib/utils";
 type GenericModalProps = {
     isOpen: boolean;
     onClose: () => void;
-    title?: string;
+    title?: ReactNode;
     children: ReactNode;
     dismissible?: boolean;
     size?:
