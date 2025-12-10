@@ -4,9 +4,6 @@ const config: Config = {
     darkMode: "class", // Enable class-based dark mode
     content: [
         "./packages/**/*.{js,ts,jsx,tsx}",
-        ".flowbite-react\\class-list.json",
-        "node_modules/flowbite-react/**/*.{js,ts,jsx,tsx}",
-        "node_modules/flowbite/**/*.{js,ts,jsx,tsx}",
     ],
     theme: {
         extend: {
@@ -55,6 +52,10 @@ const config: Config = {
                     DEFAULT: "hsl(var(--card))",
                     foreground: "hsl(var(--card-foreground))",
                 },
+
+                // Custom app colors
+                "gray-hover": "var(--gray-hover)",
+                "sidenav-active": "hsl(var(--sidenav-active))",
             },
             backgroundImage: {
                 paperBg: "url(/images/bg/paper_bg.jpg)",

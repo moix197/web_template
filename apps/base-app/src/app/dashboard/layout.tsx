@@ -1,6 +1,6 @@
 "use client";
 import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
-import { SideNav, AppLayoutProvider } from "@moix197/base-ui";
+import { SideNav, SidebarProvider, SidebarInset } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext } from "@/DashboardContext";
@@ -166,9 +166,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     });
 
     return (
-        <AppLayoutProvider>
-            <div className="flex h-screen bg-primary">
+        <div className="flex h-screen bg-primary">
+            <SidebarProvider
+                className="flex w-full"
+                style={{ "--sidebar-width": "250px" } as React.CSSProperties}
+            >
                 <SideNav
+                    className="w-[250px] flex-shrink-0"
                     navItems={activeTenant?._id ? navItems : []}
                     user={
                         session?.user
@@ -186,8 +190,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                                 _id: item?._id,
                                 label: item?.name,
                                 url: `/dashboard/${item?.slug}`,
+                                slug: item?.slug,
                             })) || [],
-                        //TODO add config items and pass menu items for this
                         configItems: [
                             {
                                 label: "new workspace",
@@ -208,15 +212,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                             router.push(`/dashboard/${tenant?.slug}`);
                         },
                     }}
-                    title="WebApp"
+                    title="Timioo"
                     activeTenantId={activeTenant?._id}
                 />
-                <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
+                <SidebarInset className="bg-fourth text-secondary flex-1 min-h-fit">
                     {children}
-                </main>
-                <Notification />
-            </div>
-        </AppLayoutProvider>
+                </SidebarInset>
+            </SidebarProvider>
+            <Notification />
+        </div>
     );
 }
 

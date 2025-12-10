@@ -1,9 +1,6 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
 
-@plugin "flowbite-react/plugin/tailwindcss";
-@source "../../../../.flowbite-react/class-list.json";
-
 :root {
     --foreground-rgb: 0, 0, 0;
     --background-start-rgb: 214, 219, 220;
@@ -18,23 +15,27 @@
     --color-success: theme(colors.green.600);
     --color-success-strong: theme(colors.green.800);
 
-    /* shadcn/ui variables - UPDATED to use project colors */
-    --background: 249 249 249; /* matches --color-primary #f9f9f9 */
-    --foreground: 31 41 55; /* matches --color-secondary gray.800 */
-    --card: 249 249 249; /* matches primary */
-    --card-foreground: 31 41 55; /* matches secondary */
-    --popover: 249 249 249; /* matches primary */
-    --popover-foreground: 31 41 55; /* matches secondary */
-    --muted: 229 231 235; /* gray.200 - lighter than primary */
-    --muted-foreground: 107 114 128; /* gray.500 - muted text */
-    --accent: 29 78 216; /* matches --color-third #1d4ed8 */
-    --accent-foreground: 249 249 249; /* light text on accent */
-    --destructive: 220 38 38; /* matches --color-error */
-    --destructive-foreground: 249 249 249; /* light text */
-    --border: 209 213 219; /* gray.300 - matches fourth */
-    --input: 209 213 219; /* gray.300 - matches fourth */
-    --ring: 29 78 216; /* matches third (blue focus ring) */
+    /* shadcn/ui variables - HSL format (Hue Saturation% Lightness%) */
+    --background: 0 0% 98%; /* matches --color-primary #f9f9f9 */
+    --foreground: 217 19% 17%; /* matches --color-secondary gray.800 */
+    --card: 0 0% 98%; /* matches primary */
+    --card-foreground: 217 19% 17%; /* matches secondary */
+    --popover: 0 0% 98%; /* matches primary */
+    --popover-foreground: 217 19% 17%; /* matches secondary */
+    --muted: 220 13% 91%; /* gray.200 - lighter than primary */
+    --muted-foreground: 220 9% 46%; /* gray.500 - muted text */
+    --accent: 217 91% 48%; /* matches --color-third #1d4ed8 */
+    --accent-foreground: 0 0% 98%; /* light text on accent */
+    --destructive: 0 84% 51%; /* matches --color-error */
+    --destructive-foreground: 0 0% 98%; /* light text */
+    --border: 220 13% 84%; /* gray.300 - matches fourth */
+    --input: 220 13% 84%; /* gray.300 - matches fourth */
+    --ring: 217 91% 48%; /* matches third (blue focus ring) */
     --radius: 0.5rem;
+
+    /* Custom app-specific colors */
+    --gray-hover: theme(colors.gray.300); /* Light hover for sidenav items */
+    --sidenav-active: 217 91% 95%; /* Active/selected sidenav item */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -57,22 +58,26 @@
     --color-success: theme(colors.green.300);
     --color-success-strong: theme(colors.green.600);
 
-    /* shadcn/ui dark mode variables - UPDATED */
-    --background: 3 7 18; /* matches --color-primary gray.800 */
-    --foreground: 249 249 249; /* matches --color-secondary #f9f9f9 */
-    --card: 3 7 18; /* matches primary */
-    --card-foreground: 249 249 249; /* matches secondary */
-    --popover: 3 7 18; /* matches primary */
-    --popover-foreground: 249 249 249; /* matches secondary */
-    --muted: 17 24 39; /* gray.900 - darker than primary */
-    --muted-foreground: 156 163 175; /* gray.400 - muted text */
-    --accent: 29 78 216; /* matches --color-third #1d4ed8 */
-    --accent-foreground: 249 249 249; /* light text on accent */
-    --destructive: 220 38 38; /* matches --color-error */
-    --destructive-foreground: 249 249 249; /* light text */
-    --border: 17 24 39; /* gray.900 - matches fourth */
-    --input: 17 24 39; /* gray.900 - matches fourth */
-    --ring: 29 78 216; /* matches third (blue focus ring) */
+    /* shadcn/ui dark mode variables - HSL format */
+    --background: 217 33% 10%; /* matches --color-primary gray.800 */
+    --foreground: 0 0% 90%; /* matches --color-secondary #f9f9f9 */
+    --card: 217 33% 10%; /* matches primary */
+    --card-foreground: 0 0% 90%; /* matches secondary */
+    --popover: 217 33% 10%; /* matches primary */
+    --popover-foreground: 0 0% 90%; /* matches secondary */
+    --muted: 222 47% 11%; /* gray.900 - darker than primary */
+    --muted-foreground: 220 9% 65%; /* gray.400 - muted text */
+    --accent: 217 91% 48%; /* matches --color-third #1d4ed8 */
+    --accent-foreground: 0 0% 90%; /* light text on accent */
+    --destructive: 0 84% 51%; /* matches --color-error */
+    --destructive-foreground: 0 0% 90%; /* light text */
+    --border: 222 47% 11%; /* gray.900 - matches fourth */
+    --input: 222 47% 11%; /* gray.900 - matches fourth */
+    --ring: 217 91% 48%; /* matches third (blue focus ring) */
+
+    /* Custom app-specific colors - Dark mode */
+    --gray-hover: theme(colors.gray.600); /* Light hover for sidenav items */
+    --sidenav-active: 217 91% 20%; /* Active/selected sidenav item (slightly lighter) */
 }
 
 body {

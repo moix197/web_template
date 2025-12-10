@@ -18,7 +18,7 @@
     "dependencies": {
         "react": "*",
         "react-dom": "*",
-        "flowbite-react": "*"
+        "sonner": "^2.0.7"
     },
     "devDependencies": {
         "postcss": "*",

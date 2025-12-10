@@ -1,45 +1,15 @@
 "use client";
 
-import { Dropdown, DropdownItem } from "flowbite-react";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { useState } from "react";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
-
-// prettier-ignore
-const theme = {
-    "arrowIcon": "ml-2 h-4 w-4",
-    "content": "py-1 focus:outline-none bg-primary dark:bg-primary border border-gray-700 rounded-lg shadow-lg",
-    "floating": {
-        "animation": "transition-opacity",
-        "arrow": {
-            "base": "absolute z-10 h-2 w-2 rotate-45",
-            "style": {
-                "dark": "bg-primary dark:bg-primary",
-                "light": "bg-primary",
-                "auto": "bg-primary dark:bg-primary"
-            },
-            "placement": "-4px"
-        },
-        "base": "z-50 w-fit divide-y divide-gray-100 rounded shadow focus:outline-none bg-primary dark:bg-primary",
-        "content": "py-1 text-sm text-gray-700 dark:text-gray-200",
-        "divider": "my-1 h-px bg-gray-100 dark:bg-gray-600",
-        "header": "block px-4 py-2 text-sm text-gray-700 dark:text-gray-200",
-        "hidden": "invisible opacity-0",
-        "item": {
-            "container": "",
-            "base": "flex w-full cursor-pointer items-center justify-start px-4 py-2 text-sm text-gray-700 hover:bg-gray-600 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-600 dark:hover:text-secondary dark:focus:bg-gray-600 dark:focus:text-secondary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
-            "icon": "mr-2 h-4 w-4"
-        },
-        "style": {
-            "dark": "bg-primary dark:bg-primary text-secondary dark:text-secondary",
-            "light": "bg-primary text-secondary",
-            "auto": "bg-primary dark:bg-primary text-secondary dark:text-secondary"
-        },
-        "target": "w-fit"
-    },
-    "inlineWrapper": "flex items-center"
-};
 
 export interface DropdownAction {
     icon?: React.ComponentType<{ className?: string }>;
@@ -119,11 +89,7 @@ export function DropdownButton({
 
     const handleConfirm = async (e: React.MouseEvent) => {
         if (pendingAction) {
-            await executeAction(
-                pendingAction.action,
-                pendingAction.index,
-                e
-            );
+            await executeAction(pendingAction.action, pendingAction.index, e);
         }
         setConfirmModalOpen(false);
         setPendingAction(null);
@@ -140,11 +106,8 @@ export function DropdownButton({
 
     return (
         <>
-            <Dropdown
-                theme={theme}
-                label=""
-                dismissOnClick={true}
-                renderTrigger={() => (
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                     <button
                         type="button"
                         title={popoverText}
@@ -155,44 +118,49 @@ export function DropdownButton({
                             <span className="ml-2">{triggerLabel}</span>
                         )}
                     </button>
-                )}
-            >
-                {items.map((action, index) => {
-                    const isLoading =
-                        action.loading || loadingStates[index] || false;
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                    align="end"
+                    className="bg-primary border-gray-hover"
+                >
+                    {items.map((action, index) => {
+                        const isLoading =
+                            action.loading || loadingStates[index] || false;
+                        const IconComponent = action.icon;
 
-                    // Only include icon prop if we have a valid icon component
-                    const iconProp =
-                        !isLoading &&
-                        action.icon &&
-                        typeof action.icon === "function"
-                            ? { icon: action.icon as any }
-                            : {};
-
-                    return (
-                        <DropdownItem
-                            key={index}
-                            {...iconProp}
-                            onClick={() => handleItemClick(action, index, null)}
-                            disabled={action.disabled || isLoading}
-                            className={action.className}
-                        >
-                            {isLoading ? (
-                                <div className="flex items-center gap-2">
-                                    <LoadingCont
-                                        isLoading={true}
-                                        size="sm"
-                                        color="info"
-                                    />
-                                    <span>{action.label}</span>
-                                </div>
-                            ) : (
-                                action.label
-                            )}
-                        </DropdownItem>
-                    );
-                })}
-            </Dropdown>
+                        return (
+                            <DropdownMenuItem
+                                key={index}
+                                onClick={(e) =>
+                                    handleItemClick(action, index, e)
+                                }
+                                disabled={action.disabled || isLoading}
+                                className={`cursor-pointer ${
+                                    action.className || ""
+                                }`}
+                            >
+                                {isLoading ? (
+                                    <div className="flex items-center gap-2">
+                                        <LoadingCont
+                                            isLoading={true}
+                                            size="sm"
+                                            color="info"
+                                        />
+                                        <span>{action.label}</span>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {IconComponent && (
+                                            <IconComponent className="mr-2 h-4 w-4" />
+                                        )}
+                                        {action.label}
+                                    </>
+                                )}
+                            </DropdownMenuItem>
+                        );
+                    })}
+                </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Confirmation Modal */}
             {pendingAction?.action.confirmModal && (

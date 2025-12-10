@@ -1,4 +1,4 @@
-import { ToggleSwitch } from "flowbite-react";
+import { Switch } from "@moix197/base-ui";
 import InputText from "./InputText";
 
 interface ToggleProps {
@@ -35,18 +35,13 @@ function Toggle({
                                     </span>
                                 )}
                             </span>
-                            <ToggleSwitch
-                                onChange={() => {
-                                    value.value = !value.value;
-                                    setValue(value);
-                                }}
+                            <Switch
                                 checked={value?.value}
                                 disabled={disable}
-                                className={`toggle toggle-primary  ${
-                                    value?.value
-                                        ? "!bg-third border-third hover:bg-third"
-                                        : "bg-red-400 border-red-400 hover:bg-red-400"
-                                }`}
+                                onCheckedChange={(checked) => {
+                                    value.value = checked;
+                                    setValue(value);
+                                }}
                             />
                         </label>
                     </div>

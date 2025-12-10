@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
-import { Button } from "flowbite-react";
 import { Card } from "../ui/card";
 import InputText from "@moix197/forms/src/components/InputText";
 import { SolidButton } from "../buttons/GeneralButtons";
@@ -163,7 +162,7 @@ function DataFilter({
 
             {/* Filter Panel */}
             {isExpanded && (
-                <Card className="border border-gray-600 bg-primary">
+                <Card className="border border-gray-600 bg-primary p-4">
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 mb-4">
                             <FaSearchAlt className="w-4 h-4 text-secondary" />
@@ -217,7 +216,11 @@ function DataFilter({
                             ))}
 
                             {/* Render custom filters */}
-                            {renderCustomFilters && renderCustomFilters(handleFilterChange, filters)}
+                            {renderCustomFilters &&
+                                renderCustomFilters(
+                                    handleFilterChange,
+                                    filters
+                                )}
                         </div>
 
                         <div className="flex justify-between items-center pt-4 border-t border-gray-600">
@@ -232,21 +235,21 @@ function DataFilter({
                             </span>
 
                             <div className="flex gap-2">
-                                <Button
+                                <SolidButton
                                     color="light"
                                     size="sm"
                                     onClick={handleClearFilters}
                                     disabled={!hasActiveFilters}
                                 >
                                     Clear All
-                                </Button>
-                                <Button
+                                </SolidButton>
+                                <SolidButton
                                     color="blue"
                                     size="sm"
                                     onClick={toggleExpanded}
                                 >
                                     Done
-                                </Button>
+                                </SolidButton>
                             </div>
                         </div>
                     </div>

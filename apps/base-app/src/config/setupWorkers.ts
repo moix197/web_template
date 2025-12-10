@@ -5,7 +5,6 @@ import {
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb } from "@moix197/db";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import {
     initializeEmailWorkers,
@@ -145,11 +144,11 @@ function setupWorkers() {
                 console.log("[Setup] Email workers initialized");
 
                 // Initialize scheduled job workers
-                await initializeScheduledJobWorkers({
+                /*await initializeScheduledJobWorkers({
                     models: basicModels,
                     systemTenantId,
                     getDataFromDb,
-                });
+                });*/
 
                 console.log("[Setup] Scheduled job workers initialized");
 

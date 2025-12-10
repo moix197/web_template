@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal, ModalHeader, ModalBody } from "flowbite-react";
+import { Modal, ModalHeader, ModalBody, Badge } from "@moix197/base-ui";
 import { useState } from "react";
 import { SectionBorder, SolidButton } from "@moix197/base-ui";
 import { FaCheck } from "@react-icons/all-files/fa/FaCheck";
@@ -14,61 +14,6 @@ import { useNotificationActions } from "@moix197/notifications";
 import { getNestedValue } from "@moix197/helpers";
 import FormDrawer from "./FormDrawer";
 import FormInline from "./FormInline";
-
-//prettier-ignore
-const theme = {
-    "root": {
-      "base": "fixed inset-x-0 top-0 z-40 h-screen overflow-y-auto overflow-x-hidden md:inset-0 md:h-full",
-      "show": {
-        "on": "flex bg-primary/80 cursor",
-        "off": "hidden"
-      },
-      "sizes": {
-        "sm": "max-w-sm",
-        "md": "max-w-md",
-        "lg": "max-w-lg",
-        "xl": "max-w-xl",
-        "2xl": "max-w-2xl",
-        "3xl": "max-w-3xl",
-        "4xl": "max-w-4xl",
-        "5xl": "max-w-5xl",
-        "6xl": "max-w-6xl",
-        "7xl": "max-w-7xl"
-      },
-      "positions": {
-        "top-left": "items-start justify-start",
-        "top-center": "items-start justify-center",
-        "top-right": "items-start justify-end",
-        "center-left": "items-center justify-start",
-        "center": "items-center justify-center",
-        "center-right": "items-center justify-end",
-        "bottom-right": "items-end justify-end",
-        "bottom-center": "items-end justify-center",
-        "bottom-left": "items-end justify-start"
-      }
-    },
-    "content": {
-      "base": "rounded-lg  bg-primary shadow-black-xs relative h-full w-full  md:h-auto",
-      "inner": "relative flex max-h-[90dvh] flex-col rounded-lg bg-primary shadow dark:bg-gray-700"
-    },
-    "body": {
-      "base": "flex-1 bg-primary overflow-auto p-6",
-      "popup": "pt-0"
-    },
-    "header": {
-      "base": "flex items-start  bg-primary justify-between rounded-t border-b p-5 dark:border-gray-600",
-      "popup": "border-b-0 p-2",
-      "title": "text-xl font-medium text-secondary dark:text-secondary",
-      "close": {
-        "base": "!cursor-pointer ml-auto inline-flex items-center rounded-lg bg-transparent p-1.5 text-sm text-gray-400 hover:bg-gray-200 hover:text-secondary dark:hover:bg-gray-600 dark:hover:text-secondary",
-        "icon": "h-5 w-5"
-      }
-    },
-    "footer": {
-      "base": "flex items-center space-x-2 rounded-b border-gray-200 p-6 dark:border-gray-600",
-      "popup": "border-t"
-    }
-  }
 
 interface RelatedListInputProps {
     existingValues: any[];
@@ -187,33 +132,40 @@ function RelatedListInput({
         return true;
     }
 
-    // Get status badge color (configurable or default)
-    function getStatusColor(status: string): string {
+    // Get status badge variant (configurable or default)
+    function getStatusVariant(
+        status: string
+    ): "warning" | "success" | "failure" | "gray" {
         const statusColors = relatedItem?.statusColors || {};
-        const colorMap: Record<string, string> = {
-            yellow: "bg-yellow-500/20 text-yellow-400 border-yellow-500/50",
-            green: "bg-green-500/20 text-green-400 border-green-500/50",
-            red: "bg-red-500/20 text-red-400 border-red-500/50",
-            blue: "bg-blue-500/20 text-blue-400 border-blue-500/50",
+
+        // Map configured colors to Badge variants
+        const colorToVariant: Record<
+            string,
+            "warning" | "success" | "failure" | "gray"
+        > = {
+            yellow: "warning",
+            green: "success",
+            red: "failure",
+            blue: "gray",
         };
 
         const configuredColor = statusColors[status];
-        if (configuredColor && colorMap[configuredColor]) {
-            return colorMap[configuredColor];
+        if (configuredColor && colorToVariant[configuredColor]) {
+            return colorToVariant[configuredColor];
         }
 
-        // Fallback to default colors
+        // Fallback to default status-based variants
         switch (status) {
             case "pending":
-                return "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
+                return "warning";
             case "accepted":
             case "active":
-                return "bg-green-500/20 text-green-400 border-green-500/50";
+                return "success";
             case "declined":
             case "cancelled":
-                return "bg-red-500/20 text-red-400 border-red-500/50";
+                return "failure";
             default:
-                return "bg-gray-500/20 text-gray-400 border-gray-500/50";
+                return "gray";
         }
     }
 
@@ -309,13 +261,14 @@ function RelatedListInput({
                                                     </span>
                                                     {field.value ===
                                                     "status" ? (
-                                                        <span
-                                                            className={`px-2 w-min py-0.5 rounded border text-xs font-medium ${getStatusColor(
+                                                        <Badge
+                                                            color={getStatusVariant(
                                                                 value
-                                                            )}`}
+                                                            )}
+                                                            className="text-xs"
                                                         >
                                                             {value}
-                                                        </span>
+                                                        </Badge>
                                                     ) : (
                                                         <span className="text-secondary text-sm">
                                                             {value || "-"}
@@ -485,22 +438,23 @@ function RelatedListInput({
                             <span className="text-[10px] ">review </span>
                             {relatedItem?.label}
                         </span>
-                        <span className="ml-2 px-3 py-1 bg-primary rounded-full text-md text-secondary">
-                            {itemCount}
-                        </span>
+                        <Badge className="ml-2 text-md">{itemCount}</Badge>
                     </span>
                 </SolidButton>
             </SectionBorder>
             <Modal
-                theme={theme}
                 show={openModal}
                 dismissible
                 onClose={() => setOpenModal(false)}
-                className="z-10"
                 size="2xl"
             >
                 <ModalHeader className="uppercase">
-                    {relatedItem?.label} ({itemCount})
+                    <span className="flex items-center gap-3">
+                        <span>{relatedItem?.label}</span>
+                        <Badge className="text-sm normal-case">
+                            {itemCount}
+                        </Badge>
+                    </span>
                 </ModalHeader>
                 <ModalBody>{renderListContent()}</ModalBody>
             </Modal>

@@ -44,7 +44,11 @@ export function Select({
     };
 
     return (
-        <ShadcnSelect value={value} onValueChange={handleChange} disabled={disabled}>
+        <ShadcnSelect
+            value={value}
+            onValueChange={handleChange}
+            disabled={disabled}
+        >
             <SelectTrigger className={className}>
                 <SelectValue placeholder={placeholder} />
             </SelectTrigger>

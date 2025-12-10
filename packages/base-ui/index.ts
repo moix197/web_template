@@ -1,5 +1,6 @@
 export * from "./src/utils/helpers";
 export { DrawerBasic } from "./src/components/drawers/DrawerBasic";
+export { Button } from "./src/components/buttons/Button";
 export * from "./src/components/buttons/GeneralButtons";
 export * from "./src/components/titles/Titles";
 export { SectionBorder } from "./src/components/borders/SectionBorder";
@@ -15,24 +16,132 @@ export { Input } from "./src/components/forms/Input";
 export { Checkbox } from "./src/components/forms/Checkbox";
 export { Select } from "./src/components/forms/Select";
 export type { SelectOption, SelectProps } from "./src/components/forms/Select";
-export { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "./src/components/ui/card";
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./src/components/ui/tooltip";
+export { Combobox } from "./src/components/forms/Combobox";
+export type {
+    ComboboxOption,
+    ComboboxProps,
+} from "./src/components/forms/Combobox";
+export { Textarea } from "./src/components/ui/textarea";
+export { Calendar } from "./src/components/ui/calendar";
+export type { CalendarProps } from "./src/components/ui/calendar";
+export { DatePicker } from "./src/components/forms/DatePicker";
+export { Separator } from "./src/components/ui/separator";
+export { Spinner } from "./src/components/ui/spinner";
+export { Switch } from "./src/components/ui/switch";
+export { RadioGroup, RadioGroupItem } from "./src/components/ui/radio-group";
+export { Toaster } from "./src/components/ui/sonner";
+export {
+    Select as ShadcnSelect,
+    SelectGroup,
+    SelectValue,
+    SelectTrigger,
+    SelectContent,
+    SelectLabel,
+    SelectItem,
+    SelectSeparator,
+    SelectScrollUpButton,
+    SelectScrollDownButton,
+} from "./src/components/ui/select";
+export {
+    Command,
+    CommandDialog,
+    CommandInput,
+    CommandList,
+    CommandEmpty,
+    CommandGroup,
+    CommandItem,
+    CommandShortcut,
+    CommandSeparator,
+} from "./src/components/ui/command";
+export {
+    Popover,
+    PopoverTrigger,
+    PopoverContent,
+} from "./src/components/ui/popover";
+export {
+    Card,
+    CardHeader,
+    CardTitle,
+    CardDescription,
+    CardContent,
+    CardFooter,
+} from "./src/components/ui/card";
+export {
+    Tooltip,
+    TooltipTrigger,
+    TooltipContent,
+    TooltipProvider,
+} from "./src/components/ui/tooltip";
 export { Blockquote } from "./src/components/ui/blockquote";
 export { Rating, RatingStar } from "./src/components/ui/rating";
 export { Alert, AlertTitle, AlertDescription } from "./src/components/ui/alert";
 export { Tabs, TabItem } from "./src/components/ui/tabs-compat";
 export type { TabsRef } from "./src/components/ui/tabs-compat";
+export {
+    Sheet,
+    SheetPortal,
+    SheetOverlay,
+    SheetTrigger,
+    SheetClose,
+    SheetContent,
+    SheetHeader,
+    SheetFooter,
+    SheetTitle,
+    SheetDescription,
+} from "./src/components/ui/sheet";
+export {
+    Sidebar as ShadcnSidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupAction,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarInput,
+    SidebarInset,
+    SidebarMenu,
+    SidebarMenuAction,
+    SidebarMenuBadge,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarMenuSkeleton,
+    SidebarMenuSub,
+    SidebarMenuSubButton,
+    SidebarMenuSubItem,
+    SidebarProvider,
+    SidebarRail,
+    SidebarSeparator,
+    SidebarTrigger,
+    useSidebar,
+} from "./src/components/ui/sidebar";
+export {
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuCheckboxItem,
+    DropdownMenuRadioItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuShortcut,
+    DropdownMenuGroup,
+    DropdownMenuPortal,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
+    DropdownMenuRadioGroup,
+} from "./src/components/ui/dropdown-menu";
 export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
-export { CollapsibleNavItem } from "./src/components/nav/CollapsibleNavItem";
 export { TopBar } from "./src/components/nav/TopBar";
 export { SectionNavigator } from "./src/components/nav/SectionNavigator";
-export type { SectionNavigatorProps, Section } from "./src/components/nav/SectionNavigator";
+export type {
+    SectionNavigatorProps,
+    Section,
+} from "./src/components/nav/SectionNavigator";
 export { AutoCarousel } from "./src/components/carousels/AutoCarousel";
 export { BasicButton } from "./src/components/buttons/Basic";
-export { FooterCompact } from "./src/components/sections/FooterCompact";
-export { WebFooter } from "./src/components/sections/WebFooter";
-export { AccordionSection } from "./src/components/sections/Accordion";
 export { Hero } from "./src/components/sections/Hero";
 export { PlansShowCase } from "./src/components/sections/PlansShowcase";
 export { Reviews } from "./src/components/sections/Reviews";
@@ -57,6 +166,12 @@ export * from "./src/components/payments";
 export { SelectionGrid } from "./src/components/generic/SelectionGrid";
 export type { SelectionGridProps } from "./src/components/generic/SelectionGrid";
 export { SelectionGridRelatedWrapper } from "./src/components/generic/SelectionGridRelatedWrapper";
+export {
+    Modal,
+    ModalHeader,
+    ModalBody,
+    ModalFooter,
+} from "./src/components/modals/Modal";
 export { GenericModal } from "./src/components/modals/GenericModal";
 export { GenericTabs } from "./src/components/tabs/GenericTabs";
 export { GenericTabItem } from "./src/components/tabs/GenericTabItem";
@@ -65,7 +180,11 @@ export { CommentCard } from "./src/components/comments/CommentCard";
 export { InlineCommentForm } from "./src/components/comments/InlineCommentForm";
 export { CommandPalette } from "./src/components/navigation/CommandPalette";
 export { CommandPaletteFAB } from "./src/components/navigation/CommandPaletteFAB";
-export type { RelatedItem, RelatedItemsSection, CommandPaletteConfig } from "./src/types/navigation";
+export type {
+    RelatedItem,
+    RelatedItemsSection,
+    CommandPaletteConfig,
+} from "./src/types/navigation";
 export { AlertBanner } from "./src/components/alerts/AlertBanner";
 export type { AlertBannerProps } from "./src/components/alerts/AlertBanner";
 export { ExpiryAlert } from "./src/components/alerts/ExpiryAlert";
@@ -76,10 +195,14 @@ export { PendingPaymentAlert } from "./src/components/alerts/PendingPaymentAlert
 export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPaymentAlert";
 export type { PostCreationBehavior } from "./src/types/postCreation";
 export { ThemeProvider, useTheme } from "./src/providers/ThemeProvider";
-export { AppLayoutProvider, useAppLayout } from "./src/providers/AppLayoutProvider";
 export { ThemeToggle } from "./src/components/buttons/ThemeToggle";
 export { default as FileListDisplay } from "./src/components/files/FileListDisplay";
 export { FileUploadButton } from "./src/components/files/FileUploadButton";
 export { default as FilePreviewModal } from "./src/components/files/FilePreviewModal";
 export { default as PDFExtractionModal } from "./src/components/modals/PDFExtractionModal";
-export type { ExtractionResult, ExtractionPattern, ExtractedValue, TransformType } from "./src/types/pdfExtraction";
+export type {
+    ExtractionResult,
+    ExtractionPattern,
+    ExtractedValue,
+    TransformType,
+} from "./src/types/pdfExtraction";

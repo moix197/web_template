@@ -179,10 +179,11 @@ export function CommentCard({
 
     return (
         <>
-            <Card className="mb-3 p-6">
+            <Card className="mb-2 p-6 border-gray-hover">
                 <div className="flex items-start gap-3">
                     {/* Avatar */}
                     <Avatar
+                        className="border border-third"
                         name={comment?.createdByDisplay?.name}
                         img={comment?.createdByDisplay?.image}
                         alt={comment?.createdByDisplay?.name || "User"}
@@ -196,7 +197,7 @@ export function CommentCard({
                                     {comment?.createdByDisplay?.name ||
                                         "Unknown User"}
                                 </span>
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-gray-400">
                                     {getRelativeTime(comment?.createdAt)}
                                 </span>
                                 <Badge
@@ -214,7 +215,7 @@ export function CommentCard({
                                 <div className="flex gap-2">
                                     <SolidButton
                                         onClick={() => setIsEditing(true)}
-                                        className="p-1 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                                        className="px-2"
                                         color="light"
                                         size="xs"
                                     >
@@ -230,7 +231,7 @@ export function CommentCard({
                                             confirmText: "Delete",
                                             actionColor: "!bg-red-600",
                                         }}
-                                        className="p-1 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                        className="px-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
                                         color="light"
                                         size="xs"
                                     >
