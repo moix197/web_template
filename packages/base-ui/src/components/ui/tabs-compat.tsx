@@ -1,12 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-    Tabs as ShadcnTabs,
-    TabsList,
-    TabsTrigger,
-    TabsContent,
-} from "./tabs";
+import { Tabs as ShadcnTabs, TabsList, TabsTrigger, TabsContent } from "./tabs";
 import { cn } from "../../lib/utils";
 
 // Flowbite-compatible API types
@@ -25,6 +20,8 @@ export interface TabsProps {
     children: React.ReactNode;
     variant?: "default" | "fullWidth" | "hiddenHeader" | string;
     className?: string;
+    value?: string; // Controlled value from parent
+    onValueChange?: (value: string) => void; // Change handler from parent
     [key: string]: any;
 }
 
@@ -33,24 +30,25 @@ const getTabItems = (children: React.ReactNode): React.ReactElement[] => {
     return React.Children.toArray(children).filter(
         (child): child is React.ReactElement =>
             React.isValidElement(child) &&
-            (child.type as any)?.displayName === "TabItem"
+            ((child.type as any)?.displayName === "TabItem" ||
+                (child.type as any)?.displayName === "GenericTabItem")
     );
 };
 
 // Tabs wrapper - provides Flowbite-compatible API using shadcn internally
 export const Tabs = React.forwardRef<TabsRef, TabsProps>(
-    ({ children, variant = "default", className = "", ...props }, ref) => {
+    (
+        {
+            children,
+            variant = "default",
+            value,
+            onValueChange,
+            className = "",
+            ...props
+        },
+        ref
+    ) => {
         const tabItems = getTabItems(children);
-        const [activeTab, setActiveTab] = React.useState(0);
-
-        // Expose setActiveTab via ref (Flowbite compatibility)
-        React.useImperativeHandle(ref, () => ({
-            setActiveTab: (index: number) => {
-                if (index >= 0 && index < tabItems.length) {
-                    setActiveTab(index);
-                }
-            },
-        }));
 
         // Variant-based className for TabsList
         const tabsListClassName = cn(
@@ -68,19 +66,22 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
 
         return (
             <ShadcnTabs
-                value={String(activeTab)}
-                onValueChange={(v) => setActiveTab(Number(v))}
+                defaultValue={value || "0"}
+                value={value}
+                onValueChange={onValueChange}
                 className={cn("w-full", className)}
                 {...props}
             >
-                <TabsList className={tabsListClassName} style={tabsListStyle}>
+                <TabsList
+                    className={`bg-primary mb-2 px-1 py-6 ${tabsListClassName}`}
+                    style={tabsListStyle}
+                >
                     {tabItems.map((item, index) => (
                         <TabsTrigger
                             key={index}
                             value={String(index)}
                             className={cn(
-                                variant === "fullWidth" &&
-                                    "w-full data-[state=active]:bg-blue-600 data-[state=active]:text-white",
+                                "w-full data-[state=active]:bg-third data-[state=active]:text-white uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
                                 item.props.className
                             )}
                         >

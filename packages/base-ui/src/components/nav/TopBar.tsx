@@ -7,7 +7,7 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
 import { HiMenu } from "@react-icons/all-files/hi/HiMenu";
 import { HiX } from "@react-icons/all-files/hi/HiX";
-import { useAppLayout } from "../../providers/AppLayoutProvider";
+import { useSidebar } from "../ui/sidebar";
 
 interface TopBarProps {
     userTenantId?: string;
@@ -28,7 +28,7 @@ export function TopBar({
     notifications = [],
     onCommandPaletteOpen,
 }: TopBarProps) {
-    const { state, toggleMobileNav } = useAppLayout();
+    const { openMobile, toggleSidebar } = useSidebar();
     const [showNotifications, setShowNotifications] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -104,12 +104,12 @@ export function TopBar({
                     {/* Mobile Menu Button */}
                     <div className="md:hidden">
                         <SolidButton
-                            onClick={toggleMobileNav}
+                            onClick={toggleSidebar}
                             color="gray"
                             className="p-2 py-0 h-9"
                             aria-label="Toggle navigation menu"
                         >
-                            {state.isMobileNavOpen ? (
+                            {openMobile ? (
                                 <HiX size={20} />
                             ) : (
                                 <HiMenu size={20} />

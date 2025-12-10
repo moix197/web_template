@@ -325,6 +325,7 @@ const videography_tasks = {
                 { name: "kind" },
                 { name: "status" },
                 { name: "priority" },
+                { name: "deliverables" },
                 { name: "description" },
                 { name: "scope" },
                 { name: "scopeId" },

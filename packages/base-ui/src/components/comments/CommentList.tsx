@@ -74,7 +74,7 @@ export function CommentList({
 
                 {/* Divider - only show if comments exist */}
                 {sortedComments.length > 0 && (
-                    <hr className="border-gray-300 dark:border-gray-600" />
+                    <hr className="border-gray-hover dark:border-gray-600" />
                 )}
 
                 {/* Comments List */}

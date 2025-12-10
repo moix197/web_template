@@ -7,6 +7,7 @@ import {
     GenericModal,
     GenericTabs,
     GenericTabItem,
+    Badge,
 } from "@moix197/base-ui";
 import { RelatedListInput } from "./RelatedListInput";
 
@@ -21,18 +22,20 @@ interface RelatedListInputGroupProps {
     createNew?: (formItem: object, category: string) => Promise<void>;
 }
 
-// Helper function to map badge colors to Tailwind classes
-function getBadgeColorClasses(color: string): string {
-    const colorMap: Record<string, string> = {
-        yellow: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/50",
-        green: "bg-green-500/20 text-green-400 border border-green-500/50",
-        red: "bg-red-500/20 text-red-400 border border-red-500/50",
-        blue: "bg-blue-500/20 text-blue-400 border border-blue-500/50",
+// Map badge indicator colors to Badge component variants
+function getBadgeVariant(
+    color: string
+): "warning" | "success" | "failure" | "info" | "gray" {
+    const variantMap: Record<
+        string,
+        "warning" | "success" | "failure" | "info" | "gray"
+    > = {
+        yellow: "warning",
+        green: "success",
+        red: "failure",
+        blue: "info",
     };
-    return (
-        colorMap[color] ||
-        "bg-gray-500/20 text-gray-400 border border-gray-500/50"
-    );
+    return variantMap[color] || "gray";
 }
 
 function RelatedListInputGroup({
@@ -89,17 +92,16 @@ function RelatedListInputGroup({
                             {groupConfig.label}
                         </span>
                         {pendingCount > 0 && badgeIndicatorConfig ? (
-                            <span
-                                className={`ml-2 px-3 py-1 rounded-full text-md font-medium ${getBadgeColorClasses(
+                            <Badge
+                                color={getBadgeVariant(
                                     badgeIndicatorConfig.color
-                                )}`}
+                                )}
+                                className="ml-2 text-md"
                             >
                                 {pendingCount} {badgeIndicatorConfig.label}
-                            </span>
+                            </Badge>
                         ) : (
-                            <span className="ml-2 px-3 py-1 bg-primary rounded-full text-md text-secondary">
-                                {totalCount}
-                            </span>
+                            <Badge className="ml-2 text-md">{totalCount}</Badge>
                         )}
                     </span>
                 </SolidButton>
@@ -108,10 +110,23 @@ function RelatedListInputGroup({
                 isOpen={openModal}
                 onClose={() => setOpenModal(false)}
                 size="2xl"
+                className="min-h-[600px] flex flex-col justify-start"
                 title={
-                    pendingCount > 0 && badgeIndicatorConfig
-                        ? `${groupConfig.label} (${pendingCount} ${badgeIndicatorConfig.label})`
-                        : `${groupConfig.label} (${totalCount})`
+                    <span className="flex items-center gap-3">
+                        <span>{groupConfig.label}</span>
+                        {pendingCount > 0 && badgeIndicatorConfig ? (
+                            <Badge
+                                color={getBadgeVariant(
+                                    badgeIndicatorConfig.color
+                                )}
+                                className="text-sm"
+                            >
+                                {pendingCount} {badgeIndicatorConfig.label}
+                            </Badge>
+                        ) : (
+                            <Badge className="text-sm">{totalCount}</Badge>
+                        )}
+                    </span>
                 }
             >
                 <GenericTabs
@@ -128,9 +143,17 @@ function RelatedListInputGroup({
                         return (
                             <GenericTabItem
                                 key={listConfig.name}
-                                title={`${
-                                    listConfig.tabLabel || listConfig.label
-                                } (${listCount})`}
+                                title={
+                                    <span className="flex items-center gap-2">
+                                        <span>
+                                            {listConfig.tabLabel ||
+                                                listConfig.label}
+                                        </span>
+                                        <Badge className="text-xs">
+                                            {listCount}
+                                        </Badge>
+                                    </span>
+                                }
                             >
                                 <RelatedListInput
                                     existingValues={listValues}

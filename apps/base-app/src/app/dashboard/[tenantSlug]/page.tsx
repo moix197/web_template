@@ -60,7 +60,7 @@ export default function Dashboard({
     }
 
     return (
-        <div className="p-6">
+        <div className="p-1">
             <TitleLg className="mb-8">Dashboard</TitleLg>
 
             <DashboardWidgets

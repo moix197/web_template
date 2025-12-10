@@ -1,6 +1,6 @@
 "use client";
 
-import { TabItem } from "flowbite-react";
+import { TabItem } from "../ui/tabs-compat";
 import { ReactNode, FC, SVGProps } from "react";
 
 type GenericTabItemProps = {
@@ -29,5 +29,5 @@ function GenericTabItem({
         </TabItem>
     );
 }
-
+GenericTabItem.displayName = "GenericTabItem";
 export { GenericTabItem };

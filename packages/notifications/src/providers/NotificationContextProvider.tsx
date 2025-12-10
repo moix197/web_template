@@ -7,6 +7,7 @@ import {
     ReactNode,
     useContext,
 } from "react";
+import { Toaster } from "@moix197/base-ui";
 
 // Define action button for notifications
 interface NotificationAction {
@@ -168,6 +169,7 @@ export default function NotificationContainer({
     return (
         <NotificationActionsContext.Provider value={actions}>
             <NotificationStateContext.Provider value={notifications}>
+                <Toaster position="bottom-right" />
                 {children}
             </NotificationStateContext.Provider>
         </NotificationActionsContext.Provider>

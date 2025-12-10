@@ -5,12 +5,7 @@ import { FaBookmark } from "@react-icons/all-files/fa/FaBookmark";
 import { FaStar } from "@react-icons/all-files/fa/FaStar";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
-import {
-    Modal,
-    ModalBody,
-    ModalHeader,
-    ModalFooter,
-} from "flowbite-react";
+import { Modal, ModalBody, ModalHeader, ModalFooter } from "../modals/Modal";
 import { Label } from "../forms/Label";
 import { Input } from "../forms/Input";
 import { Checkbox } from "../forms/Checkbox";

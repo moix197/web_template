@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Label } from "flowbite-react";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
 import { FaImage } from "@react-icons/all-files/fa/FaImage";
 import { FaFilePdf } from "@react-icons/all-files/fa/FaFilePdf";
@@ -15,6 +14,7 @@ import {
     FilePreviewModal,
     useFileDownload,
     PDFExtractionModal,
+    Label,
 } from "@moix197/base-ui";
 import { FileUploadButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";

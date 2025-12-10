@@ -57,7 +57,7 @@ function FormDrawer({
                 </SolidButton>
             )}
             <DrawerBasic
-                className="max-w-[700px] w-full b border-l border-third"
+                className="min-w-[100%] sm:min-w-[600px] b border-l border-third"
                 openDrawer={openDrawer}
                 setOpenDrawer={() => {
                     setOpenDrawer(false);

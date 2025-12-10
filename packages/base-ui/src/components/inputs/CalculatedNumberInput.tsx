@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { PriceCalculationBreakdown } from "../calculations/PriceCalculationBreakdown";
 import { calculateTotalPrice } from "@moix197/helpers/src/priceCalculations";
+import { Input } from "../forms/Input";
+import { Separator } from "../ui/separator";
 
 export interface CalculatedNumberInputProps {
     // Standard form input props
@@ -89,7 +91,7 @@ export function CalculatedNumberInput({
             )}
 
             {/* Calculation Breakdown */}
-            <div className="mb-2 p-2 bg-primary rounded border border-gray-600 ">
+            <div className="mb-3 p-3 bg-primary rounded border border-gray-600">
                 <PriceCalculationBreakdown
                     basePrice={basePrice}
                     tax={tax}
@@ -103,15 +105,18 @@ export function CalculatedNumberInput({
                 />
             </div>
 
+            {/* Separator */}
+            <Separator className="my-3 hidden" />
+
             {/* Disabled Number Input (read-only display) */}
-            <input
+            <Input
                 id={name}
                 name={name}
                 type="number"
                 value={calculatedValue.toFixed(2)}
                 disabled={disabled}
                 readOnly
-                className="w-full px-3 py-2 bg-primary border border-gray-600 rounded-md font-semibold text-secondary"
+                className="font-semibold hidden"
                 aria-label={`${label} (auto-calculated)`}
             />
 

@@ -453,7 +453,7 @@ function BasicForm({
                                 ></InputTextArea>
                             </SingleInputParent>
                         );
-                    } else if (item.type == "texteditor") {
+                    } /*else if (item.type == "texteditor") {
                         return (
                             <SingleInputParent key={item.name}>
                                 <FormLabel>{item.label}</FormLabel>
@@ -472,7 +472,7 @@ function BasicForm({
                                 ></TextEditor>
                             </SingleInputParent>
                         );
-                    } else if (item.type == "image") {
+                    } */ else if (item.type == "image") {
                         return (
                             <SingleInputParent key={item.name}>
                                 <ModalFileExplorer

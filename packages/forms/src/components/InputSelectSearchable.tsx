@@ -1,4 +1,3 @@
-import { Dropdown, DropdownItem, TextInput } from "flowbite-react";
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
@@ -7,50 +6,13 @@ import {
     SolidButton,
     SaveStatusIndicator,
     useAutoSave,
+    Combobox,
 } from "@moix197/base-ui";
-import { HiChevronDown, HiCheck } from "react-icons/hi2";
+import type { ComboboxOption } from "@moix197/base-ui";
+import { HiCheck } from "react-icons/hi2";
 import { getNestedValue, setNestedValue } from "@moix197/helpers";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import FormModal from "./FormModal";
-
-//prettier-ignore
-const theme = {
-    "arrowIcon": "ml-2 h-4 w-4",
-    "content": "!translate-0 !py-0 focus:outline-none",
-    "floating": {
-        "animation": "transition-opacity",
-        "arrow": {
-            "base": "absolute z-10 h-2 w-2 rotate-45 ",
-            "style": {
-                "dark": "bg-primary",
-                "light": "bg-primary",
-                "auto": "bg-primary",
-            },
-            "placement": "-4px",
-        },
-        "base": "bg-primary z-10 !min-w-min w-full  w-fit divide-y divide-gray-100 rounded shadow focus:outline-none",
-        "content": "py-1 text-sm text-secondary dark:text-gray-200",
-        "divider": "my-1 h-px bg-gray-100 dark:bg-gray-600",
-        "header": "block px-4 py-2 text-sm text-secondary dark:text-gray-200",
-        "hidden": "invisible opacity-0",
-        "item": {
-            "container": "py-1",
-            "base": "flex items-center justify-start py-2 px-4 text-sm text-secondary cursor-pointer w-full hover:bg-gray-100 focus:bg-gray-100 dark:text-gray-200 dark:hover:bg-primary focus:outline-none dark:focus:bg-gray-600",
-            "icon": "mr-2 h-4 w-4",
-        },
-        "style": {
-            "dark": "border border-gray-200  bg-primary text-secondary dark:bg-primary",
-            "light": "border border-gray-200 bg-primary text-secondary",
-        },
-        "target": "w-fit",
-    },
-    "inlineWrapper": "flex items-center",
-};
-
-const triggerTheme = {
-    base: "flex cursor-pointer items-center justify-between rounded-lg border border-gray-500 bg-primary px-4 py-2.5 text-center text-sm font-medium text-secondary focus:outline-none focus:ring-4 focus:ring-cyan-300 dark:border-gray-600 dark:bg-fourth dark:text-secondary dark:focus:ring-cyan-800",
-    inline: "flex items-center justify-center py-2 px-4 text-sm font-medium text-secondary focus:outline-none bg-primary rounded-lg border border-gray-200 hover:bg-primary hover:text-cyan-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-primary dark:text-secondary dark:border-gray-600 dark:hover:text-secondary dark:hover:bg-primary",
-};
 
 interface InputSelectSearchableProps {
     value: any;
@@ -108,7 +70,6 @@ function InputSelectSearchable({
 }: InputSelectSearchableProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
-    const [searchText, setSearchText] = useState("");
     const [selectedOption, setSelectedOption] = useState<any>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -156,7 +117,7 @@ function InputSelectSearchable({
     }, [options]);
 
     useEffect(() => {
-        // Filter options based on search text
+        // Filter options based on optionsFilter prop only
         if (!optionsToUse) return;
         const filtered = optionsToUse.filter((option) => {
             const filter = optionsFilter as any;
@@ -166,16 +127,19 @@ function InputSelectSearchable({
                 filter?.key &&
                 !option[filter?.key].includes(filter?.value)
             ) {
-                return null;
+                return false;
             }
-
-            return getNestedValue(option, keyToDisplay)
-                ?.toString()
-                .toLowerCase()
-                .includes(searchText.toLowerCase());
+            return true;
         });
         setFilteredOptions(filtered);
-    }, [searchText, optionsToUse, keyToDisplay]);
+    }, [optionsToUse, optionsFilter]);
+
+    // Transform options to Combobox format
+    const comboboxOptions: ComboboxOption[] = filteredOptions.map((option) => ({
+        value: String(option[keyToUseAsValue] || option.value),
+        label: getNestedValue(option, keyToDisplay) || "",
+        _original: option, // Store original for extra value extraction
+    }));
 
     useEffect(() => {
         // Find and set the selected option when value changes
@@ -194,8 +158,13 @@ function InputSelectSearchable({
         }
     }
 
-    function handleOptionSelect(option) {
-        const optionValue = option[keyToUseAsValue] || option.value;
+    function handleOptionSelect(selectedValue: string) {
+        // Find original option from stored reference
+        const option = comboboxOptions.find(
+            (opt) => opt.value === selectedValue
+        )?._original;
+        if (!option) return;
+
         const optionLabel = getNestedValue(option, keyToDisplay);
 
         // Store label value in ref for customDataBuilder
@@ -203,14 +172,14 @@ function InputSelectSearchable({
 
         if (isMultiValue) {
             const itemExists = multiValue.findIndex(
-                (item: any) => item === optionValue
+                (item: any) => item === selectedValue
             );
             if (itemExists !== -1) {
                 return;
             }
 
             let valAry = multiValue;
-            valAry.push(optionValue);
+            valAry.push(selectedValue);
             setMultiValue && setMultiValue(valAry);
             return;
         }
@@ -218,17 +187,11 @@ function InputSelectSearchable({
         if (operationType !== "update") {
             setValueForExtraOptions(optionLabel);
         }
-        setValue(optionValue);
+        setValue(selectedValue);
         setSelectedOption(option);
-        setSearchText(""); // Clear search after selection
 
         // Trigger auto-save
-        triggerSave(optionValue);
-    }
-
-    function handleSearchInputChange(event) {
-        event.stopPropagation();
-        setSearchText(event.target.value);
+        triggerSave(selectedValue);
     }
 
     function handleItemCreated(newItem: any) {
@@ -236,7 +199,6 @@ function InputSelectSearchable({
         const newItemId = newItem[keyToUseAsValue];
         setValue(newItemId);
         setSelectedOption(newItem);
-        setSearchText("");
 
         // useDashboardData will auto-refresh options via websockets
     }
@@ -266,95 +228,44 @@ function InputSelectSearchable({
                     />
                 )}
                 <div className="w-full">
-                    <Dropdown
-                        theme={theme}
-                        dismissOnClick={true}
-                        className="!transform-none !top-[calc(100%+1px)]"
-                        renderTrigger={() => (
-                            <div
-                                className={`${triggerTheme.base} w-full  ${
-                                    disable
-                                        ? "opacity-50 cursor-not-allowed"
-                                        : ""
-                                }`}
-                            >
-                                <span className="truncate text-left flex-1 uppercase">
-                                    {selectedOption
-                                        ? getNestedValue(
-                                              selectedOption,
-                                              keyToDisplay
-                                          )
-                                        : placeholder}
+                    <Combobox
+                        value={value}
+                        onValueChange={handleOptionSelect}
+                        options={comboboxOptions}
+                        placeholder={placeholder}
+                        searchPlaceholder="Search options..."
+                        emptyMessage="No options found"
+                        disabled={disable}
+                        className="w-full text-secondary uppercase w-full"
+                        renderOption={(option, isSelected) => (
+                            <div className="flex items-center justify-between w-full">
+                                <span className="uppercase">
+                                    {option.label}
                                 </span>
-                                <HiChevronDown className="h-4 w-4 ml-2 flex-shrink-0 text-gray-400 " />
+                                {isSelected && (
+                                    <HiCheck className="h-4 w-4 text-cyan-600" />
+                                )}
                             </div>
                         )}
-                        placement="bottom"
-                    >
-                        <div className="p-2 border-b border-gray-200 dark:border-gray-600">
-                            <TextInput
-                                type="text"
-                                placeholder="Search options..."
-                                value={searchText}
-                                onChange={handleSearchInputChange}
-                                onKeyDown={(e) => e.stopPropagation()}
-                                className="w-full"
-                                sizing="sm"
-                            />
-                        </div>
-                        <div className="max-h-60 overflow-y-auto border-b border-gray-200 dark:border-gray-600">
-                            {filteredOptions.length > 0 ? (
-                                filteredOptions.map((option, index) => {
-                                    const optionValue =
-                                        option[keyToUseAsValue] || option.value;
-                                    const isSelected = optionValue === value;
-
-                                    return (
-                                        <DropdownItem
-                                            key={`${
-                                                option._id || index
-                                            }_${index}`}
-                                            onClick={() =>
-                                                handleOptionSelect(option)
-                                            }
-                                            className="relative hover:!text-primary dark:hover:!text-secondary text-left hover:!bg-gray-600"
-                                        >
-                                            <div className="flex items-center justify-between w-full">
-                                                <span className="uppercase">
-                                                    {getNestedValue(
-                                                        option,
-                                                        keyToDisplay
-                                                    )}
-                                                </span>
-                                                {isSelected && (
-                                                    <HiCheck className="h-4 w-4 text-cyan-600" />
-                                                )}
-                                            </div>
-                                        </DropdownItem>
-                                    );
-                                })
-                            ) : (
-                                <DropdownItem className="text-gray-500 italic">
-                                    No options found
-                                </DropdownItem>
-                            )}
-                        </div>
-                        {allowAddNew && categoryConfig && (
-                            <div className="border-t border-gray-200 dark:border-gray-600">
-                                <SolidButton
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        setShowCreateModal(true);
-                                    }}
-                                    className="w-full flex bg-transparent items-center justify-start gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors normal-case rounded-none"
-                                    aria-label={`Create new ${singularName}`}
-                                >
-                                    <FaPlus className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
-                                    <span>Create New {singularName}</span>
-                                </SolidButton>
-                            </div>
-                        )}
-                    </Dropdown>
+                        footer={
+                            allowAddNew &&
+                            categoryConfig && (
+                                <div className="border-t border-gray-200 dark:border-gray-hover">
+                                    <SolidButton
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowCreateModal(true);
+                                        }}
+                                        className="w-full flex bg-transparent items-center justify-start gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-400 dark:hover:bg-gray-500 transition-colors normal-case rounded-none"
+                                        aria-label={`Create new ${singularName}`}
+                                    >
+                                        <FaPlus className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
+                                        <span>Create New {singularName}</span>
+                                    </SolidButton>
+                                </div>
+                            )
+                        }
+                    />
                 </div>
             </div>
 

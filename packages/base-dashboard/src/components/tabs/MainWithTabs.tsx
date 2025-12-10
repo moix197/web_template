@@ -9,6 +9,7 @@ import {
     useContext,
     useCallback,
 } from "react";
+import { useRouter } from "next/navigation";
 import { ArrayList } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
@@ -20,80 +21,6 @@ import {
     prefetchRelatedItems,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
-
-//prettier-ignore
-const theme = {
-	"base": "flex flex-col gap-0",
-	"tablist": {
-	  "base": "flex text-center",
-	  "variant": {
-		"default": "flex-wrap border-b-0 mb-2 border-gray-200 dark:border-gray-700",
-		"underline": "-mb-px flex-wrap border-b-0  border-gray-200 dark:border-gray-700",
-		"pills": "flex-wrap space-x-2 text-sm font-medium text-gray-500 dark:text-gray-400",
-		"fullWidth": "w-full flex flex-row flex-wrap gap-1 outline-none border-none  rounded-none text-sm font-medium shadow dark:divide-gray-700 dark:text-gray-400",
-		"fullWidthSmall": "w-full flex flex-row flex-wrap gap-1 px-0 md:px-20 mt-0 pt-0 outline-none border-none rounded-none text-sm font-medium shadow dark:divide-gray-700 dark:text-gray-400"
-	  },
-	  "tabitem": {
-		"base": "!cursor-pointer !border-r-0 border-b-1   text-md flex-1 flex items-center justify-center rounded-t-lg p-0 font-medium first:ml-0 focus:outline-none disabled:cursor-not-allowed disabled:text-gray-400 disabled:dark:text-gray-500",
-		"variant": {
-		  "default": {
-			"base": "rounded-t-lg ",
-			"active": {
-			  "on": "bg-gray-100 text-cyan-600 dark:text-cyan-400",
-			  "off": "text-gray-500 hover:bg-gray-50 hover:text-gray-600 dark:text-gray-400 dark:hover:bg-primary dark:hover:text-gray-300"
-			}
-		  },
-		  "hiddenHeader":{
-			"base": "hidden",
-			"active": {
-							  "on": "hidden",
-			  "off": "hidden"
-			}
-		  },
-		  "underline": {
-			"base": "rounded-t-lg",
-			"active": {
-			  "on": "active rounded-t-lg border-b-2 border-cyan-600 text-cyan-600 dark:border-cyan-500 dark:text-cyan-500",
-			  "off": "border-b-0 border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
-			}
-		  },
-		  "pills": {
-			"base": "",
-			"active": {
-			  "on": "rounded-lg bg-cyan-600 text-secondary",
-			  "off": "rounded-lg hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-primary dark:hover:text-secondary"
-			}
-		  },
-		  "fullWidth": {
-			"base": "ml-0 py-4 px-3 flex w-full first:ml-0 uppercase ring-0  border-b-2 !border-gray-600",
-			"active": {
-			  "on": "!ring-0 rounded-none bg-thirdDark text-secondary dark:bg-gray-700 dark:text-secondary",
-			  "off": "!ring-0 rounded-none bg-primary hover:bg-gray-700  dark:bg-primary dark:hover:bg-gray-700 dark:hover:text-secondary"
-			}
-		  },
-		  "fullWidthSmall": {
-			"base": "h-10 text-xs md:text-md ml-0 flex w-full first:ml-0 uppercase ring-0 border-b-2 !border-gray-600",
-			"active": {
-			  "on": " !ring-0 rounded-none bg-thirdDark p-4 text-secondary dark:bg-gray-700 dark:text-secondary",
-			  "off": "!ring-0 rounded-none bg-primary hover:bg-gray-700  dark:bg-primary dark:hover:bg-gray-700 dark:hover:text-secondary"
-			}
-		  }
-		},
-		"icon": "mr-2 h-5 w-5"
-	  }
-	},
-	"tabitemcontainer": {
-	  "base": "",
-	  "variant": {
-		"default": "",
-		"underline": "",
-		"pills": "",
-		"fullWidth": "",
-		"fullWidthSmall": "px-0 sm:px-20"
-	  }
-	},
-	"tabpanel": "py-0"
-  }
 
 interface MainWithTabsProps {
     children?: ReactNode;
@@ -152,8 +79,7 @@ const MainWithTabs = memo(function MainWithTabs({
     ...props
 }: MainWithTabsProps) {
     // Use pre-loaded data from props (no hooks violation)
-    const tabsRef = useRef<TabsRef>(null);
-    const isProgrammaticChange = useRef(false);
+    const router = useRouter();
     const { getAllItems } = useContext(DashboardDataContext);
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
@@ -270,9 +196,9 @@ const MainWithTabs = memo(function MainWithTabs({
         return config[category]?.forms?.update?.["values"] || [];
     };
 
-    // Calculate which tab should be active based on activeTab prop
-    const calculateActiveTabIndex = () => {
-        if (!activeTab || activeTab === "general") return 0;
+    // Calculate which tab value should be active based on activeTab prop
+    const calculateActiveTabValue = (): string => {
+        if (!activeTab || activeTab === "general") return "0";
 
         // Check if it's a regular tab
         const regularTabIndex = relatedItemsAry?.regular?.findIndex(
@@ -281,25 +207,44 @@ const MainWithTabs = memo(function MainWithTabs({
 
         if (regularTabIndex !== undefined && regularTabIndex >= 0) {
             // Regular tabs come after general (0) + arrayListItems
-            return 1 + (arrayListItems?.length || 0) + regularTabIndex;
+            return String(1 + (arrayListItems?.length || 0) + regularTabIndex);
         }
 
-        return 0; // Default to general if not found
+        return "0"; // Default to general if not found
     };
 
-    const activeTabIndex = calculateActiveTabIndex();
+    const activeTabValue = calculateActiveTabValue();
 
-    // Programmatically set active tab when activeTab prop changes
-    useEffect(() => {
-        if (tabsRef.current) {
-            isProgrammaticChange.current = true;
-            tabsRef.current.setActiveTab(activeTabIndex);
-            // Reset flag after current execution to allow next user click
-            setTimeout(() => {
-                isProgrammaticChange.current = false;
-            }, 0);
+    // Handle tab change from user interaction
+    const handleTabChange = (value: string) => {
+        const tabIndex = parseInt(value, 10);
+
+        // Determine tab name from index
+        let newTabName = "general";
+
+        if (tabIndex === 0) {
+            newTabName = "general";
+        } else {
+            const arrayListCount = arrayListItems?.length || 0;
+
+            if (tabIndex > arrayListCount) {
+                // Regular tab
+                const regularTabIndex = tabIndex - 1 - arrayListCount;
+                const regularTab = relatedItemsAry?.regular?.[regularTabIndex];
+                if (regularTab) {
+                    newTabName = regularTab.name;
+                }
+            }
+            // If tabIndex <= arrayListCount, it's an array list tab - keep general for now
         }
-    }, [activeTabIndex]);
+
+        // Update URL
+        const newPath = `/dashboard/${tenantSlug}/${category}/${itemId}${
+            newTabName === "general" ? "" : `/${newTabName}`
+        }`;
+
+        router.push(newPath);
+    };
 
     return (
         <Tabs
@@ -310,8 +255,9 @@ const MainWithTabs = memo(function MainWithTabs({
                     ? "hiddenHeader"
                     : variant
             }
-            className={`!w-full ${className}`}
-            ref={tabsRef}
+            className={`w-full ${className}`}
+            value={activeTabValue}
+            onValueChange={handleTabChange}
             {...props}
         >
             <TabItem
@@ -338,7 +284,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                       }
                                     : undefined
                             }
-                            className="cursor-pointer w-full h-full p-4"
+                            className="cursor-pointer w-full h-full p-0"
                         >
                             General
                         </Link>
@@ -529,7 +475,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                                       )
                                                 : undefined
                                         }
-                                        className="cursor-pointer w-full h-full p-4"
+                                        className="cursor-pointer w-full h-full "
                                     >
                                         {item.sectionTitle ||
                                             config[item?.name]?.data

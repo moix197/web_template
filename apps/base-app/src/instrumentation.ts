@@ -14,20 +14,20 @@
  */
 
 export async function register() {
-	// Only run on server-side (not in Edge runtime)
-	if (process.env.NEXT_RUNTIME === "nodejs") {
-		// Setup mailer config BEFORE workers start (workers need to send emails)
-		const { setupMailer } = await import("./config/setupMailer");
-		setupMailer();
+    // Only run on server-side (not in Edge runtime)
+    if (process.env.NEXT_RUNTIME === "nodejs") {
+        // Setup mailer config BEFORE workers start (workers need to send emails)
+        const { setupMailer } = await import("./config/setupMailer");
+        setupMailer();
 
-		const { setupWorkers, setupGracefulShutdown } = await import(
-			"./config/setupWorkers"
-		);
+        const { setupWorkers, setupGracefulShutdown } = await import(
+            "./config/setupWorkers"
+        );
 
-		// Initialize BullMQ workers (subscriptions, emails, scheduled jobs)
-		setupWorkers();
+        // Initialize BullMQ workers (subscriptions, emails, scheduled jobs)
+        setupWorkers();
 
-		// Register graceful shutdown handlers
-		setupGracefulShutdown();
-	}
+        // Register graceful shutdown handlers
+        setupGracefulShutdown();
+    }
 }

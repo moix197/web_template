@@ -10,7 +10,7 @@ import {
     validateEmail,
     validateApiCredential,
 } from "@moix197/validation";
-import { HelperText, TextInput } from "flowbite-react";
+import { Input } from "@moix197/base-ui";
 import FormLabel from "./FormLabel";
 import {
     LoadingCont,
@@ -18,55 +18,6 @@ import {
     useAutoSave,
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
-
-//prettier-ignore
-const theme = {
-	"base": "flex",
-	"addon": "!order-last inline-flex items-end px-0 rounded-l-none rounded-r-lg border border-l-0 border-r-1  border-gray-500 bg-primary dark:bg-fourth px-3 text-sm text-gray-900 dark:border-gray-600 dark:text-gray-400",
-	"field": {
-	  "base": "relative w-full order-1",
-	  "icon": {
-		"base": "pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3",
-		"svg": "h-5 w-5 text-gray-500 dark:text-gray-400"
-	  },
-	  "rightIcon": {
-		"base": "pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3",
-		"svg": "h-5 w-5 text-gray-500 dark:text-gray-400"
-	  },
-	  "input": {
-		"base": "block w-full border disabled:cursor-text disabled:opacity-100 disabled:text-gray-400",
-		"sizes": {
-		  "sm": "p-2 sm:text-xs",
-		  "md": "p-2.5 text-sm",
-		  "lg": "p-4 sm:text-base"
-		},
-		"colors": {
-		  "custom": "border-gray-500 bg-primary dark:bg-fourth text-secondary focus:border-third focus:ring-third dark:border-gray-600  dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
-		  "gray": "border-gray-300 bg-gray-50 text-gray-900 focus:border-cyan-500 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-700 dark:text-secondary dark:placeholder-gray-400 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
-		  "info": "border-cyan-500 bg-cyan-50 text-cyan-900 placeholder-cyan-700 focus:border-cyan-500 focus:ring-cyan-500 dark:border-cyan-400 dark:bg-cyan-100 dark:focus:border-cyan-500 dark:focus:ring-cyan-500",
-		  "failure": "border-red-500 bg-red-50 text-red-900 placeholder-red-700 focus:border-red-500 focus:ring-red-500 dark:border-red-400 dark:bg-red-100 dark:focus:border-red-500 dark:focus:ring-red-500",
-		  "warning": "border-yellow-500 bg-yellow-50 text-yellow-900 placeholder-yellow-700 focus:border-yellow-500 focus:ring-yellow-500 dark:border-yellow-400 dark:bg-yellow-100 dark:focus:border-yellow-500 dark:focus:ring-yellow-500",
-		  "success": "border-green-500 bg-green-50 text-green-900 placeholder-green-700 focus:border-green-500 focus:ring-green-500 dark:border-green-400 dark:bg-green-100 dark:focus:border-green-500 dark:focus:ring-green-500"
-		},
-		"withRightIcon": {
-		  "on": "pr-10",
-		  "off": ""
-		},
-		"withIcon": {
-		  "on": "pl-10",
-		  "off": ""
-		},
-		"withAddon": {
-		  "on": "!rounded-l-lg !border-r-0 rounded-r-none !order-last",
-		  "off": "rounded-lg"
-		},
-		"withShadow": {
-		  "on": "shadow-sm dark:shadow-sm-light",
-		  "off": ""
-		}
-	  }
-	}
-  }
 
 interface InputTextProps {
     value: any;
@@ -222,12 +173,10 @@ function InputText({
                             error={saveError || undefined}
                         />
                     )}
-                    <TextInput
-                        theme={theme}
-                        color={error ? "failure" : "custom"}
-                        className="w-full"
+                    <Input
+                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0"
                         placeholder={placeholder}
-                        value={!isChild ? (value ?? "") : (value[childName] ?? "")}
+                        value={!isChild ? value ?? "" : value[childName] ?? ""}
                         disabled={disable}
                         onBlur={(e) => {
                             // Validate emails on blur
@@ -240,7 +189,9 @@ function InputText({
                                 const numValue = parseFloat(e.target.value);
                                 if (!isNaN(numValue)) {
                                     if (isChild) {
-                                        const newVal = JSON.parse(JSON.stringify(value));
+                                        const newVal = JSON.parse(
+                                            JSON.stringify(value)
+                                        );
                                         newVal[childName] = numValue;
                                         setValue(newVal);
                                     } else {
@@ -300,13 +251,11 @@ function InputText({
                             // Conversion to number happens on blur
                             setValue(newVal);
                         }}
-                    ></TextInput>
+                    />
                 </div>
                 {error && (
                     <div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
-                        <HelperText className="text-xs uppercase !color-black">
-                            {error}
-                        </HelperText>
+                        <p className="text-xs uppercase text-black">{error}</p>
                     </div>
                 )}
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Button, Popover } from "flowbite-react";
+import { Button } from "./Button";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
 import { CustomPopover } from "../popovers/CustomPopover";
@@ -131,7 +131,7 @@ const SolidButton = ({
 
     const base =
         "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
-    const defaults = "text-white bg-third-dark hover:bg-third";
+    const defaults = "text-white bg-third-dark hover:bg-third text-xs";
     const finalClassName = `${base} ${defaults} ${className}`;
 
     const buttonProps = {
@@ -201,9 +201,7 @@ const SolidButton = ({
                     confirmText={confirmationData?.confirmText}
                     closeText={confirmationData?.closeText}
                     actionColor={confirmationData?.actionColor}
-                    onClose={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
+                    onClose={() => {
                         setIsConfirmationModalOpen(false);
                     }}
                     onConfirm={onClick as any}
