@@ -6,7 +6,7 @@ import {
     getDataFromDb,
     updateItemFromDb,
     deleteItemFromDb,
-} from "@moix197/db";
+} from "@moix197/db/server";
 import {
     PayPalProvider,
     initializePaymentProvider,
@@ -14,7 +14,7 @@ import {
     calculateProratedCharge,
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
-} from "@moix197/payments";
+} from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface UpgradeSubscriptionRequest {

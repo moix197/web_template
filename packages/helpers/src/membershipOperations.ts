@@ -25,7 +25,7 @@ async function fetchUserDisplay(
     userId: Types.ObjectId | string,
     models: any
 ): Promise<{ name?: string; email?: string } | undefined> {
-    const { checkIfItemExistsOnDb } = await import("@moix197/db/server/crud");
+    const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
     const userTenant = await checkIfItemExistsOnDb({
         category: "userTenants",

@@ -1,7 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db";
-import { MercadoPagoProvider, parseExternalReference } from "@moix197/payments";
+import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
+import { MercadoPagoProvider, parseExternalReference } from "@moix197/payments/server";
 import type { PaymentWebhookData } from "@moix197/payments";
 
 const REALTIME_URL = process.env.REALTIME_URL!;

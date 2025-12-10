@@ -1,4 +1,4 @@
-import { getDataFromDb } from "@moix197/db";
+import { getDataFromDb } from "@moix197/db/server";
 
 /**
  * Find existing payment session to prevent duplicate orders/subscriptions

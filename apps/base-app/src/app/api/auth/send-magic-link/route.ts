@@ -1,7 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, addItemToDb } from "@moix197/db";
+import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
 
 async function sendMagicLink(req: Request) {

@@ -8,7 +8,7 @@
  * @package @moix197/payments
  */
 
-import { getDataFromDb, addItemToDb } from "@moix197/db";
+import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 
 export interface FindOrCreateInvoiceParams {
     tenantId: string;

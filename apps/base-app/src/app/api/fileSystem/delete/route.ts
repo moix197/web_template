@@ -11,7 +11,7 @@ import {
     checkIfItemExistsOnDb,
     getDataFromDb,
     deleteItemFromDb,
-} from "@moix197/db";
+} from "@moix197/db/server";
 import { setNestedValue, roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 

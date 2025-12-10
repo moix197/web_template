@@ -1,5 +1,4 @@
 import { Tabs, TabItem, type TabsRef } from "@moix197/base-ui";
-import { CustomTabStyles } from "../../types/flowbite";
 import {
     useEffect,
     useState,
@@ -24,7 +23,7 @@ import { DashboardDataContext } from "../../providers/DashboardDataContextProvid
 
 interface MainWithTabsProps {
     children?: ReactNode;
-    variant?: CustomTabStyles;
+    variant?: any;
     className?: string;
     existingValues: any;
     category: string;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileManager } from "@moix197/cubone-explorer";
+//import { FileManager } from "@moix197/cubone-explorer";
 import { useNotificationActions } from "@moix197/notifications";
 import { getCall, postCall } from "@moix197/base-ui";
 import { usePathname } from "@moix197/next-ui";
@@ -142,7 +142,7 @@ function FileExplorer({
     return (
         <>
             <div>
-                <FileManager
+                {/*<FileManager
                     fileUploadConfig={fileUploadConfigUrl}
                     onRefresh={loadContentData}
                     files={files}
@@ -158,7 +158,7 @@ function FileExplorer({
                     onLayoutChange={handleLayoutChange}
                     onRename={handleRename}
                     onSelect={confirmSelectionAndReturnValue}
-                />
+                />*/}
             </div>
         </>
     );

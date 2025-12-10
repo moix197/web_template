@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { updateItemFromDb, addItemToDb } from "@moix197/db";
+import { updateItemFromDb, addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -9,7 +9,6 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
 const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001

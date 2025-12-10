@@ -1,13 +1,12 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { addItemToDb } from "@moix197/db";
+import { addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { generateInviteToken } from "@moix197/helpers";
 import { runConfigActions } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail } from "@moix197/mailer";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 
 interface CreateRequestBody {
     category: string;

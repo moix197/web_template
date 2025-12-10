@@ -2,7 +2,7 @@
 // Registers subscription lifecycle workers with BullMQ
 
 import { QueueManager, QUEUE_NAMES, CRON_PATTERNS } from "@moix197/queue/server";
-import { getDataFromDb, updateItemFromDb } from "@moix197/db";
+import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { initializePaymentProvider } from "../helpers/provider";
 import {

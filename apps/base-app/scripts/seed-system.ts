@@ -23,7 +23,7 @@ import {
     addItemToDb,
     checkIfItemExistsOnDb,
     setDatabaseConfig
-} from "@moix197/db";
+} from "@moix197/db/server";
 import { basicModels } from "../src/data/models/models";
 
 // Required environment variables

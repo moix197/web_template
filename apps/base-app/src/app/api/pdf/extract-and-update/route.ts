@@ -2,8 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, updateItemFromDb, addItemToDb } from "@moix197/db";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { getDataFromDb, updateItemFromDb, addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import {
     extractTextFromPdf,
     applyExtractionPatterns,

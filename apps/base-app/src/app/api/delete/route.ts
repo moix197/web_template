@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db";
+import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";

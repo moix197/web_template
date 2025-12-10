@@ -79,31 +79,7 @@ export interface UseAutoSaveReturn {
 
 /**
  * Hook for auto-save behavior in form inputs
- *
- * Handles change detection, loading states, error/success feedback,
- * and integration with calculated fields.
- *
- * @example
- * ```tsx
- * const { isLoading, error, success, triggerSave } = useAutoSave({
- *   name: "email",
- *   value: email,
- *   operationType: "update",
- *   cb: async (data) => {
- *     const response = await fetch('/api/update', {
- *       method: 'POST',
- *       body: JSON.stringify(data)
- *     });
- *     return response.json();
- *   }
- * });
- *
- * <input
- *   value={email}
- *   onChange={(e) => setEmail(e.target.value)}
- *   onBlur={() => triggerSave()}
- * />
- * ```
+ * ...
  */
 export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const {
@@ -139,30 +115,58 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const successTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const errorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    // Track previous value to detect value changes
-    const prevValueRef = useRef(value);
+    // --- REFINED INITIAL SYNC LOGIC ---
 
-    // Track if initial data has been loaded (one-time sync)
-    const initialDataLoadedRef = useRef(false);
+    // Flag to ensure we only sync initial data once (when it's loaded from outside)
+    const isInitialValueSetRef = useRef(false);
 
-    // Sync latestValue on FIRST value change only, flag subsequent changes as interaction
+    // Ref to track if the component has mounted (to skip first render)
+    const isMountedRef = useRef(false);
+
     useEffect(() => {
         if (operationType !== "update") return;
 
-        if (value !== prevValueRef.current) {
-            if (!initialDataLoadedRef.current) {
-                // First value change = initial data load from server
+        // On mount, set isMountedRef to true and set latestValue to the initial prop value.
+        // This handles case 1: Initial load is available immediately.
+        if (!isMountedRef.current) {
+            isMountedRef.current = true;
+            // The value is already set in useState(value), but we check if it's "empty"
+            // to allow an external change to populate it later.
+            if (value !== null && value !== undefined && value !== "") {
+                isInitialValueSetRef.current = true;
+            }
+            return;
+        }
+
+        // Handle case 2: Data loads after mount (e.g., in a subsequent render)
+        // If external data is loaded AND latestValue hasn't been synced AND the new value is different from the current saved value.
+        if (!isInitialValueSetRef.current) {
+            // Check if the new 'value' is different from what was set initially AND it's not empty (a real data load).
+            // We use the initial value of latestValueRef (which is the value on mount) for comparison.
+            if (
+                value !== latestValueRef.current &&
+                value !== null &&
+                value !== undefined &&
+                value !== ""
+            ) {
+                // This is the initial data load from the server/parent state.
                 setLatestValue(value);
                 latestValueRef.current = value; // Keep ref in sync
-                initialDataLoadedRef.current = true;
-            } else if (value !== latestValue) {
-                // Subsequent changes = user typing/interaction
-                setUserHasInteracted(true);
+                isInitialValueSetRef.current = true;
+                // Important: Do NOT set userHasInteracted here, as this is NOT user input.
+                return;
             }
         }
 
-        prevValueRef.current = value;
+        // Handle case 3: User interaction (always check against latestValue)
+        // If we are past the initial sync AND the current value differs from the last saved value
+        if (isInitialValueSetRef.current && value !== latestValueRef.current) {
+            // This is a user change (typing/pasting) after the initial data has been loaded/synced.
+            setUserHasInteracted(true);
+        }
     }, [value, operationType]);
+
+    // --- END OF REFINED INITIAL SYNC LOGIC ---
 
     // Cleanup timeouts on unmount
     useEffect(() => {
@@ -183,18 +187,28 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         async (customValue?: any) => {
             const valueToSave = customValue ?? value;
 
+            // Log for debugging (optional)
+            console.log(
+                "latestValueRef.current (saved)",
+                latestValueRef.current
+            );
+            console.log("valueToSave (current)", valueToSave);
+
             // Don't save if no changes or not in update mode
-            if (latestValueRef.current === valueToSave || operationType !== "update") {
+            if (
+                latestValueRef.current === valueToSave ||
+                operationType !== "update"
+            ) {
                 return;
             }
+
+            // Ensure initial value is considered 'set' now that we are saving
+            isInitialValueSetRef.current = true;
 
             // Don't save if no callback provided
             if (!cb) {
                 return;
             }
-
-            // Mark that user has interacted (attempting to save)
-            setUserHasInteracted(true);
 
             // Clear any existing timeouts
             if (successTimeoutRef.current) {
@@ -318,7 +332,6 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         },
         [
             value,
-            latestValue,
             operationType,
             cb,
             name,
@@ -336,6 +349,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
      */
     const reset = useCallback(() => {
         setLatestValue(value);
+        latestValueRef.current = value;
         setUserHasInteracted(false);
         setError(null);
         setSuccess(false);

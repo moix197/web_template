@@ -1,7 +1,6 @@
 import { basicConfigs } from "@/data/config/configs";
 import { basicModels } from "@/data/models/models";
-import { updateItemFromDb } from "@moix197/db";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { updateItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { apiHandler } from "@moix197/next-ui";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { requireUserWithRole } from "@moix197/web_auth";
