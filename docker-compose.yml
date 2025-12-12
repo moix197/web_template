@@ -98,9 +98,9 @@ services:
       start_period: 60s
     networks:
       - app-network
-    # For Linux hosts with MongoDB on same machine, uncomment:
-    # extra_hosts:
-    #   - "host.docker.internal:host-gateway"
+    # For Linux hosts with MongoDB on same machine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Phase 2: Resource limits
     deploy:
       resources:
