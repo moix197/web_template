@@ -97,22 +97,8 @@ jobs:
             # Navigate to production application directory
             cd ${{ secrets.SERVER_PATH || '/home/deploy-prod/web_template' }}
 
-            # Login to GHCR (as root so wrapper script can access credentials)
-            echo "${{ secrets.GHCR_TOKEN }}" | sudo docker login ghcr.io -u ${{ github.actor }} --password-stdin
-
-            # Pull latest images
-            echo "📥 Pulling latest Docker images..."
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
-
-            # Restart containers with zero-downtime
-            echo "🔄 Restarting containers with production limits..."
-            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
-
-            # Run system seed (if needed)
-            echo "🌱 Running system seed..."
-            docker compose exec -T app npm run seed:system
-
-            # Show container status
-            docker compose ps
+            # Run deployment via wrapper script (with NOPASSWD sudo access)
+            # Pass GHCR credentials as environment variables for the wrapper
+            GHCR_TOKEN="${{ secrets.GHCR_TOKEN }}" GHCR_USER="${{ github.actor }}" sudo /usr/local/bin/deploy-prod.sh
 
             echo "✅ Production deployment completed successfully!"
