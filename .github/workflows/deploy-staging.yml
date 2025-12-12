@@ -17,32 +17,63 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          node-version: 20.x
-          cache: 'npm'
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            staging
 
-      - name: Run postinstall
-        run: npm run postinstall
+      - name: Build and push App Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max
 
-      - name: Build staging
-        run: npm run build
-        env:
-          NODE_ENV: production
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      - name: Build and push Realtime Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile.realtime
+          push: true
+          tags: ghcr.io/${{ github.repository }}-realtime:staging,ghcr.io/${{ github.repository }}-realtime:${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache,mode=max
 
       - name: Log deployment
         run: |
           echo "Auto-deploying to staging"
           echo "Triggered by: ${{ github.actor }}"
           echo "Commit: ${{ github.sha }}"
+
+      - name: Copy docker-compose.yml to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
+          source: "docker-compose.yml"
+          target: ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
 
       - name: Deploy to staging server
         uses: appleboy/ssh-action@v1.0.3
@@ -52,33 +83,63 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
-            # Navigate to staging application directory
-            cd ${{ secrets.SERVER_PATH || '/home/deploy-staging/web_template' }}
+            # Navigate to application directory
+            cd ${{ secrets.SERVER_PATH || '/home/deploy-staging' }}
 
-            # Pull latest changes from develop branch
-            echo "📥 Pulling latest code from develop branch..."
-            git pull origin develop
+            # Create .env file with all secrets (idempotent)
+            cat > .env <<'ENV_EOF'
+            # Database
+            DB_CONN_STRING=${{ secrets.DB_CONN_STRING }}
+            DB_NAME=${{ secrets.DB_NAME }}
 
-            # Install dependencies
-            echo "📦 Installing dependencies..."
-            npm ci
+            # Auth
+            NEXTAUTH_URL=${{ secrets.NEXTAUTH_URL }}
+            NEXTAUTH_SECRET=${{ secrets.NEXTAUTH_SECRET }}
+            GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+            GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
 
-            # Run postinstall
-            npm run postinstall
+            # Supabase
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-            # Build application
-            echo "🔨 Building application..."
-            npm run build
+            # PayPal
+            PAYPAL_CLIENT_ID=${{ secrets.PAYPAL_CLIENT_ID }}
+            PAYPAL_CLIENT_SECRET=${{ secrets.PAYPAL_CLIENT_SECRET }}
+            PAYPAL_MODE=${{ secrets.PAYPAL_MODE }}
 
-            # Run system seed (idempotent - safe to run multiple times)
-            echo "🌱 Running system seed..."
-            npm run seed:system
+            # AWS SES
+            AWS_REGION=${{ secrets.AWS_REGION }}
+            AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}
+            AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}
+            SES_FROM_EMAIL=${{ secrets.SES_FROM_EMAIL }}
 
-            # Reload PM2 processes
-            echo "🔄 Reloading PM2 processes..."
-            pm2 reload ecosystem.staging.config.js --update-env
+            # WebSocket
+            WS_SECRET=${{ secrets.WS_SECRET }}
 
-            # Show PM2 status
-            pm2 status
+            # Public URLs
+            NEXT_PUBLIC_REALTIME_WS_URL=${{ secrets.NEXT_PUBLIC_REALTIME_WS_URL }}
+            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
+
+            # System
+            SYSTEM_TENANT_ID=${{ secrets.SYSTEM_TENANT_ID }}
+            ENABLE_QUEUE_WORKERS=true
+
+            # Docker
+            IMAGE_TAG=staging
+            GITHUB_REPOSITORY=${{ github.repository }}
+
+            # Debug
+            DEBUG_WS=0
+            ENV_EOF
+
+            # Secure the .env file (only deploy-staging can read)
+            chmod 600 .env
+
+            # Login to GHCR
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # Run deployment via wrapper script (NO env_keep needed!)
+            sudo /usr/local/bin/deploy-staging.sh
 
             echo "✅ Staging deployment completed successfully!"

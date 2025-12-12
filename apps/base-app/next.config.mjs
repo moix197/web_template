@@ -5,6 +5,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const nextConfig = {
+    output: "standalone", // Enable standalone output for Docker
     transpilePackages: [
         "@moix197/dashboard",
         "@moix197/base-ui",

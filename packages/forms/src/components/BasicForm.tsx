@@ -12,6 +12,7 @@ import InputDate from "./InputDate";
 import InputTextArea from "./InputTextArea";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
+import LoadingInputSkeleton from "./LoadingInputSkeleton";
 import dynamic from "next/dynamic";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
@@ -61,6 +62,12 @@ function BasicForm({
     const [validationValues, setValidationValues] = useState({});
     const [formFields, setFormFields] = useState(formValues || []);
     const { showNotification } = useNotificationActions();
+
+    // Track if data has been loaded in update mode
+    // In create mode, no data to wait for, so default to true
+    const [hasReceivedData, setHasReceivedData] = useState(
+        operationType === "create"
+    );
 
     // Move setters into useMemo
     const setters = useMemo(() => {
@@ -152,6 +159,14 @@ function BasicForm({
     }, [formFields, setters]);
 
     useEffect(() => {
+        // Mark data as received when existingValues has content in update mode
+        if (operationType === "update" && !hasReceivedData) {
+            const hasData = Object.keys(existingValues).length > 0;
+            if (hasData) {
+                setHasReceivedData(true);
+            }
+        }
+
         // Handle both flat and nested field names for existing values
         formFields.forEach((field) => {
             const key = field.name;
@@ -183,7 +198,7 @@ function BasicForm({
 
         // Update ref after processing
         prevExistingValuesRef.current = existingValues;
-    }, [existingValues, setters, formFields]);
+    }, [existingValues, setters, formFields, operationType, hasReceivedData]);
 
     async function submitForm() {
         if (isLoading) return;
@@ -233,6 +248,17 @@ function BasicForm({
             <div className="flex flex-wrap gap-4 items-center justify-center">
                 {formFields.map((item) => {
                     if (item.type == "text" || item.type == "number") {
+                        // In update mode, wait for data to load before rendering
+                        if (operationType === "update" && !hasReceivedData) {
+                            return (
+                                <LoadingInputSkeleton
+                                    key={item.name}
+                                    label={item.label}
+                                    height="h-12"
+                                />
+                            );
+                        }
+
                         return (
                             <SingleInputParent key={item.name}>
                                 <InputText
@@ -425,6 +451,18 @@ function BasicForm({
                             </SingleInputParent>
                         );
                     } else if (item.type == "textarea") {
+                        // In update mode, wait for data to load before rendering
+                        if (operationType === "update" && !hasReceivedData) {
+                            return (
+                                <LoadingInputSkeleton
+                                    key={item.name}
+                                    label={item.label}
+                                    className="!w-full"
+                                    height="h-24"
+                                />
+                            );
+                        }
+
                         return (
                             <SingleInputParent
                                 className="!w-full"

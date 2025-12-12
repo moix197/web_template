@@ -3,9 +3,9 @@ import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
 import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
 import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
-const videography_tasks = {
+const wedding_videography_tasks = {
     data: {
-        name: "videography_tasks",
+        name: "wedding_videography_tasks",
         model: "tasks",
         singularName: "Video Task",
         pluralName: "Video Tasks",
@@ -53,6 +53,11 @@ const videography_tasks = {
                 className: "sm:justify-center",
             },
             { key: "kind", value: "kind", className: "sm:justify-center" },
+            {
+                key: "subkind",
+                value: "subkind",
+                className: "sm:justify-center",
+            },
             { key: "status", value: "status", className: "sm:justify-center" },
             {
                 key: "priority",
@@ -108,7 +113,7 @@ const videography_tasks = {
         {
             type: "addValue",
             staticValues: {
-                kind: "video_task",
+                kind: "filming",
                 scope: "projects",
             },
             userValues: {
@@ -219,7 +224,7 @@ const videography_tasks = {
                 type: "info",
                 priority: "normal",
                 linkTo: {
-                    category: "videography_tasks",
+                    category: "wedding_videography_tasks",
                     itemId: "_id",
                 },
             },
@@ -268,6 +273,14 @@ const videography_tasks = {
                         </tr>
                         <tr>
                             <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
+                                <strong>Task Subtype</strong>
+                            </td>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
+                                {subkind}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #6b7280; font-size: 14px;">
                                 <strong>Priority</strong>
                             </td>
                             <td style="padding: 12px 0; border-bottom: 1px solid #f3f4f6; color: #111827; font-size: 14px; font-weight: 500;">
@@ -285,7 +298,7 @@ const videography_tasks = {
                     </table>
 
                     <div style="margin: 32px 0; text-align: center;">
-                        <a href="{BASE_URL}/dashboard/{tenantSlug}/videography_tasks/{_id}"
+                        <a href="{BASE_URL}/dashboard/{tenantSlug}/wedding_videography_tasks/{_id}"
                            style="display: inline-block; padding: 14px 32px; background-color: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);">
                             View Task &amp; Show Interest
                         </a>
@@ -323,6 +336,7 @@ const videography_tasks = {
             values: [
                 { name: "title" },
                 { name: "kind" },
+                { name: "subkind" },
                 { name: "status" },
                 { name: "priority" },
                 { name: "deliverables" },
@@ -368,20 +382,44 @@ const videography_tasks = {
                     label: "Task Type",
                     type: "select",
                     validation: "text",
-                    defaultValue: "shoot",
+                    defaultValue: "edit",
                     options: [
-                        { value: "pre_production", name: "Pre-Production" },
-                        { value: "video_task", name: "Filming" },
+                        { value: "filming", name: "Filming" },
                         { value: "edit", name: "Video Editing" },
-                        { value: "color_grade", name: "Color Grading" },
-                        { value: "audio_mix", name: "Audio Mix" },
+                        { value: "audio", name: "Audio" },
                         { value: "graphics", name: "Graphics/Animation" },
                         { value: "review", name: "Client Review" },
-                        { value: "delivery", name: "Final Delivery" },
                         { value: "backup", name: "Backup/Archive" },
+                        { value: "other", name: "Other" },
                     ],
                 },
-
+                {
+                    name: "subkind",
+                    label: "Task Subtype",
+                    type: "select",
+                    validation: "text",
+                    required: false,
+                    defaultValue: "rehearsal",
+                    options: [
+                        // Filming subtypes
+                        /* { value: "rehearsal", name: "Rehearsal" },
+                        { value: "ceremony", name: "Ceremony" },
+                        { value: "reception", name: "Reception" },
+                        { value: "getting_ready", name: "Getting Ready" },
+                        { value: "first_look", name: "First Look" },
+                        { value: "event", name: "Event" },
+                        { value: "other", name: "Other" },*/
+                        { value: "teaser", name: "Teaser" },
+                        { value: "highlight", name: "Highlight Film" },
+                        { value: "short", name: "Short Film" },
+                        { value: "documentary", name: "Documentary Film" },
+                        { value: "social", name: "Social Media Edit" },
+                        { value: "love_story", name: "Love Story" },
+                        { value: "proposal", name: "Proposal Video" },
+                        { value: "raw", name: "Raw Footage" },
+                        { value: "other", name: "Other" },
+                    ],
+                },
                 {
                     name: "priority",
                     label: "Priority",
@@ -403,11 +441,13 @@ const videography_tasks = {
                     validation: "text",
                     options: [
                         { value: "todo", name: "To Do" },
+                        { value: "ready", name: "Ready" },
                         { value: "in_progress", name: "In Progress" },
-                        { value: "blocked", name: "Blocked" },
-                        { value: "review", name: "Under Review" },
+                        { value: "qa", name: "QA" },
+                        { value: "review", name: "Client Review" },
                         { value: "done", name: "Done" },
                         { value: "canceled", name: "Canceled" },
+                        { value: "need", name: "Need Information" },
                     ],
                 },
                 {
@@ -481,7 +521,7 @@ const videography_tasks = {
                         type: "success",
                         priority: "normal",
                         linkTo: {
-                            category: "videography_tasks",
+                            category: "wedding_videography_tasks",
                             itemId: "_id",
                         },
                     },
@@ -794,17 +834,39 @@ const videography_tasks = {
                     validation: "text",
                     options: [
                         { value: "pre_production", name: "Pre-Production" },
-                        { value: "video_task", name: "Filming" },
+                        { value: "filming", name: "Filming" },
                         { value: "edit", name: "Video Editing" },
-                        { value: "color_grade", name: "Color Grading" },
-                        { value: "audio_mix", name: "Audio Mix" },
+                        { value: "audio", name: "Audio" },
                         { value: "graphics", name: "Graphics/Animation" },
-                        { value: "review", name: "Client Review" },
-                        { value: "delivery", name: "Final Delivery" },
                         { value: "backup", name: "Backup/Archive" },
+                        { value: "other", name: "Other" },
                     ],
                 },
-
+                {
+                    name: "subkind",
+                    label: "Task Subtype",
+                    type: "select",
+                    validation: "text",
+                    required: false,
+                    options: [
+                        // Filming subtypes
+                        /*{ value: "rehearsal", name: "Rehearsal" },
+                        { value: "ceremony", name: "Ceremony" },
+                        { value: "reception", name: "Reception" },
+                        { value: "getting_ready", name: "Getting Ready" },
+                        { value: "first_look", name: "First Look" },
+                        { value: "event", name: "Event" },
+                        { value: "other", name: "Other" },*/
+                        { value: "teaser", name: "Teaser" },
+                        { value: "highlight", name: "Highlight" },
+                        { value: "short", name: "Short Film" },
+                        { value: "documentary", name: "Documentary film" },
+                        { value: "social", name: "Social media edit" },
+                        { value: "love_story", name: "Love Story" },
+                        { value: "proposal", name: "Proposal Video" },
+                        { value: "other", name: "Other" },
+                    ],
+                },
                 {
                     name: "priority",
                     label: "Priority",
@@ -951,11 +1013,11 @@ const videography_tasks = {
             },
             notification: {
                 title: "New Task Available",
-                message: "Check out this {kind} task: {title}",
+                message: "Check out this {kind} - {subkind} task: {title}",
                 type: "info",
                 priority: "high",
                 linkTo: {
-                    category: "videography_tasks",
+                    category: "wedding_videography_tasks",
                     itemId: "_id",
                 },
             },
@@ -972,7 +1034,7 @@ const videography_tasks = {
                 type: "info",
                 priority: "normal",
                 linkTo: {
-                    category: "videography_tasks",
+                    category: "wedding_videography_tasks",
                     itemId: "scopeId",
                 },
             },
@@ -980,4 +1042,4 @@ const videography_tasks = {
     },*/
 };
 
-export default videography_tasks;
+export default wedding_videography_tasks;

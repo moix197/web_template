@@ -27,6 +27,7 @@ export type { CalendarProps } from "./src/components/ui/calendar";
 export { DatePicker } from "./src/components/forms/DatePicker";
 export { Separator } from "./src/components/ui/separator";
 export { Spinner } from "./src/components/ui/spinner";
+export { Skeleton } from "./src/components/ui/skeleton";
 export { Switch } from "./src/components/ui/switch";
 export { RadioGroup, RadioGroupItem } from "./src/components/ui/radio-group";
 export { Toaster } from "./src/components/ui/sonner";

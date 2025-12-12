@@ -150,7 +150,7 @@ const contacts = {
                     label: "Name",
                     placeholder: "Enter the customer name here",
                     type: "text",
-                    validation: "letters",
+                    validation: "text",
                 },
                 {
                     name: "email",

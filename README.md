@@ -151,10 +151,10 @@ const video_projects = {
 **Child Configurations:**
 
 ```typescript
-// ./src/data/config/videography_tasks.ts
-const videography_tasks = {
+// ./src/data/config/wedding_videography_tasks.ts
+const wedding_videography_tasks = {
     data: {
-        name: "videography_tasks",
+        name: "wedding_videography_tasks",
         pluralName: "Video Tasks",
         navParent: "video_projects", // ← Nest under parent
         navOrder: 1, // ← Order within parent (optional)
@@ -203,15 +203,17 @@ Transform your dashboard homepage with **role-based, configurable widgets** that
 ### Overview
 
 The dashboard widgets system provides:
-- **Generic, reusable widgets** that work with any data category
-- **Config-driven** - no code changes needed to add widgets
-- **Role-based** - different roles see different widgets
-- **Industry-specific** - weddings industry shows different widgets than gyms
-- **DRY architecture** - reuses existing components and patterns
+
+-   **Generic, reusable widgets** that work with any data category
+-   **Config-driven** - no code changes needed to add widgets
+-   **Role-based** - different roles see different widgets
+-   **Industry-specific** - weddings industry shows different widgets than gyms
+-   **DRY architecture** - reuses existing components and patterns
 
 ### Available Widget Types
 
 #### 1. RecentItemsWidget
+
 Shows the N most recent items from a category in a compact table.
 
 ```typescript
@@ -233,6 +235,7 @@ Shows the N most recent items from a category in a compact table.
 ```
 
 #### 2. StatsWidget
+
 Displays count, sum, or average statistics with optional icon.
 
 ```typescript
@@ -250,6 +253,7 @@ Displays count, sum, or average statistics with optional icon.
 ```
 
 #### 3. UpcomingItemsWidget
+
 Shows upcoming items sorted by a date field (future dates only).
 
 ```typescript
@@ -286,8 +290,8 @@ export const homeWeddingsConfig: HomeConfig = {
                     title: "Total Weddings",
                     category: "weddings",
                     statType: "count",
-                    icon: "FaHeart"
-                }
+                    icon: "FaHeart",
+                },
             },
             {
                 type: "upcoming",
@@ -298,10 +302,10 @@ export const homeWeddingsConfig: HomeConfig = {
                     limit: 5,
                     displayFields: [
                         { key: "title", label: "Client" },
-                        { key: "eventDate", label: "Date" }
-                    ]
-                }
-            }
+                        { key: "eventDate", label: "Date" },
+                    ],
+                },
+            },
         ],
         user: [
             {
@@ -313,10 +317,10 @@ export const homeWeddingsConfig: HomeConfig = {
                     limit: 5,
                     displayFields: [
                         { key: "title", label: "Client" },
-                        { key: "eventDate", label: "Date" }
-                    ]
-                }
-            }
+                        { key: "eventDate", label: "Date" },
+                    ],
+                },
+            },
         ],
         viewer: [
             {
@@ -324,11 +328,11 @@ export const homeWeddingsConfig: HomeConfig = {
                 props: {
                     title: "Total Projects",
                     category: "projects",
-                    statType: "count"
-                }
-            }
-        ]
-    }
+                    statType: "count",
+                },
+            },
+        ],
+    },
 };
 
 export default homeWeddingsConfig;
@@ -363,43 +367,68 @@ The system automatically replaces these placeholders at runtime.
 ### Example Use Cases
 
 **Owner Dashboard:**
+
 ```typescript
 dashboardWidgets: {
     owner: [
-        { type: "stats", props: { title: "Total Revenue", category: "invoices", statType: "sum", field: "totalAmount" } },
-        { type: "upcoming", props: { title: "This Week's Events", category: "events", dateField: "startDate" } },
-        { type: "recent", props: { title: "Recent Clients", category: "clients", limit: 10 } }
-    ]
+        {
+            type: "stats",
+            props: {
+                title: "Total Revenue",
+                category: "invoices",
+                statType: "sum",
+                field: "totalAmount",
+            },
+        },
+        {
+            type: "upcoming",
+            props: {
+                title: "This Week's Events",
+                category: "events",
+                dateField: "startDate",
+            },
+        },
+        {
+            type: "recent",
+            props: { title: "Recent Clients", category: "clients", limit: 10 },
+        },
+    ];
 }
 ```
 
 **Team Member Dashboard:**
+
 ```typescript
 dashboardWidgets: {
     user: [
-        { type: "upcoming", props: {
-            title: "My Tasks",
-            category: "tasks",
-            filters: { assigneeId: "{userTenantId}", status: "active" },
-            dateField: "dueDate"
-        } }
-    ]
+        {
+            type: "upcoming",
+            props: {
+                title: "My Tasks",
+                category: "tasks",
+                filters: { assigneeId: "{userTenantId}", status: "active" },
+                dateField: "dueDate",
+            },
+        },
+    ];
 }
 ```
 
 ### Technical Details
 
 **Components:**
-- `DashboardWidgets` - Main wrapper component
-- `RecentItemsWidget` - Recent items table
-- `StatsWidget` - Count/sum/average display
-- `UpcomingItemsWidget` - Future-dated items sorted by date
+
+-   `DashboardWidgets` - Main wrapper component
+-   `RecentItemsWidget` - Recent items table
+-   `StatsWidget` - Count/sum/average display
+-   `UpcomingItemsWidget` - Future-dated items sorted by date
 
 **Reused Components:**
-- `SectionBorder` - Card wrapper
-- `useDashboardData` - Data fetching hook
-- `getByPath` - Nested field access helper
-- `Link` - Navigation
+
+-   `SectionBorder` - Card wrapper
+-   `useDashboardData` - Data fetching hook
+-   `getByPath` - Nested field access helper
+-   `Link` - Navigation
 
 **See:** `apps/base-app/src/data/config/home_weddings.ts` for a complete working example of an industry home config.
 
@@ -986,65 +1015,69 @@ weddings: {
 **Format:** `fieldPermissions.{category}.{action}.{parentCategory}: string[]`
 
 **Field Arrays:**
-- `["*"]` - All fields (full access)
-- `["field1", "field2"]` - Specific fields only
-- `[]` - No access (empty array)
-- Omitted - No access (undefined)
+
+-   `["*"]` - All fields (full access)
+-   `["field1", "field2"]` - Specific fields only
+-   `[]` - No access (empty array)
+-   Omitted - No access (undefined)
 
 #### How It Works
 
 1. **Permission Check Flow:**
-   ```
-   User views task → Opens comments
-   ↓
-   Check: Does user have "comments:read"? (category-level)
-   ↓ No
-   Check: Does user have fieldPermissions.comments.read.tasks? (scope-based)
-   ↓ Yes: ["*"]
-   ↓
-   User can see all comment fields on this task
-   ```
+
+    ```
+    User views task → Opens comments
+    ↓
+    Check: Does user have "comments:read"? (category-level)
+    ↓ No
+    Check: Does user have fieldPermissions.comments.read.tasks? (scope-based)
+    ↓ Yes: ["*"]
+    ↓
+    User can see all comment fields on this task
+    ```
 
 2. **Mixed Permissions:**
-   ```typescript
-   {
-       permissions: ["comments:create"],  // Category-level: can create everywhere
-       fieldPermissions: {
-           comments: {
-               read: {
-                   tasks: ["*"],       // Scope-based: read only on tasks
-                   projects: ["*"]     // Scope-based: read only on projects
-               }
-           }
-       }
-   }
-   ```
 
-   Result:
-   - ✅ Can **create** comments on tasks, projects, weddings (category-level)
-   - ✅ Can **read** comments on tasks (scope-based)
-   - ✅ Can **read** comments on projects (scope-based)
-   - ❌ Cannot **read** comments on weddings (no scope permission)
+    ```typescript
+    {
+        permissions: ["comments:create"],  // Category-level: can create everywhere
+        fieldPermissions: {
+            comments: {
+                read: {
+                    tasks: ["*"],       // Scope-based: read only on tasks
+                    projects: ["*"]     // Scope-based: read only on projects
+                }
+            }
+        }
+    }
+    ```
+
+    Result:
+
+    - ✅ Can **create** comments on tasks, projects, weddings (category-level)
+    - ✅ Can **read** comments on tasks (scope-based)
+    - ✅ Can **read** comments on projects (scope-based)
+    - ❌ Cannot **read** comments on weddings (no scope permission)
 
 3. **Automatic Related Items Filtering:**
 
-   Related items in forms are automatically filtered based on permissions:
+    Related items in forms are automatically filtered based on permissions:
 
-   ```typescript
-   // Videographer viewing a task
-   // Has: fieldPermissions.comments.read.tasks: ["*"]
+    ```typescript
+    // Videographer viewing a task
+    // Has: fieldPermissions.comments.read.tasks: ["*"]
 
-   // Config returned to frontend:
-   forms.update.related = [
-       { name: "comments", ... }  // ✅ Included
-   ]
+    // Config returned to frontend:
+    forms.update.related = [
+        { name: "comments", ... }  // ✅ Included
+    ]
 
-   // Same videographer viewing a project
-   // No permission for comments on projects
+    // Same videographer viewing a project
+    // No permission for comments on projects
 
-   // Config returned to frontend:
-   forms.update.related = []  // ✅ Empty - no access
-   ```
+    // Config returned to frontend:
+    forms.update.related = []  // ✅ Empty - no access
+    ```
 
 #### Real-World Example
 
@@ -1080,12 +1113,13 @@ weddings: {
 ```
 
 **Result:**
-- Full CRUD on tasks (category-level)
-- Can create interests anywhere (category-level)
-- Comments visible ONLY on tasks (scope-based)
-- Files visible ONLY on tasks (scope-based)
-- Projects show limited fields (field-level)
-- Related items automatically filtered based on context
+
+-   Full CRUD on tasks (category-level)
+-   Can create interests anywhere (category-level)
+-   Comments visible ONLY on tasks (scope-based)
+-   Files visible ONLY on tasks (scope-based)
+-   Projects show limited fields (field-level)
+-   Related items automatically filtered based on context
 
 #### Permission Precedence
 
@@ -1096,6 +1130,7 @@ When both patterns exist:
 3. **Field-level** checked last for field restrictions
 
 **Example:**
+
 ```typescript
 permissions: ["comments:read"],  // ← Takes precedence (grants access everywhere)
 fieldPermissions: {
@@ -1137,41 +1172,45 @@ weddings: {
 ```
 
 **Options:**
-- `["*"]` - See all items in all categories (typical for owner)
-- `["projects", "tasks"]` - See all items in specific categories only
-- Omit or `[]` - Normal visibility/membership rules apply
+
+-   `["*"]` - See all items in all categories (typical for owner)
+-   `["projects", "tasks"]` - See all items in specific categories only
+-   Omit or `[]` - Normal visibility/membership rules apply
 
 **Key Features:**
-- ✅ Works with role inheritance (child inherits parent's `globalVisibility`)
-- ✅ Still requires category-level permission (e.g., `projects:read`)
-- ✅ No hardcoding required - single source of truth in registry
-- ✅ Category-specific control for fine-grained access
+
+-   ✅ Works with role inheritance (child inherits parent's `globalVisibility`)
+-   ✅ Still requires category-level permission (e.g., `projects:read`)
+-   ✅ No hardcoding required - single source of truth in registry
+-   ✅ Category-specific control for fine-grained access
 
 **Example Use Cases:**
 
 1. **Tenant Owner**: Full visibility across all categories
-   ```typescript
-   owner: {
-       permissions: ["*"],
-       globalVisibility: ["*"],  // See everything
-   }
-   ```
+
+    ```typescript
+    owner: {
+        permissions: ["*"],
+        globalVisibility: ["*"],  // See everything
+    }
+    ```
 
 2. **Project Manager**: Limited to work-related items
-   ```typescript
-   projectManager: {
-       permissions: ["projects:*", "tasks:*"],
-       globalVisibility: ["projects", "tasks"],  // Only work items
-   }
-   ```
+
+    ```typescript
+    projectManager: {
+        permissions: ["projects:*", "tasks:*"],
+        globalVisibility: ["projects", "tasks"],  // Only work items
+    }
+    ```
 
 3. **Team Member**: Normal visibility rules (assigned items only)
-   ```typescript
-   teamMember: {
-       permissions: ["tasks:read", "projects:read"],
-       // No globalVisibility property
-   }
-   ```
+    ```typescript
+    teamMember: {
+        permissions: ["tasks:read", "projects:read"],
+        // No globalVisibility property
+    }
+    ```
 
 **Important:** `globalVisibility` only bypasses visibility/membership filtering, NOT permission checks. Users still need the appropriate permissions to access categories.
 
@@ -1828,7 +1867,7 @@ strategy: "queue";
 **Auto-strategy** (recommended for most cases):
 
 ```typescript
-// In config (e.g., videography_tasks.ts)
+// In config (e.g., wedding_videography_tasks.ts)
 afterNew: [
     {
         type: "sendEmail",
@@ -3316,15 +3355,16 @@ npm run build            # Build all packages and apps
 npm run lint             # Run ESLint checks
 ```
 
-### Production (PM2)
+### Docker (Production/Staging)
 
 ```bash
-pm2 start ecosystem.config.js      # Start all processes
-pm2 reload ecosystem.config.js     # Zero-downtime reload
-pm2 stop ecosystem.config.js       # Stop all processes
-pm2 status                          # Check process status
-pm2 logs                            # View logs
-pm2 logs web-app                    # View specific app logs
+docker compose up                   # Start all services
+docker compose up -d                # Start in background
+docker compose down                 # Stop all services
+docker compose logs -f app          # View app logs
+docker compose ps                   # Check service status
+docker compose restart app          # Restart app only
+docker compose build                # Rebuild after code changes
 ```
 
 ### Database
@@ -3334,75 +3374,470 @@ mongosh                             # Connect to MongoDB shell
 rs.status()                         # Check replica set status
 ```
 
-## 🚀 Deployment & CI/CD
+## 🐳 Docker Deployment
 
-### Server Environments
+### Prerequisites
 
--   **Production**: `/home/deploy-prod` - Deploys from `main` branch
--   **Staging**: `/home/deploy-staging` - Deploys from `develop` branch
+-   **Docker Desktop** (Windows/Mac) or **Docker Engine** (Linux)
+-   **MongoDB** running locally or on server with replica set configured
+-   **Redis** (containerized automatically by Docker Compose)
 
-### GitHub Actions Workflows
+### Quick Start (Local Development)
+
+```bash
+# 1. Install Docker Desktop
+# Download from: https://www.docker.com/products/docker-desktop/
+
+# 2. Configure MongoDB replica set for Docker
+# Open MongoDB shell and run:
+mongosh
+
+# Then execute:
+rs.reconfig({
+  _id: "rs0",
+  members: [
+    {
+      _id: 0,
+      host: "host.docker.internal:27017"
+    }
+  ]
+}, { force: true })
+
+# 3. Build Docker images
+docker compose build
+
+# 4. Start all services
+docker compose up
+
+# 5. Access your app
+# http://localhost:3000
+```
+
+### Docker Services
+
+The application runs as 3 containerized services:
+
+1. **app** - Next.js application + BullMQ workers (port 3000)
+2. **realtime** - Socket.io WebSocket server (port 4001)
+3. **redis** - Cache and job queue (port 6379)
+
+**MongoDB** runs on your host machine and is accessed via `host.docker.internal`.
+
+### Environment Configuration
+
+Copy and configure your environment file:
+
+```bash
+cp .env.docker.example .env.docker
+# Edit .env.docker with your actual credentials
+```
+
+**Key Docker-specific variables:**
+
+```bash
+# MongoDB (use host.docker.internal for same-machine MongoDB)
+DB_CONN_STRING=mongodb://host.docker.internal:27017/?replicaSet=rs0
+DB_NAME=system_db
+
+# Redis (use service name - Docker internal DNS)
+REDIS_HOST=redis
+REDIS_PORT=6379
+
+# Internal service communication
+REALTIME_URL=http://realtime:4001
+
+# External browser access
+NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
+NEXT_PUBLIC_API_URL=http://localhost:3000
+```
+
+### Common Docker Commands
+
+```bash
+# Development
+docker compose up              # Start and view logs
+docker compose up -d           # Start in background
+docker compose down            # Stop all services
+docker compose logs -f app     # Follow app logs
+docker compose logs -f realtime # Follow realtime logs
+
+# Maintenance
+docker compose build           # Rebuild after code changes
+docker compose build --no-cache # Force complete rebuild
+docker compose restart app     # Restart specific service
+docker compose ps              # Check service status
+
+# Troubleshooting
+docker compose logs --tail=100 app  # View last 100 log lines
+docker exec -it web-template-app sh # Access app container shell
+docker compose down -v         # Stop and remove volumes
+```
+
+### Production Hardening (Phase 2)
+
+#### Resource Limits
+
+Each service has configured resource limits to prevent runaway processes and ensure system stability:
+
+| Service | Memory Limit | Memory Reserved | CPU Limit | CPU Reserved |
+|---------|--------------|-----------------|-----------|--------------|
+| **App (Next.js)** | 2GB | 1GB | 1.5 cores | 0.5 cores |
+| **Realtime (Socket.io)** | 1GB | 512MB | 1.0 core | 0.5 cores |
+| **Redis** | 512MB | 256MB | 0.5 cores | 0.25 cores |
+
+**Monitor resource usage:**
+
+```bash
+# View real-time resource consumption
+docker stats
+
+# Check memory limits are enforced
+docker inspect web-template-app --format='{{.HostConfig.Memory}}'
+
+# View all resource constraints
+docker inspect web-template-app --format='{{json .HostConfig.Resources}}' | jq
+```
+
+#### Log Rotation
+
+Logs are automatically rotated to prevent disk space exhaustion:
+
+-   **Max size per file:** 10MB
+-   **Files retained:** 5 (50MB total per service)
+-   **Total across all services:** ~150MB maximum
+-   **Compression:** Enabled for rotated logs (~70% space savings)
+
+**View log configuration:**
+
+```bash
+docker inspect web-template-app --format='{{json .HostConfig.LogConfig}}' | jq
+```
+
+#### Health Monitoring
+
+**Basic Health Checks (Fast Liveness):**
+
+```bash
+# App health (basic)
+curl http://localhost:3000/api/health
+
+# Realtime server health with metrics
+curl http://localhost:4001/health
+```
+
+**Detailed Health Checks (Dependency Verification):**
+
+```bash
+# App health with MongoDB/Redis checks
+curl http://localhost:3000/api/health/detailed
+
+# Returns:
+# {
+#   "status": "healthy",
+#   "timestamp": "2024-01-15T10:30:00.000Z",
+#   "service": "base-app",
+#   "mongodb": { "status": "healthy", "readyState": 1 },
+#   "redis": { "status": "healthy", "ping": "PONG" }
+# }
+```
+
+**Container Health Status:**
+
+```bash
+# Check all services health
+docker compose ps
+
+# Inspect specific service health
+docker inspect web-template-app --format='{{.State.Health.Status}}'
+
+# View health check logs
+docker inspect web-template-app --format='{{range .State.Health.Log}}{{.Output}}{{end}}'
+```
+
+**Realtime Server Metrics:**
+
+The enhanced health endpoint provides real-time metrics:
+
+```bash
+curl http://localhost:4001/health
+
+# Returns:
+# {
+#   "ok": true,
+#   "status": "healthy",
+#   "timestamp": "2024-01-15T10:30:00.000Z",
+#   "service": "realtime-server",
+#   "metrics": {
+#     "connectedClients": 15,
+#     "uptime": 3600,
+#     "memory": {
+#       "heapUsed": "45MB",
+#       "heapTotal": "67MB",
+#       "rss": "123MB"
+#     }
+#   }
+# }
+```
+
+#### Performance Monitoring
+
+**Monitor container performance:**
+
+```bash
+# Real-time stats for all containers
+docker stats
+
+# Specific container stats
+docker stats web-template-app
+
+# Export stats to file
+docker stats --no-stream > docker-stats.txt
+```
+
+**Check for resource throttling:**
+
+```bash
+# View container metrics
+docker inspect web-template-app --format='{{json .State}}' | jq
+
+# Check if container hit memory limit
+docker inspect web-template-app --format='{{.State.OOMKilled}}'
+```
+
+#### Testing and Verification
+
+After applying Phase 2 changes, verify everything is working correctly:
+
+**Step 1: Restart Containers**
+
+```bash
+# Apply new configuration
+docker compose restart
+
+# Or full restart with logs
+docker compose down
+docker compose up -d
+```
+
+**Step 2: Verify All Services Are Healthy**
+
+```bash
+# Check service health status (wait 60-90 seconds for health checks)
+docker compose ps
+
+# All services should show "healthy" status
+
+# Check individual health status
+docker inspect web-template-app --format='Health: {{.State.Health.Status}}'
+docker inspect web-template-realtime --format='Health: {{.State.Health.Status}}'
+docker inspect web-template-redis --format='Health: {{.State.Health.Status}}'
+```
+
+**Step 3: Verify Resource Limits Are Enforced**
+
+```bash
+# View real-time resource consumption with limits
+docker stats
+
+# Expected output:
+# NAME                   MEM USAGE / LIMIT     CPU %
+# web-template-app       XXX MiB / 2GiB       X.XX%
+# web-template-realtime  XXX MiB / 1GiB       X.XX%
+# web-template-redis     XXX MiB / 512MiB     X.XX%
+```
+
+**Step 4: Verify Log Rotation Configuration**
+
+```bash
+# Check log driver and rotation settings
+docker inspect web-template-app --format='LogDriver: {{.HostConfig.LogConfig.Type}}'
+docker inspect web-template-app --format='MaxSize: {{index .HostConfig.LogConfig.Config "max-size"}}'
+docker inspect web-template-app --format='MaxFile: {{index .HostConfig.LogConfig.Config "max-file"}}'
+
+# Expected output:
+# LogDriver: json-file
+# MaxSize: 10m
+# MaxFile: 5
+```
+
+**Step 5: Test Enhanced Health Endpoints**
+
+```bash
+# Basic health check
+curl http://localhost:3000/api/health
+# Expected: {"status":"healthy","timestamp":"...","service":"base-app"}
+
+# Detailed health with dependency checks
+curl http://localhost:3000/api/health/detailed
+# Expected: MongoDB and Redis health status
+
+# Realtime server with metrics
+curl http://localhost:4001/health
+# Expected: connectedClients, uptime, memory metrics
+```
+
+**Step 6: Test Application Functionality**
+
+```bash
+# Access application in browser
+# Windows: start http://localhost:3000
+# Mac: open http://localhost:3000
+# Linux: xdg-open http://localhost:3000
+
+# Verify:
+# ✓ Login works
+# ✓ WebSocket connections work (realtime updates)
+# ✓ Database operations work (CRUD)
+# ✓ Queue workers process jobs
+```
+
+**Troubleshooting Common Issues**
+
+*Health check shows "unhealthy":*
+```bash
+# Check health check logs
+docker inspect web-template-app --format='{{json .State.Health}}'
+
+# View recent health check attempts
+docker inspect web-template-app --format='{{range .State.Health.Log}}{{.Output}}{{end}}'
+
+# Verify endpoints respond directly
+curl http://localhost:3000/api/health
+
+# Check container logs
+docker compose logs app --tail=50
+```
+
+*IPv6 connection refused error:*
+- Health checks must use `127.0.0.1` instead of `localhost` in docker-compose.yml
+- Check: `grep "127.0.0.1" docker-compose.yml`
+
+*Resource limits not showing in docker stats:*
+- Ensure Docker Compose version supports resource limits (v1.27+)
+- Check: `docker compose version`
+
+*Container crashes or restarts:*
+```bash
+# Check if container hit memory limit (OOMKilled)
+docker inspect web-template-app --format='OOMKilled: {{.State.OOMKilled}}'
+
+# If true, increase memory limit in docker-compose.yml
+```
+
+**Phase 2 Success Checklist**
+
+Phase 2 is successfully implemented when:
+
+- ✅ `docker compose ps` shows all services as "healthy"
+- ✅ `docker stats` displays memory limits (2GB, 1GB, 512MB)
+- ✅ `docker stats` displays CPU limits (1.5, 1.0, 0.5 cores)
+- ✅ `/api/health` returns 200 OK
+- ✅ `/api/health/detailed` returns MongoDB and Redis health
+- ✅ `/health` (realtime) returns metrics with connectedClients
+- ✅ Log rotation configured (max-size=10m, max-file=5)
+- ✅ Application functions identically to Phase 1
+- ✅ No "unhealthy" containers in docker compose ps
+
+### Deployment to Staging/Production
+
+**Step 1: Install Docker on Server (Ubuntu)**
+
+```bash
+# Update and install prerequisites
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+
+# Add Docker's GPG key
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+  sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+# Add Docker repository
+echo \
+  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+  https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | \
+  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+# Install Docker
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+  docker-buildx-plugin docker-compose-plugin
+
+# Add user to docker group
+sudo usermod -aG docker $USER
+newgrp docker
+```
+
+**Step 2: Configure MongoDB on Server**
+
+```bash
+# Connect to MongoDB
+mongosh
+
+# Reconfigure replica set for Docker
+rs.reconfig({
+  _id: "rs0",
+  members: [
+    {
+      _id: 0,
+      host: "host.docker.internal:27017"
+    }
+  ]
+}, { force: true })
+```
+
+**Step 3: Deploy Application**
+
+```bash
+# Clone/pull latest code
+git pull origin main  # or develop for staging
+
+# Create .env.docker with production credentials
+cp .env.docker.example .env.docker
+nano .env.docker  # Edit with actual values
+
+# Build and start
+docker compose build
+docker compose up -d
+
+# Check status
+docker compose ps
+docker compose logs -f
+```
+
+### GitHub Actions CI/CD
 
 **CI Workflow** (`ci.yml`)
 
 -   Runs on all pushes/PRs to `main` and `develop`
--   Validates code: lint, build, test, security audit
+-   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
 
-**Production Deployment** (`deploy-production.yml`)
+**Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
--   **Manual trigger only** - Click "Run workflow" in GitHub Actions
--   **Safety confirmation** - Must type "DEPLOY" exactly
--   **Requires deployment reason** for audit trail
--   Deploys to `/home/deploy-prod`
--   Runs: git pull, npm ci, build, PM2 reload
+### Monitoring & Health Checks
 
-**Staging Deployment** (`deploy-staging.yml`)
+**Built-in health endpoints:**
 
--   **Auto-deploys** on push to `develop` branch
--   Deploys to `/home/deploy-staging`
--   Same process as production but automatic
+-   `http://localhost:3000/api/health` - Main app health
+-   `http://localhost:4001/health` - Realtime server health
 
-### Required GitHub Secrets
+**Docker health checks:**
 
-Add these in: `Repository Settings → Secrets and variables → Actions`
-
-```
-SSH_PRIVATE_KEY    # Full contents of your SSH private key
-SERVER_HOST        # Server IP address
-SERVER_USER        # SSH username (e.g., ubuntu, deploy)
-SERVER_PORT        # Optional: SSH port (defaults to 22)
-SERVER_PATH        # Optional: Custom deployment path (overrides defaults)
-TURBO_TOKEN        # Optional: Turborepo remote cache token
-TURBO_TEAM         # Optional: Turborepo team name
+```bash
+docker compose ps  # Shows health status
 ```
 
-### PM2 Process Management
+Containers automatically restart if health checks fail.
 
-Uses `ecosystem.config.js` for zero-downtime deployments:
+### Security Benefits
 
--   **web-app**: Next.js application (port 3000)
--   **realtime-server**: WebSocket server
-
-### Deployment Flow
-
-1. **Develop features** on `develop` branch
-2. **Push to develop** → Auto-deploys to staging
-3. **Test on staging** environment
-4. **Merge to main** → Does NOT auto-deploy
-5. **Manual production deploy**:
-    - Go to GitHub Actions → "Deploy to Production"
-    - Click "Run workflow"
-    - Type "DEPLOY" + reason
-    - Approve and run
-
-### Safety Features
-
--   ✅ Production requires manual trigger + confirmation
--   ✅ No accidental deployments from git push
--   ✅ Full audit trail (who, when, why)
--   ✅ CI validates all code before merge
--   ✅ PM2 enables zero-downtime reloads
+-   ✅ **Process isolation** - Compromised container can't access host
+-   ✅ **Immutable infrastructure** - Clean deployments every time
+-   ✅ **Easy rollback** - Redeploy previous image version
+-   ✅ **Non-root containers** - All services run as non-root users
+-   ✅ **Attack containment** - Limited blast radius for vulnerabilities
 
 ## 🐛 Troubleshooting
 

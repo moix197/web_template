@@ -126,15 +126,12 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     useEffect(() => {
         if (operationType !== "update") return;
 
-        // On mount, set isMountedRef to true and set latestValue to the initial prop value.
-        // This handles case 1: Initial load is available immediately.
+        // On mount, set isMountedRef to true and mark as initialized.
+        // With conditional rendering in BasicForm, components now mount with correct data,
+        // so we can safely treat the initial value (even if empty) as the real value.
         if (!isMountedRef.current) {
             isMountedRef.current = true;
-            // The value is already set in useState(value), but we check if it's "empty"
-            // to allow an external change to populate it later.
-            if (value !== null && value !== undefined && value !== "") {
-                isInitialValueSetRef.current = true;
-            }
+            isInitialValueSetRef.current = true; // Always set, even if value is empty
             return;
         }
 

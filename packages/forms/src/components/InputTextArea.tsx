@@ -86,7 +86,7 @@ function InputTextArea({
                 >
                     <LoadingCont
                         isLoading={isLoading}
-                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
                     {!isLoading && (

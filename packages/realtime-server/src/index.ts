@@ -46,7 +46,27 @@ app.get("/whoami", (_req, res) =>
     res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length })
 );
 
-app.get("/health", (_req, res) => res.json({ ok: true }));
+app.get("/health", (_req, res) => {
+    // Phase 2: Enhanced health check with metrics
+    const connectedClients = io?.engine?.clientsCount || 0;
+    const memoryUsage = process.memoryUsage();
+
+    res.json({
+        ok: true,
+        status: "healthy",
+        timestamp: new Date().toISOString(),
+        service: "realtime-server",
+        metrics: {
+            connectedClients,
+            uptime: Math.floor(process.uptime()),
+            memory: {
+                heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + "MB",
+                heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + "MB",
+                rss: Math.round(memoryUsage.rss / 1024 / 1024) + "MB",
+            },
+        },
+    });
+});
 
 app.post("/broadcast", (req, res) => {
     const secret = (req.header("x-ws-secret") || "").trim();
