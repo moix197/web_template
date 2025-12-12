@@ -141,8 +141,8 @@ jobs:
             # Secure the .env file (only deploy-staging can read)
             chmod 600 .env
 
-            # Login to GHCR
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            # Login to GHCR (as root so wrapper script can access credentials)
+            echo "${{ secrets.GHCR_TOKEN }}" | sudo docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
             # Run deployment via wrapper script (NO env_keep needed!)
             sudo /usr/local/bin/deploy-staging.sh
