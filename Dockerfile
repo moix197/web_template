@@ -10,35 +10,12 @@ RUN apk add --no-cache libc6-compat
 
 WORKDIR /app
 
-# Copy package files for dependency installation
-COPY package.json package-lock.json* ./
-COPY turbo.json ./
-
-# Copy package.json files (actual package names in your monorepo)
-COPY apps/base-app/package.json ./apps/base-app/package.json
-COPY packages/base-dashboard/package.json ./packages/base-dashboard/package.json
-COPY packages/base-ui/package.json ./packages/base-ui/package.json
-COPY packages/book/package.json ./packages/book/package.json
-COPY packages/cubone_explorer/package.json ./packages/cubone_explorer/package.json
-COPY packages/db/package.json ./packages/db/package.json
-COPY packages/filex_explorer/package.json ./packages/filex_explorer/package.json
-COPY packages/forms/package.json ./packages/forms/package.json
-COPY packages/helpers/package.json ./packages/helpers/package.json
-COPY packages/mailer/package.json ./packages/mailer/package.json
-COPY packages/next-ui/package.json ./packages/next-ui/package.json
-COPY packages/notifications/package.json ./packages/notifications/package.json
-COPY packages/payments/package.json ./packages/payments/package.json
-COPY packages/pdf_handler/package.json ./packages/pdf_handler/package.json
-COPY packages/queue/package.json ./packages/queue/package.json
-COPY packages/realtime-server/package.json ./packages/realtime-server/package.json
-COPY packages/scroll-animation/package.json ./packages/scroll-animation/package.json
-COPY packages/server-helpers/package.json ./packages/server-helpers/package.json
-COPY packages/text_editor/package.json ./packages/text_editor/package.json
-COPY packages/validation/package.json ./packages/validation/package.json
-COPY packages/web_auth/package.json ./packages/web_auth/package.json
-COPY packages/workspaces/package.json ./packages/workspaces/package.json
+# Copy everything for dependency installation
+# .dockerignore will exclude node_modules, .next, etc.
+COPY . .
 
 # Install dependencies (clean install for production)
+# npm ci needs the full workspace structure to properly resolve dependencies
 RUN npm ci
 
 # ================================
@@ -48,12 +25,9 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy dependencies from deps stage
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/package.json ./package.json
-
-# Copy all source code
-COPY . .
+# Copy everything from deps stage (source code + node_modules with workspace structure)
+# This preserves workspace node_modules folders (e.g., /packages/mailer/node_modules/nodemailer)
+COPY --from=deps /app ./
 
 # Accept build-time arguments (passed from GitHub Actions)
 ARG NEXT_PUBLIC_SUPABASE_URL
