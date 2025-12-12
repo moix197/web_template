@@ -215,7 +215,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     title="Timioo"
                     activeTenantId={activeTenant?._id}
                 />
-                <SidebarInset className="bg-fourth text-secondary flex-1 min-h-fit">
+                <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
                     {children}
                 </SidebarInset>
             </SidebarProvider>
