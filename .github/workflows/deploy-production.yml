@@ -97,8 +97,8 @@ jobs:
             # Navigate to production application directory
             cd ${{ secrets.SERVER_PATH || '/home/deploy-prod/web_template' }}
 
-            # Login to GHCR
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            # Login to GHCR (as root so wrapper script can access credentials)
+            echo "${{ secrets.GHCR_TOKEN }}" | sudo docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
             # Pull latest images
             echo "📥 Pulling latest Docker images..."
