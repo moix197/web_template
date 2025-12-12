@@ -9,7 +9,7 @@ import { getCachedConfigs, setCachedConfigs } from "@moix197/helpers";
 
 // Import configs for metadata only (icons, etc.) - not for filtering
 import videography_projects from "@/data/config/videography_projects";
-import videography_tasks from "@/data/config/videography_tasks";
+import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
 import weddings from "@/data/config/weddings";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
@@ -47,8 +47,8 @@ const configMetadata: Record<string, any> = {
     memberships: { icon: (membershipsConfig.data as any)?.icon },
     projects: { icon: (videography_projects.data as any)?.icon },
     tasks: {
-        icon: (videography_tasks.data as any)?.icon,
-        customActions: videography_tasks.itemsTable?.customActions, // Preserve customActions with icons
+        icon: (wedding_videography_tasks.data as any)?.icon,
+        customActions: wedding_videography_tasks.itemsTable?.customActions, // Preserve customActions with icons
     },
     weddings: { icon: (weddings.data as any)?.icon },
     interests: { icon: (interestsConfig.data as any)?.icon },

@@ -20,7 +20,7 @@ export function PendingPaymentAlert({
     const title =
         count === 1 ? "Payment Pending" : `${count} Payments Processing`;
 
-    const description = `Please complete the payment or it will be discarded in 30 minutes.\n\nNotice that it takes a few minutes for the payment provider to process the payment after you have already comeplted it.`;
+    const description = `Please complete the payment or it will be discarded in 30 minutes.\n\nNotice that it takes a few minutes for the payment provider to process the payment after you have already completed it.`;
 
     return (
         <AlertBanner

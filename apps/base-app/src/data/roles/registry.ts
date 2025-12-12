@@ -257,12 +257,12 @@ export const industryRoleRegistry: Record<
                 /*comments: {
                     read: {
                         // Scope-based: Different access per parent type
-                        videography_tasks: ["*"],           // All fields for task comments
+                        wedding_videography_tasks: ["*"],           // All fields for task comments
                         videography_projects: [],           // No fields for project comments
                         weddings: [],                       // No fields for wedding comments
                     },
                     create: {
-                        videography_tasks: ["*"],           // Can create task comments
+                        wedding_videography_tasks: ["*"],           // Can create task comments
                         videography_projects: [],           // Can't create project comments
                         weddings: [],                       // Can't create wedding comments
                     },
@@ -350,12 +350,12 @@ export const industryRoleRegistry: Record<
                 /*comments: {
                     read: {
                         // Scope-based: Different access per parent type
-                        videography_tasks: ["*"],           // All fields for task comments
+                        wedding_videography_tasks: ["*"],           // All fields for task comments
                         videography_projects: [],           // No fields for project comments
                         weddings: [],                       // No fields for wedding comments
                     },
                     create: {
-                        videography_tasks: ["*"],           // Can create task comments
+                        wedding_videography_tasks: ["*"],           // Can create task comments
                         videography_projects: [],           // Can't create project comments
                         weddings: [],                       // Can't create wedding comments
                     },

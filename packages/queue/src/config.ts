@@ -21,13 +21,13 @@ export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 export const getQueueConfig = (): QueueConfig => {
     return {
         redis: {
-            host: process.env.REDIS_HOST || "localhost",
+            // Docker service name (docker-compose.yml sets REDIS_HOST=redis)
+            // For local dev without Docker, set REDIS_HOST=localhost in .env
+            host: process.env.REDIS_HOST || "redis",
             port: parseInt(process.env.REDIS_PORT || "6379"),
-            password: process.env.REDIS_PASSWORD || undefined,
-            db: parseInt(process.env.REDIS_DB || "0"),
+            // Containerized Redis has no password, db defaults to 0, no TLS
             maxRetriesPerRequest: null, // Required for BullMQ
             enableReadyCheck: false,
-            tls: process.env.REDIS_TLS_ENABLED === "true" ? {} : undefined,
         },
         workers: {
             subscription: {

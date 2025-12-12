@@ -15,7 +15,7 @@ import contacts from "./contacts";
 import expenses from "./expenses";
 import expensesModels from "./expensesModels";
 import videography_projects from "./videography_projects";
-import videography_tasks from "./videography_tasks";
+import wedding_videography_tasks from "./wedding_videography_tasks";
 import weddings from "./weddings";
 import tasks from "./tasks";
 import comments from "./comments";
@@ -50,7 +50,7 @@ const basicConfigs = {
     expenses,
     expensesModels,
     videography_projects,
-    videography_tasks,
+    wedding_videography_tasks,
     weddings,
     tasks,
     comments,
@@ -95,7 +95,7 @@ const dashboardConfig = {
     },
     weddings: {
         projects: videography_projects,
-        tasks: videography_tasks,
+        tasks: wedding_videography_tasks,
         weddings,
         interests,
     },
@@ -130,9 +130,7 @@ const homePageConfigs = {
  * @returns HomeConfig object with dashboard widgets, or null if not configured
  */
 export function getHomeConfig(industry: string): HomeConfig | null {
-    return (
-        homePageConfigs[industry as keyof typeof homePageConfigs] || null
-    );
+    return homePageConfigs[industry as keyof typeof homePageConfigs] || null;
 }
 
 export { basicConfigs, getConfigByCategory };

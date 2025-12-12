@@ -30,6 +30,7 @@ export interface TaskDoc {
 
     // Keep this a free string. Validation/allowed values come from your industry config.
     kind?: string; // e.g. "shoot", "edit", "inspection", "consult", ...
+    subkind?: string; // e.g. "ceremony", "rough_cut", "client_meeting", ...
 
     title: string;
     assets?: string;
@@ -117,6 +118,7 @@ const TaskSchema = new Schema<TaskDoc>(
         seqId: { type: Number, index: true, unique: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
         kind: { type: String, trim: true, index: true },
+        subkind: { type: String, trim: true, index: true },
         title: { type: String, required: true, trim: true },
         deliverables: { type: String, trim: true },
         description: { type: String, trim: true },
@@ -186,6 +188,7 @@ TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
 TaskSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
+TaskSchema.index({ tenantId: 1, kind: 1, subkind: 1 }); // Filter by kind and subkind
 
 // Pre-save hook to generate seqId for new documents
 TaskSchema.pre("validate", async function (next) {

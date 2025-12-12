@@ -33,26 +33,47 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          node-version: 20.x
-          cache: 'npm'
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            production
 
-      - name: Run postinstall
-        run: npm run postinstall
+      - name: Build and push App Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max
 
-      - name: Build production
-        run: npm run build
-        env:
-          NODE_ENV: production
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      - name: Build and push Realtime Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile.realtime
+          push: true
+          tags: ghcr.io/${{ github.repository }}-realtime:production,ghcr.io/${{ github.repository }}-realtime:${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache,mode=max
 
       - name: Log deployment
         run: |
@@ -71,30 +92,22 @@ jobs:
             # Navigate to production application directory
             cd ${{ secrets.SERVER_PATH || '/home/deploy-prod/web_template' }}
 
-            # Pull latest changes
-            echo "📥 Pulling latest code from main branch..."
-            git pull origin main
+            # Login to GHCR
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-            # Install dependencies
-            echo "📦 Installing dependencies..."
-            npm ci
+            # Pull latest images
+            echo "📥 Pulling latest Docker images..."
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
 
-            # Run postinstall
-            npm run postinstall
+            # Restart containers with zero-downtime
+            echo "🔄 Restarting containers with production limits..."
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
 
-            # Build application
-            echo "🔨 Building application..."
-            npm run build
-
-            # Run system seed (idempotent - safe to run multiple times)
+            # Run system seed (if needed)
             echo "🌱 Running system seed..."
-            npm run seed:system
+            docker compose exec -T app npm run seed:system
 
-            # Reload PM2 processes
-            echo "🔄 Reloading PM2 processes..."
-            pm2 reload ecosystem.production.config.js --update-env
-
-            # Show PM2 status
-            pm2 status
+            # Show container status
+            docker compose ps
 
             echo "✅ Production deployment completed successfully!"
