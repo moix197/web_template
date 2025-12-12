@@ -55,9 +55,19 @@ COPY --from=deps /app/package.json ./package.json
 # Copy all source code
 COPY . .
 
-# Set environment variable for build
+# Accept build-time arguments (passed from GitHub Actions)
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_REALTIME_WS_URL
+ARG NEXT_PUBLIC_API_URL
+
+# Set environment variables for build (Next.js needs NEXT_PUBLIC_* at build time)
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
+ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
+ENV NEXT_PUBLIC_REALTIME_WS_URL=$NEXT_PUBLIC_REALTIME_WS_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 # Build the application using Turbo
 # This will build all packages and the base-app
