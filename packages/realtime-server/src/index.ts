@@ -11,9 +11,17 @@ import cookie from "cookie";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load from apps/base-app/.env.local for local dev
-// PM2 overrides these via env_file in production
-config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+// Load environment-specific .env file
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+if (NODE_ENV === 'development' || NODE_ENV === 'local') {
+    // Local dev: load from base-app .env.local
+    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+    console.log('[WS] Loading env from apps/base-app/.env.local');
+} else {
+    // Staging/Production: Docker/PM2 provides env vars via process.env
+    console.log('[WS] Using environment variables from process.env');
+}
 
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once

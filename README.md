@@ -3437,7 +3437,7 @@ cp .env.docker.example .env.docker
 ```bash
 # MongoDB (use host.docker.internal for same-machine MongoDB)
 DB_CONN_STRING=mongodb://host.docker.internal:27017/?replicaSet=rs0
-DB_NAME=system_db
+DB_NAME=local_db
 
 # Redis (use service name - Docker internal DNS)
 REDIS_HOST=redis
@@ -3479,11 +3479,11 @@ docker compose down -v         # Stop and remove volumes
 
 Each service has configured resource limits to prevent runaway processes and ensure system stability:
 
-| Service | Memory Limit | Memory Reserved | CPU Limit | CPU Reserved |
-|---------|--------------|-----------------|-----------|--------------|
-| **App (Next.js)** | 2GB | 1GB | 1.5 cores | 0.5 cores |
-| **Realtime (Socket.io)** | 1GB | 512MB | 1.0 core | 0.5 cores |
-| **Redis** | 512MB | 256MB | 0.5 cores | 0.25 cores |
+| Service                  | Memory Limit | Memory Reserved | CPU Limit | CPU Reserved |
+| ------------------------ | ------------ | --------------- | --------- | ------------ |
+| **App (Next.js)**        | 2GB          | 1GB             | 1.5 cores | 0.5 cores    |
+| **Realtime (Socket.io)** | 1GB          | 512MB           | 1.0 core  | 0.5 cores    |
+| **Redis**                | 512MB        | 256MB           | 0.5 cores | 0.25 cores   |
 
 **Monitor resource usage:**
 
@@ -3693,7 +3693,8 @@ curl http://localhost:4001/health
 
 **Troubleshooting Common Issues**
 
-*Health check shows "unhealthy":*
+_Health check shows "unhealthy":_
+
 ```bash
 # Check health check logs
 docker inspect web-template-app --format='{{json .State.Health}}'
@@ -3708,15 +3709,18 @@ curl http://localhost:3000/api/health
 docker compose logs app --tail=50
 ```
 
-*IPv6 connection refused error:*
-- Health checks must use `127.0.0.1` instead of `localhost` in docker-compose.yml
-- Check: `grep "127.0.0.1" docker-compose.yml`
+_IPv6 connection refused error:_
 
-*Resource limits not showing in docker stats:*
-- Ensure Docker Compose version supports resource limits (v1.27+)
-- Check: `docker compose version`
+-   Health checks must use `127.0.0.1` instead of `localhost` in docker-compose.yml
+-   Check: `grep "127.0.0.1" docker-compose.yml`
 
-*Container crashes or restarts:*
+_Resource limits not showing in docker stats:_
+
+-   Ensure Docker Compose version supports resource limits (v1.27+)
+-   Check: `docker compose version`
+
+_Container crashes or restarts:_
+
 ```bash
 # Check if container hit memory limit (OOMKilled)
 docker inspect web-template-app --format='OOMKilled: {{.State.OOMKilled}}'
@@ -3728,15 +3732,15 @@ docker inspect web-template-app --format='OOMKilled: {{.State.OOMKilled}}'
 
 Phase 2 is successfully implemented when:
 
-- ✅ `docker compose ps` shows all services as "healthy"
-- ✅ `docker stats` displays memory limits (2GB, 1GB, 512MB)
-- ✅ `docker stats` displays CPU limits (1.5, 1.0, 0.5 cores)
-- ✅ `/api/health` returns 200 OK
-- ✅ `/api/health/detailed` returns MongoDB and Redis health
-- ✅ `/health` (realtime) returns metrics with connectedClients
-- ✅ Log rotation configured (max-size=10m, max-file=5)
-- ✅ Application functions identically to Phase 1
-- ✅ No "unhealthy" containers in docker compose ps
+-   ✅ `docker compose ps` shows all services as "healthy"
+-   ✅ `docker stats` displays memory limits (2GB, 1GB, 512MB)
+-   ✅ `docker stats` displays CPU limits (1.5, 1.0, 0.5 cores)
+-   ✅ `/api/health` returns 200 OK
+-   ✅ `/api/health/detailed` returns MongoDB and Redis health
+-   ✅ `/health` (realtime) returns metrics with connectedClients
+-   ✅ Log rotation configured (max-size=10m, max-file=5)
+-   ✅ Application functions identically to Phase 1
+-   ✅ No "unhealthy" containers in docker compose ps
 
 ### Deployment to Staging/Production
 
