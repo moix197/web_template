@@ -182,7 +182,15 @@ function allowedFieldsForAction(
 ) {
     const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
 
+    // Skip role validation for categories configured to allow it
+    // Use case: tenant/workspace creation, user self-registration
+    if (action === "create" && configForCategory?.skipRoleCheckForCreate) {
+        const formValues = configForCategory?.forms?.[action]?.values ?? [];
+        return new Set(formValues.map((f: any) => f.name));
+    }
+
     // Check category-level permission first
+
     const perms = expandPermissions(industry, tenantRoleKey);
     const hasCategoryPermission = hasAnyPerm(perms, [
         `${categoryName}:${action}`,
@@ -199,10 +207,12 @@ function allowedFieldsForAction(
         action,
         parentCategory
     );
+
     const hasScopePermissions =
         scopeFieldCap !== null && scopeFieldCap.size > 0;
 
     // Allow access if EITHER category permission OR scope-based field permissions exist
+
     if (!hasCategoryPermission && !hasScopePermissions) {
         return new Set<string>();
     }

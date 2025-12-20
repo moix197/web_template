@@ -36,10 +36,11 @@ function NewTenantPage() {
             {config[category]?.forms && (
                 <main className="flex-1  p-6 ">
                     <BasicForm
-                        formValues={config[category]?.forms["new"]}
+                        formValues={config[category]?.forms["create"]?.values}
                         title={`Create New ${config[category]?.data?.singularName}`}
                         btnText={"Create"}
-                        operationType="new"
+                        operationType="create"
+                        config={config}
                         cb={async (item: any) => {
                             await createNew(item);
                         }}

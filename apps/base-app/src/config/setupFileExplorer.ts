@@ -14,9 +14,23 @@ function setupFileExplorer() {
         bucketName: "files",
     });
 
+    // Runtime guard - validate environment variables
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    if (!url || !anonKey) {
+        console.error("❌ Supabase environment variables missing:", {
+            NEXT_PUBLIC_SUPABASE_URL: !!url,
+            NEXT_PUBLIC_SUPABASE_ANON_KEY: !!anonKey,
+        });
+        throw new Error(
+            "Supabase configuration missing. Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY environment variables."
+        );
+    }
+
     initSupabaseClient({
-        url: process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        url: url,
+        anonKey: anonKey,
     });
 
     // Initialize service client if service role key is available (for private buckets)

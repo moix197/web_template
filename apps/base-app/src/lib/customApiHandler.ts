@@ -7,34 +7,59 @@ import { setupMailer } from "@/config/setupMailer";
 type HandlerFunction = (req: Request) => Promise<any>;
 
 interface Handlers {
-	GET?: HandlerFunction;
-	POST?: HandlerFunction;
-	PUT?: HandlerFunction;
-	DELETE?: HandlerFunction;
+    GET?: HandlerFunction;
+    POST?: HandlerFunction;
+    PUT?: HandlerFunction;
+    DELETE?: HandlerFunction;
 }
 
-// Singleton flag for config setup (not workers - those are in instrumentation.ts)
 let configInitialized = false;
 
-/**
- * Custom API handler wrapper
- *
- * Sets up configs (auth, mailer, file explorer) that need to be available
- * before API routes run. Uses singleton pattern to prevent re-initialization.
- *
- * NOTE: Worker setup (BullMQ) is handled by src/instrumentation.ts which runs
- * once on server startup. We don't set up workers here to avoid duplication.
- */
-function customApiHandler(handlers: Handlers) {
-	// Setup configs if not already done (fast, can run multiple times safely)
-	if (!configInitialized) {
-		setupFileExplorer();
-		setupAuth();
-		setupMailer();
-		configInitialized = true;
-	}
+function ensureConfigSetup() {
+    if (configInitialized) return;
 
-	return apiHandler(handlers);
+    // Extra safety: never run during build
+    if (process.env.NEXT_PHASE === "phase-production-build") {
+        return;
+    }
+
+    setupFileExplorer();
+    setupAuth();
+    setupMailer();
+
+    configInitialized = true;
+}
+
+function customApiHandler(handlers: Handlers) {
+    return apiHandler({
+        GET: handlers.GET
+            ? async (req) => {
+                  ensureConfigSetup();
+                  return handlers.GET!(req);
+              }
+            : undefined,
+
+        POST: handlers.POST
+            ? async (req) => {
+                  ensureConfigSetup();
+                  return handlers.POST!(req);
+              }
+            : undefined,
+
+        PUT: handlers.PUT
+            ? async (req) => {
+                  ensureConfigSetup();
+                  return handlers.PUT!(req);
+              }
+            : undefined,
+
+        DELETE: handlers.DELETE
+            ? async (req) => {
+                  ensureConfigSetup();
+                  return handlers.DELETE!(req);
+              }
+            : undefined,
+    });
 }
 
 export { customApiHandler };

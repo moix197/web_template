@@ -16,7 +16,6 @@ import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { GiConsoleController } from "react-icons/gi";
 
 interface CreateRequestBody {
     category: string;
@@ -37,8 +36,6 @@ async function create(req: Request): Promise<CreateResponse> {
     const tenantIdObj: { tenantId?: string } = {};
 
     const skippedCategories = ["tenants", "users", "userTenants"];
-
-    console.log("body", body);
 
     const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
     if (activeTenantId) {
@@ -73,8 +70,6 @@ async function create(req: Request): Promise<CreateResponse> {
     // Extract scope from incoming data (for "related" categories)
     const parentCategory = body.data?.scope as string | undefined;
 
-    console.log("body.category", body.category);
-    console.log("parentCategory", parentCategory);
     // Get allowed fields with scope context
     const allowed = allowedFieldsForAction(
         categoryConfig,
@@ -90,8 +85,6 @@ async function create(req: Request): Promise<CreateResponse> {
             parentCategory: parentCategory,
         }
     );
-
-    console.log("allowed", allowed);
 
     // Filter form fields by allowed fields
     const allFormFields = categoryConfig?.forms?.["create"]?.values ?? [];

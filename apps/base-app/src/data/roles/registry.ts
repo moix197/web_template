@@ -51,14 +51,6 @@ export const industryRoleRegistry: Record<
                 "filterPresets:*",
             ],
             globalVisibility: ["*"], // System owner sees all items in all categories
-            fieldPermissions: {
-                userTenants: {
-                    read: ["role", "status"],
-                },
-                invites: {
-                    read: ["account", "role", "status", "expiresAt"],
-                },
-            },
         },
         user: {
             key: "user",
@@ -67,6 +59,7 @@ export const industryRoleRegistry: Record<
                 "plans:*",
                 "tenants:read",
                 "tenants:update",
+                "tenants:create",
                 "invites:read",
                 "invites:update",
                 "filterPresets:*",

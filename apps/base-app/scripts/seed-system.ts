@@ -15,7 +15,7 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../.env.local") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 // Now import database modules (they will read the env vars)
 import {
@@ -182,6 +182,35 @@ async function createUserTenantRelationship(userId: any, tenantId: any) {
 }
 
 /**
+ * Create the FREE plan
+ */
+async function createFreePlan(tenantId: any) {
+    console.log("💳 Creating FREE plan...");
+
+    const plan = await addItemToDb({
+        category: "plans",
+        data: {
+            code: "FREE",
+            name: "Free Tier",
+            price: 0,
+            discount: 0,
+            tax: 0,
+            totalPrice: 0,
+            currency: "usd",
+            interval: "unlimited",
+            status: "active",
+            ownerType: "system",
+            targetType: "tenant",
+            tenantId: tenantId,
+        },
+        models: basicModels,
+    });
+
+    console.log(`✅ FREE plan created (ID: ${plan._id})\n`);
+    return plan;
+}
+
+/**
  * Main execution function
  */
 async function main() {
@@ -222,13 +251,17 @@ async function main() {
         // Step 7: Create UserTenant relationship
         await createUserTenantRelationship(user._id, tenant._id);
 
+        // Step 8: Create FREE plan
+        const freePlan = await createFreePlan(tenant._id);
+
         // Success!
         console.log("🎉 System initialization complete!\n");
         console.log("📋 Summary:");
         console.log(`   Tenant: ${tenant.name} (${tenant.slug})`);
         console.log(`   Owner: ${user.name} (${user.account})`);
         console.log(`   Tenant ID: ${tenant._id}`);
-        console.log(`   User ID: ${user._id}\n`);
+        console.log(`   User ID: ${user._id}`);
+        console.log(`   FREE Plan ID: ${freePlan._id}\n`);
 
         process.exit(0);
     } catch (error) {

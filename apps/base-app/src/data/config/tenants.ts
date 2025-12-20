@@ -5,6 +5,7 @@ const tenants = {
         pluralName: "workspaces",
         hideFromNav: true,
     },
+    skipRoleCheckForCreate: true, // Anyone authenticated can create workspace
     /*access: { you can handle access from here if needed
         system: {
             create: [],

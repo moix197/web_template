@@ -26,7 +26,7 @@ const nextConfig = {
     //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
 
-    webpack: (config, { webpack: wp }) => {
+    webpack: (config, { isServer, webpack: wp }) => {
         // Ignore MongoDB optional dependencies that cause warnings
         // These are optional native dependencies that MongoDB uses for performance
         // but aren't required for basic functionality
@@ -36,6 +36,19 @@ const nextConfig = {
                     /^(aws4|kerberos|snappy|mongodb-client-encryption|@mongodb-js\/zstd|gcp-metadata|socks)$/,
             })
         );
+
+        // Externalize BullMQ and ioredis on server side to prevent webpack bundling warnings
+        if (isServer) {
+            config.externals = [
+                ...(config.externals || []),
+                ({ request }, callback) => {
+                    if (request === 'bullmq' || request === 'ioredis') {
+                        return callback(null, `commonjs ${request}`);
+                    }
+                    callback();
+                },
+            ];
+        }
 
         return config;
     },
