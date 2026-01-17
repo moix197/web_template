@@ -47,25 +47,23 @@ export function AlertBanner({
     return (
         <Alert variant={variantMap[type]} className={className}>
             {/* Icon - rendered by Alert's CSS selectors */}
-            {IconComponent && <IconComponent className="h-4 w-4" />}
-            {isCustomIcon && icon}
-            {isStringIcon && <span className="text-2xl">{icon}</span>}
+            <div className="flex">
+                {IconComponent && <IconComponent className="h-4 w-4" />}
+                {isCustomIcon && icon}
+                {isStringIcon && <span className="text-2xl">{icon}</span>}
 
-            <div className="flex-1">
-                <AlertTitle>{title}</AlertTitle>
-                {description && (
-                    <AlertDescription>
-                        {description}
-                    </AlertDescription>
-                )}
-            </div>
+                <div className="flex-1 ml-4">
+                    <div>
+                        <AlertTitle>{title}</AlertTitle>
+                        {description && (
+                            <AlertDescription>{description}</AlertDescription>
+                        )}
+                    </div>
 
-            {/* Action button */}
-            {action && (
-                <div className="ml-4 flex-shrink-0">
-                    {action}
+                    {/* Action button */}
+                    {action && <div className="flex-shrink-0">{action}</div>}
                 </div>
-            )}
+            </div>
 
             {/* Dismiss button */}
             {onDismiss && (

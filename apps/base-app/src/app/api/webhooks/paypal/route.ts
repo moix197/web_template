@@ -164,6 +164,58 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
                 { getDataFromDb, updateItemFromDb }
             );
 
+            // Handle mid-trial upgrade: clear trial flag and unfreeze tenant
+            if (result.subscription?.meta?.trial?.isTrial) {
+                console.log(
+                    `[Webhook] Subscription ${result.subscription._id} was upgraded from trial`
+                );
+
+                // Clear trial flag (keep dates for analytics)
+                await updateItemFromDb({
+                    category: "subscriptions",
+                    id: result.subscription._id.toString(),
+                    data: {
+                        "meta.trial.isTrial": false,
+                        // Keep meta.trial.startDate and meta.trial.endDate for historical records
+                    },
+                    models: basicModels,
+                });
+
+                console.log(
+                    `[Webhook] Cleared trial flag for subscription ${result.subscription._id}`
+                );
+
+                // Check if tenant was frozen and unfreeze it
+                const tenants = await getDataFromDb({
+                    category: "tenants",
+                    data: { _id: result.subscription.parent_id },
+                    models: basicModels,
+                });
+
+                const tenant = tenants?.[0];
+
+                if (tenant && tenant.status === "disabled") {
+                    await updateItemFromDb({
+                        category: "tenants",
+                        id: result.subscription.parent_id.toString(),
+                        data: { status: "active" },
+                        models: basicModels,
+                    });
+
+                    console.log(
+                        `[Webhook] Unfroze tenant ${result.subscription.parent_id} after trial upgrade`
+                    );
+
+                    // Broadcast tenant reactivation for real-time UI updates
+                    await secureBroadcast({
+                        event: "category:itemUpdated",
+                        category: "tenants",
+                        itemId: result.subscription.parent_id.toString(),
+                        tenantId: result.subscription.parent_id.toString(),
+                    });
+                }
+            }
+
             // Cancel old active subscriptions for this tenant
             // Mirrors the afterNew hook logic from subscriptions.ts
             const oldSubscriptions = await getDataFromDb({

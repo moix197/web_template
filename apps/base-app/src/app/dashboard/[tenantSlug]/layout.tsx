@@ -1,6 +1,13 @@
 "use client";
 import { useContext, useEffect, useState, useCallback, useRef } from "react";
-import { TopBar, CommandPalette, CommandPaletteFAB, useKeyboardShortcut } from "@moix197/base-ui";
+import {
+    TopBar,
+    CommandPalette,
+    CommandPaletteFAB,
+    useKeyboardShortcut,
+    AlertBanner,
+    SolidButton,
+} from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
@@ -61,9 +68,12 @@ export default function TenantLayout({
     const currentItemId = params?.itemId as string;
 
     // Get current item from dashboard context
-    const currentItem = currentItemId && currentCategory && dashboardContext?.[currentCategory]
-        ? dashboardContext[currentCategory]?.find((item: any) => item._id === currentItemId)
-        : null;
+    const currentItem =
+        currentItemId && currentCategory && dashboardContext?.[currentCategory]
+            ? dashboardContext[currentCategory]?.find(
+                  (item: any) => item._id === currentItemId
+              )
+            : null;
 
     return (
         <NavigationProvider prefetch={handlePrefetch}>
@@ -75,6 +85,37 @@ export default function TenantLayout({
                     notifications={notifications || []}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
                 />
+
+                {/* Frozen Workspace Alert */}
+                {activeTenant?.status === "disabled" && (
+                    <div className="px-4 md:px-6 pt-4">
+                        <AlertBanner
+                            type="warning"
+                            icon="⚠️"
+                            title="Workspace Frozen - Read-Only Mode"
+                            description={
+                                <>
+                                    Your free trial has expired. You can{" "}
+                                    <strong>view existing data</strong> but
+                                    cannot create, edit, or delete anything.
+                                </>
+                            }
+                            action={
+                                <SolidButton
+                                    onClick={() =>
+                                        router.push(
+                                            `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`
+                                        )
+                                    }
+                                    className="whitespace-nowrap mt-4  sm:w-auto"
+                                >
+                                    Upgrade Now
+                                </SolidButton>
+                            }
+                        />
+                    </div>
+                )}
+
                 <CommandPalette
                     isOpen={isPaletteOpen}
                     onClose={() => setIsPaletteOpen(false)}

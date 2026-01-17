@@ -134,6 +134,8 @@ export {
     DropdownMenuRadioGroup,
 } from "./src/components/ui/dropdown-menu";
 export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
+export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
+export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
 export { TopBar } from "./src/components/nav/TopBar";
 export { SectionNavigator } from "./src/components/nav/SectionNavigator";

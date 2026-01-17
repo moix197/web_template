@@ -9,7 +9,11 @@
         "build": "turbo run build",
         "start": "npm run start --workspace=apps/base-app",
         "dev": "turbo run dev --parallel",
-        "seed:system": "npm run seed:system --workspace=apps/base-app"
+        "seed:system": "npm run seed:system --workspace=apps/base-app",
+        "docker:clean": "docker container prune -f && docker image prune -f",
+        "docker:build": "docker-compose build && npm run docker:clean",
+        "docker:pull:staging": "docker pull ghcr.io/moix197/web_template:staging && docker pull ghcr.io/moix197/web_template-realtime:staging",
+        "docker:pull:production": "docker pull ghcr.io/moix197/web_template:production && docker pull ghcr.io/moix197/web_template-realtime:production"
     },
     "pipeline": {
         "build": {

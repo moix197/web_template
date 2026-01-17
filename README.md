@@ -3273,6 +3273,264 @@ showNotification({
 });
 ```
 
+## 📅 Date-Based Notification Helper
+
+Generic helper for sending notifications at intervals before a target date. Perfect for trial expiry warnings, project deadline reminders, task due dates, invoice payment reminders, and event notifications.
+
+### Location
+
+`@moix197/helpers` - `dateHelpers.ts`
+
+### Core Function
+
+```typescript
+import { checkDateNotification } from "@moix197/helpers";
+
+const { shouldNotify, interval, daysRemaining, isExactMatch } = checkDateNotification(
+    targetDate,        // Date to check against
+    [7, 3, 1],         // Notification intervals (days before target)
+    sentNotifications, // Array of already-sent intervals
+    1                  // Buffer days (optional, default 1)
+);
+```
+
+### Return Type
+
+```typescript
+interface DateNotificationResult {
+    shouldNotify: boolean;    // Whether notification should be sent
+    interval: number | null;  // Matched interval (e.g., 7, 3, 1)
+    daysRemaining: number;    // Days until target date
+    isExactMatch: boolean;    // True if exact match (not in buffer)
+}
+```
+
+### How It Works
+
+1. **Calculates days remaining** until target date
+2. **Checks each interval** to see if current time matches (within ±buffer)
+3. **Validates not sent** - ensures notification hasn't been sent for that interval yet
+4. **Returns result** - whether to send, which interval, and days remaining
+
+### Use Case 1: Trial Expiry Warnings
+
+**Current Implementation:** `packages/payments/src/helpers/subscriptionLifecycle.ts`
+
+```typescript
+// Trial expiry worker
+for (const subscription of trialSubscriptions) {
+    const trialEndDate = new Date(subscription.meta?.trial?.endDate);
+    const sentWarningDays = subscription.meta?.trial?.warningsSent || [];
+
+    const { shouldNotify, interval, daysRemaining } = checkDateNotification(
+        trialEndDate,
+        [7, 3, 1],
+        sentWarningDays
+    );
+
+    if (shouldNotify) {
+        await sendWarningEmail(interval, daysRemaining);
+
+        // Track sent warning
+        await updateSubscription({
+            "meta.trial.warningsSent": [...sentWarningDays, interval]
+        });
+    }
+}
+```
+
+**Result:** Users receive emails at 7 days, 3 days, and 1 day before trial expires.
+
+### Use Case 2: Project Deadline Reminders
+
+```typescript
+import { checkDateNotification } from "@moix197/helpers";
+
+async function sendProjectDeadlineReminders() {
+    const projects = await getDataFromDb({
+        category: "projects",
+        data: {
+            status: { $in: ["active", "in_progress"] },
+            dueDate: { $exists: true }
+        }
+    });
+
+    for (const project of projects) {
+        const { shouldNotify, interval } = checkDateNotification(
+            new Date(project.dueDate),
+            [7, 3, 1],
+            project.remindersSent || []
+        );
+
+        if (shouldNotify) {
+            // Send to assignees
+            await sendEmails({
+                recipients: project.assignees.map(a => a.email),
+                subject: `Project "${project.title}" due in ${interval} days`,
+                body: generateReminderEmail(project, interval)
+            });
+
+            // Track reminder
+            await updateProject({
+                remindersSent: [...project.remindersSent, interval]
+            });
+        }
+    }
+}
+```
+
+### Use Case 3: Invoice Payment Reminders
+
+```typescript
+const invoices = await getDataFromDb({
+    category: "invoices",
+    data: { status: "pending", dueDate: { $exists: true } }
+});
+
+for (const invoice of invoices) {
+    const { shouldNotify, interval, daysRemaining } = checkDateNotification(
+        new Date(invoice.dueDate),
+        [14, 7, 3, 1],  // More intervals for invoices
+        invoice.paymentReminders || [],
+        2  // 2-day buffer for daily jobs
+    );
+
+    if (shouldNotify) {
+        await sendPaymentReminder(invoice, daysRemaining);
+        await trackReminder(invoice, interval);
+    }
+}
+```
+
+### Use Case 4: Task Due Date Notifications
+
+**In config lifecycle hook:**
+
+```typescript
+// tasks.ts config
+afterUpdate: [
+    {
+        type: "customAction",
+        action: async (data: any, context: any) => {
+            const { checkDateNotification } = await import("@moix197/helpers");
+
+            if (!data.dueDate) return;
+
+            const { shouldNotify, interval } = checkDateNotification(
+                new Date(data.dueDate),
+                [3, 1],  // 3 days and 1 day before
+                data.remindersSent || []
+            );
+
+            if (shouldNotify && data.assignedTo?.email) {
+                await sendTaskReminder(data, interval);
+                await trackReminder(data, interval);
+            }
+        }
+    }
+]
+```
+
+### Configuration
+
+**Environment Variables:**
+
+```env
+# Trial expiry intervals (default: 7,3,1)
+TRIAL_WARNING_INTERVALS=7,3,1
+
+# Project deadline intervals
+PROJECT_REMINDER_INTERVALS=7,3,1
+
+# Invoice payment intervals
+INVOICE_REMINDER_INTERVALS=14,7,3,1
+
+# Task due date intervals
+TASK_REMINDER_INTERVALS=3,1
+```
+
+**Database Schema:**
+
+Add tracking fields to relevant models:
+
+```typescript
+// Subscription model (already implemented)
+meta: {
+    trial: {
+        warningsSent: [Number]  // e.g., [7, 3]
+    }
+}
+
+// Project model
+remindersSent: {
+    type: [Number],
+    default: []
+}
+
+// Invoice model
+paymentReminders: {
+    type: [Number],
+    default: []
+}
+
+// Task model
+remindersSent: {
+    type: [Number],
+    default: []
+}
+```
+
+### Buffer Days Explained
+
+The buffer accounts for job execution timing:
+
+- **Buffer = 1** (default): For 15-minute jobs
+  - 7-day interval triggers when 6-8 days remain
+  - 3-day interval triggers when 2-4 days remain
+  - 1-day interval triggers when 0-2 days remain
+
+- **Buffer = 2**: For daily jobs
+  - 7-day interval triggers when 5-9 days remain
+  - More forgiving for less frequent jobs
+
+```typescript
+// 15-minute worker (precise timing)
+checkDateNotification(date, [7, 3, 1], sent, 1);
+
+// Hourly worker
+checkDateNotification(date, [7, 3, 1], sent, 0.5);
+
+// Daily worker (more forgiving)
+checkDateNotification(date, [14, 7, 3, 1], sent, 2);
+```
+
+### Benefits
+
+1. **DRY Principle** - Write once, use everywhere
+2. **Automatic Deduplication** - Tracks sent notifications to prevent spam
+3. **Flexible Configuration** - Customizable intervals and buffer
+4. **Type-Safe** - Full TypeScript support with clear interfaces
+5. **Provider-Agnostic** - Works with any email/notification service
+6. **Battle-Tested** - Single implementation for all date-based reminders
+
+### Helper Functions
+
+**calculateDaysBetween:**
+
+```typescript
+import { calculateDaysBetween } from "@moix197/helpers";
+
+const days = calculateDaysBetween(
+    new Date(),
+    new Date('2025-12-31')
+);
+// Returns integer number of days (rounded up)
+```
+
+**Complete Example:**
+
+See `EXAMPLE_DATE_NOTIFICATIONS.md` for complete worker implementations for projects, tasks, and invoices.
+
 ## 🔧 Custom Actions API
 
 Execute backend operations from field list UI elements (e.g., create tasks from wedding segments).

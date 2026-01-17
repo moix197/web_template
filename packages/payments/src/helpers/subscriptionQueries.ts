@@ -81,6 +81,25 @@ export function getSubscriptionsPendingPayPalCancellationQuery(
 }
 
 /**
+ * Get trial subscriptions that need processing
+ *
+ * Criteria:
+ * - meta.trial.isTrial: true
+ * - status: "active" or "pending"
+ *
+ * Used by: expire-trials worker
+ */
+export function getTrialSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    return {
+        tenantId: systemTenantId,
+        "meta.trial.isTrial": true,
+        status: { $in: ["active", "pending"] },
+    };
+}
+
+/**
  * Helper to execute subscription queries with getDataFromDb
  *
  * @param queryBuilder - Function that returns the query object

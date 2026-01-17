@@ -40,6 +40,7 @@ export interface SubscriptionJobData extends BaseJobData {
         | "cancel-expired"
         | "activate-scheduled"
         | "cancel-paypal"
+        | "expire-trials"
         | "process-webhook";
     subscriptionId?: string;
     planId?: string;
