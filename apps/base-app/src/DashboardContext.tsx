@@ -3,7 +3,7 @@ import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
 import { useContext, useEffect, useState } from "react";
-import { getCall, DashboardSkeleton } from "@moix197/base-ui";
+import { getCall } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { getCachedConfigs, setCachedConfigs } from "@moix197/helpers";
 
@@ -246,23 +246,23 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         return <div className="min-h-screen bg-primary" />;
     }
 
-    // Checked cache but no configs found - show skeleton
-    if (!filteredConfigs) {
-        return (
-            <NotificationContainer>
-                <DashboardSkeleton />
-            </NotificationContainer>
-        );
-    }
+    // Empty config structure for loading state
+    const loadingConfig = {
+        common: { categories: [] },
+        weddings: { categories: [] },
+        gyms: { categories: [] },
+        system: { categories: [] },
+    };
 
-    // Have configs - render content
+    // Always render layout with loading state passed through context
     return (
         <NotificationContainer>
             <TenantDataContainer
                 DataHandlerContainer={DashboardDataContainer}
                 activeTenantSlug={tenantSlug as string}
-                configByTenant={filteredConfigs}
+                configByTenant={filteredConfigs || loadingConfig}
                 userId={session?.user?.id}
+                configsLoading={configsLoading || !filteredConfigs}
             >
                 {children}
             </TenantDataContainer>

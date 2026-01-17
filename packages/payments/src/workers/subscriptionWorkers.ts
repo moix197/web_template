@@ -4,11 +4,13 @@
 import { QueueManager, QUEUE_NAMES, CRON_PATTERNS } from "@moix197/queue/server";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { sendEmails } from "@moix197/mailer/server";
 import { initializePaymentProvider } from "../helpers/provider";
 import {
     cancelExpiredSubscriptions,
     activateScheduledSubscriptions,
     cancelPayPalSubscriptionsBeforeExpiry,
+    expireTrials,
 } from "../helpers/subscriptionLifecycle";
 
 interface SubscriptionWorkerConfig {
@@ -23,6 +25,7 @@ interface SubscriptionWorkerConfig {
  * - cancel-expired: Cancel subscriptions where cancelAt <= now()
  * - activate-scheduled: Activate subscriptions where scheduledActivationDate <= now()
  * - cancel-paypal: Cancel PayPal subscriptions 48hrs before expiry
+ * - expire-trials: Expire trial subscriptions and send warning emails
  */
 async function subscriptionProcessor(
     job: any,
@@ -40,6 +43,7 @@ async function subscriptionProcessor(
         updateItemFromDb,
         initializePaymentProvider,
         secureBroadcast,
+        sendEmails,
         models,
         systemTenantId,
     };
@@ -58,6 +62,10 @@ async function subscriptionProcessor(
 
             case "cancel-paypal":
                 result = await cancelPayPalSubscriptionsBeforeExpiry(deps);
+                break;
+
+            case "expire-trials":
+                result = await expireTrials(deps);
                 break;
 
             default:
@@ -145,6 +153,21 @@ export async function initializeSubscriptionWorkers(
 
         console.log(
             `[SubscriptionWorkers] Scheduled cancel-paypal job (${cronPattern})`
+        );
+
+        // Job 4: Expire trial subscriptions
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "expire-trials",
+            {
+                jobType: "expire-trials",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled expire-trials job (${cronPattern})`
         );
 
         console.log(

@@ -174,7 +174,7 @@ function InputText({
                         />
                     )}
                     <Input
-                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0"
+                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
                         value={!isChild ? value ?? "" : value[childName] ?? ""}
                         disabled={disable}

@@ -11,6 +11,7 @@ import {
     SidebarSeparator,
     useSidebar,
 } from "../ui/sidebar";
+import { SideNavSkeleton } from "../skeletons/SideNavSkeleton";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -63,6 +64,7 @@ type SideNavProps = {
     };
     className?: string;
     activeTenantId?: string;
+    isLoading?: boolean;
 };
 
 function SideNav({
@@ -73,7 +75,9 @@ function SideNav({
     logo = { src: "", alt: "" },
     className = "",
     activeTenantId,
+    isLoading = false,
 }: SideNavProps) {
+    // All hooks must be called before any early returns
     const { isMobile, setOpenMobile } = useSidebar();
     const params = useParams();
     const pathName = usePathname();
@@ -81,18 +85,6 @@ function SideNav({
     const router = useRouter();
 
     const isTouch = isTouchDevice();
-
-    const handleNavigationClick = () => {
-        if (isMobile) {
-            setOpenMobile(false);
-        }
-    };
-
-    const handlePrefetch = (href: string) => {
-        if (!href || !activeTenantId) return;
-        prefetchDashboardData(getAllItems, { href });
-        router.prefetch(href);
-    };
 
     const lastSegment = useMemo(
         () => pathName.split("/").filter(Boolean).pop() ?? "",
@@ -113,6 +105,23 @@ function SideNav({
         }, {} as Record<string, NavItem[]>);
         return { topLevelItems: topLevel, childrenMap: childMap };
     }, [navItems]);
+
+    const handleNavigationClick = () => {
+        if (isMobile) {
+            setOpenMobile(false);
+        }
+    };
+
+    const handlePrefetch = (href: string) => {
+        if (!href || !activeTenantId) return;
+        prefetchDashboardData(getAllItems, { href });
+        router.prefetch(href);
+    };
+
+    // Show skeleton when loading
+    if (isLoading) {
+        return <SideNavSkeleton className={className} title={title} />;
+    }
 
     return (
         <Sidebar className={`h-full bg-primary border-gray-hover ${className}`}>

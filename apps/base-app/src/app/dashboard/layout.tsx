@@ -1,6 +1,11 @@
 "use client";
 import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
-import { SideNav, SidebarProvider, SidebarInset } from "@moix197/base-ui";
+import {
+    SideNav,
+    SidebarProvider,
+    SidebarInset,
+    ContentAreaSkeleton,
+} from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext } from "@/DashboardContext";
@@ -19,7 +24,7 @@ function buildCategoryHref(
     tenantSlug: string | undefined,
     category: string,
     tenantId: string | undefined,
-    userTenantId: string | undefined
+    userTenantId: string | undefined,
 ): string {
     if (!tenantSlug || !tenantId) return `/dashboard/${tenantSlug}/${category}`;
 
@@ -63,11 +68,11 @@ function buildCategoryHref(
     const savedView = getLocalStorage<string>(viewStorageKey, "all");
     const savedFilters = getLocalStorage<Record<string, any>>(
         filtersStorageKey,
-        {}
+        {},
     );
     const savedSorting = getLocalStorage<{ field: string; order: string }>(
         sortingStorageKey,
-        { field: "", order: "asc" }
+        { field: "", order: "asc" },
     );
 
     // Add view if not default
@@ -100,10 +105,58 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { session } = useContext(UserSessionDataContext);
     const [workspaceData, setWorkspaceData] = useState<any>(null);
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+    const [isConfirmedNewUser, setIsConfirmedNewUser] = useState(false);
     const router = useRouter();
-    const { activeTenant } = useTenantData();
+    const params = useParams();
+    const { activeTenant, configsLoading } = useTenantData();
+
+    // Get tenantSlug from route params
+    const tenantSlugFromParams = params?.tenantSlug as string | undefined;
+
+    // Show skeleton unless: on tenant page OR confirmed new user
+    // This ensures modal only shows after confirming: localStorage empty AND workspaceData empty
+    const shouldShowSkeleton =
+        configsLoading || (!tenantSlugFromParams && !isConfirmedNewUser);
 
     useDashboardData("tenants", setWorkspaceData, false, null);
+
+    // Determine if user is confirmed new (no localStorage AND no workspaceData)
+    useEffect(() => {
+        if (tenantSlugFromParams) {
+            // On a tenant page, not a new user
+            setIsConfirmedNewUser(false);
+            return;
+        }
+
+        // At root: check localStorage and workspaceData
+        const lastSlug = getLocalStorage<string>("lastTenantSlug");
+
+        if (!lastSlug && workspaceData !== null && workspaceData.length === 0) {
+            // localStorage empty AND database empty = confirmed new user
+            setIsConfirmedNewUser(true);
+        } else {
+            setIsConfirmedNewUser(false);
+        }
+    }, [tenantSlugFromParams, workspaceData]);
+
+    // Redirect to last active tenant when at /dashboard root or when tenant slug is invalid
+    useEffect(() => {
+        // Don't redirect if we have a valid tenant loaded
+        if (tenantSlugFromParams && activeTenant?._id) return;
+
+        // Wait for data to load
+        if (!workspaceData || workspaceData.length === 0) return;
+
+        const lastSlug = getLocalStorage<string>("lastTenantSlug");
+        const targetTenant = lastSlug
+            ? workspaceData.find((w: any) => w.slug === lastSlug && w.slug !== tenantSlugFromParams)
+            : null;
+        const redirectSlug = targetTenant?.slug || workspaceData[0]?.slug;
+
+        if (redirectSlug) {
+            router.replace(`/dashboard/${redirectSlug}`);
+        }
+    }, [tenantSlugFromParams, workspaceData, activeTenant, router]);
 
     // Fetch the userTenant record for current user + active tenant
     useDashboardData(
@@ -112,7 +165,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         false,
         session?.user?.id && activeTenant?._id
             ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null
+            : null,
     );
 
     const userTenantId = currentUserTenant?.[0]?._id;
@@ -139,7 +192,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         navOrder?: number;
                     };
                 }
-            >
+            >,
         )
             .filter(([_, value]) => !value.data.hideFromNav)
             .map(([key, value]) => {
@@ -148,7 +201,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         activeTenant?.slug,
                         key,
                         activeTenant?._id,
-                        userTenantId
+                        userTenantId,
                     ),
                     label: value.data.pluralName || key,
                     menuPosition: value?.data?.menuPosition || "",
@@ -214,9 +267,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     }}
                     title="Timioo"
                     activeTenantId={activeTenant?._id}
+                    isLoading={shouldShowSkeleton}
                 />
                 <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
-                    {children}
+                    {shouldShowSkeleton ? <ContentAreaSkeleton /> : children}
                 </SidebarInset>
             </SidebarProvider>
             <Notification />

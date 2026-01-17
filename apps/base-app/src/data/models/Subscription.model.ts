@@ -14,13 +14,7 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: [
-                "tenants",
-                "projects",
-                "books",
-                "weddings",
-                "gymMemberships" /*...*/,
-            ],
+            enum: ["Tenant", "Project"],
         },
 
         ownerType: {
@@ -67,6 +61,12 @@ const subscriptionSchema = new Schema(
         appliedLimits: {
             type: Schema.Types.Mixed,
             default: () => ({}), // flexible bag
+        },
+
+        // Trial tracking (sparse data - only free plan uses this)
+        meta: {
+            type: Schema.Types.Mixed,
+            default: () => ({}),
         },
 
         // payer & state

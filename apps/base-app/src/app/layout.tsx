@@ -12,7 +12,14 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en" suppressHydrationWarning>
+        <html lang="en" className="dark">
+            <head>
+                <script
+                    dangerouslySetInnerHTML={{
+                        __html: `(function(){var t=localStorage.getItem('theme');if(t==='light'){document.documentElement.classList.remove('dark')}})()`,
+                    }}
+                />
+            </head>
             <body className={``}>
                 <ThemeProvider>
                     {/*<AuthProvider> {children}</AuthProvider>*/}

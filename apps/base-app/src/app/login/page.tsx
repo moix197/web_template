@@ -46,8 +46,8 @@ function LoginContent() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50">
-            <div className="max-w-md w-full bg-secondary p-6 rounded-lg shadow-md">
+        <div className="min-h-screen flex items-center justify-center bg-fourth">
+            <div className="max-w-md w-full bg-primary p-6 rounded-lg shadow-md">
                 <h1 className="text-2xl font-bold text-center mb-6">Login</h1>
 
                 {emailSent ? (
@@ -55,15 +55,15 @@ function LoginContent() {
                         <p className="text-green-600 mb-2 font-semibold">
                             Check your email!
                         </p>
-                        <p className="text-sm text-gray-600">
+                        <p className="text-sm text-secondary">
                             We sent a magic link to <strong>{email}</strong>
                         </p>
-                        <p className="text-xs text-gray-500 mt-2">
+                        <p className="text-xs text-secondary mt-2">
                             The link expires in 24 hours.
                         </p>
                         <button
                             onClick={() => setEmailSent(false)}
-                            className="text-blue-600 text-sm mt-4 hover:underline"
+                            className="text-blue-400 text-md mt-4 hover:underline cursor-pointer"
                         >
                             Try a different email
                         </button>
@@ -91,9 +91,7 @@ function LoginContent() {
                                 <div className="w-full border-t border-gray-300"></div>
                             </div>
                             <div className="relative flex justify-center text-sm">
-                                <span className="px-2 bg-secondary text-gray-500">
-                                    OR
-                                </span>
+                                <span className="px-2 text-secondary">OR</span>
                             </div>
                         </div>
 

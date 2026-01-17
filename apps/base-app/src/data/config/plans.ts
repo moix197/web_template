@@ -156,9 +156,9 @@ const plans = {
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "usd", name: "USD" },
-                        { value: "eur", name: "EUR" },
-                        { value: "ars", name: "ARS" },
+                        { value: "USD", name: "USD" },
+                        { value: "EUR", name: "EUR" },
+                        { value: "ARS", name: "ARS" },
                     ],
                 },
                 {
@@ -319,9 +319,9 @@ const plans = {
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "usd", name: "USD" },
-                        { value: "eur", name: "EUR" },
-                        { value: "ars", name: "ARS" },
+                        { value: "USD", name: "USD" },
+                        { value: "EUR", name: "EUR" },
+                        { value: "ARS", name: "ARS" },
                     ],
                 },
                 {

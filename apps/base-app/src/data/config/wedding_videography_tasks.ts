@@ -50,20 +50,14 @@ const wedding_videography_tasks = {
                 key: "dueAt",
                 value: "dueAt",
                 type: "date",
-                className: "sm:justify-center",
             },
             { key: "kind", value: "kind", className: "sm:justify-center" },
             {
                 key: "subkind",
                 value: "subkind",
-                className: "sm:justify-center",
             },
             { key: "status", value: "status", className: "sm:justify-center" },
-            {
-                key: "priority",
-                value: "priority",
-                className: "sm:justify-center",
-            },
+
             {
                 key: "Actions",
                 value: "actions",

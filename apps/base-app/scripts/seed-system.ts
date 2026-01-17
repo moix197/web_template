@@ -22,7 +22,7 @@ import {
     connectToDatabase,
     addItemToDb,
     checkIfItemExistsOnDb,
-    setDatabaseConfig
+    setDatabaseConfig,
 } from "@moix197/db/server";
 import { basicModels } from "../src/data/models/models";
 
@@ -71,7 +71,9 @@ async function checkExistingOwner(): Promise<boolean> {
         console.log("⚠️  Owner user already exists:");
         console.log(`   Email: ${existingOwner.account}`);
         console.log(`   ID: ${existingOwner._id}`);
-        console.log("\n✋ Skipping system initialization - system already set up\n");
+        console.log(
+            "\n✋ Skipping system initialization - system already set up\n"
+        );
         return true;
     }
 
@@ -88,10 +90,7 @@ async function checkExistingSystemTenant(): Promise<boolean> {
     const existingTenant = await checkIfItemExistsOnDb({
         category: "tenants",
         data: {
-            $or: [
-                { isSystem: true },
-                { slug: process.env.SYSTEM_TENANT_SLUG }
-            ]
+            $or: [{ isSystem: true }, { slug: process.env.SYSTEM_TENANT_SLUG }],
         },
         models: basicModels,
         skipNotFound: true,
@@ -102,7 +101,9 @@ async function checkExistingSystemTenant(): Promise<boolean> {
         console.log(`   Name: ${existingTenant.name}`);
         console.log(`   Slug: ${existingTenant.slug}`);
         console.log(`   ID: ${existingTenant._id}`);
-        console.log("\n✋ Skipping system initialization - system already set up\n");
+        console.log(
+            "\n✋ Skipping system initialization - system already set up\n"
+        );
         return true;
     }
 
@@ -130,7 +131,9 @@ async function createSystemTenant() {
         models: basicModels,
     });
 
-    console.log(`✅ System tenant created: ${tenant.slug} (ID: ${tenant._id})\n`);
+    console.log(
+        `✅ System tenant created: ${tenant.slug} (ID: ${tenant._id})\n`
+    );
     return tenant;
 }
 
@@ -211,6 +214,40 @@ async function createFreePlan(tenantId: any) {
 }
 
 /**
+ * Create the PREMIUM plan
+ */
+async function createPremiumPlan(tenantId: any) {
+    console.log("💳 Creating PREMIUM plan...");
+
+    const basePrice = 250;
+    const discountPercent = 20;
+    const discountAmount = basePrice * (discountPercent / 100);
+    const totalPrice = basePrice - discountAmount;
+
+    const plan = await addItemToDb({
+        category: "plans",
+        data: {
+            code: "PREMIUMT",
+            name: "Premium Team Tier",
+            price: basePrice,
+            discount: discountPercent,
+            tax: 0,
+            totalPrice: totalPrice,
+            currency: "usd",
+            interval: "month",
+            status: "active",
+            ownerType: "system",
+            targetType: "tenant",
+            tenantId: tenantId,
+        },
+        models: basicModels,
+    });
+
+    console.log(`✅ PREMIUM plan created (ID: ${plan._id})\n`);
+    return plan;
+}
+
+/**
  * Main execution function
  */
 async function main() {
@@ -254,6 +291,9 @@ async function main() {
         // Step 8: Create FREE plan
         const freePlan = await createFreePlan(tenant._id);
 
+        // Step 9: Create PREMIUM plan
+        const premiumPlan = await createPremiumPlan(tenant._id);
+
         // Success!
         console.log("🎉 System initialization complete!\n");
         console.log("📋 Summary:");
@@ -261,7 +301,8 @@ async function main() {
         console.log(`   Owner: ${user.name} (${user.account})`);
         console.log(`   Tenant ID: ${tenant._id}`);
         console.log(`   User ID: ${user._id}`);
-        console.log(`   FREE Plan ID: ${freePlan._id}\n`);
+        console.log(`   FREE Plan ID: ${freePlan._id}`);
+        console.log(`   PREMIUM Plan ID: ${premiumPlan._id}\n`);
 
         process.exit(0);
     } catch (error) {

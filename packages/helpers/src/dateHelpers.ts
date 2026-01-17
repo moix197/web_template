@@ -162,3 +162,107 @@ export function getDateValueByKind(
     const entry = getDateByKind(dates, kind);
     return entry ? new Date(entry.utc) : null;
 }
+
+/**
+ * Calculate number of days between two dates
+ * @param start - Start date
+ * @param end - End date
+ * @returns Number of days (integer, rounded up)
+ */
+export function calculateDaysBetween(start: Date, end: Date): number {
+    const MS_PER_DAY = 1000 * 60 * 60 * 24;
+    const diffMs = end.getTime() - start.getTime();
+    return Math.ceil(diffMs / MS_PER_DAY);
+}
+
+export interface DateNotificationResult {
+    /** Whether a notification should be sent */
+    shouldNotify: boolean;
+    /** The interval that triggered the notification (e.g., 7, 3, 1) */
+    interval: number | null;
+    /** Days remaining until target date */
+    daysRemaining: number;
+    /** Days remaining is exact match (not in buffer window) */
+    isExactMatch: boolean;
+}
+
+/**
+ * Check if a date-based notification should be sent
+ *
+ * Generic helper for sending notifications at intervals before a target date.
+ * Useful for trial expiry, project deadlines, task due dates, invoice reminders, etc.
+ *
+ * @param targetDate - The date to check against (e.g., trial end date, project deadline)
+ * @param intervals - Array of days before target to send notifications (e.g., [7, 3, 1])
+ * @param sentNotifications - Array of intervals that have already been notified
+ * @param bufferDays - Buffer for matching (default 1 day, accounts for job intervals)
+ * @returns Object with shouldNotify flag, interval, and daysRemaining
+ *
+ * @example
+ * // Trial expiry warnings at 7, 3, 1 days
+ * const { shouldNotify, interval } = checkDateNotification(
+ *     trialEndDate,
+ *     [7, 3, 1],
+ *     subscription.meta.trial.warningsSent
+ * );
+ * if (shouldNotify) {
+ *     await sendWarningEmail(interval);
+ *     await trackNotification(interval);
+ * }
+ *
+ * @example
+ * // Project deadline reminders
+ * const { shouldNotify, interval, daysRemaining } = checkDateNotification(
+ *     project.dueDate,
+ *     [7, 3, 1],
+ *     project.remindersSent
+ * );
+ * if (shouldNotify) {
+ *     await sendProjectReminder(interval, daysRemaining);
+ * }
+ *
+ * @example
+ * // Invoice payment reminders with custom buffer
+ * const { shouldNotify, interval } = checkDateNotification(
+ *     invoice.dueDate,
+ *     [14, 7, 3, 1],  // More intervals for invoices
+ *     invoice.remindersSent,
+ *     2  // 2-day buffer for daily-running jobs
+ * );
+ */
+export function checkDateNotification(
+    targetDate: Date,
+    intervals: number[],
+    sentNotifications: number[] = [],
+    bufferDays: number = 1
+): DateNotificationResult {
+    const now = new Date();
+    const daysRemaining = calculateDaysBetween(now, targetDate);
+
+    // Check each interval
+    for (const interval of intervals) {
+        // Check if within window (±buffer)
+        const inWindow =
+            daysRemaining >= interval - bufferDays &&
+            daysRemaining <= interval + bufferDays;
+
+        // Check if not already sent
+        const notSent = !sentNotifications.includes(interval);
+
+        if (inWindow && notSent) {
+            return {
+                shouldNotify: true,
+                interval,
+                daysRemaining,
+                isExactMatch: daysRemaining === interval,
+            };
+        }
+    }
+
+    return {
+        shouldNotify: false,
+        interval: null,
+        daysRemaining,
+        isExactMatch: false,
+    };
+}

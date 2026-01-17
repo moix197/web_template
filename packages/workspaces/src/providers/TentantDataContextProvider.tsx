@@ -10,11 +10,13 @@ function TenantDataContainer({
     activeTenantSlug, // slug in the URL (source of truth)
     DataHandlerContainer,
     userId,
+    configsLoading = false,
 }: {
     children: React.ReactNode;
     configByTenant: Record<string, any>;
     activeTenantSlug: string;
     userId?: string;
+    configsLoading?: boolean;
     DataHandlerContainer: React.ComponentType<{
         config: any;
         children: React.ReactNode;
@@ -71,6 +73,7 @@ function TenantDataContainer({
                 setActiveTenantIndustry,
                 activeTenant,
                 activeTenantSlug,
+                configsLoading,
             }}
         >
             {selectedConfig ? (
