@@ -67,14 +67,23 @@ export function DashboardWidgets({
                 if (!WidgetComponent) return null;
 
                 // Interpolate all props recursively
-                const interpolatedProps = interpolateValue(widget.props, context);
+                const interpolatedProps = interpolateValue(
+                    widget.props,
+                    context,
+                );
 
                 // Get col-span classes for responsive layout
                 const colSpanClass = getColSpanClass(widget.layout);
 
                 return (
-                    <div key={index} className={colSpanClass || ""}>
-                        <WidgetComponent {...interpolatedProps} config={config} />
+                    <div
+                        key={index}
+                        className={`text-secondary ${colSpanClass || ""}`}
+                    >
+                        <WidgetComponent
+                            {...interpolatedProps}
+                            config={config}
+                        />
                     </div>
                 );
             })}

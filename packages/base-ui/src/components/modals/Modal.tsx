@@ -83,8 +83,9 @@ export const Modal: React.FC<ModalProps> = ({
                 className={cn(
                     sizeClasses[size],
                     "max-h-[90dvh] overflow-auto",
-                    className
+                    className,
                 )}
+                closeButtonClassName={" cursor-pointer text-secondary"}
                 onInteractOutside={(e) => {
                     if (!dismissible) e.preventDefault();
                 }}

@@ -50,7 +50,7 @@ export function CommandPalette({
             currentCategory || "",
             currentItem,
             tenantSlug,
-            dashboardContext
+            dashboardContext,
         );
 
     // Filter related items by search query
@@ -59,7 +59,7 @@ export function CommandPalette({
 
         const query = searchQuery.toLowerCase();
         return relatedItems.filter((item) =>
-            item.title.toLowerCase().includes(query)
+            item.title.toLowerCase().includes(query),
         );
     }, [relatedItems, searchQuery]);
 
@@ -112,11 +112,6 @@ export function CommandPalette({
                                 </kbd>{" "}
                                 to close
                             </span>
-                            <CloseButton
-                                label="close button"
-                                onClick={onClose}
-                                className="!bg-transparent !min-h-1 !h-6 min-w-2 "
-                            />
                         </div>
                     </div>
                 </div>
@@ -189,7 +184,7 @@ export function CommandPalette({
                                 onClick={() => {
                                     onClose();
                                     router.push(
-                                        `/dashboard/${tenantSlug}/${currentCategory}`
+                                        `/dashboard/${tenantSlug}/${currentCategory}`,
                                     );
                                 }}
                                 className="cursor-pointer w-full mt-2 px-3 py-2 text-sm text-blue-600 dark:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors text-center font-medium"
