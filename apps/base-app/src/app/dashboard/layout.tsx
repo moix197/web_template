@@ -114,7 +114,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const tenantSlugFromParams = params?.tenantSlug as string | undefined;
 
     // Show skeleton unless: on tenant page OR confirmed new user
-    // This ensures modal only shows after confirming: localStorage empty AND workspaceData empty
+    // This ensures modal only shows after confirming: localStorage empty AND workspaceData empty e
     const shouldShowSkeleton =
         configsLoading || (!tenantSlugFromParams && !isConfirmedNewUser);
 
@@ -149,7 +149,10 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
         const lastSlug = getLocalStorage<string>("lastTenantSlug");
         const targetTenant = lastSlug
-            ? workspaceData.find((w: any) => w.slug === lastSlug && w.slug !== tenantSlugFromParams)
+            ? workspaceData.find(
+                  (w: any) =>
+                      w.slug === lastSlug && w.slug !== tenantSlugFromParams,
+              )
             : null;
         const redirectSlug = targetTenant?.slug || workspaceData[0]?.slug;
 
