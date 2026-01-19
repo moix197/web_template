@@ -78,8 +78,8 @@ export function TopBar({
                         <SolidButton
                             onClick={onCommandPaletteOpen}
                             className="hidden md:flex md:px-2 h-9"
-                            aria-label="Open quick navigation (ctrl+K)"
-                            popoverText="Open quick navigation (ctrl+K)"
+                            aria-label="Open quick navigation (⌘+K)"
+                            popoverText="Open quick navigation (⌘+K)"
                             popoverPosition="bottom"
                         >
                             <FaCompass size={20} />

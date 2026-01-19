@@ -55,7 +55,7 @@ export function UpcomingItemsWidget({
     const isEmpty = displayItems.length === 0;
 
     return (
-        <SectionBorder title={title} collapsible={true} className="h-full">
+        <SectionBorder title={title} collapsible={true}>
             {isEmpty ? (
                 <div className="text-center py-8 text-gray-500">
                     No upcoming items
@@ -86,7 +86,7 @@ export function UpcomingItemsWidget({
                                         {displayFields.map((field) => (
                                             <td
                                                 key={field.key}
-                                                className="py-3 px-3 text-gray-900 dark:text-gray-100"
+                                                className="py-3 px-3 text-secondary"
                                             >
                                                 {getByPath(item, field.key) ||
                                                     "-"}

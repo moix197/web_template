@@ -81,7 +81,7 @@ function SectionBorder({
         if (collapsible && persistState && !pageKey && !sectionId) {
             console.warn(
                 `[SectionBorder] collapsible={true} with persistState={true} requires either 'pageKey' or 'sectionId' prop for localStorage to work. ` +
-                    `Section: "${title || "untitled"}"`
+                    `Section: "${title || "untitled"}"`,
             );
         }
     }, [collapsible, persistState, pageKey, sectionId, title]);
@@ -116,7 +116,7 @@ function SectionBorder({
 
         // Announce to screen readers
         setAnnouncement(
-            `${title || "Section"} ${newState ? "expanded" : "collapsed"}`
+            `${title || "Section"} ${newState ? "expanded" : "collapsed"}`,
         );
 
         // Clear announcement after it's been read
@@ -162,7 +162,7 @@ function SectionBorder({
     // Action button classes
     const getActionButtonClasses = (
         variant: string = "primary",
-        disabled?: boolean
+        disabled?: boolean,
     ) => {
         const baseClasses =
             "inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800";
@@ -184,7 +184,7 @@ function SectionBorder({
     // Collapsible with title
     return (
         <div
-            className={`mb-2 bg-primary rounded-lg border border-gray-600 ${className}`}
+            className={`mb-2 bg-primary rounded-lg border border-gray-600 h-auto ${className} ${!isExpanded && "!h-auto"}`}
             data-section-id={sectionId}
             data-page-key={pageKey}
         >
@@ -205,7 +205,7 @@ function SectionBorder({
                                     ? `section-heading-${sectionId}`
                                     : undefined
                             }
-                            className=" font-semibold text-gray-100 uppercase"
+                            className=" font-semibold text-secondary uppercase"
                         >
                             {title}
                         </h3>
@@ -253,7 +253,7 @@ function SectionBorder({
                                     disabled={action.disabled}
                                     className={getActionButtonClasses(
                                         action.variant,
-                                        action.disabled
+                                        action.disabled,
                                     )}
                                     aria-label={action.label}
                                 >
@@ -291,7 +291,7 @@ function SectionBorder({
                             } ${title} section`}
                         >
                             <HiChevronDown
-                                className={`transition-transform ${
+                                className={`text-secondary transition-transform ${
                                     isExpanded ? "rotate-180" : "rotate-0"
                                 }`}
                                 size={30}
@@ -366,7 +366,7 @@ function SectionBorder({
                                     disabled={action.disabled}
                                     className={getActionButtonClasses(
                                         action.variant,
-                                        action.disabled
+                                        action.disabled,
                                     )}
                                     aria-label={action.label}
                                 >

@@ -88,21 +88,24 @@ function SideNav({
 
     const lastSegment = useMemo(
         () => pathName.split("/").filter(Boolean).pop() ?? "",
-        [pathName]
+        [pathName],
     );
 
     // Organize nav items into top-level and nested
     const { topLevelItems, childrenMap } = useMemo(() => {
         const topLevel = navItems.filter((item) => !item.navParent);
-        const childMap = navItems.reduce((acc, item) => {
-            if (item.navParent) {
-                if (!acc[item.navParent]) {
-                    acc[item.navParent] = [];
+        const childMap = navItems.reduce(
+            (acc, item) => {
+                if (item.navParent) {
+                    if (!acc[item.navParent]) {
+                        acc[item.navParent] = [];
+                    }
+                    acc[item.navParent].push(item);
                 }
-                acc[item.navParent].push(item);
-            }
-            return acc;
-        }, {} as Record<string, NavItem[]>);
+                return acc;
+            },
+            {} as Record<string, NavItem[]>,
+        );
         return { topLevelItems: topLevel, childrenMap: childMap };
     }, [navItems]);
 
@@ -145,7 +148,7 @@ function SideNav({
                                     </div>
                                 )}
                                 <div className="flex flex-col gap-0.5 leading-none">
-                                    <span className="font-semibold text-base uppercase">
+                                    <span className="font-semibold text-secondary uppercase">
                                         {title}
                                     </span>
                                 </div>
@@ -176,17 +179,17 @@ function SideNav({
                                                 />
                                             )}
                                             <div className="flex flex-col gap-0.5 leading-none">
-                                                <span className="text-xs text-muted-foreground">
+                                                <span className="text-xs text-gray-500">
                                                     Active workspace
                                                 </span>
-                                                <span className="font-semibold text-sm">
+                                                <span className="font-semibold text-sm text-secondary">
                                                     {workspaceData?.activeItem
                                                         ?.name ||
                                                         "Select workspace"}
                                                 </span>
                                             </div>
                                         </div>
-                                        <ChevronDown className="ml-auto h-4 w-4" />
+                                        <ChevronDown className="text-secondary ml-auto h-4 w-4" />
                                     </SidebarMenuButton>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
@@ -283,7 +286,7 @@ function SideNav({
                                                         ? () =>
                                                               handlePrefetch(
                                                                   item.href ||
-                                                                      ""
+                                                                      "",
                                                               )
                                                         : undefined
                                                 }
@@ -292,7 +295,7 @@ function SideNav({
                                                         ? () =>
                                                               handlePrefetch(
                                                                   item.href ||
-                                                                      ""
+                                                                      "",
                                                               )
                                                         : undefined
                                                 }
@@ -314,7 +317,7 @@ function SideNav({
                                             {children
                                                 .sort((a, b) => {
                                                     const getOrder = (
-                                                        navOrder?: number
+                                                        navOrder?: number,
                                                     ) =>
                                                         navOrder === undefined
                                                             ? Infinity
@@ -341,7 +344,7 @@ function SideNav({
                                                                     !isTouch
                                                                         ? () =>
                                                                               handlePrefetch(
-                                                                                  child.href!
+                                                                                  child.href!,
                                                                               )
                                                                         : undefined
                                                                 }
@@ -349,7 +352,7 @@ function SideNav({
                                                                     isTouch
                                                                         ? () =>
                                                                               handlePrefetch(
-                                                                                  child.href!
+                                                                                  child.href!,
                                                                               )
                                                                         : undefined
                                                                 }
@@ -373,7 +376,7 @@ function SideNav({
                                                             )}
                                                             {child.label}
                                                         </DropdownMenuItem>
-                                                    )
+                                                    ),
                                                 )}
                                         </DropdownMenuContent>
                                     </SidebarMenuItem>
@@ -448,7 +451,7 @@ function SideNav({
                     <div className="flex flex-col gap-4">
                         <div className="flex gap-2 items-center px-2">
                             <Avatar img={user?.image} name={user?.name} />
-                            <div className="flex flex-col">
+                            <div className="flex flex-col text-secondary">
                                 <div className="text-sm font-medium">
                                     {user?.name?.split(" ")[0]}
                                 </div>

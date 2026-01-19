@@ -4,7 +4,7 @@ import { LogInButton } from "@moix197/auth";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import InputText from "@moix197/forms/src/components/InputText";
-import { SolidButton } from "@moix197/base-ui";
+import { Separator, SolidButton } from "@moix197/base-ui";
 
 function LoginContent() {
     const searchParams = useSearchParams();
@@ -48,11 +48,13 @@ function LoginContent() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-fourth">
             <div className="max-w-md w-full bg-primary p-6 rounded-lg shadow-md">
-                <h1 className="text-2xl font-bold text-center mb-6">Login</h1>
+                <h1 className="text-2xl font-bold text-center mb-6 text-secondary">
+                    Login
+                </h1>
 
                 {emailSent ? (
                     <div className="text-center">
-                        <p className="text-green-600 mb-2 font-semibold">
+                        <p className="text-green-600 mb-2 font-semibold text-secondary">
                             Check your email!
                         </p>
                         <p className="text-sm text-secondary">
@@ -87,11 +89,11 @@ function LoginContent() {
                         </SolidButton>
 
                         <div className="relative my-6">
-                            <div className="absolute inset-0 flex items-center">
-                                <div className="w-full border-t border-gray-300"></div>
-                            </div>
                             <div className="relative flex justify-center text-sm">
-                                <span className="px-2 text-secondary">OR</span>
+                                <Separator
+                                    orientation="horizontal"
+                                    decorative={true}
+                                ></Separator>
                             </div>
                         </div>
 
