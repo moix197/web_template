@@ -176,6 +176,10 @@ jobs:
 
             # Debug
             DEBUG_WS=0
+
+            # App Environment
+            BASE_URL=${{ secrets.BASE_URL || vars.BASE_URL }}
+            NODE_ENV=${{ vars.NODE_ENV || 'staging' }}
             ENV_EOF
 
             # Secure the .env file (only deploy-staging can read)

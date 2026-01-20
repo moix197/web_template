@@ -80,7 +80,7 @@ services:
       AWS_REGION: ${AWS_REGION}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      SES_FROM_EMAIL: ${SES_FROM_EMAIL}
+      EMAIL_FROM: ${EMAIL_FROM}
 
       # Internal URLs
       REALTIME_URL: http://realtime:4001
@@ -92,7 +92,8 @@ services:
 
       # System
       SYSTEM_TENANT_ID: ${SYSTEM_TENANT_ID}
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-production}
+      BASE_URL: ${BASE_URL}
     depends_on:
       redis:
         condition: service_healthy
