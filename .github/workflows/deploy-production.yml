@@ -135,7 +135,7 @@ jobs:
             AWS_SES_ACCESS_KEY_ID=${{ secrets.AWS_SES_ACCESS_KEY_ID }}
             AWS_SES_SECRET_ACCESS_KEY=${{ secrets.AWS_SES_SECRET_ACCESS_KEY }}
             AWS_SES_REGION=${{ secrets.AWS_SES_REGION }}
-            EMAIL_FROM=${{ secrets.EMAIL_FROM }}
+            EMAIL_FROM=${{ secrets.EMAIL_FROM || vars.EMAIL_FROM }}
 
             # PayPal
             PAYPAL_CLIENT_ID=${{ secrets.PAYPAL_CLIENT_ID }}
