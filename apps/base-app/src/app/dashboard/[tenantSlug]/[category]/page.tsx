@@ -27,7 +27,7 @@ const CategoryPage = () => {
 
     const categoryConfig = useMemo(
         () => config?.[category],
-        [config, category]
+        [config, category],
     );
 
     // LocalStorage keys for persistence (tenant-specific and category-specific)
@@ -67,9 +67,8 @@ const CategoryPage = () => {
 
     // State management
     const [currentView, setCurrentView] = useState(getInitialView());
-    const [filters, setFilters] = useState<Record<string, any>>(
-        getInitialFilters()
-    );
+    const [filters, setFilters] =
+        useState<Record<string, any>>(getInitialFilters());
     const [sortField, setSortField] = useState<string>("");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
     const [data, setData] = useState<any[] | null>(null);
@@ -89,7 +88,7 @@ const CategoryPage = () => {
     useEffect(() => {
         // Only run once on mount
         const hasUrlFilters = Array.from(searchParams.keys()).some(
-            (key) => key !== "view" && key !== "_sort" && key !== "_order"
+            (key) => key !== "view" && key !== "_sort" && key !== "_order",
         );
 
         // If URL already has filters, don't override with default preset
@@ -176,7 +175,7 @@ const CategoryPage = () => {
         return categoryConfig.itemsTable.values
             .filter(
                 (field: any) =>
-                    field.type !== "isActive" && field.type !== "quickMenu"
+                    field.type !== "isActive" && field.type !== "quickMenu",
             )
             .map((field: any) => ({
                 name: field.value,
@@ -245,7 +244,7 @@ const CategoryPage = () => {
         setTeamMembers,
         false,
         null,
-        {}
+        {},
         //{ tenantId: activeTenant?._id }
     );
 
@@ -294,7 +293,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [searchParams, router]
+        [searchParams, router],
     );
 
     const handleClearFilters = useCallback(() => {
@@ -318,7 +317,7 @@ const CategoryPage = () => {
             params.set("_order", order);
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [searchParams, router]
+        [searchParams, router],
     );
 
     // Handle preset loading
@@ -354,7 +353,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [defaultPresetKey, searchParams, router]
+        [defaultPresetKey, searchParams, router],
     );
 
     // Handle view changes with localStorage persistence
@@ -369,7 +368,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [router, viewStorageKey, searchParams]
+        [router, viewStorageKey, searchParams],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
@@ -393,7 +392,7 @@ const CategoryPage = () => {
             }
             const { data } = await ctx.getAssignedItems(
                 category,
-                filtersWithSort
+                filtersWithSort,
             );
 
             // Update appropriate state based on current view
@@ -426,7 +425,7 @@ const CategoryPage = () => {
         handleSetData,
         false,
         null,
-        filtersWithSorting // Pass filters merged with sorting params
+        filtersWithSorting, // Pass filters merged with sorting params
     );
 
     // Determine which data to display
@@ -457,7 +456,7 @@ const CategoryPage = () => {
                         !config[category]?.preventNewItemFromCategoryPage && (
                             <div className="text-center flex justify-end">
                                 <SolidButton
-                                    className="!w-full md:!w-auto self-end"
+                                    className="w-full md:!w-auto self-end"
                                     href={`/dashboard/${
                                         activeTenant?.slug &&
                                         activeTenant?.slug + "/"
@@ -507,7 +506,7 @@ const CategoryPage = () => {
                             }
                             renderCustomFilters={(
                                 handleFilterChange,
-                                filters
+                                filters,
                             ) =>
                                 allowMemberFilter && currentView === "all" ? (
                                     <div>
@@ -516,7 +515,7 @@ const CategoryPage = () => {
                                             setValue={(value) =>
                                                 handleFilterChange(
                                                     "memberId",
-                                                    value
+                                                    value,
                                                 )
                                             }
                                             name="memberId"
