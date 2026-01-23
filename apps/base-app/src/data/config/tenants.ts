@@ -78,12 +78,12 @@ const tenants = {
                         endDate: new Date(
                             Date.now() +
                                 parseInt(
-                                    process.env.TRIAL_DURATION_DAYS || "30"
+                                    process.env.TRIAL_DURATION_DAYS || "30",
                                 ) *
                                     24 *
                                     60 *
                                     60 *
-                                    1000
+                                    1000,
                         ),
                     },
                 },

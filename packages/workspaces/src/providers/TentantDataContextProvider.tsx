@@ -1,6 +1,6 @@
 import RealtimeDashboardBridge from "@/RealtimeDashboardBrige";
 import { createContext, useCallback, useMemo, useState } from "react";
-import { setLocalStorage } from "@moix197/helpers";
+import { setUserLastTenantSlug, ConfigState } from "@moix197/helpers";
 
 const TenantDataContext = createContext<any>(null);
 
@@ -10,13 +10,13 @@ function TenantDataContainer({
     activeTenantSlug, // slug in the URL (source of truth)
     DataHandlerContainer,
     userId,
-    configsLoading = false,
+    configState = { status: "idle" },
 }: {
     children: React.ReactNode;
     configByTenant: Record<string, any>;
     activeTenantSlug: string;
     userId?: string;
-    configsLoading?: boolean;
+    configState?: ConfigState;
     DataHandlerContainer: React.ComponentType<{
         config: any;
         children: React.ReactNode;
@@ -37,7 +37,7 @@ function TenantDataContainer({
             if (!Array.isArray(tenants)) return;
 
             const matchBySlug = tenants.find(
-                (t: any) => String(t?.slug) === String(activeTenantSlug)
+                (t: any) => String(t?.slug) === String(activeTenantSlug),
             );
             setActiveTenant(matchBySlug || null);
             const nextIndustry: string = matchBySlug?.industry || "";
@@ -46,17 +46,16 @@ function TenantDataContainer({
                 setActiveTenantIndustry(nextIndustry);
             }
 
-            // Save the active tenant slug to localStorage when loaded
-            if (matchBySlug?.slug) {
-                setLocalStorage("lastTenantSlug", matchBySlug.slug);
+            // Save the active tenant slug to user-specific localStorage when loaded
+            if (matchBySlug?.slug && userId) {
+                setUserLastTenantSlug(userId, matchBySlug.slug);
             }
             console.log("finish handleTenantsReady");
         },
-        [activeTenantSlug, activeTenantIndustry]
+        [activeTenantSlug, activeTenantIndustry, userId],
     );
 
     const selectedConfig = useMemo(() => {
-        console.log("activeTenantIndustry", activeTenantIndustry);
         const common = configByTenant?.common?.categories || [];
         const byIndustry =
             activeTenantIndustry &&
@@ -73,7 +72,7 @@ function TenantDataContainer({
                 setActiveTenantIndustry,
                 activeTenant,
                 activeTenantSlug,
-                configsLoading,
+                configState,
             }}
         >
             {selectedConfig ? (

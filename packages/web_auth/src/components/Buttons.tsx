@@ -1,7 +1,7 @@
 // LogInButton.tsx
 import { signIn, signOut } from "next-auth/react";
 import React from "react";
-import { SolidButton } from "@moix197/base-ui";
+import { delay, SolidButton } from "@moix197/base-ui";
 
 function LogInButton({
     callbackUrl, // new optional prop
@@ -12,6 +12,7 @@ function LogInButton({
         <SolidButton
             onClick={async () => {
                 await signIn("google", { callbackUrl });
+                await delay(1000);
             }}
         >
             Sign in with Gmail

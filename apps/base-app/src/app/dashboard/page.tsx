@@ -1,18 +1,19 @@
 "use client";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
-import { useDashboardData } from "@moix197/base-dashboard";
+import { useDashboardData } from "@moix197/dashboard";
 import { useState } from "react";
+import { useTenantData } from "@moix197/workspaces";
 
 function DashboardContent() {
-    const [workspaceData, setWorkspaceData] = useState<any[] | null>(null);
     const [invitesData, setInvitesData] = useState<any[] | null>(null);
+    const { configState } = useTenantData();
 
-    useDashboardData("tenants", setWorkspaceData, false, null);
     useDashboardData("invites", setInvitesData, false, null);
 
-    // Show modal only when user has no workspaces AND no invites
-    const showCreateWorkspaceModal =
-        workspaceData?.length === 0 && invitesData?.length === 0;
+    // Show modal only for new users (no tenants, no invites)
+    // DashboardContext handles tenant resolution and sets isNewUser flag
+    const isNewUser = configState?.isNewUser === true;
+    const showCreateWorkspaceModal = isNewUser && invitesData?.length === 0;
 
     return (
         <>

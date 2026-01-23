@@ -31,13 +31,13 @@ interface Props {
     ref?: any;
     popoverPosition?: string | null;
     onClick?: (
-        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>,
     ) => void | Promise<void> | null;
     onKeyDown?: (
-        e: React.KeyboardEvent<HTMLButtonElement | HTMLAnchorElement>
+        e: React.KeyboardEvent<HTMLButtonElement | HTMLAnchorElement>,
     ) => void | Promise<void> | null;
     onMouseEnter?: (
-        e: React.MouseEvent<HTMLElement>
+        e: React.MouseEvent<HTMLElement>,
     ) => void | Promise<void> | null;
     onTouchStart?: (e: React.TouchEvent<HTMLElement>) => void;
     onTouchEnd?: (e: React.TouchEvent<HTMLElement>) => void;
@@ -75,7 +75,7 @@ const SolidButton = ({
         useState(false);
     const [showPopover, setShowPopover] = useState(false);
     const [longPressTimer, setLongPressTimer] = useState<NodeJS.Timeout | null>(
-        null
+        null,
     );
 
     // Automatic route prefetch when href is provided
@@ -90,7 +90,7 @@ const SolidButton = ({
     };
 
     const handleClick = async (
-        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>
+        e: React.MouseEvent<HTMLButtonElement | HTMLAnchorElement>,
     ) => {
         if (disabled || isLoading) return;
 
