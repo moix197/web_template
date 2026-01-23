@@ -1,5 +1,5 @@
 "use client";
-import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
+import React, { FC, SVGProps, useContext, useState } from "react";
 import {
     SideNav,
     SidebarProvider,
@@ -15,9 +15,9 @@ import {
     UserSessionDataContext,
 } from "@moix197/auth";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
-import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -105,61 +105,16 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { session } = useContext(UserSessionDataContext);
     const [workspaceData, setWorkspaceData] = useState<any>(null);
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
-    const [isConfirmedNewUser, setIsConfirmedNewUser] = useState(false);
     const router = useRouter();
-    const params = useParams();
-    const { activeTenant, configsLoading } = useTenantData();
+    const { activeTenant, configState } = useTenantData();
 
-    // Get tenantSlug from route params
-    const tenantSlugFromParams = params?.tenantSlug as string | undefined;
-
-    // Show skeleton unless: on tenant page OR confirmed new user
-    // This ensures modal only shows after confirming: localStorage empty AND workspaceData empty e
+    // Show skeleton when config is not ready (idle or loading)
+    // DashboardContext handles tenant resolution, so we just check configState
+    console.log("configState", configState.status);
     const shouldShowSkeleton =
-        configsLoading || (!tenantSlugFromParams && !isConfirmedNewUser);
+        configState?.status === "loading" || configState?.status === "idle";
 
     useDashboardData("tenants", setWorkspaceData, false, null);
-
-    // Determine if user is confirmed new (no localStorage AND no workspaceData)
-    useEffect(() => {
-        if (tenantSlugFromParams) {
-            // On a tenant page, not a new user
-            setIsConfirmedNewUser(false);
-            return;
-        }
-
-        // At root: check localStorage and workspaceData
-        const lastSlug = getLocalStorage<string>("lastTenantSlug");
-
-        if (!lastSlug && workspaceData !== null && workspaceData.length === 0) {
-            // localStorage empty AND database empty = confirmed new user
-            setIsConfirmedNewUser(true);
-        } else {
-            setIsConfirmedNewUser(false);
-        }
-    }, [tenantSlugFromParams, workspaceData]);
-
-    // Redirect to last active tenant when at /dashboard root or when tenant slug is invalid
-    useEffect(() => {
-        // Don't redirect if we have a valid tenant loaded
-        if (tenantSlugFromParams && activeTenant?._id) return;
-
-        // Wait for data to load
-        if (!workspaceData || workspaceData.length === 0) return;
-
-        const lastSlug = getLocalStorage<string>("lastTenantSlug");
-        const targetTenant = lastSlug
-            ? workspaceData.find(
-                  (w: any) =>
-                      w.slug === lastSlug && w.slug !== tenantSlugFromParams,
-              )
-            : null;
-        const redirectSlug = targetTenant?.slug || workspaceData[0]?.slug;
-
-        if (redirectSlug) {
-            router.replace(`/dashboard/${redirectSlug}`);
-        }
-    }, [tenantSlugFromParams, workspaceData, activeTenant, router]);
 
     // Fetch the userTenant record for current user + active tenant
     useDashboardData(
@@ -263,8 +218,13 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         activeItem: activeTenant,
                         cb: async (tenant) => {
                             if (tenant?._id == activeTenant?._id) return;
-                            // Save the selected tenant to localStorage
-                            setLocalStorage("lastTenantSlug", tenant?.slug);
+                            // Save the selected tenant to user-specific localStorage
+                            if (session?.user?.id) {
+                                setUserLastTenantSlug(
+                                    session.user.id,
+                                    tenant?.slug,
+                                );
+                            }
                             router.push(`/dashboard/${tenant?.slug}`);
                         },
                     }}
