@@ -4,7 +4,16 @@ import { LogInButton } from "@moix197/auth";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import InputText from "@moix197/forms/src/components/InputText";
-import { Separator, SolidButton } from "@moix197/base-ui";
+import {
+    Card,
+    CardHeader,
+    CardTitle,
+    CardDescription,
+    CardContent,
+    SolidButton,
+} from "@moix197/base-ui";
+import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
+import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
 
 function LoginContent() {
     const searchParams = useSearchParams();
@@ -46,61 +55,80 @@ function LoginContent() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-fourth">
-            <div className="max-w-md w-full bg-primary p-6 rounded-lg shadow-md">
-                <h1 className="text-2xl font-bold text-center mb-6 text-secondary">
-                    Login
-                </h1>
+        <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
+            <Card className="max-w-md w-full">
+                <CardHeader className="text-center space-y-2">
+                    <CardTitle className="text-2xl font-bold">
+                        Welcome back
+                    </CardTitle>
+                    <CardDescription>
+                        Sign in to your account to continue
+                    </CardDescription>
+                </CardHeader>
 
-                {emailSent ? (
-                    <div className="text-center">
-                        <p className="text-green-600 mb-2 font-semibold text-secondary">
-                            Check your email!
-                        </p>
-                        <p className="text-sm text-secondary">
-                            We sent a magic link to <strong>{email}</strong>
-                        </p>
-                        <p className="text-xs text-secondary mt-2">
-                            The link expires in 24 hours.
-                        </p>
-                        <button
-                            onClick={() => setEmailSent(false)}
-                            className="text-blue-400 text-md mt-4 hover:underline cursor-pointer"
-                        >
-                            Try a different email
-                        </button>
-                    </div>
-                ) : (
-                    <>
-                        <InputText
-                            value={email}
-                            setValue={setEmail}
-                            name="email"
-                            label="Email"
-                            placeholder="you@example.com"
-                            validation="email"
-                        />
-                        <SolidButton
-                            onClick={handleEmailLogin}
-                            className="w-full mb-4 mt-4"
-                            isLoading={isLoading}
-                        >
-                            Send magic link
-                        </SolidButton>
-
-                        <div className="relative my-6">
-                            <div className="relative flex justify-center text-sm">
-                                <Separator
-                                    orientation="horizontal"
-                                    decorative={true}
-                                ></Separator>
+                <CardContent>
+                    {emailSent ? (
+                        <div className="text-center py-4">
+                            <div className="flex justify-center mb-4">
+                                <HiCheckCircle className="h-16 w-16 text-green-500" />
                             </div>
+                            <h3 className="text-lg font-semibold mb-2">
+                                Check your email!
+                            </h3>
+                            <p className="text-sm text-muted-foreground mb-1">
+                                We sent a magic link to
+                            </p>
+                            <p className="font-medium">{email}</p>
+                            <p className="text-xs text-muted-foreground mt-3">
+                                The link expires in 24 hours
+                            </p>
+                            <button
+                                onClick={() => setEmailSent(false)}
+                                className="text-blue-500 text-sm mt-6 hover:underline cursor-pointer"
+                            >
+                                Try a different email
+                            </button>
                         </div>
+                    ) : (
+                        <div className="space-y-6">
+                            <div className="space-y-4">
+                                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                    <HiOutlineMail className="h-4 w-4" />
+                                    <span>Sign in with email</span>
+                                </div>
+                                <InputText
+                                    value={email}
+                                    setValue={setEmail}
+                                    name="email"
+                                    label="Email"
+                                    placeholder="you@example.com"
+                                    validation="email"
+                                />
+                                <SolidButton
+                                    onClick={handleEmailLogin}
+                                    className="w-full"
+                                    isLoading={isLoading}
+                                >
+                                    Send magic link
+                                </SolidButton>
+                            </div>
 
-                        <LogInButton callbackUrl={callbackUrl}></LogInButton>
-                    </>
-                )}
-            </div>
+                            <div className="relative">
+                                <div className="absolute inset-0 flex items-center">
+                                    <span className="w-full border-t" />
+                                </div>
+                                <div className="relative flex justify-center text-xs uppercase">
+                                    <span className="bg-card px-2 text-muted-foreground">
+                                        or continue with
+                                    </span>
+                                </div>
+                            </div>
+
+                            <LogInButton callbackUrl={callbackUrl} />
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }
