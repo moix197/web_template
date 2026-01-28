@@ -34,7 +34,7 @@ function InputTime({
     const [timeValue, setTimeValue] = useState<string>("");
 
     // Auto-save hook
-    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave({
         name,
         value,
         operationType,
@@ -44,17 +44,8 @@ function InputTime({
         },
     });
 
-    // Calculate status for conditional styling
-    const status = error
-        ? "error"
-        : success
-        ? "saved"
-        : hasChanges
-        ? "modified"
-        : "idle";
-
-    // Only apply pr-10 when status indicator is visible (not idle)
-    const shouldShowStatusIndicator = status !== "idle";
+    // Only apply pr-10 when status indicator is visible (not idle or saving)
+    const shouldShowStatusIndicator = saveState.status !== "idle" && saveState.status !== "saving";
 
     // Extract time from datetime value
     useEffect(() => {
@@ -103,21 +94,18 @@ function InputTime({
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
-                        error ? "!border-red-400" : ""
-                    } ${success && "!border-third"}`}
+                        saveState.status === "error" ? "!border-red-400" : ""
+                    } ${saveState.status === "saved" && "!border-third"}`}
                 >
                     {/* Loading overlay */}
                     <LoadingCont
-                        isLoading={isLoading}
+                        isLoading={saveState.status === "saving"}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     />
 
                     {/* Save status indicator */}
-                    {!isLoading && (
-                        <SaveStatusIndicator
-                            status={status}
-                            error={error || undefined}
-                        />
+                    {saveState.status !== "saving" && (
+                        <SaveStatusIndicator saveState={saveState} />
                     )}
 
                     {/* Time input - conditionally apply pr-10 */}
@@ -126,7 +114,7 @@ function InputTime({
                         value={timeValue}
                         onChange={handleTimeChange}
                         onBlur={() => triggerSave()}
-                        disabled={disable || isLoading}
+                        disabled={disable || saveState.status === "saving"}
                         step={step.toString()}
                         placeholder={placeholder}
                         className={`block w-full rounded-lg border-1 border-gray-600 px-4 py-2.5 text-sm text-secondary focus:ring-cyan-500 bg-primary dark:bg-fourth placeholder-gray-400 disabled:cursor-not-allowed disabled:opacity-50 uppercase outline-none ${

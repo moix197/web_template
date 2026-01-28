@@ -66,13 +66,7 @@ function InputText({
     const [validationError, setValidationError] = useState<string | null>(null);
 
     // Auto-save hook for save logic
-    const {
-        isLoading,
-        error: saveError,
-        success,
-        hasChanges,
-        triggerSave,
-    } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave({
         name,
         value,
         operationType,
@@ -80,6 +74,9 @@ function InputText({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
     });
+
+    // Extract error message from saveState if in error status
+    const saveError = saveState.status === "error" ? saveState.message : null;
 
     // Merge validation and save errors
     const error = validationError || saveError;
@@ -101,7 +98,7 @@ function InputText({
     function validate(
         newValue: any,
         validationValue = validation,
-        isBlurEvent = false
+        isBlurEvent = false,
     ) {
         // Skip email validation on typing, only validate on blur
         if (validationValue === "email" && !isBlurEvent) {
@@ -152,31 +149,22 @@ function InputText({
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
                         error ? "!border-red-400" : ""
-                    } ${success && "!border-third"}`}
+                    } ${saveState.status === "saved" && "!border-third"}`}
                 >
                     <LoadingCont
-                        isLoading={isLoading}
+                        isLoading={saveState.status === "saving"}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
-                    {!isLoading && (
-                        <SaveStatusIndicator
-                            status={
-                                saveError
-                                    ? "error"
-                                    : success
-                                    ? "saved"
-                                    : hasChanges
-                                    ? "modified"
-                                    : "idle"
-                            }
-                            error={saveError || undefined}
-                        />
+                    {saveState.status !== "saving" && (
+                        <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Input
                         className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
-                        value={!isChild ? value ?? "" : value[childName] ?? ""}
+                        value={
+                            !isChild ? (value ?? "") : (value[childName] ?? "")
+                        }
                         disabled={disable}
                         onBlur={(e) => {
                             // Validate emails on blur
@@ -190,7 +178,7 @@ function InputText({
                                 if (!isNaN(numValue)) {
                                     if (isChild) {
                                         const newVal = JSON.parse(
-                                            JSON.stringify(value)
+                                            JSON.stringify(value),
                                         );
                                         newVal[childName] = numValue;
                                         setValue(newVal);
@@ -228,7 +216,7 @@ function InputText({
 
                                 if (!error) {
                                     const itemExists = multiValue.findIndex(
-                                        (item: any) => item === e.target.value
+                                        (item: any) => item === e.target.value,
                                     );
                                     if (itemExists !== -1) {
                                         handleError({

@@ -5,26 +5,28 @@ import { LoadingCont } from "../loaders/LoadingCont";
 import { HiCheck } from "@react-icons/all-files/hi/HiCheck";
 import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
 import { SolidButton } from "../buttons/GeneralButtons";
-
-export type SaveStatusType = "saving" | "saved" | "error" | "idle" | "modified";
+import type { AutoSaveState } from "@moix197/helpers";
 
 interface SaveStatusIndicatorProps {
-    status: SaveStatusType;
-    error?: string;
+    saveState: AutoSaveState;
     position?: "absolute" | "relative";
     className?: string;
 }
 
 export function SaveStatusIndicator({
-    status,
-    error,
+    saveState,
     position = "absolute",
     className = "",
 }: SaveStatusIndicatorProps) {
+    const { status } = saveState;
+
     // Don't render anything for idle state
     if (status === "idle") {
         return null;
     }
+
+    // Extract error message if in error state (TypeScript narrowing)
+    const errorMessage = status === "error" ? saveState.message : null;
 
     const positionClass =
         position === "absolute"
@@ -40,7 +42,7 @@ export function SaveStatusIndicator({
             case "saved":
                 return "Changes saved successfully";
             case "error":
-                return error ? `Error: ${error}` : "Error saving changes";
+                return errorMessage ? `Error: ${errorMessage}` : "Error saving changes";
             case "modified":
                 return "Unsaved changes";
             default:
@@ -72,9 +74,9 @@ export function SaveStatusIndicator({
             {status === "error" && (
                 <div className="flex flex-col items-end animate-bounce_in">
                     <FaTimes className="w-4 h-4 text-red-500" />
-                    {error && (
+                    {errorMessage && (
                         <span className="text-xs text-red-500 mt-1 whitespace-nowrap">
-                            {error}
+                            {errorMessage}
                         </span>
                     )}
                 </div>

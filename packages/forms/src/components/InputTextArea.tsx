@@ -40,13 +40,7 @@ function InputTextArea({
     const [validationError, setValidationError] = useState<string | null>(null);
 
     // Auto-save hook for save logic
-    const {
-        isLoading,
-        error: saveError,
-        success,
-        hasChanges,
-        triggerSave,
-    } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave({
         name,
         value,
         operationType,
@@ -54,6 +48,9 @@ function InputTextArea({
         calculatedFieldDependencies,
         getCalculatedFieldValue,
     });
+
+    // Extract error message from saveState if in error status
+    const saveError = saveState.status === "error" ? saveState.message : null;
 
     // Merge validation and save errors
     const error = validationError || saveError;
@@ -82,26 +79,15 @@ function InputTextArea({
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
                         error ? "!border-red-400" : ""
-                    } ${success && "!border-third"}`}
+                    } ${saveState.status === "saved" && "!border-third"}`}
                 >
                     <LoadingCont
-                        isLoading={isLoading}
+                        isLoading={saveState.status === "saving"}
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
-                    {!isLoading && (
-                        <SaveStatusIndicator
-                            status={
-                                saveError
-                                    ? "error"
-                                    : success
-                                    ? "saved"
-                                    : hasChanges
-                                    ? "modified"
-                                    : "idle"
-                            }
-                            error={saveError || undefined}
-                        />
+                    {saveState.status !== "saving" && (
+                        <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Textarea
                         className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 min-h-[150px]"

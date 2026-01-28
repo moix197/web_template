@@ -26,9 +26,9 @@ import type { ExtractionResult } from "@moix197/base-ui";
 const ModalFileExplorer = dynamic(
     () =>
         import("@moix197/file_explorer/client").then(
-            (mod) => mod.ModalFileExplorer
+            (mod) => mod.ModalFileExplorer,
         ),
-    { ssr: false }
+    { ssr: false },
 );
 
 interface BasicFormProps {
@@ -66,7 +66,7 @@ function BasicForm({
     // Track if data has been loaded in update mode
     // In create mode, no data to wait for, so default to true
     const [hasReceivedData, setHasReceivedData] = useState(
-        operationType === "create"
+        operationType === "create",
     );
 
     // Move setters into useMemo
@@ -104,7 +104,7 @@ function BasicForm({
                         if (!dependencyMap[fieldName].includes(field.name)) {
                             dependencyMap[fieldName].push(field.name);
                         }
-                    }
+                    },
                 );
             }
         });
@@ -249,14 +249,16 @@ function BasicForm({
                 {formFields.map((item) => {
                     if (item.type == "text" || item.type == "number") {
                         // In update mode, wait for data to load before rendering
-                        if (operationType === "update" && !hasReceivedData) {
+                        {
+                            /*if (operationType === "update" && !hasReceivedData) {
                             return (
                                 <LoadingInputSkeleton
                                     key={item.name}
                                     label={item.label}
-                                    height="h-12"
+                                    height="h-8"
                                 />
                             );
+                        }*/
                         }
 
                         return (
@@ -452,7 +454,8 @@ function BasicForm({
                         );
                     } else if (item.type == "textarea") {
                         // In update mode, wait for data to load before rendering
-                        if (operationType === "update" && !hasReceivedData) {
+                        {
+                            /*if (operationType === "update" && !hasReceivedData) {
                             return (
                                 <LoadingInputSkeleton
                                     key={item.name}
@@ -461,6 +464,7 @@ function BasicForm({
                                     height="h-24"
                                 />
                             );
+                        }*/
                         }
 
                         return (
@@ -531,12 +535,12 @@ function BasicForm({
                                     rootName={item.rootName}
                                     parentId={getNestedValue(
                                         existingValues,
-                                        item.parentId
+                                        item.parentId,
                                     )}
                                     documentFolder={item.documentFolder}
                                     tenantId={getNestedValue(
                                         existingValues,
-                                        item.tenantId
+                                        item.tenantId,
                                     )}
                                     allowedTypes={item.allowedTypes}
                                     // PDF Extraction props
@@ -556,9 +560,9 @@ function BasicForm({
                                     // fieldName: actual field name in form state
                                     fieldValues[paramName] = getNestedValue(
                                         state,
-                                        fieldName
+                                        fieldName,
                                     );
-                                }
+                                },
                             );
                         }
 

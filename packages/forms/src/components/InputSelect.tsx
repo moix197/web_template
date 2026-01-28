@@ -63,7 +63,7 @@ function InputSelect({
     const selectedOptionRef = useRef<any>(null);
 
     // Auto-save hook with custom data builder for multi-field extraction
-    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave({
         name,
         value,
         operationType,
@@ -144,15 +144,12 @@ function InputSelect({
             )}
             <div className="flex relative ">
                 <LoadingCont
-                    isLoading={isLoading}
+                    isLoading={saveState.status === "saving"}
                     className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                 ></LoadingCont>
                 {/* Save status indicator (modified/saved/error states) */}
-                {!isLoading && (
-                    <SaveStatusIndicator
-                        status={error ? "error" : success ? "saved" : "idle"}
-                        error={error || undefined}
-                    />
+                {saveState.status !== "saving" && (
+                    <SaveStatusIndicator saveState={saveState} />
                 )}
                 <ShadcnSelect
                     value={value}
