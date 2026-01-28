@@ -24,7 +24,9 @@ export const DashboardRootContext = createContext<{
 export function useDashboardRoot() {
     const ctx = useContext(DashboardRootContext);
     if (!ctx) {
-        throw new Error("useDashboardRoot must be used within DashboardContext");
+        throw new Error(
+            "useDashboardRoot must be used within DashboardContext",
+        );
     }
     return ctx;
 }
@@ -112,8 +114,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     });
     const requestIdRef = useRef(0);
 
-    console.log("tenantSlug", tenantSlug);
-    console.log("tenantState", tenantState);
     // Available tenants - list of tenants the user has access to (single source of truth)
     // Note: This is different from "userTenants" collection which stores membership records
     const [availableTenants, setAvailableTenants] = useState<any[]>([]);

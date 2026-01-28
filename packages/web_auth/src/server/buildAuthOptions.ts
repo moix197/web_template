@@ -91,8 +91,8 @@ export function buildAuthOptions({
                     // invalid URL will fallthrough to return baseUrl
                 }
 
-                // everything else -> base
-                return baseUrl;
+                // everything else -> default to dashboard
+                return `${baseUrl}/dashboard`;
             },
             async jwt({ token, user, trigger, session }) {
                 // When user logs in
