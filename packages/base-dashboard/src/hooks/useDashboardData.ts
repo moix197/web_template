@@ -14,12 +14,12 @@ export function useDashboardData(
     setData: (v: any) => void,
     individualItem: string | any | null = null,
     individualFilter: Record<string, any> | null = null,
-    filters: Record<string, any> | null = null
+    filters: Record<string, any> | null = null,
 ) {
     const ctx = useContext(DashboardDataContext);
     if (!ctx) {
         throw new Error(
-            "useDashboardData must be used within DashboardDataContainer"
+            "useDashboardData must be used within DashboardDataContainer",
         );
     }
 
@@ -48,19 +48,7 @@ export function useDashboardData(
         const slice = getNestedValue(ctx, category);
 
         const apply = (val: any) => {
-            if (category == "projects") {
-                console.log("[apply] Called with:", {
-                    isArray: Array.isArray(val),
-                    length: Array.isArray(val) ? val.length : "N/A",
-                    individualItem,
-                    val,
-                });
-            }
             if (individualItem && Array.isArray(val)) {
-                if (category == "projects") {
-                    console.log("val", val);
-                }
-
                 // If array is empty, data is still loading - don't set to null
                 // This prevents false redirects before backend data arrives
                 if (val.length === 0) {
@@ -114,7 +102,7 @@ export function useDashboardData(
             const data = await ctx.getAllItems(
                 category,
                 individualFilter,
-                mergedFilters
+                mergedFilters,
             );
 
             if (cancelled) return;

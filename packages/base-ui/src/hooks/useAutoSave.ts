@@ -1,6 +1,7 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { setNestedValue } from "@moix197/helpers";
+import type { AutoSaveState, AutoSaveResponse } from "@moix197/helpers";
 
 /**
  * Options for the useAutoSave hook
@@ -16,7 +17,7 @@ export interface UseAutoSaveOptions {
     operationType?: string;
 
     /** Callback function to save data */
-    cb?: (data: any) => Promise<{ err: boolean; message?: string }>;
+    cb?: (data: any) => Promise<AutoSaveResponse>;
 
     /** Array of calculated field names that depend on this field */
     calculatedFieldDependencies?: string[];
@@ -41,28 +42,22 @@ export interface UseAutoSaveOptions {
      */
     customDataBuilder?: (
         value: any,
-        calculatedFields: Record<string, any>
+        calculatedFields: Record<string, any>,
     ) => any;
 
     /** Optional callback on successful save */
-    onSuccess?: (response: any) => void;
+    onSuccess?: (response: AutoSaveResponse) => void;
 
     /** Optional callback on save error */
-    onError?: (response: any) => void;
+    onError?: (response: AutoSaveResponse) => void;
 }
 
 /**
  * Return value from useAutoSave hook
  */
 export interface UseAutoSaveReturn {
-    /** Whether save is in progress */
-    isLoading: boolean;
-
-    /** Error message from last save attempt */
-    error: string | null;
-
-    /** Whether last save was successful */
-    success: boolean;
+    /** Current state of the auto-save pipeline (discriminated union) */
+    saveState: AutoSaveState;
 
     /** Whether current value differs from last saved value */
     hasChanges: boolean;
@@ -79,7 +74,13 @@ export interface UseAutoSaveReturn {
 
 /**
  * Hook for auto-save behavior in form inputs
- * ...
+ *
+ * Uses a state machine pattern with discriminated union for clean status tracking:
+ * - idle: Initial state, no pending changes
+ * - modified: User changed value, not saved yet
+ * - saving: Save operation in progress
+ * - saved: Save succeeded (includes response, auto-transitions to idle after 2s)
+ * - error: Save failed (includes message, auto-transitions to modified/idle after 3s)
  */
 export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const {
@@ -99,17 +100,8 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const [latestValue, setLatestValue] = useState(value);
     const latestValueRef = useRef(value); // Ref for immediate access in triggerSave (avoids stale closure)
 
-    // Loading state
-    const [isLoading, setIsLoading] = useState(false);
-
-    // Error message
-    const [error, setError] = useState<string | null>(null);
-
-    // Success state
-    const [success, setSuccess] = useState(false);
-
-    // Track if user has made changes (separate from value comparison)
-    const [userHasInteracted, setUserHasInteracted] = useState(false);
+    // Single source of truth - discriminated union state
+    const [saveState, setSaveState] = useState<AutoSaveState>({ status: "idle" });
 
     // Timeout refs for auto-clearing feedback
     const successTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -150,7 +142,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                 setLatestValue(value);
                 latestValueRef.current = value; // Keep ref in sync
                 isInitialValueSetRef.current = true;
-                // Important: Do NOT set userHasInteracted here, as this is NOT user input.
+                // Important: Do NOT transition to "modified" here, as this is NOT user input.
                 return;
             }
         }
@@ -159,9 +151,12 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         // If we are past the initial sync AND the current value differs from the last saved value
         if (isInitialValueSetRef.current && value !== latestValueRef.current) {
             // This is a user change (typing/pasting) after the initial data has been loaded/synced.
-            setUserHasInteracted(true);
+            // Only transition to modified if we're in idle state (don't interrupt saving/saved/error states)
+            if (saveState.status === "idle") {
+                setSaveState({ status: "modified" });
+            }
         }
-    }, [value, operationType]);
+    }, [value, operationType, saveState.status]);
 
     // --- END OF REFINED INITIAL SYNC LOGIC ---
 
@@ -183,13 +178,6 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const triggerSave = useCallback(
         async (customValue?: any) => {
             const valueToSave = customValue ?? value;
-
-            // Log for debugging (optional)
-            console.log(
-                "latestValueRef.current (saved)",
-                latestValueRef.current
-            );
-            console.log("valueToSave (current)", valueToSave);
 
             // Don't save if no changes or not in update mode
             if (
@@ -215,10 +203,8 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                 clearTimeout(errorTimeoutRef.current);
             }
 
-            // Reset feedback states
-            setError(null);
-            setSuccess(false);
-            setIsLoading(true);
+            // Transition to saving state
+            setSaveState({ status: "saving" });
 
             try {
                 let dataToSave;
@@ -243,7 +229,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                     // Let custom builder handle everything
                     dataToSave = customDataBuilder(
                         valueToSave,
-                        calculatedFields
+                        calculatedFields,
                     );
                 } else {
                     // Default data building logic
@@ -269,7 +255,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                                 setNestedValue(
                                     tempObj,
                                     calcFieldName,
-                                    calcValue
+                                    calcValue,
                                 );
                             }
                         });
@@ -282,49 +268,48 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                 const response = await cb(dataToSave);
 
                 if (!response?.err) {
-                    // Success
-                    setSuccess(true);
+                    // Success - transition to saved state with response
                     setLatestValue(valueToSave);
                     latestValueRef.current = valueToSave; // Keep ref in sync
-                    setUserHasInteracted(false); // Reset interaction flag after successful save
+                    setSaveState({ status: "saved", response });
 
                     // Call success callback
                     onSuccess?.(response);
 
-                    // Auto-clear success after 2 seconds
+                    // Auto-transition to idle after 2 seconds
                     successTimeoutRef.current = setTimeout(() => {
-                        setSuccess(false);
+                        setSaveState({ status: "idle" });
                     }, 2000);
                 } else {
-                    // Error from API
+                    // Error from API - transition to error state with message
                     const errorMsg = response?.message || "Update failed";
-                    setError(errorMsg);
+                    setSaveState({ status: "error", message: errorMsg });
 
                     // Call error callback
                     onError?.(response);
 
-                    // Auto-clear error after 3 seconds
+                    // Auto-transition to modified (if changes) or idle after 3 seconds
                     errorTimeoutRef.current = setTimeout(() => {
-                        setError(null);
+                        const stillHasChanges = latestValueRef.current !== value;
+                        setSaveState(stillHasChanges ? { status: "modified" } : { status: "idle" });
                     }, 3000);
                 }
             } catch (err) {
-                // Exception during save
+                // Exception during save - transition to error state
                 const errorMsg =
                     err instanceof Error
                         ? err.message
                         : "Unknown error occurred";
-                setError(errorMsg);
+                setSaveState({ status: "error", message: errorMsg });
 
                 // Call error callback
                 onError?.({ err: true, message: errorMsg });
 
-                // Auto-clear error after 3 seconds
+                // Auto-transition to modified (if changes) or idle after 3 seconds
                 errorTimeoutRef.current = setTimeout(() => {
-                    setError(null);
+                    const stillHasChanges = latestValueRef.current !== value;
+                    setSaveState(stillHasChanges ? { status: "modified" } : { status: "idle" });
                 }, 3000);
-            } finally {
-                setIsLoading(false);
             }
         },
         [
@@ -338,7 +323,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             customDataBuilder,
             onSuccess,
             onError,
-        ]
+        ],
     );
 
     /**
@@ -347,10 +332,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const reset = useCallback(() => {
         setLatestValue(value);
         latestValueRef.current = value;
-        setUserHasInteracted(false);
-        setError(null);
-        setSuccess(false);
-        setIsLoading(false);
+        setSaveState({ status: "idle" });
 
         // Clear timeouts
         if (successTimeoutRef.current) {
@@ -362,13 +344,11 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     }, [value]);
 
     // Check if current value differs from last saved
-    // Only show "modified" if user has actually interacted AND value changed
-    const hasChanges = userHasInteracted && latestValue !== value;
+    // Show "modified" based on state OR direct value comparison
+    const hasChanges = saveState.status === "modified" || latestValue !== value;
 
     return {
-        isLoading,
-        error,
-        success,
+        saveState,
         hasChanges,
         triggerSave,
         reset,

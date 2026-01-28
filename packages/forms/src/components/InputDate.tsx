@@ -48,7 +48,7 @@ function InputDate({
     const [selectedDate, setSelectedDate] = useState<Date | null>();
 
     // Auto-save hook with date formatting
-    const { isLoading, error, success, hasChanges, triggerSave } = useAutoSave({
+    const { saveState, triggerSave } = useAutoSave({
         name,
         value,
         operationType,
@@ -147,17 +147,12 @@ function InputDate({
                 <div className="flex gap-2">
                     <div className="flex relative flex-1">
                         <LoadingCont
-                            isLoading={isLoading}
+                            isLoading={saveState.status === "saving"}
                             className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
                         />
                         {/* Save status indicator (saved/error states) */}
-                        {!isLoading && (
-                            <SaveStatusIndicator
-                                status={
-                                    error ? "error" : success ? "saved" : "idle"
-                                }
-                                error={error || undefined}
-                            />
+                        {saveState.status !== "saving" && (
+                            <SaveStatusIndicator saveState={saveState} />
                         )}
                         <div className="w-full">
                             <DatePicker

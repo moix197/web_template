@@ -126,7 +126,6 @@ function SideNav({
         return <SideNavSkeleton className={className} title={title} />;
     }
 
-    console.log("workspaceData_sidebar", workspaceData);
     return (
         <Sidebar className={`h-full bg-primary border-gray-hover ${className}`}>
             {/* Header with workspace switcher */}
@@ -184,10 +183,6 @@ function SideNav({
                                                     Active workspace
                                                 </span>
                                                 <span className="font-semibold text-sm text-secondary">
-                                                    {console.log(
-                                                        "workspaceData?.activeItem",
-                                                        workspaceData?.activeItem,
-                                                    )}
                                                     {workspaceData?.activeItem
                                                         ?.name ||
                                                         "Select workspace"}
