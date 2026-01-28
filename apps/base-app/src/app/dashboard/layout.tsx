@@ -8,7 +8,7 @@ import {
 } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
-import { DashboardContext } from "@/DashboardContext";
+import { DashboardContext, useDashboardRoot } from "@/DashboardContext";
 import {
     AuthProvider,
     UserSessionDataContainer,
@@ -103,20 +103,18 @@ function buildCategoryHref(
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { config } = useContext(DashboardDataContext);
     const { session } = useContext(UserSessionDataContext);
-    const [workspaceData, setWorkspaceData] = useState<any>(null);
+    const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const router = useRouter();
     const { activeTenant, configState } = useTenantData();
 
     // Show skeleton when config is not ready (idle or loading)
     // DashboardContext handles tenant resolution, so we just check configState
-    console.log("configState", configState.status);
     const shouldShowSkeleton =
         configState?.status === "loading" || configState?.status === "idle";
 
-    useDashboardData("tenants", setWorkspaceData, false, null);
-
-    // Fetch the userTenant record for current user + active tenant
+    // Fetch the userTenant record (membership) for current user + active tenant
+    // Note: This is different from availableTenants - this is the membership record
     useDashboardData(
         "userTenants",
         setCurrentUserTenant,
@@ -197,7 +195,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     }
                     workspaceData={{
                         items:
-                            workspaceData?.map((item: any) => ({
+                            availableTenants?.map((item: any) => ({
                                 _id: item?._id,
                                 label: item?.name,
                                 url: `/dashboard/${item?.slug}`,

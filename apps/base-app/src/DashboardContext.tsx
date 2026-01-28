@@ -2,7 +2,7 @@ import { NotificationContainer } from "@moix197/notifications";
 import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { useContext, useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import {
@@ -13,6 +13,21 @@ import {
     getUserLastTenantSlug,
     setUserLastTenantSlug,
 } from "@moix197/helpers";
+
+// Context for user-level dashboard data (not tenant-specific)
+// This exposes the list of tenants the user has access to
+export const DashboardRootContext = createContext<{
+    availableTenants: any[];
+} | null>(null);
+
+// Hook to consume DashboardRootContext
+export function useDashboardRoot() {
+    const ctx = useContext(DashboardRootContext);
+    if (!ctx) {
+        throw new Error("useDashboardRoot must be used within DashboardContext");
+    }
+    return ctx;
+}
 
 // Import configs for metadata only (icons, etc.) - not for filtering
 import videography_projects from "@/data/config/videography_projects";
@@ -97,6 +112,12 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     });
     const requestIdRef = useRef(0);
 
+    console.log("tenantSlug", tenantSlug);
+    console.log("tenantState", tenantState);
+    // Available tenants - list of tenants the user has access to (single source of truth)
+    // Note: This is different from "userTenants" collection which stores membership records
+    const [availableTenants, setAvailableTenants] = useState<any[]>([]);
+
     // Effect 1: Tenant Resolution
     // Priority: Global routes > URL > localStorage > fetch workspaces > new user
     useEffect(() => {
@@ -131,6 +152,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 });
                 const tenants = response?.result?.value || [];
 
+                // Store tenants as single source of truth
+                setAvailableTenants(tenants);
+
                 if (tenants.length === 0) {
                     // No tenants - new user
                     // If on a tenant URL, redirect to base dashboard
@@ -144,12 +168,18 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 // 1. Check if URL slug is valid
                 if (tenantSlug) {
                     const validTenant = tenants.find(
-                        (t: any) => t.slug === tenantSlug
+                        (t: any) => t.slug === tenantSlug,
                     );
                     if (validTenant) {
                         // URL slug is valid - use it
-                        setTenantState({ status: "resolved", tenantSlug: validTenant.slug });
-                        setUserLastTenantSlug(session.user.id, validTenant.slug);
+                        setTenantState({
+                            status: "resolved",
+                            tenantSlug: validTenant.slug,
+                        });
+                        setUserLastTenantSlug(
+                            session.user.id,
+                            validTenant.slug,
+                        );
                         return;
                     }
                     // URL slug invalid - fall through to check localStorage or use first tenant
@@ -159,12 +189,15 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 const lastSlug = getUserLastTenantSlug(session.user.id);
                 if (lastSlug) {
                     const validTenant = tenants.find(
-                        (t: any) => t.slug === lastSlug
+                        (t: any) => t.slug === lastSlug,
                     );
                     if (validTenant) {
                         // localStorage slug is valid - redirect to it
                         router.replace(`/dashboard/${validTenant.slug}`);
-                        setTenantState({ status: "resolved", tenantSlug: validTenant.slug });
+                        setTenantState({
+                            status: "resolved",
+                            tenantSlug: validTenant.slug,
+                        });
                         return;
                     }
                     // localStorage slug invalid - fall through to use first tenant
@@ -173,12 +206,17 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 // 3. Use first available tenant
                 const firstTenant = tenants[0];
                 router.replace(`/dashboard/${firstTenant.slug}`);
-                setTenantState({ status: "resolved", tenantSlug: firstTenant.slug });
+                setTenantState({
+                    status: "resolved",
+                    tenantSlug: firstTenant.slug,
+                });
                 setUserLastTenantSlug(session.user.id, firstTenant.slug);
-
             } catch (error) {
                 console.error("Failed to fetch workspaces:", error);
-                setTenantState({ status: "error", message: "Failed to load workspaces" });
+                setTenantState({
+                    status: "error",
+                    message: "Failed to load workspaces",
+                });
             }
         }
 
@@ -378,78 +416,91 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // 0. Global routes - no tenant required, render immediately
     if (tenantState.status === "global") {
         return (
-            <NotificationContainer>
-                <TenantDataContainer
-                    DataHandlerContainer={DashboardDataContainer}
-                    activeTenantSlug=""
-                    configByTenant={emptyConfig}
-                    userId={session?.user?.id}
-                    configState={{ status: "success", data: null }}
-                >
-                    {children}
-                </TenantDataContainer>
-            </NotificationContainer>
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{ status: "success", data: null }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
         );
     }
 
     // 1. Still resolving tenant (idle or resolving) - render with loading state
-    if (
-        tenantState.status === "idle" ||
-        tenantState.status === "resolving"
-    ) {
+    // Pass URL slug during resolving so TenantDataContextProvider can set
+    // activeTenant as soon as userTenants arrives (fixes first tenant creation issue)
+    if (tenantState.status === "idle" || tenantState.status === "resolving") {
+        const urlTenantSlug = typeof tenantSlug === "string" ? tenantSlug : "";
+
         return (
-            <NotificationContainer>
-                <TenantDataContainer
-                    DataHandlerContainer={DashboardDataContainer}
-                    activeTenantSlug=""
-                    configByTenant={loadingConfig}
-                    userId={session?.user?.id}
-                    configState={{ status: "loading" }}
-                >
-                    {children}
-                </TenantDataContainer>
-            </NotificationContainer>
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug={urlTenantSlug}
+                        configByTenant={loadingConfig}
+                        userId={session?.user?.id}
+                        configState={{ status: "loading" }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
         );
     }
 
     // 2. New user - no tenants exist
     if (tenantState.status === "new_user") {
         return (
-            <NotificationContainer>
-                <TenantDataContainer
-                    DataHandlerContainer={DashboardDataContainer}
-                    activeTenantSlug=""
-                    configByTenant={emptyConfig}
-                    userId={session?.user?.id}
-                    configState={{
-                        status: "success",
-                        data: null,
-                        isNewUser: true,
-                    }}
-                >
-                    {children}
-                </TenantDataContainer>
-            </NotificationContainer>
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{
+                            status: "success",
+                            data: null,
+                            isNewUser: true,
+                        }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
         );
     }
 
     // 3. Error loading tenants
     if (tenantState.status === "error") {
         return (
-            <NotificationContainer>
-                <TenantDataContainer
-                    DataHandlerContainer={DashboardDataContainer}
-                    activeTenantSlug=""
-                    configByTenant={emptyConfig}
-                    userId={session?.user?.id}
-                    configState={{
-                        status: "error",
-                        message: tenantState.message,
-                    }}
-                >
-                    {children}
-                </TenantDataContainer>
-            </NotificationContainer>
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{
+                            status: "error",
+                            message: tenantState.message,
+                        }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
         );
     }
 
@@ -459,17 +510,24 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         configState.status === "success" ? configState.data : loadingConfig;
 
     return (
-        <NotificationContainer>
-            <TenantDataContainer
-                DataHandlerContainer={DashboardDataContainer}
-                activeTenantSlug={tenantState.status === "resolved" ? tenantState.tenantSlug : ""}
-                configByTenant={configByTenant}
-                userId={session?.user?.id}
-                configState={configState}
-            >
-                {children}
-            </TenantDataContainer>
-        </NotificationContainer>
+        <DashboardRootContext.Provider value={{ availableTenants }}>
+            <NotificationContainer>
+                <TenantDataContainer
+                    DataHandlerContainer={DashboardDataContainer}
+                    activeTenantSlug={
+                        tenantState.status === "resolved"
+                            ? tenantState.tenantSlug
+                            : ""
+                    }
+                    configByTenant={configByTenant}
+                    userId={session?.user?.id}
+                    configState={configState}
+                    userTenants={availableTenants}
+                >
+                    {children}
+                </TenantDataContainer>
+            </NotificationContainer>
+        </DashboardRootContext.Provider>
     );
 }
 
