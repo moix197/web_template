@@ -250,15 +250,19 @@ function BasicForm({
                     if (item.type == "text" || item.type == "number") {
                         // In update mode, wait for data to load before rendering
                         {
-                            /*if (operationType === "update" && !hasReceivedData) {
-                            return (
-                                <LoadingInputSkeleton
-                                    key={item.name}
-                                    label={item.label}
-                                    height="h-8"
-                                />
-                            );
-                        }*/
+                            /*
+                            if (
+                                operationType === "update" &&
+                                !hasReceivedData
+                            ) {
+                                return (
+                                    <LoadingInputSkeleton
+                                        key={item.name}
+                                        label={item.label}
+                                        height="h-8"
+                                    />
+                                );
+                            }*/
                         }
 
                         return (
@@ -280,6 +284,7 @@ function BasicForm({
                                     getCalculatedFieldValue={
                                         getCalculatedFieldValue
                                     }
+                                    hasReceivedData={hasReceivedData}
                                 ></InputText>
                             </SingleInputParent>
                         );
@@ -454,8 +459,7 @@ function BasicForm({
                         );
                     } else if (item.type == "textarea") {
                         // In update mode, wait for data to load before rendering
-                        {
-                            /*if (operationType === "update" && !hasReceivedData) {
+                        if (operationType === "update" && !hasReceivedData) {
                             return (
                                 <LoadingInputSkeleton
                                     key={item.name}
@@ -464,7 +468,6 @@ function BasicForm({
                                     height="h-24"
                                 />
                             );
-                        }*/
                         }
 
                         return (

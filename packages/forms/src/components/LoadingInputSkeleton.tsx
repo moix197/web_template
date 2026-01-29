@@ -11,13 +11,17 @@ interface LoadingInputSkeletonProps {
 export default function LoadingInputSkeleton({
     label,
     className = "",
-    height = "h-12",
+    height = "h-8",
 }: LoadingInputSkeletonProps) {
     return (
         <SingleInputParent className={className}>
-            <div className="flex flex-col gap-2">
+            <div>
                 {label && <FormLabel>{label}</FormLabel>}
-                <Skeleton className={height} />
+                <div className="flex flex-col relative">
+                    <div className="input input-bordered flex items-center gap-2 grow">
+                        <Skeleton className={`w-full ${height}`} />
+                    </div>
+                </div>
             </div>
         </SingleInputParent>
     );

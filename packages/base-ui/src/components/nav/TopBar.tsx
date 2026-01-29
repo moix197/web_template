@@ -71,6 +71,7 @@ export function TopBar({
                 ref={dropdownRef}
             >
                 <>
+                    <ThemeToggle></ThemeToggle>
                     {/* Command Palette Button (Desktop only) */}
                     {onCommandPaletteOpen && (
                         <SolidButton

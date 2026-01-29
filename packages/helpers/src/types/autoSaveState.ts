@@ -10,7 +10,8 @@ export interface AutoSaveResponse {
  * Each status variant carries its associated data.
  */
 export type AutoSaveState =
-    | { status: "idle" } // Initial state, no pending changes
+    | { status: "initializing" } // Waiting for initial data to load
+    | { status: "idle" } // Data loaded, no pending changes
     | { status: "modified" } // User changed value, not saved yet
     | { status: "saving" } // Save operation in progress
     | { status: "saved"; response: AutoSaveResponse } // Save succeeded, includes API response
