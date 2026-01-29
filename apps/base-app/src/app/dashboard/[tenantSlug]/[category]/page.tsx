@@ -4,7 +4,8 @@ import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
-import { ListSkeleton, TitleXl, DataFilter } from "@moix197/base-ui";
+import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
+import { DataFilter, LoadingCont, TitleLg } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
@@ -26,7 +27,7 @@ const CategoryPage = () => {
 
     const categoryConfig = useMemo(
         () => config?.[category],
-        [config, category]
+        [config, category],
     );
 
     // LocalStorage keys for persistence (tenant-specific and category-specific)
@@ -66,13 +67,13 @@ const CategoryPage = () => {
 
     // State management
     const [currentView, setCurrentView] = useState(getInitialView());
-    const [filters, setFilters] = useState<Record<string, any>>(
-        getInitialFilters()
-    );
+    const [filters, setFilters] =
+        useState<Record<string, any>>(getInitialFilters());
     const [sortField, setSortField] = useState<string>("");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
     const [data, setData] = useState<any[] | null>(null);
     const [assignedData, setAssignedData] = useState<any[] | null>(null);
+    const [teamMembers, setTeamMembers] = useState<any[]>([]);
 
     // Sync view with URL changes
     useEffect(() => {
@@ -87,7 +88,7 @@ const CategoryPage = () => {
     useEffect(() => {
         // Only run once on mount
         const hasUrlFilters = Array.from(searchParams.keys()).some(
-            (key) => key !== "view" && key !== "_sort" && key !== "_order"
+            (key) => key !== "view" && key !== "_sort" && key !== "_order",
         );
 
         // If URL already has filters, don't override with default preset
@@ -174,7 +175,7 @@ const CategoryPage = () => {
         return categoryConfig.itemsTable.values
             .filter(
                 (field: any) =>
-                    field.type !== "isActive" && field.type !== "quickMenu"
+                    field.type !== "isActive" && field.type !== "quickMenu",
             )
             .map((field: any) => ({
                 name: field.value,
@@ -235,6 +236,18 @@ const CategoryPage = () => {
     useDashboardData(cat1 || "", setData1, false, null, {});
     useDashboardData(cat2 || "", setData2, false, null, {});
 
+    // Fetch team members if member filter is enabled
+    const allowMemberFilter =
+        categoryConfig?.filters?.allowFilterByMember === true;
+    useDashboardData(
+        allowMemberFilter && activeTenant?._id ? "userTenants" : "",
+        setTeamMembers,
+        false,
+        null,
+        {},
+        //{ tenantId: activeTenant?._id }
+    );
+
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
         const result: Record<string, any[]> = {};
@@ -280,7 +293,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [searchParams, router]
+        [searchParams, router],
     );
 
     const handleClearFilters = useCallback(() => {
@@ -304,7 +317,7 @@ const CategoryPage = () => {
             params.set("_order", order);
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [searchParams, router]
+        [searchParams, router],
     );
 
     // Handle preset loading
@@ -340,7 +353,7 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [defaultPresetKey, searchParams, router]
+        [defaultPresetKey, searchParams, router],
     );
 
     // Handle view changes with localStorage persistence
@@ -355,17 +368,21 @@ const CategoryPage = () => {
 
             router.push(`?${params.toString()}`, { scroll: false });
         },
-        [router, viewStorageKey, searchParams]
+        [router, viewStorageKey, searchParams],
     );
 
-    // Fetch assigned items when in "assigned" view or filters change
+    // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
     useEffect(() => {
-        if (
-            !categoryConfig ||
-            currentView !== "assigned" ||
-            !categoryConfig?.views?.enabled
-        )
-            return;
+        if (!categoryConfig || !categoryConfig?.views?.enabled) return;
+
+        // Use getAssignedItems if:
+        // 1. In "assigned" view (current user's tasks), OR
+        // 2. In "all" view with memberId filter (specific member's tasks)
+        const useAssignedItems =
+            currentView === "assigned" ||
+            (currentView === "all" && filters.memberId);
+
+        if (!useAssignedItems) return;
 
         const fetchAssigned = async () => {
             const filtersWithSort = { ...filters };
@@ -373,11 +390,18 @@ const CategoryPage = () => {
                 filtersWithSort._sort = sortField;
                 filtersWithSort._order = sortOrder;
             }
-            const result = await ctx.getAssignedItems(
+            const { data } = await ctx.getAssignedItems(
                 category,
-                filtersWithSort
+                filtersWithSort,
             );
-            setAssignedData(result || []);
+
+            // Update appropriate state based on current view
+            if (currentView === "assigned") {
+                setAssignedData(data || []);
+            } else {
+                // "all" view with member filter
+                setData(data || []);
+            }
         };
 
         fetchAssigned();
@@ -392,13 +416,16 @@ const CategoryPage = () => {
         sortOrder,
     ]);
 
-    // Use filters in dashboard data hook (only for "all" view)
+    // Use filters in dashboard data hook (only for "all" view WITHOUT member filter)
+    // When memberId is present, we use getAssignedItems instead
     useDashboardData(
-        categoryConfig && currentView === "all" ? category : "",
+        categoryConfig && currentView === "all" && !filters.memberId
+            ? category
+            : "",
         handleSetData,
         false,
         null,
-        filtersWithSorting // Pass filters merged with sorting params
+        filtersWithSorting, // Pass filters merged with sorting params
     );
 
     // Determine which data to display
@@ -412,18 +439,24 @@ const CategoryPage = () => {
         <>
             <div>
                 <div className="flex justify-between items-center mb-8">
-                    <div className="flex items-center uppercase gap-2">
-                        <div className="animate-pop text-secondary">
-                            {Icon && <Icon size={25} />}
+                    {config[category]?.data?.singularName && (
+                        <div className="flex items-center uppercase gap-2">
+                            <div className="text-secondary">
+                                {Icon && <Icon size={25} />}
+                            </div>
+                            <TitleLg>
+                                {config[category]?.data?.singularName} - All
+                            </TitleLg>
                         </div>
-                        <TitleXl>{config[category]?.data?.pluralName}</TitleXl>
-                    </div>
+                    )}
+
                     {category != "usersData" &&
-                        config[category]?.forms?.new?.length > 0 &&
-                        config[category]?.perm?.create && (
+                        config[category]?.forms?.create?.values?.length > 0 &&
+                        config[category]?.perm[category]?.create &&
+                        !config[category]?.preventNewItemFromCategoryPage && (
                             <div className="text-center flex justify-end">
                                 <SolidButton
-                                    className="!w-full md:!w-auto self-end"
+                                    className="w-full md:!w-auto self-end"
                                     href={`/dashboard/${
                                         activeTenant?.slug &&
                                         activeTenant?.slug + "/"
@@ -471,6 +504,30 @@ const CategoryPage = () => {
                                       }
                                     : undefined
                             }
+                            renderCustomFilters={(
+                                handleFilterChange,
+                                filters,
+                            ) =>
+                                allowMemberFilter && currentView === "all" ? (
+                                    <div>
+                                        <InputSelectSearchable
+                                            value={filters.memberId || ""}
+                                            setValue={(value) =>
+                                                handleFilterChange(
+                                                    "memberId",
+                                                    value,
+                                                )
+                                            }
+                                            name="memberId"
+                                            label="Member"
+                                            placeholder="All Members"
+                                            options={teamMembers}
+                                            keyToUseAsValue="_id"
+                                            keyToDisplay="display.name"
+                                        />
+                                    </div>
+                                ) : null
+                            }
                         >
                             <div className="flex gap-2 items-center flex-wrap">
                                 {/* View Toggle */}
@@ -511,28 +568,24 @@ const CategoryPage = () => {
                     )}
                 </div>
 
-                {!isLoading ? (
-                    <TableHover
-                        data={displayData}
-                        valuesToUse={config[category]?.itemsTable?.values}
-                        category={category}
-                        config={config}
-                        customActions={
-                            config[category]?.itemsTable?.customActions
-                        }
-                        itemUrl={`/dashboard${
-                            activeTenant?.slug && "/" + activeTenant?.slug
-                        }/${category}/`}
-                        activeTenantId={activeTenant?._id}
-                        relatedDataByCategory={relatedDataByCategory}
-                        sortableFields={sortableFields}
-                        currentSortField={sortField}
-                        currentSortOrder={sortOrder}
-                        onSortChange={handleSortChange}
-                    ></TableHover>
-                ) : (
-                    <ListSkeleton></ListSkeleton>
-                )}
+                <TableHover
+                    data={displayData}
+                    valuesToUse={config[category]?.itemsTable?.values}
+                    category={category}
+                    config={config}
+                    customActions={config[category]?.itemsTable?.customActions}
+                    itemUrl={`/dashboard${
+                        activeTenant?.slug && "/" + activeTenant?.slug
+                    }/${category}/`}
+                    activeTenantId={activeTenant?._id}
+                    relatedDataByCategory={relatedDataByCategory}
+                    sortableFields={sortableFields}
+                    currentSortField={sortField}
+                    currentSortOrder={sortOrder}
+                    isLoading={isLoading}
+                    isRelated={false}
+                    onSortChange={handleSortChange}
+                ></TableHover>
             </div>
         </>
     );

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
@@ -12,6 +12,7 @@ import InputDate from "./InputDate";
 import InputTextArea from "./InputTextArea";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
+import LoadingInputSkeleton from "./LoadingInputSkeleton";
 import dynamic from "next/dynamic";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
@@ -20,18 +21,14 @@ import { SimpleToggle } from "./SimpleToggle";
 import { setNestedValue, getNestedValue } from "@moix197/helpers";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
-
-const TextEditor = dynamic(
-    () => import("@moix197/text-editor").then((mod) => mod.TextEditor),
-    { ssr: false, loading: () => <div>Loading...</div> }
-);
+import type { ExtractionResult } from "@moix197/base-ui";
 
 const ModalFileExplorer = dynamic(
     () =>
         import("@moix197/file_explorer/client").then(
-            (mod) => mod.ModalFileExplorer
+            (mod) => mod.ModalFileExplorer,
         ),
-    { ssr: false }
+    { ssr: false },
 );
 
 interface BasicFormProps {
@@ -44,6 +41,8 @@ interface BasicFormProps {
     disabled?: boolean;
     importantText?: string;
     operationType: string;
+    config?: any;
+    activeTenant?: any;
 }
 
 function BasicForm({
@@ -56,11 +55,19 @@ function BasicForm({
     disabled = false,
     importantText = "",
     operationType,
+    config,
+    activeTenant,
 }: BasicFormProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [validationValues, setValidationValues] = useState({});
     const [formFields, setFormFields] = useState(formValues || []);
     const { showNotification } = useNotificationActions();
+
+    // Track if data has been loaded in update mode
+    // In create mode, no data to wait for, so default to true
+    const [hasReceivedData, setHasReceivedData] = useState(
+        operationType === "create",
+    );
 
     // Move setters into useMemo
     const setters = useMemo(() => {
@@ -75,6 +82,34 @@ function BasicForm({
                 });
         });
         return settersObj;
+    }, [formFields]);
+
+    // Build dependency mapping for calculated fields
+    // Maps each field to the calculated fields that depend on it
+    // Example: { "quantity": ["totalPrice"], "priceSnapshot": ["totalPrice"] }
+    const calculatedFieldDependencies = useMemo(() => {
+        const dependencyMap: Record<string, string[]> = {};
+
+        formFields.forEach((field) => {
+            if (field.type === "calculated" && field.calculationFields) {
+                // For each calculated field, map its dependencies
+                Object.entries(field.calculationFields).forEach(
+                    ([paramName, fieldName]: [string, any]) => {
+                        // fieldName is the dependency field
+                        // field.name is the calculated field
+                        if (!dependencyMap[fieldName]) {
+                            dependencyMap[fieldName] = [];
+                        }
+
+                        if (!dependencyMap[fieldName].includes(field.name)) {
+                            dependencyMap[fieldName].push(field.name);
+                        }
+                    },
+                );
+            }
+        });
+
+        return dependencyMap;
     }, [formFields]);
 
     const [state, setState] = useState(() => {
@@ -98,6 +133,12 @@ function BasicForm({
         stateRef.current = state;
     }, [state]);
 
+    // Callback to get calculated field values from current form state
+    // Used by input components to include calculated values in onBlur updates
+    const getCalculatedFieldValue = useCallback((fieldName: string) => {
+        return getNestedValue(stateRef.current, fieldName);
+    }, []);
+
     useEffect(() => {
         setFormFields(formValues || []);
     }, [formValues]);
@@ -108,12 +149,24 @@ function BasicForm({
             if (item.defaultValue) {
                 setters[item.name](item.defaultValue);
             }
-            newTempObj[item.name] = item.validation;
+            // Build validation map in new format with required flag
+            newTempObj[item.name] = {
+                validation: item.validation,
+                required: item.required !== false, // Default to true if undefined
+            };
         });
         setValidationValues(newTempObj);
     }, [formFields, setters]);
 
     useEffect(() => {
+        // Mark data as received when existingValues has content in update mode
+        if (operationType === "update" && !hasReceivedData) {
+            const hasData = Object.keys(existingValues).length > 0;
+            if (hasData) {
+                setHasReceivedData(true);
+            }
+        }
+
         // Handle both flat and nested field names for existing values
         formFields.forEach((field) => {
             const key = field.name;
@@ -145,7 +198,7 @@ function BasicForm({
 
         // Update ref after processing
         prevExistingValuesRef.current = existingValues;
-    }, [existingValues, setters, formFields]);
+    }, [existingValues, setters, formFields, operationType, hasReceivedData]);
 
     async function submitForm() {
         if (isLoading) return;
@@ -195,6 +248,23 @@ function BasicForm({
             <div className="flex flex-wrap gap-4 items-center justify-center">
                 {formFields.map((item) => {
                     if (item.type == "text" || item.type == "number") {
+                        // In update mode, wait for data to load before rendering
+                        {
+                            /*
+                            if (
+                                operationType === "update" &&
+                                !hasReceivedData
+                            ) {
+                                return (
+                                    <LoadingInputSkeleton
+                                        key={item.name}
+                                        label={item.label}
+                                        height="h-8"
+                                    />
+                                );
+                            }*/
+                        }
+
                         return (
                             <SingleInputParent key={item.name}>
                                 <InputText
@@ -208,6 +278,13 @@ function BasicForm({
                                     disable={item.disabled}
                                     operationType={operationType}
                                     cb={cb}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
+                                    hasReceivedData={hasReceivedData}
                                 ></InputText>
                             </SingleInputParent>
                         );
@@ -263,6 +340,12 @@ function BasicForm({
                                         item?.setExtraValueFromOptions
                                     }
                                     setters={setters}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputSelect>
                             </SingleInputParent>
                         );
@@ -286,6 +369,15 @@ function BasicForm({
                                         item?.setExtraValueFromOptions
                                     }
                                     setters={setters}
+                                    allowAddNew={item?.allowAddNew}
+                                    config={config}
+                                    activeTenant={activeTenant}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputSelectSearchable>
                             </SingleInputParent>
                         );
@@ -335,6 +427,13 @@ function BasicForm({
                                     maxDate={item?.maxDate}
                                     autoHide={item?.autoHide}
                                     weekStart={item?.weekStart}
+                                    includeTime={item?.includeTime}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputDate>
                             </SingleInputParent>
                         );
@@ -359,6 +458,18 @@ function BasicForm({
                             </SingleInputParent>
                         );
                     } else if (item.type == "textarea") {
+                        // In update mode, wait for data to load before rendering
+                        if (operationType === "update" && !hasReceivedData) {
+                            return (
+                                <LoadingInputSkeleton
+                                    key={item.name}
+                                    label={item.label}
+                                    className="!w-full"
+                                    height="h-24"
+                                />
+                            );
+                        }
+
                         return (
                             <SingleInputParent
                                 className="!w-full"
@@ -373,10 +484,16 @@ function BasicForm({
                                     cb={cb}
                                     operationType={operationType}
                                     disable={item.disabled}
+                                    calculatedFieldDependencies={
+                                        calculatedFieldDependencies[item.name]
+                                    }
+                                    getCalculatedFieldValue={
+                                        getCalculatedFieldValue
+                                    }
                                 ></InputTextArea>
                             </SingleInputParent>
                         );
-                    } else if (item.type == "texteditor") {
+                    } /*else if (item.type == "texteditor") {
                         return (
                             <SingleInputParent key={item.name}>
                                 <FormLabel>{item.label}</FormLabel>
@@ -395,7 +512,7 @@ function BasicForm({
                                 ></TextEditor>
                             </SingleInputParent>
                         );
-                    } else if (item.type == "image") {
+                    } */ else if (item.type == "image") {
                         return (
                             <SingleInputParent key={item.name}>
                                 <ModalFileExplorer
@@ -419,10 +536,19 @@ function BasicForm({
                                     label={item.label}
                                     required={item.required}
                                     rootName={item.rootName}
-                                    parentId={getNestedValue(existingValues, item.parentId)}
+                                    parentId={getNestedValue(
+                                        existingValues,
+                                        item.parentId,
+                                    )}
                                     documentFolder={item.documentFolder}
-                                    tenantId={getNestedValue(existingValues, item.tenantId)}
+                                    tenantId={getNestedValue(
+                                        existingValues,
+                                        item.tenantId,
+                                    )}
                                     allowedTypes={item.allowedTypes}
+                                    // PDF Extraction props
+                                    category={item?.rootName}
+                                    fieldConfig={item}
                                 />
                             </SingleInputParent>
                         );
@@ -437,9 +563,9 @@ function BasicForm({
                                     // fieldName: actual field name in form state
                                     fieldValues[paramName] = getNestedValue(
                                         state,
-                                        fieldName
+                                        fieldName,
                                     );
-                                }
+                                },
                             );
                         }
 

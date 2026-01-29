@@ -4,6 +4,15 @@ import { basicModels } from "./models";
 
 export type ProjectPriority = "low" | "normal" | "high" | "urgent";
 
+export interface DateEntry {
+    _id?: Types.ObjectId;
+    kind: string; // "lead" | "booked" | "event" | "delivery" | "ceremony" | custom
+    label?: string; // Human-readable: "Lead created", "Wedding date", etc.
+    utc: Date; // Canonical timestamp (required)
+    tz?: string; // IANA timezone: "America/Chicago"
+    meta?: Record<string, any>; // Flexible metadata
+}
+
 export interface ProjectDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
@@ -11,6 +20,8 @@ export interface ProjectDoc {
     industry: string; // e.g. "wedding_videography"
     title: string;
     code?: string;
+    scope?: string;
+    scopeId?: Types.ObjectId;
     client?: Types.ObjectId; // ref Client
     clientDisplay?: { name?: string; email?: string; phone?: string };
 
@@ -18,11 +29,18 @@ export interface ProjectDoc {
     priority: ProjectPriority;
     status: "active" | "on_hold" | "cancelled" | "completed";
 
-    // canonical dates
+    // Root-level dates (frequently-queried, common across industries)
+    startsAt?: Date; // When work begins
+    dueAt?: Date; // Final deadline
+    completedAt?: Date; // When completed
+
+    // Flexible industry-specific date milestones
+    dates?: DateEntry[];
+
+    // Deprecated fields (keep for backward compatibility)
     leadAt?: Date;
     bookedAt?: Date;
-    eventDate?: Date; // denormalized for sort/filter (e.g. main wedding date)
-    dueAt?: Date;
+    eventDate?: Date;
 
     // ---- Finance (DENORMALIZED SUMMARY ONLY) ----
     packageName?: string; // display-only label
@@ -38,7 +56,7 @@ export interface ProjectDoc {
 
     // link to industry-specific doc (optional)
     dataModel?: string; // e.g., "WeddingBooking"
-    data?: Types.ObjectId;
+    dataId?: Types.ObjectId;
 
     tags?: string[];
     notes?: string;
@@ -77,6 +95,13 @@ const ProjectSchema = new Schema<ProjectDoc>(
         industry: { type: String, required: true },
         title: { type: String, required: true, trim: true },
         code: { type: String, trim: true },
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
+            type: Schema.Types.ObjectId,
+            required: false,
+            index: true,
+            refPath: "scope", // Dynamic reference based on scope field
+        },
 
         client: { type: Schema.Types.ObjectId, ref: "Contact" },
         clientDisplay: { name: String, email: String, phone: String },
@@ -98,10 +123,24 @@ const ProjectSchema = new Schema<ProjectDoc>(
             index: true,
         },
 
+        startsAt: { type: Date, index: true },
+        dueAt: { type: Date, index: true },
+        completedAt: Date,
+
+        dates: [
+            {
+                kind: { type: String, required: true, index: true },
+                label: String,
+                utc: { type: Date, required: true },
+                tz: String,
+                meta: { type: Schema.Types.Mixed },
+            },
+        ],
+
+        // Deprecated (backward compatibility)
         leadAt: Date,
         bookedAt: Date,
         eventDate: Date,
-        dueAt: Date,
 
         packageName: String,
         agreedTotal: { type: Number, default: 0 },
@@ -118,7 +157,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
         ownerDisplay: { name: String, email: String },
 
         dataModel: { type: String },
-        data: { type: Schema.Types.ObjectId, refPath: "dataModel" },
+        dataId: { type: Schema.Types.ObjectId, refPath: "dataModel" },
 
         tags: [{ type: String, trim: true }],
         notes: { type: String, trim: true },

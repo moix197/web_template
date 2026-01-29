@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1
+
+# ================================
+# Stage 1: Dependencies
+# ================================
+FROM node:20-alpine AS deps
+
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json* ./
+COPY turbo.json ./
+COPY packages/realtime-server/package.json ./packages/realtime-server/
+
+# Install dependencies
+RUN npm ci
+
+# ================================
+# Stage 2: Builder
+# ================================
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy dependencies
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/package.json ./package.json
+
+# Copy TypeScript configuration from root
+COPY tsconfig.base.json ./
+
+# Copy realtime-server source
+COPY packages/realtime-server ./packages/realtime-server
+
+# Build TypeScript to JavaScript
+WORKDIR /app/packages/realtime-server
+RUN npm run build
+
+# ================================
+# Stage 3: Runner (Production)
+# ================================
+FROM node:20-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+# Create non-root user
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 realtime
+
+# Copy built files and dependencies
+COPY --from=builder --chown=realtime:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/dist ./dist
+COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/package.json ./package.json
+
+# Switch to non-root user
+USER realtime
+
+# Expose WebSocket port
+EXPOSE 4001
+
+ENV WS_PORT=4001
+
+# Start the realtime server
+CMD ["node", "dist/index.js"]

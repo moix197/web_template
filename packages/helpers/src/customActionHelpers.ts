@@ -1,4 +1,4 @@
-import { getByPath } from "./utils";
+import { getByPath, interpolateString } from "./utils";
 
 /**
  * Determines if a custom action button should be disabled based on config-driven conditions
@@ -69,4 +69,69 @@ function resolveValuePath(path: string, item: any, userTenant: any): any {
 
     // Otherwise it's a static value, return as-is
     return path;
+}
+
+/**
+ * Configuration for mapping values when creating items from custom actions
+ */
+export interface CustomActionValueMapping {
+    keyForNewItem: string; // Target field in new item
+    staticValue?: any; // Static value to assign
+    keyToGetValueFrom?: string; // Source field path to copy from
+    dynamicVariablesValue?: string; // Template string with {field} placeholders
+    useDataFromParent?: boolean; // Get value from parent data instead of item data
+}
+
+/**
+ * Convert valuesToUseForNewItem config format to buildValuesFromConfig format
+ * This allows reusing the existing buildValuesFromConfig infrastructure - stays DRY!
+ *
+ * @param valuesToUseForNewItem - Array of value mappings from config
+ * @param parentData - Parent item data (e.g., wedding for segments)
+ * @param itemData - Current item data (e.g., segment)
+ * @returns Object with insertedItemValues and staticValues for buildValuesFromConfig
+ *
+ * @example
+ * ```typescript
+ * const config = [
+ *   { keyForNewItem: "scope", staticValue: "projects" },
+ *   { keyForNewItem: "scopeId", keyToGetValueFrom: "scopeId", useDataFromParent: true },
+ *   { keyForNewItem: "title", dynamicVariablesValue: "{couple.partnerA} and {couple.partnerB}" }
+ * ];
+ *
+ * const { insertedItemValues, staticValues } = convertCustomActionConfig(
+ *   config, parentData, itemData
+ * );
+ * // insertedItemValues: { "scopeId": "scopeId", "title": "{couple.partnerA} and {couple.partnerB}" }
+ * // staticValues: { "scope": "projects" }
+ * ```
+ */
+export function convertCustomActionConfig(
+    valuesToUseForNewItem: CustomActionValueMapping[],
+    parentData: any,
+    itemData: any
+): {
+    insertedItemValues: Record<string, any>;
+    staticValues: Record<string, any>;
+} {
+    const insertedItemValues: Record<string, any> = {};
+    const staticValues: Record<string, any> = {};
+
+    for (const mapping of valuesToUseForNewItem) {
+        if (mapping.staticValue !== undefined) {
+            // Static values go to staticValues
+            staticValues[mapping.keyForNewItem] = mapping.staticValue;
+        } else if (mapping.dynamicVariablesValue) {
+            // Dynamic templates use interpolation syntax
+            // buildValuesFromConfig will handle the interpolation
+            insertedItemValues[mapping.keyForNewItem] =
+                mapping.dynamicVariablesValue;
+        } else if (mapping.keyToGetValueFrom) {
+            // Field path - buildValuesFromConfig will use getByPath
+            insertedItemValues[mapping.keyForNewItem] =
+                mapping.keyToGetValueFrom;
+        }
+    }
+
+    return { insertedItemValues, staticValues };
 }

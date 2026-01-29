@@ -1,0 +1,147 @@
+// Global Scheduled Jobs Configuration
+// Jobs that run on cron schedules independent of item lifecycle events
+
+import { CRON_PATTERNS } from "@moix197/queue/server";
+
+/**
+ * Global Scheduled Job Definition
+ */
+export interface ScheduledJob {
+    /**
+     * Unique job identifier
+     */
+    name: string;
+
+    /**
+     * Human-readable description
+     */
+    description: string;
+
+    /**
+     * Job type (used by processor to determine what function to call)
+     */
+    jobType: string;
+
+    /**
+     * Cron pattern for scheduling
+     * Examples:
+     * - "0 9 * * *" - Daily at 9 AM
+     * - "0 * * * *" - Every hour
+     * - "* /15 * * * *" - Every 15 minutes
+     */
+    schedule: string;
+
+    /**
+     * Enable/disable this job
+     * Useful for turning off specific jobs without deleting config
+     */
+    enabled: boolean;
+
+    /**
+     * Optional: Additional data to pass to the job processor
+     */
+    data?: Record<string, any>;
+
+    /**
+     * Optional: Environment variable to override schedule
+     * Example: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON"
+     */
+    scheduleEnvVar?: string;
+
+    /**
+     * Optional: Environment variable to enable/disable job
+     * Example: "ENABLE_NOTIFICATION_DIGEST"
+     */
+    enabledEnvVar?: string;
+}
+
+/**
+ * Registry of all global scheduled jobs
+ *
+ * Add new global recurring jobs here. Each job will be automatically
+ * registered with BullMQ during app initialization.
+ *
+ * Jobs are processed by the scheduled job worker in mailer package.
+ */
+export const scheduledJobs: ScheduledJob[] = [
+    // Daily notification digest - sends email summary of unread notifications
+    {
+        name: "daily-notification-digest",
+        description:
+            "Send daily email digest to users with unread notifications",
+        jobType: "notification-digest",
+        schedule: CRON_PATTERNS.EVERY_15_MINUTES, // Default: Daily at midnight (0 0 * * *)
+        enabled: true,
+        //scheduleEnvVar: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON",
+        //enabledEnvVar: "ENABLE_NOTIFICATION_DIGEST",
+        data: {
+            // Optional: Add threshold (e.g., only send if user has 3+ notifications)
+            minNotifications: 1,
+        },
+    },
+
+    // Example: Daily tasks digest (disabled by default)
+    // Sends email to users with upcoming tasks (due within 7 days)
+    // Uncomment and set enabled: true to activate
+    /*
+    {
+        name: "daily-tasks-digest",
+        description: "Send daily email digest of upcoming tasks to assignees",
+        jobType: "tasks-digest",
+        schedule: "0 8 * * *", // Daily at 8 AM
+        enabled: false,
+        scheduleEnvVar: "SCHEDULED_JOBS_TASKS_DIGEST_CRON",
+        enabledEnvVar: "ENABLE_TASKS_DIGEST",
+        data: {
+            daysAhead: 7, // Tasks due within next 7 days
+        },
+    },
+    */
+
+    // Example: Weekly cleanup job (disabled by default)
+    // Uncomment and customize as needed
+    /*
+    {
+        name: "weekly-cleanup",
+        description: "Clean up expired sessions and old data",
+        jobType: "cleanup-expired",
+        schedule: CRON_PATTERNS.WEEKLY, // Sunday at midnight
+        enabled: false,
+        scheduleEnvVar: "SCHEDULED_JOBS_CLEANUP_CRON",
+        enabledEnvVar: "ENABLE_WEEKLY_CLEANUP",
+    },
+    */
+
+    // Example: Hourly report generation (disabled by default)
+    /*
+    {
+        name: "hourly-metrics",
+        description: "Generate and cache system metrics",
+        jobType: "generate-metrics",
+        schedule: CRON_PATTERNS.HOURLY,
+        enabled: false,
+        scheduleEnvVar: "SCHEDULED_JOBS_METRICS_CRON",
+        enabledEnvVar: "ENABLE_HOURLY_METRICS",
+    },
+    */
+];
+
+/**
+ * Get effective schedule for a job (respects environment variable override)
+ */
+export function getJobSchedule(job: ScheduledJob): string {
+    if (job.scheduleEnvVar && process.env[job.scheduleEnvVar]) {
+        return process.env[job.scheduleEnvVar];
+    }
+    return job.schedule;
+}
+
+/**
+ * Check if job is enabled (respects environment variable override)
+ */
+export function isJobEnabled(job: ScheduledJob): boolean {
+    if (job.enabledEnvVar && process.env[job.enabledEnvVar] !== undefined) {
+        return process.env[job.enabledEnvVar] === "true";
+    }
+    return job.enabled;
+}

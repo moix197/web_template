@@ -6,13 +6,14 @@ import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
 const videography_projects = {
     data: {
-        name: "video",
+        name: "video_projects",
         model: "projects",
         singularName: "Project",
-        pluralName: "Projects",
+        pluralName: "Video Projects",
         icon: FaCamera,
         //icon: FaLayerGroup,
         scope: "all",
+        menuPosition: 1, // Position in nav
     },
 
     // Enable assigned view toggle
@@ -35,9 +36,12 @@ const videography_projects = {
     },
     postCreationBehavior: {
         action: "redirect",
-        delay: 5000, // 3-second countdown
+        delay: 5000,
         showToast: true,
         clearForm: true,
+    },
+    filters: {
+        allowFilterByMember: true,
     },
     beforeNew: [
         {
@@ -80,8 +84,11 @@ const videography_projects = {
         /*{
             type: "newItem",
             category: "tasks",
+            staticValues: {
+                scope: "projects",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 createdBy: "userTenant._id",
@@ -103,22 +110,24 @@ const videography_projects = {
                 },
             ],
         },*/
-        {
+        /*{
             type: "newItem",
             category: "tasks",
+            triggerAfterHooks: true, // Enable recursive hooks - task will create relationship
+            staticValues: {
+                scope: "projects",
+                kind: "edit",
+                status: "todo",
+                priority: "normal",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 createdBy: "userTenant._id",
                 tenantId: "userTenant.tenantId",
                 "createdByDisplay.email": "userTenant.display.email",
                 "createdByDisplay.name": "userTenant.display.name",
-            },
-            staticValues: {
-                kind: "edit",
-                status: "todo",
-                priority: "normal",
             },
             modifiedValues: [
                 {
@@ -128,19 +137,21 @@ const videography_projects = {
                     params: { appendValue: " - edit task" },
                 },
             ],
-        },
+        },*/
         {
             type: "newItem",
             category: "weddings",
+            triggerAfterHooks: true, // Enable recursive hooks - wedding will create relationship
+            staticValues: {
+                scope: "projects",
+                eventDate: new Date(),
+                timezone: "America/New_York",
+            },
             insertedItemValues: {
-                projectId: "_id",
+                scopeId: "_id",
             },
             userValues: {
                 tenantId: "userTenant.tenantId",
-            },
-            staticValues: {
-                eventDate: new Date(),
-                timezone: "America/New_York",
             },
         },
         {
@@ -151,7 +162,26 @@ const videography_projects = {
                 dataModel: "Wedding",
             },
             insertedItemValues: {
-                data: "weddingsId",
+                dataId: "weddingsId",
+            },
+        },
+        {
+            type: "newItem",
+            category: "memberships",
+            triggerAfterHooks: true, // Enable recursive hooks - membership will create relationship
+            staticValues: {
+                scope: "projects",
+                role: "owner",
+                status: "active",
+            },
+            insertedItemValues: {
+                scopeId: "_id",
+            },
+            userValues: {
+                userId: "userTenant._id",
+                tenantId: "userTenant.tenantId",
+                "userDisplay.email": "userTenant.display.email",
+                "userDisplay.name": "userTenant.display.name",
             },
         },
     ],
@@ -162,76 +192,81 @@ const videography_projects = {
                 { name: "clientDisplay" },
                 { name: "documentReferences" },
                 { name: "tenantId" },
+                { name: "data" },
+                { name: "dataId" },
                 { name: "stage" },
                 { name: "status" },
                 { name: "client" },
                 { name: "seqId" },
             ],
         },
-        new: [
-            {
-                name: "title",
-                label: "Title",
-                placeholder: "Enter your title here",
-                type: "text",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "client",
-                label: "customer",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "email",
-                optionsFilter: {
-                    key: "roles",
-                    value: "customer",
+        create: {
+            values: [
+                {
+                    name: "title",
+                    label: "Title",
+                    placeholder: "Enter your title here",
+                    type: "text",
+                    validation: "textAllowEmptyString",
                 },
-                options: "contacts",
-            },
-            {
-                name: "stage",
-                label: "stage",
-                type: "select",
-                defaultValue: "planning",
-                validation: "text",
-                options: [
-                    { value: "lead", name: "lead" },
-                    { value: "booked", name: "booked" },
-                    { value: "planing", name: "planing" },
-                    { value: "production", name: "production" },
-                    { value: "revision", name: "revision" },
-                    { value: "delivered", name: "delivered" },
-                    { value: "archived", name: "archived" },
-                ],
-            },
-            {
-                name: "priority",
-                label: "priority",
-                type: "select",
-                validation: "text",
-                defaultValue: "normal",
-                options: [
-                    { value: "low", name: "low" },
-                    { value: "normal", name: "normal" },
-                    { value: "high", name: "high" },
-                    { value: "urgent", name: "urgent" },
-                ],
-            },
-            {
-                name: "status",
-                label: "status",
-                type: "select",
-                defaultValue: "active",
-                validation: "text",
-                options: [
-                    { value: "active", name: "active" },
-                    { value: "on_hold", name: "on hold" },
-                    { value: "cancelled", name: "cancelled" },
-                    { value: "completed", name: "completed" },
-                ],
-            },
-        ],
+                {
+                    name: "client",
+                    label: "customer",
+                    type: "searchableSelect",
+                    validation: "textAllowEmptyString",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "email",
+                    optionsFilter: {
+                        key: "roles",
+                        value: "customer",
+                    },
+                    options: "contacts",
+                    allowAddNew: true,
+                },
+                {
+                    name: "stage",
+                    label: "stage",
+                    type: "select",
+                    defaultValue: "planning",
+                    validation: "text",
+                    options: [
+                        { value: "lead", name: "lead" },
+                        { value: "booked", name: "booked" },
+                        { value: "planing", name: "planing" },
+                        { value: "production", name: "production" },
+                        { value: "revision", name: "revision" },
+                        { value: "delivered", name: "delivered" },
+                        { value: "archived", name: "archived" },
+                    ],
+                },
+                {
+                    name: "priority",
+                    label: "priority",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "normal",
+                    options: [
+                        { value: "low", name: "low" },
+                        { value: "normal", name: "normal" },
+                        { value: "high", name: "high" },
+                        { value: "urgent", name: "urgent" },
+                    ],
+                },
+                {
+                    name: "status",
+                    label: "status",
+                    type: "select",
+                    defaultValue: "active",
+                    validation: "text",
+                    options: [
+                        { value: "active", name: "active" },
+                        { value: "on_hold", name: "on hold" },
+                        { value: "cancelled", name: "cancelled" },
+                        { value: "completed", name: "completed" },
+                    ],
+                },
+            ],
+        },
         update: {
             beforeUpdate: [
                 {
@@ -273,7 +308,8 @@ const videography_projects = {
             related: [
                 {
                     name: "weddings",
-                    relatedValue: "projectId",
+                    sectionTitle: "Wedding",
+                    relatedValue: "scopeId",
                     passedValue: "_id",
                     //showAtMain: true,
                     /*showAsArrayList: true,
@@ -284,7 +320,8 @@ const videography_projects = {
                 },
                 {
                     name: "tasks",
-                    relatedValue: "projectId",
+                    sectionTitle: "Tasks",
+                    relatedValue: "scopeId",
                     passedValue: "_id",
                     showAsArrayList: true,
                     useDrawerToUpdate: true,
@@ -323,13 +360,13 @@ const videography_projects = {
                 },
                 {
                     name: "applied_plans",
-                    relatedValue: "projectId",
+                    relatedValue: "scopeId",
+                    useDrawerToUpdate: true,
                     showAtMain: true,
                     showAsArrayList: true,
                     passedValue: "_id",
                     sectionTitle: "assigned Plan",
                     sectionTitleSingular: "Plan",
-                    useDrawerToUpdate: true,
                     itemsTable: {
                         values: [
                             { key: "Plan", value: "planName" },
@@ -464,6 +501,17 @@ const videography_projects = {
                     allowUpload: true,
                     allowDelete: true,
                 },
+                {
+                    name: "comments",
+                    label: "Comments",
+                    showAtMain: true,
+                    customComponent: "CommentList",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    componentProps: {
+                        parentScope: "projects",
+                    },
+                },
             ],
             values: [
                 {
@@ -519,14 +567,16 @@ const videography_projects = {
                     name: "client",
                     label: "customer",
                     type: "searchableSelect",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                     keyToUseAsValue: "_id",
+                    useDrawerToUpdate: true,
                     keyToDisplay: "email",
                     optionsFilter: {
                         key: "roles",
-                        value: "vendor",
+                        value: "customer",
                     },
                     options: "contacts",
+                    allowAddNew: true,
                 },
                 {
                     name: "documentReferences.contract",
@@ -539,6 +589,7 @@ const videography_projects = {
                     tenantId: "tenantId", // Will use project's tenantId
                     allowedTypes: ["application/pdf"],
                     required: false,
+                    enablePdfExtraction: true, // Enable PDF data extraction button
                 },
             ],
         },
@@ -548,7 +599,7 @@ const videography_projects = {
     visibility: {
         rules: {
             private: {
-                allowedRoles: [],
+                allowedRoles: ["powerAdmin"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
@@ -590,11 +641,91 @@ const videography_projects = {
         targets: [
             {
                 category: "weddings",
-                strategy: "indirect", // Find weddings where wedding.projectId = project._id
-                matchField: "projectId", // The field in weddings to match
+                strategy: "indirect", // Find weddings where wedding.scopeId = project._id
+                matchField: "scopeId", // The field in weddings to match
             },
         ],
     } as AccessMirroringConfig,
+
+    // PDF Extraction Configuration
+    pdfExtraction: {
+        fieldName: "documentReferences.contract",
+        patterns: [
+            {
+                label: "Partner 1 Name",
+                pattern: /Name of Partner 1\*[\s\n]*([^\n]+)/i,
+                targetField: "couple.partnerA",
+                relatedCategory: "weddings",
+                relatedField: "couple.partnerA",
+                transform: "trim",
+            },
+            {
+                label: "Partner 2 Name",
+                pattern: /Name of Partner 2\*[\s\n]*([^\n]+)/i,
+                targetField: "couple.partnerB",
+                relatedCategory: "weddings",
+                relatedField: "couple.partnerB",
+                transform: "trim",
+            },
+            /*{
+                label: "Event Date",
+                pattern:
+                    /Date of wedding (List every day in cases of multiple day weddings)\*[\s\n]*([^\n]+)/i,
+                targetField: "eventDate",
+                relatedCategory: "weddings",
+                relatedField: "eventDate",
+                transform: "parseDate",
+            },
+            {
+                label: "Location",
+                pattern:
+                    /Reception Location (please use name of the venue and exact address)\*[\s\n]*([^\n]+)/i,
+                targetField: "venue.name",
+                relatedCategory: "weddings",
+                relatedField: "venue.name",
+                transform: "trim",
+            },
+            {
+                label: "Venue Address",
+                pattern: /Venue Address:\s*([^\n]+)/i,
+                targetField: "venue.address",
+                relatedCategory: "weddings",
+                relatedField: "venue.address",
+                transform: "trim",
+            },
+            {
+                label: "Total Amount",
+                pattern: /Total Amount:\s*\$?([\d,]+\.?\d*)/,
+                targetField: "totalPrice",
+                relatedCategory: "weddings",
+                relatedField: "agreedPrice",
+                transform: "parseNumber",
+            },*/
+        ],
+    },
+
+    // Hooks that run ONLY after PDF extraction (not on regular updates)
+    afterPdfExtraction: [
+        {
+            type: "updateItem",
+            category: "projects",
+            itemId: "_id",
+            insertedItemValues: {
+                title: "{extractedData.relatedItems.weddings.couple.partnerA} & {extractedData.relatedItems.weddings.couple.partnerB}",
+            },
+        },
+        {
+            type: "updateItem",
+            category: "weddings",
+            filter: { scopeId: "_id" },
+            insertedItemValues: {
+                "couple.partnerA":
+                    "extractedData.relatedItems.weddings.couple.partnerA",
+                "couple.partnerB":
+                    "extractedData.relatedItems.weddings.couple.partnerB",
+            },
+        },
+    ],
 };
 
 export default videography_projects;

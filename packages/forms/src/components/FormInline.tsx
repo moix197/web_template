@@ -11,6 +11,7 @@ interface FormInlineProps {
     updateValues?: any;
     resetValues?: () => void;
     show?: boolean;
+    operationType?: "create" | "update";
 }
 
 function FormInline({
@@ -20,23 +21,28 @@ function FormInline({
     updateValues,
     resetValues,
     show = false,
+    operationType = "update",
 }: FormInlineProps) {
     const { config } = useContext(DashboardDataContext);
 
     if (!show) return null;
 
+    // Determine which form values to use based on operationType
+    const formValues = config[updateValues?.name]
+        ? operationType === "create"
+            ? config[updateValues?.name]?.forms?.create?.values
+            : config[updateValues?.name]?.forms?.update?.values
+        : updateValues?.values;
+
     return (
-        <div className="w-full p-4 bg-primary/50 rounded-lg border border-gray-700 mt-4">
+        <div className="w-full">
             <GeneralTab
-                btnText="Save"
-                formValues={
-                    config[updateValues?.name]
-                        ? config[updateValues?.name]?.forms?.update?.values
-                        : updateValues?.values
-                }
+                btnText={operationType === "create" ? "Create" : "Save"}
+                formValues={formValues}
                 activationToggle={updateValues?.hasSepareteActivationToggle}
                 activationList={updateValues?.activationList}
                 existingValues={item}
+                operationType={operationType}
                 updateCb={async (newItem: any) => {
                     if (cb) {
                         const result = await cb(newItem);

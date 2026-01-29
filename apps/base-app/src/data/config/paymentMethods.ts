@@ -15,29 +15,30 @@ const paymentMethods = {
         defaultValues: {
             isActive: false,
         },
-        new: [
-            {
-                name: "name",
-                label: "Payment method name",
-                placeholder: "Enter the payment method name here",
-                type: "text",
-                validation: "letters",
-            },
-            {
-                name: "accountName",
-                label: "Payment method account name",
-                placeholder: "Enter the payment method account name here",
-                type: "text",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "logo",
-                label: "Add the logo for the payment method here",
-                type: "image",
-                imageCategory: "paymentMethods",
-                validation: "relativeURL",
-            },
-            /*{
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Payment method name",
+                    placeholder: "Enter the payment method name here",
+                    type: "text",
+                    validation: "letters",
+                },
+                {
+                    name: "accountName",
+                    label: "Payment method account name",
+                    placeholder: "Enter the payment method account name here",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "logo",
+                    label: "Add the logo for the payment method here",
+                    type: "image",
+                    imageCategory: "paymentMethods",
+                    validation: "relativeURL",
+                },
+                /*{
 				name: "status",
 				label: "Status",
 				type: "toggle",
@@ -47,7 +48,8 @@ const paymentMethods = {
 					{ value: "inactive", name: "inactive" },
 				],
 			},*/
-        ],
+            ],
+        },
         update: {
             hasSepareteActivationToggle: true,
 

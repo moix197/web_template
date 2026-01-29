@@ -57,6 +57,22 @@ const memberships = {
     ],
 
     afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "member_of",
+                "from.kind": "userTenants",
+            },
+            insertedItemValues: {
+                "from.id": "userId", // UserTenant ID
+                "to.id": "scopeId", // Parent ID
+                "to.kind": "scope", // Gets value from membership.scope field
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
         // Send notification when user is granted access to any item
         // Works for all scopes: tasks, projects, weddings, etc.
         {
@@ -101,6 +117,27 @@ const memberships = {
     ],
 
     afterDelete: [
+        // Delete relationships where membership matches BOTH userTenant AND scope
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "from.id": "userId", // Match userTenant
+                "from.kind": "userTenants",
+                "to.id": "scopeId", // Match the specific scope (project/task/etc)
+                "to.kind": "scope", // Match the scope type dynamically
+            },
+        },
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "to.id": "userId", // Match userTenant on "to" side
+                "to.kind": "userTenants",
+                "from.id": "scopeId", // Match the specific scope
+                "from.kind": "scope", // Match the scope type dynamically
+            },
+        },
         // Broadcast refetch to user so item disappears from their UI
         // When membership is deleted, user loses access to the scope item
         // The refetch will trigger API call with security layers → item won't be returned
@@ -122,31 +159,29 @@ const memberships = {
                 { name: "tenantId" },
             ],
         },
-        new: [
-            {
-                name: "scope",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "scopeId",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "userId",
-                label: "User",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "display.email",
-                options: "userTenants",
-                required: true,
-            },
-        ],
-        update: {
+        create: {
             values: [
-                /*{
+                {
+                    name: "scope",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scopeId",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "userId",
+                    label: "User",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "display.email",
+                    options: "userTenants",
+                    required: true,
+                },
+                {
                     name: "role",
                     label: "Role",
                     type: "select",
@@ -158,7 +193,29 @@ const memberships = {
                         { value: "creator", name: "Creator" },
                         { value: "editor", name: "Editor" },
                     ],
-                },*/
+                },
+            ],
+        },
+        update: {
+            values: [
+                {
+                    name: "role",
+                    label: "Role",
+                    type: "select",
+                    validation: "text",
+                    options: [
+                        { value: "assignee", name: "Assignee" },
+                        { value: "viewer", name: "Viewer" },
+                        { value: "owner", name: "Owner" },
+                        { value: "creator", name: "Creator" },
+                        { value: "editor", name: "Editor" },
+                        {
+                            value: "lead_videographer",
+                            name: "Lead Videographer",
+                        },
+                        { value: "videographer", name: "Videographer" },
+                    ],
+                },
                 /*{
                     name: "direct",
                     label: "Direct Assignment",

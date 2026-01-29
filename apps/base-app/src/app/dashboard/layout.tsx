@@ -1,25 +1,30 @@
 "use client";
-import React, { FC, SVGProps, useContext, useEffect, useState } from "react";
-import { SideNav } from "@moix197/base-ui";
+import React, { FC, SVGProps, useContext, useState } from "react";
+import {
+    SideNav,
+    SidebarProvider,
+    SidebarInset,
+    ContentAreaSkeleton,
+} from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
-import { DashboardContext } from "@/DashboardContext";
+import { DashboardContext, useDashboardRoot } from "@/DashboardContext";
 import {
     AuthProvider,
     UserSessionDataContainer,
     UserSessionDataContext,
 } from "@moix197/auth";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
-import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
     tenantSlug: string | undefined,
     category: string,
     tenantId: string | undefined,
-    userTenantId: string | undefined
+    userTenantId: string | undefined,
 ): string {
     if (!tenantSlug || !tenantId) return `/dashboard/${tenantSlug}/${category}`;
 
@@ -63,11 +68,11 @@ function buildCategoryHref(
     const savedView = getLocalStorage<string>(viewStorageKey, "all");
     const savedFilters = getLocalStorage<Record<string, any>>(
         filtersStorageKey,
-        {}
+        {},
     );
     const savedSorting = getLocalStorage<{ field: string; order: string }>(
         sortingStorageKey,
-        { field: "", order: "asc" }
+        { field: "", order: "asc" },
     );
 
     // Add view if not default
@@ -98,21 +103,25 @@ function buildCategoryHref(
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     const { config } = useContext(DashboardDataContext);
     const { session } = useContext(UserSessionDataContext);
-    const [workspaceData, setWorkspaceData] = useState<any>(null);
+    const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const router = useRouter();
-    const { activeTenant } = useTenantData();
+    const { activeTenant, configState } = useTenantData();
 
-    useDashboardData("tenants", setWorkspaceData, false, null);
+    // Show skeleton when config is not ready (idle or loading)
+    // DashboardContext handles tenant resolution, so we just check configState
+    const shouldShowSkeleton =
+        configState?.status === "loading" || configState?.status === "idle";
 
-    // Fetch the userTenant record for current user + active tenant
+    // Fetch the userTenant record (membership) for current user + active tenant
+    // Note: This is different from availableTenants - this is the membership record
     useDashboardData(
         "userTenants",
         setCurrentUserTenant,
         false,
         session?.user?.id && activeTenant?._id
             ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null
+            : null,
     );
 
     const userTenantId = currentUserTenant?.[0]?._id;
@@ -123,19 +132,23 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             label: "Home",
             menuPosition: 0,
             icon: FaHome,
+            categoryKey: "home",
         },
         ...Object.entries(
             config as Record<
                 string,
                 {
                     data: {
+                        name?: string;
                         hideFromNav?: boolean;
                         pluralName?: string;
                         menuPosition?: string;
                         icon?: FC<SVGProps<SVGSVGElement>>;
+                        navParent?: string;
+                        navOrder?: number;
                     };
                 }
-            >
+            >,
         )
             .filter(([_, value]) => !value.data.hideFromNav)
             .map(([key, value]) => {
@@ -144,11 +157,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                         activeTenant?.slug,
                         key,
                         activeTenant?._id,
-                        userTenantId
+                        userTenantId,
                     ),
                     label: value.data.pluralName || key,
                     menuPosition: value?.data?.menuPosition || "",
                     icon: value?.data?.icon || undefined,
+                    navParent: value?.data?.navParent,
+                    navOrder: value?.data?.navOrder,
+                    categoryKey: value.data.name || key,
                 };
             }),
     ].sort((a, b) => {
@@ -160,51 +176,64 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="flex h-screen bg-primary">
-            <SideNav
-                navItems={activeTenant?._id ? navItems : []}
-                user={
-                    session?.user
-                        ? {
-                              name: session.user.name,
-                              role: session?.user?.role, //session?.user?.role,
-                              image: session?.user?.image,
-                              email: session?.user?.email,
-                          }
-                        : undefined
-                }
-                workspaceData={{
-                    items:
-                        workspaceData?.map((item: any) => ({
-                            _id: item?._id,
-                            label: item?.name,
-                            url: `/dashboard/${item?.slug}`,
-                        })) || [],
-                    //TODO add config items and pass menu items for this
-                    configItems: [
-                        {
-                            label: "new workspace",
-                            url: "/dashboard/workspaces/new",
+            <SidebarProvider
+                className="flex w-full"
+                style={{ "--sidebar-width": "250px" } as React.CSSProperties}
+            >
+                <SideNav
+                    className="w-[250px] flex-shrink-0"
+                    navItems={activeTenant?._id ? navItems : []}
+                    user={
+                        session?.user
+                            ? {
+                                  name: session.user.name,
+                                  role: session?.user?.role, //session?.user?.role,
+                                  image: session?.user?.image,
+                                  email: session?.user?.email,
+                              }
+                            : undefined
+                    }
+                    workspaceData={{
+                        items:
+                            availableTenants?.map((item: any) => ({
+                                _id: item?._id,
+                                label: item?.name,
+                                url: `/dashboard/${item?.slug}`,
+                                slug: item?.slug,
+                            })) || [],
+                        configItems: [
+                            {
+                                label: "new workspace",
+                                url: "/dashboard/workspaces/new",
+                            },
+                            {
+                                label: "manage",
+                                url: activeTenant?.slug
+                                    ? `/dashboard/${activeTenant?.slug}/manage`
+                                    : "",
+                            },
+                        ],
+                        activeItem: activeTenant,
+                        cb: async (tenant) => {
+                            if (tenant?._id == activeTenant?._id) return;
+                            // Save the selected tenant to user-specific localStorage
+                            if (session?.user?.id) {
+                                setUserLastTenantSlug(
+                                    session.user.id,
+                                    tenant?.slug,
+                                );
+                            }
+                            router.push(`/dashboard/${tenant?.slug}`);
                         },
-                        {
-                            label: "manage",
-                            url: activeTenant?.slug
-                                ? `/dashboard/${activeTenant?.slug}/manage`
-                                : "",
-                        },
-                    ],
-                    activeItem: activeTenant,
-                    cb: async (tenant) => {
-                        if (tenant?._id == activeTenant?._id) return;
-                        // Save the selected tenant to localStorage
-                        setLocalStorage("lastTenantSlug", tenant?.slug);
-                        router.push(`/dashboard/${tenant?.slug}`);
-                    },
-                }}
-                title="WebApp"
-            />
-            <main className="md:relative w-full bg-fourth text-secondary md:w-[calc(100%-250px)] md:left-[250px]">
-                {children}
-            </main>
+                    }}
+                    title="Timioo"
+                    activeTenantId={activeTenant?._id}
+                    isLoading={shouldShowSkeleton}
+                />
+                <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
+                    {shouldShowSkeleton ? <ContentAreaSkeleton /> : children}
+                </SidebarInset>
+            </SidebarProvider>
             <Notification />
         </div>
     );

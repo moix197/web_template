@@ -28,6 +28,8 @@ import AppliedAddon from "./AppliedAddon.model";
 import AppliedPlan from "./AppliedPlan.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
+import VerificationTokenModel from "./VerificationToken.model";
+import Relationship from "./Relationship.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -61,6 +63,8 @@ const basicModels = {
     applied_addons: AppliedAddon,
     applied_plans: AppliedPlan,
     filterPresets: FilterPreset,
+    verificationTokens: VerificationTokenModel,
+    relationships: Relationship,
     //usage: Usage,
 };
 

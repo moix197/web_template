@@ -1,10 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
 
-// Where does the comment live?
-export type CommentScope =
-    | "project" // general project chatter
-    | "task"; // attached to a specific task
-
 // Who can see it?
 export type CommentVisibility =
     | "internal" // admins/owners/managers only (never shooters/editors/clients)
@@ -15,10 +10,10 @@ export type CommentVisibility =
 export interface CommentDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
-    projectId: Types.ObjectId;
-    taskId?: Types.ObjectId; // required if scope = "task"
+    scope?: string;
+    scopeId?: Types.ObjectId;
+    parentId?: Types.ObjectId;
 
-    scope: CommentScope;
     visibility: CommentVisibility;
 
     body: string; // markdown/plain
@@ -44,18 +39,16 @@ const CommentSchema = new Schema<CommentDoc>(
             required: true,
             index: true,
         },
-        projectId: {
+        scope: { type: String, required: true }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
             required: true,
             index: true,
+            refPath: "scope", // Dynamic reference based on scope field
         },
-        taskId: { type: Schema.Types.ObjectId, ref: "Task" },
-
-        scope: {
-            type: String,
-            enum: ["project", "task"],
-            required: true,
+        parentId: {
+            type: Schema.Types.ObjectId,
+            required: false,
             index: true,
         },
         visibility: {
@@ -86,8 +79,12 @@ const CommentSchema = new Schema<CommentDoc>(
 );
 
 // Speedy filters
-CommentSchema.index({ tenantId: 1, projectId: 1, scope: 1, createdAt: -1 });
-CommentSchema.index({ tenantId: 1, taskId: 1, createdAt: -1 });
+CommentSchema.index({
+    tenantId: 1,
+    scopeId: 1,
+    createdAt: -1,
+});
+CommentSchema.index({ tenantId: 1, createdAt: -1 });
 
 const Comment = models.Comment || model<CommentDoc>("Comment", CommentSchema);
 

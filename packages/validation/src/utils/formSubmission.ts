@@ -5,6 +5,7 @@ import {
     validatePlainTextNumber,
     validatePlainText,
     validateAmpleText,
+    validateRichText,
     validateDate,
     validateDateIsCompleted,
     validateEmptyString,
@@ -14,6 +15,8 @@ import {
     validateEmail,
     validateApiCredential,
     validateFileObject,
+    validateObjectId,
+    validateMentionsArray,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
@@ -28,10 +31,11 @@ const validationsPerField: any = {
     name: [validateEmptyString, validateName],
     logo: [validateEmptyString, validateAmpleText],
     accountName: [validateEmptyString, validateAmpleText],
-    totalAmount: [validateEmptyString, validatePrice],
-    amount: [validateEmptyString, validatePrice],
+    totalAmount: [validateEmptyString, validateNumbers],
+    amount: [validateEmptyString, validateNumbers],
     integer: [validateEmptyString, validateNumbers],
     text: [validateEmptyString, validateAmpleText],
+    richText: [validateRichText],
     textAllowEmptyString: [validateAmpleText],
     parts: [validateEmptyString, validateNumbers],
     number: [validateNumbers],
@@ -60,8 +64,8 @@ const validationsPerField: any = {
     //admins: [validateMultiWalletAddress],
     //walletsAry: [validateMultiWalletAddress],
     redeem: [validateRedemType],
-    price: [validateEmptyString, validatePrice],
-    discount: [validateEmptyString, validatePrice],
+    price: [validateEmptyString, validateNumbers],
+    discount: [validateEmptyString, validateNumbers],
     target: [validateTargetData],
     tiers: [validateEmptyString],
     vault: [validateEmptyString],
@@ -70,19 +74,41 @@ const validationsPerField: any = {
     content: [validateEmptyString],
     //walletAddress: [validateEmptyString, validateWalletAddress],
     //tokenMintAddress: [validateEmptyString, validateWalletAddress],
-    initialAmount: [validateEmptyString, validatePrice],
+    initialAmount: [validateEmptyString, validateNumbers],
     teamId: [validateEmptyString],
     vaultId: [validateEmptyString],
-    objectId: [validateEmptyString],
+    objectId: [validateEmptyString, validateObjectId],
     availableAmount: [validateEmptyString, validateNumbers],
-    toBuyAmount: [validateEmptyString, validatePrice],
-    lockedAmount: [validateEmptyString, validatePrice],
+    toBuyAmount: [validateEmptyString, validateNumbers],
+    lockedAmount: [validateEmptyString, validateNumbers],
     //participants: [validateEmptyString, validateMultiWalletAddress],
     status: [validateEmptyString, validateUserStatus],
     object: [validateSafeObject], // Secure object validation (NoSQL injection + prototype pollution prevention)
     apiCredential: [validateEmptyString, validateApiCredential], // Validates API keys/secrets with printable ASCII characters
     fileObject: [validateFileObject], // Validates file metadata objects (allows null for optional files)
+    mentionsArray: [validateMentionsArray], // Validates mention arrays from rich text editor (allows empty/null)
 };
+
+/**
+ * Checks if a value is considered "empty" for optional field validation
+ *
+ * Empty values:
+ * - undefined (field not in payload)
+ * - null (explicitly cleared)
+ * - "" (empty string from inputs)
+ * - [] (empty array from multi-select)
+ *
+ * @param value - The value to check
+ * @returns true if value is empty, false otherwise
+ */
+function isValueEmpty(value: any): boolean {
+    return (
+        value === undefined ||
+        value === null ||
+        value === "" ||
+        (Array.isArray(value) && value.length === 0)
+    );
+}
 
 //TODO: I WANT TO ADD ZOD OR OTHER VALIDATION
 // LIBRARY AS VALIDATION METHOD BUT
@@ -114,10 +140,9 @@ function validate(key: any, value: any, items: any, validationValues: any) {
         result: [],
     };
 
-    // Check if validation type exists for this field
-    const validationType = validationValues[key];
-    console.log("validationType", validationType);
-    if (!validationType) {
+    // Check if validation metadata exists for this field
+    const validationMeta = validationValues[key];
+    if (!validationMeta) {
         // SECURITY CHECK: Determine if this is a parent object of nested fields
         const isParentOfNestedFields = Object.keys(validationValues).some(
             (fieldName) => fieldName.startsWith(key + ".")
@@ -141,6 +166,25 @@ function validate(key: any, value: any, items: any, validationValues: any) {
             });
             return obj;
         }
+    }
+
+    // Extract validation type and required flag
+    // Support both old format (string) and new format (object) for backward compatibility
+    const validationType =
+        typeof validationMeta === "string"
+            ? validationMeta
+            : validationMeta.validation;
+    const isRequired =
+        typeof validationMeta === "string"
+            ? true // Old format defaults to required
+            : validationMeta.required !== false; // New format: default to true if undefined
+
+    // CRITICAL FIX: Skip validation for optional fields with empty values
+    // When required: false AND value is empty → allow the field (no validation)
+    // When required: false AND value is PROVIDED → run validation normally
+    // When required: true → always validate (preserves current behavior)
+    if (!isRequired && isValueEmpty(value)) {
+        return { err: false, name: key, result: [] };
     }
 
     // Get validation functions array with defensive fallback
@@ -341,21 +385,6 @@ function validateUserStatus(value: any) {
     return {
         err: true,
         message: "Invalid status value, please check and try again",
-    };
-}
-
-function checkObjectId(value: any) {
-    const objectIdPattern = /^[0-9a-fA-F]{24}$/;
-
-    if (!objectIdPattern.test(value)) {
-        return {
-            err: true,
-            message: "Invalid item Id",
-        };
-    }
-
-    return {
-        err: false,
     };
 }
 

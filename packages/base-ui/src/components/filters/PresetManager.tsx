@@ -5,15 +5,10 @@ import { FaBookmark } from "@react-icons/all-files/fa/FaBookmark";
 import { FaStar } from "@react-icons/all-files/fa/FaStar";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
-import {
-    Modal,
-    ModalBody,
-    ModalHeader,
-    ModalFooter,
-    Label,
-    TextInput,
-    Checkbox,
-} from "flowbite-react";
+import { Modal, ModalBody, ModalHeader, ModalFooter } from "../modals/Modal";
+import { Label } from "../forms/Label";
+import { Input } from "../forms/Input";
+import { Checkbox } from "../forms/Checkbox";
 import { GenericDropdown } from "../dropdowns/GenericDropdown";
 import { postCall, getCall } from "../../utils/helpers";
 import { useDashboardData } from "@moix197/dashboard";
@@ -181,7 +176,7 @@ function PresetManager({
                 "/api/delete",
                 {
                     category: "filterPresets",
-                    itemId: presetId,
+                    id: presetId,
                     activeTenant: activeTenant || null,
                 },
                 "DELETE"
@@ -293,7 +288,7 @@ function PresetManager({
                     <div className="space-y-4">
                         <div>
                             <Label htmlFor="preset-name">Preset Name</Label>
-                            <TextInput
+                            <Input
                                 id="preset-name"
                                 type="text"
                                 placeholder="e.g., High Priority Tasks"
@@ -307,9 +302,7 @@ function PresetManager({
                             <Checkbox
                                 id="set-default"
                                 checked={setAsDefault}
-                                onChange={(e) =>
-                                    setSetAsDefault(e.target.checked)
-                                }
+                                onCheckedChange={(checked) => setSetAsDefault(checked === true)}
                             />
                             <Label htmlFor="set-default">
                                 Set as default preset
@@ -370,7 +363,7 @@ function PresetManager({
                             <Label htmlFor="edit-preset-name">
                                 Preset Name
                             </Label>
-                            <TextInput
+                            <Input
                                 id="edit-preset-name"
                                 type="text"
                                 placeholder="e.g., High Priority Tasks"
@@ -384,9 +377,7 @@ function PresetManager({
                             <Checkbox
                                 id="edit-set-default"
                                 checked={setAsDefault}
-                                onChange={(e) =>
-                                    setSetAsDefault(e.target.checked)
-                                }
+                                onCheckedChange={(checked) => setSetAsDefault(checked === true)}
                             />
                             <Label htmlFor="edit-set-default">
                                 Set as default preset

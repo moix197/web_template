@@ -4,19 +4,18 @@ import {
     addItemToDb,
     addItemsWithTransaction,
     updateItemFromDb,
-} from "@moix197/db";
+    checkIfItemExistsOnDb,
+    type GetDataFromDbProps,
+} from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
-import {
-    checkIfItemExistsOnDb,
-    type GetDataFromDbProps,
-} from "@moix197/db/server/crud";
+import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 
 interface CreateRequestBody {
     category: string;
@@ -32,7 +31,6 @@ interface CreateResponse {
         [key: string]: unknown;
     };
 }
-
 async function create(req: Request): Promise<CreateResponse> {
     const body = (await req.json()) as CreateRequestBody;
     const tenantIdObj: { tenantId?: string } = {};
@@ -69,11 +67,37 @@ async function create(req: Request): Promise<CreateResponse> {
 
     const categoryConfig = activeTenantConfigs[body?.category];
 
+    // Extract scope from incoming data (for "related" categories)
+    const parentCategory = body.data?.scope as string | undefined;
+
+    // Get allowed fields with scope context
+    const allowed = allowedFieldsForAction(
+        categoryConfig,
+        "create",
+        {
+            tenantRole: userTenant?.role,
+            systemRole: userToken?.role,
+        },
+        {
+            categoryName: body.category,
+            industry: userTenant?.tenantId?.industry,
+            tenantRoleKey: userTenant?.role,
+            parentCategory: parentCategory,
+        }
+    );
+
+    // Filter form fields by allowed fields
+    const allFormFields = categoryConfig?.forms?.["create"]?.values ?? [];
+    const filteredFormFields = allFormFields.filter((f: any) =>
+        allowed.has(f.name)
+    );
+
+    // Validation will handle rejecting if no fields are allowed
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
         values: body.data,
-        validFields: categoryConfig?.forms?.["new"],
+        validFields: filteredFormFields,
     });
 
     // Get tenant ID for webhook broadcasting
@@ -115,7 +139,7 @@ async function create(req: Request): Promise<CreateResponse> {
         }
     };
 
-    const finalValues = await runConfigActions({
+    const beforeNewResult = await runConfigActions({
         config: categoryConfig?.beforeNew,
         values: { ...validatedValues, ...tenantId },
         user: {
@@ -125,7 +149,15 @@ async function create(req: Request): Promise<CreateResponse> {
         getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
         broadcastCb: broadcastCallback,
+        getConfigByCategoryCb: (category: string, industry?: string) => {
+            const configs = getConfigByCategory(
+                industry || userTenant?.tenantId?.industry
+            );
+            return configs[category];
+        },
     });
+    const finalValues = beforeNewResult.resultValues;
+    const beforeNewSideEffects = beforeNewResult.sideEffects;
 
     const modelKey = categoryConfig?.data?.model;
 
@@ -156,7 +188,7 @@ async function create(req: Request): Promise<CreateResponse> {
 
     // Execute all operations atomically - main project + afterNew hooks
 
-    const resultValues = await runConfigActions({
+    const afterNewResult = await runConfigActions({
         config: categoryConfig?.afterNew,
         values: finalValuesWithId,
         user: {
@@ -175,9 +207,31 @@ async function create(req: Request): Promise<CreateResponse> {
             modelKey,
         },
         broadcastCb: broadcastCallback,
+        getConfigByCategoryCb: (category: string, industry?: string) => {
+            const configs = getConfigByCategory(
+                industry || userTenant?.tenantId?.industry
+            );
+            return configs[category];
+        },
     });
 
-    const insertedItem = resultValues;
+    const insertedItem = afterNewResult.resultValues;
+    const afterNewSideEffects = afterNewResult.sideEffects;
+
+    // Execute side effects AFTER successful transaction
+    // Combine beforeNew and afterNew side effects
+    const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
+    if (allSideEffects.length > 0) {
+        await executeSideEffects(allSideEffects, {
+            itemData: insertedItem,
+            user: {
+                ...userToken,
+                userTenant: { ...((userTenant && userTenant) || {}) },
+            },
+            models: basicModels,
+            broadcastCb: broadcastCallback,
+        });
+    }
 
     // Run access mirroring hook after successful creation
     try {

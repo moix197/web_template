@@ -83,98 +83,100 @@ const expenses = {
                 { name: "incurredAt" },
             ],
         },
-        new: [
-            {
-                name: "title",
-                label: "title",
-                placeholder: "Enter your expense title here",
-                type: "text",
-                validation: "letters",
-            },
-            {
-                name: "amount",
-                label: "amount",
-                placeholder: "Enter your amount here",
-                type: "number",
-                validation: "price",
-            },
-            {
-                name: "cadence",
-                label: "charged metric",
-                type: "select",
-                validation: "text",
-                defaultValue: "per_unit",
-                options: [
-                    { value: "once", name: "Once" },
-                    { value: "unit", name: "Unit" },
-                    { value: "hour", name: "Hour" },
-                    { value: "month", name: "monthly" },
-                    { value: "year", name: "annual" },
-                ],
-            },
-            {
-                name: "quantity",
-                label: "quantity",
-                placeholder: "Enter your expense quantity here",
-                type: "number",
-                validation: "number",
-            },
-            {
-                name: "currency",
-                label: "CurreNcy",
-                type: "select",
-                defaultValue: "USD",
-                validation: "text",
-                options: [
-                    { value: "USD", name: "USD" },
-                    { value: "ARS", name: "ARS" },
-                ],
-            },
-            {
-                name: "category",
-                label: "Category",
-                placeholder: "enter your category here",
-                type: "select",
-                defaultValue: "others",
-                validation: "text",
-                options: [
-                    { value: "marketing", name: "marketing" },
-                    { value: "resources", name: "resources" },
-                    { value: "others", name: "others" },
-                ],
-            },
-            {
-                name: "vendor",
-                label: "vendor",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "email",
-                optionsFilter: {
-                    key: "roles",
-                    value: "vendor",
+        create: {
+            values: [
+                {
+                    name: "title",
+                    label: "title",
+                    placeholder: "Enter your expense title here",
+                    type: "text",
+                    validation: "letters",
                 },
-                /*setExtraValueFromOptions: [
+                {
+                    name: "amount",
+                    label: "amount",
+                    placeholder: "Enter your amount here",
+                    type: "number",
+                    validation: "price",
+                },
+                {
+                    name: "cadence",
+                    label: "charged metric",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "per_unit",
+                    options: [
+                        { value: "once", name: "Once" },
+                        { value: "unit", name: "Unit" },
+                        { value: "hour", name: "Hour" },
+                        { value: "month", name: "monthly" },
+                        { value: "year", name: "annual" },
+                    ],
+                },
+                {
+                    name: "quantity",
+                    label: "quantity",
+                    placeholder: "Enter your expense quantity here",
+                    type: "number",
+                    validation: "number",
+                },
+                {
+                    name: "currency",
+                    label: "CurreNcy",
+                    type: "select",
+                    defaultValue: "USD",
+                    validation: "text",
+                    options: [
+                        { value: "USD", name: "USD" },
+                        { value: "ARS", name: "ARS" },
+                    ],
+                },
+                {
+                    name: "category",
+                    label: "Category",
+                    placeholder: "enter your category here",
+                    type: "select",
+                    defaultValue: "others",
+                    validation: "text",
+                    options: [
+                        { value: "marketing", name: "marketing" },
+                        { value: "resources", name: "resources" },
+                        { value: "others", name: "others" },
+                    ],
+                },
+                {
+                    name: "vendor",
+                    label: "vendor",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "email",
+                    optionsFilter: {
+                        key: "roles",
+                        value: "vendor",
+                    },
+                    /*setExtraValueFromOptions: [
                     {
                         key: "vendorDisplay.email",
                         value: "email",
                     },
                 ],*/
-                options: "contacts",
-            },
-            /*{
+                    options: "contacts",
+                },
+                /*{
                 name: "vendorEmail",
                 type: "setFromExistingField",
                 setFrom: "vendor",
                 validation: "text",
             },*/
-            {
-                name: "incurredAt",
-                label: "Apply expense to month",
-                type: "date",
-                validation: "date",
-            },
-        ],
+                {
+                    name: "incurredAt",
+                    label: "Apply expense to month",
+                    type: "date",
+                    validation: "date",
+                },
+            ],
+        },
         update: {
             beforeNew: [
                 {

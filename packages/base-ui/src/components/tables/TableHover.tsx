@@ -4,12 +4,22 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
-import { Badge } from "flowbite-react";
+import { Badge } from "../badges/Badge";
 import { SortToggle } from "./SortToggle";
+import { LoadingCont } from "../loaders/LoadingCont";
+import { SectionBorder } from "../borders/SectionBorder";
+
+type TableValue = {
+    key: string;
+    value: string;
+    label?: string;
+    className?: string;
+    type?: string;
+};
 
 interface TableProps {
     data: any;
-    valuesToUse: string[];
+    valuesToUse: TableValue[];
     indexValueName?: string;
     itemUrl?: string;
     quickMenuData?: string[];
@@ -31,6 +41,7 @@ interface TableProps {
     sourceConfig?: string;
     sourceField?: string;
     category?: string;
+    isRelated: boolean;
     config?: any;
     existingValues?: any;
     activeTenantId?: string;
@@ -38,6 +49,8 @@ interface TableProps {
     // Optional sorting support
     sortableFields?: string[]; // Field names that can be sorted
     currentSortField?: string;
+    isLoading?: boolean;
+    useDrawerToUpdate?: boolean;
     currentSortOrder?: "asc" | "desc";
     onSortChange?: (field: string, order: "asc" | "desc") => void;
 }
@@ -57,13 +70,16 @@ const TableHover = ({
     sourceConfig,
     sourceField,
     category,
+    isRelated = false,
     config,
     existingValues,
     activeTenantId,
     relatedDataByCategory = {},
     sortableFields = [],
+    useDrawerToUpdate = false,
     currentSortField = "",
     currentSortOrder = "asc",
+    isLoading = false,
     onSortChange,
 }: TableProps) => {
     const router = useRouter();
@@ -74,13 +90,16 @@ const TableHover = ({
     const [lastclickedItem, setLastClickedItem] = useState({});
 
     useEffect(() => {
-        cb && cb(data[activeItemIndex], activeItemIndex);
+        // Only call if we have a valid active item (prevents undefined after data updates)
+        if (cb && activeItemIndex !== null && data[activeItemIndex]) {
+            cb(data[activeItemIndex], activeItemIndex);
+        }
     }, [data]);
 
     function handleRowClick(item: any, index: number) {
         setActiveItemIndex(index);
         setLastClickedItem;
-        itemUrl && router.push(`${itemUrl}${item?.seqId || item._id}`);
+        // Removed router.push - navigation now handled by Link in QuickMenu
         cb && cb(item, index);
     }
 
@@ -113,7 +132,10 @@ const TableHover = ({
 
     useEffect(() => {
         if (indexValueName) {
-            setHeadKeys([indexValueName, ...valuesToUse]);
+            setHeadKeys([
+                { key: indexValueName, value: indexValueName, type: "indexValueName" },
+                ...valuesToUse
+            ]);
         }
     }, [indexValueName, valuesToUse]);
 
@@ -142,7 +164,7 @@ const TableHover = ({
 
                             return (
                                 <div
-                                    className={`col-span-2  text-secondary uppercase font-bold text-sm text-center tracking-wider border-r border-gray-700 last:border-0 ${
+                                    className={`col-span-2  text-secondary uppercase font-bold text-xs text-center tracking-wider border-r border-gray-700 last:border-0 ${
                                         typeof val === "object" && val
                                             ? val?.className
                                             : ""
@@ -296,6 +318,10 @@ const TableHover = ({
                                                                 relatedDataByCategory
                                                             }
                                                             display={null}
+                                                            useDrawerToUpdate={
+                                                                useDrawerToUpdate
+                                                            }
+                                                            itemUrl={itemUrl}
                                                         ></QuickMenuWithIcons>
                                                     )}
                                                 </div>
@@ -305,6 +331,10 @@ const TableHover = ({
                                 );
                             })}
                     </div>
+                </div>
+            ) : isLoading ? (
+                <div className="w-full text-center p-4">
+                    <LoadingCont isLoading={isLoading} size="xl"></LoadingCont>
                 </div>
             ) : (
                 <div className="w-full text-center">

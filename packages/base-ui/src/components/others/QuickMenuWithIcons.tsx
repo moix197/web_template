@@ -1,13 +1,25 @@
 import { SolidButton } from "../buttons/GeneralButtons";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
+import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
+import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
 import { useNotificationActions } from "@moix197/notifications";
-import { shouldDisableAction } from "@moix197/helpers";
+import {
+    shouldDisableAction,
+    prefetchDashboardData,
+    prefetchRelatedItems,
+    isTouchDevice,
+} from "@moix197/helpers";
+import { DashboardDataContext } from "@moix197/dashboard";
+import {
+    DropdownButton,
+    type DropdownAction,
+} from "../dropdowns/DropdownButton";
 
 function QuickMenuWithIcons({
     item,
@@ -25,12 +37,18 @@ function QuickMenuWithIcons({
     existingValues,
     activeTenantId,
     relatedDataByCategory = {},
+    useDrawerToUpdate = false,
     display,
+    itemUrl,
 }) {
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
     const { showNotification } = useNotificationActions();
+    const { getAllItems } = useContext(DashboardDataContext);
+
+    // Detect if device supports touch (mobile/tablet) for prefetch event
+    const isTouch = isTouchDevice();
 
     // Helper function to transform segment data to task data based on config
     function transformSegmentToTaskData(segmentData, hookConfig) {
@@ -112,11 +130,268 @@ function QuickMenuWithIcons({
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
+    // Prefetch handler for edit button (main item + related items)
+    // Note: Route prefetch (RSC payload) is now automatic in SolidButton
+    const handleItemPrefetch = () => {
+        if (!category || !item?._id) return;
+
+        // Prefetch main item data
+        prefetchDashboardData(getAllItems, {
+            category: category,
+            itemId: item._id,
+        });
+
+        // Prefetch related items that will be shown on detail page
+        // This includes items with showAtMain: true or showAtMainTop: true
+        prefetchRelatedItems(getAllItems, category, item._id, config);
+    };
+
+    // Build array of all possible actions (excluding edit button)
+    const allActions: Array<DropdownAction & { priority: number }> = [];
+
+    // External link action (priority 1 - highest for inline slot)
+    if (itemUrl && useDrawerToUpdate) {
+        allActions.push({
+            priority: 1,
+            icon: FaExternalLinkAlt,
+            label: `Open full ${category}`,
+            onClick: async (e) => {
+                // This will be rendered as a link, not used
+            },
+            popoverText: `Open full ${category}`,
+        });
+    }
+
+    // Delete action (priority 2)
+    if (deleteItemCb) {
+        allActions.push({
+            priority: 2,
+            icon: AiOutlineDelete,
+            label: "Delete",
+            loading: delLoading,
+            onClick: async (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setdelLoading(true);
+                await deleteItemCb(item);
+                setdelLoading(false);
+            },
+            confirmModal: {
+                titleText: "Are you sure you want to delete this item?",
+                confirmText: "Yes, I'm sure",
+                closeText: "No, cancel",
+            },
+            popoverText: "Delete",
+        });
+    }
+
+    // Move Up action (priority 3)
+    if (display?.moveItem && moveItemCb && itemsLength > 1 && itemIndex > 0) {
+        allActions.push({
+            priority: 3,
+            icon: IoChevronUpOutline,
+            label: "Move Up",
+            loading: moveLoading,
+            onClick: async (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setMoveLoading(true);
+                await moveItemCb(item, "up");
+                setMoveLoading(false);
+            },
+            popoverText: "Move Up",
+        });
+    }
+
+    // Move Down action (priority 4)
+    if (
+        display?.moveItem &&
+        moveItemCb &&
+        itemsLength > 1 &&
+        itemsLength - 1 !== itemIndex
+    ) {
+        allActions.push({
+            priority: 4,
+            icon: IoChevronDownOutline,
+            label: "Move Down",
+            loading: moveLoading,
+            onClick: async (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setMoveLoading(true);
+                await moveItemCb(item, "down");
+                setMoveLoading(false);
+            },
+            popoverText: "Move Down",
+        });
+    }
+
+    // Custom actions (priority 5+)
+    if (customActions?.length > 0) {
+        customActions.forEach((action, actionIndex) => {
+            const isDisabled = shouldDisableAction(
+                action,
+                item,
+                relatedDataByCategory,
+                null
+            );
+
+            const displayConfig =
+                isDisabled && action.disabledState
+                    ? { ...action, ...action.disabledState }
+                    : action;
+
+            allActions.push({
+                priority: 5 + actionIndex,
+                icon:
+                    action.icon && typeof action.icon === "function"
+                        ? action.icon
+                        : FaTasks,
+                label: displayConfig.title || displayConfig.label || "Action",
+                loading: customLoading[actionIndex] || false,
+                disabled: isDisabled,
+                onClick: async (e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setCustomLoading((prev) => ({
+                        ...prev,
+                        [actionIndex]: true,
+                    }));
+
+                    try {
+                        if (action.hookType) {
+                            const configName =
+                                action.sourceConfig || sourceConfig || category;
+                            const hookConfig =
+                                config?.[configName]?.customActionHooks?.[
+                                    action.hookType
+                                ];
+
+                            if (!hookConfig) {
+                                throw new Error(
+                                    `Hook config '${action.hookType}' not found in '${configName}'`
+                                );
+                            }
+
+                            const transformedTaskData =
+                                transformSegmentToTaskData(item, hookConfig);
+
+                            const response = await fetch("/api/create", {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type": "application/json",
+                                },
+                                body: JSON.stringify({
+                                    category: action.targetCategory || "tasks",
+                                    data: transformedTaskData,
+                                    activeTenant: {
+                                        _id: activeTenantId,
+                                    },
+                                }),
+                            });
+
+                            const result = await response.json();
+                            showNotification(result);
+                        } else if (action.onClick) {
+                            await action.onClick(item, itemIndex);
+                        }
+                    } catch (error) {
+                        console.error(`Error executing custom action:`, error);
+                        showNotification({
+                            err: true,
+                            message: `Error: ${error.message}`,
+                        });
+                    }
+
+                    setCustomLoading((prev) => ({
+                        ...prev,
+                        [actionIndex]: false,
+                    }));
+                },
+                confirmModal: !isDisabled
+                    ? displayConfig?.confirmModal
+                        ? {
+                              titleText: displayConfig.confirmModal.titleText,
+                              confirmText:
+                                  displayConfig.confirmModal.confirmText,
+                              closeText: displayConfig.confirmModal.closeText,
+                          }
+                        : undefined
+                    : undefined,
+                popoverText: displayConfig?.popoverText,
+            });
+        });
+    }
+
+    // Sort by priority
+    allActions.sort((a, b) => a.priority - b.priority);
+
+    // Split: max 2 actions inline, rest in dropdown
+    const maxInlineActions = 2;
+    const inlineActions = allActions.slice(0, maxInlineActions);
+    const dropdownActions = allActions.slice(maxInlineActions);
+
+    // Helper to render an action button
+    const renderActionButton = (
+        action: DropdownAction & { priority: number }
+    ) => {
+        // Special case: external link needs href
+        if (action.priority === 1 && itemUrl && useDrawerToUpdate) {
+            return (
+                <SolidButton
+                    href={`${itemUrl}${item?._id}`}
+                    popoverText={action.popoverText}
+                    className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
+                >
+                    <FaExternalLinkAlt className="h-4 w-4" />
+                </SolidButton>
+            );
+        }
+
+        // Regular action button
+        return (
+            <SolidButton
+                spinner={{
+                    className: `bg-primary`,
+                    color: "info",
+                }}
+                popoverText={action.popoverText}
+                checkConfirmation={!!action.confirmModal}
+                isLoading={action.loading}
+                disabled={action.disabled}
+                onClick={action.onClick}
+                confirmationData={
+                    action.confirmModal
+                        ? {
+                              titleText:
+                                  action.confirmModal.titleText ||
+                                  "Are you sure?",
+                              confirmText:
+                                  action.confirmModal.confirmText ||
+                                  "Yes, I'm sure",
+                              closeText:
+                                  action.confirmModal.closeText || "No, cancel",
+                          }
+                        : undefined
+                }
+                className="py-2 px-2 h-[auto] hover:animate-wiggle"
+            >
+                {action.icon && <action.icon className="h-4 w-4" />}
+            </SolidButton>
+        );
+    };
+
     return (
         <div className="flex gap-2">
+            {/* Edit button - always first if present */}
             {editItemCb && (
                 <SolidButton
+                    href={
+                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item._id}`
+                    }
                     onClick={editItemCb}
+                    onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
+                    onTouchStart={isTouch ? handleItemPrefetch : undefined}
                     popoverText={canEdit ? "Edit" : "View"}
                     className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
@@ -127,212 +402,22 @@ function QuickMenuWithIcons({
                     )}
                 </SolidButton>
             )}
-            {deleteItemCb && (
-                <SolidButton
-                    spinner={{
-                        className: `bg-primary`,
-                        color: "info",
-                    }}
-                    popoverText="Delete"
-                    checkConfirmation={true}
-                    isLoading={delLoading}
-                    onClick={async (e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        setdelLoading(true);
-                        deleteItemCb && (await deleteItemCb(item));
-                        setdelLoading(false);
-                    }}
-                    confirmationData={{
-                        titleText: "Are you sure you want to delete this item?",
-                        confirmText: "Yes, I'm sure",
-                        closeText: "No, cancel",
-                    }}
-                    className="py-2 px-2 h-[auto] bg-primary hover:bg-gray-700 hover:animate-wiggle"
-                >
-                    <AiOutlineDelete className="h-4 w-4 " />
-                </SolidButton>
+
+            {/* Inline actions (max 2) */}
+            {inlineActions.map((action, index) => (
+                <div key={`inline-action-${index}`}>
+                    {renderActionButton(action)}
+                </div>
+            ))}
+
+            {/* Dropdown for overflow actions */}
+            {dropdownActions.length > 0 && (
+                <DropdownButton
+                    items={dropdownActions}
+                    triggerIcon={<HiDotsVertical className="h-4 w-4" />}
+                    popoverText="More actions"
+                />
             )}
-            {display?.moveItem &&
-                moveItemCb &&
-                itemsLength > 1 &&
-                itemIndex > 0 && (
-                    <SolidButton
-                        className="py-2 px-2 h-[auto] bg-primary hover:bg-gray-700 hover:animate-wiggle"
-                        spinner={{
-                            className: `!bg-primary `,
-                            color: "info",
-                        }}
-                        isLoading={moveLoading}
-                        onClick={async (e) => {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            setMoveLoading(true);
-                            moveItemCb && (await moveItemCb(item, "up"));
-                            setMoveLoading(false);
-                        }}
-                    >
-                        <IoChevronUpOutline className="h-4 w-4"></IoChevronUpOutline>
-                    </SolidButton>
-                )}
-            {display?.moveItem &&
-                moveItemCb &&
-                itemsLength > 1 &&
-                itemsLength - 1 !== itemIndex && (
-                    <SolidButton
-                        className="py-2 px-2 h-[auto] min-h-2 min-w-2  bg-primary hover:bg-gray-700 group hover:animate-wiggle"
-                        spinner={{
-                            className: `!bg-primary `,
-                            color: "info",
-                        }}
-                        isLoading={moveLoading}
-                        onClick={async (e) => {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            setMoveLoading(true);
-                            moveItemCb && (await moveItemCb(item, "down"));
-                            setMoveLoading(false);
-                        }}
-                    >
-                        <IoChevronDownOutline className="h-4 w-4"></IoChevronDownOutline>
-                    </SolidButton>
-                )}
-
-            {/* Custom Actions */}
-            {customActions?.length > 0 &&
-                customActions.map((action, actionIndex) => {
-                    // Check if action should be disabled based on config
-                    const isDisabled = shouldDisableAction(
-                        action,
-                        item,
-                        relatedDataByCategory,
-                        null // userTenant not needed since backend filters handle user matching
-                    );
-
-                    // Use disabled state config if button is disabled
-                    const displayConfig =
-                        isDisabled && action.disabledState
-                            ? { ...action, ...action.disabledState }
-                            : action;
-
-                    return (
-                        <SolidButton
-                            key={`custom_action_${actionIndex}`}
-                            disabled={isDisabled}
-                            popoverText={displayConfig?.popoverText}
-                            spinner={{
-                                className: `bg-primary`,
-                                color: "info",
-                            }}
-                            confirmationData={{
-                                titleText:
-                                    displayConfig?.confirmModal?.titleText,
-                                confirmText:
-                                    displayConfig?.confirmModal?.confirmText,
-                                closeText:
-                                    displayConfig?.confirmModal?.closeText,
-                            }}
-                            checkConfirmation={!isDisabled}
-                            isLoading={customLoading[actionIndex] || false}
-                            onClick={async (e) => {
-                                e.stopPropagation();
-                                e.preventDefault();
-                                setCustomLoading((prev) => ({
-                                    ...prev,
-                                    [actionIndex]: true,
-                                }));
-
-                                try {
-                                    if (action.hookType) {
-                                        // Get the hook configuration to transform the data
-                                        const configName =
-                                            action.sourceConfig ||
-                                            sourceConfig ||
-                                            category;
-
-                                        const hookConfig =
-                                            config?.[configName]
-                                                ?.customActionHooks?.[
-                                                action.hookType
-                                            ];
-
-                                        if (!hookConfig) {
-                                            throw new Error(
-                                                `Hook config '${action.hookType}' not found in '${configName}'`
-                                            );
-                                        }
-
-                                        // Transform segment data to task data
-                                        const transformedTaskData =
-                                            transformSegmentToTaskData(
-                                                item,
-                                                hookConfig
-                                            );
-
-                                        // Make API call with transformed data
-                                        const response = await fetch(
-                                            "/api/create",
-                                            {
-                                                method: "POST",
-                                                headers: {
-                                                    "Content-Type":
-                                                        "application/json",
-                                                },
-                                                body: JSON.stringify({
-                                                    category:
-                                                        action.targetCategory ||
-                                                        "tasks",
-                                                    data: transformedTaskData,
-                                                    activeTenant: {
-                                                        _id: activeTenantId,
-                                                    },
-                                                }),
-                                            }
-                                        );
-
-                                        const result = await response.json();
-
-                                        // Show success notification
-                                        showNotification(result);
-                                    } else if (action.onClick) {
-                                        // Legacy onClick approach
-                                        await action.onClick(item, itemIndex);
-                                    }
-                                } catch (error) {
-                                    console.error(
-                                        `Error executing custom action:`,
-                                        error
-                                    );
-                                    showNotification({
-                                        err: true,
-                                        message: `Error: ${error.message}`,
-                                    });
-                                }
-
-                                setCustomLoading((prev) => ({
-                                    ...prev,
-                                    [actionIndex]: false,
-                                }));
-                            }}
-                            className={
-                                isDisabled
-                                    ? "py-2 px-2 h-[auto] bg-gray-600 cursor-not-allowed"
-                                    : "py-2 px-2 h-[auto] bg-yellow-500 hover:bg-blue-700 hover:animate-wiggle"
-                            }
-                            title={displayConfig.title || displayConfig.label}
-                        >
-                            {action.icon ? (
-                                typeof action.icon === "function" ? (
-                                    <action.icon className="h-4 w-4" />
-                                ) : (
-                                    action.icon
-                                )
-                            ) : (
-                                <FaTasks className="h-4 w-4" />
-                            )}
-                        </SolidButton>
-                    );
-                })}
         </div>
     );
 }

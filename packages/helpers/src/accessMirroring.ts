@@ -77,6 +77,9 @@ export function buildMembershipOperations(
         return [];
     }
 
+    // Default triggers if not specified (backwards compatibility)
+    const triggers = config.triggers || ["assignees", "owner", "createdBy"];
+
     const operations: MembershipOperation[] = [];
 
     config.targets.forEach(target => {
@@ -88,7 +91,7 @@ export function buildMembershipOperations(
         const mirrorFields = target.mirrorFields || ["assignees", "owner", "createdBy"];
 
         mirrorFields.forEach(field => {
-            if (config.triggers.includes(field)) {
+            if (triggers.includes(field)) {
                 const users = extractUserIds(sourceDoc, field);
                 if (users.length > 0) {
                     operations.push({
@@ -121,6 +124,9 @@ export async function buildIndirectMembershipOperations(
     if (!config.enabled) {
         return [];
     }
+
+    // Default triggers if not specified (backwards compatibility)
+    const triggers = config.triggers || ["assignees", "owner", "createdBy"];
 
     const operations: MembershipOperation[] = [];
 
@@ -156,7 +162,7 @@ export async function buildIndirectMembershipOperations(
                 const mirrorFields = target.mirrorFields || ["assignees", "owner", "createdBy"];
 
                 mirrorFields.forEach(field => {
-                    if (config.triggers.includes(field)) {
+                    if (triggers.includes(field)) {
                         const users = extractUserIds(sourceDoc, field);
                         if (users.length > 0) {
                             operations.push({
@@ -194,10 +200,13 @@ export async function buildRemovalOperationsForUpdate(
         return [];
     }
 
+    // Default triggers if not specified (backwards compatibility)
+    const triggers = config.triggers || ["assignees", "owner", "createdBy"];
+
     const operations: MembershipOperation[] = [];
 
     // Check each trigger field to see if users were removed
-    for (const triggerField of config.triggers) {
+    for (const triggerField of triggers) {
         const oldUsers = extractUserIds(oldDoc, triggerField);
         const newUsers = extractUserIds(newDoc, triggerField);
 
@@ -278,6 +287,9 @@ export async function createSourceDocumentMemberships(
 ): Promise<void> {
     if (!config.enabled) return;
 
+    // Default triggers if not specified (backwards compatibility)
+    const triggers = config.triggers || ["assignees", "owner", "createdBy"];
+
     try {
         if (operation === "add") {
             // Create direct memberships for the source document
@@ -286,7 +298,7 @@ export async function createSourceDocumentMemberships(
                 sourceCategory,
                 sourceDoc.tenantId,
                 models,
-                config.triggers
+                triggers
             );
         } else if (operation === "update" && oldDoc) {
             // Sync direct memberships when fields change
@@ -297,7 +309,7 @@ export async function createSourceDocumentMemberships(
                 sourceDoc.tenantId,
                 models,
                 changedFields || [],
-                config.triggers
+                triggers
             );
         } else if (operation === "remove") {
             // Remove all direct memberships for the source document
@@ -306,7 +318,7 @@ export async function createSourceDocumentMemberships(
                 sourceCategory,
                 sourceDoc.tenantId,
                 models,
-                config.triggers
+                triggers
             );
         }
     } catch (error) {

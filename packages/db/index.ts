@@ -1,16 +1,30 @@
-export { getNextSeqId } from "./utils/seqId";
-export {
-    getDataFromDb,
-    updateItemFromDb,
-    addItemToDb,
-    deleteItemFromDb,
-    addItemsWithTransaction,
-    checkIfItemExistsOnDb,
-} from "./server/crud";
-export { setDatabaseConfig, getDatabaseConfig } from "./config";
-export { connectToDatabase } from "./utils/connection";
-export {
-    findOrCreateDocument,
-    findDocuments,
-    insertDocument,
-} from "./utils/crud";
+/**
+ * Client-safe exports from @moix197/db
+ *
+ * This file ONLY exports utilities that don't depend on the MongoDB driver.
+ * Safe for use in Mongoose models, configs, and any code that gets transpiled by Next.js.
+ *
+ * For database CRUD operations (getDataFromDb, addItemToDb, etc.),
+ * import from @moix197/db/server instead.
+ *
+ * Example:
+ * import { getNextSeqId } from "@moix197/db";           // ✅ Safe - no MongoDB driver
+ * import { getDataFromDb } from "@moix197/db/server";   // ✅ Server-only - uses MongoDB
+ */
+
+// Safe: Only uses mongoose Types, no MongoDB driver dependency
+export { getNextSeqId, resetSeqIdCounter } from "./utils/seqId";
+
+// Type exports (compile-time only, safe for all environments)
+export type { GetDataFromDbProps } from "./server/crud";
+
+/**
+ * NOTE: All MongoDB CRUD operations have been moved to server.ts:
+ * - getDataFromDb, updateItemFromDb, addItemToDb, deleteItemFromDb
+ * - addItemsWithTransaction, checkIfItemExistsOnDb, getTenantsForUser
+ * - connectToDatabase
+ * - setDatabaseConfig, getDatabaseConfig
+ * - findOrCreateDocument, findDocuments, insertDocument, etc.
+ *
+ * Import them from @moix197/db/server instead.
+ */

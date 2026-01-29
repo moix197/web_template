@@ -16,10 +16,11 @@ export function useTenantData() {
 		throw new Error("useTenantData must be used within a TenantDataContainer");
 	}
 
-	const { activeTenant, activeTenantIndustry } = ctx;
+	const { activeTenant, activeTenantIndustry, configState } = ctx;
 
 	return {
 		activeTenant,
 		activeTenantIndustry,
+		configState,
 	};
 }

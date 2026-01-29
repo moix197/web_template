@@ -26,6 +26,7 @@ export interface GetDataFromDbProps {
     modelKey?: string;
     visibilityContext?: VisibilityContext;
     visibilityConfig?: VisibilityConfig;
+    categoryConfig?: any;
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
 }
 
@@ -38,6 +39,7 @@ async function getDataFromDb({
     modelKey,
     visibilityContext,
     visibilityConfig,
+    categoryConfig,
     sort = {},
 }: GetDataFromDbProps) {
     let filter = {};
@@ -46,8 +48,33 @@ async function getDataFromDb({
         transformObjectIds(filter);
     }
 
-    // Apply visibility filtering if context and config are provided
-    if (visibilityContext && visibilityConfig) {
+    const dataScope = categoryConfig?.data?.scope;
+
+    // Handle scope: "related" - inherit access from parent items
+    if (dataScope === "related" && visibilityContext) {
+        try {
+            const { buildRelatedItemVisibilityQuery } = await import(
+                "@moix197/helpers/src/visibilitySystem"
+            );
+
+            const relatedVisibilityQuery = await buildRelatedItemVisibilityQuery(
+                visibilityContext,
+                category,
+                categoryConfig,
+                models
+            );
+
+            if (Object.keys(relatedVisibilityQuery).length > 0) {
+                filter = Object.keys(filter).length > 0
+                    ? { $and: [filter, relatedVisibilityQuery] }
+                    : relatedVisibilityQuery;
+            }
+        } catch (error) {
+            console.error("Failed to apply related item visibility:", error);
+        }
+    }
+    // Apply standard visibility filtering if context and config are provided
+    else if (visibilityContext && visibilityConfig) {
         try {
             // Use membership-based visibility query for better performance
             const visibilityQuery = await buildMembershipBasedVisibilityQuery(
@@ -161,7 +188,7 @@ async function addItemToDb({
 
 interface AddItemsWithTransactionProps {
     operations: Array<{
-        type: "insert" | "update";
+        type: "insert" | "update" | "delete";
         category: string;
         data?: any;
         filter?: any;
@@ -194,6 +221,13 @@ async function addItemsWithTransaction({
                 filter: operation.filter,
                 update: operation.update,
             };
+        } else if (operation.type === "delete") {
+            return {
+                type: "delete",
+                category: operation.category,
+                collection: models[actualModelKey],
+                filter: operation.filter,
+            };
         }
 
         throw new Error(`Unknown operation type: ${operation.type}`);
@@ -203,13 +237,13 @@ async function addItemsWithTransaction({
         preparedOperations
     );
 
-    if (result.err) {
-        throw new Error(
-            `Transaction failed: ${result.error?.message || "Unknown error"}`
-        );
+    if (!result.err) {
+        return (result as { err: false; results: any[] }).results;
     }
 
-    return result.results;
+    throw new Error(
+        `Transaction failed: ${result.error?.message || "Unknown error"}`
+    );
 }
 
 async function checkIfItemExistsOnDb({
@@ -236,7 +270,7 @@ async function checkIfItemExistsOnDb({
 
     if (!dataFromDb && !skipNotFound) {
         throw new Error(
-            `The item doesn't exists in the, please contact a system admin`
+            `The item doesn't exists, please contact a system admin`
         );
     }
 

@@ -14,13 +14,7 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: [
-                "tenants",
-                "projects",
-                "books",
-                "weddings",
-                "gymMemberships" /*...*/,
-            ],
+            enum: ["Tenant", "Project"],
         },
 
         ownerType: {
@@ -69,6 +63,12 @@ const subscriptionSchema = new Schema(
             default: () => ({}), // flexible bag
         },
 
+        // Trial tracking (sparse data - only free plan uses this)
+        meta: {
+            type: Schema.Types.Mixed,
+            default: () => ({}),
+        },
+
         // payer & state
         billingAccountCustomerId: {
             type: Types.ObjectId,
@@ -94,6 +94,7 @@ const subscriptionSchema = new Schema(
         },
         startAt: { type: Date, default: Date.now },
         cancelAt: { type: Date, default: null },
+        paypalCancelledAt: { type: Date, default: null }, // Track when PayPal API was called (prevent duplicate cancellations)
         currentPeriodStart: { type: Date, default: Date.now },
         currentPeriodEnd: { type: Date },
         scheduledActivationDate: {

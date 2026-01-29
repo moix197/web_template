@@ -33,32 +33,68 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          node-version: 20.x
-          cache: 'npm'
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            production
 
-      - name: Run postinstall
-        run: npm run postinstall
+      - name: Build and push App Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            NEXT_PUBLIC_REALTIME_WS_URL=${{ vars.NEXT_PUBLIC_REALTIME_WS_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
 
-      - name: Build production
-        run: npm run build
-        env:
-          NODE_ENV: production
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      - name: Build and push Realtime Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile.realtime
+          push: true
+          tags: ghcr.io/${{ github.repository }}-realtime:production,ghcr.io/${{ github.repository }}-realtime:${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}-realtime:buildcache,mode=max
 
       - name: Log deployment
         run: |
           echo "Deployment triggered by: ${{ github.actor }}"
           echo "Reason: ${{ github.event.inputs.reason }}"
           echo "Commit: ${{ github.sha }}"
+
+      - name: Copy docker-compose.yml to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
+          source: "docker-compose.yml"
+          target: ${{ secrets.SERVER_PATH || '/home/deploy-prod' }}
 
       - name: Deploy to production server
         uses: appleboy/ssh-action@v1.0.3
@@ -68,33 +104,105 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SERVER_PORT || 22 }}
           script: |
-            # Navigate to production application directory
-            cd ${{ secrets.SERVER_PATH || '/home/deploy-prod/web_template' }}
+            # Navigate to application directory
+            cd ${{ secrets.SERVER_PATH || '/home/deploy-prod' }}
 
-            # Pull latest changes
-            echo "📥 Pulling latest code from main branch..."
-            git pull origin main
+            # Create .env file with all secrets (idempotent)
+            cat > .env <<'ENV_EOF'
+            # Database
+            DB_CONN_STRING=${{ secrets.DB_CONN_STRING }}
+            DB_NAME=${{ secrets.DB_NAME }}
 
-            # Install dependencies
-            echo "📦 Installing dependencies..."
-            npm ci
+            # Auth
+            NEXTAUTH_URL=${{ secrets.NEXTAUTH_URL || vars.NEXTAUTH_URL }}
+            NEXTAUTH_SECRET=${{ secrets.NEXTAUTH_SECRET }}
+            GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID || vars.GOOGLE_CLIENT_ID }}
+            GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
 
-            # Run postinstall
-            npm run postinstall
+            # Supabase Storage
+            NEXT_PUBLIC_IMAGE_BASE_URL=${{ secrets.NEXT_PUBLIC_IMAGE_BASE_URL || vars.NEXT_PUBLIC_IMAGE_BASE_URL }}
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL || vars.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+            STORAGE_ENVIROMENT=supabase
+            UPLOADS_ROOT_PATH=uploads
 
-            # Build application
-            echo "🔨 Building application..."
-            npm run build
+            # Email - Gmail (Development/Fallback)
+            MAIL_APP_USER=${{ secrets.MAIL_APP_USER }}
+            MAIL_APP_PASSWORD=${{ secrets.MAIL_APP_PASSWORD }}
 
-            # Run system seed (idempotent - safe to run multiple times)
-            echo "🌱 Running system seed..."
-            npm run seed:system
+            # Email - AWS SES (Production)
+            AWS_SES_ACCESS_KEY_ID=${{ secrets.AWS_SES_ACCESS_KEY_ID }}
+            AWS_SES_SECRET_ACCESS_KEY=${{ secrets.AWS_SES_SECRET_ACCESS_KEY }}
+            AWS_SES_REGION=${{ secrets.AWS_SES_REGION }}
+            EMAIL_FROM=${{ secrets.EMAIL_FROM || vars.EMAIL_FROM }}
 
-            # Reload PM2 processes
-            echo "🔄 Reloading PM2 processes..."
-            pm2 reload ecosystem.production.config.js --update-env
+            # PayPal
+            PAYPAL_CLIENT_ID=${{ secrets.PAYPAL_CLIENT_ID }}
+            PAYPAL_CLIENT_SECRET=${{ secrets.PAYPAL_CLIENT_SECRET }}
+            PAYPAL_MODE=${{ secrets.PAYPAL_MODE }}
+            PAYPAL_WEBHOOK_ID=${{ secrets.PAYPAL_WEBHOOK_ID }}
 
-            # Show PM2 status
-            pm2 status
+            # Payment Security
+            PAYMENT_ENCRYPTION_KEY=${{ secrets.PAYMENT_ENCRYPTION_KEY }}
+            PAYMENT_ENCRYPTION_SALT=${{ secrets.PAYMENT_ENCRYPTION_SALT }}
+
+            # WebSocket
+            WS_PORT=4001
+            WS_SECRET=${{ secrets.WS_SECRET }}
+            REALTIME_URL=http://realtime:4001
+
+            # Public URLs
+            NEXT_PUBLIC_REALTIME_WS_URL=${{ secrets.NEXT_PUBLIC_REALTIME_WS_URL || vars.NEXT_PUBLIC_REALTIME_WS_URL }}
+            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || vars.NEXT_PUBLIC_API_URL }}
+
+            # System Configuration
+            SYSTEM_OWNER_EMAIL=${{ secrets.SYSTEM_OWNER_EMAIL }}
+            SYSTEM_OWNER_NAME=${{ secrets.SYSTEM_OWNER_NAME }}
+            SYSTEM_OWNER_IMAGE=${{ secrets.SYSTEM_OWNER_IMAGE }}
+            SYSTEM_TENANT_SLUG=${{ secrets.SYSTEM_TENANT_SLUG }}
+            SYSTEM_TENANT_NAME=${{ secrets.SYSTEM_TENANT_NAME }}
+            SYSTEM_TENANT_ID=${{ secrets.SYSTEM_TENANT_ID }}
+            SYSTEM_DEFAULT_PLAN_ID=${{ secrets.SYSTEM_DEFAULT_PLAN_ID }}
+
+            # Redis
+            REDIS_HOST=redis
+            REDIS_PORT=6379
+            REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}
+            REDIS_DB=0
+            REDIS_TLS_ENABLED=false
+
+            # Queue Workers
+            ENABLE_QUEUE_WORKERS=true
+            QUEUE_CONCURRENCY_SUBSCRIPTION=5
+            QUEUE_CONCURRENCY_EMAIL=10
+            QUEUE_CONCURRENCY_NOTIFICATION=10
+            QUEUE_CONCURRENCY_SCHEDULED=5
+            QUEUE_MAX_RETRIES=3
+            QUEUE_BACKOFF_DELAY=5000
+            QUEUE_SUBSCRIPTION_CRON=*/15 * * * *
+
+            # Scheduled Jobs
+            ENABLE_NOTIFICATION_DIGEST=true
+            SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/15 * * * *
+
+            # Docker
+            IMAGE_TAG=production
+            GITHUB_REPOSITORY=${{ github.repository }}
+
+            # Debug
+            DEBUG_WS=0
+
+            # App Environment
+            BASE_URL=${{ secrets.BASE_URL || vars.BASE_URL }}
+            NODE_ENV=${{ vars.NODE_ENV || 'production' }}
+            ENV_EOF
+
+            # Secure the .env file (only deploy-prod can read)
+            chmod 600 .env
+
+            # Run deployment via wrapper script (with NOPASSWD sudo access)
+            # Pass GHCR credentials as environment variables for the wrapper
+            GHCR_TOKEN="${{ secrets.GHCR_TOKEN }}" GHCR_USER="${{ github.actor }}" sudo /usr/local/bin/deploy-prod.sh
 
             echo "✅ Production deployment completed successfully!"

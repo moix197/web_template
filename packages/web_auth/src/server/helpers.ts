@@ -181,23 +181,107 @@ function getCategoryPermissions(
     return { read, update, create, delete: deleteP };
 }
 
+/**
+ * Merges two field lists (handles both array and scope-based object formats)
+ * Child field list overrides parent (no merging)
+ *
+ * @param parentFields - Field list from parent role
+ * @param childFields - Field list from child role
+ * @returns The child field list if defined, otherwise parent field list
+ */
+function mergeFieldLists(parentFields: any, childFields: any): any {
+    // If child is defined, it completely overrides parent
+    if (childFields !== undefined) {
+        return childFields;
+    }
+    return parentFields;
+}
+
+/**
+ * Recursively collects fieldPermissions from role inheritance chain
+ * Merges permissions from parent roles, with child roles overriding parents
+ *
+ * @param industry - Industry key (e.g., "weddings", "gyms")
+ * @param roleKey - Role key (e.g., "powerAdmin", "videographer")
+ * @returns Merged fieldPermissions object or null if none found
+ */
+function collectInheritedFieldPermissions(
+    industry: string,
+    roleKey: string
+): any | null {
+    const seen = new Set<string>();
+    const mergedPerms: any = {};
+
+    function addRolePerms(key: string) {
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        const tpl = resolveRoleTemplate(industry, key);
+        if (!tpl) return;
+
+        // Process parent roles FIRST (so child can override)
+        tpl.inherits?.forEach(addRolePerms);
+
+        // Merge this role's fieldPermissions
+        if (tpl.fieldPermissions) {
+            for (const [category, actions] of Object.entries(tpl.fieldPermissions)) {
+                if (!mergedPerms[category]) {
+                    mergedPerms[category] = {};
+                }
+
+                // Merge each action's field list
+                for (const [action, fields] of Object.entries(actions as any)) {
+                    mergedPerms[category][action] = mergeFieldLists(
+                        mergedPerms[category][action],
+                        fields
+                    );
+                }
+            }
+        }
+    }
+
+    addRolePerms(roleKey);
+    return Object.keys(mergedPerms).length > 0 ? mergedPerms : null;
+}
+
 function getFieldWhitelist(
     industry: string,
     roleKey: string | null | undefined,
     category: string,
-    action: "read" | "update" | "create" | "delete"
+    action: "read" | "update" | "create" | "delete",
+    parentCategory?: string  // ← Scope/parent category for scope-based permissions
 ): Set<string> | null {
     if (!roleKey) return null;
-    const config = getAuthConfig();
-    const tpl = config.industryRoleRegistry[industry]?.[roleKey];
 
-    if (!tpl?.fieldPermissions) return null;
+    // ✓ NEW: Collect fieldPermissions from inheritance chain
+    const allFieldPerms = collectInheritedFieldPermissions(industry, roleKey);
 
-    const fields = tpl.fieldPermissions[category]?.[action];
-    if (!fields || fields.length === 0) return null; // no cap
+    if (!allFieldPerms) return null;
+
+    const fields = allFieldPerms[category]?.[action];
+    if (!fields) return null; // no cap
+
+    // Check if fields is scope-based (object) or simple (array)
+    const isArray = Array.isArray(fields);
+
+    if (!isArray && typeof fields === "object") {
+        // Scope-based permissions
+        if (!parentCategory) {
+            // No scope provided - deny access for safety
+            return new Set([]);
+        }
+
+        const scopeFields = (fields as Record<string, string[] | ["*"]>)[parentCategory];
+        if (!scopeFields) return new Set([]); // No permission for this scope
+        if (scopeFields.includes("*")) return new Set(["*"]); // All fields
+        return new Set(scopeFields);
+    }
+
+    // Simple array - existing behavior
+    if (fields.length === 0) return null; // no cap
     if (fields.includes("*" as any)) return new Set(["*"]); // no cap
 
-    return new Set(fields);
+    return new Set(fields as string[]);
 }
 
 export {

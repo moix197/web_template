@@ -14,6 +14,8 @@
  * - Tenant-wide categories show all tenant data (respecting visibility rules)
  */
 
+import { roleHasAnyGlobalVisibility } from "./roleHelpers";
+
 /**
  * Builds user-scoped filter for categories that store user-specific data
  *
@@ -62,13 +64,21 @@ export function buildDataScopeFilter(
     const dataScope = categoryConfig?.data?.scope;
 
     // Check if user is owner/admin (can see all data regardless of scope)
-    const isOwnerOrAdmin =
-        userTenant?.role === "owner" ||
-        userTenant?.role === "admin" ||
-        userToken?.role === "owner";
+    // Uses registry-based global visibility check
+    const isOwnerOrAdmin = roleHasAnyGlobalVisibility(
+        userTenant?.role,
+        userTenant?.tenantId?.industry || "system",
+        userToken?.role
+    );
 
     // If scope is explicitly "all" or user is owner/admin, return filters as-is
     if (dataScope === "all" || (isOwnerOrAdmin && dataScope !== "userOnly")) {
+        return existingFilters;
+    }
+
+    // If scope is "related", return filters unchanged
+    // Parent membership check will happen in visibility layer
+    if (dataScope === "related") {
         return existingFilters;
     }
 

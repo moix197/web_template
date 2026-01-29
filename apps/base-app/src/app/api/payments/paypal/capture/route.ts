@@ -1,8 +1,8 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db";
-import { PayPalProvider, initializePaymentProvider } from "@moix197/payments";
+import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { PayPalProvider, initializePaymentProvider } from "@moix197/payments/server";
 
 interface CaptureOrderRequest {
     orderId: string;

@@ -4,6 +4,7 @@ import {
     formatPrice,
     type PriceCalculationInput,
 } from "@moix197/helpers/src/priceCalculations";
+import { Badge } from "../ui/badge";
 
 export interface PriceCalculationBreakdownProps extends PriceCalculationInput {
     currency?: string;
@@ -45,10 +46,10 @@ export function PriceCalculationBreakdown({
 
     return (
         <div
-            className={`text-xs text-gray-600 font-mono ${className}`}
+            className={`text-xs font-mono ${className}`}
             data-testid="price-breakdown"
         >
-            <div className="flex flex-wrap gap-2 items-center">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
                 {/* Base Price */}
                 <span className="font-semibold text-secondary">
                     Base: {formatPrice(breakdown.basePrice, currency)}
@@ -56,41 +57,51 @@ export function PriceCalculationBreakdown({
 
                 {/* Tax */}
                 {tax > 0 && (
-                    <>
-                        <span className="text-gray-400">+</span>
-                        <span className="text-green-600">
+                    <div className="flex items-center">
+                        <span className="mr-2 text-xl font-bold text-foreground opacity-70">
+                            +
+                        </span>
+                        <Badge variant="success">
                             Tax ({tax}%):{" "}
                             {formatPrice(breakdown.taxAmount, currency)}
-                        </span>
-                    </>
+                        </Badge>
+                    </div>
                 )}
 
                 {/* Discount */}
                 {discount > 0 && (
-                    <>
-                        <span className="text-gray-400">-</span>
-                        <span className="text-red-600">
+                    <div className="flex items-center">
+                        <span className="mr-2 text-xl font-bold text-foreground opacity-70">
+                            -
+                        </span>
+                        <Badge variant="destructive">
                             Discount ({discount}%):{" "}
                             {formatPrice(breakdown.discountAmount, currency)}
-                        </span>
-                    </>
+                        </Badge>
+                    </div>
                 )}
 
                 {/* Quantity */}
                 {quantity > 1 && (
                     <>
-                        <span className="text-gray-400">×</span>
-                        <span className="text-blue-600">Qty: {quantity}</span>
+                        <span className="text-xl font-bold text-foreground opacity-70">
+                            ×
+                        </span>
+                        <Badge variant="info">Qty: {quantity}</Badge>
                     </>
                 )}
 
                 {/* Equals */}
-                <span className="text-gray-400">=</span>
+                <div className="flex items-center">
+                    <span className="mr-2 text-xl font-bold text-foreground opacity-70">
+                        =
+                    </span>
 
-                {/* Total */}
-                <span className="font-bold text-secondary text-sm">
-                    Total: {formatPrice(breakdown.total, currency)}
-                </span>
+                    {/* Total */}
+                    <span className="text-lg font-bold text-secondary">
+                        Total {formatPrice(breakdown.total, currency)}
+                    </span>
+                </div>
             </div>
         </div>
     );

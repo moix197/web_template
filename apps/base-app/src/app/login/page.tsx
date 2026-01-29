@@ -2,18 +2,133 @@
 
 import { LogInButton } from "@moix197/auth";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import InputText from "@moix197/forms/src/components/InputText";
+import {
+    Card,
+    CardHeader,
+    CardTitle,
+    CardDescription,
+    CardContent,
+    SolidButton,
+} from "@moix197/base-ui";
+import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
+import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
 
 function LoginContent() {
     const searchParams = useSearchParams();
     const callbackUrl = searchParams.get("callbackUrl");
+    const [email, setEmail] = useState("");
+    const [emailSent, setEmailSent] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleEmailLogin = async () => {
+        if (!email) return;
+
+        setIsLoading(true);
+        try {
+            const response = await fetch("/api/auth/send-magic-link", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    email,
+                    callbackUrl: callbackUrl || "/dashboard",
+                }),
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                setEmailSent(true);
+            } else {
+                console.error("Error sending magic link:", data.error);
+                console.log(data.error || "Failed to send magic link");
+            }
+        } catch (error) {
+            console.error("Error sending magic link:", error);
+            console.log("Failed to send magic link. Please try again.");
+        } finally {
+            setIsLoading(false);
+        }
+    };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50">
-            <div className="max-w-md w-full bg-secondary p-6 rounded-lg shadow-md">
-                <h1 className="text-2xl font-bold text-center mb-6">Login</h1>
-                <LogInButton callbackUrl={callbackUrl}></LogInButton>
-            </div>
+        <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
+            <Card className="max-w-md w-full">
+                <CardHeader className="text-center space-y-2">
+                    <CardTitle className="text-2xl font-bold">
+                        Welcome back
+                    </CardTitle>
+                    <CardDescription>
+                        Sign in to your account to continue
+                    </CardDescription>
+                </CardHeader>
+
+                <CardContent>
+                    {emailSent ? (
+                        <div className="text-center py-4">
+                            <div className="flex justify-center mb-4">
+                                <HiCheckCircle className="h-16 w-16 text-green-500" />
+                            </div>
+                            <h3 className="text-lg font-semibold mb-2">
+                                Check your email!
+                            </h3>
+                            <p className="text-sm text-muted-foreground mb-1">
+                                We sent a magic link to
+                            </p>
+                            <p className="font-medium">{email}</p>
+                            <p className="text-xs text-muted-foreground mt-3">
+                                The link expires in 24 hours
+                            </p>
+                            <button
+                                onClick={() => setEmailSent(false)}
+                                className="text-blue-500 text-sm mt-6 hover:underline cursor-pointer"
+                            >
+                                Try a different email
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="space-y-6">
+                            <div className="space-y-4">
+                                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                    <HiOutlineMail className="h-4 w-4" />
+                                    <span>Sign in with email</span>
+                                </div>
+                                <InputText
+                                    value={email}
+                                    setValue={setEmail}
+                                    name="email"
+                                    label="Email"
+                                    placeholder="you@example.com"
+                                    validation="email"
+                                />
+                                <SolidButton
+                                    onClick={handleEmailLogin}
+                                    className="w-full"
+                                    isLoading={isLoading}
+                                >
+                                    Send magic link
+                                </SolidButton>
+                            </div>
+
+                            <div className="relative">
+                                <div className="absolute inset-0 flex items-center">
+                                    <span className="w-full border-t" />
+                                </div>
+                                <div className="relative flex justify-center text-xs uppercase">
+                                    <span className="bg-card px-2 text-muted-foreground">
+                                        or continue with
+                                    </span>
+                                </div>
+                            </div>
+
+                            <LogInButton callbackUrl={callbackUrl} />
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }

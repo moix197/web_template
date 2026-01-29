@@ -1,14 +1,39 @@
 import { NotificationContainer } from "@moix197/notifications";
 import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
-import { useParams } from "next/navigation";
-import { useContext, useEffect, useState } from "react";
+import { useParams, useRouter, usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
+import {
+    getCachedConfigs,
+    setCachedConfigs,
+    ConfigState,
+    TenantState,
+    getUserLastTenantSlug,
+    setUserLastTenantSlug,
+} from "@moix197/helpers";
+
+// Context for user-level dashboard data (not tenant-specific)
+// This exposes the list of tenants the user has access to
+export const DashboardRootContext = createContext<{
+    availableTenants: any[];
+} | null>(null);
+
+// Hook to consume DashboardRootContext
+export function useDashboardRoot() {
+    const ctx = useContext(DashboardRootContext);
+    if (!ctx) {
+        throw new Error(
+            "useDashboardRoot must be used within DashboardContext",
+        );
+    }
+    return ctx;
+}
 
 // Import configs for metadata only (icons, etc.) - not for filtering
 import videography_projects from "@/data/config/videography_projects";
-import videography_tasks from "@/data/config/videography_tasks";
+import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
 import weddings from "@/data/config/weddings";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
@@ -28,6 +53,7 @@ import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
 import fileSystemConfig from "@/data/config/fileSystem";
+import commentsConfig from "@/data/config/comments";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -45,8 +71,8 @@ const configMetadata: Record<string, any> = {
     memberships: { icon: (membershipsConfig.data as any)?.icon },
     projects: { icon: (videography_projects.data as any)?.icon },
     tasks: {
-        icon: (videography_tasks.data as any)?.icon,
-        customActions: videography_tasks.itemsTable?.customActions, // Preserve customActions with icons
+        icon: (wedding_videography_tasks.data as any)?.icon,
+        customActions: wedding_videography_tasks.itemsTable?.customActions,
     },
     weddings: { icon: (weddings.data as any)?.icon },
     interests: { icon: (interestsConfig.data as any)?.icon },
@@ -55,34 +81,199 @@ const configMetadata: Record<string, any> = {
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
     invoices: { icon: (invoicesConfig.data as any)?.icon },
     fileSystem: { icon: (fileSystemConfig.data as any)?.icon },
+    comments: { icon: (commentsConfig.data as any)?.icon },
 };
+
+// Reserved paths that don't belong to a tenant (global routes)
+const GLOBAL_ROUTE_PREFIXES = [
+    "/dashboard/workspaces", // Create new workspace
+    "/dashboard/acceptinvite", // Accept invite
+    "/dashboard/settings", // User settings (future)
+    "/dashboard/profile", // User profile (future)
+];
+
+function isGlobalRoute(pathname: string | null): boolean {
+    if (!pathname) return false;
+    return GLOBAL_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
 
 function DashboardContext({ children }: { children: React.ReactNode }) {
     const { tenantSlug } = useParams();
     const { session } = useContext(UserSessionDataContext);
-    const [filteredConfigs, setFilteredConfigs] = useState<any>(null);
-    const [configsLoading, setConfigsLoading] = useState(true);
+    const router = useRouter();
+    const pathname = usePathname();
 
-    // Fetch filtered configs from server on mount
+    // Tenant resolution state (discriminated union)
+    const [tenantState, setTenantState] = useState<TenantState>({
+        status: "idle",
+    });
+
+    // Config loading state
+    const [configState, setConfigState] = useState<ConfigState>({
+        status: "idle",
+    });
+    const requestIdRef = useRef(0);
+
+    // Available tenants - list of tenants the user has access to (single source of truth)
+    // Note: This is different from "userTenants" collection which stores membership records
+    const [availableTenants, setAvailableTenants] = useState<any[]>([]);
+
+    // Effect 1: Tenant Resolution
+    // Priority: Global routes > URL > localStorage > fetch workspaces > new user
     useEffect(() => {
-        // Don't fetch if no tenant selected yet
-        if (!tenantSlug) {
-            setConfigsLoading(false);
+        // Wait for session to be ready
+        if (!session?.user?.id) {
             return;
         }
 
+        // 0. Handle global routes (workspaces/new, acceptinvite, etc.)
+        if (isGlobalRoute(pathname)) {
+            setTenantState({ status: "global" });
+            return;
+        }
+
+        // 1. Skip if already resolved with the correct tenant slug
+        // This prevents skeleton flash when navigating within the same tenant
+        if (
+            tenantSlug &&
+            tenantState.status === "resolved" &&
+            tenantState.tenantSlug === tenantSlug
+        ) {
+            return;
+        }
+
+        // For all other cases, we need to validate against actual tenants
+        setTenantState({ status: "resolving" });
+
+        async function resolveAndValidateTenant() {
+            try {
+                const response = await getCall("/api/getData", {
+                    category: "tenants",
+                });
+                const tenants = response?.result?.value || [];
+
+                // Store tenants as single source of truth
+                setAvailableTenants(tenants);
+
+                if (tenants.length === 0) {
+                    // No tenants - new user
+                    // If on a tenant URL, redirect to base dashboard
+                    if (tenantSlug) {
+                        router.replace("/dashboard");
+                    }
+                    setTenantState({ status: "new_user" });
+                    return;
+                }
+
+                // 1. Check if URL slug is valid
+                if (tenantSlug) {
+                    const validTenant = tenants.find(
+                        (t: any) => t.slug === tenantSlug,
+                    );
+                    if (validTenant) {
+                        // URL slug is valid - use it
+                        setTenantState({
+                            status: "resolved",
+                            tenantSlug: validTenant.slug,
+                        });
+                        setUserLastTenantSlug(
+                            session.user.id,
+                            validTenant.slug,
+                        );
+                        return;
+                    }
+                    // URL slug invalid - fall through to check localStorage or use first tenant
+                }
+
+                // 2. Check localStorage slug
+                const lastSlug = getUserLastTenantSlug(session.user.id);
+                if (lastSlug) {
+                    const validTenant = tenants.find(
+                        (t: any) => t.slug === lastSlug,
+                    );
+                    if (validTenant) {
+                        // localStorage slug is valid - redirect to it
+                        router.replace(`/dashboard/${validTenant.slug}`);
+                        setTenantState({
+                            status: "resolved",
+                            tenantSlug: validTenant.slug,
+                        });
+                        return;
+                    }
+                    // localStorage slug invalid - fall through to use first tenant
+                }
+
+                // 3. Use first available tenant
+                const firstTenant = tenants[0];
+                router.replace(`/dashboard/${firstTenant.slug}`);
+                setTenantState({
+                    status: "resolved",
+                    tenantSlug: firstTenant.slug,
+                });
+                setUserLastTenantSlug(session.user.id, firstTenant.slug);
+            } catch (error) {
+                console.error("Failed to fetch workspaces:", error);
+                setTenantState({
+                    status: "error",
+                    message: "Failed to load workspaces",
+                });
+            }
+        }
+
+        resolveAndValidateTenant();
+    }, [tenantSlug, session?.user?.id, router, pathname]);
+
+    // Effect 2: Config Fetch - only runs when tenant is resolved
+    useEffect(() => {
+        // Only fetch configs when we have a resolved tenant
+        if (tenantState.status !== "resolved") {
+            return;
+        }
+
+        // TypeScript now knows tenantState has tenantSlug
+        const { tenantSlug: resolvedSlug } = tenantState;
+
+        // Wait for session to be ready
+        if (!session?.user?.id) {
+            return;
+        }
+
+        // Increment request ID for race condition detection
+        const currentRequestId = ++requestIdRef.current;
+
+        // Check cache synchronously (instant, no delay)
+        const cached = getCachedConfigs(resolvedSlug, session.user.id);
+
+        if (cached) {
+            // Cache hit - set success immediately with cached data
+            setConfigState({ status: "success", data: cached });
+        } else {
+            // No cache - set loading state
+            setConfigState({ status: "loading" });
+        }
+
+        // Fetch fresh configs in background
         async function fetchFilteredConfigs() {
             try {
                 const response = await getCall("/api/getFilteredConfigs", {
-                    tenantSlug: tenantSlug as string,
+                    tenantSlug: resolvedSlug,
                 });
+
+                // Race condition guard - ignore stale requests
+                if (currentRequestId !== requestIdRef.current) {
+                    return;
+                }
 
                 if (response?.err) {
                     console.error(
                         "Error fetching filtered configs:",
-                        response.err
+                        response.err,
                     );
-                    setConfigsLoading(false);
+                    setConfigState({
+                        status: "error",
+                        message:
+                            response.err?.message || "Failed to load configs",
+                    });
                     return;
                 }
 
@@ -95,9 +286,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             ...config,
                             data: {
                                 ...config.data,
-                                icon: configMetadata[name]?.icon, // Add icon from local
+                                icon: configMetadata[name]?.icon,
                             },
-                            // Preserve customActions with their icons
                             itemsTable: config.itemsTable
                                 ? {
                                       ...config.itemsTable,
@@ -109,7 +299,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                         };
                         return acc;
                     },
-                    {}
+                    {},
                 );
 
                 // Transform enriched configs into the format expected by TenantDataContainer
@@ -117,7 +307,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     common: {
                         categories: Object.entries(enrichedConfigs)
                             .filter(([name]) =>
-                                // Common categories that belong to all industries
                                 [
                                     "users",
                                     "tenants",
@@ -136,22 +325,21 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "filterPresets",
                                     "invoices",
                                     "fileSystem",
-                                ].includes(name)
+                                    "comments",
+                                ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
                     },
                     system: {
                         categories: Object.entries(enrichedConfigs)
                             .filter(([name]) =>
-                                // Wedding-specific categories
-                                ["addons", "invoices"].includes(name)
+                                ["addons", "invoices"].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
                     },
                     weddings: {
                         categories: Object.entries(enrichedConfigs)
                             .filter(([name]) =>
-                                // Wedding-specific categories
                                 [
                                     "projects",
                                     "weddings",
@@ -159,7 +347,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "applied_addons",
                                     "tasks",
                                     "interests",
-                                ].includes(name)
+                                ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
                         apiEndpoints: {
@@ -171,67 +359,175 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                     },
                 };
 
-                setFilteredConfigs(configByTenant);
-                setConfigsLoading(false);
+                // Final race condition check before applying results
+                if (currentRequestId !== requestIdRef.current) {
+                    return;
+                }
+
+                setConfigState({ status: "success", data: configByTenant });
+
+                // Cache the configs for next visit
+                if (session?.user?.id) {
+                    setCachedConfigs(
+                        resolvedSlug,
+                        session.user.id,
+                        configByTenant,
+                    );
+                }
             } catch (error) {
+                // Race condition guard
+                if (currentRequestId !== requestIdRef.current) {
+                    return;
+                }
+
                 console.error("Failed to fetch configs:", error);
-                setConfigsLoading(false);
+                setConfigState({
+                    status: "error",
+                    message:
+                        error instanceof Error
+                            ? error.message
+                            : "Failed to load configs",
+                });
             }
         }
 
         fetchFilteredConfigs();
-    }, [tenantSlug]); // Re-fetch when tenant changes
+    }, [tenantState, session?.user?.id]);
 
-    // If no tenant selected (e.g., at /dashboard root), render without data container
+    // Empty config structure for loading/new user state
+    const emptyConfig = {
+        common: {
+            categories: [{ name: "tenants", config: tenantsConfig }],
+        },
+        weddings: { categories: [] },
+        gyms: { categories: [] },
+        system: { categories: [] },
+    };
 
-    if (!tenantSlug) {
-        // Provide empty context so layout doesn't crash
+    const loadingConfig = {
+        common: { categories: [] },
+        weddings: { categories: [] },
+        gyms: { categories: [] },
+        system: { categories: [] },
+    };
+
+    // Render based on tenant state
+
+    // 0. Global routes - no tenant required, render immediately
+    if (tenantState.status === "global") {
         return (
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{ status: "success", data: null }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
+        );
+    }
+
+    // 1. Still resolving tenant (idle or resolving) - render with loading state
+    // Pass URL slug during resolving so TenantDataContextProvider can set
+    // activeTenant as soon as userTenants arrives (fixes first tenant creation issue)
+    if (tenantState.status === "idle" || tenantState.status === "resolving") {
+        const urlTenantSlug = typeof tenantSlug === "string" ? tenantSlug : "";
+
+        return (
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug={urlTenantSlug}
+                        configByTenant={loadingConfig}
+                        userId={session?.user?.id}
+                        configState={{ status: "loading" }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
+        );
+    }
+
+    // 2. New user - no tenants exist
+    if (tenantState.status === "new_user") {
+        return (
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{
+                            status: "success",
+                            data: null,
+                            isNewUser: true,
+                        }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
+        );
+    }
+
+    // 3. Error loading tenants
+    if (tenantState.status === "error") {
+        return (
+            <DashboardRootContext.Provider value={{ availableTenants }}>
+                <NotificationContainer>
+                    <TenantDataContainer
+                        DataHandlerContainer={DashboardDataContainer}
+                        activeTenantSlug=""
+                        configByTenant={emptyConfig}
+                        userId={session?.user?.id}
+                        configState={{
+                            status: "error",
+                            message: tenantState.message,
+                        }}
+                        userTenants={availableTenants}
+                    >
+                        {children}
+                    </TenantDataContainer>
+                </NotificationContainer>
+            </DashboardRootContext.Provider>
+        );
+    }
+
+    // 4. Tenant resolved - render with configs
+    // TypeScript knows tenantState.status === "resolved" here due to exhaustive checks above
+    const configByTenant =
+        configState.status === "success" ? configState.data : loadingConfig;
+
+    return (
+        <DashboardRootContext.Provider value={{ availableTenants }}>
             <NotificationContainer>
                 <TenantDataContainer
                     DataHandlerContainer={DashboardDataContainer}
-                    activeTenantSlug=""
-                    configByTenant={{
-                        common: {
-                            categories: [
-                                { name: "tenants", config: tenantsConfig },
-                            ],
-                        },
-                        weddings: { categories: [] },
-                        gyms: { categories: [] },
-                    }}
+                    activeTenantSlug={
+                        tenantState.status === "resolved"
+                            ? tenantState.tenantSlug
+                            : ""
+                    }
+                    configByTenant={configByTenant}
                     userId={session?.user?.id}
+                    configState={configState}
+                    userTenants={availableTenants}
                 >
                     {children}
                 </TenantDataContainer>
             </NotificationContainer>
-        );
-    }
-
-    // Show loading while configs are being fetched
-    if (configsLoading || !filteredConfigs) {
-        return (
-            <NotificationContainer>
-                <div className="flex h-screen items-center justify-center bg-primary text-secondary">
-                    <div>Loading workspace...</div>
-                </div>
-            </NotificationContainer>
-        );
-    }
-
-    // Render with filtered configs
-
-    return (
-        <NotificationContainer>
-            <TenantDataContainer
-                DataHandlerContainer={DashboardDataContainer}
-                activeTenantSlug={tenantSlug as string}
-                configByTenant={filteredConfigs}
-                userId={session?.user?.id}
-            >
-                {children}
-            </TenantDataContainer>
-        </NotificationContainer>
+        </DashboardRootContext.Provider>
     );
 }
 

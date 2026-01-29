@@ -1,7 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db";
+import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface CancelScheduledRequest {
@@ -157,9 +157,6 @@ async function cancelScheduledSubscription(
     });
 
     // 8. BROADCAST: Notify tenant owner to refresh data
-    console.log("///////////////////////////////////////");
-    console.log("subscription", subscription);
-    console.log("///////////////////////////////////////");
     await secureBroadcast({
         event: "category:itemDeleted",
         category: "subscriptions",

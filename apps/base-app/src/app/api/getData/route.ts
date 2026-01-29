@@ -1,7 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, checkIfItemExistsOnDb } from "@moix197/db";
-import { getTenantsForUser } from "@moix197/db/server/crud";
+import { getDataFromDb, checkIfItemExistsOnDb, getTenantsForUser } from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -9,14 +8,23 @@ import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
     mergeVisibilityConfig,
     VisibilityContext,
+    prepareVisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
 import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
+import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 
 async function getDataRoute(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
     const paramsObject = Object.fromEntries(searchParams.entries());
-    const { category, data, activeTenantId, filters } = paramsObject;
+    const {
+        category,
+        data,
+        activeTenantId,
+        filters,
+        parentItemId,
+        parentCategory,
+    } = paramsObject;
     let dataFromDb;
 
     const skippedCategoriesFromTenantRole = [
@@ -59,31 +67,33 @@ async function getDataRoute(req: Request): Promise<any> {
             categoryName: category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
+            parentCategory: parentCategory, // ← For scope-based permissions
         }
     );
+
+    // Early return if no fields allowed
+    if (
+        !skippedCategoriesFromTenantRole.includes(category) &&
+        readAllowed.size === 0 &&
+        category !== "roles"
+    ) {
+        return {
+            result: {
+                message: `No readable fields for ${category}`,
+                value: [],
+                allowed: false,
+            },
+        };
+    }
 
     const select = [...readAllowed, "_id"].join(" ");
 
     // Prepare visibility filtering
-    let visibilityContext: VisibilityContext | undefined;
-    let visibilityConfig = undefined;
-
-    // Check if category supports visibility and user has appropriate context
-    const categoryConfig = cfgForCat;
-    if (categoryConfig?.visibility && userTenant?.tenantId) {
-        visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
-
-        // Check if user is tenant owner
-        const isTenantOwner =
-            userTenant?.role === "owner" || userToken?.role === "owner";
-
-        visibilityContext = {
-            userId: userTenant._id,
-            userRole: userTenant?.role || userToken?.role || "user",
-            tenantId: userTenant.tenantId._id || userTenant.tenantId,
-            isTenantOwner,
-        };
-    }
+    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        cfgForCat,
+        userTenant,
+        userToken
+    );
 
     // Parse filters and sorting from URL parameters
     let { filterQuery, sortObject } = parseFiltersAndSort(filters);
@@ -184,6 +194,7 @@ async function getDataRoute(req: Request): Promise<any> {
                     models: basicModels,
                     item: parentItem,
                     userRole: userTenant.role,
+                    industry: userTenant.tenantId.industry,
                 });
 
                 if (!hasAccess) {
@@ -239,14 +250,57 @@ async function getDataRoute(req: Request): Promise<any> {
             modelKey,
             visibilityContext,
             visibilityConfig,
+            categoryConfig: cfgForCat,
             sort: sortObject,
         });
+    }
+
+    // Apply array filtering if configured (for related items with nested arrays)
+    // Backend-driven: Looks up arrayFilter from parent category's config (SECURE)
+    if (parentItemId && parentCategory && dataFromDb) {
+        try {
+            // Get parent category's config
+            const parentCategoryConfig = activeTenantConfigs[parentCategory];
+
+            // Check if parent config has related items defined
+            if (parentCategoryConfig?.forms?.update?.related) {
+                // Find the related item config for the requested category
+                const relatedConfig =
+                    parentCategoryConfig.forms.update.related.find(
+                        (rel: any) => rel.name === category
+                    );
+
+                // Check if this related item has arrayFilter configured
+                if (relatedConfig?.arrayFilter) {
+                    // Fetch parent item to get reference data (e.g., task with meta.segmentId)
+                    const parentItem = await getDataFromDb({
+                        category: parentCategory,
+                        data: { _id: parentItemId },
+                        models: basicModels,
+                    });
+
+                    if (parentItem && parentItem.length > 0) {
+                        // Apply array filtering using arrayFilter from CONFIG (not frontend input)
+                        dataFromDb = await filterNestedArrays(
+                            dataFromDb,
+                            relatedConfig.arrayFilter, // ✅ Trusted config, not user input
+                            parentItem[0],
+                            basicModels
+                        );
+                    }
+                }
+            }
+        } catch (error) {
+            console.error("[getData] Array filtering failed:", error);
+            // Continue without filtering on error (fail-safe)
+        }
     }
 
     return {
         result: {
             message: `${paramsObject.category} data retrieved successfully`,
             value: dataFromDb,
+            allowed: true,
         },
     };
 }

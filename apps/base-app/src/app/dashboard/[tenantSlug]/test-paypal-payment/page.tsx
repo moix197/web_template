@@ -26,12 +26,6 @@ export default function TestPayPalPage() {
     const testPlanId = plans?.[0]?._id;
     const testMerchantAccountId = merchantAccounts?.[0]?._id;
 
-    // Debug: Log the IDs
-    console.log("TestPage: Plan ID:", testPlanId);
-    console.log("TestPage: Merchant Account ID:", testMerchantAccountId);
-    console.log("TestPage: Plans data:", plans);
-    console.log("TestPage: Merchant Accounts data:", merchantAccounts);
-
     const handleSuccess = (orderId: string) => {
         setResult({ success: true, orderId });
         showNotification({

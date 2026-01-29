@@ -7,8 +7,9 @@ export interface AppliedPlanDoc {
     tenantId: Types.ObjectId;
     seqId: number;
 
-    // Project reference
-    projectId: Types.ObjectId;
+    // Parent reference
+    scope?: string;
+    scopeId?: Types.ObjectId;
 
     // Plan reference
     planId: Types.ObjectId;
@@ -50,11 +51,12 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
         },
         seqId: { type: Number, required: true, index: true },
 
-        projectId: {
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
-            required: true,
+            required: false,
             index: true,
+            refPath: 'scope' // Dynamic reference based on scope field
         },
 
         planId: {
@@ -100,10 +102,10 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
 );
 
 // Indexes for performance
-AppliedPlanSchema.index({ tenantId: 1, projectId: 1 }); // Get plan for a project
+AppliedPlanSchema.index({ tenantId: 1, scopeId: 1 }); // Get plan for a scope
 AppliedPlanSchema.index({ tenantId: 1, planId: 1 }); // Analytics per plan type
 AppliedPlanSchema.index({ tenantId: 1, status: 1 }); // Filter by status
-AppliedPlanSchema.index({ tenantId: 1, projectId: 1, status: 1 }); // Active plan for project
+AppliedPlanSchema.index({ tenantId: 1, scopeId: 1, status: 1 }); // Active plan for scope
 
 // Pre-save hook to compute totalPrice from base pricing
 

@@ -6,23 +6,18 @@ export interface AddonDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
     seqId: number;
-
     name: string;
     description?: string;
     basePrice: number;
     tax: number;
     discount: number;
     totalPrice: number;
-
     currency: string;
     unit: string; // "per hour", "per item", "per day", etc.
-
     applicableScopes?: string[]; // Optional: ["projects", "products"] for UI filtering
     status: "active" | "inactive";
-
     createdBy?: Types.ObjectId;
     createdByDisplay?: { name?: string; email?: string };
-
     createdAt: Date;
     updatedAt: Date;
 }
@@ -61,7 +56,7 @@ const AddonSchema = new Schema<AddonDoc>(
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Indexes

@@ -4,9 +4,6 @@ const config: Config = {
     darkMode: "class", // Enable class-based dark mode
     content: [
         "./packages/**/*.{js,ts,jsx,tsx}",
-        ".flowbite-react\\class-list.json",
-        "node_modules/flowbite-react/**/*.{js,ts,jsx,tsx}",
-        "node_modules/flowbite/**/*.{js,ts,jsx,tsx}",
     ],
     theme: {
         extend: {
@@ -14,6 +11,7 @@ const config: Config = {
                 screen: "100svh",
             },
             colors: {
+                // Existing custom colors (KEEP ALL)
                 text: "#000",
                 primary: "var(--color-primary)",
                 "primary-600": "#111827",
@@ -22,11 +20,42 @@ const config: Config = {
                 "third-dark": "var(--color-third-dark)",
                 fourth: "var(--color-fourth)",
                 thirdDark: "#1E3A8A",
-                error: "#ff7171ff",
-                "error-strong": "#c22020ff",
-                success: "#A7F3D0",
-                "success-strong": "#064E3B",
+                error: "var(--color-error)",
+                "error-strong": "var(--color-error-strong)",
+                success: "var(--color-success)",
+                "success-strong": "var(--color-success-strong)",
                 successStrong: "#064E3B",
+
+                // shadcn/ui CSS variables
+                border: "hsl(var(--border))",
+                input: "hsl(var(--input))",
+                ring: "hsl(var(--ring))",
+                background: "hsl(var(--background))",
+                foreground: "hsl(var(--foreground))",
+                destructive: {
+                    DEFAULT: "hsl(var(--destructive))",
+                    foreground: "hsl(var(--destructive-foreground))",
+                },
+                muted: {
+                    DEFAULT: "hsl(var(--muted))",
+                    foreground: "hsl(var(--muted-foreground))",
+                },
+                accent: {
+                    DEFAULT: "hsl(var(--accent))",
+                    foreground: "hsl(var(--accent-foreground))",
+                },
+                popover: {
+                    DEFAULT: "hsl(var(--popover))",
+                    foreground: "hsl(var(--popover-foreground))",
+                },
+                card: {
+                    DEFAULT: "hsl(var(--card))",
+                    foreground: "hsl(var(--card-foreground))",
+                },
+
+                // Custom app colors
+                "gray-hover": "var(--gray-hover)",
+                "sidenav-active": "hsl(var(--sidenav-active))",
             },
             backgroundImage: {
                 paperBg: "url(/images/bg/paper_bg.jpg)",
@@ -45,6 +74,44 @@ const config: Config = {
             },
             fill: {
                 third: "#1D4ED8",
+            },
+            fontSize: {
+                // Body sizes
+                "body-sm": "clamp(0.75rem, 0.35rem + 0.8vw, 0.9rem)", // ~12px -> 14px
+                body: "clamp(0.875rem, 0.45rem + 0.9vw, 1rem)", // ~14px -> 16px
+                "body-lg": "clamp(1rem, 0.55rem + 1vw, 1.125rem)", // ~16px -> 18px
+
+                // Headings
+                h6: "clamp(0.9rem, 0.45rem + 1.2vw, 1rem)", // small heading
+                h5: "clamp(1rem, 0.6rem + 1.4vw, 1.125rem)",
+                h4: "clamp(1.125rem, 0.7rem + 1.6vw, 1.375rem)",
+                h3: "clamp(1.25rem, 0.8rem + 1.8vw, 1.625rem)",
+                h2: "clamp(1.5rem, 0.9rem + 2.1vw, 2rem)",
+                h1: "clamp(1.875rem, 1rem + 2.8vw, 2.75rem)",
+
+                // Utility sizes (if you want the exact traditional names available)
+                xs: "clamp(0.7rem, 0.35rem + 0.6vw, 0.8rem)",
+                sm: "clamp(0.8rem, 0.4rem + 0.7vw, 0.9rem)",
+                base: "clamp(0.9rem, 0.45rem + 0.9vw, 1rem)",
+                lg: "clamp(1.05rem, 0.55rem + 1.1vw, 1.125rem)",
+                xl: "clamp(1.25rem, 0.75rem + 1.6vw, 1.5rem)",
+                "2xl": "clamp(1.5rem, 0.9rem + 2.0vw, 2rem)",
+                "3xl": "clamp(1.875rem, 1.1rem + 2.4vw, 2.5rem)",
+                "4xl": "clamp(2.25rem, 1.4rem + 2.8vw, 3rem)",
+                "5xl": "clamp(2.5rem, 1.6rem + 3.2vw, 3.5rem)",
+            },
+
+            // Optional: default line-heights tuned for readability with fluid sizes
+            lineHeight: {
+                relaxed: "1.6",
+                prose: "1.65",
+            },
+
+            // shadcn/ui border radius
+            borderRadius: {
+                lg: "var(--radius)",
+                md: "calc(var(--radius) - 2px)",
+                sm: "calc(var(--radius) - 4px)",
             },
             keyframes: {
                 // === Fades ===
@@ -200,6 +267,7 @@ const config: Config = {
         },
     },
     plugins: [
+        require("tailwindcss-animate"),
         function ({ addVariant }: { addVariant: Function }) {
             addVariant("child", "& > *");
             addVariant("child-hover", "& > *:hover");

@@ -22,33 +22,22 @@ interface ThemeProviderProps {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setTheme] = useState<Theme>("light");
+    const [theme, setTheme] = useState<Theme>("dark");
     const [mounted, setMounted] = useState(false);
 
-    // Load theme from localStorage on mount
+    // Sync React state with localStorage on mount
+    // Note: The actual DOM class is set by an inline script in layout.tsx
+    // to prevent flash of wrong theme
     useEffect(() => {
         setMounted(true);
         const stored = localStorage.getItem("theme") as Theme | null;
         if (stored) {
             setTheme(stored);
-            if (stored === "dark") {
-                document.documentElement.classList.add("dark");
-            }
-        } else {
-            // Check system preference
-            const prefersDark = window.matchMedia(
-                "(prefers-color-scheme: dark)"
-            ).matches;
-            const initialTheme = prefersDark ? "dark" : "light";
-            setTheme(initialTheme);
-            if (initialTheme === "dark") {
-                document.documentElement.classList.add("dark");
-            }
         }
     }, []);
 
     const toggleTheme = () => {
-        const newTheme = theme === "light" ? "dark" : "light";
+        const newTheme = theme === "dark" ? "light" : "dark";
         setTheme(newTheme);
         localStorage.setItem("theme", newTheme);
 
@@ -59,7 +48,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         }
     };
 
-    // Prevent flash of unstyled content
+    // Prevent hydration mismatch
     if (!mounted) {
         return <>{children}</>;
     }

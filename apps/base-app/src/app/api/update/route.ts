@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { updateItemFromDb, addItemToDb } from "@moix197/db";
+import { updateItemFromDb, addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -8,8 +8,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/src/addValuesFromConfig";
-import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 
 const REALTIME_URL = process.env.REALTIME_URL!; // e.g. http://127.0.0.1:4001
@@ -35,18 +34,30 @@ async function updateDataRoute(req: Request): Promise<any> {
     );
     const cfgForCat = activeTenantConfigs[body.category];
 
-    // Check membership requirement before allowing any field updates
-    if (cfgForCat?.requireMembershipToUpdate) {
-        const modelKey = cfgForCat?.data?.model;
+    const modelKey = cfgForCat?.data?.model;
 
-        // Get current item for membership check and owner bypass
-        const currentItem = await checkIfItemExistsOnDb({
+    // Fetch existing item for membership check AND/OR scope extraction
+    const needsItem =
+        cfgForCat?.requireMembershipToUpdate ||
+        cfgForCat?.data?.scope === "related";
+
+    let currentItem: any = null;
+    let itemScope: string | undefined = undefined;
+
+    if (needsItem) {
+        currentItem = await checkIfItemExistsOnDb({
             category: body.category,
             data: { _id: body.id },
             models: basicModels,
             modelKey,
         });
 
+        // Extract scope for scope-based permissions
+        itemScope = currentItem?.scope;
+    }
+
+    // Check membership requirement before allowing any field updates
+    if (cfgForCat?.requireMembershipToUpdate) {
         // Check if user has permission to update (membership or bypass)
         const hasPermission = await checkUpdatePermission({
             userId: userTenant._id,
@@ -56,6 +67,7 @@ async function updateDataRoute(req: Request): Promise<any> {
             models: basicModels,
             item: currentItem,
             userRole: userTenant.role,
+            industry: userTenant.tenantId.industry,
         });
 
         if (!hasPermission) {
@@ -78,6 +90,7 @@ async function updateDataRoute(req: Request): Promise<any> {
             categoryName: body.category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
+            parentCategory: itemScope, // ← For scope-based permissions
         }
     );
 
@@ -132,7 +145,7 @@ async function updateDataRoute(req: Request): Promise<any> {
         }
     };
 
-    const finalValues = await runConfigActions({
+    const beforeUpdateResult = await runConfigActions({
         config: cfgForCat?.forms?.update?.beforeUpdate,
         values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
         changedFields,
@@ -144,8 +157,8 @@ async function updateDataRoute(req: Request): Promise<any> {
         models: basicModels,
         broadcastCb: broadcastCallback,
     });
-
-    const modelKey = cfgForCat?.data?.model;
+    const finalValues = beforeUpdateResult.resultValues;
+    const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
 
     // Get the old document before updating for membership cleanup
     const oldDoc = await checkIfItemExistsOnDb({
@@ -164,6 +177,7 @@ async function updateDataRoute(req: Request): Promise<any> {
     });
 
     // Run afterUpdate hooks
+    let afterUpdateSideEffects: any[] = [];
     if (cfgForCat?.forms?.update?.afterUpdate) {
         // Get updated document with all fields for hooks
         const updatedDoc = await checkIfItemExistsOnDb({
@@ -174,7 +188,7 @@ async function updateDataRoute(req: Request): Promise<any> {
         });
 
         if (updatedDoc) {
-            await runConfigActions({
+            const afterUpdateResult = await runConfigActions({
                 config: cfgForCat.forms.update.afterUpdate,
                 values: updatedDoc,
                 changedFields, // Pass changed fields for triggerFields check
@@ -186,6 +200,25 @@ async function updateDataRoute(req: Request): Promise<any> {
                 models: basicModels,
                 broadcastCb: broadcastCallback,
             });
+            afterUpdateSideEffects = afterUpdateResult.sideEffects;
+
+            // Execute side effects AFTER successful update
+            const allSideEffects = [
+                ...beforeUpdateSideEffects,
+                ...afterUpdateSideEffects,
+            ];
+            if (allSideEffects.length > 0) {
+                await executeSideEffects(allSideEffects, {
+                    itemData: updatedDoc,
+                    changedFields,
+                    user: {
+                        ...userToken,
+                        userTenant: { ...((userTenant && userTenant) || {}) },
+                    },
+                    models: basicModels,
+                    broadcastCb: broadcastCallback,
+                });
+            }
         }
     }
 
@@ -295,7 +328,7 @@ async function updateDataRoute(req: Request): Promise<any> {
                         };
 
                         // Run the configured hooks
-                        await runConfigActions({
+                        const parentHooksResult = await runConfigActions({
                             config: hookToRun.hooks,
                             values: updatedDoc,
                             user: {
@@ -309,6 +342,25 @@ async function updateDataRoute(req: Request): Promise<any> {
                             models: basicModels,
                             broadcastCb: broadcastCallback,
                         });
+
+                        // Execute side effects from parent hooks
+                        if (parentHooksResult.sideEffects.length > 0) {
+                            await executeSideEffects(
+                                parentHooksResult.sideEffects,
+                                {
+                                    itemData: updatedDoc,
+                                    user: {
+                                        ...userToken,
+                                        userTenant: {
+                                            ...((userTenant && userTenant) ||
+                                                {}),
+                                        },
+                                    },
+                                    models: basicModels,
+                                    broadcastCb: broadcastCallback,
+                                }
+                            );
+                        }
                     }
                 }
             }
