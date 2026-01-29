@@ -38,6 +38,7 @@ interface InputTextProps {
     operationType?: string;
     cb?: any;
     calculatedFieldDependencies?: string[];
+    hasReceivedData?: boolean;
     getCalculatedFieldValue?: (fieldName: string) => any;
 }
 
@@ -59,6 +60,7 @@ function InputText({
     disable = false,
     cb,
     toolTipData = "",
+    hasReceivedData = false,
     calculatedFieldDependencies,
     getCalculatedFieldValue,
 }: InputTextProps) {
@@ -70,6 +72,7 @@ function InputText({
         name,
         value,
         operationType,
+        hasReceivedData,
         cb,
         calculatedFieldDependencies,
         getCalculatedFieldValue,
@@ -156,6 +159,7 @@ function InputText({
                         className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
+
                     {saveState.status !== "saving" && (
                         <SaveStatusIndicator saveState={saveState} />
                     )}
@@ -198,7 +202,6 @@ function InputText({
                             }
                         }}
                         onChange={(e) => {
-                            console.log("e", e);
                             let hasError = validate(e.target.value);
                             if (hasError) return;
                             let newVal: any = "";

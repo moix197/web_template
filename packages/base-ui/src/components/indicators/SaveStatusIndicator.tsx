@@ -20,8 +20,8 @@ export function SaveStatusIndicator({
 }: SaveStatusIndicatorProps) {
     const { status } = saveState;
 
-    // Don't render anything for idle state
-    if (status === "idle") {
+    // Don't render anything for idle or initializing states
+    if (status === "idle" || status === "initializing") {
         return null;
     }
 

@@ -16,6 +16,8 @@ export interface UseAutoSaveOptions {
     /** Operation type - only "update" triggers auto-save */
     operationType?: string;
 
+    hasReceivedData?: boolean;
+
     /** Callback function to save data */
     cb?: (data: any) => Promise<AutoSaveResponse>;
 
@@ -76,7 +78,8 @@ export interface UseAutoSaveReturn {
  * Hook for auto-save behavior in form inputs
  *
  * Uses a state machine pattern with discriminated union for clean status tracking:
- * - idle: Initial state, no pending changes
+ * - initializing: Waiting for initial data to load (prevents false "modified" state)
+ * - idle: Data loaded, no pending changes
  * - modified: User changed value, not saved yet
  * - saving: Save operation in progress
  * - saved: Save succeeded (includes response, auto-transitions to idle after 2s)
@@ -87,6 +90,7 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         name,
         value,
         operationType,
+        hasReceivedData,
         cb,
         calculatedFieldDependencies,
         getCalculatedFieldValue,
@@ -101,64 +105,50 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const latestValueRef = useRef(value); // Ref for immediate access in triggerSave (avoids stale closure)
 
     // Single source of truth - discriminated union state
-    const [saveState, setSaveState] = useState<AutoSaveState>({ status: "idle" });
+    // Start in "initializing" to prevent false "modified" during async data load
+    const [saveState, setSaveState] = useState<AutoSaveState>({
+        status: "initializing",
+    });
 
     // Timeout refs for auto-clearing feedback
     const successTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const errorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    // --- REFINED INITIAL SYNC LOGIC ---
+    // --- INITIALIZING / MODIFIED STATE LOGIC ---
 
-    // Flag to ensure we only sync initial data once (when it's loaded from outside)
-    const isInitialValueSetRef = useRef(false);
-
-    // Ref to track if the component has mounted (to skip first render)
+    // Ref to track if the component has mounted
     const isMountedRef = useRef(false);
 
     useEffect(() => {
         if (operationType !== "update") return;
 
-        // On mount, set isMountedRef to true and mark as initialized.
-        // With conditional rendering in BasicForm, components now mount with correct data,
-        // so we can safely treat the initial value (even if empty) as the real value.
+        // Track mount state
         if (!isMountedRef.current) {
             isMountedRef.current = true;
-            isInitialValueSetRef.current = true; // Always set, even if value is empty
+        }
+
+        // Handle "initializing" state: sync latestValue but don't show "modified"
+        if (saveState.status === "initializing") {
+            // Sync latestValue if value has changed (initial data arriving)
+            if (value !== latestValueRef.current) {
+                setLatestValue(value);
+                latestValueRef.current = value;
+            }
+            // Transition to "idle" after mount (we've captured the initial value)
+            // Use a microtask to ensure we don't transition too early
+            if (isMountedRef.current && hasReceivedData) {
+                setSaveState({ status: "idle" });
+            }
             return;
         }
 
-        // Handle case 2: Data loads after mount (e.g., in a subsequent render)
-        // If external data is loaded AND latestValue hasn't been synced AND the new value is different from the current saved value.
-        if (!isInitialValueSetRef.current) {
-            // Check if the new 'value' is different from what was set initially AND it's not empty (a real data load).
-            // We use the initial value of latestValueRef (which is the value on mount) for comparison.
-            if (
-                value !== latestValueRef.current &&
-                value !== null &&
-                value !== undefined &&
-                value !== ""
-            ) {
-                // This is the initial data load from the server/parent state.
-                setLatestValue(value);
-                latestValueRef.current = value; // Keep ref in sync
-                isInitialValueSetRef.current = true;
-                // Important: Do NOT transition to "modified" here, as this is NOT user input.
-                return;
-            }
-        }
-
-        // Handle case 3: User interaction (always check against latestValue)
-        // If we are past the initial sync AND the current value differs from the last saved value
-        if (isInitialValueSetRef.current && value !== latestValueRef.current) {
-            // This is a user change (typing/pasting) after the initial data has been loaded/synced.
-            // Only transition to modified if we're in idle state (don't interrupt saving/saved/error states)
-            if (saveState.status === "idle") {
-                setSaveState({ status: "modified" });
-            }
+        // Handle "idle" state: user changes trigger "modified"
+        if (saveState.status === "idle" && value !== latestValueRef.current) {
+            setSaveState({ status: "modified" });
         }
     }, [value, operationType, saveState.status]);
 
-    // --- END OF REFINED INITIAL SYNC LOGIC ---
+    // --- END OF INITIALIZING / MODIFIED STATE LOGIC ---
 
     // Cleanup timeouts on unmount
     useEffect(() => {
@@ -187,8 +177,11 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                 return;
             }
 
-            // Ensure initial value is considered 'set' now that we are saving
-            isInitialValueSetRef.current = true;
+            // Ensure we're past initializing state if someone calls triggerSave early
+            if (saveState.status === "initializing") {
+                latestValueRef.current = value;
+                setLatestValue(value);
+            }
 
             // Don't save if no callback provided
             if (!cb) {
@@ -290,8 +283,13 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
 
                     // Auto-transition to modified (if changes) or idle after 3 seconds
                     errorTimeoutRef.current = setTimeout(() => {
-                        const stillHasChanges = latestValueRef.current !== value;
-                        setSaveState(stillHasChanges ? { status: "modified" } : { status: "idle" });
+                        const stillHasChanges =
+                            latestValueRef.current !== value;
+                        setSaveState(
+                            stillHasChanges
+                                ? { status: "modified" }
+                                : { status: "idle" },
+                        );
                     }, 3000);
                 }
             } catch (err) {
@@ -308,7 +306,11 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
                 // Auto-transition to modified (if changes) or idle after 3 seconds
                 errorTimeoutRef.current = setTimeout(() => {
                     const stillHasChanges = latestValueRef.current !== value;
-                    setSaveState(stillHasChanges ? { status: "modified" } : { status: "idle" });
+                    setSaveState(
+                        stillHasChanges
+                            ? { status: "modified" }
+                            : { status: "idle" },
+                    );
                 }, 3000);
             }
         },
