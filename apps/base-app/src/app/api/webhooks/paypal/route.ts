@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db";
+import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import {
     PayPalProvider,
     processPaymentWebhook,
@@ -8,7 +8,7 @@ import {
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,
     calculatePeriodEnd,
-} from "@moix197/payments";
+} from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface WebhookResponse {
@@ -51,18 +51,15 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
         const body = await req.text();
         const webhookEvent: PayPalWebhookEvent = JSON.parse(body);
 
-        console.log("PayPal webhook received:", {
-            eventType: webhookEvent.event_type,
-            eventId: webhookEvent.id,
-        });
-
         const eventType = webhookEvent.event_type;
         const systemTenantId = process.env.SYSTEM_TENANT_ID!;
 
         // SECURITY: Verify webhook signature BEFORE processing ANY events
         const webhookId = process.env.PAYPAL_WEBHOOK_ID;
         if (!webhookId) {
-            console.error("SECURITY: PAYPAL_WEBHOOK_ID not configured - rejecting webhook");
+            console.error(
+                "SECURITY: PAYPAL_WEBHOOK_ID not configured - rejecting webhook"
+            );
             return {
                 status: "error",
                 message: "Webhook verification not configured",
@@ -70,7 +67,9 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
         }
 
         // Determine which tenant's merchant account to use for verification
-        const isSubscriptionEvent = eventType.startsWith("BILLING.SUBSCRIPTION") || eventType === "PAYMENT.SALE.COMPLETED";
+        const isSubscriptionEvent =
+            eventType.startsWith("BILLING.SUBSCRIPTION") ||
+            eventType === "PAYMENT.SALE.COMPLETED";
         let verificationTenantId = systemTenantId; // Default to SYSTEM tenant for subscriptions
 
         // For one-time payment events, extract tenant from custom_id
@@ -107,7 +106,10 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
         });
 
         if (!merchantAccounts || merchantAccounts.length === 0) {
-            console.error("SECURITY: No PayPal merchant account found for tenant:", verificationTenantId);
+            console.error(
+                "SECURITY: No PayPal merchant account found for tenant:",
+                verificationTenantId
+            );
             return {
                 status: "error",
                 message: "Payment provider not configured",
@@ -144,7 +146,10 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
             };
         }
 
-        console.log("✓ Webhook signature verified for tenant:", verificationTenantId);
+        console.log(
+            "✓ Webhook signature verified for tenant:",
+            verificationTenantId
+        );
 
         // Handle subscription events
         if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED") {
@@ -158,6 +163,58 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
                 },
                 { getDataFromDb, updateItemFromDb }
             );
+
+            // Handle mid-trial upgrade: clear trial flag and unfreeze tenant
+            if (result.subscription?.meta?.trial?.isTrial) {
+                console.log(
+                    `[Webhook] Subscription ${result.subscription._id} was upgraded from trial`
+                );
+
+                // Clear trial flag (keep dates for analytics)
+                await updateItemFromDb({
+                    category: "subscriptions",
+                    id: result.subscription._id.toString(),
+                    data: {
+                        "meta.trial.isTrial": false,
+                        // Keep meta.trial.startDate and meta.trial.endDate for historical records
+                    },
+                    models: basicModels,
+                });
+
+                console.log(
+                    `[Webhook] Cleared trial flag for subscription ${result.subscription._id}`
+                );
+
+                // Check if tenant was frozen and unfreeze it
+                const tenants = await getDataFromDb({
+                    category: "tenants",
+                    data: { _id: result.subscription.parent_id },
+                    models: basicModels,
+                });
+
+                const tenant = tenants?.[0];
+
+                if (tenant && tenant.status === "disabled") {
+                    await updateItemFromDb({
+                        category: "tenants",
+                        id: result.subscription.parent_id.toString(),
+                        data: { status: "active" },
+                        models: basicModels,
+                    });
+
+                    console.log(
+                        `[Webhook] Unfroze tenant ${result.subscription.parent_id} after trial upgrade`
+                    );
+
+                    // Broadcast tenant reactivation for real-time UI updates
+                    await secureBroadcast({
+                        event: "category:itemUpdated",
+                        category: "tenants",
+                        itemId: result.subscription.parent_id.toString(),
+                        tenantId: result.subscription.parent_id.toString(),
+                    });
+                }
+            }
 
             // Cancel old active subscriptions for this tenant
             // Mirrors the afterNew hook logic from subscriptions.ts
@@ -236,7 +293,10 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
             // Keep status as "active" so user retains access until period ends
             // Phase 10 (BullMQ) will set status to "cancelled" when cancelAt arrives
             const updateData: any = {};
-            if (!result.subscription.cancelAt && result.subscription.currentPeriodEnd) {
+            if (
+                !result.subscription.cancelAt &&
+                result.subscription.currentPeriodEnd
+            ) {
                 updateData.cancelAt = result.subscription.currentPeriodEnd;
             }
 
@@ -265,7 +325,8 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
 
             return {
                 status: "processed",
-                message: "Subscription will remain active until end of billing period",
+                message:
+                    "Subscription will remain active until end of billing period",
                 invoiceStatus: result.subscription.status,
             };
         }
@@ -300,7 +361,8 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
             // Get subscription first
             const { subscription } = await updateSubscriptionFromWebhook(
                 {
-                    providerSubscriptionId: webhookEvent.resource.billing_agreement_id,
+                    providerSubscriptionId:
+                        webhookEvent.resource.billing_agreement_id,
                     subscriptionData: {}, // Will update lastBilledAt in createRecurringInvoiceAndTransaction
                     tenantId: systemTenantId,
                     models: basicModels,
@@ -339,7 +401,9 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
                         amount: parseFloat(
                             webhookEvent.resource.amount?.value || "0"
                         ),
-                        currency: webhookEvent.resource.amount?.currency_code || "USD",
+                        currency:
+                            webhookEvent.resource.amount?.currency_code ||
+                            "USD",
                         tenantId: systemTenantId,
                         provider: "paypal",
                         meta: webhookEvent,
@@ -481,8 +545,7 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
         console.error("Error processing PayPal webhook:", error);
         return {
             status: "error",
-            message:
-                error instanceof Error ? error.message : "Unknown error",
+            message: error instanceof Error ? error.message : "Unknown error",
         };
     }
 }

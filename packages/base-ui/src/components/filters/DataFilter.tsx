@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
-import { Button, Card } from "flowbite-react";
+import { Card } from "../ui/card";
 import InputText from "@moix197/forms/src/components/InputText";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
@@ -35,6 +35,10 @@ interface DataFilterProps {
     children?: React.ReactNode;
     initialFilters?: Record<string, any>;
     presetManager?: PresetManagerConfig;
+    renderCustomFilters?: (
+        handleFilterChange: (name: string, value: any) => void,
+        filters: Record<string, any>
+    ) => React.ReactNode;
 }
 
 function DataFilter({
@@ -45,6 +49,7 @@ function DataFilter({
     children,
     initialFilters = {},
     presetManager,
+    renderCustomFilters,
 }: DataFilterProps) {
     const [filters, setFilters] = useState<Record<string, any>>(initialFilters);
     const [isExpanded, setIsExpanded] = useState(false);
@@ -157,7 +162,7 @@ function DataFilter({
 
             {/* Filter Panel */}
             {isExpanded && (
-                <Card className="border border-gray-600 bg-primary">
+                <Card className="border border-gray-600 bg-primary p-4">
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 mb-4">
                             <FaSearchAlt className="w-4 h-4 text-secondary" />
@@ -209,6 +214,13 @@ function DataFilter({
                                     />
                                 </div>
                             ))}
+
+                            {/* Render custom filters */}
+                            {renderCustomFilters &&
+                                renderCustomFilters(
+                                    handleFilterChange,
+                                    filters
+                                )}
                         </div>
 
                         <div className="flex justify-between items-center pt-4 border-t border-gray-600">
@@ -223,21 +235,21 @@ function DataFilter({
                             </span>
 
                             <div className="flex gap-2">
-                                <Button
+                                <SolidButton
                                     color="light"
                                     size="sm"
                                     onClick={handleClearFilters}
                                     disabled={!hasActiveFilters}
                                 >
                                     Clear All
-                                </Button>
-                                <Button
+                                </SolidButton>
+                                <SolidButton
                                     color="blue"
                                     size="sm"
                                     onClick={toggleExpanded}
                                 >
                                     Done
-                                </Button>
+                                </SolidButton>
                             </div>
                         </div>
                     </div>

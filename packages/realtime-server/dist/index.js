@@ -42,7 +42,9 @@ app.post("/broadcast", (req, res) => {
     if (targetUserTenantIds && Array.isArray(targetUserTenantIds)) {
         targetUserTenantIds.forEach((userId) => {
             const room = userRoomFor(userId);
-            (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
+            (excludeSocketId
+                ? io.to(room).except(excludeSocketId)
+                : io.to(room)).emit(event, payload);
         });
         console.log(`[HTTP] batch broadcast → ${targetUserTenantIds.length} users for ${event}`);
         return res.json({ ok: true, recipients: targetUserTenantIds.length });
@@ -50,7 +52,9 @@ app.post("/broadcast", (req, res) => {
     // Priority 2: Single user broadcast (SECURE)
     if (targetUserTenantId) {
         const room = userRoomFor(targetUserTenantId);
-        (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(event, payload);
+        (excludeSocketId
+            ? io.to(room).except(excludeSocketId)
+            : io.to(room)).emit(event, payload);
         console.log(`[HTTP] user broadcast → ${targetUserTenantId} for ${event}`);
         return res.json({ ok: true, recipients: 1 });
     }
@@ -90,7 +94,6 @@ io.use(async (socket, next) => {
         }
         // Validate session and fetch userTenantId from API
         // The API will use NextAuth to validate the session token
-        console.log("cookieHeader", cookieHeader);
         const response = await fetch(`${API_URL}/api/getUserTenantForSocket?tenantId=${encodeURIComponent(tenantId)}`, {
             method: "GET",
             headers: {
@@ -115,12 +118,6 @@ io.use(async (socket, next) => {
         // Auto-join both tenant and user rooms
         socket.join(roomFor(tenantId));
         socket.join(userRoomFor(userTenantId));
-        console.log("[WS] Authenticated socket:", {
-            socketId: socket.id,
-            userId,
-            tenantId,
-            userTenantId,
-        });
         next();
     }
     catch (error) {

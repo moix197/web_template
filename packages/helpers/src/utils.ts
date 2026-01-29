@@ -11,12 +11,51 @@ function slugify(input: string): string {
 
 function getByPath(source: any, path: string) {
     if (!source || typeof path !== "string") return undefined;
-    return path
-        .split(".")
-        .reduce(
-            (acc: any, key: string) => (acc == null ? acc : acc[key]),
-            source
-        );
+
+    const keys = path.split(".");
+    let current: any = source;
+
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+
+        if (key === "*") {
+            // Wildcard: current must be an array
+            if (!Array.isArray(current)) {
+                return undefined;
+            }
+
+            // If this is the last key, return the array itself
+            if (i === keys.length - 1) {
+                return current;
+            }
+
+            // Otherwise, extract the remaining path from each array element
+            const remainingPath = keys.slice(i + 1).join(".");
+            const results: any[] = [];
+
+            for (const item of current) {
+                const value = getByPath(item, remainingPath);
+                if (value !== undefined) {
+                    // If nested result is also an array, flatten it
+                    if (Array.isArray(value)) {
+                        results.push(...value);
+                    } else {
+                        results.push(value);
+                    }
+                }
+            }
+
+            return results.length > 0 ? results : undefined;
+        }
+
+        // Normal key access
+        if (current == null) {
+            return undefined;
+        }
+        current = current[key];
+    }
+
+    return current;
 }
 
 function setNestedValue(obj: any, path: string, value: any): void {
@@ -229,6 +268,87 @@ function getLocalStorage<T = any>(key: string, defaultValue?: T): T | null {
     }
 }
 
+/**
+ * Parse date string to Date object
+ * Supports multiple formats: MM/DD/YYYY, DD-MM-YYYY, YYYY-MM-DD, etc.
+ * @param dateStr - Date string to parse
+ * @returns Date object or null if parsing fails
+ */
+function parseDate(dateStr: string): Date | null {
+    if (!dateStr) return null;
+
+    // Try standard Date parsing first
+    const date = new Date(dateStr);
+    if (!isNaN(date.getTime())) {
+        return date;
+    }
+
+    // Try common formats
+    const formats = [
+        /(\d{2})\/(\d{2})\/(\d{4})/, // MM/DD/YYYY or DD/MM/YYYY
+        /(\d{4})-(\d{2})-(\d{2})/, // YYYY-MM-DD
+        /(\d{2})-(\d{2})-(\d{4})/, // DD-MM-YYYY or MM-DD-YYYY
+    ];
+
+    for (const format of formats) {
+        const match = dateStr.match(format);
+        if (match) {
+            // Try to determine date format context
+            const [, a, b, c] = match;
+
+            // If year is first (YYYY-MM-DD)
+            if (c.length === 2 || parseInt(a) > 31) {
+                const parsed = new Date(`${a}-${b}-${c}`);
+                if (!isNaN(parsed.getTime())) return parsed;
+            }
+
+            // Try MM/DD/YYYY
+            const parsed1 = new Date(`${c}-${a}-${b}`);
+            if (!isNaN(parsed1.getTime())) return parsed1;
+
+            // Try DD/MM/YYYY
+            const parsed2 = new Date(`${c}-${b}-${a}`);
+            if (!isNaN(parsed2.getTime())) return parsed2;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Parse number string to number
+ * Handles currency symbols, commas, etc.
+ * @param numStr - Number string to parse (e.g., "$1,234.56")
+ * @returns Number or null if parsing fails
+ */
+function parseNumber(numStr: string): number | null {
+    if (!numStr) return null;
+
+    // Remove currency symbols and commas
+    const cleaned = numStr.replace(/[$,£€¥]/g, "").trim();
+    const num = parseFloat(cleaned);
+    return isNaN(num) ? null : num;
+}
+
+/**
+ * Interpolate string template with data values
+ * Replaces {field.path} placeholders with actual values from data object
+ * @param template - String template with {field} placeholders
+ * @param data - Data object to extract values from
+ * @returns Interpolated string
+ */
+function interpolateString(
+    template: string,
+    data: Record<string, any>
+): string {
+    if (!template) return "";
+
+    return template.replace(/\{([^}]+)\}/g, (match, path) => {
+        const value = getByPath(data, path.trim());
+        return value !== undefined ? String(value) : match;
+    });
+}
+
 export {
     slugify,
     getByPath,
@@ -246,4 +366,7 @@ export {
     isEncrypted,
     setLocalStorage,
     getLocalStorage,
+    parseDate,
+    parseNumber,
+    interpolateString,
 };

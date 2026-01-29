@@ -5,6 +5,7 @@ const tenants = {
         pluralName: "workspaces",
         hideFromNav: true,
     },
+    skipRoleCheckForCreate: true, // Anyone authenticated can create workspace
     /*access: { you can handle access from here if needed
         system: {
             create: [],
@@ -66,9 +67,26 @@ const tenants = {
             staticValues: {
                 status: "active",
                 tenantId: process.env.SYSTEM_TENANT_ID, //Replace with the actual system Tenant id
-                parentModel: "tenants",
+                parentModel: "Tenant",
                 ownerType: "tenant",
                 planId: process.env.SYSTEM_DEFAULT_PLAN_ID, // Replace with actual FREE TIER plan ID
+                // Trial tracking in meta field (sparse data - only free plan uses this)
+                meta: {
+                    trial: {
+                        isTrial: true,
+                        startDate: new Date(),
+                        endDate: new Date(
+                            Date.now() +
+                                parseInt(
+                                    process.env.TRIAL_DURATION_DAYS || "30",
+                                ) *
+                                    24 *
+                                    60 *
+                                    60 *
+                                    1000,
+                        ),
+                    },
+                },
             },
             fromDbValues: [
                 {
@@ -131,26 +149,28 @@ const tenants = {
             isActive: false,
             isSystem: false,
         },
-        new: [
-            {
-                name: "name",
-                label: "Workspace name",
-                placeholder: "Enter your workspace name here",
-                type: "text",
-                validation: "letters",
-            },
-            {
-                name: "industry",
-                label: "Industry",
-                type: "select",
-                validation: "text",
-                defaultValue: "weddings",
-                options: [
-                    { value: "weddings", name: "Weddings" },
-                    { value: "gyms", name: "Gyms" },
-                ],
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Workspace name",
+                    placeholder: "Enter your workspace name here",
+                    type: "text",
+                    validation: "text",
+                },
+                {
+                    name: "industry",
+                    label: "Industry",
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "weddings",
+                    options: [
+                        { value: "weddings", name: "Weddings" },
+                        { value: "gyms", name: "Gyms" },
+                    ],
+                },
+            ],
+        },
         update: {
             //hasSepareteActivationToggle: true,
             related: [

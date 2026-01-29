@@ -84,7 +84,11 @@ function buildErrorMessageFromArray(errResult: any[]) {
 	return filteredValues;
 }*/
 
-type FieldDef = { name: string; validation: string };
+type FieldDef = {
+    name: string;
+    validation: string;
+    required?: boolean;  // Optional, defaults to true when undefined
+};
 type ArraySection = { name: string; values: FieldDef[] };
 type FieldListSection = { name: string; values: FieldDef[] };
 type FormsDef = {
@@ -234,15 +238,18 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
             // Build validation map from schema
             const itemValidationMap = (section.values || []).reduce(
                 (acc: Record<string, any>, f) => {
-                    acc[f.name] = f.validation;
+                    acc[f.name] = {
+                        validation: f.validation,
+                        required: f.required !== false,  // Default to true if undefined
+                    };
                     return acc;
                 },
                 {} as Record<string, any>
             );
 
             // enforce technical fields when present
-            itemValidationMap["_id"] = "objectId";
-            itemValidationMap["isActive"] = "boolean";
+            itemValidationMap["_id"] = { validation: "objectId", required: true };
+            itemValidationMap["isActive"] = { validation: "boolean", required: true };
 
             const allowedItemKeys = new Set(Object.keys(itemValidationMap));
             const cleaned: any[] = [];
@@ -297,12 +304,15 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         const validationMap = validFields
             .filter((f) => f.name in providedTop)
             .reduce((acc, f) => {
-                acc[f.name] = f.validation;
+                acc[f.name] = {
+                    validation: f.validation,
+                    required: f.required !== false,  // Default to true if undefined
+                };
                 return acc;
             }, {} as Record<string, any>);
 
         if (allowIsActiveToggle && "isActive" in providedTop) {
-            validationMap.isActive = "boolean"; // accept { isActive: true/false }
+            validationMap.isActive = { validation: "boolean", required: true }; // accept { isActive: true/false }
         }
 
         // Convert string dates to Date objects before validation

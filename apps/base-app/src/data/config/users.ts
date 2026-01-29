@@ -30,7 +30,9 @@ const users = {
         defaultValues: {
             isActive: false,
         },
-        new: [],
+        create: {
+            values: [],
+        },
         update: {
             values: [
                 {

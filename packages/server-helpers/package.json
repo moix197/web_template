@@ -1,0 +1,23 @@
+{
+  "name": "@moix197/server-helpers",
+  "version": "0.0.1",
+  "description": "Server-only helper functions for lifecycle hooks, relationships, and notifications",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@moix197/helpers": "*",
+    "@moix197/db": "*",
+    "@moix197/mailer": "*",
+    "mongoose": "^8.8.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

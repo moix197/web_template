@@ -14,12 +14,12 @@ export function useDashboardData(
     setData: (v: any) => void,
     individualItem: string | any | null = null,
     individualFilter: Record<string, any> | null = null,
-    filters: Record<string, any> | null = null
+    filters: Record<string, any> | null = null,
 ) {
     const ctx = useContext(DashboardDataContext);
     if (!ctx) {
         throw new Error(
-            "useDashboardData must be used within DashboardDataContainer"
+            "useDashboardData must be used within DashboardDataContainer",
         );
     }
 
@@ -33,7 +33,7 @@ export function useDashboardData(
     // Only watch ctx[category] when NOT using filters or sorting
     // Use stable reference to prevent dependency array size changes
     const watchedCategoryData = useMemo(() => {
-        return (hasFilters || hasSorting) ? null : ctx[category];
+        return hasFilters || hasSorting ? null : ctx[category];
     }, [hasFilters, hasSorting, ctx, category]);
 
     useEffect(() => {
@@ -49,6 +49,12 @@ export function useDashboardData(
 
         const apply = (val: any) => {
             if (individualItem && Array.isArray(val)) {
+                // If array is empty, data is still loading - don't set to null
+                // This prevents false redirects before backend data arrives
+                if (val.length === 0) {
+                    return; // Keep current state (usually {})
+                }
+
                 const found =
                     val.find((item: any) => {
                         if (typeof individualItem == "string") {
@@ -93,17 +99,17 @@ export function useDashboardData(
         const currentReq = ++reqIdRef.current;
 
         (async () => {
-            const fetched = await ctx.getAllItems(
+            const data = await ctx.getAllItems(
                 category,
                 individualFilter,
-                mergedFilters
+                mergedFilters,
             );
 
             if (cancelled) return;
             if (currentReq !== reqIdRef.current) return;
             // Only apply if we got actual data (not undefined from inflight request)
-            if (fetched !== undefined) {
-                apply(fetched);
+            if (data?.data !== undefined) {
+                apply(data.data);
             }
         })();
 

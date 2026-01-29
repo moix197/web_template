@@ -11,6 +11,25 @@ const weddings = {
         pluralName: "Weddings",
         icon: FaRing,
         scope: "all",
+        hideFromNav: true,
+        navParent: "video_projects", // Nest under Video Projects
+        navOrder: 2, // Second child under parent
+    },
+    preventNewItemFromCategoryPage: true,
+    commandPaletteConfig: {
+        // Optional: Parent Relationship
+        enabled: true, // Enable/disable (default: true)
+        showParent: true, // Show parent item (default: true)
+        showSiblings: true, // Show sibling items (default: true)
+        maxSiblings: 5, // Limit siblings (default: 5)
+        parentRelationship: {
+            category: "projects", // Dynamic parent category from scope field
+            foreignKey: "scopeId", // Field in task that links to parent
+            parentKey: "_id", // Field in parent to match (default: "_id")
+        },
+    },
+    views: {
+        enabled: true,
     },
     itemsTable: {
         values: [
@@ -29,6 +48,9 @@ const weddings = {
     beforeNew: [
         {
             type: "addValue",
+            staticValues: {
+                scope: "projects",
+            },
             userValues: {
                 tenantId: "userTenant.tenantId",
             },
@@ -38,7 +60,7 @@ const weddings = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "projectId",
+                            value: "scopeId",
                         },
                     ],
                     valuesToUse: [
@@ -51,10 +73,29 @@ const weddings = {
             ],
         },
     ],
+    afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "has_data",
+                "from.kind": "projects",
+                "to.kind": "weddings",
+            },
+            insertedItemValues: {
+                "from.id": "scopeId", // Project ID
+                "to.id": "_id", // Wedding ID
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+    ],
     forms: {
         read: {
             values: [
-                { name: "projectId" },
+                { name: "scope" },
+                { name: "scopeId" },
                 { name: "eventDate" },
                 { name: "timezone" },
                 { name: "coverageHours" },
@@ -72,62 +113,70 @@ const weddings = {
                 { name: "seqId" },
             ],
         },
-        new: [
-            {
-                name: "projectId",
-                label: "Project",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "title",
-                options: "projects",
-                required: true,
-            },
-            {
-                name: "eventDate",
-                label: "Event Date",
-                type: "date",
-                dateView: "full",
-                validation: "date",
-                placeholder: "Main wedding date",
-                required: true,
-            },
-            {
-                name: "city",
-                label: "City",
-                type: "text",
-                validation: "textAllowEmptyString",
-                placeholder: "e.g., Houston",
-            },
-            {
-                name: "couple.partnerA",
-                label: "First Partner",
-                type: "text",
-                validation: "textAllowEmptyString",
-                placeholder: "e.g., John Smith",
-            },
-            {
-                name: "couple.partnerB",
-                label: "Second Partner",
-                type: "text",
-                validation: "textAllowEmptyString",
-                placeholder: "e.g., Jane Smith",
-            },
-            {
-                name: "coverageHours",
-                label: "Coverage Hours",
-                type: "number",
-                validation: "number",
-                placeholder: "Total hours of coverage",
-            },
-            {
-                name: "notes",
-                label: "Notes",
-                type: "textarea",
-                validation: "textAllowEmptyString",
-                placeholder: "General wedding notes and details...",
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "scope",
+                    type: "hidden",
+                    defaultValue: "projects",
+                    validation: "text",
+                },
+                {
+                    name: "scopeId",
+                    label: "Project",
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "title",
+                    options: "projects",
+                    required: true,
+                },
+                {
+                    name: "eventDate",
+                    label: "Event Date",
+                    type: "date",
+                    dateView: "full",
+                    validation: "date",
+                    placeholder: "Main wedding date",
+                    required: true,
+                },
+                {
+                    name: "city",
+                    label: "City",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                    placeholder: "e.g., Houston",
+                },
+                {
+                    name: "couple.partnerA",
+                    label: "First Partner",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                    placeholder: "e.g., John Smith",
+                },
+                {
+                    name: "couple.partnerB",
+                    label: "Second Partner",
+                    type: "text",
+                    validation: "textAllowEmptyString",
+                    placeholder: "e.g., Jane Smith",
+                },
+                {
+                    name: "coverageHours",
+                    label: "Coverage Hours",
+                    type: "number",
+                    validation: "price",
+                    placeholder: "Total hours of coverage",
+                },
+                {
+                    name: "notes",
+                    label: "Notes",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                    placeholder: "General wedding notes and details...",
+                },
+            ],
+        },
         update: {
             /*beforeUpdate: [
                 {
@@ -163,6 +212,51 @@ const weddings = {
                 },
             ],
             related: [
+                {
+                    name: "memberships",
+                    label: "Users Access",
+                    showAtMainTop: true,
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showListInput: true,
+                    useInlineForm: true,
+                    allowAddNew: true,
+                    hideWhenNestedRelated: true,
+                    additionalDataValues: {
+                        scope: "weddings",
+                    },
+                    itemsTable: {
+                        values: [
+                            {
+                                key: "User",
+                                value: "userDisplay.name",
+                            },
+                            {
+                                key: "Email",
+                                value: "userDisplay.email",
+                            },
+                            {
+                                key: "role",
+                                value: "role",
+                            },
+                        ],
+                    },
+                    customActions: [
+                        {
+                            icon: "FaUserMinus",
+                            color: "red",
+                            actionType: "delete",
+                            confirmModal: {
+                                active: true,
+                                titleText: "Remove this user?",
+                                bodyText:
+                                    "This will remove the user access to this project, are you sure?",
+                                confirmText: "Remove",
+                                closeText: "Cancel",
+                            },
+                        },
+                    ],
+                },
                 {
                     name: "fileSystem",
                     label: "Wedding Files",
@@ -232,8 +326,9 @@ const weddings = {
                             placeHolder: "rehearsal, ceremony...",
                             type: "select",
                             validation: "text",
+                            defaultValue: "prep",
                             options: [
-                                { name: "prep", value: "preparation" },
+                                { name: "preparation", value: "prep" },
                                 { name: "rehearsal", value: "rehearsal" },
                                 { name: "ceremony", value: "ceremony" },
                                 { name: "reception", value: "reception" },
@@ -246,12 +341,14 @@ const weddings = {
                             name: "startAt",
                             label: "start date/time",
                             type: "date",
+                            includeTime: true,
                             validation: "date",
                         },
                         {
                             name: "endAt",
                             label: "end date/time",
                             type: "date",
+                            includeTime: true,
                             validation: "date",
                         },
                         /*{
@@ -359,7 +456,7 @@ const weddings = {
     visibility: {
         rules: {
             private: {
-                allowedRoles: [],
+                allowedRoles: ["power_admin"],
                 allowCreator: true,
                 allowOwner: true,
                 allowAssignees: true,
@@ -407,16 +504,19 @@ const weddings = {
     // Custom action hooks - can be used by any field list in this config
     customActionHooks: {
         segmentTaskSync: {
-            type: "segmentTaskSync",
+            type: "customActionNewItem",
             targetCategory: "tasks",
             appliesTo: ["segments"],
             // Configurable field mapping from segment data to task data structure
-
             valuesFromParentData: [],
             valuesToUseForNewItem: [
                 {
-                    keyForNewItem: "projectId",
-                    keyToGetValueFrom: "projectId",
+                    keyForNewItem: "scope",
+                    staticValue: "projects",
+                },
+                {
+                    keyForNewItem: "scopeId",
+                    keyToGetValueFrom: "scopeId",
                     useDataFromParent: true,
                 },
                 {
@@ -453,6 +553,10 @@ const weddings = {
                     staticValue: "480",
                 },
                 {
+                    keyForNewItem: "meta.segmentId",
+                    keyToGetValueFrom: "_id",
+                },
+                {
                     keyForNewItem: "title",
                     dynamicVariablesValue:
                         "{couple.partnerA} and {couple.partnerB} filming {kind} session",
@@ -475,7 +579,7 @@ const weddings = {
         targets: [
             {
                 category: "projects", // Mirror wedding access to projects
-                relationField: "projectId", // wedding.projectId → projects._id
+                relationField: "scopeId", // wedding.scopeId → projects._id
                 strategy: "direct",
             },
         ],

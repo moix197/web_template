@@ -1,4 +1,4 @@
-import { Label, Radio } from "flowbite-react";
+import { Label, RadioGroup, RadioGroupItem } from "@moix197/base-ui";
 import InputText from "./InputText";
 import { useEffect } from "react";
 
@@ -41,31 +41,25 @@ function RadioButton({
                 </div>
                 <div className="flex">
                     <div className=" grow justify-center  p-2 rounded-lg mb-4">
-                        <div className="flex row gap-6 px-4 py-2">
+                        <RadioGroup
+                            value={value}
+                            onValueChange={(newValue) => setValue(newValue)}
+                            disabled={disabled}
+                            className="flex row gap-6 px-4 py-2"
+                        >
                             {options.map((item: any, index: number) => {
                                 return (
                                     <div
                                         key={`${item.name}_radio_option_${index}`}
-                                        className="flex items-center"
+                                        className="flex items-center gap-3"
                                     >
-                                        <Radio
-                                            color="blue"
-                                            id={`input_radio_${item.name}`}
-                                            name={name}
-                                            value={item.name}
-                                            checked={value === item.value}
-                                            onChange={() => {
-                                                //value.value = item.value;
-                                                //value.value = item.value;
-                                                setValue(value);
-                                            }}
-                                            disabled={disabled}
-                                            className={`${
-                                                !disabled && "cursor:pointer"
-                                            } `}
+                                        <RadioGroupItem
+                                            value={item.value}
+                                            id={`input_radio_${item.name}_${index}`}
                                         />
                                         <Label
-                                            className={`text-secondary ml-2 uppercase ${
+                                            htmlFor={`input_radio_${item.name}_${index}`}
+                                            className={`text-secondary uppercase ${
                                                 value !== item.value &&
                                                 disabled &&
                                                 "opacity-50"
@@ -76,7 +70,7 @@ function RadioButton({
                                     </div>
                                 );
                             })}
-                        </div>
+                        </RadioGroup>
                         {children?.length > 0 &&
                             children?.map(
                                 (item: any) =>

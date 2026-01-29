@@ -7,6 +7,7 @@ const applied_plans = {
         pluralName: "Applied Plans",
         icon: FaFileContract,
         hideFromNav: true, // Managed through parent project items
+        scope: "related",
     },
 
     itemsTable: {
@@ -63,7 +64,7 @@ const applied_plans = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "projectId",
+                            value: "scopeId",
                         },
                     ],
                     skipNotFound: false,
@@ -113,10 +114,49 @@ const applied_plans = {
         },
     ],
 
+    afterNew: [
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "applied_to",
+                "from.kind": "applied_plans",
+            },
+            insertedItemValues: {
+                "from.id": "_id", // Applied plan ID
+                "to.id": "scopeId", // Parent ID (project, subscription, etc.)
+                "to.kind": "scope", // Gets value from applied_plan.scope field
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+    ],
+
+    afterDelete: [
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "from.id": "_id", // Delete relationships where applied_plan is the "from" side
+                "from.kind": "applied_plans",
+            },
+        },
+        {
+            type: "deleteItem",
+            category: "relationships",
+            filter: {
+                "to.id": "_id", // Delete relationships where applied_plan is the "to" side
+                "to.kind": "applied_plans",
+            },
+        },
+    ],
+
     forms: {
         read: {
             values: [
-                { name: "projectId" },
+                { name: "scope" },
+                { name: "scopeId" },
                 { name: "planName" },
                 { name: "planDescription" },
                 { name: "basePrice" },
@@ -135,58 +175,67 @@ const applied_plans = {
                 { name: "notes" },
             ],
         },
-        new: [
-            {
-                name: "planId",
-                label: "Select Plan",
-                type: "searchableSelect",
-                validation: "text",
-                keyToUseAsValue: "_id",
-                keyToDisplay: "name",
-                options: "plans",
-                optionsFilter: {
-                    key: "status",
-                    value: "active",
+        create: {
+            values: [
+                {
+                    name: "planId",
+                    label: "Select Plan",
+                    allowAddNew: true,
+                    type: "searchableSelect",
+                    validation: "text",
+                    keyToUseAsValue: "_id",
+                    keyToDisplay: "name",
+                    options: "plans",
+                    optionsFilter: {
+                        key: "status",
+                        value: "active",
+                    },
                 },
-            },
-            {
-                name: "notes",
-                label: "Notes (Optional)",
-                placeholder: "Add any notes about this plan application",
-                type: "textarea",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "basePrice",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "projectId",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "taxSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "discountSnapshot",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "totalPrice",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-            {
-                name: "currency",
-                type: "hidden",
-                validation: "textAllowEmptyString",
-            },
-        ],
+                {
+                    name: "notes",
+                    label: "Notes (Optional)",
+                    placeholder: "Add any notes about this plan application",
+                    type: "textarea",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "basePrice",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "scope",
+                    type: "hidden",
+                    defaultValue: "projects",
+                    validation: "text",
+                },
+                {
+                    name: "scopeId",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "taxSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "discountSnapshot",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "totalPrice",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+                {
+                    name: "currency",
+                    type: "hidden",
+                    validation: "textAllowEmptyString",
+                },
+            ],
+        },
         update: {
             values: [
                 {

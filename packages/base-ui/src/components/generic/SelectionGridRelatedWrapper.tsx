@@ -53,14 +53,11 @@ export function SelectionGridRelatedWrapper({
                     sub.status === "payment_session_pending"
             ) || [];
 
-        // If no checkout sessions yet, return pending subscriptions without enrichment
-        if (!checkoutSessions || !Array.isArray(checkoutSessions)) {
-            return pending;
-        }
-
-        // Enrich each pending subscription with its checkout session's approval URL
+        // Always map pending subscriptions to attach approval URLs
+        // If checkoutSessions hasn't loaded yet, approvalUrl will be null
+        // When checkoutSessions loads, this memo will recalculate and attach the URL
         return pending.map((sub) => {
-            const matchingSession = checkoutSessions.find(
+            const matchingSession = checkoutSessions?.find?.(
                 (session: any) =>
                     session.targetId?.toString() === sub._id?.toString()
             );

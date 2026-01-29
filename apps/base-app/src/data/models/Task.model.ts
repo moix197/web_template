@@ -11,30 +11,43 @@ export type TaskStatus =
     | "canceled";
 export type TaskPriority = "low" | "normal" | "high" | "urgent";
 
+export interface DateEntry {
+    _id?: Types.ObjectId;
+    kind: string; // "scheduled" | "started" | "paused" | "resumed" | custom
+    label?: string; // Human-readable description
+    utc: Date; // Canonical timestamp (required)
+    tz?: string; // IANA timezone: "America/Chicago"
+    meta?: Record<string, any>; // Flexible metadata
+}
+
 export interface TaskDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
-    projectId: Types.ObjectId; // ref Project
+    scope?: string;
+    scopeId?: Types.ObjectId;
     parentTaskId?: Types.ObjectId; // ref Task (subtask)
     seqId: number;
 
     // Keep this a free string. Validation/allowed values come from your industry config.
     kind?: string; // e.g. "shoot", "edit", "inspection", "consult", ...
+    subkind?: string; // e.g. "ceremony", "rough_cut", "client_meeting", ...
 
     title: string;
+    assets?: string;
+    deliverables?: string;
     description?: string;
 
     status: TaskStatus;
     priority: TaskPriority;
     labels?: string[]; // free tags: ["drone","church","rush"]
 
-    estimateMin?: number;
-    actualMin?: number;
-
-    // Generic scheduling
+    // Root-level dates (frequently-queried)
     startAt?: Date;
     dueAt?: Date;
     completedAt?: Date;
+
+    // Flexible milestone tracking
+    dates?: DateEntry[];
 
     // Optional event block for time/place/contacts (used by weddings, field ops, etc.)
     event?: {
@@ -72,8 +85,12 @@ export interface TaskDoc {
         kind?: string; // "proxy","raw","doc","ref"
     }>;
 
+    // link to industry-specific doc (optional)
+    dataModel?: string; // e.g., "WeddingBooking"
+    dataId?: Types.ObjectId;
+
     // Industry-specific payload (validated in service layer by your config/Zod)
-    custom?: Record<string, any>;
+    meta?: Record<string, any>;
 
     // Audit
     createdBy?: Types.ObjectId; // UserTenant
@@ -91,16 +108,19 @@ const TaskSchema = new Schema<TaskDoc>(
             required: true,
             index: true,
         },
-        projectId: {
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "weddings")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
-            required: true,
+            required: false,
             index: true,
+            refPath: "scope", // Dynamic reference based on scope field
         },
         seqId: { type: Number, index: true, unique: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
         kind: { type: String, trim: true, index: true },
+        subkind: { type: String, trim: true, index: true },
         title: { type: String, required: true, trim: true },
+        deliverables: { type: String, trim: true },
         description: { type: String, trim: true },
         status: {
             type: String,
@@ -122,30 +142,19 @@ const TaskSchema = new Schema<TaskDoc>(
         },
         labels: [{ type: String, trim: true }],
 
-        estimateMin: Number,
-        actualMin: Number,
-        startAt: Date,
-        dueAt: Date,
-        completedAt: Date,
-        event: {
-            timezone: String,
-            startAt: Date,
-            endAt: Date,
-            location: {
-                name: String,
-                address: String,
-                geo: { lat: Number, lng: Number },
-                room: String,
-            },
-            contacts: [
-                {
-                    contactId: { type: Schema.Types.ObjectId, ref: "Contact" },
-                    role: String,
-                    display: { name: String, email: String, phone: String },
-                },
-            ],
-        },
+        startAt: { type: Date, index: true },
+        dueAt: { type: Date, index: true },
+        completedAt: { type: Date, index: true },
 
+        dates: [
+            {
+                kind: { type: String, required: true, index: true },
+                label: String,
+                utc: { type: Date, required: true },
+                tz: String,
+                meta: { type: Schema.Types.Mixed },
+            },
+        ],
         checklist: [
             {
                 label: { type: String, required: true, trim: true },
@@ -162,19 +171,24 @@ const TaskSchema = new Schema<TaskDoc>(
             required: true,
             default: "private",
         },
-        custom: { type: Schema.Types.Mixed },
+        meta: { type: Schema.Types.Mixed },
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
+
+        dataModel: { type: String },
+        dataId: { type: Schema.Types.ObjectId, refPath: "dataModel" },
     },
     { timestamps: true }
 );
 
 // Indexes for speed
-TaskSchema.index({ tenantId: 1, projectId: 1, status: 1 });
+TaskSchema.index({ tenantId: 1, scopeId: 1 }); // Filter by parent scope
+TaskSchema.index({ tenantId: 1, scopeId: 1, status: 1 }); // Filter by parent and status
 TaskSchema.index({ tenantId: 1, "event.startAt": 1 });
 TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
 TaskSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
+TaskSchema.index({ tenantId: 1, kind: 1, subkind: 1 }); // Filter by kind and subkind
 
 // Pre-save hook to generate seqId for new documents
 TaskSchema.pre("validate", async function (next) {

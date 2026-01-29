@@ -1,12 +1,12 @@
 "use client";
 
-import React from "react";
-import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
+import React, { useState } from "react";
 import { FaCheckCircle } from "@react-icons/all-files/fa/FaCheckCircle";
 import { FaInfoCircle } from "@react-icons/all-files/fa/FaInfoCircle";
 import { FaExclamationTriangle } from "@react-icons/all-files/fa/FaExclamationTriangle";
 import { FaTimesCircle } from "@react-icons/all-files/fa/FaTimesCircle";
 import { useRouter } from "next/navigation";
+import { CloseButton } from "@moix197/base-ui";
 
 interface NotificationItem {
     _id: string;
@@ -42,6 +42,7 @@ export function NotificationDropdown({
     onClose,
     onRefresh,
 }: NotificationDropdownProps) {
+    const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
 
     // Mark notification as read
@@ -71,6 +72,41 @@ export function NotificationDropdown({
         }
     };
 
+    // Mark all notifications as read
+    const markAllAsRead = async () => {
+        const unreadIds = notifications
+            .filter((n) => !n.read)
+            .map((n) => n._id);
+
+        if (unreadIds.length === 0) return;
+
+        setIsLoading(true);
+        try {
+            const response = await fetch("/api/bulkUpdate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    category: "notifications",
+                    ids: unreadIds,
+                    data: {
+                        read: true,
+                        readAt: new Date().toISOString(),
+                    },
+                    activeTenant: { _id: activeTenantId },
+                }),
+            });
+
+            if (response.ok) {
+                // Refresh notifications from parent (if provided)
+                // Otherwise, websocket will update automatically via RealtimeDashboardBridge
+                onRefresh?.();
+            }
+        } catch (error) {
+            console.error("Error marking all notifications as read:", error);
+        }
+        setIsLoading(false);
+    };
+
     // Handle notification click - mark as read and navigate
     const handleNotificationClick = async (notification: NotificationItem) => {
         // Mark as read
@@ -92,7 +128,7 @@ export function NotificationDropdown({
         e: React.MouseEvent
     ) => {
         e.stopPropagation(); // Prevent notification click
-
+        setIsLoading(true);
         try {
             const response = await fetch("/api/delete", {
                 method: "POST",
@@ -112,6 +148,7 @@ export function NotificationDropdown({
         } catch (error) {
             console.error("Error deleting notification:", error);
         }
+        setIsLoading(false);
     };
 
     const getTypeIcon = (type: string) => {
@@ -138,62 +175,104 @@ export function NotificationDropdown({
         return `${Math.floor(seconds / 86400)}d ago`;
     };
 
+    const unreadCount = notifications.filter((n) => !n.read).length;
+
     return (
-        <div className="absolute right-0 mt-2 w-96 bg-primary rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
+        <div
+            role="region"
+            aria-label={`Notifications${
+                unreadCount > 0 ? `, ${unreadCount} unread` : ""
+            }`}
+            className="w-full absolute top-full right-0 mt-2 w-full sm:w-96 max-w-[calc(100vw-2rem)] bg-primary rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50"
+        >
             {/* Header */}
             <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-secondary">
-                    Notifications
-                </h3>
-                <button
-                    onClick={onClose}
-                    className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                    aria-label="Close notifications"
+                <h3
+                    id="notifications-title"
+                    className="text-lg font-semibold text-gray-900 dark:text-secondary"
                 >
-                    <FaTimes />
-                </button>
+                    Notifications
+                    {unreadCount > 0 && (
+                        <span className="sr-only">, {unreadCount} unread</span>
+                    )}
+                </h3>
+                <div className="flex items-center gap-2">
+                    {unreadCount > 0 && (
+                        <button
+                            onClick={markAllAsRead}
+                            disabled={isLoading}
+                            className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                            aria-label={`Mark all ${unreadCount} notifications as read`}
+                        >
+                            {isLoading ? "Marking..." : "Mark all read"}
+                        </button>
+                    )}
+                    <CloseButton
+                        onClick={onClose}
+                        label="Close notifications"
+                        size="md"
+                        variant="ghost"
+                    />
+                </div>
             </div>
 
             {/* Notifications List */}
-            <div className="max-h-96 overflow-y-auto">
+            <ul
+                role="list"
+                aria-labelledby="notifications-title"
+                className="max-h-96 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]"
+            >
                 {notifications.length === 0 ? (
-                    <div className="p-8 text-center text-gray-500">
+                    <li className="p-8 text-center text-gray-500">
                         No notifications yet
-                    </div>
+                    </li>
                 ) : (
                     notifications.map((notification) => (
-                        <div
+                        <li
                             key={notification._id}
+                            role="button"
+                            tabIndex={0}
                             onClick={() =>
                                 handleNotificationClick(notification)
                             }
-                            className={`p-4 border-b border-gray-100 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    handleNotificationClick(notification);
+                                }
+                            }}
+                            aria-label={`${
+                                notification.read ? "Read" : "Unread"
+                            } notification from ${
+                                notification.senderDisplay?.name || "System"
+                            }: ${notification.title}. ${notification.message}`}
+                            className={`p-4 border-b border-gray-100 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors focus:outline-none focus:ring-2 focus:ring-third focus:ring-inset ${
                                 !notification.read
                                     ? "bg-blue-50 dark:bg-blue-900/20"
                                     : ""
                             }`}
                         >
                             <div className="flex items-start gap-3">
-                                <div className="flex-shrink-0 mt-1">
+                                <div className="flex-shrink-0 mt-2">
                                     {getTypeIcon(notification.type)}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-start justify-between">
+                                    <div className="flex items-center justify-between">
                                         <h4 className="text-sm font-semibold text-gray-900 dark:text-secondary">
                                             {notification.title}
                                         </h4>
-                                        <button
+                                        <CloseButton
                                             onClick={(e) =>
                                                 deleteNotification(
                                                     notification._id,
                                                     e
                                                 )
                                             }
-                                            className="flex-shrink-0 text-gray-400 hover:text-red-600 dark:hover:text-red-400"
-                                            aria-label="Delete notification"
-                                        >
-                                            <FaTimes className="w-3 h-3" />
-                                        </button>
+                                            label={`Delete notification: ${notification.title}`}
+                                            size="md"
+                                            variant="danger"
+                                            className="flex-shrink-0"
+                                        />
                                     </div>
                                     <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
                                         {notification.message}
@@ -217,10 +296,10 @@ export function NotificationDropdown({
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        </li>
                     ))
                 )}
-            </div>
+            </ul>
 
             {/* Footer - Only show refresh if callback provided */}
             {notifications.length > 0 && onRefresh && (

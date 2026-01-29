@@ -33,6 +33,7 @@ async function findOrCreateDocument(model: any, query: any, values: any) {
             const insertedNewDocument = await newDocument.save();
             return insertedNewDocument;
         } catch (error) {
+            console.log("error", error);
             return error;
         }
     }
@@ -166,7 +167,13 @@ async function updateDocumentWithTransaction(values: any) {
     }
 }
 
-async function insertMultipleDocumentsWithTransaction(operations: any[]) {
+type TransactionResult =
+	| { err: false; results: any[] }
+	| { err: true; error: Error };
+
+async function insertMultipleDocumentsWithTransaction(
+	operations: any[]
+): Promise<TransactionResult> {
     const { client, db } = (await connectToDatabase()) as any;
     const session = client.startSession();
     try {
@@ -216,6 +223,22 @@ async function insertMultipleDocumentsWithTransaction(operations: any[]) {
                     category: operation.category,
                     modifiedCount: result.modifiedCount,
                 });
+            } else if (operation.type === "delete") {
+                // Delete matching documents
+                result = await operation.collection.deleteMany(
+                    operation.filter
+                ).session(session);
+
+                if (!result) {
+                    throw new Error(
+                        `Failed to delete documents in ${operation.category}`
+                    );
+                }
+
+                results.push({
+                    category: operation.category,
+                    deletedCount: result.deletedCount,
+                });
             }
         }
 
@@ -230,8 +253,41 @@ async function insertMultipleDocumentsWithTransaction(operations: any[]) {
         session.endSession();
         return {
             err: true,
-            error: error,
+            error: error as Error,
         };
+    }
+}
+
+/**
+ * Update multiple documents at once
+ * @param model - Mongoose model
+ * @param ids - Array of document IDs to update
+ * @param update - Fields to be updated (will be flattened and applied to all documents)
+ * @returns Result with number of modified documents
+ */
+async function bulkUpdateDocuments(
+    model: any,
+    ids: string[],
+    update: any
+) {
+    try {
+        await connectToDatabase();
+
+        // Flatten nested update objects to use MongoDB dot notation
+        const flattenedUpdate = flattenUpdateObject(update);
+        const updateField = { $set: flattenedUpdate };
+
+        // Use updateMany with $in operator to update all matching IDs
+        const result = await model.updateMany(
+            { _id: { $in: ids } },
+            updateField,
+            { runValidators: true }
+        );
+
+        return result;
+    } catch (error) {
+        console.error("Error bulk updating documents:", error);
+        throw error;
     }
 }
 
@@ -257,6 +313,7 @@ export {
     findSingleDocument,
     joinDocuments,
     updateDocument,
+    bulkUpdateDocuments,
     deleteDocument,
     updateDocumentWithTransaction,
     insertMultipleDocumentsWithTransaction,

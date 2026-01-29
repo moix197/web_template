@@ -1,0 +1,122 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import { useDashboardData } from "../../hooks/useDashboardData";
+import { SectionBorder } from "@moix197/base-ui";
+import { Link } from "@moix197/next-ui";
+import { getByPath } from "@moix197/helpers";
+
+interface UpcomingItemsWidgetProps {
+    title: string;
+    category: string;
+    dateField: string;
+    limit?: number;
+    filters?: Record<string, any>;
+    displayFields: Array<{ key: string; label: string }>;
+    linkPattern?: string;
+}
+
+export function UpcomingItemsWidget({
+    title,
+    category,
+    dateField,
+    limit = 5,
+    filters = {},
+    displayFields,
+    linkPattern,
+}: UpcomingItemsWidgetProps) {
+    const [items, setItems] = useState<any>(null);
+
+    // Fetch data using existing hook
+    useDashboardData(category, setItems, false, null, filters);
+
+    // Sort by date field (upcoming = future dates first, sorted ascending)
+    const displayItems = useMemo(() => {
+        if (!items || items.length === 0) return [];
+
+        const now = new Date();
+        const sorted = [...items]
+            .filter((item) => {
+                const dateValue = getByPath(item, dateField);
+                if (!dateValue) return false;
+                const itemDate = new Date(dateValue);
+                return itemDate >= now; // Only future dates
+            })
+            .sort((a, b) => {
+                const dateA = new Date(getByPath(a, dateField));
+                const dateB = new Date(getByPath(b, dateField));
+                return dateA.getTime() - dateB.getTime(); // Ascending (soonest first)
+            })
+            .slice(0, limit);
+
+        return sorted;
+    }, [items, dateField, limit]);
+
+    const isEmpty = displayItems.length === 0;
+
+    return (
+        <SectionBorder title={title} collapsible={true}>
+            {isEmpty ? (
+                <div className="text-center py-8 text-gray-500">
+                    No upcoming items
+                </div>
+            ) : (
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="border-b border-gray-200 dark:border-gray-700">
+                                {displayFields.map((field) => (
+                                    <th
+                                        key={field.key}
+                                        className="text-left py-2 px-3 font-semibold text-gray-700 dark:text-gray-300"
+                                    >
+                                        {field.label}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {displayItems.map((item: any, index: number) => {
+                                const itemLink = linkPattern
+                                    ? linkPattern.replace("{_id}", item._id)
+                                    : null;
+
+                                const rowContent = (
+                                    <tr>
+                                        {displayFields.map((field) => (
+                                            <td
+                                                key={field.key}
+                                                className="py-3 px-3 text-secondary"
+                                            >
+                                                {getByPath(item, field.key) ||
+                                                    "-"}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                );
+
+                                if (itemLink) {
+                                    return (
+                                        <Link
+                                            key={item._id || index}
+                                            href={itemLink}
+                                            className="hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer border-b border-gray-100 dark:border-gray-800"
+                                        >
+                                            {rowContent}
+                                        </Link>
+                                    );
+                                }
+
+                                return (
+                                    <React.Fragment key={item._id || index}>
+                                        {rowContent}
+                                    </React.Fragment>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </SectionBorder>
+    );
+}

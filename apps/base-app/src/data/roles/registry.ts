@@ -1,10 +1,17 @@
 // roles/registry.ts
 export type Permission = string; // e.g. "plans:read", "plans:update", "tenants.fields:industry:update"
+
+// Scope-based field list (for "related" categories like comments)
+type ScopeFieldList = Record<string, string[] | ["*"]>;
+
+// Field list can be either simple array OR scope-based object
+type FieldList = string[] | ["*"] | ScopeFieldList;
+
 type FieldActions = Partial<{
-    read: string[] | ["*"];
-    update: string[] | ["*"];
-    create: string[] | ["*"]; // for array elements / dynamic fields
-    delete: string[] | ["*"]; // for array elements / dynamic fields
+    read: FieldList;
+    update: FieldList;
+    create: FieldList; // for array elements / dynamic fields
+    delete: FieldList; // for array elements / dynamic fields
 }>;
 export type FieldPermissions = {
     // category -> per-action whitelists of field names
@@ -17,6 +24,7 @@ export type RoleTemplate = {
     inherits?: string[]; // optional role inheritance
     permissions: Permission[];
     fieldPermissions?: FieldPermissions;
+    globalVisibility?: string[]; // categories where role sees ALL items (["*"] = all categories)
 };
 
 export type IndustryRoles = Record<string, RoleTemplate>; // key -> template
@@ -42,14 +50,7 @@ export const industryRoleRegistry: Record<
                 "applied_addons:*",
                 "filterPresets:*",
             ],
-            fieldPermissions: {
-                userTenants: {
-                    read: ["role", "status"],
-                },
-                invites: {
-                    read: ["account", "role", "status", "expiresAt"],
-                },
-            },
+            globalVisibility: ["*"], // System owner sees all items in all categories
         },
         user: {
             key: "user",
@@ -58,6 +59,7 @@ export const industryRoleRegistry: Record<
                 "plans:*",
                 "tenants:read",
                 "tenants:update",
+                "tenants:create",
                 "invites:read",
                 "invites:update",
                 "filterPresets:*",
@@ -70,8 +72,6 @@ export const industryRoleRegistry: Record<
             label: "Owner",
             permissions: [
                 "plans:*",
-                "tenants:*",
-                "userTenants:*",
                 "invites:*",
                 "invoices:*",
                 "subscriptions:*",
@@ -86,93 +86,300 @@ export const industryRoleRegistry: Record<
                 "addons:*",
                 "applied_plans:*",
                 "applied_addons:*",
-                "roles:*",
+                "roles:read",
                 "notifications:*",
                 "checkoutSessions:*",
                 "filterPresets:*",
                 "fileSystem:*",
+                "comments:*",
+                "tenants:create",
+                "tenants:read",
+                "tenants:update",
+                "userTenants:create",
+                "userTenants:read",
+                "userTenants:update",
             ],
+            globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
+        },
+        powerAdmin: {
+            key: "powerAdmin",
+            label: "power admin",
+            inherits: ["owner"],
+            globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
+            permissions: [],
         },
         admin: {
             key: "admin",
             label: "Admin",
+            globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
             permissions: [
-                "plans:*",
-                "tenants:*",
                 "userTenants:*",
+                "tenants:*",
+                "projects:*",
+                "tasks:*",
+                "weddings:*",
+                "plans:*",
+                "applied_plans:*",
+                "applied_addons:*",
+                "contacts:*",
+                "expense:*",
                 "invites:*",
                 "subscriptions:*",
                 "contacts:*",
-                "merchantAccounts:*",
-                "projects:*",
-                "tasks:*",
+                "memberships:*",
                 "expenses:*",
-                "weddings:*",
                 "interests:*",
                 "addons:*",
-                "applied_addons:*",
-                "roles:*",
+                "comments:*",
+                "fileSystem:*",
+                "roles:read",
                 "filterPresets:*",
+            ],
+        },
+        projectDirector: {
+            key: "projectDirector",
+            label: "project director",
+            permissions: [
+                "tasks:*",
+                "notifications:*",
+                "interests:*",
+                "memberships:*",
+                "applied_plans:*",
+                "applied_addons:*",
+                "fileSystem:*",
+                "comments:*",
+                "filterPresets:*",
+                "projects:create",
+                "projects:read",
+                "projects:update",
+                "weddings:create",
+                "weddings:read",
+                "weddings:update",
+                "contacts:create",
+                "contacts:read",
+                "contacts:update",
+                "plans:read",
+                "addons:read",
+            ],
+        },
+        projectLead: {
+            key: "projectLead",
+            label: "peroject lead",
+            permissions: [
+                "tasks:*",
+                "notifications:*",
+                "memberships:*",
+                "interests:*",
+                "fileSystem:*",
+                "comments:*",
+                "filterPresets:*",
+                "contacts:create",
+                "contacts:read",
+                "contacts:update",
+                "interests:create",
+                "interests:read",
+                "interests:update",
+                "projects:read",
+                "projects:update",
+                "weddings:read",
+                "weddings:update",
+                "plans:read",
+                "addons:read",
+                "applied_plans:read",
+                "applied_addons:read",
             ],
         },
         videographer: {
             key: "videographer",
             label: "Videographer",
             permissions: [
-                "tasks:read",
+                "tenants:*",
+                "comments:*",
                 "userTenants:*",
+                "filterPresets:*",
                 "projects:read",
                 "weddings:read",
-                "plans:read",
+                "applied_plans:read",
                 "interests:read",
-                "memberships:read",
                 "notifications:read",
                 "notifications:update",
                 "notifications:delete",
-                "applied_plans:read",
-                "applied_addons:read",
-                "interests:create",
-                "tasks:update",
-                "filterPresets:*",
+                "tasks:read",
             ],
             fieldPermissions: {
                 projects: {
                     read: ["title", "seqId", "_id"],
                 },
-                plans: {
-                    read: ["name", "seqId", "code", "_id"],
+                applied_plans: {
+                    read: ["planName", "seqId", "_id"],
                 },
                 tasks: {
-                    update: ["description"],
+                    update: ["status", "deliverables"],
+                    read: [
+                        "title",
+                        "priority",
+                        "status",
+                        "description",
+                        "deliverables",
+                        "seqId",
+                        "scope",
+                        "scopeId",
+                        "data",
+                        "dataId",
+                        "_id",
+                    ],
+                },
+                weddings: {
+                    read: [
+                        "city",
+                        "couple",
+                        "couple.partnerA",
+                        "couple.partnerB",
+                        "timeline",
+                        "segments",
+                        "notes",
+                        "_id",
+                        "seqId",
+                    ],
+                },
+                interests: {
+                    read: ["status", "seqId", "_id", "scope", "scopeId"],
+                    create: ["*"],
+                },
+
+                /*comments: {
+                    read: {
+                        // Scope-based: Different access per parent type
+                        wedding_videography_tasks: ["*"],           // All fields for task comments
+                        videography_projects: [],           // No fields for project comments
+                        weddings: [],                       // No fields for wedding comments
+                    },
+                    create: {
+                        wedding_videography_tasks: ["*"],           // Can create task comments
+                        videography_projects: [],           // Can't create project comments
+                        weddings: [],                       // Can't create wedding comments
+                    },
+                },*/
+                fileSystem: {
+                    read: {
+                        tasks: ["*"],
+                        weddings: [],
+                    },
+                },
+
+                comments: {
+                    read: {
+                        tasks: ["*"],
+                    },
+                    delete: {
+                        tasks: ["*"],
+                    },
+                    create: {
+                        tasks: ["*"],
+                    },
+                    update: {
+                        tasks: ["*"],
+                    },
                 },
             },
         },
         editor: {
             key: "editor",
             label: "Editor",
-            permissions: ["assets:read", "projects:update"],
-        },
-        user: {
-            key: "user",
-            label: "user",
             permissions: [
-                "tenants:read",
-                "invites:read",
-                "invites:update",
+                "tasks:read",
+                "tenants:*",
+                "userTenants:*",
                 "projects:read",
-                "plans:read",
                 "weddings:read",
-                "tasks:*",
+                "applied_plans:read",
+                "interests:read",
+                "notifications:read",
+                "notifications:update",
+                "notifications:delete",
                 "filterPresets:*",
             ],
             fieldPermissions: {
                 projects: {
-                    read: ["title", "plan"],
+                    read: ["title", "seqId", "_id"],
                 },
-                plans: {
-                    read: ["_id", "name"],
+                applied_plans: {
+                    read: ["planName", "seqId", "_id"],
+                },
+                tasks: {
+                    update: ["status", "deliverables"],
+                    read: [
+                        "title",
+                        "priority",
+                        "status",
+                        "description",
+                        "deliverables",
+                        "seqId",
+                        "scope",
+                        "scopeId",
+                        "data",
+                        "dataId",
+                        "_id",
+                    ],
+                },
+                weddings: {
+                    read: [
+                        "city",
+                        "couple",
+                        "couple.partnerA",
+                        "couple.partnerB",
+                        "timeline",
+                        "segments",
+                        "notes",
+                        "_id",
+                        "seqId",
+                    ],
+                },
+                interests: {
+                    read: ["status", "seqId", "_id", "scope", "scopeId"],
+                    create: ["*"],
+                },
+
+                /*comments: {
+                    read: {
+                        // Scope-based: Different access per parent type
+                        wedding_videography_tasks: ["*"],           // All fields for task comments
+                        videography_projects: [],           // No fields for project comments
+                        weddings: [],                       // No fields for wedding comments
+                    },
+                    create: {
+                        wedding_videography_tasks: ["*"],           // Can create task comments
+                        videography_projects: [],           // Can't create project comments
+                        weddings: [],                       // Can't create wedding comments
+                    },
+                },*/
+                fileSystem: {
+                    read: {
+                        tasks: ["*"],
+                        weddings: [],
+                    },
+                },
+
+                comments: {
+                    read: {
+                        tasks: ["*"],
+                    },
+                    delete: {
+                        tasks: ["*"],
+                    },
+                    create: {
+                        tasks: ["*"],
+                    },
+                    update: {
+                        tasks: ["*"],
+                    },
                 },
             },
+        },
+        guest: {
+            key: "gues",
+            label: "gues",
+            permissions: [],
         },
     },
     gyms: {

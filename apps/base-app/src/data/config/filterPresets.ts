@@ -53,48 +53,50 @@ const filterPresets = {
                 { name: "_id" },
             ],
         },
-        new: [
-            {
-                name: "name",
-                label: "Preset Name",
-                type: "text",
-                validation: "letters",
-                placeholder: "e.g., High Priority Tasks",
-                required: true,
-            },
-            {
-                name: "category",
-                label: "Category",
-                type: "hidden",
-                validation: "text",
-                required: true,
-            },
-            {
-                name: "filters",
-                label: "Filters",
-                type: "hidden",
-                validation: "object",
-                required: true,
-            },
-            {
-                name: "sortField",
-                label: "Sort Field",
-                type: "hidden",
-                validation: "text",
-            },
-            {
-                name: "sortOrder",
-                label: "Sort Order",
-                type: "hidden",
-                validation: "text",
-            },
-            {
-                name: "isDefault",
-                label: "Set as Default",
-                type: "checkbox",
-                validation: "boolean",
-            },
-        ],
+        create: {
+            values: [
+                {
+                    name: "name",
+                    label: "Preset Name",
+                    type: "text",
+                    validation: "letters",
+                    placeholder: "e.g., High Priority Tasks",
+                    required: true,
+                },
+                {
+                    name: "category",
+                    label: "Category",
+                    type: "hidden",
+                    validation: "text",
+                    required: true,
+                },
+                {
+                    name: "filters",
+                    label: "Filters",
+                    type: "hidden",
+                    validation: "object",
+                    required: true,
+                },
+                {
+                    name: "sortField",
+                    label: "Sort Field",
+                    type: "hidden",
+                    validation: "text",
+                },
+                {
+                    name: "sortOrder",
+                    label: "Sort Order",
+                    type: "hidden",
+                    validation: "text",
+                },
+                {
+                    name: "isDefault",
+                    label: "Set as Default",
+                    type: "checkbox",
+                    validation: "boolean",
+                },
+            ],
+        },
         update: {
             values: [
                 {

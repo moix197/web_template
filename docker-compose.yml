@@ -1,0 +1,182 @@
+services:
+  # ================================
+  # Redis - Cache and Queue
+  # ================================
+  redis:
+    image: redis:7-alpine
+    container_name: web-template-redis
+    # Port publishing removed for security - Redis only accessible via Docker internal network
+    # App containers can still access via service name: redis:6379
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - app-network
+    # Phase 2: Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+    # Phase 2: Log rotation
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        compress: "true"
+        labels: "service"
+
+  # ================================
+  # Next.js Application
+  # ================================
+  app:
+    image: ghcr.io/${GITHUB_REPOSITORY:-moix197/web_template}:${IMAGE_TAG:-staging}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_REALTIME_WS_URL: ${NEXT_PUBLIC_REALTIME_WS_URL:-http://localhost:4001}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+        NEXT_PUBLIC_IMAGE_BASE_URL: ${NEXT_PUBLIC_IMAGE_BASE_URL}
+    container_name: web-template-app
+    env_file: .env
+    ports:
+      - "3000:3000"
+    environment:
+      # Database
+      DB_CONN_STRING: ${DB_CONN_STRING:-mongodb://host.docker.internal:27017}
+      DB_NAME: ${DB_NAME:-system_db}
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # Auth
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+
+      # Supabase
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+
+      # PayPal
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET}
+      PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
+
+      # AWS SES
+      AWS_SES_REGION: ${AWS_SES_REGION}
+      AWS_SES_ACCESS_KEY_ID: ${AWS_SES_ACCESS_KEY_ID}
+      AWS_SES_SECRET_ACCESS_KEY: ${AWS_SES_SECRET_ACCESS_KEY}
+      EMAIL_FROM: ${EMAIL_FROM}
+
+      # Internal URLs
+      REALTIME_URL: http://realtime:4001
+      NEXT_PUBLIC_REALTIME_WS_URL: ${NEXT_PUBLIC_REALTIME_WS_URL:-http://localhost:4001}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+
+      # Queue
+      ENABLE_QUEUE_WORKERS: ${ENABLE_QUEUE_WORKERS:-true}
+
+      # System
+      SYSTEM_TENANT_ID: ${SYSTEM_TENANT_ID}
+      NODE_ENV: ${NODE_ENV:-production}
+      BASE_URL: ${BASE_URL}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - app-network
+    # For Linux hosts with MongoDB on same machine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Phase 2: Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.5'
+        reservations:
+          memory: 1G
+          cpus: '0.5'
+    # Phase 2: Log rotation
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        compress: "true"
+        labels: "service"
+
+  # ================================
+  # Realtime Server (Socket.io)
+  # ================================
+  realtime:
+    image: ghcr.io/${GITHUB_REPOSITORY:-moix197/web_template}-realtime:${IMAGE_TAG:-staging}
+    build:
+      context: .
+      dockerfile: Dockerfile.realtime
+    container_name: web-template-realtime
+    ports:
+      - "4001:4001"
+    environment:
+      WS_PORT: 4001
+      WS_SECRET: ${WS_SECRET}
+
+      # Internal API URL (use app service name)
+      NEXT_PUBLIC_API_URL: http://app:3000
+
+      # Debug logging (optional)
+      DEBUG_WS: ${DEBUG_WS:-0}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:4001/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    networks:
+      - app-network
+    # Phase 2: Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    # Phase 2: Log rotation
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+        compress: "true"
+        labels: "service"
+
+networks:
+  app-network:
+    driver: bridge

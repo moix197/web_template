@@ -57,7 +57,8 @@ export interface Segment {
 export interface WeddingDataDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
-    projectId: Types.ObjectId; // ref Project
+    scope?: string;
+    scopeId?: Types.ObjectId;
     seqId: number;
 
     // Main event date (for quick filters). Auto-set to earliest segment start.
@@ -165,11 +166,12 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
             ref: "Tenant",
             required: true,
         },
-        projectId: {
+        scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "tasks")
+        scopeId: {
             type: Schema.Types.ObjectId,
-            ref: "Project",
-            required: true,
+            required: false,
             index: true,
+            refPath: 'scope' // Dynamic reference based on scope field
         },
         seqId: { type: Number, unique: true, required: true },
 
@@ -258,6 +260,7 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
 );
 
 // Indexes
+WeddingSchema.index({ tenantId: 1, scopeId: 1 }); // Filter by parent scope
 WeddingSchema.index({ tenantId: 1, eventDate: 1 });
 WeddingSchema.index({ tenantId: 1, "segments.startAt": 1 });
 WeddingSchema.index({ tenantId: 1, seqId: 1 });

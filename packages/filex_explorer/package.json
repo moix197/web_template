@@ -20,7 +20,6 @@
         "@moix197/next-ui": "*",
         "react": "*",
         "react-dom": "*",
-        "flowbite-react": "*",
         "@supabase/supabase-js": "^2.52.0",
         "@moix197/cubone-explorer": "*"
     }

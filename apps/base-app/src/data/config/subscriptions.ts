@@ -27,7 +27,9 @@ const subscriptions = {
         },
     ],
     forms: {
-        new: [],
+        create: {
+            values: [],
+        },
         read: {
             values: [
                 { name: "isActive" },

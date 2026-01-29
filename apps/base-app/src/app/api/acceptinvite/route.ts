@@ -1,9 +1,8 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server/crud";
+import { addItemToDb, checkIfItemExistsOnDb, updateItemFromDb } from "@moix197/db/server";
 import { checkDateIsAfterToday } from "@moix197/validation";
-import { updateItemFromDb } from "@moix197/db";
 import { hashToken } from "@moix197/helpers/src/utils";
 
 const REALTIME_URL = process.env.REALTIME_URL!;

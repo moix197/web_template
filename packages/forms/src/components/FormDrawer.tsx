@@ -14,6 +14,7 @@ interface FormDrawerProps {
     updateValues?: any;
     resetValues?: () => void;
     title?: string;
+    operationType?: "create" | "update";
 }
 
 function FormDrawer({
@@ -24,14 +25,29 @@ function FormDrawer({
     updateValues,
     resetValues,
     title = "",
+    operationType = "update",
 }: FormDrawerProps) {
     const [openDrawer, setOpenDrawer] = useState(false);
+    const [drawerItem, setDrawerItem] = useState<any>(null);
     const { config } = useContext(DashboardDataContext);
 
     useEffect(() => {
         if (!item || triggerBtnText) return;
+
+        // Store stable copy when drawer first opens
+        if (!openDrawer) {
+            setDrawerItem(item);
+        }
+
         setOpenDrawer(true);
-    }, [item, triggerBtnText]);
+    }, [item, triggerBtnText, openDrawer]);
+
+    // Determine which form values to use based on operationType
+    const formValues = config[updateValues?.name]
+        ? operationType === "create"
+            ? config[updateValues?.name]?.forms?.create?.values
+            : config[updateValues?.name]?.forms?.update?.values
+        : updateValues?.values;
 
     return (
         <>
@@ -41,7 +57,7 @@ function FormDrawer({
                 </SolidButton>
             )}
             <DrawerBasic
-                className="max-w-[700px] w-full b border-l border-third"
+                className="min-w-[100%] sm:min-w-[600px] b border-l border-third"
                 openDrawer={openDrawer}
                 setOpenDrawer={() => {
                     setOpenDrawer(false);
@@ -50,15 +66,13 @@ function FormDrawer({
                 title={title}
             >
                 <GeneralTab
-                    btnText="Save"
-                    formValues={
-                        config[updateValues?.name]
-                            ? config[updateValues?.name]?.forms?.update?.values
-                            : updateValues?.values
-                    }
+                    btnText={operationType === "create" ? "Create" : "Save"}
+                    formValues={formValues}
                     activationToggle={updateValues?.hasSepareteActivationToggle}
                     activationList={updateValues?.activationList}
-                    existingValues={item}
+                    existingValues={drawerItem}
+                    operationType={operationType}
+                    isCollapsible={false}
                     updateCb={async (newItem: any) => {
                         if (cb) {
                             const result = await cb(newItem);

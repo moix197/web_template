@@ -1,19 +1,23 @@
 import { MainWithTabs } from "../tabs/MainWithTabs";
 import { ArrayList } from "./ArrayList";
 import { RelatedListInput } from "@moix197/forms/src/components/RelatedListInput";
+import { RelatedListInputGroup } from "@moix197/forms/src/components/RelatedListInputGroup";
 import {
     postCall,
     ListSkeleton,
     SelectionGridRelatedWrapper,
     FileListDisplay,
+    CommentList,
 } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
-import { useEffect } from "react";
+import { useEffect, useMemo, useCallback } from "react";
+import { useRelatedItemsData } from "../../hooks/useRelatedItemsData";
 
 interface RelatedItemWithListProps {
     existingValues: any;
     category: string;
+    parentCategory: string;
     sectionTitle: string;
     config: any;
     updateCb: any;
@@ -24,12 +28,21 @@ interface RelatedItemWithListProps {
     parentId: string;
     reloadData?: any;
     activeTenantId: string;
+    tenantSlug: string;
     isLoading?: boolean;
+    itemUrl?: string;
+    allRelatedItems?: any[]; // For group rendering
+    depth?: number; // Current nesting depth
+    maxDepth?: number; // Maximum allowed depth
+    visitedCategories?: string[]; // Track visited categories for circular ref prevention
+    hasOwnTab?: boolean;
+    activeTab?: string; // Active tab for nested items
 }
 
 function RelatedItemWithList({
     existingValues,
     category,
+    parentCategory,
     sectionTitle,
     config,
     updateCb,
@@ -40,9 +53,86 @@ function RelatedItemWithList({
     parentId,
     reloadData,
     activeTenantId,
+    tenantSlug,
+    itemUrl,
     isLoading = false,
+    allRelatedItems = [],
+    depth = 0,
+    maxDepth = 2,
+    visitedCategories = [],
+    hasOwnTab,
+    activeTab = "general",
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
+
+    // Determine if this item should load nested related items
+    // Only for MainWithTabs layout (default case), not special layouts
+    const shouldLoadNested = useMemo(() => {
+        // Skip if has custom component
+        if (relatedItem?.customComponent) return false;
+
+        // Skip if part of a render group
+        if (relatedItem?.partOfGroup) return false;
+
+        // Skip if is a render group trigger
+        if (relatedItem?.renderGroup) return false;
+
+        // Skip if is a special list input
+        if (relatedItem?.showListInput) return false;
+
+        // Skip if is array list
+        if (relatedItem?.showAsArrayList) return false;
+
+        // Skip if max depth reached
+        if (depth >= maxDepth) return false;
+
+        // Skip if would create circular reference
+        if (visitedCategories.includes(category)) return false;
+
+        return true;
+    }, [relatedItem, depth, maxDepth, visitedCategories, category]);
+
+    // Fetch nested related items data for MainWithTabs layout
+    const {
+        mainRelatedData: nestedMainRelatedData,
+        regularTabData: nestedRegularTabData,
+        isLoadingMainRelated: isLoadingNestedMain,
+        isLoadingRegularTab: isLoadingNestedTab,
+    } = useRelatedItemsData({
+        relatedItems: shouldLoadNested ? relatedItemsAry : [],
+        parentCategory: category,
+        parentItemId: itemId || null,
+        parentItemData: existingValues || {},
+        activeTab,
+        depth: depth + 1,
+        maxDepth,
+        visitedCategories: [...visitedCategories, category],
+    });
+
+    // Transform flat array to structured object for MainWithTabs
+    const getRelatedItemsAndOrderByPosition = useCallback((items: any[]) => {
+        const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
+
+        items.forEach((item: any) => {
+            tempObj[
+                item?.showAtMainTop
+                    ? "showAtMainTop"
+                    : item?.showAtMain
+                    ? "showAtMain"
+                    : "regular"
+            ].push(item);
+        });
+
+        return tempObj;
+    }, []);
+
+    const structuredRelatedItems = useMemo(
+        () =>
+            relatedItemsAry.length > 0
+                ? getRelatedItemsAndOrderByPosition(relatedItemsAry)
+                : { showAtMainTop: [], showAtMain: [], regular: [] },
+        [relatedItemsAry, getRelatedItemsAndOrderByPosition]
+    );
 
     async function createNew(formItem: object, category: string) {
         let tempObj = { ...formItem } as Record<string, any>;
@@ -80,6 +170,11 @@ function RelatedItemWithList({
         return <ListSkeleton />;
     }*/
 
+    // Early return if part of a group (will be rendered by group trigger)
+    if (relatedItem?.partOfGroup) {
+        return null;
+    }
+
     return relatedItem?.customComponent === "FileListDisplay" ? (
         <FileListDisplay
             existingValues={relatedItem.values || []}
@@ -89,6 +184,8 @@ function RelatedItemWithList({
             allowUpload={relatedItem.allowUpload !== false}
             allowDelete={relatedItem.allowDelete !== false}
             activeTenantId={activeTenantId}
+            category={category}
+            parentCategory={parentCategory}
         />
     ) : relatedItem?.customComponent === "SelectionGrid" ? (
         <SelectionGridRelatedWrapper
@@ -99,6 +196,45 @@ function RelatedItemWithList({
             activeTenantId={activeTenantId}
             parentId={parentId}
             reloadData={reloadData}
+        />
+    ) : relatedItem?.customComponent === "CommentList" ? (
+        <CommentList
+            relatedItemData={relatedItem.values || []}
+            relatedItem={relatedItem}
+            parentId={parentId}
+            parentCategory={parentCategory}
+        />
+    ) : relatedItem?.renderGroup ? (
+        <RelatedListInputGroup
+            groupConfig={{
+                name: relatedItem.renderGroup.id,
+                label: relatedItem.renderGroup.label,
+                lists: relatedItem.renderGroup.items.map((itemName: string) => {
+                    // Find the related item config from allRelatedItems
+                    const itemConfig = allRelatedItems.find(
+                        (item: any) => item.name === itemName
+                    );
+                    return {
+                        name: itemName,
+                        tabLabel: relatedItem.renderGroup.tabs[itemName],
+                        ...itemConfig, // Spread full config (label, actions, tables, etc.)
+                    };
+                }),
+            }}
+            existingValues={relatedItem.renderGroup.items.reduce(
+                (acc: Record<string, any[]>, itemName: string) => {
+                    const itemConfig = allRelatedItems.find(
+                        (item: any) => item.name === itemName
+                    );
+                    acc[itemName] = itemConfig?.values || [];
+                    return acc;
+                },
+                {}
+            )}
+            activeTenantId={activeTenantId}
+            config={config}
+            updateCb={updateCb}
+            createNew={createNew}
         />
     ) : relatedItem?.showListInput ? (
         <RelatedListInput
@@ -114,30 +250,41 @@ function RelatedItemWithList({
     ) : relatedItem?.showAsArrayList ? (
         <ArrayList
             category={category}
+            parentCategory={parentCategory}
             sectionTitle={sectionTitle}
             existingValues={relatedItem.values || []}
             arrayListItem={relatedItem}
             useDrawerToUpdate={relatedItem?.useDrawerToUpdate}
-            formValues={config[category]?.forms?.new || []}
+            formValues={config[category]?.forms?.create?.values || []}
             isRelated={true}
             updateCb={updateCb}
             newItemCb={createNew}
             activeTenantId={activeTenantId}
+            itemUrl={itemUrl}
             isParentLoading={isLoading}
         ></ArrayList>
     ) : (
         <MainWithTabs
             existingValues={existingValues || []}
+            parentCategory={parentCategory}
             category={category}
             itemId={itemId}
+            tenantSlug={tenantSlug}
             updateCb={updateCb}
             config={config}
-            relatedItemsAry={relatedItemsAry}
+            relatedItemsAry={structuredRelatedItems}
             arrayListItems={arrayListItems}
             activeTenantId={activeTenantId}
             variant={
-                relatedItemsAry?.length > 0 ? "fullWidthSmall" : "hiddenHeader"
+                /*relatedItemsAry?.length > 0 ? "fullWidthSmall" :*/ "hiddenHeader"
             }
+            mainRelatedData={nestedMainRelatedData}
+            regularTabData={nestedRegularTabData}
+            isLoadingMainRelated={isLoadingNestedMain}
+            isLoadingRegularTab={isLoadingNestedTab}
+            parentHasOwnTab={hasOwnTab}
+            activeTab={activeTab}
+            depth={depth + 1}
         ></MainWithTabs>
     ); /*: (
         <div className="w-full">

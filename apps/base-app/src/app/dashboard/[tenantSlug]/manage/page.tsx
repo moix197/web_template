@@ -7,7 +7,7 @@ import { MainWithTabs } from "@moix197/dashboard";
 import { postCall, TitleXl } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
@@ -23,7 +23,6 @@ function OptionsPage() {
     const { config, getAllItems, cacheVersion } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
-    const router = useRouter();
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
         useState<any>(null);
 
@@ -85,8 +84,7 @@ function OptionsPage() {
                         [item.relatedValue]: existingValues._id,
                         ...(item.relatedDataFilters || {}),
                     };
-                    console.log("filter", filter);
-                    const data = await getAllItems(item.name, filter);
+                    const { data } = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
                 })
             );
@@ -130,7 +128,7 @@ function OptionsPage() {
                 [activeTabItem.relatedValue]: existingValues._id,
                 ...(activeTabItem.relatedDataFilters || {}),
             };
-            const data = await getAllItems(activeTabItem.name, filter);
+            const { data } = await getAllItems(activeTabItem.name, filter);
 
             setRegularTabData((prev) => ({
                 ...prev,
@@ -162,10 +160,6 @@ function OptionsPage() {
         },
         [activeTenant, existingValues?._id, showNotification]
     );
-
-    const handleTabChange = useCallback((newTabSlug: string) => {
-        setActiveTab(newTabSlug || "general");
-    }, []);
 
     const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
         const tempObj = { showAtMainTop: [], showAtMain: [], regular: [] };
@@ -201,9 +195,12 @@ function OptionsPage() {
                     <MainWithTabs
                         existingValues={existingValues}
                         category={"tenants"}
+                        parentCategory=""
                         itemId={existingValues?._id}
+                        tenantSlug={tenantSlug}
                         updateCb={update}
                         config={config}
+                        activeTenant={activeTenant}
                         activeTenantId={activeTenant?._id}
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={
@@ -212,10 +209,10 @@ function OptionsPage() {
                         mainRelatedData={mainRelatedData}
                         regularTabData={regularTabData}
                         activeTab={activeTab}
-                        router={router}
-                        onTabChange={handleTabChange}
                         isLoadingMainRelated={isLoadingMainRelated}
                         isLoadingRegularTab={isLoadingRegularTab}
+                        useUrlNavigation={false}
+                        onTabChange={setActiveTab}
                     ></MainWithTabs>
                 </main>
             )}

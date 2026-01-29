@@ -1,4 +1,4 @@
-import { config } from "../../config";
+import { config, getAuthConfig } from "../../config";
 import { getToken } from "next-auth/jwt";
 import {
     Action,
@@ -116,6 +116,40 @@ async function requireUserWithRole({
         const permSet = expandPermissions(industry, roleKey);
 
         if (!hasAll(permSet, requiredPermissions)) {
+            // Before throwing error, check if user has scope-based field permissions
+            // Extract category from permission (e.g., "comments:read" -> "comments")
+            const categoryMatch = requiredPermissions[0]?.match(/^([^:]+):/);
+            const category = categoryMatch?.[1];
+
+            if (category) {
+                const authConfig = getAuthConfig();
+                const roleTemplate =
+                    authConfig.industryRoleRegistry[industry]?.[roleKey];
+                const fieldPermsForCategory =
+                    roleTemplate?.fieldPermissions?.[category]?.[action];
+
+                // If user has scope-based field permissions (object format), allow request to continue
+                // The actual field restrictions will be enforced by allowedFieldsForAction
+                if (
+                    fieldPermsForCategory &&
+                    typeof fieldPermsForCategory === "object" &&
+                    !Array.isArray(fieldPermsForCategory)
+                ) {
+                    // Scope-based permissions exist (e.g., { tasks: ["*"], projects: [] })
+                    // Security is maintained by allowedFieldsForAction which checks actual scope access
+                    return {
+                        userToken: token,
+                        userTenant,
+                        roles: { systemRole, tenantRole },
+                        enforced: {
+                            system: sysAllowed,
+                            tenant: tenAllowed,
+                            action,
+                        },
+                    };
+                }
+            }
+
             throw new Error(
                 "You don't have the required permissions to perform that action"
             );
@@ -143,11 +177,20 @@ function allowedFieldsForAction(
         categoryName: string;
         industry: string;
         tenantRoleKey?: string | null;
+        parentCategory?: string; // ← NEW: scope/parent category for scope-based permissions
     }
 ) {
-    const { categoryName, industry, tenantRoleKey } = opts;
+    const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
+
+    // Skip role validation for categories configured to allow it
+    // Use case: tenant/workspace creation, user self-registration
+    if (action === "create" && configForCategory?.skipRoleCheckForCreate) {
+        const formValues = configForCategory?.forms?.[action]?.values ?? [];
+        return new Set(formValues.map((f: any) => f.name));
+    }
 
     // Check category-level permission first
+
     const perms = expandPermissions(industry, tenantRoleKey);
     const hasCategoryPermission = hasAnyPerm(perms, [
         `${categoryName}:${action}`,
@@ -155,8 +198,22 @@ function allowedFieldsForAction(
         `*`,
     ]);
 
-    // If user doesn't have category-level permission, return empty set immediately
-    if (!hasCategoryPermission) {
+    // Check for scope-based field permissions before denying
+    // This allows field permissions to grant access even without category-level permission
+    const scopeFieldCap = getFieldWhitelist(
+        industry,
+        tenantRoleKey,
+        categoryName,
+        action,
+        parentCategory
+    );
+
+    const hasScopePermissions =
+        scopeFieldCap !== null && scopeFieldCap.size > 0;
+
+    // Allow access if EITHER category permission OR scope-based field permissions exist
+
+    if (!hasCategoryPermission && !hasScopePermissions) {
         return new Set<string>();
     }
 
@@ -221,7 +278,8 @@ function allowedFieldsForAction(
         industry,
         tenantRoleKey,
         categoryName,
-        action
+        action,
+        parentCategory // ← NEW: Pass parentCategory for scope-based permissions
     );
 
     if (!cap || cap.has("*")) return base; // no cap
@@ -233,4 +291,51 @@ function allowedFieldsForAction(
     return out;
 }
 
-export { requireUserWithRole, allowedFieldsForAction };
+/**
+ * Checks if user has permission to delete an item.
+ * For scope-based categories (like comments), checks field-level delete restrictions.
+ *
+ * @throws Error if user doesn't have permission to delete
+ */
+function requireDeletePermission(
+    categoryConfig: any,
+    opts: {
+        categoryName: string;
+        industry: string;
+        tenantRoleKey?: string | null;
+        parentCategory?: string; // For scope-based categories
+    }
+): void {
+    const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
+
+    // Check category-level delete permission
+    const perms = expandPermissions(industry, tenantRoleKey);
+    const hasCategoryPermission = hasAnyPerm(perms, [
+        `${categoryName}:delete`,
+        `${categoryName}:*`,
+        `*`,
+    ]);
+
+    if (!hasCategoryPermission) {
+        throw new Error("You don't have permission to delete this item");
+    }
+
+    // For scope-based categories, check field-level restrictions
+    if (categoryConfig?.data?.scope === "related" && parentCategory) {
+        const cap = getFieldWhitelist(
+            industry,
+            tenantRoleKey,
+            categoryName,
+            "delete",
+            parentCategory
+        );
+
+        // If cap is explicitly empty Set, deny delete
+        // null = no restrictions (allow), Set([]) = explicit deny, Set([...]) = allow
+        if (cap !== null && cap.size === 0) {
+            throw new Error("You don't have permission to delete this item");
+        }
+    }
+}
+
+export { requireUserWithRole, allowedFieldsForAction, requireDeletePermission };

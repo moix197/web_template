@@ -6,7 +6,7 @@ import {
     getDataFromDb,
     updateItemFromDb,
     deleteItemFromDb,
-} from "@moix197/db";
+} from "@moix197/db/server";
 import {
     PayPalProvider,
     initializePaymentProvider,
@@ -14,7 +14,7 @@ import {
     calculateProratedCharge,
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
-} from "@moix197/payments";
+} from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface UpgradeSubscriptionRequest {
@@ -137,8 +137,13 @@ async function upgradeSubscription(
         models: basicModels,
     });
 
-    if (isUpgrade && scheduledSubscriptions && scheduledSubscriptions.length > 0) {
-        const scheduledPlanName = scheduledSubscriptions[0].planName || "another plan";
+    if (
+        isUpgrade &&
+        scheduledSubscriptions &&
+        scheduledSubscriptions.length > 0
+    ) {
+        const scheduledPlanName =
+            scheduledSubscriptions[0].planName || "another plan";
         return {
             err: true,
             message: `You have a scheduled subscription change to ${scheduledPlanName}. Please cancel it before upgrading your plan.`,
@@ -155,7 +160,9 @@ async function upgradeSubscription(
                 tenantId: systemTenantId,
                 parent_id: userTenantId,
                 parentModel: "tenants",
-                status: { $in: ["pending_activation", "payment_session_pending"] },
+                status: {
+                    $in: ["pending_activation", "payment_session_pending"],
+                },
             },
             models: basicModels,
         });
@@ -163,7 +170,8 @@ async function upgradeSubscription(
         if (pendingSubscriptions && pendingSubscriptions.length > 0) {
             return {
                 err: true,
-                message: "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.",
+                message:
+                    "You have a pending payment. Please wait for it to complete or cancel it before scheduling a downgrade.",
             };
         }
 
@@ -436,8 +444,6 @@ async function upgradeSubscription(
                     currentPeriodStart: currentSubscription.currentPeriodStart,
                     currentPeriodEnd: currentSubscription.currentPeriodEnd,
                 });
-
-                console.log("Proration calculated:", proration);
 
                 // Create dynamic billing plan with custom billing cycles for proration
                 const dynamicPlanId =

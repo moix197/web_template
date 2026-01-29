@@ -1,0 +1,32 @@
+import mongoose from "mongoose";
+
+const verificationTokenSchema = new mongoose.Schema(
+    {
+        identifier: {
+            type: String,
+            required: true,
+        },
+        token: {
+            type: String,
+            required: true,
+            unique: true,
+        },
+        createdAt: {
+            type: Date,
+            required: true,
+            default: Date.now,
+            // Auto-delete after 24 hours
+            expires: 86400, // 24 hours in seconds
+        },
+    },
+    { timestamps: true }
+);
+
+// Index for faster lookups
+verificationTokenSchema.index({ identifier: 1, token: 1 });
+
+const VerificationTokenModel =
+    mongoose.models.VerificationToken ||
+    mongoose.model("VerificationToken", verificationTokenSchema);
+
+export default VerificationTokenModel;

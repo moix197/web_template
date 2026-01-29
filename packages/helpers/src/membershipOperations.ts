@@ -25,7 +25,7 @@ async function fetchUserDisplay(
     userId: Types.ObjectId | string,
     models: any
 ): Promise<{ name?: string; email?: string } | undefined> {
-    const { checkIfItemExistsOnDb } = await import("@moix197/db/server/crud");
+    const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
     const userTenant = await checkIfItemExistsOnDb({
         category: "userTenants",
@@ -108,6 +108,29 @@ export async function upsertMembership(
         });
 
         await newMembership.save();
+
+        // Create relationship for new membership
+        const RelationshipModel = models.relationships;
+        if (RelationshipModel) {
+            try {
+                await RelationshipModel.create({
+                    tenantId: membershipData.tenantId,
+                    from: {
+                        kind: "userTenants",
+                        id: membershipData.userId
+                    },
+                    to: {
+                        kind: membershipData.scope,
+                        id: membershipData.scopeId
+                    },
+                    rel: "member_of"
+                });
+            } catch (error) {
+                console.error("Failed to create relationship for mirrored membership:", error);
+                // Don't fail membership creation if relationship fails
+            }
+        }
+
         return newMembership;
     }
 }

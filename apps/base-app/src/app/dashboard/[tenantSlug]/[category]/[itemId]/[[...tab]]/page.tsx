@@ -1,9 +1,8 @@
 "use client";
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
-import { postCall } from "@moix197/base-ui";
-import { TitleXl } from "@moix197/base-ui";
-import { useParams, useRouter } from "next/navigation";
+import { postCall, SectionNavigator, TitleLg } from "@moix197/base-ui";
+import { useParams } from "next/navigation";
 import React, {
     useContext,
     useEffect,
@@ -11,9 +10,10 @@ import React, {
     useCallback,
     useMemo,
 } from "react";
-import { useDashboardData } from "@moix197/dashboard";
+import { useDashboardData, useRelatedItemsData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
+import { useRouter } from "next/navigation";
 
 function CategoryTabs() {
     const { category, itemId, tab, tenantSlug } = useParams() as {
@@ -24,13 +24,8 @@ function CategoryTabs() {
     };
 
     const [existingValues, setExistingValues] = useState<any>({});
-    const [mainRelatedData, setMainRelatedData] = useState<any>({});
-    const [regularTabData, setRegularTabData] = useState<any>({});
-    const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
-    const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
     const { showNotification } = useNotificationActions();
-    const { config, getAllItems, cacheVersion } =
-        useContext(DashboardDataContext);
+    const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
 
@@ -39,6 +34,29 @@ function CategoryTabs() {
 
     // Load main item data
     useDashboardData(category, setExistingValues, itemId);
+
+    // Get related items config
+    const relatedItems = useMemo(
+        () => config[category]?.forms?.update?.related || [],
+        [config, category]
+    );
+
+    // Load related items data using reusable hook
+    const {
+        mainRelatedData,
+        regularTabData,
+        isLoadingMainRelated,
+        isLoadingRegularTab,
+    } = useRelatedItemsData({
+        relatedItems,
+        parentCategory: category,
+        parentItemId: existingValues?._id || null,
+        parentItemData: existingValues,
+        activeTab,
+        depth: 0,
+        maxDepth: 2,
+        visitedCategories: [],
+    });
 
     // Redirect if user loses access to this item
     useEffect(() => {
@@ -51,116 +69,6 @@ function CategoryTabs() {
             router.push(`/dashboard/${tenantSlug}/${category}`);
         }
     }, [existingValues, itemId, category, tenantSlug, router]);
-
-    // Get related items that should show at main/mainTop
-    const relatedItems = useMemo(
-        () => config[category]?.forms?.update?.related || [],
-        [config, category]
-    );
-
-    const showAtMainItems = useMemo(
-        () =>
-            relatedItems.filter(
-                (item: any) => item.showAtMain || item.showAtMainTop
-            ),
-        [relatedItems]
-    );
-
-    const regularTabItems = useMemo(
-        () =>
-            relatedItems.filter(
-                (item: any) => !item.showAtMain && !item.showAtMainTop
-            ),
-        [relatedItems]
-    );
-
-    // Load data for showAtMain/showAtMainTop items
-    useEffect(() => {
-        if (!existingValues?._id || showAtMainItems.length === 0) {
-            setIsLoadingMainRelated(false);
-            return;
-        }
-
-        if (activeTab !== "general") {
-            setIsLoadingMainRelated(false);
-            return;
-        }
-
-        const loadMainRelatedData = async () => {
-            setIsLoadingMainRelated(true);
-            const result: Record<string, any> = {};
-
-            await Promise.all(
-                showAtMainItems.map(async (item: any) => {
-                    const filter = {
-                        [item.relatedValue]: existingValues._id,
-                        ...(item?.aditionalDataForFetching
-                            ? item?.aditionalDataForFetching
-                            : {}),
-                    };
-                    const data = await getAllItems(item.name, filter);
-                    result[item.name] = data || [];
-                })
-            );
-
-            setMainRelatedData(result);
-            setIsLoadingMainRelated(false);
-        };
-
-        loadMainRelatedData();
-    }, [
-        existingValues?._id,
-        activeTab,
-        getAllItems,
-        showAtMainItems,
-        cacheVersion,
-    ]);
-
-    // Load data for regular tabs (only for active tab)
-    useEffect(() => {
-        if (
-            !existingValues?._id ||
-            activeTab === "general" ||
-            regularTabItems.length === 0
-        ) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
-
-        const activeTabItem = regularTabItems.find(
-            (item: any) => item.name === activeTab
-        );
-
-        if (!activeTabItem) {
-            setIsLoadingRegularTab(false);
-            return;
-        }
-
-        const loadTabData = async () => {
-            setIsLoadingRegularTab(true);
-            const filter = {
-                [activeTabItem.relatedValue]: existingValues._id,
-                ...(activeTabItem?.aditionalDataForFetching
-                    ? activeTabItem?.aditionalDataForFetching
-                    : {}),
-            };
-            const data = await getAllItems(activeTabItem.name, filter);
-
-            setRegularTabData((prev) => ({
-                ...prev,
-                [activeTabItem.name]: data || [],
-            }));
-            setIsLoadingRegularTab(false);
-        };
-
-        loadTabData();
-    }, [
-        existingValues?._id,
-        activeTab,
-        getAllItems,
-        regularTabItems,
-        cacheVersion,
-    ]);
 
     const update = useCallback(
         async (
@@ -220,16 +128,6 @@ function CategoryTabs() {
         [activeTenant, category, itemId, showNotification]
     );
 
-    const handleTabChange = useCallback(
-        (newTabSlug: string) => {
-            router.push(
-                `/dashboard/${tenantSlug}/${category}/${itemId}/${newTabSlug}`,
-                { scroll: false }
-            );
-        },
-        [router, tenantSlug, category, itemId]
-    );
-
     const Icon = useMemo(
         () => config[category]?.data?.icon,
         [config, category]
@@ -262,19 +160,24 @@ function CategoryTabs() {
     return (
         <div>
             {existingValues && (
-                <main className="flex-1  py-6 p-0 md:px-6 md:py-0 flex flex-wrap">
-                    <div className="w-full flex justify-center items-center uppercase mb-8 gap-2  ">
-                        <TitleXl>
-                            Update {config[category]?.data?.singularName}
-                        </TitleXl>
-                        <div>{Icon && <Icon size={25} />}</div>
-                    </div>
+                <main className="flex-1  py-6 p-0 md:px-0 md:py-0 flex flex-wrap">
+                    {config[category]?.data?.singularName && (
+                        <div className="w-full flex justify-start items-center uppercase mb-6 gap-2  ">
+                            <div>{Icon && <Icon size={25} />}</div>
+                            <TitleLg>
+                                {config[category]?.data?.singularName} - Update
+                            </TitleLg>
+                        </div>
+                    )}
                     <MainWithTabs
                         existingValues={existingValues}
                         category={category}
+                        parentCategory=""
                         itemId={existingValues?._id}
+                        tenantSlug={tenantSlug}
                         updateCb={update}
                         config={config}
+                        activeTenant={activeTenant}
                         activeTenantId={activeTenant?._id}
                         relatedItemsAry={relatedItemsAry}
                         arrayListItems={
@@ -283,11 +186,12 @@ function CategoryTabs() {
                         mainRelatedData={mainRelatedData}
                         regularTabData={regularTabData}
                         activeTab={activeTab}
-                        router={router}
-                        onTabChange={handleTabChange}
                         isLoadingMainRelated={isLoadingMainRelated}
                         isLoadingRegularTab={isLoadingRegularTab}
                     ></MainWithTabs>
+
+                    {/* Section Navigator - Floating "Jump to..." button for mobile */}
+                    {/*<SectionNavigator showOnDesktop={false} />*/}
                 </main>
             )}
         </div>

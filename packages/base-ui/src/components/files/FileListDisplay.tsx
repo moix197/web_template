@@ -24,6 +24,8 @@ interface FileListDisplayProps {
     label?: string;
     allowUpload?: boolean;
     allowDelete?: boolean;
+    category?: string;
+    parentCategory?: string;
     activeTenantId: string;
     existingValues: any[];
 }
@@ -49,6 +51,8 @@ function FileListDisplay({
     label = "Files",
     allowUpload = true,
     allowDelete = true,
+    category = "",
+    parentCategory = "",
     activeTenantId,
     existingValues = [],
 }: FileListDisplayProps) {
@@ -72,13 +76,12 @@ function FileListDisplay({
 
     // Delete file - parent component will auto-refresh the list
     const handleDelete = async (fileId: string, fileName: string) => {
+        setIsLoading(true);
         try {
-            setIsLoading(true);
             const response = await postCall("/api/fileSystem/delete", {
                 fileId,
                 activeTenantId,
             });
-            setIsLoading(false);
             showNotification(response);
             // Parent component handles refresh automatically
         } catch (error) {
@@ -87,6 +90,7 @@ function FileListDisplay({
                 message: "Failed to delete file",
             });
         }
+        setIsLoading(false);
     };
 
     // Download file
@@ -128,25 +132,20 @@ function FileListDisplay({
     };
 
     return (
-        <SectionBorder className="w-full">
+        <SectionBorder
+            className="w-full"
+            collapsible={true}
+            pageKey={`${parentCategory}_${category}`}
+            title={label}
+            headerContent={
+                <FileUploadButton
+                    imageCategory={rootName}
+                    parentFolderId={itemId}
+                    tenantId={activeTenantId}
+                />
+            }
+        >
             <div>
-                {/* Upload Button */}
-
-                <div className="w-full flex justify-between items-center mb-4">
-                    <h4 className="text-md font-medium text-secondary uppercase">
-                        {label && label}
-                    </h4>
-
-                    <div className="pt-4">
-                        {allowUpload && (
-                            <FileUploadButton
-                                imageCategory={rootName}
-                                parentFolderId={itemId}
-                                tenantId={activeTenantId}
-                            />
-                        )}
-                    </div>
-                </div>
                 {/* Grid of file squares */}
                 {existingValues.length === 0 ? (
                     <div className="text-center text-secondary">

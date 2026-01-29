@@ -1,7 +1,7 @@
 import { Schema, models, model, Document, Types } from "mongoose";
 
 export interface IMembership extends Document {
-    scope: string; // Any category name (e.g., "tasks", "projects", "weddings", "videography_tasks", etc.)
+    scope: string; // Any category name (e.g., "tasks", "projects", "weddings", "wedding_videography_tasks", etc.)
     scopeId: Types.ObjectId;
     userId: Types.ObjectId;
     tenantId: Types.ObjectId;

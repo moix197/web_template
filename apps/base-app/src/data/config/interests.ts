@@ -7,6 +7,7 @@ const interests = {
         pluralName: "Interests",
         icon: FaHandPaper,
         hideFromNav: true,
+        scope: "related",
     },
 
     // Use existing "addValue" hook
@@ -90,8 +91,9 @@ const interests = {
                 { name: "scopeId" },
             ],
         },
-        new: [
-            /* { name: "scope", type: "hidden", validation: "text" },
+        create: {
+            values: [
+                /* { name: "scope", type: "hidden", validation: "text" },
             { name: "scopeId", type: "hidden", validation: "text" },
             {
                 name: "note",
@@ -100,9 +102,10 @@ const interests = {
                 validation: "textAllowEmptyString",
                 placeholder: "Share your experience or availability...",
             },*/
-            { name: "scopeId", type: "hidden", validation: "text" },
-            { name: "scope", type: "hidden", validation: "text" },
-        ],
+                { name: "scopeId", type: "hidden", validation: "text" },
+                { name: "scope", type: "hidden", validation: "text" },
+            ],
+        },
         update: {
             hideForm: true,
             // Trigger parent hooks when status changes to accepted
@@ -176,6 +179,67 @@ const interests = {
                             category: "{scope}",
                             itemId: "scopeId",
                         },
+                    },
+                },
+                // Email user when application is accepted
+                {
+                    type: "sendEmail",
+                    triggerFields: ["status"],
+                    condition: {
+                        path: "status",
+                        equals: "accepted",
+                    },
+                    recipients: {
+                        type: "specificUsers",
+                        fields: ["userTenantId"],
+                    },
+                    email: {
+                        subject: "Your application has been accepted!",
+                        body: `
+                            <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
+                                <h2 style="color: #10b981;">Application Accepted!</h2>
+                                <p>Good news, {userDisplay.name}!</p>
+                                <p>Your application has been <strong>accepted</strong>.</p>
+                                <div style="margin: 20px 0;">
+                                    <a href="${
+                                        process.env.NEXT_PUBLIC_API_URL ||
+                                        "http://localhost:3000"
+                                    }/dashboard/{tenantId.slug}/{scope}/{scopeId}"
+                                       style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                                        View Details
+                                    </a>
+                                </div>
+                                <p style="color: #6b7280; font-size: 14px;">
+                                    You can now access all the features related to this application.
+                                </p>
+                            </div>
+                        `,
+                    },
+                },
+                // Email user when application is declined
+                {
+                    type: "sendEmail",
+                    triggerFields: ["status"],
+                    condition: {
+                        path: "status",
+                        equals: "declined",
+                    },
+                    recipients: {
+                        type: "specificUsers",
+                        fields: ["userTenantId"],
+                    },
+                    email: {
+                        subject: "Update on your application",
+                        body: `
+                            <div style="font-family: sans-serif; padding: 20px; max-width: 600px;">
+                                <h2 style="color: #374151;">Application Update</h2>
+                                <p>Hi {userDisplay.name},</p>
+                                <p>Thank you for your interest. Unfortunately, your application was not accepted this time.</p>
+                                <p style="color: #6b7280; font-size: 14px; margin-top: 20px;">
+                                    We appreciate your interest and encourage you to apply again in the future.
+                                </p>
+                            </div>
+                        `,
                     },
                 },
             ],

@@ -11,9 +11,17 @@ import cookie from "cookie";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Load from apps/base-app/.env.local for local dev
-// PM2 overrides these via env_file in production
-config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+// Load environment-specific .env file
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+if (NODE_ENV === 'development' || NODE_ENV === 'local') {
+    // Local dev: load from base-app .env.local
+    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+    console.log('[WS] Loading env from apps/base-app/.env.local');
+} else {
+    // Staging/Production: Docker/PM2 provides env vars via process.env
+    console.log('[WS] Using environment variables from process.env');
+}
 
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
@@ -46,7 +54,27 @@ app.get("/whoami", (_req, res) =>
     res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length })
 );
 
-app.get("/health", (_req, res) => res.json({ ok: true }));
+app.get("/health", (_req, res) => {
+    // Phase 2: Enhanced health check with metrics
+    const connectedClients = io?.engine?.clientsCount || 0;
+    const memoryUsage = process.memoryUsage();
+
+    res.json({
+        ok: true,
+        status: "healthy",
+        timestamp: new Date().toISOString(),
+        service: "realtime-server",
+        metrics: {
+            connectedClients,
+            uptime: Math.floor(process.uptime()),
+            memory: {
+                heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + "MB",
+                heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + "MB",
+                rss: Math.round(memoryUsage.rss / 1024 / 1024) + "MB",
+            },
+        },
+    });
+});
 
 app.post("/broadcast", (req, res) => {
     const secret = (req.header("x-ws-secret") || "").trim();
@@ -78,10 +106,10 @@ app.post("/broadcast", (req, res) => {
     if (targetUserTenantIds && Array.isArray(targetUserTenantIds)) {
         targetUserTenantIds.forEach((userId) => {
             const room = userRoomFor(userId);
-            (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(
-                event,
-                payload
-            );
+            (excludeSocketId
+                ? io.to(room).except(excludeSocketId)
+                : io.to(room)
+            ).emit(event, payload);
         });
         console.log(
             `[HTTP] batch broadcast → ${targetUserTenantIds.length} users for ${event}`
@@ -92,11 +120,13 @@ app.post("/broadcast", (req, res) => {
     // Priority 2: Single user broadcast (SECURE)
     if (targetUserTenantId) {
         const room = userRoomFor(targetUserTenantId);
-        (excludeSocketId ? io.to(room).except(excludeSocketId) : io.to(room)).emit(
-            event,
-            payload
+        (excludeSocketId
+            ? io.to(room).except(excludeSocketId)
+            : io.to(room)
+        ).emit(event, payload);
+        console.log(
+            `[HTTP] user broadcast → ${targetUserTenantId} for ${event}`
         );
-        console.log(`[HTTP] user broadcast → ${targetUserTenantId} for ${event}`);
         return res.json({ ok: true, recipients: 1 });
     }
 
@@ -150,7 +180,6 @@ io.use(async (socket, next) => {
 
         // Validate session and fetch userTenantId from API
         // The API will use NextAuth to validate the session token
-        console.log("cookieHeader", cookieHeader);
         const response = await fetch(
             `${API_URL}/api/getUserTenantForSocket?tenantId=${encodeURIComponent(
                 tenantId
@@ -188,13 +217,6 @@ io.use(async (socket, next) => {
         // Auto-join both tenant and user rooms
         socket.join(roomFor(tenantId));
         socket.join(userRoomFor(userTenantId));
-
-        console.log("[WS] Authenticated socket:", {
-            socketId: socket.id,
-            userId,
-            tenantId,
-            userTenantId,
-        });
 
         next();
     } catch (error) {

@@ -1,0 +1,554 @@
+// Scheduled Job Helpers
+// Business logic for global recurring jobs
+
+import { sendCustomEmail } from "../mailer";
+import { processInBatchesWithProgress } from "@moix197/helpers";
+
+/**
+ * Dependencies for scheduled jobs
+ */
+export interface ScheduledJobDependencies {
+    getDataFromDb: any;
+    models: any;
+    systemTenantId: string;
+}
+
+/**
+ * Send daily notification digest to users with unread notifications
+ *
+ * Process:
+ * 1. Query notifications table for unread notifications
+ * 2. Group by recipientId (user)
+ * 3. For each user with unread notifications:
+ *    - Fetch user details
+ *    - Generate email digest HTML
+ *    - Send email
+ *
+ * @param deps - Database and model dependencies
+ * @param jobData - Optional job configuration (minNotifications threshold)
+ * @returns Result with count of emails sent
+ */
+export async function sendDailyNotificationDigest(
+    deps: ScheduledJobDependencies,
+    jobData?: Record<string, any>
+): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
+    const { getDataFromDb, models } = deps;
+    const minNotifications = jobData?.minNotifications || 1;
+
+    try {
+        console.log(
+            "[ScheduledJobs] Starting daily notification digest job..."
+        );
+
+        // Step 1: Get all unread notifications
+        const unreadNotifications = await getDataFromDb({
+            category: "notifications",
+            models,
+            tenantId: null, // System-wide query (across all tenants)
+            generalFilters: {
+                read: false,
+            },
+            populate: [
+                { path: "recipientId" }, // Populate user details
+                { path: "tenantId" }, // Populate tenant for link generation
+            ],
+        });
+
+        if (!unreadNotifications || unreadNotifications.length === 0) {
+            console.log(
+                "[ScheduledJobs] No unread notifications found, skipping digest"
+            );
+            return {
+                success: true,
+                emailsSent: 0,
+                emailsFailed: 0,
+                duration: 0,
+                message: "No unread notifications",
+            };
+        }
+
+        console.log(
+            `[ScheduledJobs] Found ${unreadNotifications.length} unread notifications`
+        );
+
+        // Step 2: Group notifications by user (recipientId)
+        const notificationsByUser = new Map<string, any[]>();
+
+        for (const notification of unreadNotifications) {
+            const userId = notification.recipientId?._id?.toString();
+            if (!userId) continue; // Skip if recipient not found
+
+            if (!notificationsByUser.has(userId)) {
+                notificationsByUser.set(userId, []);
+            }
+            notificationsByUser.get(userId)!.push(notification);
+        }
+
+        console.log(
+            `[ScheduledJobs] Grouped notifications for ${notificationsByUser.size} users`
+        );
+
+        // Step 3: Prepare users for batch processing
+        const usersToEmail: Array<{
+            userId: string;
+            user: any;
+            notifications: any[];
+        }> = [];
+
+        for (const [userId, notifications] of notificationsByUser.entries()) {
+            // Skip if below threshold
+            if (notifications.length < minNotifications) {
+                console.log(
+                    `[ScheduledJobs] User ${userId} has ${notifications.length} notifications (below threshold ${minNotifications}), skipping`
+                );
+                continue;
+            }
+
+            const user = notifications[0].recipientId; // UserTenant already populated
+
+            if (!user || !user.display?.email) {
+                console.warn(
+                    `[ScheduledJobs] User ${userId} has no email in display field, skipping`
+                );
+                continue;
+            }
+
+            usersToEmail.push({ userId, user, notifications });
+        }
+
+        console.log(
+            `[ScheduledJobs] Preparing to send ${usersToEmail.length} digest emails in parallel batches...`
+        );
+
+        // Step 4: Send emails in parallel batches (50 at a time)
+        const { results, summary } = await processInBatchesWithProgress(
+            usersToEmail,
+            async (userInfo) => {
+                const { user, notifications } = userInfo;
+
+                // Generate digest email HTML
+                const emailHtml = generateNotificationDigestEmail(
+                    user,
+                    notifications
+                );
+
+                // Send email
+                const result = await sendCustomEmail({
+                    to: user.display.email,
+                    subject: `You have ${notifications.length} unread notification${notifications.length > 1 ? "s" : ""}`,
+                    html: emailHtml,
+                });
+
+                console.log(
+                    `[ScheduledJobs] Sent digest to ${user.display.email} (${notifications.length} notifications)`
+                );
+
+                return result;
+            },
+            {
+                batchSize: 50, // Process 50 emails concurrently
+                onProgress: (current, total) => {
+                    if (current % 50 === 0 || current === total) {
+                        console.log(
+                            `[ScheduledJobs] Progress: ${current}/${total} emails (${Math.round((current / total) * 100)}%)`
+                        );
+                    }
+                },
+            }
+        );
+
+        console.log(
+            `[ScheduledJobs] Notification digest job completed in ${summary.duration}ms`
+        );
+        console.log(
+            `[ScheduledJobs] Total: ${summary.total}, Successful: ${summary.successful}, Failed: ${summary.failed}`
+        );
+
+        return {
+            success: true,
+            emailsSent: summary.successful,
+            emailsFailed: summary.failed,
+            duration: summary.duration,
+            message: `Sent ${summary.successful} digest emails (${summary.failed} failed)`,
+        };
+    } catch (error) {
+        console.error("[ScheduledJobs] Notification digest job failed:", error);
+        throw error;
+    }
+}
+
+/**
+ * Send daily tasks digest to users with unassigned or upcoming tasks
+ *
+ * Process:
+ * 1. Query tasks where user is assignee or team member
+ * 2. Group by user
+ * 3. Send digest email for tasks due soon or unassigned
+ *
+ * @param deps - Database and model dependencies
+ * @param jobData - Optional job configuration (daysAhead threshold)
+ * @returns Result with count of emails sent
+ */
+export async function sendDailyTasksDigest(
+    deps: ScheduledJobDependencies,
+    jobData?: Record<string, any>
+): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
+    const { getDataFromDb, models } = deps;
+    const daysAhead = jobData?.daysAhead || 7; // Tasks due within next 7 days
+
+    try {
+        console.log("[ScheduledJobs] Starting daily tasks digest job...");
+
+        // Calculate date range (tasks due within next X days)
+        const now = new Date();
+        const futureDate = new Date();
+        futureDate.setDate(now.getDate() + daysAhead);
+
+        // Step 1: Get upcoming tasks
+        const upcomingTasks = await getDataFromDb({
+            category: "tasks",
+            models,
+            tenantId: null, // System-wide query
+            generalFilters: {
+                $or: [
+                    {
+                        // Tasks due soon
+                        dueAt: {
+                            $gte: now,
+                            $lte: futureDate,
+                        },
+                        status: { $ne: "completed" },
+                    },
+                    {
+                        // Unassigned urgent tasks
+                        status: "pending",
+                        priority: "high",
+                        assignees: { $size: 0 },
+                    },
+                ],
+            },
+            populate: [
+                { path: "assignees.subjectId" }, // Populate assignees
+                { path: "tenantId" }, // Populate tenant for links
+            ],
+        });
+
+        if (!upcomingTasks || upcomingTasks.length === 0) {
+            console.log("[ScheduledJobs] No upcoming tasks found, skipping digest");
+            return {
+                success: true,
+                emailsSent: 0,
+                emailsFailed: 0,
+                duration: 0,
+                message: "No upcoming tasks",
+            };
+        }
+
+        console.log(`[ScheduledJobs] Found ${upcomingTasks.length} upcoming tasks`);
+
+        // Step 2: Group tasks by assignee
+        const tasksByUser = new Map<string, any[]>();
+
+        for (const task of upcomingTasks) {
+            // Add task for each assignee
+            if (task.assignees && task.assignees.length > 0) {
+                for (const assignee of task.assignees) {
+                    const userId = assignee.subjectId?._id?.toString();
+                    if (!userId) continue;
+
+                    if (!tasksByUser.has(userId)) {
+                        tasksByUser.set(userId, []);
+                    }
+                    tasksByUser.get(userId)!.push(task);
+                }
+            }
+        }
+
+        console.log(`[ScheduledJobs] Grouped tasks for ${tasksByUser.size} users`);
+
+        // Step 3: Prepare users for batch processing
+        const usersToEmail: Array<{ userId: string; user: any; tasks: any[] }> = [];
+
+        for (const [userId, tasks] of tasksByUser.entries()) {
+            const user = tasks[0].assignees?.find(
+                (a: any) => a.subjectId?._id?.toString() === userId
+            )?.subjectId;
+
+            if (!user || !user.display?.email) {
+                console.warn(`[ScheduledJobs] User ${userId} has no email in display field, skipping`);
+                continue;
+            }
+
+            usersToEmail.push({ userId, user, tasks });
+        }
+
+        console.log(
+            `[ScheduledJobs] Preparing to send ${usersToEmail.length} task digest emails in parallel batches...`
+        );
+
+        // Step 4: Send emails in parallel batches
+        const { results, summary } = await processInBatchesWithProgress(
+            usersToEmail,
+            async (userInfo) => {
+                const { user, tasks } = userInfo;
+
+                // Generate digest email HTML
+                const emailHtml = generateTasksDigestEmail(user, tasks);
+
+                // Send email
+                const result = await sendCustomEmail({
+                    to: user.display.email,
+                    subject: `You have ${tasks.length} upcoming task${tasks.length > 1 ? "s" : ""}`,
+                    html: emailHtml,
+                });
+
+                console.log(
+                    `[ScheduledJobs] Sent tasks digest to ${user.display.email} (${tasks.length} tasks)`
+                );
+
+                return result;
+            },
+            {
+                batchSize: 50,
+                onProgress: (current, total) => {
+                    if (current % 50 === 0 || current === total) {
+                        console.log(
+                            `[ScheduledJobs] Progress: ${current}/${total} emails (${Math.round((current / total) * 100)}%)`
+                        );
+                    }
+                },
+            }
+        );
+
+        console.log(`[ScheduledJobs] Tasks digest job completed in ${summary.duration}ms`);
+        console.log(
+            `[ScheduledJobs] Total: ${summary.total}, Successful: ${summary.successful}, Failed: ${summary.failed}`
+        );
+
+        return {
+            success: true,
+            emailsSent: summary.successful,
+            emailsFailed: summary.failed,
+            duration: summary.duration,
+            message: `Sent ${summary.successful} task digest emails (${summary.failed} failed)`,
+        };
+    } catch (error) {
+        console.error("[ScheduledJobs] Tasks digest job failed:", error);
+        throw error;
+    }
+}
+
+/**
+ * Generate HTML email for notification digest
+ *
+ * @param user - User object with name and email
+ * @param notifications - Array of unread notifications
+ * @returns HTML string
+ */
+function generateNotificationDigestEmail(
+    user: any,
+    notifications: any[]
+): string {
+    const userName = user.display?.name || user.display?.email?.split("@")[0];
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+    // Group notifications by type for better organization
+    const byType = notifications.reduce(
+        (acc, notif) => {
+            const type = notif.type || "info";
+            if (!acc[type]) acc[type] = [];
+            acc[type].push(notif);
+            return acc;
+        },
+        {} as Record<string, any[]>
+    );
+
+    // Build notification list HTML
+    const notificationListHtml = notifications
+        .slice(0, 10) // Limit to 10 most recent
+        .map((notif) => {
+            const tenantSlug = notif.tenantId?.slug || "dashboard";
+            const linkHtml = notif.relatedItem?.category
+                ? `
+                <a href="${baseUrl}/dashboard/${tenantSlug}/${notif.relatedItem.category}/${notif.relatedItem.itemId}"
+                   style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                    View &rarr;
+                </a>
+            `
+                : "";
+
+            const typeColor: Record<string, string> = {
+                success: "#10b981",
+                error: "#ef4444",
+                warning: "#f59e0b",
+                info: "#3b82f6",
+            };
+            const selectedTypeColor = typeColor[notif.type] || "#3b82f6";
+
+            return `
+                <div style="padding: 12px; border-left: 3px solid ${selectedTypeColor}; background: #f9fafb; margin-bottom: 8px;">
+                    <div style="font-weight: 600; color: #111827; margin-bottom: 4px;">
+                        ${notif.title || "Notification"}
+                    </div>
+                    <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
+                        ${notif.message || ""}
+                    </div>
+                    ${linkHtml}
+                </div>
+            `;
+        })
+        .join("");
+
+    const remainingCount = notifications.length - 10;
+    const remainingHtml =
+        remainingCount > 0
+            ? `
+        <div style="color: #6b7280; font-size: 14px; margin-top: 12px;">
+            + ${remainingCount} more notification${remainingCount > 1 ? "s" : ""}
+        </div>
+    `
+            : "";
+
+    return `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: #f3f4f6;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="background: white; border-radius: 8px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                    <h1 style="color: #111827; font-size: 24px; margin: 0 0 8px 0;">
+                        📬 Your Daily Digest
+                    </h1>
+                    <p style="color: #6b7280; margin: 0 0 24px 0;">
+                        Hi ${userName}, you have ${notifications.length} unread notification${notifications.length > 1 ? "s" : ""}
+                    </p>
+
+                    ${notificationListHtml}
+                    ${remainingHtml}
+
+                    <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
+                        <a href="${baseUrl}/dashboard"
+                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                            View All Notifications
+                        </a>
+                    </div>
+
+                    <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
+                        You're receiving this because you have unread notifications.
+                        To manage notification preferences, visit your account settings.
+                    </p>
+                </div>
+            </div>
+        </body>
+        </html>
+    `;
+}
+
+/**
+ * Generate HTML email for tasks digest
+ *
+ * @param user - User object with name and email
+ * @param tasks - Array of upcoming tasks
+ * @returns HTML string
+ */
+function generateTasksDigestEmail(user: any, tasks: any[]): string {
+    const userName = user.display?.name || user.display?.email?.split("@")[0];
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+    // Sort tasks by due date (soonest first)
+    const sortedTasks = tasks.sort((a, b) => {
+        if (!a.dueAt) return 1;
+        if (!b.dueAt) return -1;
+        return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
+    });
+
+    // Build task list HTML
+    const taskListHtml = sortedTasks
+        .slice(0, 10) // Limit to 10 most urgent
+        .map((task) => {
+            const tenantSlug = task.tenantId?.slug || "dashboard";
+            const dueDate = task.dueAt
+                ? new Date(task.dueAt).toLocaleDateString()
+                : "No due date";
+
+            const priorityColors: Record<string, string> = {
+                high: "#ef4444",
+                medium: "#f59e0b",
+                low: "#10b981",
+            };
+            const selectedPriorityColor = priorityColors[task.priority] || "#3b82f6";
+
+            const statusColors: Record<string, string> = {
+                pending: "#f59e0b",
+                "in-progress": "#3b82f6",
+                completed: "#10b981",
+            };
+            const selectedStatusColor = statusColors[task.status] || "#6b7280";
+
+            return `
+                <div style="padding: 12px; border-left: 3px solid ${selectedPriorityColor}; background: #f9fafb; margin-bottom: 8px;">
+                    <div style="font-weight: 600; color: #111827; margin-bottom: 4px;">
+                        ${task.title || "Untitled Task"}
+                    </div>
+                    <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
+                        Due: ${dueDate} • Priority: ${task.priority || "normal"} • Status: ${task.status || "pending"}
+                    </div>
+                    <a href="${baseUrl}/dashboard/${tenantSlug}/tasks/${task._id}"
+                       style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                        View Task →
+                    </a>
+                </div>
+            `;
+        })
+        .join("");
+
+    const remainingCount = tasks.length - 10;
+    const remainingHtml =
+        remainingCount > 0
+            ? `
+        <div style="color: #6b7280; font-size: 14px; margin-top: 12px;">
+            + ${remainingCount} more task${remainingCount > 1 ? "s" : ""}
+        </div>
+    `
+            : "";
+
+    return `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: #f3f4f6;">
+            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                <div style="background: white; border-radius: 8px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                    <h1 style="color: #111827; font-size: 24px; margin: 0 0 8px 0;">
+                        📋 Your Upcoming Tasks
+                    </h1>
+                    <p style="color: #6b7280; margin: 0 0 24px 0;">
+                        Hi ${userName}, you have ${tasks.length} task${tasks.length > 1 ? "s" : ""} that need${tasks.length === 1 ? "s" : ""} your attention
+                    </p>
+
+                    ${taskListHtml}
+                    ${remainingHtml}
+
+                    <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
+                        <a href="${baseUrl}/dashboard"
+                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                            View All Tasks
+                        </a>
+                    </div>
+
+                    <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
+                        You're receiving this because you have tasks due soon or assigned to you.
+                        To manage email preferences, visit your account settings.
+                    </p>
+                </div>
+            </div>
+        </body>
+        </html>
+    `;
+}

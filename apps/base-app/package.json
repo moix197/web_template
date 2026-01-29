@@ -19,20 +19,18 @@
         "@moix197/book": "*",
         "@moix197/helpers": "*",
         "@moix197/workspaces": "*",
-        "@moix197/realtime-server": "*",
         "@moix197/payments": "*",
         "@moix197/mailer": "*",
         "@moix197/forms": "*",
         "@moix197/next-ui": "*",
         "@moix197/validation": "*",
         "autoprefixer": "^10.4.19",
-        "next": "*",
+        "next": "15.5.7",
         "react": "*",
         "react-dom": "*",
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "*",
-        "postcss": "*",
-        "flowbite-react": "*"
+        "postcss": "*"
     },
     "devDependencies": {
         "@types/mongoose": "^5.11.97",

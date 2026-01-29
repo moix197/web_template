@@ -10,7 +10,9 @@ const payments = {
         indexValueName: "",
     },
     forms: {
-        new: [],
+        create: {
+            values: [],
+        },
         update: {
             related: [
                 {
