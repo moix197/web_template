@@ -1,8 +1,9 @@
 // models/tenant.ts
 import { Schema, model, models, Types } from "mongoose";
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
 export type Industry = "wedding" | "gym" | "lovebook" | "custom" | "system";
-export type TenantStatus = "active" | "disabled";
+export type TenantStatus = LifecycleStatus;
 
 export interface TenantDoc {
     _id: Types.ObjectId;
@@ -12,7 +13,7 @@ export interface TenantDoc {
     industry: Industry;
     configVersion: string; // e.g. "1.0.0"
     plan: string; // e.g. "starter" | "pro"
-    status: TenantStatus; // active/disabled
+    status: TenantStatus; // active/inactive/paused
     allowedRoles?: string[]; // optional per-tenant role set/override
     branding?: {
         logoUrl?: string;
@@ -50,7 +51,7 @@ const TenantSchema = new Schema<TenantDoc>(
         plan: { type: String, default: "starter" },
         status: {
             type: String,
-            enum: ["active", "disabled"],
+            enum: LifecycleStatusValues,
             default: "active",
         },
         allowedRoles: { type: [String], default: undefined },

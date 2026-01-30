@@ -1,6 +1,7 @@
 import { Schema, model, models, Types } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { RequestStatusValues, RequestStatus } from "@moix197/helpers";
 
 export interface InterestDoc {
     _id: Types.ObjectId;
@@ -10,7 +11,7 @@ export interface InterestDoc {
     tenantId: Types.ObjectId;
     seqId: number;
 
-    status: "pending" | "accepted" | "declined" | "withdrawn";
+    status: RequestStatus;
     note?: string;
 
     userDisplay?: { name?: string; email?: string };
@@ -45,7 +46,7 @@ const InterestSchema = new Schema<InterestDoc>(
         seqId: { type: Number, required: true, index: true },
         status: {
             type: String,
-            enum: ["pending", "accepted", "declined", "withdrawn"],
+            enum: RequestStatusValues,
             default: "pending",
         },
         note: { type: String },

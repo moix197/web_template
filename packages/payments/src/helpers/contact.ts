@@ -83,7 +83,7 @@ export async function findOrCreatePaymentContact(
             kind: "person",
             roles: ["customer"],
             defaultCurrency: "USD",
-            isActive: true,
+            status: "active",
         },
         models,
     });

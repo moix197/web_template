@@ -1,7 +1,6 @@
 // models/invite.ts
 import { Schema, model, models, Types } from "mongoose";
-
-export type InviteStatus = "pending" | "used" | "revoked" | "expired";
+import { RequestStatusValues, RequestStatus } from "@moix197/helpers";
 
 export interface InviteDoc {
     _id: Types.ObjectId;
@@ -9,7 +8,7 @@ export interface InviteDoc {
     role: string; // validated in service layer
     tokenHash: string; // store hash only
     account?: string; // optional binding
-    status: InviteStatus; // pending|used|revoked|expired
+    status: RequestStatus;
     expiresAt: Date;
     createdBy: Types.ObjectId; // ref User (inviter)
     createdByDisplay: string;
@@ -31,7 +30,7 @@ const InviteSchema = new Schema<InviteDoc>(
         account: { type: String, lowercase: true, trim: true },
         status: {
             type: String,
-            enum: ["pending", "used", "rejected", "revoked", "expired"],
+            enum: RequestStatusValues,
             default: "pending",
             index: true,
         },

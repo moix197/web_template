@@ -235,6 +235,7 @@ const addons = {
                     options: [
                         { value: "active", name: "Active" },
                         { value: "inactive", name: "Inactive" },
+                        { value: "paused", name: "Paused" },
                     ],
                 },
                 {

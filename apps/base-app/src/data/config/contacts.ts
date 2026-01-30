@@ -33,9 +33,9 @@ const contacts = {
                 className: "sm:justify-center",
             },
             {
-                key: "Live",
-                type: "isActive",
-                value: "isActive",
+                key: "Status",
+                type: "status",
+                value: "status",
                 className: "!col-span-1 sm:justify-center",
             },
             {
@@ -82,7 +82,7 @@ const contacts = {
                 { name: "kind" },
                 { name: "roles" },
                 { name: "defaultCurrency" },
-                { name: "isActive" },
+                { name: "status" },
             ],
         },
         create: {
@@ -140,10 +140,10 @@ const contacts = {
         update: {
             values: [
                 {
-                    name: "isActive",
-                    statusLabels: ["active", "inactive"],
+                    name: "status",
+                    statusLabels: ["active", "inactive", "paused"],
                     type: "updateToggle",
-                    validation: "boolean",
+                    validation: "text",
                 },
                 {
                     name: "displayName",

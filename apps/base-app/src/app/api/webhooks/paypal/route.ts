@@ -194,7 +194,7 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
 
                 const tenant = tenants?.[0];
 
-                if (tenant && tenant.status === "disabled") {
+                if (tenant && tenant.status === "inactive") {
                     await updateItemFromDb({
                         category: "tenants",
                         id: result.subscription.parent_id.toString(),

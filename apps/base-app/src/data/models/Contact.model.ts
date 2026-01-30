@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
+
+export type ContactStatus = LifecycleStatus;
 
 const EmailSchema = new Schema(
     {
@@ -144,13 +147,18 @@ const contactSchema = new Schema(
 
         tags: { type: [String], default: [] },
         notes: { type: String, trim: true },
-        isActive: { type: Boolean, default: true, index: true },
+        status: {
+            type: String,
+            enum: LifecycleStatusValues,
+            default: "active",
+            index: true,
+        },
     },
     { timestamps: true }
 );
 
 // Search indexes
-contactSchema.index({ tenantId: 1, roles: 1, isActive: 1 });
+contactSchema.index({ tenantId: 1, roles: 1, status: 1 });
 contactSchema.index({ tenantId: 1, displayName: 1 });
 contactSchema.index({ tenantId: 1, email: 1 });
 contactSchema.index({ tenantId: 1, "phones.number": 1 });
