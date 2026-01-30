@@ -21,7 +21,7 @@ const tenants = {
         },
     },*/
     itemsTable: {
-        values: ["name", "industry", "isActive"],
+        values: ["name", "industry", "status"],
         indexValueName: "",
     },
     beforeNew: [
@@ -146,7 +146,7 @@ const tenants = {
     ],
     forms: {
         defaultValues: {
-            isActive: false,
+            status: "inactive",
             isSystem: false,
         },
         create: {
@@ -324,7 +324,7 @@ const tenants = {
             ],
             values: [
                 {
-                    name: "isActive",
+                    name: "status",
                     statusLabels: ["active", "inactive"],
                     type: "updateToggle",
                     validation: "boolean",

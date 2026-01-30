@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
 /**
  * One model for both:
@@ -18,7 +19,7 @@ const planSchema = new Schema(
             default: null,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, required: true },
 
         // Catalog fields
         code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug
@@ -42,7 +43,7 @@ const planSchema = new Schema(
             type: String,
             default: "active",
             index: true,
-            enum: ["active", "inactive", "paused"],
+            enum: LifecycleStatusValues,
         },
 
         // Optional: tenant-defined payment method restrictions
@@ -80,7 +81,7 @@ const planSchema = new Schema(
         limits: { type: Schema.Types.Mixed, default: () => ({}) },
         meta: { type: Schema.Types.Mixed, default: () => ({}) },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Uniqueness per owner scope (same code can exist per owner)

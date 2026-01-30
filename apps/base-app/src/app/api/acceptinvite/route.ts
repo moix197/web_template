@@ -99,7 +99,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     await updateItemFromDb({
         id: inviteItem?._id,
         category: "invites",
-        data: { status: "used" },
+        data: { status: "accepted" },
         models: basicModels,
     });
 

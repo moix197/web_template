@@ -87,7 +87,7 @@ export default function TenantLayout({
                 />
 
                 {/* Frozen Workspace Alert */}
-                {activeTenant?.status === "disabled" && (
+                {activeTenant?.status === "inactive" && (
                     <div className="px-4 md:px-6 pt-4">
                         <AlertBanner
                             type="warning"

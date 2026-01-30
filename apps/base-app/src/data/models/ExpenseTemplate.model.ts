@@ -1,6 +1,9 @@
 // models/ExpenseTemplate.model.ts
 import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
+
+export type ExpenseTemplateStatus = LifecycleStatus;
 
 const expenseTemplateSchema = new Schema(
     {
@@ -56,7 +59,12 @@ const expenseTemplateSchema = new Schema(
             index: true,
         },
 
-        isActive: { type: Boolean, default: true, index: true },
+        status: {
+            type: String,
+            enum: LifecycleStatusValues,
+            default: "active",
+            index: true,
+        },
     },
     { timestamps: true }
 );
@@ -66,7 +74,7 @@ expenseTemplateSchema.path("planId").validate(function (v: any) {
     return true;
 }, "planId is required when level is 'plan'");
 
-expenseTemplateSchema.index({ tenantId: 1, level: 1, planId: 1, isActive: 1 });
+expenseTemplateSchema.index({ tenantId: 1, level: 1, planId: 1, status: 1 });
 
 const ExpenseTemplate =
     models.ExpenseTemplate || model("ExpenseTemplate", expenseTemplateSchema);

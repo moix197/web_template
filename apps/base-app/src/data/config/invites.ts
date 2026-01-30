@@ -86,8 +86,10 @@ const invites = {
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "used", name: "used" },
-                        { value: "cancelled", name: "cancelled" },
+                        { value: "accepted", name: "accepted" },
+                        { value: "declined", name: "declined" },
+                        { value: "revoked", name: "revoked" },
+                        { value: "expired", name: "expired" },
                     ],
                 },
             ],

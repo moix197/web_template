@@ -631,11 +631,11 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 });
                 subscriptionsCancelled++;
 
-                // Freeze tenant (set status = disabled)
+                // Freeze tenant (set status = inactive)
                 await updateItemFromDb({
                     category: "tenants",
                     id: subscription.parent_id._id.toString(),
-                    data: { status: "disabled" },
+                    data: { status: "inactive" },
                     models,
                 });
                 tenantsFrozen++;
