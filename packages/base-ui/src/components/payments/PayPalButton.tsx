@@ -111,7 +111,7 @@ export function PayPalButton({
                     // For subscriptions, we need to create subscription and get approval URL
                     // This will be handled by createSubscription instead
                     throw new Error(
-                        "Use createSubscription for subscription mode"
+                        "Use createSubscription for subscription mode",
                     );
                 }
 
@@ -128,7 +128,7 @@ export function PayPalButton({
                             parentModel,
                             parentId,
                         }),
-                    }
+                    },
                 );
 
                 const data = await response.json();
@@ -167,7 +167,7 @@ export function PayPalButton({
                             merchantAccountId,
                             activeTenant,
                         }),
-                    }
+                    },
                 );
 
                 const data = await response.json();
@@ -179,22 +179,22 @@ export function PayPalButton({
                         data.message || "Failed to create subscription";
                     console.error(
                         "❌ Subscription creation failed:",
-                        errorMessage
+                        errorMessage,
                     );
                     throw new Error(errorMessage);
                 }
 
                 console.log(
                     "✅ Subscription ID to return to PayPal:",
-                    data.data.subscriptionId
+                    data.data.subscriptionId,
                 );
                 console.log(
                     "Subscription ID type:",
-                    typeof data.data.subscriptionId
+                    typeof data.data.subscriptionId,
                 );
                 console.log(
                     "Subscription ID length:",
-                    data.data.subscriptionId?.length
+                    data.data.subscriptionId?.length,
                 );
 
                 // Return the subscription ID - PayPal SDK will handle approval URL
@@ -209,7 +209,7 @@ export function PayPalButton({
 
     // onApprove handler (handles both one-time and subscription approvals)
     const handleApprove: PayPalButtonsComponentProps["onApprove"] = async (
-        data
+        data,
     ) => {
         try {
             if (mode === "subscription") {

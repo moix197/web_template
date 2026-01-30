@@ -60,7 +60,8 @@ async function requireUserWithRole({
         });
 
     // -------- System role gate (if configured) --------
-
+    console.log("sysAllowed", sysAllowed);
+    console.log("systemRole", systemRole);
     if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
         throw new Error("You don't have the required system permissions.");
     }
@@ -85,13 +86,13 @@ async function requireUserWithRole({
         const tid = data?.tenantId;
         if (typeof tid !== "string" || !tid) {
             throw new Error(
-                "We could not find the workspace related to this user."
+                "We could not find the workspace related to this user.",
             );
         }
 
         if (!checkIfItemExistsOnDb) {
             throw new Error(
-                "Server misconfiguration: missing checkIfItemExistsOnDb."
+                "Server misconfiguration: missing checkIfItemExistsOnDb.",
             );
         }
 
@@ -103,7 +104,7 @@ async function requireUserWithRole({
             !requiredPermissions?.length
         ) {
             throw new Error(
-                "You don't have the required permissions in this workspace."
+                "You don't have the required permissions in this workspace.",
             );
         }
     }
@@ -151,7 +152,7 @@ async function requireUserWithRole({
             }
 
             throw new Error(
-                "You don't have the required permissions to perform that action"
+                "You don't have the required permissions to perform that action",
             );
         }
     }
@@ -178,7 +179,7 @@ function allowedFieldsForAction(
         industry: string;
         tenantRoleKey?: string | null;
         parentCategory?: string; // ← NEW: scope/parent category for scope-based permissions
-    }
+    },
 ) {
     const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
 
@@ -205,7 +206,7 @@ function allowedFieldsForAction(
         tenantRoleKey,
         categoryName,
         action,
-        parentCategory
+        parentCategory,
     );
 
     const hasScopePermissions =
@@ -233,7 +234,7 @@ function allowedFieldsForAction(
             : canDoCategory(
                   configForCategory,
                   action as "read" | "update",
-                  roles
+                  roles,
               );
 
         const implicitPerms = [
@@ -245,7 +246,7 @@ function allowedFieldsForAction(
         ];
         const permPass = hasAnyPerm(
             perms,
-            explicitPerms?.length ? explicitPerms : implicitPerms
+            explicitPerms?.length ? explicitPerms : implicitPerms,
         );
 
         if (cfgPass || permPass) base.add(formValue.name);
@@ -279,7 +280,7 @@ function allowedFieldsForAction(
         tenantRoleKey,
         categoryName,
         action,
-        parentCategory // ← NEW: Pass parentCategory for scope-based permissions
+        parentCategory, // ← NEW: Pass parentCategory for scope-based permissions
     );
 
     if (!cap || cap.has("*")) return base; // no cap
@@ -304,7 +305,7 @@ function requireDeletePermission(
         industry: string;
         tenantRoleKey?: string | null;
         parentCategory?: string; // For scope-based categories
-    }
+    },
 ): void {
     const { categoryName, industry, tenantRoleKey, parentCategory } = opts;
 
@@ -327,7 +328,7 @@ function requireDeletePermission(
             tenantRoleKey,
             categoryName,
             "delete",
-            parentCategory
+            parentCategory,
         );
 
         // If cap is explicitly empty Set, deny delete

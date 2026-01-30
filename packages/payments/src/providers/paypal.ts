@@ -1,5 +1,6 @@
 // PayPal provider integration
 import paypal from "@paypal/checkout-server-sdk";
+import type { PaymentStatus } from "@moix197/helpers";
 import type {
     PayPalCredentials,
     CreateCheckoutSessionParams,
@@ -118,19 +119,23 @@ export class PayPalProvider {
     /**
      * Map PayPal order/payment status to our internal status
      */
-    mapPaymentStatus(paypalStatus: string): "pending" | "completed" | "failed" {
+    mapPaymentStatus(paypalStatus: string): PaymentStatus {
         switch (paypalStatus.toUpperCase()) {
             case "COMPLETED":
             case "APPROVED":
-                return "completed";
+                return "paid";
             case "CREATED":
             case "SAVED":
             case "PAYER_ACTION_REQUIRED":
                 return "pending";
             case "VOIDED":
+                return "void";
             case "DECLINED":
             case "FAILED":
                 return "failed";
+            case "REFUNDED":
+            case "PARTIALLY_REFUNDED":
+                return "refunded";
             default:
                 return "pending";
         }

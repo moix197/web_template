@@ -50,7 +50,7 @@ function DashboardDataContainer({
 }: DashboardProps) {
     const [isLoading, setIsLoading] = useState(false);
     const [dataByCategory, setDataByCategory] = useState<Record<string, any>>(
-        {}
+        {},
     );
     const [systemDataByCategory, setSystemDataByCategory] = useState<
         Record<string, any>
@@ -72,13 +72,13 @@ function DashboardDataContainer({
 
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
-        [config]
+        [config],
     );
 
     const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
     const preserveKey = useMemo(
         () => [...preserveCategories].sort().join("|"),
-        [preserveCategories]
+        [preserveCategories],
     );
 
     useEffect(() => {
@@ -109,7 +109,7 @@ function DashboardDataContainer({
             const next: Record<string, any> = {};
             for (const name of categoryNames) {
                 const keep = preserveSet.has(name);
-                const desired = keep ? prev[name] ?? null : null;
+                const desired = keep ? (prev[name] ?? null) : null;
                 if (prev[name] !== desired) changed = true;
                 next[name] = desired;
             }
@@ -151,7 +151,7 @@ function DashboardDataContainer({
                 return { ...prev, [category]: nextValue };
             });
         },
-        []
+        [],
     );
 
     const lastReqIdRef = useRef<Map<string, number>>(new Map());
@@ -181,7 +181,7 @@ function DashboardDataContainer({
             if (response?.err) {
                 console.error(
                     "Error fetching system data:",
-                    response.err?.message || response.err
+                    response.err?.message || response.err,
                 );
                 inflightSystemRef.current.delete(key);
                 return { data: [], metadata: { allowed: false } };
@@ -194,7 +194,7 @@ function DashboardDataContainer({
             // System items always allowed (no permission restrictions)
             return { data: result, metadata: { allowed: true } };
         },
-        [systemDataByCategory, setSystemCategoryData]
+        [systemDataByCategory, setSystemCategoryData],
     );
 
     const getAllItems = useCallback(
@@ -202,7 +202,7 @@ function DashboardDataContainer({
             category: string,
             data: any = null,
             filters: any = null,
-            parentContext?: { parentCategory?: string; parentItemId?: string }
+            parentContext?: { parentCategory?: string; parentItemId?: string },
         ) {
             if (
                 !category ||
@@ -216,6 +216,7 @@ function DashboardDataContainer({
             // Detect system. prefix and route to getSystemItems
             if (category.startsWith("system.")) {
                 const systemCategory = category.substring(7); // Remove "system."
+
                 return await getSystemItems(systemCategory, mergedFilters);
             }
 
@@ -285,7 +286,7 @@ function DashboardDataContainer({
             if (response?.err) {
                 console.error(
                     "Error fetching data:",
-                    response.err?.message || response.err
+                    response.err?.message || response.err,
                 );
                 setIsLoading(false);
                 inflightRef.current.delete(key);
@@ -310,7 +311,7 @@ function DashboardDataContainer({
             // Return object with metadata (breaking change for callers only)
             return { data: result, metadata: { allowed } };
         },
-        [activeTenantId, preserveCategories, setCategoryData, getSystemItems]
+        [activeTenantId, preserveCategories, setCategoryData, getSystemItems],
     );
 
     const getAssignedItems = useCallback(
@@ -350,7 +351,7 @@ function DashboardDataContainer({
 
             const response = await getCall(
                 "/api/getAssignedItems",
-                requestParams
+                requestParams,
             );
 
             // Return undefined if this request was superseded by a newer one (race condition)
@@ -381,13 +382,13 @@ function DashboardDataContainer({
             // Return object with metadata
             return { data: result, metadata: { allowed } };
         },
-        [activeTenantId]
+        [activeTenantId],
     );
 
     const updateFilteredCachesForItem = useCallback(
         (category: string, id: string, data: any) => {
             console.log(
-                `[Context] Updating filtered caches for ${category}:${id}`
+                `[Context] Updating filtered caches for ${category}:${id}`,
             );
 
             // Iterate through all filtered caches for this category
@@ -404,7 +405,7 @@ function DashboardDataContainer({
                 if (!Array.isArray(cachedArray)) return;
 
                 const idx = cachedArray.findIndex(
-                    (item: any) => item._id == id
+                    (item: any) => item._id == id,
                 );
                 if (idx !== -1) {
                     // Found the item in this filtered cache - update it
@@ -412,12 +413,12 @@ function DashboardDataContainer({
                     updatedArray[idx] = mergeObjects(updatedArray[idx], data);
                     filteredDataCacheRef.current.set(key, updatedArray);
                     console.log(
-                        `[Context] Updated ${category} in filtered cache: ${key}`
+                        `[Context] Updated ${category} in filtered cache: ${key}`,
                     );
                 }
             });
         },
-        []
+        [],
     );
 
     const updateFrontData = useCallback(
@@ -449,7 +450,7 @@ function DashboardDataContainer({
             // Trigger re-render for components watching version
             incrementCacheVersion();
         },
-        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion]
+        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion],
     );
 
     const attachItemToFrontData = useCallback(
@@ -458,7 +459,7 @@ function DashboardDataContainer({
 
             console.log(
                 `[Context] attatchItemToFrontData(${category}, ${id})`,
-                data
+                data,
             );
 
             // For new items, we need to clear filtered caches since we don't know which filters match
@@ -469,7 +470,7 @@ function DashboardDataContainer({
                 }
             });
             keysToDelete.forEach((key) =>
-                filteredDataCacheRef.current.delete(key)
+                filteredDataCacheRef.current.delete(key),
             );
 
             setCategoryData(category, (curr: any[] = []) => [
@@ -480,7 +481,7 @@ function DashboardDataContainer({
             // Trigger re-render for components watching version
             incrementCacheVersion();
         },
-        [setCategoryData, incrementCacheVersion]
+        [setCategoryData, incrementCacheVersion],
     );
 
     const removeItemFromFrontData = useCallback(
@@ -505,12 +506,12 @@ function DashboardDataContainer({
                 if (!Array.isArray(cachedArray)) return;
 
                 const filtered = cachedArray.filter(
-                    (item: any) => item._id !== id
+                    (item: any) => item._id !== id,
                 );
                 if (filtered.length !== cachedArray.length) {
                     filteredDataCacheRef.current.set(key, filtered);
                     console.log(
-                        `[Context] Removed ${category}:${id} from cache: ${key}`
+                        `[Context] Removed ${category}:${id} from cache: ${key}`,
                     );
                 }
             });
@@ -524,7 +525,7 @@ function DashboardDataContainer({
             // Trigger re-render for components watching version
             incrementCacheVersion();
         },
-        [setCategoryData, incrementCacheVersion]
+        [setCategoryData, incrementCacheVersion],
     );
 
     const clearCategoryCache = useCallback(
@@ -548,7 +549,7 @@ function DashboardDataContainer({
             setCategoryData(category, null);
             incrementCacheVersion();
         },
-        [setCategoryData, incrementCacheVersion]
+        [setCategoryData, incrementCacheVersion],
     );
 
     const emittedTenantsForKeyRef = useRef<string | null>(null);
@@ -599,7 +600,7 @@ function DashboardDataContainer({
                 if (response?.err) {
                     console.error(
                         "Error fetching activeUserTenant:",
-                        response.err
+                        response.err,
                     );
                     setActiveUserTenant(null);
                     return;
@@ -628,7 +629,7 @@ function DashboardDataContainer({
                 acc[cat.name] = cat.config;
                 return acc;
             }, {}),
-        [config]
+        [config],
     );
 
     const getCachedData = useCallback(
@@ -647,7 +648,7 @@ function DashboardDataContainer({
             }::${filterKey}`;
             return filteredDataCacheRef.current.get(key) || null;
         },
-        [dataByCategory, activeTenantId]
+        [dataByCategory, activeTenantId],
     );
 
     const ctxValue = useMemo(() => {

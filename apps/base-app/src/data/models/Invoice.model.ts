@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { PaymentStatusValues } from "@moix197/helpers";
 
 const invoiceSchema = new Schema(
     {
@@ -68,7 +69,7 @@ const invoiceSchema = new Schema(
         // status derived from transactions
         status: {
             type: String,
-            enum: ["pending", "paid", "void"],
+            enum: PaymentStatusValues,
             default: "pending",
             index: true,
         },

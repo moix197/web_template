@@ -88,7 +88,7 @@ export function SelectionGrid({
         if (!resolvedCurrentItem || !displayConfig.priceField) return false;
         const currentPrice = getByPath(
             resolvedCurrentItem,
-            displayConfig.priceField
+            displayConfig.priceField,
         );
         const selectedPrice = getByPath(item, displayConfig.priceField);
         return selectedPrice < currentPrice;
@@ -194,7 +194,7 @@ export function SelectionGrid({
                     {
                         subscriptionId: scheduledSubscription._id.toString(),
                         activeTenant: { _id: activeTenant?._id },
-                    }
+                    },
                 );
 
                 showNotification(result);
@@ -417,7 +417,7 @@ export function SelectionGrid({
                         if (typeof displayConfig.featuresField === "string") {
                             const value = getByPath(
                                 item,
-                                displayConfig.featuresField
+                                displayConfig.featuresField,
                             );
                             features = Array.isArray(value) ? value : [];
                         } else {
@@ -435,8 +435,8 @@ export function SelectionGrid({
                                     isCurrent
                                         ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
                                         : isScheduled
-                                        ? "border-yellow-500 bg-yellow-50 dark:bg-yellow-900/20"
-                                        : "border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-700"
+                                          ? "border-yellow-500 bg-yellow-50 dark:bg-yellow-900/20"
+                                          : "border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-700"
                                 }
                                 ${
                                     badge === "Popular"
@@ -506,7 +506,7 @@ export function SelectionGrid({
                                                 /
                                                 {item.interval.replace(
                                                     "per_",
-                                                    ""
+                                                    "",
                                                 )}
                                             </span>
                                         )}
@@ -554,7 +554,7 @@ export function SelectionGrid({
                                 {(() => {
                                     const pendingSubscription =
                                         getPendingSubscriptionByPlanId(
-                                            item._id
+                                            item._id,
                                         );
                                     const hasPendingPayment =
                                         !!pendingSubscription?.approvalUrl;
@@ -628,8 +628,8 @@ export function SelectionGrid({
                                                 hasPendingPayment
                                                     ? "!bg-orange-600 hover:!bg-orange-700"
                                                     : badge === "Popular"
-                                                    ? "!bg-blue-600 hover:!bg-blue-700"
-                                                    : ""
+                                                      ? "!bg-blue-600 hover:!bg-blue-700"
+                                                      : ""
                                             }`}
                                             checkConfirmation={
                                                 isScheduled ||
@@ -640,27 +640,27 @@ export function SelectionGrid({
                                                 isScheduled
                                                     ? cancelScheduledConfirmation
                                                     : isDowngradeAction
-                                                    ? downgradeConfirmation
-                                                    : hasScheduledChange
-                                                    ? scheduledChangeConfirmation
-                                                    : undefined
+                                                      ? downgradeConfirmation
+                                                      : hasScheduledChange
+                                                        ? scheduledChangeConfirmation
+                                                        : undefined
                                             }
                                         >
                                             {isCurrent
                                                 ? actionConfig.currentLabel ||
                                                   "Current"
                                                 : isUpgradeBlocked
-                                                ? "Cancel Scheduled Change First"
-                                                : isDowngradeBlocked
-                                                ? "Complete Pending Payment First"
-                                                : isScheduled
-                                                ? "Cancel Scheduled Change"
-                                                : hasPendingPayment
-                                                ? "Complete Payment"
-                                                : isDowngradeAction
-                                                ? actionConfig.downgradeLabel ||
-                                                  "Downgrade"
-                                                : actionConfig.actionLabel}
+                                                  ? "Cancel Scheduled Change First"
+                                                  : isDowngradeBlocked
+                                                    ? "Complete Pending Payment First"
+                                                    : isScheduled
+                                                      ? "Cancel Scheduled Change"
+                                                      : hasPendingPayment
+                                                        ? "Complete Payment"
+                                                        : isDowngradeAction
+                                                          ? actionConfig.downgradeLabel ||
+                                                            "Downgrade"
+                                                          : actionConfig.actionLabel}
                                         </SolidButton>
                                     );
                                 })()}
@@ -688,11 +688,11 @@ export function SelectionGrid({
                     {actionConfig.usePayPalButton ? (
                         // Render PayPal Button(s) for each merchant account
                         <div className="space-y-4">
-                            {extraData.map((extra) => {
+                            {extraData?.map((extra) => {
                                 const providerName = getByPath(
                                     extra,
                                     actionConfig.requiresExtraSelection!
-                                        .displayField
+                                        .displayField,
                                 );
 
                                 // Only show PayPal buttons for PayPal providers
@@ -775,7 +775,7 @@ export function SelectionGrid({
                     ) : (
                         // Original behavior: show provider selection buttons
                         <div className="space-y-3">
-                            {extraData.map((extra) => (
+                            {extraData?.map((extra) => (
                                 <button
                                     key={extra._id}
                                     onClick={() => {
@@ -787,8 +787,8 @@ export function SelectionGrid({
                                     <span className="font-medium">
                                         {getByPath(
                                             extra,
-                                            actionConfig.requiresExtraSelection
-                                                .displayField
+                                            actionConfig?.requiresExtraSelection
+                                                .displayField,
                                         )}
                                     </span>
                                     <svg

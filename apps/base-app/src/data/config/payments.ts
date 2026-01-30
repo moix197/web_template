@@ -73,6 +73,9 @@ const payments = {
                         { value: "pending", name: "Pending" },
                         { value: "paid", name: "Paid" },
                         { value: "unpaid", name: "Unpaid" },
+                        { value: "failed", name: "Failed" },
+                        { value: "void", name: "Void" },
+                        { value: "refunded", name: "Refunded" },
                     ],
                 },
                 {

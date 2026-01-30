@@ -14,6 +14,7 @@ interface RadioButtonProps {
     operationType?: string;
     setters?: any;
     state?: any;
+    hasReceivedData: boolean;
     existingValues?: any;
     cb?: any;
 }
@@ -30,6 +31,7 @@ function RadioButton({
     setters,
     state,
     existingValues,
+    hasReceivedData = false,
     toolTipData = "",
     cb,
 }: RadioButtonProps) {
@@ -106,12 +108,15 @@ function RadioButton({
                                                         operationType
                                                     }
                                                     isChild={true}
+                                                    hasReceivedData={
+                                                        hasReceivedData
+                                                    }
                                                     cb={cb}
                                                     //disable={disabled}
                                                 ></InputText>
                                             </div>
                                         );
-                                    })
+                                    }),
                             )}
                     </div>
                 </div>
