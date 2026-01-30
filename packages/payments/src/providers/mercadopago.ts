@@ -1,5 +1,6 @@
 // MercadoPago provider integration
 import MercadoPago, { Preference } from "mercadopago";
+import type { PaymentStatus } from "@moix197/helpers";
 import type {
     MercadoPagoCredentials,
     CreateCheckoutSessionParams,
@@ -103,17 +104,19 @@ export class MercadoPagoProvider {
     /**
      * Map MercadoPago status to our internal status
      */
-    mapPaymentStatus(mpStatus: string): "pending" | "completed" | "failed" {
+    mapPaymentStatus(mpStatus: string): PaymentStatus {
         switch (mpStatus) {
             case "approved":
-                return "completed";
+                return "paid";
             case "pending":
             case "in_process":
             case "in_mediation":
                 return "pending";
             case "rejected":
             case "cancelled":
+                return "failed";
             case "refunded":
+                return "refunded";
             case "charged_back":
                 return "failed";
             default:

@@ -103,7 +103,7 @@ const subscriptionSchema = new Schema(
             // When subscription should activate (for downgrades scheduled for future)
         },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 subscriptionSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1 });

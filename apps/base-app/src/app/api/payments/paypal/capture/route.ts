@@ -187,7 +187,7 @@ async function capturePayPalOrder(
         // 9. Determine invoice status based on transaction status
         let newInvoiceStatus: "pending" | "paid" | "void";
 
-        if (transactionStatus === "completed") {
+        if (transactionStatus === "paid") {
             newInvoiceStatus = "paid";
         } else if (transactionStatus === "failed") {
             // Check if there are other successful transactions
@@ -195,7 +195,7 @@ async function capturePayPalOrder(
                 category: "transactions",
                 data: {
                     invoiceId: invoice._id,
-                    status: { $in: ["completed", "pending"] },
+                    status: { $in: ["paid", "pending"] },
                 },
                 models: basicModels,
             });
@@ -223,7 +223,7 @@ async function capturePayPalOrder(
         });
 
         // 11. Update CheckoutSession status
-        if (transactionStatus === "completed") {
+        if (transactionStatus === "paid") {
             await updateItemFromDb({
                 category: "checkoutSessions",
                 id: checkoutSession._id.toString(),

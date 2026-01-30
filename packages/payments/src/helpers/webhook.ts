@@ -1,6 +1,7 @@
 // Shared webhook processing helpers for all payment providers
 // Used by PayPal, MercadoPago, and future providers
 
+import type { PaymentStatus } from "@moix197/helpers";
 import { calculatePeriodEnd } from "./periods";
 
 interface ProcessPaymentWebhookParams {
@@ -9,7 +10,7 @@ interface ProcessPaymentWebhookParams {
     captureId: string; // Provider's transaction ID
     amount: number;
     currency: string;
-    status: "pending" | "completed" | "failed";
+    status: PaymentStatus;
     provider: "paypal" | "mercadopago";
     payerCustomerId: string;
     payerEmail: string;
@@ -146,8 +147,8 @@ export async function processPaymentWebhook(
         models: models,
     });
 
-    // 5. Update CheckoutSession status if transaction is completed
-    if (status === "completed") {
+    // 5. Update CheckoutSession status if transaction is paid
+    if (status === "paid") {
         const checkoutSessions = await getDataFromDb({
             category: "checkoutSessions",
             data: {
@@ -178,7 +179,7 @@ export async function processPaymentWebhook(
 }
 
 interface DetermineInvoiceStatusParams {
-    transactionStatus: "pending" | "completed" | "failed";
+    transactionStatus: PaymentStatus;
     invoiceId: string;
     tenantId: string;
     models: any;
@@ -194,7 +195,7 @@ export async function determineInvoiceStatus(
     const { transactionStatus, invoiceId, tenantId, models, getDataFromDb } =
         params;
 
-    if (transactionStatus === "completed") {
+    if (transactionStatus === "paid") {
         return "paid";
     } else if (transactionStatus === "failed") {
         // Check if there are other successful or pending transactions
@@ -203,7 +204,7 @@ export async function determineInvoiceStatus(
             data: {
                 tenantId: tenantId,
                 invoiceId: invoiceId,
-                status: { $in: ["completed", "pending"] },
+                status: { $in: ["paid", "pending"] },
             },
             models: models,
         });
@@ -430,7 +431,7 @@ export async function createRecurringInvoiceAndTransaction(
         category: "transactions",
         data: {
             tenantId: tenantId,
-            status: "completed",
+            status: "paid",
             transactionId: saleId,
             amount: amount,
             currency: currency,

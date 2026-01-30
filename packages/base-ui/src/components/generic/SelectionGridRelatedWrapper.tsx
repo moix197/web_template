@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { SelectionGrid } from "./SelectionGrid";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { useDashboardData } from "@moix197/dashboard";
 import { getByPath } from "@moix197/helpers";
 import { SectionBorder } from "../borders/SectionBorder";
+import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 interface SelectionGridRelatedWrapperProps {
     existingValues: any[];
@@ -29,6 +30,8 @@ export function SelectionGridRelatedWrapper({
     const componentProps = relatedItem.componentProps || {};
 
     // State for options and extra data
+    const [systemMerchantAccounts, setSystemMerchantAccounts] =
+        useState<any>(null);
     const [options, setOptions] = useState<any>(null);
     const [extraData, setExtraData] = useState<any>(null);
     const [checkoutSessions, setCheckoutSessions] = useState<any>(null);
@@ -37,6 +40,16 @@ export function SelectionGridRelatedWrapper({
     const activeSubscription = useMemo(() => {
         return relatedItemData?.find((sub) => sub.status === "active") || null;
     }, [relatedItemData]);
+
+    const paypalClientId =
+        systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
+
+    useDashboardData(
+        "system.merchantAccounts",
+        setSystemMerchantAccounts,
+        false,
+        null,
+    );
 
     const scheduledSubscription = useMemo(() => {
         return (
@@ -50,7 +63,7 @@ export function SelectionGridRelatedWrapper({
             relatedItemData?.filter(
                 (sub) =>
                     sub.status === "pending_activation" ||
-                    sub.status === "payment_session_pending"
+                    sub.status === "payment_session_pending",
             ) || [];
 
         // Always map pending subscriptions to attach approval URLs
@@ -59,7 +72,7 @@ export function SelectionGridRelatedWrapper({
         return pending.map((sub) => {
             const matchingSession = checkoutSessions?.find?.(
                 (session: any) =>
-                    session.targetId?.toString() === sub._id?.toString()
+                    session.targetId?.toString() === sub._id?.toString(),
             );
 
             return {
@@ -79,10 +92,11 @@ export function SelectionGridRelatedWrapper({
         setExtraData,
         false,
         null,
-        componentProps.extraDataFilters || null
+        componentProps.extraDataFilters || null,
     );
 
     // Fetch checkout sessions for pending subscriptions
+
     useDashboardData("checkoutSessions", setCheckoutSessions, false, null, {
         status: "pending",
         targetModel: "Subscription",
@@ -109,6 +123,45 @@ export function SelectionGridRelatedWrapper({
             activeTenant: { _id: activeTenantId },
         };
     };
+
+    if (paypalClientId) {
+        return (
+            <SectionBorder className="w-full">
+                <PayPalScriptProvider
+                    options={{
+                        clientId: paypalClientId,
+                        currency: "USD",
+                        vault: true,
+                        components: "buttons",
+                        intent: "subscription",
+                    }}
+                >
+                    <SelectionGrid
+                        items={options}
+                        currentItemId={currentItemId}
+                        currentItem={activeSubscription}
+                        activeTenant={{ _id: activeTenantId }}
+                        activeSubscription={activeSubscription}
+                        scheduledSubscription={scheduledSubscription}
+                        pendingSubscriptions={pendingSubscriptions}
+                        displayConfig={componentProps.displayConfig || {}}
+                        actionConfig={{
+                            ...componentProps.actionConfig,
+                            payload:
+                                componentProps.buildPayload ||
+                                defaultPayloadBuilder,
+                            onSuccess: () => {
+                                if (reloadData) {
+                                    reloadData();
+                                }
+                            },
+                        }}
+                        extraData={extraData || []}
+                    />
+                </PayPalScriptProvider>
+            </SectionBorder>
+        );
+    }
 
     return (
         <SectionBorder className="w-full">

@@ -43,7 +43,10 @@ const invoices = {
     statusColors: {
         pending: "yellow",
         paid: "green",
+        unpaid: "gray",
+        failed: "red",
         void: "red",
+        refunded: "purple",
     },
     forms: {
         create: [], // No manual creation - system only
@@ -76,7 +79,10 @@ const invoices = {
                     options: [
                         { value: "pending", name: "Pending" },
                         { value: "paid", name: "Paid" },
+                        { value: "unpaid", name: "Unpaid" },
+                        { value: "failed", name: "Failed" },
                         { value: "void", name: "Void" },
+                        { value: "refunded", name: "Refunded" },
                     ],
                 },
                 {
