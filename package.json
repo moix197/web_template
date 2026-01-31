@@ -8,7 +8,9 @@
     "scripts": {
         "build": "turbo run build",
         "start": "npm run start --workspace=apps/base-app",
-        "dev": "turbo run dev --parallel",
+        "dev": "docker-compose -f docker-compose.dev.yml up redis -d && turbo run dev --parallel",
+        "dev:app": "turbo run dev --parallel",
+        "dev:stop": "docker-compose -f docker-compose.dev.yml down",
         "seed:system": "npm run seed:system --workspace=apps/base-app",
         "docker:clean": "docker container prune -f && docker image prune -f",
         "docker:build": "docker-compose build && npm run docker:clean",

@@ -1,0 +1,15 @@
+# docker-compose.dev.yml - Development only
+# Exposes Redis for local development with npm run dev
+# Production uses docker-compose.yml which keeps Redis internal
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: web-template-redis-dev
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
