@@ -11,6 +11,7 @@ import {
     activateScheduledSubscriptions,
     cancelPayPalSubscriptionsBeforeExpiry,
     expireTrials,
+    activatePaidSubscriptions,
 } from "../helpers/subscriptionLifecycle";
 
 interface SubscriptionWorkerConfig {
@@ -26,6 +27,7 @@ interface SubscriptionWorkerConfig {
  * - activate-scheduled: Activate subscriptions where scheduledActivationDate <= now()
  * - cancel-paypal: Cancel PayPal subscriptions 48hrs before expiry
  * - expire-trials: Expire trial subscriptions and send warning emails
+ * - activate-paid: Activate pending_activation subscriptions with paid invoices (webhook fallback)
  */
 async function subscriptionProcessor(
     job: any,
@@ -66,6 +68,10 @@ async function subscriptionProcessor(
 
             case "expire-trials":
                 result = await expireTrials(deps);
+                break;
+
+            case "activate-paid":
+                result = await activatePaidSubscriptions(deps);
                 break;
 
             default:
@@ -168,6 +174,21 @@ export async function initializeSubscriptionWorkers(
 
         console.log(
             `[SubscriptionWorkers] Scheduled expire-trials job (${cronPattern})`
+        );
+
+        // Job 5: Activate paid subscriptions (fallback for webhook failures)
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "activate-paid",
+            {
+                jobType: "activate-paid",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled activate-paid job (${cronPattern})`
         );
 
         console.log(
