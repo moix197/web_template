@@ -117,6 +117,23 @@ export function getPendingActivationSubscriptionsQuery(
 }
 
 /**
+ * Get all active subscriptions for duplicate detection
+ *
+ * Criteria:
+ * - status: "active"
+ *
+ * Used by: cleanup-duplicate-active worker
+ */
+export function getAllActiveSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    return {
+        tenantId: systemTenantId,
+        status: "active",
+    };
+}
+
+/**
  * Helper to execute subscription queries with getDataFromDb
  *
  * @param queryBuilder - Function that returns the query object

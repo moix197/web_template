@@ -8,6 +8,7 @@ import {
     getSubscriptionsPendingPayPalCancellationQuery,
     getTrialSubscriptionsQuery,
     getPendingActivationSubscriptionsQuery,
+    getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
 import { cancelPayPalSubscription } from "./subscription";
@@ -950,6 +951,224 @@ export async function activatePaidSubscriptions(
         return result;
     } catch (error) {
         console.error("[activatePaidSubscriptions] Fatal error:", error);
+        throw error;
+    }
+}
+
+/**
+ * Cleanup duplicate active subscriptions
+ *
+ * Finds cases where a tenant (parent_id) has more than one "active" subscription
+ * and cancels all but the most recent one (by createdAt).
+ *
+ * If the remaining subscription is on the default/free plan (SYSTEM_DEFAULT_PLAN_ID),
+ * the tenant status is set to "paused".
+ *
+ * @returns Number of subscriptions processed and failed
+ */
+export async function cleanupDuplicateActiveSubscriptions(
+    deps: LifecycleDependencies,
+): Promise<LifecycleResult> {
+    const {
+        getDataFromDb,
+        updateItemFromDb,
+        secureBroadcast,
+        models,
+        systemTenantId,
+    } = deps;
+
+    const result: LifecycleResult = {
+        processed: 0,
+        failed: 0,
+        errors: [],
+    };
+
+    try {
+        // Get all active subscriptions
+        const subscriptions = await executeSubscriptionQuery(
+            getAllActiveSubscriptionsQuery,
+            systemTenantId,
+            getDataFromDb,
+            models,
+        );
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Found ${subscriptions.length} active subscriptions`,
+        );
+
+        if (subscriptions.length === 0) {
+            return result;
+        }
+
+        // Group subscriptions by parent_id
+        const groupedByParent: Map<string, any[]> = new Map();
+        for (const subscription of subscriptions) {
+            const parentId = subscription.parent_id?.toString();
+            if (!parentId) continue;
+
+            if (!groupedByParent.has(parentId)) {
+                groupedByParent.set(parentId, []);
+            }
+            groupedByParent.get(parentId)!.push(subscription);
+        }
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Found ${groupedByParent.size} unique parents`,
+        );
+
+        // Process each group with duplicates
+        for (const [parentId, parentSubscriptions] of groupedByParent) {
+            if (parentSubscriptions.length <= 1) {
+                // No duplicates, skip
+                continue;
+            }
+
+            console.log(
+                `[cleanupDuplicateActiveSubscriptions] Parent ${parentId} has ${parentSubscriptions.length} active subscriptions`,
+            );
+
+            // Sort by createdAt descending (most recent first)
+            parentSubscriptions.sort(
+                (a, b) =>
+                    new Date(b.createdAt).getTime() -
+                    new Date(a.createdAt).getTime(),
+            );
+
+            // Keep the first one (most recent), cancel the rest
+            const keeper = parentSubscriptions[0];
+            const duplicates = parentSubscriptions.slice(1);
+
+            console.log(
+                `[cleanupDuplicateActiveSubscriptions] Keeping most recent subscription: ${keeper._id}`,
+            );
+
+            // Cancel duplicates
+            for (const duplicate of duplicates) {
+                try {
+                    const now = new Date();
+
+                    await updateItemFromDb({
+                        category: "subscriptions",
+                        id: duplicate._id.toString(),
+                        data: { status: "cancelled", cancelAt: now },
+                        models,
+                    });
+
+                    // Broadcast update via websocket
+                    await secureBroadcast({
+                        event: "subscription:cancelled",
+                        data: {
+                            _id: duplicate._id.toString(),
+                            status: "cancelled",
+                        },
+                        tenantId: systemTenantId,
+                    });
+
+                    console.log(
+                        `[cleanupDuplicateActiveSubscriptions] Cancelled duplicate subscription: ${duplicate._id}`,
+                    );
+
+                    result.processed++;
+                } catch (error) {
+                    console.error(
+                        `[cleanupDuplicateActiveSubscriptions] Failed to cancel subscription ${duplicate._id}:`,
+                        error,
+                    );
+                    result.failed++;
+                    result.errors.push({
+                        subscriptionId: duplicate._id,
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : "Unknown error",
+                    });
+                }
+            }
+
+            // Check if keeper is on the default/free plan - if so, pause the tenant
+            // Otherwise, if tenant is paused and keeper is on a paid plan, activate the tenant
+            const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+            const isDefaultPlan =
+                defaultPlanId && keeper.planId?.toString() === defaultPlanId;
+
+            if (isDefaultPlan) {
+                try {
+                    await updateItemFromDb({
+                        category: "tenants",
+                        id: parentId,
+                        data: { status: "paused" },
+                        models,
+                    });
+
+                    // Broadcast tenant status change to frontend
+                    await secureBroadcast({
+                        event: "tenant:updated",
+                        data: {
+                            _id: parentId,
+                            status: "paused",
+                        },
+                        tenantId: parentId,
+                    });
+
+                    console.log(
+                        `[cleanupDuplicateActiveSubscriptions] Set tenant ${parentId} to paused (default plan is the active one)`,
+                    );
+                } catch (error) {
+                    console.error(
+                        `[cleanupDuplicateActiveSubscriptions] Failed to pause tenant ${parentId}:`,
+                        error,
+                    );
+                    // Don't add to failed count - subscription cleanup succeeded
+                }
+            } else {
+                // Keeper is on a paid plan - check if tenant needs to be activated
+                try {
+                    const tenants = await getDataFromDb({
+                        category: "tenants",
+                        data: { _id: parentId },
+                        models,
+                    });
+
+                    const tenant = tenants?.[0];
+                    if (tenant && tenant.status === "paused") {
+                        await updateItemFromDb({
+                            category: "tenants",
+                            id: parentId,
+                            data: { status: "active" },
+                            models,
+                        });
+
+                        // Broadcast tenant status change to frontend
+                        await secureBroadcast({
+                            event: "tenant:updated",
+                            data: {
+                                _id: parentId,
+                                status: "active",
+                            },
+                            tenantId: parentId,
+                        });
+
+                        console.log(
+                            `[cleanupDuplicateActiveSubscriptions] Set tenant ${parentId} to active (paid plan is the active one)`,
+                        );
+                    }
+                } catch (error) {
+                    console.error(
+                        `[cleanupDuplicateActiveSubscriptions] Failed to activate tenant ${parentId}:`,
+                        error,
+                    );
+                    // Don't add to failed count - subscription cleanup succeeded
+                }
+            }
+        }
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
+        );
+
+        return result;
+    } catch (error) {
+        console.error("[cleanupDuplicateActiveSubscriptions] Fatal error:", error);
         throw error;
     }
 }

@@ -60,8 +60,6 @@ async function requireUserWithRole({
         });
 
     // -------- System role gate (if configured) --------
-    console.log("sysAllowed", sysAllowed);
-    console.log("systemRole", systemRole);
     if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
         throw new Error("You don't have the required system permissions.");
     }

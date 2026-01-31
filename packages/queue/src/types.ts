@@ -42,7 +42,8 @@ export interface SubscriptionJobData extends BaseJobData {
         | "cancel-paypal"
         | "expire-trials"
         | "process-webhook"
-        | "activate-paid";
+        | "activate-paid"
+        | "cleanup-duplicate-active";
     subscriptionId?: string;
     planId?: string;
 }

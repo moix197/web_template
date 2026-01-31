@@ -12,6 +12,7 @@ import {
     cancelPayPalSubscriptionsBeforeExpiry,
     expireTrials,
     activatePaidSubscriptions,
+    cleanupDuplicateActiveSubscriptions,
 } from "../helpers/subscriptionLifecycle";
 
 interface SubscriptionWorkerConfig {
@@ -72,6 +73,10 @@ async function subscriptionProcessor(
 
             case "activate-paid":
                 result = await activatePaidSubscriptions(deps);
+                break;
+
+            case "cleanup-duplicate-active":
+                result = await cleanupDuplicateActiveSubscriptions(deps);
                 break;
 
             default:
@@ -189,6 +194,21 @@ export async function initializeSubscriptionWorkers(
 
         console.log(
             `[SubscriptionWorkers] Scheduled activate-paid job (${cronPattern})`
+        );
+
+        // Job 6: Cleanup duplicate active subscriptions
+        await QueueManager.addRecurringJob(
+            QUEUE_NAMES.SUBSCRIPTION,
+            "cleanup-duplicate-active",
+            {
+                jobType: "cleanup-duplicate-active",
+                tenantId: systemTenantId,
+            },
+            cronPattern
+        );
+
+        console.log(
+            `[SubscriptionWorkers] Scheduled cleanup-duplicate-active job (${cronPattern})`
         );
 
         console.log(

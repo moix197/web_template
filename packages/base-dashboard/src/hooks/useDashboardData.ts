@@ -112,8 +112,8 @@ export function useDashboardData(
                 console.log("cancelled", cancelled);
             }
 
-            if (cancelled) return;
-            if (currentReq !== reqIdRef.current) return;
+            //if (cancelled) return;
+            //if (currentReq !== reqIdRef.current) return;
             // Only apply if we got actual data (not undefined from inflight request)
             if (data?.data !== undefined) {
                 apply(data.data);
