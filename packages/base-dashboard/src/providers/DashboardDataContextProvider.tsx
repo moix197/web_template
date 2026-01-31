@@ -58,8 +58,9 @@ function DashboardDataContainer({
     const [cacheVersion, setCacheVersion] = useState(0);
     const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
 
-    const inflightRef = useRef<Set<string>>(new Set());
-    const inflightSystemRef = useRef<Set<string>>(new Set());
+    // Map stores Promise for inflight requests - duplicate calls return same Promise
+    const inflightRef = useRef<Map<string, Promise<any>>>(new Map());
+    const inflightSystemRef = useRef<Map<string, Promise<any>>>(new Map());
     const activeUserTenantFetchedRef = useRef<string | null>(null);
 
     const dataByCategoryRef = useRef<Record<string, any>>({});
@@ -162,37 +163,56 @@ function DashboardDataContainer({
             if (!category) return;
 
             const key = `system.${category}`;
-            if (inflightSystemRef.current.has(key)) return;
-            if (Array.isArray(systemDataByCategory[category])) return;
 
-            inflightSystemRef.current.add(key);
-            const requestId = ++lastSystemReqIdRef.current;
-
-            const response = await getCall("/api/global/data", {
-                category,
-                filters: filters ? JSON.stringify(filters) : undefined,
-            });
-
-            // Return undefined if this request was superseded (race condition)
-            if (requestId !== lastSystemReqIdRef.current) {
-                inflightSystemRef.current.delete(key);
-                return { data: [], metadata: { allowed: false } };
-            }
-            if (response?.err) {
-                console.error(
-                    "Error fetching system data:",
-                    response.err?.message || response.err,
-                );
-                inflightSystemRef.current.delete(key);
-                return { data: [], metadata: { allowed: false } };
+            // Check if data already exists
+            if (Array.isArray(systemDataByCategory[category])) {
+                return {
+                    data: systemDataByCategory[category],
+                    metadata: { allowed: true },
+                };
             }
 
-            const result = response?.result?.value ?? [];
-            setSystemCategoryData(category, result);
-            inflightSystemRef.current.delete(key);
+            // Return existing Promise if request is already inflight
+            const existingPromise = inflightSystemRef.current.get(key);
+            if (existingPromise) {
+                return existingPromise;
+            }
 
-            // System items always allowed (no permission restrictions)
-            return { data: result, metadata: { allowed: true } };
+            // Create and store Promise for new request
+            const requestPromise = (async () => {
+                const requestId = ++lastSystemReqIdRef.current;
+
+                try {
+                    const response = await getCall("/api/global/data", {
+                        category,
+                        filters: filters ? JSON.stringify(filters) : undefined,
+                    });
+
+                    // Return empty if this request was superseded (race condition)
+                    if (requestId !== lastSystemReqIdRef.current) {
+                        return { data: [], metadata: { allowed: false } };
+                    }
+
+                    if (response?.err) {
+                        console.error(
+                            "Error fetching system data:",
+                            response.err?.message || response.err,
+                        );
+                        return { data: [], metadata: { allowed: false } };
+                    }
+
+                    const result = response?.result?.value ?? [];
+                    setSystemCategoryData(category, result);
+
+                    // System items always allowed (no permission restrictions)
+                    return { data: result, metadata: { allowed: true } };
+                } finally {
+                    inflightSystemRef.current.delete(key);
+                }
+            })();
+
+            inflightSystemRef.current.set(key, requestPromise);
+            return requestPromise;
         },
         [systemDataByCategory, setSystemCategoryData],
     );
@@ -232,10 +252,6 @@ function DashboardDataContainer({
                 activeTenantId || "none"
             }::${filterKey}`;
 
-            // Return undefined if request is already inflight (caller handles with optional chaining)
-            if (inflightRef.current.has(key))
-                return { data: [], metadata: { allowed: false } };
-
             // Check if we have ANY params (filters or sorting)
             const hasAnyParams = Object.keys(mergedFilters).length > 0;
 
@@ -254,62 +270,74 @@ function DashboardDataContainer({
                 return { data: cached, metadata: { allowed: true } };
             }
 
-            inflightRef.current.add(key);
-            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
-            lastReqIdRef.current.set(category, currentReqId);
-            setIsLoading(true);
-
-            const requestParams: any = {
-                category,
-                activeTenantId: activeTenantId ? activeTenantId : null,
-            };
-
-            // Add parent context if provided (for array filtering)
-            if (parentContext?.parentCategory) {
-                requestParams.parentCategory = parentContext.parentCategory;
-            }
-            if (parentContext?.parentItemId) {
-                requestParams.parentItemId = parentContext.parentItemId;
+            // Return existing Promise if request is already inflight
+            // This ensures all callers get the same data when the request completes
+            const existingPromise = inflightRef.current.get(key);
+            if (existingPromise) {
+                return existingPromise;
             }
 
-            if (Object.keys(mergedFilters).length > 0)
-                requestParams.filters = JSON.stringify(mergedFilters);
+            // Create and store Promise for new request
+            const requestPromise = (async () => {
+                const currentReqId =
+                    (lastReqIdRef.current.get(category) || 0) + 1;
+                lastReqIdRef.current.set(category, currentReqId);
+                setIsLoading(true);
 
-            const response = await getCall("/api/getData", requestParams);
+                try {
+                    const requestParams: any = {
+                        category,
+                        activeTenantId: activeTenantId ? activeTenantId : null,
+                    };
 
-            // Return undefined if this request was superseded by a newer one (race condition)
-            if (currentReqId !== lastReqIdRef.current.get(category)) {
-                inflightRef.current.delete(key);
-                return { data: [], metadata: { allowed: false } };
-                //return undefined;
-            }
-            if (response?.err) {
-                console.error(
-                    "Error fetching data:",
-                    response.err?.message || response.err,
-                );
-                setIsLoading(false);
-                inflightRef.current.delete(key);
-                return { data: [], metadata: { allowed: false } };
-            }
+                    // Add parent context if provided (for array filtering)
+                    if (parentContext?.parentCategory) {
+                        requestParams.parentCategory =
+                            parentContext.parentCategory;
+                    }
+                    if (parentContext?.parentItemId) {
+                        requestParams.parentItemId = parentContext.parentItemId;
+                    }
 
-            const result = response?.result?.value ?? [];
-            const allowed = response?.result?.allowed ?? true;
+                    if (Object.keys(mergedFilters).length > 0)
+                        requestParams.filters = JSON.stringify(mergedFilters);
 
-            // Cache based on whether we have ANY params (filters or sorting)
-            // IMPORTANT: Keep storing arrays in cache (no breaking change)
-            if (!hasAnyParams) {
-                setCategoryData(category, result);
-            } else {
-                // Cache filtered/sorted results
-                filteredDataCacheRef.current.set(key, result);
-            }
+                    const response = await getCall("/api/getData", requestParams);
 
-            setIsLoading(false);
-            inflightRef.current.delete(key);
+                    // Return empty if this request was superseded by a newer one (race condition)
+                    if (currentReqId !== lastReqIdRef.current.get(category)) {
+                        return { data: [], metadata: { allowed: false } };
+                    }
 
-            // Return object with metadata (breaking change for callers only)
-            return { data: result, metadata: { allowed } };
+                    if (response?.err) {
+                        console.error(
+                            "Error fetching data:",
+                            response.err?.message || response.err,
+                        );
+                        return { data: [], metadata: { allowed: false } };
+                    }
+
+                    const result = response?.result?.value ?? [];
+                    const allowed = response?.result?.allowed ?? true;
+
+                    // Cache based on whether we have ANY params (filters or sorting)
+                    // IMPORTANT: Keep storing arrays in cache (no breaking change)
+                    if (!hasAnyParams) {
+                        setCategoryData(category, result);
+                    } else {
+                        // Cache filtered/sorted results
+                        filteredDataCacheRef.current.set(key, result);
+                    }
+
+                    return { data: result, metadata: { allowed } };
+                } finally {
+                    setIsLoading(false);
+                    inflightRef.current.delete(key);
+                }
+            })();
+
+            inflightRef.current.set(key, requestPromise);
+            return requestPromise;
         },
         [activeTenantId, preserveCategories, setCategoryData, getSystemItems],
     );
@@ -317,8 +345,6 @@ function DashboardDataContainer({
     const getAssignedItems = useCallback(
         async function getAssignedItems(category: string, filters: any = null) {
             if (!category || !activeTenantId) return;
-
-            const hasFilters = hasActiveFilters(filters);
 
             // Always include all params (filters + sorting) in cache key
             const filterKey =
@@ -328,59 +354,67 @@ function DashboardDataContainer({
 
             const key = `${category}::${activeTenantId}::assigned::${filterKey}`;
 
-            // Check inflight
-            if (inflightRef.current.has(key)) return;
-
-            // Check filtered cache
+            // Check filtered cache first
             if (filteredDataCacheRef.current.has(key)) {
                 const cachedData = filteredDataCacheRef.current.get(key);
                 return { data: cachedData, metadata: { allowed: true } };
             }
 
-            inflightRef.current.add(key);
-            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
-            lastReqIdRef.current.set(category, currentReqId);
-            setIsLoading(true);
-
-            const requestParams: any = {
-                category,
-                activeTenantId,
-            };
-            if (filters && Object.keys(filters).length > 0)
-                requestParams.filters = JSON.stringify(filters);
-
-            const response = await getCall(
-                "/api/getAssignedItems",
-                requestParams,
-            );
-
-            // Return undefined if this request was superseded by a newer one (race condition)
-            if (currentReqId !== lastReqIdRef.current.get(category)) {
-                inflightRef.current.delete(key);
-                return undefined;
+            // Return existing Promise if request is already inflight
+            const existingPromise = inflightRef.current.get(key);
+            if (existingPromise) {
+                return existingPromise;
             }
 
-            if (response?.err) {
-                console.error("Error fetching assigned items:", response.err);
-                setIsLoading(false);
-                inflightRef.current.delete(key);
-                return { data: [], metadata: { allowed: false } };
-            }
+            // Create and store Promise for new request
+            const requestPromise = (async () => {
+                const currentReqId =
+                    (lastReqIdRef.current.get(category) || 0) + 1;
+                lastReqIdRef.current.set(category, currentReqId);
+                setIsLoading(true);
 
-            console.log("response", response);
+                try {
+                    const requestParams: any = {
+                        category,
+                        activeTenantId,
+                    };
+                    if (filters && Object.keys(filters).length > 0)
+                        requestParams.filters = JSON.stringify(filters);
 
-            const result = response?.result?.value ?? [];
-            const allowed = response?.result?.allowed ?? true;
+                    const response = await getCall(
+                        "/api/getAssignedItems",
+                        requestParams,
+                    );
 
-            // Cache the result (uses same filtered cache system)
-            // IMPORTANT: Keep storing array in cache
-            filteredDataCacheRef.current.set(key, result);
+                    // Return empty if this request was superseded by a newer one (race condition)
+                    if (currentReqId !== lastReqIdRef.current.get(category)) {
+                        return { data: [], metadata: { allowed: false } };
+                    }
 
-            setIsLoading(false);
-            inflightRef.current.delete(key);
+                    if (response?.err) {
+                        console.error(
+                            "Error fetching assigned items:",
+                            response.err,
+                        );
+                        return { data: [], metadata: { allowed: false } };
+                    }
 
-            // Return object with metadata
-            return { data: result, metadata: { allowed } };
+                    const result = response?.result?.value ?? [];
+                    const allowed = response?.result?.allowed ?? true;
+
+                    // Cache the result (uses same filtered cache system)
+                    // IMPORTANT: Keep storing array in cache
+                    filteredDataCacheRef.current.set(key, result);
+
+                    return { data: result, metadata: { allowed } };
+                } finally {
+                    setIsLoading(false);
+                    inflightRef.current.delete(key);
+                }
+            })();
+
+            inflightRef.current.set(key, requestPromise);
+            return requestPromise;
         },
         [activeTenantId],
     );

@@ -43,7 +43,7 @@ export default function TenantLayout({
         false,
         session?.user?.id && activeTenant?._id
             ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null
+            : null,
     );
 
     const userTenantId = currentUserTenant?.[0]?._id;
@@ -71,7 +71,7 @@ export default function TenantLayout({
     const currentItem =
         currentItemId && currentCategory && dashboardContext?.[currentCategory]
             ? dashboardContext[currentCategory]?.find(
-                  (item: any) => item._id === currentItemId
+                  (item: any) => item._id === currentItemId,
               )
             : null;
 
@@ -87,7 +87,7 @@ export default function TenantLayout({
                 />
 
                 {/* Frozen Workspace Alert */}
-                {activeTenant?.status === "inactive" && (
+                {activeTenant?.status === "paused" && (
                     <div className="px-4 md:px-6 pt-4">
                         <AlertBanner
                             type="warning"
@@ -104,7 +104,7 @@ export default function TenantLayout({
                                 <SolidButton
                                     onClick={() =>
                                         router.push(
-                                            `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`
+                                            `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`,
                                         )
                                     }
                                     className="whitespace-nowrap mt-4  sm:w-auto"

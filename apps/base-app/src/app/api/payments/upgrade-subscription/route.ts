@@ -92,7 +92,7 @@ async function upgradeSubscription(
     const plan = plans[0];
 
     // 4. SECURITY: Validate plan is for recurring subscriptions
-    if (!["month", "year"].includes(plan.interval)) {
+    if (!["unlimited", "month", "year"].includes(plan.interval)) {
         return {
             err: true,
             message:
