@@ -12,6 +12,7 @@ import {
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
 import { cancelPayPalSubscription } from "./subscription";
+import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { checkDateNotification } from "@moix197/helpers";
 
 interface LifecycleDependencies {
@@ -84,12 +85,10 @@ export async function cancelExpiredSubscriptions(
 
                 // Broadcast update via websocket
                 await secureBroadcast({
-                    event: "subscription:cancelled",
-                    data: {
-                        _id: subscription._id.toString(),
-                        status: "cancelled",
-                    },
-                    tenantId: systemTenantId,
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
                 });
 
                 console.log(
@@ -191,46 +190,22 @@ export async function activateScheduledSubscriptions(
                     models,
                 });
 
-                // Check if this is the default/free plan - if so, pause the tenant
-                const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
-                if (
-                    defaultPlanId &&
-                    subscription.planId?.toString() === defaultPlanId
-                ) {
-                    const tenantId = subscription.parent_id.toString();
-
-                    await updateItemFromDb({
-                        category: "tenants",
-                        id: tenantId,
-                        data: { status: "paused" },
+                // Update tenant status based on plan (paused for free, active for paid)
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: subscription.planId?.toString(),
+                        tenantId: subscription.parent_id.toString(),
                         models,
-                    });
-
-                    // Broadcast tenant status change to frontend
-                    await secureBroadcast({
-                        event: "tenant:updated",
-                        data: {
-                            _id: tenantId,
-                            status: "paused",
-                        },
-                        tenantId: tenantId,
-                    });
-
-                    console.log(
-                        `[activateScheduledSubscriptions] Set tenant ${tenantId} to paused (default plan activated)`,
-                    );
-                }
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
 
                 // Broadcast update via websocket
                 await secureBroadcast({
-                    event: "subscription:activated",
-                    data: {
-                        _id: subscription._id.toString(),
-                        status: "active",
-                        currentPeriodStart,
-                        currentPeriodEnd,
-                    },
-                    tenantId: systemTenantId,
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
                 });
 
                 console.log(
@@ -579,6 +554,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         sendEmails,
         updateItemFromDb,
         getDataFromDb,
+        secureBroadcast,
         systemTenantId,
     } = deps;
     console.log("[TrialExpiry] Starting trial expiry check...");
@@ -662,14 +638,18 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 });
                 subscriptionsCancelled++;
 
-                // Freeze tenant (set status = inactive)
-                await updateItemFromDb({
-                    category: "tenants",
-                    id: subscription.parent_id._id.toString(),
-                    data: { status: "paused" },
-                    models,
-                });
-                tenantsFrozen++;
+                // Freeze tenant (trial expired = no active plan)
+                const tenantResult = await updateTenantStatusFromPlan(
+                    {
+                        planId: null, // No active plan after trial expires
+                        tenantId: subscription.parent_id._id.toString(),
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+                if (tenantResult.updated) {
+                    tenantsFrozen++;
+                }
 
                 // Send trial expired email using injected dependency
                 try {
@@ -913,14 +893,10 @@ export async function activatePaidSubscriptions(
 
                 // Broadcast update via websocket
                 await secureBroadcast({
-                    event: "subscription:activated",
-                    data: {
-                        _id: subscription._id.toString(),
-                        status: "active",
-                        currentPeriodStart,
-                        currentPeriodEnd,
-                    },
-                    tenantId: systemTenantId,
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
                 });
 
                 console.log(
@@ -1056,12 +1032,10 @@ export async function cleanupDuplicateActiveSubscriptions(
 
                     // Broadcast update via websocket
                     await secureBroadcast({
-                        event: "subscription:cancelled",
-                        data: {
-                            _id: duplicate._id.toString(),
-                            status: "cancelled",
-                        },
-                        tenantId: systemTenantId,
+                        event: "category:itemUpdated",
+                        category: "subscriptions",
+                        itemId: duplicate._id.toString(),
+                        tenantId: duplicate.parent_id.toString(),
                     });
 
                     console.log(
@@ -1085,80 +1059,22 @@ export async function cleanupDuplicateActiveSubscriptions(
                 }
             }
 
-            // Check if keeper is on the default/free plan - if so, pause the tenant
-            // Otherwise, if tenant is paused and keeper is on a paid plan, activate the tenant
-            const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
-            const isDefaultPlan =
-                defaultPlanId && keeper.planId?.toString() === defaultPlanId;
-
-            if (isDefaultPlan) {
-                try {
-                    await updateItemFromDb({
-                        category: "tenants",
-                        id: parentId,
-                        data: { status: "paused" },
-                        models,
-                    });
-
-                    // Broadcast tenant status change to frontend
-                    await secureBroadcast({
-                        event: "tenant:updated",
-                        data: {
-                            _id: parentId,
-                            status: "paused",
-                        },
+            // Update tenant status based on keeper's plan (paused for free, active for paid)
+            try {
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: keeper.planId?.toString(),
                         tenantId: parentId,
-                    });
-
-                    console.log(
-                        `[cleanupDuplicateActiveSubscriptions] Set tenant ${parentId} to paused (default plan is the active one)`,
-                    );
-                } catch (error) {
-                    console.error(
-                        `[cleanupDuplicateActiveSubscriptions] Failed to pause tenant ${parentId}:`,
-                        error,
-                    );
-                    // Don't add to failed count - subscription cleanup succeeded
-                }
-            } else {
-                // Keeper is on a paid plan - check if tenant needs to be activated
-                try {
-                    const tenants = await getDataFromDb({
-                        category: "tenants",
-                        data: { _id: parentId },
                         models,
-                    });
-
-                    const tenant = tenants?.[0];
-                    if (tenant && tenant.status === "paused") {
-                        await updateItemFromDb({
-                            category: "tenants",
-                            id: parentId,
-                            data: { status: "active" },
-                            models,
-                        });
-
-                        // Broadcast tenant status change to frontend
-                        await secureBroadcast({
-                            event: "tenant:updated",
-                            data: {
-                                _id: parentId,
-                                status: "active",
-                            },
-                            tenantId: parentId,
-                        });
-
-                        console.log(
-                            `[cleanupDuplicateActiveSubscriptions] Set tenant ${parentId} to active (paid plan is the active one)`,
-                        );
-                    }
-                } catch (error) {
-                    console.error(
-                        `[cleanupDuplicateActiveSubscriptions] Failed to activate tenant ${parentId}:`,
-                        error,
-                    );
-                    // Don't add to failed count - subscription cleanup succeeded
-                }
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+            } catch (error) {
+                console.error(
+                    `[cleanupDuplicateActiveSubscriptions] Failed to update tenant ${parentId} status:`,
+                    error,
+                );
+                // Don't add to failed count - subscription cleanup succeeded
             }
         }
 
@@ -1168,7 +1084,10 @@ export async function cleanupDuplicateActiveSubscriptions(
 
         return result;
     } catch (error) {
-        console.error("[cleanupDuplicateActiveSubscriptions] Fatal error:", error);
+        console.error(
+            "[cleanupDuplicateActiveSubscriptions] Fatal error:",
+            error,
+        );
         throw error;
     }
 }

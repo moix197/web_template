@@ -109,9 +109,24 @@ export function SelectionGridRelatedWrapper({
         : null;
 
     // Show loading while data is being fetched
-    if (!componentProps.optionsCategory || options === null) {
-        return <LoadingCont isLoading={true} />;
+    if (
+        !componentProps.optionsCategory ||
+        options === null ||
+        !activeSubscription
+    ) {
+        return (
+            <SectionBorder className="w-full">
+                <LoadingCont isLoading={true} />
+            </SectionBorder>
+        );
     }
+
+    console.log(
+        "componentProps.optionsCategory",
+        componentProps.optionsCategory,
+    );
+    console.log("options", options);
+    console.log("activeSubscription", activeSubscription);
 
     // Use custom payload builder if provided, otherwise use default
     const defaultPayloadBuilder = (item: any, extra: any) => {

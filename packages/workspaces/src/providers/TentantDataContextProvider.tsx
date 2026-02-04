@@ -47,7 +47,8 @@ function TenantDataContainer({
         // Set activeTenant if:
         // 1. We found a match AND
         // 2. Either activeTenant is null (first tenant case) OR its slug doesn't match
-        if (match && (!activeTenant || activeTenant.slug !== activeTenantSlug)) {
+        //    OR the tenant data has changed (e.g., status changed from paused to active)
+        if (match && (!activeTenant || activeTenant.slug !== activeTenantSlug || activeTenant.status !== match.status)) {
             setActiveTenant(match);
             setTenantsList(userTenants);
             const nextIndustry = match.industry || "";

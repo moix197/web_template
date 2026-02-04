@@ -40,7 +40,7 @@ function InputTextArea({
     const [validationError, setValidationError] = useState<string | null>(null);
 
     // Auto-save hook for save logic
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
@@ -100,6 +100,8 @@ function InputTextArea({
                             let hasError = validate(e.target.value);
                             if (hasError) return;
                             setValue(e.target.value);
+                            // Mark as modified on user interaction
+                            markModified();
                         }}
                         value={value}
                         placeholder={placeholder}

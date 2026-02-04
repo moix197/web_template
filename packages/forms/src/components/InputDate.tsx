@@ -48,7 +48,7 @@ function InputDate({
     const [selectedDate, setSelectedDate] = useState<Date | null>();
 
     // Auto-save hook with date formatting
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
@@ -95,6 +95,9 @@ function InputDate({
 
     function handleDateChange(date: Date | null) {
         setSelectedDate(date);
+
+        // Mark as modified on user interaction
+        markModified();
 
         if (!date) {
             setValue(null);

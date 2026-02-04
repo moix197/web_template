@@ -32,12 +32,12 @@ export const getQueueConfig = (): QueueConfig => {
         workers: {
             subscription: {
                 concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5"
+                    process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5",
                 ),
             },
             email: {
                 concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_EMAIL || "10"
+                    process.env.QUEUE_CONCURRENCY_EMAIL || "10",
                 ),
                 limiter: {
                     max: 100, // Max 100 emails
@@ -46,12 +46,12 @@ export const getQueueConfig = (): QueueConfig => {
             },
             notification: {
                 concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_NOTIFICATION || "10"
+                    process.env.QUEUE_CONCURRENCY_NOTIFICATION || "10",
                 ),
             },
             scheduled: {
                 concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_SCHEDULED || "5"
+                    process.env.QUEUE_CONCURRENCY_SCHEDULED || "5",
                 ),
             },
         },
@@ -96,6 +96,7 @@ export const DEFAULT_JOB_OPTIONS: AddJobOptions = {
 // ============================================================================
 
 export const CRON_PATTERNS = {
+    EVERY_1_MINUTES: "*/1 * * * *",
     EVERY_5_MINUTES: "*/5 * * * *",
     EVERY_15_MINUTES: "*/15 * * * *",
     HOURLY: "0 * * * *",
