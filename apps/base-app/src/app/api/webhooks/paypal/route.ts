@@ -11,7 +11,7 @@ import {
     parsePaymentReference,
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,
-    calculatePeriodEnd,
+    updateTenantStatusFromPlan,
 } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
@@ -189,40 +189,26 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
                     `[Webhook] Cleared trial flag for subscription ${result.subscription._id}`,
                 );
 
-                // Check if tenant was frozen and unfreeze it
-                const tenants = await getDataFromDb({
-                    category: "tenants",
-                    data: { _id: result.subscription.parent_id },
-                    models: basicModels,
-                });
-
-                const tenant = tenants?.[0];
-
-                if (
-                    tenant &&
-                    tenant.status === "paused" &&
-                    result.subscription.planId !==
-                        process.env.SYSTEM_DEFAULT_PLAN_ID
-                ) {
-                    await updateItemFromDb({
-                        category: "tenants",
-                        id: result.subscription.parent_id.toString(),
-                        data: { status: "active" },
-                        models: basicModels,
-                    });
-
-                    console.log(
-                        `[Webhook] Unfroze tenant ${result.subscription.parent_id} after trial upgrade`,
-                    );
-
-                    // Broadcast tenant reactivation for real-time UI updates
-                    await secureBroadcast({
-                        event: "category:itemUpdated",
-                        category: "tenants",
-                        itemId: result.subscription.parent_id.toString(),
+                // Update tenant status based on plan (activates if paid plan, pauses if free)
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: result.subscription.planId?.toString(),
                         tenantId: result.subscription.parent_id.toString(),
-                    });
-                }
+                        models: basicModels,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+            } else {
+                // Non-trial subscription activation - also update tenant status
+                // The function has built-in no-op if status is already correct
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: result.subscription.planId?.toString(),
+                        tenantId: result.subscription.parent_id.toString(),
+                        models: basicModels,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
             }
 
             // Cancel old active subscriptions for this tenant
@@ -232,7 +218,7 @@ async function handlePayPalWebhook(req: Request): Promise<WebhookResponse> {
                 data: {
                     tenantId: systemTenantId,
                     parent_id: result.subscription.parent_id,
-                    parentModel: "tenants",
+                    parentModel: "Tenant",
                     status: "active",
                     _id: { $ne: result.subscription._id },
                 },

@@ -63,7 +63,7 @@ function InputSelect({
     const selectedOptionRef = useRef<any>(null);
 
     // Auto-save hook with custom data builder for multi-field extraction
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
@@ -182,6 +182,9 @@ function InputSelect({
                         }
 
                         setValue(selectedValue);
+
+                        // Mark as modified on user interaction
+                        markModified();
 
                         // Store in ref for customDataBuilder (use option object or create fallback)
                         selectedOptionRef.current = selectedOption || {

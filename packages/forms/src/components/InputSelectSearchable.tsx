@@ -77,7 +77,7 @@ function InputSelectSearchable({
     const labelValueRef = useRef<any>(null);
 
     // Auto-save hook with custom data builder for label extraction
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
@@ -189,6 +189,9 @@ function InputSelectSearchable({
         }
         setValue(selectedValue);
         setSelectedOption(option);
+
+        // Mark as modified on user interaction
+        markModified();
 
         // Trigger auto-save
         triggerSave(selectedValue);

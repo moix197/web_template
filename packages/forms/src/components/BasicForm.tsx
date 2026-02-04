@@ -168,6 +168,8 @@ function BasicForm({
         }
 
         // Handle both flat and nested field names for existing values
+        // Note: useAutoSave now uses markModified() for user interactions only,
+        // so external updates (like websocket) sync silently without showing "modified"
         formFields.forEach((field) => {
             const key = field.name;
             if (setters[key]) {

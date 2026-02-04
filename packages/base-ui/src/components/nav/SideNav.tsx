@@ -217,10 +217,11 @@ function SideNav({
                                         </DropdownMenuItem>
                                     ))}
                                     <DropdownMenuSeparator />
+
                                     {workspaceData?.activeItem && (
                                         <DropdownMenuItem asChild>
                                             <Link
-                                                href={`/dashboard/${workspaceData.activeItem.slug}/manage`}
+                                                href={`/dashboard/${workspaceData.activeItem.slug}/tenants/${workspaceData.activeItem._id}`}
                                                 onClick={handleNavigationClick}
                                             >
                                                 <IoIosSettings className="mr-2 h-4 w-4" />

@@ -105,13 +105,6 @@ export function useDashboardData(
                 mergedFilters,
             );
 
-            if (category == "checkoutSessions") {
-                console.log("data", data);
-                console.log("currentReq", currentReq);
-                console.log("reqIdRef.current", reqIdRef.current);
-                console.log("cancelled", cancelled);
-            }
-
             //if (cancelled) return;
             //if (currentReq !== reqIdRef.current) return;
             // Only apply if we got actual data (not undefined from inflight request)
