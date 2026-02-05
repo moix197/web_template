@@ -377,8 +377,8 @@ export const industryRoleRegistry: Record<
             },
         },
         guest: {
-            key: "gues",
-            label: "gues",
+            key: "guest",
+            label: "guest",
             permissions: [],
         },
     },

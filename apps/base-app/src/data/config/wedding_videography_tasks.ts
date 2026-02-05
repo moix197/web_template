@@ -50,14 +50,23 @@ const wedding_videography_tasks = {
                 key: "dueAt",
                 value: "dueAt",
                 type: "date",
+                className: "sm:justify-center",
             },
-            { key: "kind", value: "kind", className: "sm:justify-center" },
             {
-                key: "subkind",
-                value: "subkind",
+                key: "type",
+                value: "kind",
+                className: "sm:justify-center",
             },
-            { key: "status", value: "status", className: "sm:justify-center" },
-
+            {
+                key: "subtype",
+                value: "subkind",
+                className: "sm:justify-center",
+            },
+            {
+                key: "status",
+                value: "status",
+                className: "sm:justify-center",
+            },
             {
                 key: "Actions",
                 value: "actions",
@@ -107,7 +116,6 @@ const wedding_videography_tasks = {
         {
             type: "addValue",
             staticValues: {
-                kind: "filming",
                 scope: "projects",
             },
             userValues: {
@@ -378,11 +386,11 @@ const wedding_videography_tasks = {
                     validation: "text",
                     defaultValue: "edit",
                     options: [
+                        { value: "pre_production", name: "Pre-Production" },
                         { value: "filming", name: "Filming" },
                         { value: "edit", name: "Video Editing" },
                         { value: "audio", name: "Audio" },
                         { value: "graphics", name: "Graphics/Animation" },
-                        { value: "review", name: "Client Review" },
                         { value: "backup", name: "Backup/Archive" },
                         { value: "other", name: "Other" },
                     ],
@@ -395,14 +403,6 @@ const wedding_videography_tasks = {
                     required: false,
                     defaultValue: "rehearsal",
                     options: [
-                        // Filming subtypes
-                        /* { value: "rehearsal", name: "Rehearsal" },
-                        { value: "ceremony", name: "Ceremony" },
-                        { value: "reception", name: "Reception" },
-                        { value: "getting_ready", name: "Getting Ready" },
-                        { value: "first_look", name: "First Look" },
-                        { value: "event", name: "Event" },
-                        { value: "other", name: "Other" },*/
                         { value: "teaser", name: "Teaser" },
                         { value: "highlight", name: "Highlight Film" },
                         { value: "short", name: "Short Film" },
@@ -884,6 +884,7 @@ const wedding_videography_tasks = {
                         { value: "review", name: "Under Review" },
                         { value: "done", name: "Done" },
                         { value: "canceled", name: "Canceled" },
+                        { value: "need", name: "Need Information" },
                     ],
                 },
                 {

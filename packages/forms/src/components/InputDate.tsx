@@ -77,7 +77,7 @@ function InputDate({
                 if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
                     const [year, month, day] = value.split("-").map(Number);
                     dateValue = new Date(
-                        Date.UTC(year, month - 1, day, 12, 0, 0)
+                        Date.UTC(year, month - 1, day, 12, 0, 0),
                     );
                 } else {
                     // For full datetime strings, parse normally but ensure it represents the correct date
@@ -118,7 +118,7 @@ function InputDate({
                 existingDate.getHours(),
                 existingDate.getMinutes(),
                 existingDate.getSeconds(),
-                existingDate.getMilliseconds()
+                existingDate.getMilliseconds(),
             );
         } else {
             // Convert to UTC date at noon to avoid timezone issues
@@ -130,8 +130,8 @@ function InputDate({
                     date.getDate(),
                     12,
                     0,
-                    0
-                )
+                    0,
+                ),
             );
         }
 
@@ -140,51 +140,49 @@ function InputDate({
     }
 
     return (
-        (selectedDate || operationType !== "update") && (
-            <div className="mb-1">
-                {label && (
-                    <div>
-                        <FormLabel>{label}</FormLabel>
+        <div className="mb-1">
+            {label && (
+                <div>
+                    <FormLabel>{label}</FormLabel>
+                </div>
+            )}
+            <div className="flex gap-2">
+                <div className="flex relative flex-1">
+                    <LoadingCont
+                        isLoading={saveState.status === "saving"}
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
+                    />
+                    {/* Save status indicator (saved/error states) */}
+                    {saveState.status !== "saving" && (
+                        <SaveStatusIndicator saveState={saveState} />
+                    )}
+                    <div className="w-full">
+                        <DatePicker
+                            value={selectedDate}
+                            onChange={handleDateChange}
+                            placeholder={placeholder}
+                            disabled={disable}
+                            minDate={minDate}
+                            maxDate={maxDate}
+                            showClearButton={!disable}
+                            showTodayButton={!disable}
+                        />
+                    </div>
+                </div>
+                {includeTime && (
+                    <div className="w-48">
+                        <InputTime
+                            value={value}
+                            setValue={setValue}
+                            name={name}
+                            disable={disable}
+                            operationType={operationType}
+                            cb={cb}
+                        />
                     </div>
                 )}
-                <div className="flex gap-2">
-                    <div className="flex relative flex-1">
-                        <LoadingCont
-                            isLoading={saveState.status === "saving"}
-                            className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary"
-                        />
-                        {/* Save status indicator (saved/error states) */}
-                        {saveState.status !== "saving" && (
-                            <SaveStatusIndicator saveState={saveState} />
-                        )}
-                        <div className="w-full">
-                            <DatePicker
-                                value={selectedDate}
-                                onChange={handleDateChange}
-                                placeholder={placeholder}
-                                disabled={disable}
-                                minDate={minDate}
-                                maxDate={maxDate}
-                                showClearButton={!disable}
-                                showTodayButton={!disable}
-                            />
-                        </div>
-                    </div>
-                    {includeTime && (
-                        <div className="w-48">
-                            <InputTime
-                                value={value}
-                                setValue={setValue}
-                                name={name}
-                                disable={disable}
-                                operationType={operationType}
-                                cb={cb}
-                            />
-                        </div>
-                    )}
-                </div>
             </div>
-        )
+        </div>
     );
 }
 

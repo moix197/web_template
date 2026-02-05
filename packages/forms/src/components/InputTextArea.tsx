@@ -19,6 +19,7 @@ interface InputTextAreaProps {
     cb?: any;
     validation?: any;
     disable?: boolean;
+    hasReceivedData?: boolean;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
 }
@@ -33,6 +34,7 @@ function InputTextArea({
     placeholder,
     validation,
     disable = false,
+    hasReceivedData = false,
     calculatedFieldDependencies,
     getCalculatedFieldValue,
 }: InputTextAreaProps) {
@@ -44,6 +46,7 @@ function InputTextArea({
         name,
         value,
         operationType,
+        hasReceivedData,
         cb,
         calculatedFieldDependencies,
         getCalculatedFieldValue,
@@ -83,14 +86,14 @@ function InputTextArea({
                 >
                     <LoadingCont
                         isLoading={saveState.status === "saving"}
-                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-fourth"
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
                     {saveState.status !== "saving" && (
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Textarea
-                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 min-h-[150px]"
+                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 min-h-[150px] text-secondary"
                         disabled={disable}
                         onBlur={(e) => {
                             triggerSave();

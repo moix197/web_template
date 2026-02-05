@@ -12,7 +12,7 @@ import InputDate from "./InputDate";
 import InputTextArea from "./InputTextArea";
 import SingleInputParent from "./SingleInputParent";
 import FormLabel from "./FormLabel";
-import LoadingInputSkeleton from "./LoadingInputSkeleton";
+
 import dynamic from "next/dynamic";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
@@ -250,23 +250,6 @@ function BasicForm({
             <div className="flex flex-wrap gap-4 items-center justify-center">
                 {formFields.map((item) => {
                     if (item.type == "text" || item.type == "number") {
-                        // In update mode, wait for data to load before rendering
-                        {
-                            /*
-                            if (
-                                operationType === "update" &&
-                                !hasReceivedData
-                            ) {
-                                return (
-                                    <LoadingInputSkeleton
-                                        key={item.name}
-                                        label={item.label}
-                                        height="h-8"
-                                    />
-                                );
-                            }*/
-                        }
-
                         return (
                             <SingleInputParent key={item.name}>
                                 <InputText
@@ -461,18 +444,6 @@ function BasicForm({
                             </SingleInputParent>
                         );
                     } else if (item.type == "textarea") {
-                        // In update mode, wait for data to load before rendering
-                        if (operationType === "update" && !hasReceivedData) {
-                            return (
-                                <LoadingInputSkeleton
-                                    key={item.name}
-                                    label={item.label}
-                                    className="!w-full"
-                                    height="h-24"
-                                />
-                            );
-                        }
-
                         return (
                             <SingleInputParent
                                 className="!w-full"
@@ -493,6 +464,7 @@ function BasicForm({
                                     getCalculatedFieldValue={
                                         getCalculatedFieldValue
                                     }
+                                    hasReceivedData={hasReceivedData}
                                 ></InputTextArea>
                             </SingleInputParent>
                         );
