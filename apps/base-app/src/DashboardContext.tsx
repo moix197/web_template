@@ -394,7 +394,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         fetchFilteredConfigs();
     }, [tenantState, session?.user?.id]);
 
-    console.log("configState", configState);
     // Empty config structure for loading/new user state
     const emptyConfig = {
         common: {

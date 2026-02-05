@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useDashboardData } from "../../hooks/useDashboardData";
+import { useMemo } from "react";
+import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { getByPath } from "@moix197/helpers";
+import { WidgetSkeleton } from "./WidgetSkeleton";
 import * as FaIcons from "@react-icons/all-files/";
 
 interface StatsWidgetProps {
@@ -23,14 +24,12 @@ export function StatsWidget({
     field,
     icon,
 }: StatsWidgetProps) {
-    const [items, setItems] = useState<any>(null);
-
-    // Fetch data using existing hook
-    useDashboardData(category, setItems, false, null, filters);
+    const state = useWidgetData(category, filters);
 
     // Calculate stat
     const statValue = useMemo(() => {
-        if (!items || items.length === 0) return 0;
+        if (state.status !== "loaded") return 0;
+        const items = state.data;
 
         switch (statType) {
             case "count":
@@ -45,19 +44,27 @@ export function StatsWidget({
 
             case "average":
                 if (!field || items.length === 0) return 0;
-                const sum = items.reduce((total: number, item: any) => {
+                const total = items.reduce((acc: number, item: any) => {
                     const value = getByPath(item, field);
-                    return total + (Number(value) || 0);
+                    return acc + (Number(value) || 0);
                 }, 0);
-                return Math.round(sum / items.length);
+                return Math.round(total / items.length);
 
             default:
                 return 0;
         }
-    }, [items, statType, field]);
+    }, [state, statType, field]);
 
     // Get icon component
     const IconComponent = icon ? (FaIcons as any)[icon] : null;
+
+    if (state.status === "loading") {
+        return (
+            <SectionBorder title={title} collapsible={true} className="h-full">
+                <WidgetSkeleton variant="stat" />
+            </SectionBorder>
+        );
+    }
 
     return (
         <SectionBorder title={title} collapsible={true} className="h-full">

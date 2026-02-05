@@ -13,7 +13,7 @@ const EmailSchema = new Schema(
         primary: { type: Boolean, default: false },
         verified: { type: Boolean, default: false },
     },
-    { _id: false }
+    { _id: false },
 );
 
 const PhoneSchema = new Schema(
@@ -26,7 +26,7 @@ const PhoneSchema = new Schema(
         },
         primary: { type: Boolean, default: false },
     },
-    { _id: false }
+    { _id: false },
 );
 
 const AddressSchema = new Schema(
@@ -43,7 +43,7 @@ const AddressSchema = new Schema(
         postalCode: String,
         country: String,
     },
-    { _id: false }
+    { _id: false },
 );
 
 const contactSchema = new Schema(
@@ -54,7 +54,7 @@ const contactSchema = new Schema(
             required: true,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         // Individual or Organization
         kind: {
@@ -154,7 +154,7 @@ const contactSchema = new Schema(
             index: true,
         },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Search indexes
@@ -187,7 +187,7 @@ contactSchema.pre("validate", async function (next) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
         next(
-            new Error(`Failed to generate seqId for contact: ${errorMessage}`)
+            new Error(`Failed to generate seqId for contact: ${errorMessage}`),
         );
     }
 });
