@@ -117,7 +117,7 @@ const TaskSchema = new Schema<TaskDoc>(
             index: true,
             refPath: "scope", // Dynamic reference based on scope field
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
         kind: { type: String, trim: true, index: true },
         subkind: { type: String, trim: true, index: true },

@@ -90,7 +90,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
             ref: "Tenant",
             required: true,
         },
-        seqId: { type: Number, unique: true, required: true },
+        seqId: { type: Number, required: true, index: true },
 
         industry: { type: String, required: true },
         title: { type: String, required: true, trim: true },
@@ -176,7 +176,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // helpful indexes
@@ -212,7 +212,7 @@ ProjectSchema.pre("validate", async function (next) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
         next(
-            new Error(`Failed to generate seqId for project: ${errorMessage}`)
+            new Error(`Failed to generate seqId for project: ${errorMessage}`),
         );
     }
 });

@@ -19,7 +19,7 @@ const planSchema = new Schema(
             default: null,
             index: true,
         },
-        seqId: { type: Number, required: true },
+        seqId: { type: Number, required: true, index: true },
 
         // Catalog fields
         code: { type: String, required: true }, // e.g. "FREE", "PRO", or tenant-defined slug

@@ -12,7 +12,7 @@ const expenseSchema = new Schema(
             index: true,
             required: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         // 🔗 Polymorphic owner (optional = global expense)
         parentModel: { type: String, index: true }, // e.g., "Book", "Wedding", "Dog"
@@ -79,7 +79,7 @@ const expenseSchema = new Schema(
         },
         meta: { type: Schema.Types.Mixed, default: () => ({}) },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Validation: if one of parentModel/parent_id is provided, both must be provided
@@ -88,7 +88,7 @@ expenseSchema.pre("validate", function (next) {
     const hasId = !!this.parent_id;
     if (hasModel !== hasId) {
         return next(
-            new Error("Both parentModel and parent_id are required together.")
+            new Error("Both parentModel and parent_id are required together."),
         );
     }
     next();
@@ -116,7 +116,7 @@ expenseSchema.pre("validate", async function (next) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
         next(
-            new Error(`Failed to generate seqId for expense: ${errorMessage}`)
+            new Error(`Failed to generate seqId for expense: ${errorMessage}`),
         );
     }
 });
