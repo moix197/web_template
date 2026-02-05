@@ -4,11 +4,13 @@ import { getNextSeqId } from "@moix197/db";
 
 export type TaskStatus =
     | "todo"
+    | "ready"
     | "in_progress"
-    | "blocked"
+    | "qa"
     | "review"
     | "done"
-    | "canceled";
+    | "canceled"
+    | "need";
 export type TaskPriority = "low" | "normal" | "high" | "urgent";
 
 export interface DateEntry {
@@ -126,11 +128,13 @@ const TaskSchema = new Schema<TaskDoc>(
             type: String,
             enum: [
                 "todo",
+                "ready",
                 "in_progress",
-                "blocked",
+                "qa",
                 "review",
                 "done",
                 "canceled",
+                "need",
             ],
             default: "todo",
             index: true,
@@ -178,7 +182,7 @@ const TaskSchema = new Schema<TaskDoc>(
         dataModel: { type: String },
         dataId: { type: Schema.Types.ObjectId, refPath: "dataModel" },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Indexes for speed

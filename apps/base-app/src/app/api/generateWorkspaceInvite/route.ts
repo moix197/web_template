@@ -43,7 +43,7 @@ async function create(req: Request): Promise<CreateResponse> {
     });
 
     const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry
+        userTenant?.tenantId?.industry,
     );
 
     const tenantId =
@@ -51,13 +51,13 @@ async function create(req: Request): Promise<CreateResponse> {
             ? tenantIdObj
             : {};
 
-    const categoryConfig = activeTenantConfigs[body?.category];
+    const categoryConfig = activeTenantConfigs["invites"];
 
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
         values: body.data,
-        validFields: categoryConfig?.forms?.["new"],
+        validFields: categoryConfig?.forms?.create.values,
     });
 
     const result = await runConfigActions({

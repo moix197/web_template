@@ -58,7 +58,7 @@ export function DatePicker({
                         disabled={disabled}
                         className={cn(
                             "w-full justify-start text-left font-normal border-1 border-gray-hover hover:bg-fourth hover:cursor-pointer data-[state=open]:border-third",
-                            !value && "text-muted-foreground"
+                            !value && "text-muted-foreground",
                         )}
                     >
                         <CalendarIcon className="mr-2 h-4 w-4" />
@@ -74,6 +74,8 @@ export function DatePicker({
                         mode="single"
                         selected={value || undefined}
                         onSelect={handleSelect}
+                        captionLayout="dropdown"
+                        fixedWeeks={true}
                         disabled={
                             disabled
                                 ? true
@@ -85,7 +87,6 @@ export function DatePicker({
                                       return false;
                                   }
                         }
-                        initialFocus
                     />
                     {(showClearButton || showTodayButton) && (
                         <div className="flex gap-2 p-3 border-t">

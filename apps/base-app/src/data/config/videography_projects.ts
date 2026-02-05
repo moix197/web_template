@@ -330,18 +330,18 @@ const videography_projects = {
                         values: [
                             { key: "title", value: "title" },
                             {
-                                key: "kind",
+                                key: "type",
                                 value: "kind",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "subtype",
+                                value: "subkind",
                                 className: "sm:justify-center",
                             },
                             {
                                 key: "status",
                                 value: "status",
-                                className: "sm:justify-center",
-                            },
-                            {
-                                key: "priority",
-                                value: "priority",
                                 className: "sm:justify-center",
                             },
                             {
