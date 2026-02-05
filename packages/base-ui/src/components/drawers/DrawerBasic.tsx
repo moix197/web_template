@@ -1,7 +1,13 @@
 "use client";
 
 import React from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../ui/sheet";
+import {
+    Sheet,
+    SheetClose,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+} from "../ui/sheet";
 import { useEffect, useState } from "react";
 
 interface DrawerBasicProps {
