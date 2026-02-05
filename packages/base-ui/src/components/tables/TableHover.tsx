@@ -85,7 +85,7 @@ const TableHover = ({
     const router = useRouter();
     const [headKeys, setHeadKeys] = useState(valuesToUse);
     const [activeItemIndex, setActiveItemIndex] = useState(
-        null as number | null
+        null as number | null,
     );
     const [lastclickedItem, setLastClickedItem] = useState({});
 
@@ -133,8 +133,12 @@ const TableHover = ({
     useEffect(() => {
         if (indexValueName) {
             setHeadKeys([
-                { key: indexValueName, value: indexValueName, type: "indexValueName" },
-                ...valuesToUse
+                {
+                    key: indexValueName,
+                    value: indexValueName,
+                    type: "indexValueName",
+                },
+                ...valuesToUse,
             ]);
         }
     }, [indexValueName, valuesToUse]);
@@ -211,9 +215,9 @@ const TableHover = ({
                                             return (
                                                 <div
                                                     key={`table_items_inner_${index}_${i}`}
-                                                    className={`col-span-2 flex items-center justify-between px-4 py-2 sm:my-1 uppercase  text-secondary
+                                                    className={`col-span-2 flex items-center justify-between sm:justify-center px-4 py-2 sm:my-1 uppercase  text-secondary
                                                         sm:border-r  sm:last:border-r-0
-                                                         border-gray-700  overflow-ellipsis text-xs ${
+                                                         border-gray-700  overflow-ellipsis text-xs text-right sm:text-center ${
                                                              val?.className ||
                                                              ""
                                                          }`}
@@ -229,7 +233,7 @@ const TableHover = ({
                                                         <span className="tracking-wide ">
                                                             {getNestedValue(
                                                                 item,
-                                                                val.value
+                                                                val.value,
                                                             )}
                                                         </span>
                                                     )}
@@ -241,7 +245,7 @@ const TableHover = ({
                                                             >
                                                                 {getNestedValue(
                                                                     item,
-                                                                    val.value
+                                                                    val.value,
                                                                 )}
                                                             </Badge>
                                                         </div>
@@ -257,8 +261,8 @@ const TableHover = ({
                                                             {new Date(
                                                                 getNestedValue(
                                                                     item,
-                                                                    val.value
-                                                                )
+                                                                    val.value,
+                                                                ),
                                                             ).toLocaleDateString()}
                                                         </div>
                                                     )}
@@ -282,7 +286,7 @@ const TableHover = ({
                                                             editItemCb={() => {
                                                                 handleRowClick(
                                                                     item,
-                                                                    index
+                                                                    index,
                                                                 );
                                                             }}
                                                             deleteItemCb={

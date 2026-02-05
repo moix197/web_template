@@ -22,7 +22,6 @@ export type {
 } from "./src/components/forms/Combobox";
 export { Textarea } from "./src/components/ui/textarea";
 export { Calendar } from "./src/components/ui/calendar";
-export type { CalendarProps } from "./src/components/ui/calendar";
 export { DatePicker } from "./src/components/forms/DatePicker";
 export { Separator } from "./src/components/ui/separator";
 export { Spinner } from "./src/components/ui/spinner";
@@ -76,6 +75,8 @@ export { Blockquote } from "./src/components/ui/blockquote";
 export { Rating, RatingStar } from "./src/components/ui/rating";
 export { Alert, AlertTitle, AlertDescription } from "./src/components/ui/alert";
 export { Tabs, TabItem } from "./src/components/ui/tabs-compat";
+export { ScrollableContainer } from "./src/components/ui/scrollable-container";
+export type { ScrollableContainerProps } from "./src/components/ui/scrollable-container";
 export type { TabsRef } from "./src/components/ui/tabs-compat";
 export {
     Sheet,
