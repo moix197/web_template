@@ -38,7 +38,7 @@ function CategoryTabs() {
     // Get related items config
     const relatedItems = useMemo(
         () => config[category]?.forms?.update?.related || [],
-        [config, category]
+        [config, category],
     );
 
     // Load related items data using reusable hook
@@ -64,7 +64,7 @@ function CategoryTabs() {
         // If existingValues is null/empty and we have an itemId, user lost access
         if (itemId && existingValues === null) {
             console.log(
-                `[Access Removed] Redirecting from ${category}/${itemId} - no access`
+                `[Access Removed] Redirecting from ${category}/${itemId} - no access`,
             );
             router.push(`/dashboard/${tenantSlug}/${category}`);
         }
@@ -76,7 +76,7 @@ function CategoryTabs() {
             cat: string,
             item_id: string,
             arrayContext?: { arrayName: string; index: number },
-            finalValues?: any
+            finalValues?: any,
         ) => {
             let processedFormItem = formItem;
             // Handle fieldList array updates
@@ -91,7 +91,7 @@ function CategoryTabs() {
 
                     // Handle nested object merging (like location.name)
                     for (const [key, value] of Object.entries(
-                        formItem as Record<string, any>
+                        formItem as Record<string, any>,
                     )) {
                         if (
                             typeof value === "object" &&
@@ -125,12 +125,12 @@ function CategoryTabs() {
             showNotification(result);
             return result;
         },
-        [activeTenant, category, itemId, showNotification]
+        [activeTenant, category, itemId, showNotification],
     );
 
     const Icon = useMemo(
         () => config[category]?.data?.icon,
-        [config, category]
+        [config, category],
     );
 
     const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
@@ -141,8 +141,8 @@ function CategoryTabs() {
                 item?.showAtMainTop
                     ? "showAtMainTop"
                     : item?.showAtMain
-                    ? "showAtMain"
-                    : "regular"
+                      ? "showAtMain"
+                      : "regular"
             ].push(item);
         });
 
@@ -154,7 +154,7 @@ function CategoryTabs() {
             relatedItems.length > 0
                 ? getRelatedItemsAndOrderByPosition(relatedItems)
                 : [],
-        [relatedItems, getRelatedItemsAndOrderByPosition]
+        [relatedItems, getRelatedItemsAndOrderByPosition],
     );
 
     return (

@@ -118,8 +118,8 @@ function RelatedItemWithList({
                 item?.showAtMainTop
                     ? "showAtMainTop"
                     : item?.showAtMain
-                    ? "showAtMain"
-                    : "regular"
+                      ? "showAtMain"
+                      : "regular"
             ].push(item);
         });
 
@@ -131,7 +131,7 @@ function RelatedItemWithList({
             relatedItemsAry.length > 0
                 ? getRelatedItemsAndOrderByPosition(relatedItemsAry)
                 : { showAtMainTop: [], showAtMain: [], regular: [] },
-        [relatedItemsAry, getRelatedItemsAndOrderByPosition]
+        [relatedItemsAry, getRelatedItemsAndOrderByPosition],
     );
 
     async function createNew(formItem: object, category: string) {
@@ -148,7 +148,7 @@ function RelatedItemWithList({
 
         const result = await postCall(
             config[category]?.endpoints?.new || "/api/create",
-            postItem
+            postItem,
         );
         showNotification(result);
         //reloadData();
@@ -212,7 +212,7 @@ function RelatedItemWithList({
                 lists: relatedItem.renderGroup.items.map((itemName: string) => {
                     // Find the related item config from allRelatedItems
                     const itemConfig = allRelatedItems.find(
-                        (item: any) => item.name === itemName
+                        (item: any) => item.name === itemName,
                     );
                     return {
                         name: itemName,
@@ -224,12 +224,12 @@ function RelatedItemWithList({
             existingValues={relatedItem.renderGroup.items.reduce(
                 (acc: Record<string, any[]>, itemName: string) => {
                     const itemConfig = allRelatedItems.find(
-                        (item: any) => item.name === itemName
+                        (item: any) => item.name === itemName,
                     );
                     acc[itemName] = itemConfig?.values || [];
                     return acc;
                 },
-                {}
+                {},
             )}
             activeTenantId={activeTenantId}
             config={config}

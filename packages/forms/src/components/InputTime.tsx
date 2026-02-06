@@ -4,6 +4,7 @@ import {
     LoadingCont,
     SaveStatusIndicator,
     useAutoSave,
+    Input,
 } from "@moix197/base-ui";
 
 interface InputTimeProps {
@@ -110,7 +111,7 @@ function InputTime({
                     )}
 
                     {/* Time input - conditionally apply pr-10 */}
-                    <input
+                    <Input
                         type="time"
                         value={timeValue}
                         onChange={handleTimeChange}

@@ -150,7 +150,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         getAllItems,
                         tempItem.name,
                         singleItemId,
-                        config
+                        config,
                     );
                 } else {
                     // Case 2: Data not loaded yet - fetch main item first, then related items
@@ -173,7 +173,7 @@ const MainWithTabs = memo(function MainWithTabs({
                             getAllItems,
                             tempItem.name,
                             data[0]._id,
-                            config
+                            config,
                         );
                     }
                 }
@@ -186,7 +186,7 @@ const MainWithTabs = memo(function MainWithTabs({
             itemId,
             getAllItems,
             config,
-        ]
+        ],
     );
 
     const getAdditionalFormValues = () => {
@@ -201,7 +201,7 @@ const MainWithTabs = memo(function MainWithTabs({
 
         // Check if it's a regular tab
         const regularTabIndex = relatedItemsAry?.regular?.findIndex(
-            (item: any) => item.name === activeTab
+            (item: any) => item.name === activeTab,
         );
 
         if (regularTabIndex !== undefined && regularTabIndex >= 0) {
@@ -461,7 +461,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                                 ? () =>
                                                       handleTabPrefetch(
                                                           tabHref,
-                                                          tempItem
+                                                          tempItem,
                                                       )
                                                 : undefined
                                         }
@@ -470,7 +470,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                                 ? () =>
                                                       handleTabPrefetch(
                                                           tabHref,
-                                                          tempItem
+                                                          tempItem,
                                                       )
                                                 : undefined
                                         }
