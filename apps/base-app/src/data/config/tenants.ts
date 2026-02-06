@@ -177,6 +177,7 @@ const tenants = {
                 {
                     name: "userTenants",
                     relatedValue: "tenantId",
+                    allowAddNew: false,
                     passedValue: "_id",
                     showAsArrayList: true,
                     useDrawerToUpdate: true,

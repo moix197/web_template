@@ -85,7 +85,7 @@ function ArrayList({
         const updatedItem = { ...componentValues };
 
         updatedItem[item.itemName] = updatedItem[item.itemName].filter(
-            (_, index) => index !== item.index
+            (_, index) => index !== item.index,
         );
 
         await updateCb(updatedItem, category, updatedItem._id);
@@ -129,6 +129,7 @@ function ArrayList({
     const formAndButton = (
         <div className="w-full flex justify-between items-center">
             {config[category]?.perm[category].create &&
+                arrayListItem?.allowAddNew !== false &&
                 (!arrayListItem?.newItem ? (
                     <FormModal
                         itemValues={formValues}
@@ -155,11 +156,11 @@ function ArrayList({
                             newItemCb
                                 ? await newItemCb(
                                       arrayListItem.newItem,
-                                      category
+                                      category,
                                   )
                                 : await addNewItem(
                                       arrayListItem.name,
-                                      arrayListItem.newItem
+                                      arrayListItem.newItem,
                                   );
                         }}
                     >
@@ -180,7 +181,7 @@ function ArrayList({
                 headerContent={formAndButton}
                 pageKey={`${parentCategory}_${category}_${sectionTitle.replace(
                     " ",
-                    "_"
+                    "_",
                 )}`}
             >
                 <TableHover
@@ -238,7 +239,7 @@ function ArrayList({
                                 isRelated
                                     ? componentValues[activeIndex]?._id
                                     : componentValues?._id,
-                                activeIndex // Pass the array index as the 4th parameter
+                                activeIndex, // Pass the array index as the 4th parameter
                             );
 
                             return result;

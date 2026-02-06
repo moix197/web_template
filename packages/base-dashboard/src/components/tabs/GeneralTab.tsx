@@ -52,7 +52,7 @@ function GeneralTab({
                             const result = await updateCb(
                                 item,
                                 category,
-                                existingValues?._id && existingValues?._id
+                                existingValues?._id && existingValues?._id,
                             );
                             return result;
                         }}
@@ -99,7 +99,7 @@ function GeneralTab({
                                         item,
                                         category,
                                         existingValues?._id &&
-                                            existingValues?._id
+                                            existingValues?._id,
                                     );
                                     return result;
                                 }}
@@ -116,7 +116,7 @@ function GeneralTab({
                         formItem: any,
                         cat: string,
                         item_id: string,
-                        arrayIndex?: number
+                        arrayIndex?: number,
                     ) => {
                         // If we have an arrayIndex, this is a fieldList array item update
                         if (arrayIndex !== undefined) {
@@ -129,7 +129,7 @@ function GeneralTab({
                                 cat,
                                 item_id,
                                 arrayContext,
-                                existingValues
+                                existingValues,
                             );
                         } else {
                             // Regular update without array context
@@ -166,7 +166,7 @@ function GeneralTab({
                                 const result = await updateCb(
                                     item,
                                     category,
-                                    existingValues?._id && existingValues?._id
+                                    existingValues?._id && existingValues?._id,
                                 );
                                 return result;
                             }}

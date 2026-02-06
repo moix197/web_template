@@ -102,7 +102,6 @@ const weddings = {
                 { name: "couple" },
                 { name: "contacts" },
                 { name: "city" },
-                { name: "segments" },
                 { name: "timeline" },
                 { name: "shotList" },
                 { name: "vendors" },
@@ -564,7 +563,7 @@ const weddings = {
                 {
                     keyForNewItem: "description",
                     dynamicVariablesValue:
-                        "{couple.partnerA} and {couple.partnerB} filming {kind} session. \nAddress:{location.address} \n{notes}",
+                        "{couple.partnerA} and {couple.partnerB} filming {kind} session. \nAddress: {location.address} \n{notes}",
                 },
             ],
 

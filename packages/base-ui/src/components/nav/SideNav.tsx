@@ -50,6 +50,7 @@ type SideNavProps = {
         items?: { _id: string; label: string; url: string }[];
         configItems?: { label: string; url: string }[];
         activeItem?: any;
+        slug: string;
         cb: (item: any) => Promise<any>;
     };
     user?: {
@@ -197,7 +198,7 @@ function SideNav({
                                     side={isMobile ? "bottom" : "right"}
                                     align="start"
                                 >
-                                    {workspaceData.items.length > 1 && (
+                                    {workspaceData.items.length > 0 && (
                                         <DropdownMenuLabel className="text-gray-300 flex">
                                             <RiCheckboxMultipleBlankFill
                                                 size="18"
@@ -212,23 +213,31 @@ function SideNav({
                                             onClick={() =>
                                                 workspaceData.cb(item)
                                             }
+                                            className={
+                                                workspaceData?.activeItem
+                                                    ?.slug === item?.slug &&
+                                                "bg-secondary/10"
+                                            }
                                         >
                                             {item.label}
                                         </DropdownMenuItem>
                                     ))}
                                     <DropdownMenuSeparator />
 
-                                    {workspaceData?.activeItem && (
-                                        <DropdownMenuItem asChild>
-                                            <Link
-                                                href={`/dashboard/${workspaceData.activeItem.slug}/tenants/${workspaceData.activeItem._id}`}
-                                                onClick={handleNavigationClick}
-                                            >
-                                                <IoIosSettings className="mr-2 h-4 w-4" />
-                                                Manage workspace
-                                            </Link>
-                                        </DropdownMenuItem>
-                                    )}
+                                    {workspaceData?.activeItem &&
+                                        user?.role === "owner" && (
+                                            <DropdownMenuItem asChild>
+                                                <Link
+                                                    href={`/dashboard/${workspaceData.activeItem.slug}/tenants/${workspaceData.activeItem._id}`}
+                                                    onClick={
+                                                        handleNavigationClick
+                                                    }
+                                                >
+                                                    <IoIosSettings className="mr-2 h-4 w-4" />
+                                                    Manage workspace
+                                                </Link>
+                                            </DropdownMenuItem>
+                                        )}
                                     <DropdownMenuItem asChild>
                                         <Link
                                             href="/dashboard/workspaces/new"
