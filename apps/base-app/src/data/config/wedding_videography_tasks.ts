@@ -722,7 +722,7 @@ const wedding_videography_tasks = {
                                 insertedItemValues: {
                                     scope: "scope",
                                     scopeId: "scopeId",
-                                    userId: "userTenantId",
+                                    userTenantId: "userTenantId",
                                     tenantId: "tenantId",
                                 },
                                 fromDbValues: [

@@ -116,12 +116,6 @@ async function getDataFromDb({
 
     const actualModelKey = modelKey || category;
 
-    //TODO HOT FIX WE HAVE TO UPDATE THE MEMBERSHIPTS TO USE userTenantId
-    if (category == "memberships") {
-        filter["userId"] = filter?.userTenantId;
-        delete filter.userTenantId;
-    }
-
     const dataFromDb = await findDocuments(
         models[actualModelKey],
         filter,
