@@ -9,9 +9,17 @@ import cookie from "cookie";
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-// Load from apps/base-app/.env.local for local dev
-// PM2 overrides these via env_file in production
-config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+// Load environment-specific .env file
+const NODE_ENV = process.env.NODE_ENV || 'development';
+if (NODE_ENV === 'development' || NODE_ENV === 'local') {
+    // Local dev: load from base-app .env.local
+    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+    console.log('[WS] Loading env from apps/base-app/.env.local');
+}
+else {
+    // Staging/Production: Docker/PM2 provides env vars via process.env
+    console.log('[WS] Using environment variables from process.env');
+}
 const WS_PORT = Number(process.env.WS_PORT || 4001);
 const WS_SECRET = (process.env.WS_SECRET || "").trim(); // trim once
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -29,7 +37,26 @@ app.use((req, _res, next) => {
 });
 console.log("[WS] boot. secret length:", WS_SECRET.length);
 app.get("/whoami", (_req, res) => res.json({ pid: process.pid, wsSecretLen: WS_SECRET.length }));
-app.get("/health", (_req, res) => res.json({ ok: true }));
+app.get("/health", (_req, res) => {
+    // Phase 2: Enhanced health check with metrics
+    const connectedClients = io?.engine?.clientsCount || 0;
+    const memoryUsage = process.memoryUsage();
+    res.json({
+        ok: true,
+        status: "healthy",
+        timestamp: new Date().toISOString(),
+        service: "realtime-server",
+        metrics: {
+            connectedClients,
+            uptime: Math.floor(process.uptime()),
+            memory: {
+                heapUsed: Math.round(memoryUsage.heapUsed / 1024 / 1024) + "MB",
+                heapTotal: Math.round(memoryUsage.heapTotal / 1024 / 1024) + "MB",
+                rss: Math.round(memoryUsage.rss / 1024 / 1024) + "MB",
+            },
+        },
+    });
+});
 app.post("/broadcast", (req, res) => {
     const secret = (req.header("x-ws-secret") || "").trim();
     // do not log the secret values; just compare
