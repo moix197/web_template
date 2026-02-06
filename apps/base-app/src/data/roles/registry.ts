@@ -200,10 +200,12 @@ export const industryRoleRegistry: Record<
                 "projects:read",
                 "weddings:read",
                 "applied_plans:read",
+                "interests:create",
                 "interests:read",
                 "notifications:read",
                 "notifications:update",
                 "notifications:delete",
+                "memberships:read",
                 "tasks:read",
             ],
             fieldPermissions: {
@@ -243,7 +245,14 @@ export const industryRoleRegistry: Record<
                     ],
                 },
                 interests: {
-                    read: ["status", "seqId", "_id", "scope", "scopeId"],
+                    read: [
+                        "status",
+                        "seqId",
+                        "_id",
+                        "scope",
+                        "scopeId",
+                        "userTenantId",
+                    ],
                     create: ["*"],
                 },
 

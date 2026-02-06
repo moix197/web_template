@@ -1,6 +1,10 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, checkIfItemExistsOnDb, getTenantsForUser } from "@moix197/db/server";
+import {
+    getDataFromDb,
+    checkIfItemExistsOnDb,
+    getTenantsForUser,
+} from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -52,7 +56,7 @@ async function getDataRoute(req: Request): Promise<any> {
     });
 
     const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry
+        userTenant?.tenantId?.industry,
     );
     const cfgForCat = activeTenantConfigs[category];
 
@@ -68,7 +72,7 @@ async function getDataRoute(req: Request): Promise<any> {
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
             parentCategory: parentCategory, // ← For scope-based permissions
-        }
+        },
     );
 
     // Early return if no fields allowed
@@ -92,7 +96,7 @@ async function getDataRoute(req: Request): Promise<any> {
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
         cfgForCat,
         userTenant,
-        userToken
+        userToken,
     );
 
     // Parse filters and sorting from URL parameters
@@ -108,7 +112,7 @@ async function getDataRoute(req: Request): Promise<any> {
         cfgForCat, // Category config (contains scope field)
         userTenant, // Current user context
         userToken, // User auth token
-        filterQuery // Frontend filters (potentially malicious)
+        filterQuery, // Frontend filters (potentially malicious)
     );
 
     if (category == "roles") {
@@ -238,6 +242,7 @@ async function getDataRoute(req: Request): Promise<any> {
         }
     } else {
         const modelKey = cfgForCat?.data?.model;
+
         dataFromDb = await getDataFromDb({
             category,
             data: {
@@ -267,7 +272,7 @@ async function getDataRoute(req: Request): Promise<any> {
                 // Find the related item config for the requested category
                 const relatedConfig =
                     parentCategoryConfig.forms.update.related.find(
-                        (rel: any) => rel.name === category
+                        (rel: any) => rel.name === category,
                     );
 
                 // Check if this related item has arrayFilter configured
@@ -285,7 +290,7 @@ async function getDataRoute(req: Request): Promise<any> {
                             dataFromDb,
                             relatedConfig.arrayFilter, // ✅ Trusted config, not user input
                             parentItem[0],
-                            basicModels
+                            basicModels,
                         );
                     }
                 }

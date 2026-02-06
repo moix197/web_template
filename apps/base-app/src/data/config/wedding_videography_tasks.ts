@@ -88,19 +88,29 @@ const wedding_videography_tasks = {
                     confirmText: "Yes, I'm interested",
                     closeText: "Cancel",
                 },
-                // Disable condition: check if user already has an interest record for this task
-                // Note: No need to check userTenantId since backend filters interests by current user automatically
-                disableCondition: {
-                    type: "existsInCategory",
-                    category: "interests",
-                    matchFields: {
-                        scope: "tasks",
-                        scopeId: "_id", // Current task's _id
+                // Disable condition: check if user already has an interest or membership for this task
+                // Note: Backend filters by current user automatically via visibility rules
+                disableCondition: [
+                    {
+                        type: "existsInCategory",
+                        category: "interests",
+                        matchFields: {
+                            scope: "tasks",
+                            scopeId: "_id", // Current task's _id
+                        },
                     },
-                },
+                    {
+                        type: "existsInCategory",
+                        category: "memberships",
+                        matchFields: {
+                            scope: "tasks",
+                            scopeId: "_id", // Current task's _id
+                        },
+                    },
+                ],
                 // State when button is disabled
                 disabledState: {
-                    popoverText: "You've already applied",
+                    popoverText: "You've already applied or have access",
                     label: "Already Applied",
                 },
             },
@@ -893,16 +903,15 @@ const wedding_videography_tasks = {
                     type: "date",
                     validation: "date",
                 },
-
                 {
-                    name: "deliverables",
-                    label: "Deliverables",
+                    name: "description",
+                    label: "Description",
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
                 {
-                    name: "description",
-                    label: "Description",
+                    name: "deliverables",
+                    label: "Deliverables",
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },

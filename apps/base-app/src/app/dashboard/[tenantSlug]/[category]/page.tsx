@@ -206,13 +206,22 @@ const CategoryPage = () => {
     }, [filters, sortField, sortOrder]);
 
     // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
+    // Supports both single object and array of disableCondition
     const categoriesToLoad = useMemo(() => {
         if (!categoryConfig?.itemsTable?.customActions) return [];
 
         const categories = new Set<string>();
         categoryConfig.itemsTable.customActions.forEach((action: any) => {
-            if (action.disableCondition?.category) {
-                categories.add(action.disableCondition.category);
+            if (action.disableCondition) {
+                // Support both single object and array of conditions
+                const conditions = Array.isArray(action.disableCondition)
+                    ? action.disableCondition
+                    : [action.disableCondition];
+                conditions.forEach((condition: any) => {
+                    if (condition?.category) {
+                        categories.add(condition.category);
+                    }
+                });
             }
         });
 

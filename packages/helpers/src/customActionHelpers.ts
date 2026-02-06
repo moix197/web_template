@@ -13,35 +13,42 @@ export function shouldDisableAction(
     action: any,
     currentItem: any,
     relatedDataByCategory: Record<string, any[]>,
-    userTenant: any
+    userTenant: any,
 ): boolean {
     if (!action.disableCondition) return false;
 
-    const { type, category, matchFields } = action.disableCondition;
+    // Backward compatible: support single object or array of conditions
+    const conditions = Array.isArray(action.disableCondition)
+        ? action.disableCondition
+        : [action.disableCondition];
 
-    if (type === "existsInCategory") {
-        const relatedItems = relatedDataByCategory[category] || [];
+    // Disable if ANY condition matches (OR logic)
+    return conditions.some((condition: any) => {
+        const { type, category, matchFields } = condition;
 
-        // Check if any item in the related category matches all field conditions
-        const esto = relatedItems.some((relatedItem) => {
-            return Object.entries(matchFields).every(
-                ([fieldName, valuePath]) => {
-                    const expectedValue = resolveValuePath(
-                        valuePath as string,
-                        currentItem,
-                        userTenant
-                    );
+        if (type === "existsInCategory") {
+            const relatedItems = relatedDataByCategory[category] || [];
 
-                    const actualValue = getByPath(relatedItem, fieldName);
-                    return actualValue === expectedValue;
-                }
-            );
-        });
+            console.log("relatedItems", relatedDataByCategory);
+            // Check if any item in the related category matches all field conditions
+            return relatedItems.some((relatedItem) => {
+                return Object.entries(matchFields).every(
+                    ([fieldName, valuePath]) => {
+                        const expectedValue = resolveValuePath(
+                            valuePath as string,
+                            currentItem,
+                            userTenant,
+                        );
 
-        return esto;
-    }
+                        const actualValue = getByPath(relatedItem, fieldName);
+                        return actualValue === expectedValue;
+                    },
+                );
+            });
+        }
 
-    return false;
+        return false;
+    });
 }
 
 /**
@@ -109,7 +116,7 @@ export interface CustomActionValueMapping {
 export function convertCustomActionConfig(
     valuesToUseForNewItem: CustomActionValueMapping[],
     parentData: any,
-    itemData: any
+    itemData: any,
 ): {
     insertedItemValues: Record<string, any>;
     staticValues: Record<string, any>;
