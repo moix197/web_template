@@ -7,11 +7,11 @@ const interests = {
         pluralName: "Interests",
         icon: FaHandPaper,
         hideFromNav: true,
-        scope: "related",
     },
 
     // Use existing "addValue" hook
     beforeNew: [
+        // FIRST: Add user context (must run first so userTenantId is available)
         {
             type: "addValue",
             userValues: {
@@ -36,6 +36,28 @@ const interests = {
                     valuesToUse: [], // Just validate, don't extract values
                 },
             ],
+        },
+        // Prevent duplicate interest for same user+scope+scopeId
+        {
+            type: "preventDuplicateCreate",
+            category: "interests",
+            matchFields: {
+                userTenantId: "userTenantId",
+                scopeId: "scopeId",
+                scope: "scope",
+            },
+            errorMessage: "You already have an interest for this item",
+        },
+        // Prevent interest if user already has membership (access) to this item
+        {
+            type: "preventDuplicateCreate",
+            category: "memberships",
+            matchFields: {
+                userId: "userTenantId", // memberships uses "userId" for userTenant ID
+                scopeId: "scopeId",
+                scope: "scope",
+            },
+            errorMessage: "You already have access to this item",
         },
     ],
 
@@ -89,6 +111,7 @@ const interests = {
                 { name: "userDisplay" },
                 { name: "scope" },
                 { name: "scopeId" },
+                { name: "userTenantId" },
             ],
         },
         create: {

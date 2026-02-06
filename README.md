@@ -2993,6 +2993,86 @@ showWhen: {
 }
 ```
 
+**Disable Condition (Frontend):**
+
+Disable custom action buttons based on data existence in related categories. Supports both single object and array (OR logic):
+
+```typescript
+// Single condition (backward compatible)
+disableCondition: {
+    type: "existsInCategory",
+    category: "interests",
+    matchFields: {
+        scope: "tasks",
+        scopeId: "_id", // Matches currentItem._id
+    },
+}
+
+// Multiple conditions (OR logic - disables if ANY condition matches)
+disableCondition: [
+    {
+        type: "existsInCategory",
+        category: "interests",
+        matchFields: { scope: "tasks", scopeId: "_id" },
+    },
+    {
+        type: "existsInCategory",
+        category: "memberships",
+        matchFields: { scope: "tasks", scopeId: "_id" },
+    },
+],
+disabledState: {
+    popoverText: "You've already applied or have access",
+    label: "Already Applied",
+},
+```
+
+**Prevent Duplicate Create (Backend Hook):**
+
+Use the `preventDuplicateCreate` hook type in `beforeNew` to prevent creating duplicate records:
+
+```typescript
+beforeNew: [
+    // FIRST: Inject user context (must run first)
+    {
+        type: "addValue",
+        userValues: {
+            userTenantId: "userTenant._id",
+            tenantId: "userTenant.tenantId._id",
+        },
+    },
+    // Prevent duplicate interest for same user+scope+scopeId
+    {
+        type: "preventDuplicateCreate",
+        category: "interests",
+        matchFields: {
+            userTenantId: "userTenantId", // DB field: value path in resultValues
+            scopeId: "scopeId",
+            scope: "scope",
+        },
+        errorMessage: "You already have an interest for this item",
+    },
+    // Prevent interest if user already has membership
+    {
+        type: "preventDuplicateCreate",
+        category: "memberships",
+        matchFields: {
+            userId: "userTenantId", // memberships uses "userId" for userTenant ID
+            scopeId: "scopeId",
+            scope: "scope",
+        },
+        errorMessage: "You already have access to this item",
+    },
+],
+```
+
+**How `preventDuplicateCreate` works:**
+
+1. Builds a database query from `matchFields` (DB field → value path mapping)
+2. Looks up existing records in the specified category
+3. Throws error with `errorMessage` if a matching record exists
+4. Supports values from `resultValues` (set by prior hooks) or user context (`userTenant.*`)
+
 See `CLAUDE.md` for complete documentation and examples.
 
 ## 📡 API Reference

@@ -936,6 +936,68 @@ async function runConfigActions(options: {
             continue;
         }
 
+        if (modType?.type === "preventDuplicateCreate") {
+            if (!getCb || !models) {
+                console.warn(
+                    "[runConfigActions] 'preventDuplicateCreate' skipped: getCb/models not provided."
+                );
+                continue;
+            }
+
+            const category = modType.category;
+            const matchFields = modType.matchFields || {};
+            const errorMessage =
+                modType.errorMessage || `A duplicate record already exists`;
+
+            // Build filter for checking existence
+            const checkFilter: Record<string, any> = {};
+            for (const [dbField, valuePath] of Object.entries(matchFields)) {
+                // Support getting values from resultValues, user context, or static values
+                let value;
+                if (typeof valuePath === "string") {
+                    if (
+                        valuePath.startsWith("userTenant.") ||
+                        valuePath.startsWith("user.")
+                    ) {
+                        value = getByPath(user, valuePath);
+                    } else {
+                        // Try resultValues first, then fall back to static value
+                        value =
+                            getByPath(resultValues, valuePath) ?? valuePath;
+                    }
+                } else {
+                    value = valuePath;
+                }
+
+                if (value !== undefined) {
+                    checkFilter[dbField] = value;
+                }
+            }
+
+            try {
+                const existing = await getCb({
+                    category,
+                    data: checkFilter,
+                    models,
+                    skipNotFound: true, // Don't throw if not found
+                });
+
+                if (existing) {
+                    throw new Error(errorMessage);
+                }
+            } catch (error) {
+                if (error instanceof Error) {
+                    throw error; // Re-throw to prevent item creation
+                }
+                console.error(
+                    "[runConfigActions] Error checking for duplicates:",
+                    error
+                );
+                throw new Error("Failed to check for duplicates");
+            }
+            continue;
+        }
+
         if (modType?.type === "ensureSingleDefault") {
             if (!models) {
                 console.warn(
