@@ -3,7 +3,7 @@ import { Schema, models, model, Document, Types } from "mongoose";
 export interface IMembership extends Document {
     scope: string; // Any category name (e.g., "tasks", "projects", "weddings", "wedding_videography_tasks", etc.)
     scopeId: Types.ObjectId;
-    userId: Types.ObjectId;
+    userTenantId: Types.ObjectId;
     tenantId: Types.ObjectId;
     userDisplay?: { name?: string; email?: string }; // Cached user info to avoid joins
     role?: string; // e.g., "assignee", "viewer", "owner", "creator"
@@ -25,7 +25,7 @@ const MembershipSchema = new Schema<IMembership>(
             required: true,
             refPath: "scope", // Dynamic reference based on scope
         },
-        userId: {
+        userTenantId: {
             type: Schema.Types.ObjectId,
             required: true,
             ref: "UserTenant",
@@ -56,18 +56,18 @@ const MembershipSchema = new Schema<IMembership>(
 );
 
 // Indexes for performance
-MembershipSchema.index({ userId: 1, tenantId: 1 }); // Get all user memberships
+MembershipSchema.index({ userTenantId: 1, tenantId: 1 }); // Get all user memberships
 MembershipSchema.index({ scope: 1, scopeId: 1, tenantId: 1 }); // Get all scope memberships
-MembershipSchema.index({ userId: 1, scope: 1, tenantId: 1 }); // Get user memberships by scope
+MembershipSchema.index({ userTenantId: 1, scope: 1, tenantId: 1 }); // Get user memberships by scope
 MembershipSchema.index(
-    { tenantId: 1, scope: 1, scopeId: 1, userId: 1 },
+    { tenantId: 1, scope: 1, scopeId: 1, userTenantId: 1 },
     { unique: true }
 ); // Unique constraint
 
 // Compound index for efficient access checks
 MembershipSchema.index({
     tenantId: 1,
-    userId: 1,
+    userTenantId: 1,
     scope: 1,
     scopeId: 1,
 });

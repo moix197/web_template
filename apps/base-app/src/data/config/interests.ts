@@ -53,7 +53,7 @@ const interests = {
             type: "preventDuplicateCreate",
             category: "memberships",
             matchFields: {
-                userId: "userTenantId", // memberships uses "userId" for userTenant ID
+                userTenantId: "userTenantId",
                 scopeId: "scopeId",
                 scope: "scope",
             },

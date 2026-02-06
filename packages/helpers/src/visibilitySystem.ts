@@ -213,7 +213,7 @@ export async function buildMembershipBasedVisibilityQuery(
         // Get all item IDs this user has membership for in this category
         const memberships = await models.memberships
             .find({
-                userId: userId,
+                userTenantId: userId,
                 scope: category,
                 tenantId: context.tenantId,
             })
@@ -305,7 +305,7 @@ export async function buildRelatedItemVisibilityQuery(
         for (const scopeValue of uniqueScopes) {
             const parentMemberships = await models.memberships
                 .find({
-                    userId: userId,
+                    userTenantId: userId,
                     scope: scopeValue,
                     tenantId: context.tenantId,
                 })
@@ -423,7 +423,7 @@ export async function canUserAccessItemWithMembership(
     // Check membership-based access
     try {
         const membership = await models.memberships.findOne({
-            userId: context.userId,
+            userTenantId: context.userId,
             scope: category,
             scopeId: itemData._id,
             tenantId: context.tenantId,

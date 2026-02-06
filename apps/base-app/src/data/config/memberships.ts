@@ -38,7 +38,7 @@ const memberships = {
                     dynamicData: [
                         {
                             key: "_id",
-                            value: "userId",
+                            value: "userTenantId",
                         },
                     ],
                     valuesToUse: [
@@ -65,7 +65,7 @@ const memberships = {
                 "from.kind": "userTenants",
             },
             insertedItemValues: {
-                "from.id": "userId", // UserTenant ID
+                "from.id": "userTenantId", // UserTenant ID
                 "to.id": "scopeId", // Parent ID
                 "to.kind": "scope", // Gets value from membership.scope field
             },
@@ -79,7 +79,7 @@ const memberships = {
             type: "sendNotification",
             recipients: {
                 type: "specificUsers",
-                fields: ["userId"],
+                fields: ["userTenantId"],
             },
             // Fetch the scope item to get its title
             fromDbValues: [
@@ -122,7 +122,7 @@ const memberships = {
             type: "deleteItem",
             category: "relationships",
             filter: {
-                "from.id": "userId", // Match userTenant
+                "from.id": "userTenantId", // Match userTenant
                 "from.kind": "userTenants",
                 "to.id": "scopeId", // Match the specific scope (project/task/etc)
                 "to.kind": "scope", // Match the scope type dynamically
@@ -132,7 +132,7 @@ const memberships = {
             type: "deleteItem",
             category: "relationships",
             filter: {
-                "to.id": "userId", // Match userTenant on "to" side
+                "to.id": "userTenantId", // Match userTenant on "to" side
                 "to.kind": "userTenants",
                 "from.id": "scopeId", // Match the specific scope
                 "from.kind": "scope", // Match the scope type dynamically
@@ -151,7 +151,7 @@ const memberships = {
             values: [
                 { name: "scope" },
                 { name: "scopeId" },
-                { name: "userId" },
+                { name: "userTenantId" },
                 { name: "userDisplay" },
                 { name: "role" },
                 { name: "direct" },
@@ -172,7 +172,7 @@ const memberships = {
                     validation: "textAllowEmptyString",
                 },
                 {
-                    name: "userId",
+                    name: "userTenantId",
                     label: "User",
                     type: "searchableSelect",
                     validation: "text",

@@ -100,7 +100,7 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
     // Get user's memberships for this category
     const memberships = await getUserMemberships(
         {
-            userId: targetUserId,
+            userTenantId: targetUserId,
             scope: category,
             tenantId: activeTenantId,
         },
