@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { NotificationBell, NotificationDropdown } from "@moix197/notifications";
+import { NotificationCenter } from "@moix197/notifications";
 import { ThemeToggle } from "../buttons/ThemeToggle";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
@@ -29,34 +28,12 @@ export function TopBar({
     onCommandPaletteOpen,
 }: TopBarProps) {
     const { openMobile, toggleSidebar } = useSidebar();
-    const [showNotifications, setShowNotifications] = useState(false);
-    const dropdownRef = useRef<HTMLDivElement>(null);
-
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (
-                dropdownRef.current &&
-                !dropdownRef.current.contains(event.target as Node)
-            ) {
-                setShowNotifications(false);
-            }
-        };
-
-        if (showNotifications) {
-            document.addEventListener("mousedown", handleClickOutside);
-        }
-
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, [showNotifications]);
 
     return (
         <div
             className={`sticky top-0 z-10 w-full bg-secondary dark:bg-primary border-b border-third-darker px-4 md:px-6 py-3 flex items-center justify-between ${className}`}
         >
-            {/* Left side - Hamburger Menu & Title/Breadcrumbs */}
+            {/* Left side - Title/Breadcrumbs */}
             <div className="flex items-center gap-3">
                 {title && (
                     <h1 className="text-xl font-semibold text-secondary">
@@ -66,56 +43,45 @@ export function TopBar({
             </div>
 
             {/* Right side - Theme Toggle, Command Palette, Notifications & User Menu */}
-            <div
-                className="flex w-full justify-end items-center gap-3 relative"
-                ref={dropdownRef}
-            >
-                <>
-                    <ThemeToggle></ThemeToggle>
-                    {/* Command Palette Button (Desktop only) */}
-                    {onCommandPaletteOpen && (
-                        <SolidButton
-                            onClick={onCommandPaletteOpen}
-                            className="hidden md:flex md:px-2 h-9"
-                            aria-label="Open quick navigation (⌘+K)"
-                            popoverText="Open quick navigation (⌘+K)"
-                            popoverPosition="bottom"
-                        >
-                            <FaCompass size={20} />
-                        </SolidButton>
-                    )}
+            <div className="flex w-full justify-end items-center gap-3">
+                <ThemeToggle />
 
-                    <NotificationBell
+                {/* Command Palette Button (Desktop only) */}
+                {onCommandPaletteOpen && (
+                    <SolidButton
+                        onClick={onCommandPaletteOpen}
+                        className="hidden md:flex md:px-2 h-9"
+                        aria-label="Open quick navigation (⌘+K)"
+                        popoverText="Open quick navigation (⌘+K)"
+                        popoverPosition="bottom"
+                    >
+                        <FaCompass size={20} />
+                    </SolidButton>
+                )}
+
+                {activeTenantId && (
+                    <NotificationCenter
                         notifications={notifications}
-                        onOpenDropdown={() =>
-                            setShowNotifications(!showNotifications)
-                        }
+                        activeTenantId={activeTenantId}
+                        tenantSlug={tenantSlug}
                     />
+                )}
 
-                    {showNotifications && activeTenantId && (
-                        <NotificationDropdown
-                            notifications={notifications}
-                            activeTenantId={activeTenantId}
-                            tenantSlug={tenantSlug}
-                            onClose={() => setShowNotifications(false)}
-                        />
-                    )}
-                    {/* Mobile Menu Button */}
-                    <div className="md:hidden">
-                        <SolidButton
-                            onClick={toggleSidebar}
-                            color="gray"
-                            className="p-2 py-0 h-9"
-                            aria-label="Toggle navigation menu"
-                        >
-                            {openMobile ? (
-                                <HiX size={20} />
-                            ) : (
-                                <HiMenu size={20} />
-                            )}
-                        </SolidButton>
-                    </div>
-                </>
+                {/* Mobile Menu Button */}
+                <div className="md:hidden">
+                    <SolidButton
+                        onClick={toggleSidebar}
+                        color="gray"
+                        className="p-2 py-0 h-9"
+                        aria-label="Toggle navigation menu"
+                    >
+                        {openMobile ? (
+                            <HiX size={20} />
+                        ) : (
+                            <HiMenu size={20} />
+                        )}
+                    </SolidButton>
+                </div>
             </div>
         </div>
     );

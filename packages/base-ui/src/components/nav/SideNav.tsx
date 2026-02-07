@@ -230,20 +230,17 @@ function SideNav({
                                     ))}
                                     <DropdownMenuSeparator />
 
-                                    {workspaceData?.activeItem &&
-                                        user?.role === "owner" && (
-                                            <DropdownMenuItem asChild>
-                                                <Link
-                                                    href={`/dashboard/${workspaceData.activeItem.slug}/tenants/${workspaceData.activeItem._id}`}
-                                                    onClick={
-                                                        handleNavigationClick
-                                                    }
-                                                >
-                                                    <IoIosSettings className="mr-2 h-4 w-4" />
-                                                    Manage workspace
-                                                </Link>
-                                            </DropdownMenuItem>
-                                        )}
+                                    {workspaceData?.activeItem && (
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={`/dashboard/${workspaceData.activeItem.slug}/tenants/${workspaceData.activeItem._id}`}
+                                                onClick={handleNavigationClick}
+                                            >
+                                                <IoIosSettings className="mr-2 h-4 w-4" />
+                                                Manage workspace
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuItem asChild>
                                         <Link
                                             href="/dashboard/workspaces/new"
