@@ -52,7 +52,7 @@ function RelatedListInput({
     const [newItemTrigger, setNewItemTrigger] = useState<any>(null);
     const [showInlineForm, setShowInlineForm] = useState(false);
     const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>(
-        {}
+        {},
     );
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
     const { showNotification } = useNotificationActions();
@@ -134,7 +134,7 @@ function RelatedListInput({
 
     // Get status badge variant (configurable or default)
     function getStatusVariant(
-        status: string
+        status: string,
     ): "warning" | "success" | "failure" | "gray" {
         const statusColors = relatedItem?.statusColors || {};
 
@@ -248,7 +248,7 @@ function RelatedListInput({
 
                                             const value = getNestedValue(
                                                 item,
-                                                field.value
+                                                field.value,
                                             );
 
                                             return (
@@ -263,7 +263,7 @@ function RelatedListInput({
                                                     "status" ? (
                                                         <Badge
                                                             color={getStatusVariant(
-                                                                value
+                                                                value,
                                                             )}
                                                             className="text-xs"
                                                         >
@@ -276,7 +276,7 @@ function RelatedListInput({
                                                     )}
                                                 </div>
                                             );
-                                        }
+                                        },
                                     )}
                                 </div>
 
@@ -285,12 +285,12 @@ function RelatedListInput({
                                     <div className="flex flex-col sm:flex-row gap-2 ml-4">
                                         {relatedItem.customActions
                                             .filter((action: any) =>
-                                                shouldShowAction(item, action)
+                                                shouldShowAction(item, action),
                                             )
                                             .map(
                                                 (
                                                     action: any,
-                                                    actionIndex: number
+                                                    actionIndex: number,
                                                 ) => {
                                                     const IconComponent =
                                                         iconMap[action.icon];
@@ -300,14 +300,14 @@ function RelatedListInput({
                                                             className={`py-2 px-3 h-auto ${
                                                                 action.color
                                                                     ? getButtonColor(
-                                                                          action.color
+                                                                          action.color,
                                                                       )
                                                                     : "bg-gray-700 hover:bg-gray-600"
                                                             }`}
                                                             onClick={() =>
                                                                 handleAction(
                                                                     item,
-                                                                    action
+                                                                    action,
                                                                 )
                                                             }
                                                             isLoading={
@@ -339,7 +339,7 @@ function RelatedListInput({
                                                                         ?.closeText,
                                                                 actionColor:
                                                                     getButtonColor(
-                                                                        action.color
+                                                                        action.color,
                                                                     ),
                                                             }}
                                                         >
@@ -348,7 +348,7 @@ function RelatedListInput({
                                                             )}
                                                         </SolidButton>
                                                     );
-                                                }
+                                                },
                                             )}
                                     </div>
                                 )}
@@ -378,7 +378,7 @@ function RelatedListInput({
                                                     activeTenant: {
                                                         _id: activeTenantId,
                                                     },
-                                                }
+                                                },
                                             );
                                             showNotification(result);
                                             if (!result?.err) {

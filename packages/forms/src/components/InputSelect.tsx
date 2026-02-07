@@ -132,7 +132,7 @@ function InputSelect({
     //PRIORITIZE NOW
     useDashboardData(
         typeof options === "string" ? options : "",
-        setOptionsToUse
+        setOptionsToUse,
     );
 
     return (
@@ -156,7 +156,7 @@ function InputSelect({
                     onValueChange={(selectedValue) => {
                         if (isMultiValue) {
                             const itemExists = multiValue.findIndex(
-                                (item: any) => item === selectedValue
+                                (item: any) => item === selectedValue,
                             );
                             if (itemExists !== -1) {
                                 //handleError({ message: "That address is already an admin" });
@@ -173,8 +173,8 @@ function InputSelect({
                         const selectedOption = optionsToUse.find(
                             (option) =>
                                 String(
-                                    option[keyToUseAsValue] || option.value
-                                ) === selectedValue
+                                    option[keyToUseAsValue] || option.value,
+                                ) === selectedValue,
                         );
 
                         if (operationType !== "update" && selectedOption) {
@@ -196,7 +196,7 @@ function InputSelect({
                     }}
                     disabled={disable}
                 >
-                    <SelectTrigger className="w-full text-secondary uppercase border-1 border-gray-hover ">
+                    <SelectTrigger className="w-full text-secondary uppercase border-1 border-third-darker ">
                         <SelectValue placeholder="Select an option..." />
                     </SelectTrigger>
                     <SelectContent>
@@ -207,7 +207,7 @@ function InputSelect({
                                         value={String(
                                             item[keyToUseAsValue]
                                                 ? item[keyToUseAsValue]
-                                                : item.value
+                                                : item.value,
                                         )}
                                         key={`${item._id}_${index}`}
                                         className="uppercase"

@@ -24,7 +24,7 @@ interface RelatedListInputGroupProps {
 
 // Map badge indicator colors to Badge component variants
 function getBadgeVariant(
-    color: string
+    color: string,
 ): "warning" | "success" | "failure" | "info" | "gray" {
     const variantMap: Record<
         string,
@@ -68,7 +68,7 @@ function RelatedListInputGroup({
             const matchingItems = values.filter(
                 (item: any) =>
                     item[list.badgeIndicator.field] ===
-                    list.badgeIndicator.value
+                    list.badgeIndicator.value,
             );
             pendingCount += matchingItems.length;
 
@@ -86,7 +86,7 @@ function RelatedListInputGroup({
                     className="w-full bg-fourth"
                     onClick={() => setOpenModal(true)}
                 >
-                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
+                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-primary">
                         <span>
                             <span className="text-[10px]">review </span>
                             {groupConfig.label}
@@ -94,7 +94,7 @@ function RelatedListInputGroup({
                         {pendingCount > 0 && badgeIndicatorConfig ? (
                             <Badge
                                 color={getBadgeVariant(
-                                    badgeIndicatorConfig.color
+                                    badgeIndicatorConfig.color,
                                 )}
                                 className="ml-2 text-md"
                             >
@@ -117,7 +117,7 @@ function RelatedListInputGroup({
                         {pendingCount > 0 && badgeIndicatorConfig ? (
                             <Badge
                                 color={getBadgeVariant(
-                                    badgeIndicatorConfig.color
+                                    badgeIndicatorConfig.color,
                                 )}
                                 className="text-sm"
                             >

@@ -54,7 +54,7 @@ export function TopBar({
 
     return (
         <div
-            className={`sticky top-0 z-10 w-full bg-primary border-b border-gray-700 px-4 md:px-6 py-3 flex items-center justify-between ${className}`}
+            className={`sticky top-0 z-10 w-full bg-secondary dark:bg-primary border-b border-third-darker px-4 md:px-6 py-3 flex items-center justify-between ${className}`}
         >
             {/* Left side - Hamburger Menu & Title/Breadcrumbs */}
             <div className="flex items-center gap-3">

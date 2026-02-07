@@ -546,8 +546,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "all"
-                                                    ? "bg-third text-white hover:text-white"
-                                                    : "bg-primary text-secondary hover:text-white"
+                                                    ? "bg-third text-secondary dark:text-primary "
+                                                    : "bg-primary text-secondary "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("all")
@@ -560,8 +560,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "assigned"
-                                                    ? "bg-third text-white hover:text-white"
-                                                    : "bg-primary text-secondary hover:text-white"
+                                                    ? "bg-third text-secondary dark:text-primary "
+                                                    : "bg-primary text-secondary "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("assigned")

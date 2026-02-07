@@ -196,7 +196,7 @@ function FileListDisplay({
                                                 e?.stopPropagation();
                                                 handleDelete(
                                                     file._id,
-                                                    file.name
+                                                    file.name,
                                                 );
                                             }}
                                             isLoading={isLoading}

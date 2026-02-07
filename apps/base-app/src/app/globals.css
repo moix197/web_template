@@ -9,6 +9,7 @@
     --color-secondary: theme(colors.gray.800);
     --color-third: #1ee5c2;
     --color-third-dark: #168d77;
+    --color-third-darker: #168d775e;
     --color-fourth: theme(colors.gray.300);
     --color-error: theme(colors.red.600);
     --color-error-strong: theme(colors.red.800);
@@ -32,10 +33,11 @@
     --input: 220 13% 84%; /* gray.300 - matches fourth */
     --ring: 169 79% 51%; /* matches third (teal focus ring) */
     --radius: 0.5rem;
+    --sidebar-border: hsla(220, 13%, 91%, 0.151);
 
     /* Custom app-specific colors */
     --gray-hover: theme(colors.gray.300); /* Light hover for sidenav items */
-    --sidenav-active: 169 79% 95%; /* Active/selected sidenav item */
+    --sidenav-active: 169 73% 32% / 30%; /* Active/selected sidenav item — teal tint */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -74,10 +76,11 @@
     --border: 222 47% 11%; /* gray.900 - matches fourth */
     --input: 222 47% 11%; /* gray.900 - matches fourth */
     --ring: 169 79% 51%; /* matches third (teal focus ring) */
+    --sidebar-border: hsla(220, 13%, 91%, 0.151);
 
     /* Custom app-specific colors - Dark mode */
     --gray-hover: theme(colors.gray.600); /* Light hover for sidenav items */
-    --sidenav-active: 169 79% 20%; /* Active/selected sidenav item (slightly lighter) */
+    --sidenav-active: 169 73% 32% / 30%; /* Active/selected sidenav item — teal tint */
 }
 
 body {

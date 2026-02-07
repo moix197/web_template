@@ -1,13 +1,5 @@
 import { Tabs, TabItem, type TabsRef } from "@moix197/base-ui";
-import {
-    useEffect,
-    useState,
-    ReactNode,
-    memo,
-    useRef,
-    useContext,
-    useCallback,
-} from "react";
+import { ReactNode, memo, useContext, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrayList } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";

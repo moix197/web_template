@@ -181,7 +181,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                 style={{ "--sidebar-width": "250px" } as React.CSSProperties}
             >
                 <SideNav
-                    className="w-[250px] flex-shrink-0"
+                    className="bg-secondary dark:bg-primary w-[250px] flex-shrink-0"
                     navItems={activeTenant?._id ? navItems : []}
                     user={
                         session?.user
