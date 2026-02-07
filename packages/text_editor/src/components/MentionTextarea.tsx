@@ -130,7 +130,7 @@ export function MentionTextarea({
                 });
             }
         },
-        [suggestionState.items]
+        [suggestionState.items],
     );
 
     // Handle keyboard navigation
@@ -175,7 +175,7 @@ export function MentionTextarea({
             suggestionState.isActive,
             suggestionState.selectedIndex,
             handleSelectItem,
-        ]
+        ],
     );
 
     const editor = useEditor({
@@ -232,7 +232,7 @@ export function MentionTextarea({
                                     items: props.items,
                                     selectedIndex: Math.min(
                                         prev.selectedIndex,
-                                        props.items.length - 1
+                                        props.items.length - 1,
                                     ),
                                 }));
                             },

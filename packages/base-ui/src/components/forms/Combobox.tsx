@@ -30,11 +30,11 @@ export interface ComboboxProps {
     // Render props for customization
     renderTrigger?: (
         selectedLabel: string | null,
-        isOpen: boolean
+        isOpen: boolean,
     ) => React.ReactNode;
     renderOption?: (
         option: ComboboxOption,
-        isSelected: boolean
+        isSelected: boolean,
     ) => React.ReactNode;
     // Footer slot for "Create New" button
     footer?: React.ReactNode;
@@ -64,7 +64,7 @@ export function Combobox({
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
+            <PopoverTrigger className="cursor-pointer" asChild>
                 {renderTrigger ? (
                     renderTrigger(selectedOption?.label || null, open)
                 ) : (
@@ -73,8 +73,8 @@ export function Combobox({
                         role="combobox"
                         aria-expanded={open}
                         className={cn(
-                            "w-full justify-between border-1 border-gray-hover hover:bg-fourth data-[state=open]:border-third",
-                            className
+                            "w-full justify-between border-1 border-third-darker hover:bg-fourth data-[state=open]:border-third",
+                            className,
                         )}
                         disabled={disabled}
                     >
@@ -115,7 +115,7 @@ export function Combobox({
                                                         "ml-auto h-4 w-4",
                                                         isSelected
                                                             ? "opacity-100"
-                                                            : "opacity-0"
+                                                            : "opacity-0",
                                                     )}
                                                 />
                                             </>

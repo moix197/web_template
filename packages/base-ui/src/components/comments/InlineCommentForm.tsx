@@ -12,13 +12,16 @@ import { useDashboardData } from "@moix197/dashboard";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
-    () => import("@moix197/text-editor").then((mod) => ({ default: mod.MentionTextarea })),
+    () =>
+        import("@moix197/text-editor").then((mod) => ({
+            default: mod.MentionTextarea,
+        })),
     {
         ssr: false,
         loading: () => (
             <div className="h-24 bg-gray-100 dark:bg-gray-700 rounded-lg animate-pulse" />
         ),
-    }
+    },
 );
 
 interface InlineCommentFormProps {
@@ -55,7 +58,7 @@ export function InlineCommentForm({
 
     const handleEditorChange = (
         html: string,
-        extractedMentions: MentionData[]
+        extractedMentions: MentionData[],
     ) => {
         setBody(html);
         setMentions(extractedMentions);
@@ -121,7 +124,7 @@ export function InlineCommentForm({
                     img={currentUserTenant?.display?.image}
                     alt={currentUserTenant?.display?.name || "User"}
                 />
-                <span className="w-full p-3 text-sm bg-fourth border rounded-lg border-gray-600 text-gray-500 dark:text-gray-400">
+                <span className="w-full p-3 text-sm bg-fourth border rounded-lg border-third-darker text-gray-500 dark:text-gray-400">
                     Write a comment...
                 </span>
             </div>
@@ -156,7 +159,7 @@ export function InlineCommentForm({
                         onChange={(e) => setVisibility(e.target.value)}
                         options={visibilityOptions.map((opt: any) => ({
                             value: opt.value,
-                            label: opt.name
+                            label: opt.name,
                         }))}
                         className="text-sm max-w-[200px]"
                     />
@@ -165,7 +168,7 @@ export function InlineCommentForm({
                     <div className="flex gap-2">
                         <SolidButton
                             onClick={handleCancel}
-                            color="gray"
+                            className="bg-gray-500"
                             size="sm"
                             disabled={isSubmitting}
                         >
@@ -173,7 +176,6 @@ export function InlineCommentForm({
                         </SolidButton>
                         <SolidButton
                             onClick={handleSubmit}
-                            color="blue"
                             size="sm"
                             isLoading={isSubmitting}
                             disabled={isSubmitting}

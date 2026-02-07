@@ -146,7 +146,7 @@ function InputSelectSearchable({
         if (!optionsToUse) return;
         const selected = optionsToUse.find(
             (option) =>
-                option[keyToUseAsValue] === value || option.value === value
+                option[keyToUseAsValue] === value || option.value === value,
         );
         setSelectedOption(selected);
     }, [value, optionsToUse, keyToUseAsValue]);
@@ -161,7 +161,7 @@ function InputSelectSearchable({
     function handleOptionSelect(selectedValue: string) {
         // Find original option from stored reference
         const option = comboboxOptions.find(
-            (opt) => opt.value === selectedValue
+            (opt) => opt.value === selectedValue,
         )?._original;
         if (!option) return;
 
@@ -172,7 +172,7 @@ function InputSelectSearchable({
 
         if (isMultiValue) {
             const itemExists = multiValue.findIndex(
-                (item: any) => item === selectedValue
+                (item: any) => item === selectedValue,
             );
             if (itemExists !== -1) {
                 return;
@@ -208,7 +208,7 @@ function InputSelectSearchable({
 
     useDashboardData(
         typeof options === "string" ? options : "",
-        setOptionsToUse
+        setOptionsToUse,
     );
 
     return (
@@ -250,7 +250,7 @@ function InputSelectSearchable({
                         footer={
                             allowAddNew &&
                             categoryConfig && (
-                                <div className="border-t border-gray-200 dark:border-gray-hover">
+                                <div className="border-t border-third-darker dark:border-gray-hover">
                                     <SolidButton
                                         onClick={(e) => {
                                             e.stopPropagation();

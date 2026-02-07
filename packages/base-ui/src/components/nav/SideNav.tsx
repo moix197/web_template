@@ -8,7 +8,6 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-    SidebarSeparator,
     useSidebar,
 } from "../ui/sidebar";
 import { SideNavSkeleton } from "../skeletons/SideNavSkeleton";
@@ -27,11 +26,12 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { IoIosSettings } from "@react-icons/all-files/io/IoIosSettings";
 import { RiCheckboxMultipleBlankFill } from "@react-icons/all-files/ri/RiCheckboxMultipleBlankFill";
 import type { FC, SVGProps } from "react";
-import { LogOutButton } from "@moix197/web_auth";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 import { ChevronDown } from "lucide-react";
+import { cn } from "../../lib/utils";
+import { LogOutButton } from "../../../../web_auth";
 
 type NavItem = {
     href?: string;
@@ -127,11 +127,9 @@ function SideNav({
     }
 
     return (
-        <Sidebar
-            className={`h-full dark:bg-primary border-gray-hover ${className}`}
-        >
+        <Sidebar className={`h-full border-r border-third-darker ${className}`}>
             {/* Header with workspace switcher */}
-            <SidebarHeader>
+            <SidebarHeader className="pb-0">
                 {/* App Name Section */}
                 {title && (
                     <SidebarMenu>
@@ -141,7 +139,7 @@ function SideNav({
                                 className="pointer-events-none"
                             >
                                 {logo?.src && (
-                                    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                                    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-third/10">
                                         <img
                                             src={logo.src}
                                             alt={logo.alt}
@@ -150,7 +148,7 @@ function SideNav({
                                     </div>
                                 )}
                                 <div className="flex flex-col gap-0.5 leading-none">
-                                    <span className="font-semibold text-secondary uppercase">
+                                    <span className="font-semibold text-sidebar-foreground tracking-tight">
                                         {title}
                                     </span>
                                 </div>
@@ -170,28 +168,32 @@ function SideNav({
                                 >
                                     <SidebarMenuButton
                                         size="lg"
-                                        className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground "
+                                        className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                                     >
-                                        <div className="flex items-center gap-2 flex-1">
-                                            {logo?.src && (
-                                                <img
-                                                    src={logo.src}
-                                                    alt={logo.alt}
-                                                    className="h-6 w-6 rounded"
-                                                />
-                                            )}
-                                            <div className="flex flex-col gap-0.5 leading-none">
-                                                <span className="text-xs text-gray-500">
-                                                    Active workspace
+                                        <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-third/10 text-third">
+                                                {logo?.src ? (
+                                                    <img
+                                                        src={logo.src}
+                                                        alt={logo.alt}
+                                                        className="h-5 w-5 rounded"
+                                                    />
+                                                ) : (
+                                                    <RiCheckboxMultipleBlankFill className="h-4 w-4" />
+                                                )}
+                                            </div>
+                                            <div className="flex flex-col gap-0.5 leading-none min-w-0">
+                                                <span className="text-[10px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                                                    Workspace
                                                 </span>
-                                                <span className="font-semibold text-sm text-secondary">
+                                                <span className="font-semibold text-sm text-sidebar-foreground truncate">
                                                     {workspaceData?.activeItem
                                                         ?.name ||
                                                         "Select workspace"}
                                                 </span>
                                             </div>
                                         </div>
-                                        <ChevronDown className="text-secondary ml-auto h-4 w-4" />
+                                        <ChevronDown className="text-sidebar-foreground/40 ml-auto h-4 w-4 shrink-0" />
                                     </SidebarMenuButton>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
@@ -200,12 +202,14 @@ function SideNav({
                                     align="start"
                                 >
                                     {workspaceData.items.length > 0 && (
-                                        <DropdownMenuLabel className="text-gray-300 flex">
+                                        <DropdownMenuLabel className="text-muted-foreground flex items-center">
                                             <RiCheckboxMultipleBlankFill
                                                 size="18"
                                                 className="mr-2"
                                             ></RiCheckboxMultipleBlankFill>
-                                            <span>WORKSPACES</span>
+                                            <span className="text-[10px] uppercase tracking-wider">
+                                                Workspaces
+                                            </span>
                                         </DropdownMenuLabel>
                                     )}
                                     {workspaceData.items.map((item) => (
@@ -214,12 +218,12 @@ function SideNav({
                                             onClick={() =>
                                                 workspaceData.cb(item)
                                             }
-                                            className={
+                                            className={`${cn(
                                                 workspaceData?.activeItem
                                                     ?.slug === item?.slug
-                                                    ? "bg-secondary/10"
-                                                    : ""
-                                            }
+                                                    ? "bg-sidenav-active"
+                                                    : "",
+                                            )}`}
                                         >
                                             {item.label}
                                         </DropdownMenuItem>
@@ -253,19 +257,23 @@ function SideNav({
                             </DropdownMenu>
                         ) : (
                             <SidebarMenuButton size="lg">
-                                <div className="flex items-center gap-2 flex-1">
-                                    {logo?.src && (
-                                        <img
-                                            src={logo.src}
-                                            alt={logo.alt}
-                                            className="h-6 w-6 rounded"
-                                        />
-                                    )}
+                                <div className="flex items-center gap-2.5 flex-1">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent">
+                                        {logo?.src ? (
+                                            <img
+                                                src={logo.src}
+                                                alt={logo.alt}
+                                                className="h-5 w-5 rounded"
+                                            />
+                                        ) : (
+                                            <RiCheckboxMultipleBlankFill className="h-4 w-4 text-sidebar-foreground/50" />
+                                        )}
+                                    </div>
                                     <div className="flex flex-col gap-0.5 leading-none">
-                                        <span className="text-xs text-muted-foreground">
+                                        <span className="text-[10px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
                                             Workspace
                                         </span>
-                                        <span className="font-semibold text-sm">
+                                        <span className="font-semibold text-sm text-sidebar-foreground">
                                             None
                                         </span>
                                     </div>
@@ -275,11 +283,13 @@ function SideNav({
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarHeader>
-            <SidebarSeparator className="bg-gray-hover p-0 m-0"></SidebarSeparator>
+
+            {/* Gradient separator — more refined than a flat line */}
+            <div className="mx-4 h-px bg-gradient-to-r from-transparent via-sidebar-border to-transparent" />
 
             {/* Main navigation */}
-            <SidebarContent className="h-full py-4 px-2">
-                <SidebarMenu>
+            <SidebarContent className="h-full py-3 px-2">
+                <SidebarMenu className="gap-0.5">
                     {topLevelItems.map((item: NavItem, index: number) => {
                         const children =
                             childrenMap[item.categoryKey || ""] || [];
@@ -292,7 +302,7 @@ function SideNav({
                                     <SidebarMenuItem>
                                         <DropdownMenuTrigger asChild>
                                             <SidebarMenuButton
-                                                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                                                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground text-sidebar-foreground/70"
                                                 onMouseEnter={
                                                     !isTouch
                                                         ? () =>
@@ -313,12 +323,12 @@ function SideNav({
                                                 }
                                             >
                                                 {item.icon && (
-                                                    <item.icon className="h-4 w-4" />
+                                                    <item.icon className="h-[18px] w-[18px]" />
                                                 )}
-                                                <span className="flex-1 uppercase font-bold text-xs">
+                                                <span className="flex-1 text-[13px] font-medium tracking-wide">
                                                     {item.label}
                                                 </span>
-                                                <ChevronDown className="ml-auto h-4 w-4" />
+                                                <ChevronDown className="ml-auto h-3.5 w-3.5 opacity-50" />
                                             </SidebarMenuButton>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent
@@ -396,23 +406,23 @@ function SideNav({
                             );
                         }
 
+                        // Compute active state for regular items
+                        const isActive = item.href
+                            ? params?.category ===
+                                  item.href.split("/")[
+                                      item.href.split("/").length - 1
+                                  ] ||
+                              (!params?.category &&
+                                  item.label.toLowerCase() === "home")
+                            : false;
+
                         // Regular items without children
                         return item?.href ? (
                             <SidebarMenuItem
                                 key={`nav-item-${index}`}
-                                className="basis-auto h-full mb-1 rounded-md cursor-pointer"
+                                className="mb-0.5"
                             >
-                                <SidebarMenuButton
-                                    asChild
-                                    isActive={
-                                        params?.category ==
-                                            item.href.split("/")[
-                                                item.href.split("/").length - 1
-                                            ] ||
-                                        (!params?.category &&
-                                            item.label.toLowerCase() == "home")
-                                    }
-                                >
+                                <SidebarMenuButton asChild isActive={isActive}>
                                     <Link
                                         href={item.href}
                                         onClick={handleNavigationClick}
@@ -428,12 +438,17 @@ function SideNav({
                                                       handlePrefetch(item.href!)
                                                 : undefined
                                         }
-                                        className="hover:bg-gray-hover hover:text-secondary text-gray-400 tracking-wide"
+                                        className={cn(
+                                            "border-l-[2.5px] rounded-l-none uppercase",
+                                            isActive
+                                                ? "border-l-third text-sidebar-foreground"
+                                                : "border-l-transparent text-sidebar-foreground/70 hover:text-sidebar-foreground hover:border-l-third/30",
+                                        )}
                                     >
                                         {item.icon && (
-                                            <item.icon className="!h-5 !w-5" />
+                                            <item.icon className="!h-[18px] !w-[18px]" />
                                         )}
-                                        <span className="uppercase text-xs px-1 text-secondary">
+                                        <span className="text-[13px] tracking-wide">
                                             {item.label}
                                         </span>
                                     </Link>
@@ -443,11 +458,12 @@ function SideNav({
                             <SidebarMenuItem key={`nav-item-${index}`}>
                                 <SidebarMenuButton
                                     onClick={() => item?.onClick?.()}
+                                    className="text-sidebar-foreground/70 hover:text-sidebar-foreground"
                                 >
                                     {item.icon && (
-                                        <item.icon className="h-4 w-4" />
+                                        <item.icon className="h-[18px] w-[18px]" />
                                     )}
-                                    <span className="uppercase font-bold text-xs">
+                                    <span className="text-[13px] font-medium tracking-wide">
                                         {item.label}
                                     </span>
                                 </SidebarMenuButton>
@@ -459,20 +475,24 @@ function SideNav({
 
             {/* Footer with user info */}
             {user && (
-                <SidebarFooter>
-                    <div className="flex flex-col gap-4">
-                        <div className="flex gap-2 items-center px-2">
-                            <Avatar img={user?.image} name={user?.name} />
-                            <div className="flex flex-col text-secondary">
-                                <div className="text-sm font-medium">
+                <SidebarFooter className="border-t border-third-darker pt-4">
+                    <div className="flex flex-col gap-3">
+                        <div className="flex gap-2.5 items-center px-1">
+                            <Avatar
+                                img={user?.image}
+                                name={user?.name}
+                                className="ring-2 ring-third-darker"
+                            />
+                            <div className="flex flex-col min-w-0 flex-1">
+                                <span className="text-[13px] font-medium text-sidebar-foreground truncate">
                                     {user?.name?.split(" ")[0]}
-                                </div>
-                                <div className="text-xs text-sidebar-foreground/70">
+                                </span>
+                                <span className="text-[11px] text-sidebar-foreground/50 truncate">
                                     {user?.email}
-                                </div>
+                                </span>
                             </div>
                         </div>
-                        <div className="px-2">
+                        <div className="px-1">
                             <LogOutButton />
                         </div>
                     </div>

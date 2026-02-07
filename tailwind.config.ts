@@ -16,6 +16,7 @@ const config: Config = {
                 secondary: "var(--color-secondary)",
                 third: "var(--color-third)",
                 "third-dark": "var(--color-third-dark)",
+                "third-darker": "var(--color-third-darker)",
                 fourth: "var(--color-fourth)",
                 thirdDark: "var(--color-third-dark)",
                 error: "var(--color-error)",

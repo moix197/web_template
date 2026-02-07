@@ -140,7 +140,7 @@ function SectionBorder({
     if (!collapsible || !title) {
         return (
             <div
-                className={`p-4 mb-2 bg-primary rounded-lg border border-gray-600 ${className}`}
+                className={`p-4 mb-2 bg-primary rounded-lg border border-third-darker ${className}`}
             >
                 <div>{children}</div>
             </div>
@@ -184,7 +184,7 @@ function SectionBorder({
     // Collapsible with title
     return (
         <div
-            className={`mb-2 bg-primary rounded-lg border border-gray-600 h-auto ${className} ${!isExpanded && "!h-auto"}`}
+            className={`mb-2 bg-primary rounded-lg border border-third-darker h-auto ${className} ${!isExpanded && "!h-auto"}`}
             data-section-id={sectionId}
             data-page-key={pageKey}
         >

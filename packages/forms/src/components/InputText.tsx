@@ -164,7 +164,7 @@ function InputText({
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Input
-                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
+                        className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
                         value={
                             !isChild ? (value ?? "") : (value[childName] ?? "")

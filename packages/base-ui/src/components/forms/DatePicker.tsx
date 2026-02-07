@@ -57,7 +57,7 @@ export function DatePicker({
                         variant="outline"
                         disabled={disabled}
                         className={cn(
-                            "w-full justify-start text-left font-normal border-1 border-gray-hover hover:bg-fourth hover:cursor-pointer data-[state=open]:border-third",
+                            "w-full justify-start text-left font-normal border-1 border-third-darker bg-background hover:bg-background hover:cursor-pointer data-[state=open]:border-third",
                             !value && "text-muted-foreground",
                         )}
                     >
