@@ -127,7 +127,9 @@ function SideNav({
     }
 
     return (
-        <Sidebar className={`h-full bg-primary border-gray-hover ${className}`}>
+        <Sidebar
+            className={`h-full dark:bg-primary border-gray-hover ${className}`}
+        >
             {/* Header with workspace switcher */}
             <SidebarHeader>
                 {/* App Name Section */}
@@ -214,8 +216,9 @@ function SideNav({
                                             }
                                             className={
                                                 workspaceData?.activeItem
-                                                    ?.slug === item?.slug &&
-                                                "bg-secondary/10"
+                                                    ?.slug === item?.slug
+                                                    ? "bg-secondary/10"
+                                                    : ""
                                             }
                                         >
                                             {item.label}

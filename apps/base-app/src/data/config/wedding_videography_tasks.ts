@@ -47,6 +47,7 @@ const wedding_videography_tasks = {
         values: [
             { key: "title", value: "title" },
             {
+                label: "Date",
                 key: "dueAt",
                 value: "dueAt",
                 type: "date",
@@ -301,7 +302,7 @@ const wedding_videography_tasks = {
                         </tr>
                         <tr>
                             <td style="padding: 12px 0; color: #6b7280; font-size: 14px;">
-                                <strong>Due Date</strong>
+                                <strong>Date</strong>
                             </td>
                             <td style="padding: 12px 0; color: #111827; font-size: 14px; font-weight: 500;">
                                 {dueAt}
@@ -456,7 +457,7 @@ const wedding_videography_tasks = {
                 },
                 {
                     name: "dueAt",
-                    label: "Due Date",
+                    label: "Date",
                     type: "date",
                     validation: "date",
                     placeholder: "Select deadline",
@@ -899,7 +900,7 @@ const wedding_videography_tasks = {
                 },
                 {
                     name: "dueAt",
-                    label: "Due Date",
+                    label: "Date",
                     type: "date",
                     validation: "date",
                 },

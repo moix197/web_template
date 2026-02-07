@@ -5,10 +5,10 @@
     --foreground-rgb: 0, 0, 0;
     --background-start-rgb: 214, 219, 220;
     --background-end-rgb: 255, 255, 255;
-    --color-primary: #f9f9f9;
+    --color-primary: #f0f0f0;
     --color-secondary: theme(colors.gray.800);
-    --color-third: #1d4ed8;
-    --color-third-dark: #1e3a8a;
+    --color-third: #1ee5c2;
+    --color-third-dark: #168d77;
     --color-fourth: theme(colors.gray.300);
     --color-error: theme(colors.red.600);
     --color-error-strong: theme(colors.red.800);
@@ -24,18 +24,18 @@
     --popover-foreground: 217 19% 17%; /* matches secondary */
     --muted: 220 13% 91%; /* gray.200 - lighter than primary */
     --muted-foreground: 220 9% 46%; /* gray.500 - muted text */
-    --accent: 217 91% 48%; /* matches --color-third #1d4ed8 */
+    --accent: 169 79% 51%; /* matches --color-third #1EE5C2 */
     --accent-foreground: 0 0% 98%; /* light text on accent */
     --destructive: 0 84% 51%; /* matches --color-error */
     --destructive-foreground: 0 0% 98%; /* light text */
     --border: 220 13% 84%; /* gray.300 - matches fourth */
     --input: 220 13% 84%; /* gray.300 - matches fourth */
-    --ring: 217 91% 48%; /* matches third (blue focus ring) */
+    --ring: 169 79% 51%; /* matches third (teal focus ring) */
     --radius: 0.5rem;
 
     /* Custom app-specific colors */
     --gray-hover: theme(colors.gray.300); /* Light hover for sidenav items */
-    --sidenav-active: 217 91% 95%; /* Active/selected sidenav item */
+    --sidenav-active: 169 79% 95%; /* Active/selected sidenav item */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -49,10 +49,10 @@
 .dark {
     /* Override with your Dark theme colors */
     --color-primary: theme(colors.gray.800);
-    --color-secondary: #f9f9f9;
+    --color-secondary: #f0f0f0;
     --color-fourth: theme(colors.gray.900);
-    --color-third: #1d4ed8;
-    --color-third-dark: #1e3a8a;
+    --color-third: #1ee5c2;
+    --color-third-dark: #168d77;
     --color-error: theme(colors.red.600);
     --color-error-strong: theme(colors.red.800);
     --color-success: theme(colors.green.300);
@@ -67,17 +67,17 @@
     --popover-foreground: 0 0% 90%; /* matches secondary */
     --muted: 222 47% 11%; /* gray.900 - darker than primary */
     --muted-foreground: 220 9% 65%; /* gray.400 - muted text */
-    --accent: 217 91% 48%; /* matches --color-third #1d4ed8 */
+    --accent: 169 79% 51%; /* matches --color-third #1EE5C2 */
     --accent-foreground: 0 0% 90%; /* light text on accent */
     --destructive: 0 84% 51%; /* matches --color-error */
     --destructive-foreground: 0 0% 90%; /* light text */
     --border: 222 47% 11%; /* gray.900 - matches fourth */
     --input: 222 47% 11%; /* gray.900 - matches fourth */
-    --ring: 217 91% 48%; /* matches third (blue focus ring) */
+    --ring: 169 79% 51%; /* matches third (teal focus ring) */
 
     /* Custom app-specific colors - Dark mode */
     --gray-hover: theme(colors.gray.600); /* Light hover for sidenav items */
-    --sidenav-active: 217 91% 20%; /* Active/selected sidenav item (slightly lighter) */
+    --sidenav-active: 169 79% 20%; /* Active/selected sidenav item (slightly lighter) */
 }
 
 body {

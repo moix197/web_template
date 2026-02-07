@@ -86,7 +86,7 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
                                 key={index}
                                 value={String(index)}
                                 className={cn(
-                                    "w-full data-[state=active]:bg-third data-[state=active]:text-white uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
+                                    "w-full data-[state=active]:bg-third data-[state=active]:text-secondary dark:data-[state=active]:text-primary uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
                                     item.props.className,
                                 )}
                             >
