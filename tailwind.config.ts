@@ -2,9 +2,7 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
     darkMode: "class", // Enable class-based dark mode
-    content: [
-        "./packages/**/*.{js,ts,jsx,tsx}",
-    ],
+    content: ["./packages/**/*.{js,ts,jsx,tsx}"],
     theme: {
         extend: {
             height: {
@@ -19,7 +17,7 @@ const config: Config = {
                 third: "var(--color-third)",
                 "third-dark": "var(--color-third-dark)",
                 fourth: "var(--color-fourth)",
-                thirdDark: "#1E3A8A",
+                thirdDark: "var(--color-third-dark)",
                 error: "var(--color-error)",
                 "error-strong": "var(--color-error-strong)",
                 success: "var(--color-success)",

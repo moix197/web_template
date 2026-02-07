@@ -220,6 +220,7 @@ export const industryRoleRegistry: Record<
                         "title",
                         "priority",
                         "status",
+                        "dueAt",
                         "description",
                         "deliverables",
                         "seqId",
