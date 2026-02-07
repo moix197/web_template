@@ -26,7 +26,9 @@ function getInitials(name?: string): string {
 
 export function Avatar({ img, alt, name, size, className }: AvatarProps) {
     return (
-        <ShadcnAvatar className={className}>
+        <ShadcnAvatar
+            className={`border border-third-dark text-primary dark:text-secondary ${className}`}
+        >
             {img && <AvatarImage src={img} alt={alt || name} />}
             <AvatarFallback>{getInitials(name || alt)}</AvatarFallback>
         </ShadcnAvatar>

@@ -132,7 +132,7 @@ const SolidButton = ({
     const base =
         "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
     const defaults =
-        "text-white bg-third-dark hover:bg-third hover:text-secondary dark:hover:text-primary text-xs";
+        "text-white bg-third-dark hover:bg-third hover:text-secondary dark:hover:text-primary text-xs min-h-auto min-w-auto";
     const finalClassName = `${base} ${defaults} ${className}`;
 
     const buttonProps = {

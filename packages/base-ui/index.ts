@@ -24,6 +24,7 @@ export { Textarea } from "./src/components/ui/textarea";
 export { Calendar } from "./src/components/ui/calendar";
 export { DatePicker } from "./src/components/forms/DatePicker";
 export { Separator } from "./src/components/ui/separator";
+export { ScrollArea, ScrollBar } from "./src/components/ui/scroll-area";
 export { Spinner } from "./src/components/ui/spinner";
 export { Skeleton } from "./src/components/ui/skeleton";
 export { Switch } from "./src/components/ui/switch";

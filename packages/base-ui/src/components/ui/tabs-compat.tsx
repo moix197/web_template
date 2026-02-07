@@ -74,7 +74,7 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
                 {...props}
             >
                 <ScrollableContainer
-                    className="mb-2"
+                    className={`mb-2 ${variant == "hiddenHeader" && "!hidden"}`}
                     fadeClassName="from-third-dark"
                 >
                     <TabsList
