@@ -133,6 +133,8 @@ export {
     DropdownMenuSubTrigger,
     DropdownMenuRadioGroup,
 } from "./src/components/ui/dropdown-menu";
+export { CategoryPageHeader } from "./src/components/headers/CategoryPageHeader";
+export type { CategoryPageHeaderProps } from "./src/components/headers/CategoryPageHeader";
 export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
 export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";

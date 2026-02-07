@@ -1,7 +1,12 @@
 "use client";
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
-import { postCall, SectionNavigator, TitleLg } from "@moix197/base-ui";
+import {
+    CategoryPageHeader,
+    postCall,
+    SectionNavigator,
+    TitleLg,
+} from "@moix197/base-ui";
 import { useParams } from "next/navigation";
 import React, {
     useContext,
@@ -162,13 +167,17 @@ function CategoryTabs() {
             {existingValues && (
                 <main className="flex-1  py-6 p-0 md:px-0 md:py-0 flex flex-wrap">
                     {config[category]?.data?.singularName && (
-                        <div className="w-full flex justify-start items-center uppercase mb-6 gap-2  ">
+                        <CategoryPageHeader
+                            icon={Icon && Icon}
+                            title={`${config[category]?.data?.singularName} - Update`}
+                        ></CategoryPageHeader>
+                    )}
+                    {/*<div className="w-full flex justify-start items-center uppercase mb-6 gap-2  ">
                             <div>{Icon && <Icon size={25} />}</div>
                             <TitleLg>
                                 {config[category]?.data?.singularName} - Update
                             </TitleLg>
-                        </div>
-                    )}
+                        </div>-*/}
                     <MainWithTabs
                         existingValues={existingValues}
                         category={category}

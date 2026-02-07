@@ -4,7 +4,13 @@ import { useContext, use } from "react";
 import { useTenantData } from "@moix197/workspaces";
 import { DashboardDataContext, DashboardWidgets } from "@moix197/dashboard";
 import { getHomeConfig, getConfigByCategory } from "@/data/config/configs";
-import { TitleLg, Skeleton, ListSkeleton } from "@moix197/base-ui";
+import {
+    TitleLg,
+    Skeleton,
+    ListSkeleton,
+    CategoryPageHeader,
+} from "@moix197/base-ui";
+import { BsBarChartFill } from "@react-icons/all-files/bs/BsBarChartFill";
 
 export default function Dashboard({
     params,
@@ -56,8 +62,11 @@ export default function Dashboard({
     }
 
     return (
-        <div className="p-1">
-            <TitleLg className="mb-8">Dashboard</TitleLg>
+        <div>
+            <CategoryPageHeader
+                icon={BsBarChartFill}
+                title="Dashboard"
+            ></CategoryPageHeader>
 
             <DashboardWidgets
                 widgets={widgets}
