@@ -388,7 +388,7 @@ const wedding_videography_tasks = {
                     label: "Task Title",
                     placeholder: "e.g., Shoot wedding ceremony",
                     type: "text",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                 },
                 {
                     name: "kind",
@@ -412,7 +412,7 @@ const wedding_videography_tasks = {
                     type: "select",
                     validation: "text",
                     required: false,
-                    defaultValue: "rehearsal",
+                    defaultValue: "other",
                     options: [
                         { value: "teaser", name: "Teaser" },
                         { value: "highlight", name: "Highlight Film" },
@@ -786,7 +786,7 @@ const wedding_videography_tasks = {
                     label: "Task Title",
                     placeholder: "e.g., Shoot wedding ceremony",
                     type: "text",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                 },
                 {
                     name: "visibility",

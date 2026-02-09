@@ -333,6 +333,7 @@ const weddings = {
                                 { name: "reception", value: "reception" },
                                 { name: "party", value: "party" },
                                 { name: "photoshoot", value: "photoshoot" },
+                                { name: "full wedding", value: "full" },
                                 { name: "other", value: "other" },
                             ],
                         },

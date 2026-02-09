@@ -77,7 +77,7 @@ const addons = {
                     placeholder:
                         "e.g., Raw Footage, Extra Hour, Additional Photographer",
                     type: "text",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                 },
                 {
                     name: "currency",
@@ -157,7 +157,7 @@ const addons = {
                     label: "Addon Name",
                     placeholder: "e.g., Raw Footage, Extra Hour",
                     type: "text",
-                    validation: "text",
+                    validation: "textAllowEmptyString",
                 },
                 {
                     name: "currency",

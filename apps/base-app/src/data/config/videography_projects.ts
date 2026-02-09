@@ -526,7 +526,6 @@ const videography_projects = {
                     name: "stage",
                     label: "stage",
                     type: "select",
-                    defaultValue: "planning",
                     validation: "text",
                     options: [
                         { value: "lead", name: "lead" },
