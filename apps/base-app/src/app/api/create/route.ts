@@ -57,7 +57,7 @@ async function create(req: Request): Promise<CreateResponse> {
     });
 
     const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry || null
+        userTenant?.tenantId?.industry || null,
     );
 
     const tenantId =
@@ -83,13 +83,13 @@ async function create(req: Request): Promise<CreateResponse> {
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
             parentCategory: parentCategory,
-        }
+        },
     );
 
     // Filter form fields by allowed fields
     const allFormFields = categoryConfig?.forms?.["create"]?.values ?? [];
     const filteredFormFields = allFormFields.filter((f: any) =>
-        allowed.has(f.name)
+        allowed.has(f.name),
     );
 
     // Validation will handle rejecting if no fields are allowed
@@ -151,7 +151,7 @@ async function create(req: Request): Promise<CreateResponse> {
         broadcastCb: broadcastCallback,
         getConfigByCategoryCb: (category: string, industry?: string) => {
             const configs = getConfigByCategory(
-                industry || userTenant?.tenantId?.industry
+                industry || userTenant?.tenantId?.industry,
             );
             return configs[category];
         },
@@ -209,7 +209,7 @@ async function create(req: Request): Promise<CreateResponse> {
         broadcastCb: broadcastCallback,
         getConfigByCategoryCb: (category: string, industry?: string) => {
             const configs = getConfigByCategory(
-                industry || userTenant?.tenantId?.industry
+                industry || userTenant?.tenantId?.industry,
             );
             return configs[category];
         },
@@ -243,12 +243,12 @@ async function create(req: Request): Promise<CreateResponse> {
             basicModels,
             undefined,
             undefined,
-            activeTenantConfigs // Pass all configs for membership mirroring
+            activeTenantConfigs, // Pass all configs for membership mirroring
         );
     } catch (error) {
         console.error(
             `Failed to run access mirroring hook for ${body.category}:`,
-            error
+            error,
         );
         // Don't fail the request if mirroring fails
     }

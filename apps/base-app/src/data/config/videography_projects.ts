@@ -178,7 +178,7 @@ const videography_projects = {
                 scopeId: "_id",
             },
             userValues: {
-                userId: "userTenant._id",
+                userTenantId: "userTenant._id",
                 tenantId: "userTenant.tenantId",
                 "userDisplay.email": "userTenant.display.email",
                 "userDisplay.name": "userTenant.display.name",
@@ -228,7 +228,7 @@ const videography_projects = {
                     name: "stage",
                     label: "stage",
                     type: "select",
-                    defaultValue: "planning",
+                    defaultValue: "booked",
                     validation: "text",
                     options: [
                         { value: "lead", name: "lead" },
