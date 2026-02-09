@@ -71,6 +71,9 @@ export function DatePicker({
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
+                        className="text-secondary"
+                        startMonth={new Date(2022, 0)}
+                        endMonth={new Date(2035, 11)}
                         mode="single"
                         selected={value || undefined}
                         onSelect={handleSelect}
