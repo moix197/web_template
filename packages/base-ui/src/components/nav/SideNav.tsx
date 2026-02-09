@@ -41,6 +41,7 @@ type NavItem = {
     navParent?: string;
     navOrder?: number;
     categoryKey?: string;
+    routeCategory?: string;
 };
 
 type SideNavProps = {
@@ -148,7 +149,7 @@ function SideNav({
                                     </div>
                                 )}
                                 <div className="flex flex-col gap-0.5 leading-none">
-                                    <span className="font-semibold text-sidebar-foreground tracking-tight">
+                                    <span className="font-semibold text-primary dark:text-secondary tracking-tight">
                                         {title}
                                     </span>
                                 </div>
@@ -183,17 +184,17 @@ function SideNav({
                                                 )}
                                             </div>
                                             <div className="flex flex-col gap-0.5 leading-none min-w-0">
-                                                <span className="text-[10px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                                                <span className="text-[10px] font-medium uppercase tracking-wider text-primary dark:text-secondary">
                                                     Workspace
                                                 </span>
-                                                <span className="font-semibold text-sm text-sidebar-foreground truncate">
+                                                <span className="font-semibold text-sm text-primary dark:text-secondary truncate">
                                                     {workspaceData?.activeItem
                                                         ?.name ||
                                                         "Select workspace"}
                                                 </span>
                                             </div>
                                         </div>
-                                        <ChevronDown className="text-sidebar-foreground/40 ml-auto h-4 w-4 shrink-0" />
+                                        <ChevronDown className="text-primary dark:text-secondary/40 ml-auto h-4 w-4 shrink-0" />
                                     </SidebarMenuButton>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
@@ -263,14 +264,14 @@ function SideNav({
                                                 className="h-5 w-5 rounded"
                                             />
                                         ) : (
-                                            <RiCheckboxMultipleBlankFill className="h-4 w-4 text-sidebar-foreground/50" />
+                                            <RiCheckboxMultipleBlankFill className="h-4 w-4 text-primary dark:text-secondary" />
                                         )}
                                     </div>
                                     <div className="flex flex-col gap-0.5 leading-none">
-                                        <span className="text-[10px] font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                                        <span className="text-[10px] font-medium uppercase tracking-wider text-primary dark:text-secondary">
                                             Workspace
                                         </span>
-                                        <span className="font-semibold text-sm text-sidebar-foreground">
+                                        <span className="font-semibold text-sm text-primary dark:text-secondary">
                                             None
                                         </span>
                                     </div>
@@ -299,7 +300,7 @@ function SideNav({
                                     <SidebarMenuItem>
                                         <DropdownMenuTrigger asChild>
                                             <SidebarMenuButton
-                                                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground text-sidebar-foreground/70"
+                                                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground text-primary dark:text-secondary/70"
                                                 onMouseEnter={
                                                     !isTouch
                                                         ? () =>
@@ -404,13 +405,10 @@ function SideNav({
                         }
 
                         // Compute active state for regular items
-                        const isActive = item.href
-                            ? params?.category ===
-                                  item.href.split("/")[
-                                      item.href.split("/").length - 1
-                                  ] ||
+                        const isActive = item.routeCategory
+                            ? params?.category === item.routeCategory ||
                               (!params?.category &&
-                                  item.label.toLowerCase() === "home")
+                                  item.routeCategory === "home")
                             : false;
 
                         // Regular items without children
@@ -438,8 +436,8 @@ function SideNav({
                                         className={cn(
                                             "border-l-[2.5px] rounded-l-none uppercase",
                                             isActive
-                                                ? "border-l-third text-sidebar-foreground"
-                                                : "border-l-transparent text-sidebar-foreground/70 hover:text-sidebar-foreground hover:border-l-third/30",
+                                                ? "border-l-third text-primary dark:text-secondary"
+                                                : "border-l-transparent text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary hover:border-l-third/30",
                                         )}
                                     >
                                         {item.icon && (
@@ -455,7 +453,7 @@ function SideNav({
                             <SidebarMenuItem key={`nav-item-${index}`}>
                                 <SidebarMenuButton
                                     onClick={() => item?.onClick?.()}
-                                    className="text-sidebar-foreground/70 hover:text-sidebar-foreground"
+                                    className="text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary"
                                 >
                                     {item.icon && (
                                         <item.icon className="h-[18px] w-[18px]" />
@@ -481,10 +479,10 @@ function SideNav({
                                 className="ring-2 ring-third-darker"
                             />
                             <div className="flex flex-col min-w-0 flex-1">
-                                <span className="text-[13px] font-medium text-sidebar-foreground truncate">
+                                <span className="text-[13px] font-medium text-primary dark:text-secondary truncate">
                                     {user?.name?.split(" ")[0]}
                                 </span>
-                                <span className="text-[11px] text-sidebar-foreground/50 truncate">
+                                <span className="text-[11px] text-primary dark:text-secondary truncate">
                                     {user?.email}
                                 </span>
                             </div>

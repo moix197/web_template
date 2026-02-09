@@ -133,6 +133,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             menuPosition: 0,
             icon: FaHome,
             categoryKey: "home",
+            routeCategory: "home",
         },
         ...Object.entries(
             config as Record<
@@ -152,6 +153,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )
             .filter(([_, value]) => !value.data.hideFromNav)
             .map(([key, value]) => {
+                console.log("value", value);
                 return {
                     href: buildCategoryHref(
                         activeTenant?.slug,
@@ -165,6 +167,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
                     navParent: value?.data?.navParent,
                     navOrder: value?.data?.navOrder,
                     categoryKey: value.data.name || key,
+                    routeCategory: key,
                 };
             }),
     ].sort((a, b) => {

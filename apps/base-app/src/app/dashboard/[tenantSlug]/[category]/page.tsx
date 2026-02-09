@@ -184,7 +184,7 @@ const CategoryPage = () => {
             .map((field: any) => ({
                 name: field.value,
                 label: field.key || field.label || field.value,
-                type: "text",
+                type: field.type || "text",
                 validation: "text",
                 placeholder: `Filter by ${field.key || field.value}...`,
             }));
@@ -199,15 +199,29 @@ const CategoryPage = () => {
             .map((field: any) => field.value);
     }, [categoryConfig]);
 
-    // Merge sorting into filters for API calls
+    // Build field types map for non-text fields (used by backend for type-aware filtering)
+    const fieldTypesMap = useMemo(() => {
+        const types: Record<string, string> = {};
+        filterFields.forEach((field) => {
+            if (field.type && field.type !== "text") {
+                types[field.name] = field.type;
+            }
+        });
+        return Object.keys(types).length > 0 ? types : null;
+    }, [filterFields]);
+
+    // Merge sorting and field type metadata into filters for API calls
     const filtersWithSorting = useMemo(() => {
         const merged = { ...filters };
         if (sortField) {
             merged._sort = sortField;
             merged._order = sortOrder;
         }
+        if (fieldTypesMap) {
+            merged._fieldTypes = fieldTypesMap;
+        }
         return merged;
-    }, [filters, sortField, sortOrder]);
+    }, [filters, sortField, sortOrder, fieldTypesMap]);
 
     // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
     // Supports both single object and array of disableCondition
@@ -402,6 +416,9 @@ const CategoryPage = () => {
             if (sortField) {
                 filtersWithSort._sort = sortField;
                 filtersWithSort._order = sortOrder;
+            }
+            if (fieldTypesMap) {
+                filtersWithSort._fieldTypes = fieldTypesMap;
             }
             const { data } = await ctx.getAssignedItems(
                 category,
