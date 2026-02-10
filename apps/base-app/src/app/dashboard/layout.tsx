@@ -153,7 +153,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         )
             .filter(([_, value]) => !value.data.hideFromNav)
             .map(([key, value]) => {
-                console.log("value", value);
                 return {
                     href: buildCategoryHref(
                         activeTenant?.slug,

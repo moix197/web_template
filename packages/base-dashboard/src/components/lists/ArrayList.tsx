@@ -82,13 +82,24 @@ function ArrayList({
     }
 
     async function deleteItem(item: any) {
-        const updatedItem = { ...componentValues };
-
-        updatedItem[item.itemName] = updatedItem[item.itemName].filter(
-            (_, index) => index !== item.index,
-        );
-
-        await updateCb(updatedItem, category, updatedItem._id);
+        if (isRelated) {
+            // Related items live in their own collection — call the delete endpoint
+            setIsLoading(true);
+            const result = await postCall("/api/delete", {
+                category,
+                id: item._id,
+                activeTenant: { _id: activeTenantId },
+            });
+            showNotification(result);
+            setIsLoading(false);
+        } else {
+            // Embedded array items — filter from parent and update
+            const updatedItem = { ...componentValues };
+            updatedItem[item.itemName] = updatedItem[item.itemName].filter(
+                (_, index) => index !== item.index,
+            );
+            await updateCb(updatedItem, category, updatedItem._id);
+        }
     }
 
     async function moveItem(item, direction: "up" | "down") {

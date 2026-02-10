@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { updateItemFromDb, addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
+import { updateItemFromDb, addItemToDb, addItemsWithTransaction, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
@@ -188,6 +188,24 @@ async function updateDataRoute(req: Request): Promise<any> {
         });
 
         if (updatedDoc) {
+            // Operation callback for afterUpdate hooks (insert + update support)
+            const operationCallback = async (args: any) => {
+                if (args.isUpdate) {
+                    const { category, data, models, filter } = args;
+                    const modelKey = args.modelKey || category;
+                    const itemId = filter._id;
+                    return await updateItemFromDb({
+                        id: itemId.toString(),
+                        category,
+                        data,
+                        models,
+                        modelKey,
+                    });
+                } else {
+                    return await addItemToDb(args);
+                }
+            };
+
             const afterUpdateResult = await runConfigActions({
                 config: cfgForCat.forms.update.afterUpdate,
                 values: updatedDoc,
@@ -196,6 +214,9 @@ async function updateDataRoute(req: Request): Promise<any> {
                     ...userToken,
                     userTenant: { ...((userTenant && userTenant) || {}) },
                 },
+                cb: operationCallback,
+                transactionCb: (operations) =>
+                    addItemsWithTransaction({ operations, models: basicModels }),
                 getCb: checkIfItemExistsOnDb as any,
                 models: basicModels,
                 broadcastCb: broadcastCallback,

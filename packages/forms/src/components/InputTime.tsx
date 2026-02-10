@@ -119,7 +119,7 @@ function InputTime({
                         disabled={disable || saveState.status === "saving"}
                         step={step.toString()}
                         placeholder={placeholder}
-                        className={`block w-full rounded-lg border-1 border-third-darker px-4 py-2.5 text-sm text-secondary focus:ring-cyan-500 bg-primary dark:bg-background placeholder-gray-400 disabled:cursor-not-allowed disabled:opacity-50 uppercase outline-none text-secondary ${
+                        className={`block w-full rounded-lg border-1 border-third-darker px-4 py-2.5 text-sm text-secondary focus:ring-cyan-500 bg-primary dark:bg-background placeholder-gray-400 disabled:cursor-not-allowed disabled:opacity-50 uppercase outline-none !text-secondary ${
                             shouldShowStatusIndicator ? "pr-10" : ""
                         }`}
                     />

@@ -57,7 +57,7 @@ export function DatePicker({
                         variant="outline"
                         disabled={disabled}
                         className={cn(
-                            "w-full justify-start text-left font-normal border-1 border-third-darker bg-background hover:bg-background hover:cursor-pointer data-[state=open]:border-third",
+                            "w-full justify-start text-left font-normal border-1 border-third-darker bg-background hover:bg-background hover:cursor-pointer data-[state=open]:border-third text-secondary hover:text-secondary",
                             !value && "text-muted-foreground",
                         )}
                     >
@@ -71,7 +71,6 @@ export function DatePicker({
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
-                        className="text-secondary"
                         startMonth={new Date(2022, 0)}
                         endMonth={new Date(2035, 11)}
                         mode="single"

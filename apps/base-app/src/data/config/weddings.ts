@@ -209,6 +209,15 @@ const weddings = {
                     category: "weddings",
                     triggerFields: ["visibility"],
                 },
+                {
+                    type: "updateItem",
+                    category: "projects",
+                    triggerFields: ["eventDate"],
+                    filter: { _id: "scopeId" },
+                    insertedItemValues: {
+                        eventDate: "eventDate",
+                    },
+                },
             ],
             related: [
                 {
