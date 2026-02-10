@@ -101,7 +101,7 @@ const ruleFunctions: Record<string, RuleFn> = {
 // Helper function to calculate end time from start time and duration in hours
 function calculateEndTime(
     startAt: Date | string,
-    hours: number
+    hours: number,
 ): Date | undefined {
     if (!startAt || typeof hours !== "number") return undefined;
 
@@ -120,7 +120,7 @@ async function batchEnrichArrayField(
     collectionName: string,
     valuesToUse: Array<{ key: string; value: string }>,
     getCb: (args: any) => Promise<any>,
-    models: any
+    models: any,
 ): Promise<void> {
     const arrayData = workingValues[arrayField];
     if (!Array.isArray(arrayData) || arrayData.length === 0) {
@@ -130,7 +130,7 @@ async function batchEnrichArrayField(
     // Extract unique IDs from the array items
     const uniqueIds = [
         ...new Set(
-            arrayData.map((item) => item[matchKey]).filter((id) => id) // Remove undefined/null values
+            arrayData.map((item) => item[matchKey]).filter((id) => id), // Remove undefined/null values
         ),
     ];
 
@@ -155,7 +155,7 @@ async function batchEnrichArrayField(
         } catch (error) {
             console.warn(
                 `Failed to fetch ${collectionName} record for ID ${id}:`,
-                error
+                error,
             );
         }
     }
@@ -220,7 +220,7 @@ async function buildValuesFromConfig(
     workingValues: Record<string, unknown>,
     user?: any,
     getCb?: (args: any) => Promise<any>,
-    models?: any
+    models?: any,
 ) {
     //TODO remove models from here after injecting it into the DB package
     const output: Record<string, unknown> = {};
@@ -228,7 +228,7 @@ async function buildValuesFromConfig(
     // 1) from workingValues (inserted or pre-insert) — supports nested paths for both keys and values
     if (ruleConfig.insertedItemValues) {
         for (const [fieldName, mapping] of Object.entries(
-            ruleConfig.insertedItemValues
+            ruleConfig.insertedItemValues,
         )) {
             const resolved =
                 typeof mapping === "string"
@@ -247,7 +247,7 @@ async function buildValuesFromConfig(
     // 2) from user context (supports nested paths for both keys and values)
     if (ruleConfig.userValues) {
         for (const [fieldName, mapping] of Object.entries(
-            ruleConfig.userValues
+            ruleConfig.userValues,
         )) {
             const resolved =
                 typeof mapping === "string"
@@ -263,7 +263,7 @@ async function buildValuesFromConfig(
     // 3) static literals
     if (ruleConfig.staticValues) {
         for (const [fieldName, literal] of Object.entries(
-            ruleConfig.staticValues
+            ruleConfig.staticValues,
         )) {
             output[fieldName] = literal;
         }
@@ -289,7 +289,7 @@ async function buildValuesFromConfig(
     if (ruleConfig.fromDbValues?.length) {
         if (!getCb) {
             console.warn(
-                "[buildValuesFromConfig] getCb required for fromDbValues, skipping"
+                "[buildValuesFromConfig] getCb required for fromDbValues, skipping",
             );
             return output;
         }
@@ -304,7 +304,7 @@ async function buildValuesFromConfig(
                     !output[item.arrayField]
                 ) {
                     output[item.arrayField] = JSON.parse(
-                        JSON.stringify(workingValues[item.arrayField])
+                        JSON.stringify(workingValues[item.arrayField]),
                     );
                 }
                 // Then enrich the array in output
@@ -316,7 +316,7 @@ async function buildValuesFromConfig(
                     item.name,
                     item.valuesToUse,
                     getCb,
-                    models
+                    models,
                 );
             } else {
                 // Original single record lookup mode (unchanged for backward compatibility)
@@ -375,7 +375,7 @@ async function executeSideEffects(
             item: any;
             tenantId: string;
         }) => Promise<void>;
-    }
+    },
 ): Promise<void> {
     const { itemData, changedFields, user, models, broadcastCb } = context;
 
@@ -383,7 +383,8 @@ async function executeSideEffects(
         try {
             if (sideEffect.type === "sendEmail") {
                 // Import and execute email hook
-                const { handleEmailHook } = await import("@moix197/mailer/server");
+                const { handleEmailHook } =
+                    await import("@moix197/mailer/server");
 
                 await handleEmailHook({
                     recipients: sideEffect.recipients,
@@ -400,9 +401,8 @@ async function executeSideEffects(
                 console.log(`[executeSideEffects] Email sent successfully`);
             } else if (sideEffect.type === "broadcastRefetch") {
                 // Import and execute broadcast
-                const { broadcastRealtimeEvent } = await import(
-                    "@moix197/helpers"
-                );
+                const { broadcastRealtimeEvent } =
+                    await import("@moix197/helpers");
 
                 // Extract scope and userId from itemData for user-specific broadcasts
                 const scope = getByPath(itemData, "scope");
@@ -426,7 +426,7 @@ async function executeSideEffects(
                     });
 
                     console.log(
-                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to user: ${userId}`
+                        `[executeSideEffects] Broadcast refetch for scope: ${scope} to user: ${userId}`,
                     );
                 } else if (sideEffect.category) {
                     // Tenant-wide broadcast (visibility changes)
@@ -437,18 +437,18 @@ async function executeSideEffects(
                     });
 
                     console.log(
-                        `[executeSideEffects] Broadcast tenant-wide refetch for category: ${sideEffect.category}`
+                        `[executeSideEffects] Broadcast tenant-wide refetch for category: ${sideEffect.category}`,
                     );
                 } else {
                     console.warn(
-                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found"
+                        "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found",
                     );
                 }
             }
         } catch (error) {
             console.error(
                 `[executeSideEffects] Error executing ${sideEffect.type} side effect:`,
-                error
+                error,
             );
             // Don't fail the main operation if side effect fails
             // Side effects are isolated from the main transaction
@@ -506,7 +506,7 @@ async function runConfigActions(options: {
     const depth = executionDepth || 0;
     if (depth > 3) {
         throw new Error(
-            `Maximum hook execution depth exceeded (limit: 3 levels). This prevents infinite recursion in hook chains.`
+            `Maximum hook execution depth exceeded (limit: 3 levels). This prevents infinite recursion in hook chains.`,
         );
     }
 
@@ -558,7 +558,9 @@ async function runConfigActions(options: {
                 // Check if value exists (not empty)
                 // Uses isValueEmpty to exclude undefined, null, "", and []
                 const valueExists = !isValueEmpty(actualValue);
-                conditionMet = modType.condition.exists ? valueExists : !valueExists;
+                conditionMet = modType.condition.exists
+                    ? valueExists
+                    : !valueExists;
             }
 
             if (!conditionMet) continue; // Skip this entire config block
@@ -567,7 +569,7 @@ async function runConfigActions(options: {
         // Check if this hook should run based on changed fields
         if (modType.triggerFields && changedFields) {
             const shouldRun = modType.triggerFields.some((field: string) =>
-                changedFields.includes(field)
+                changedFields.includes(field),
             );
 
             if (!shouldRun) continue; // Skip this hook
@@ -579,7 +581,7 @@ async function runConfigActions(options: {
             resultValues,
             user,
             getCb,
-            models
+            models,
         );
 
         // Merge computed values into resultValues for ALL hook types
@@ -596,7 +598,7 @@ async function runConfigActions(options: {
         if (modType?.type === "newItem") {
             if (!cb || !models) {
                 console.warn(
-                    "[runConfigActions] 'newItem' skipped: cb/models not provided."
+                    "[runConfigActions] 'newItem' skipped: cb/models not provided.",
                 );
                 continue;
             }
@@ -620,7 +622,7 @@ async function runConfigActions(options: {
                                     finalData[key] = resultValues[fieldName];
                                 }
                             }
-                        }
+                        },
                     );
                 }
 
@@ -638,13 +640,16 @@ async function runConfigActions(options: {
         if (modType?.type === "updateItem") {
             if (!cb || !models) {
                 console.warn(
-                    "[runConfigActions] 'updateItem' skipped: cb/models not provided."
+                    "[runConfigActions] 'updateItem' skipped: cb/models not provided.",
                 );
                 continue;
             }
 
             // Pre-resolve update data and insertedItemValues
             let updateData = { ...computed };
+            console.log("//////////////////////////////////");
+            console.log("updateData", updateData);
+            console.log("//////////////////////////////////");
 
             // Add static values
             if (modType.staticValues) {
@@ -664,7 +669,7 @@ async function runConfigActions(options: {
                             // This will be resolved later from transaction results
                             updateData[key] = { _placeholder: value };
                         }
-                    }
+                    },
                 );
             }
 
@@ -675,11 +680,11 @@ async function runConfigActions(options: {
                           typeof value === "string"
                               ? getByPath(resultValues, value)
                               : value,
-                      ])
+                      ]),
                   )
                 : modType.itemId === "_id"
-                ? { _id: resultValues._id }
-                : { _id: modType.itemId };
+                  ? { _id: resultValues._id }
+                  : { _id: modType.itemId };
 
             dbOperations.push({
                 type: "update",
@@ -691,11 +696,11 @@ async function runConfigActions(options: {
                               typeof value === "string"
                                   ? getByPath(resultValues, value)
                                   : value,
-                          ])
+                          ]),
                       )
                     : modType.itemId === "_id"
-                    ? { _id: resultValues._id }
-                    : { _id: modType.itemId },
+                      ? { _id: resultValues._id }
+                      : { _id: modType.itemId },
                 update: updateData,
                 modelKey: modType.modelKey,
                 originalConfig: modType,
@@ -707,7 +712,7 @@ async function runConfigActions(options: {
         if (modType?.type === "customActionNewItem") {
             if (!cb || !models) {
                 console.warn(
-                    "[runConfigActions] 'customActionNewItem' skipped: cb/models not provided."
+                    "[runConfigActions] 'customActionNewItem' skipped: cb/models not provided.",
                 );
                 continue;
             }
@@ -717,20 +722,19 @@ async function runConfigActions(options: {
 
             if (!hookConfig || !hookConfig.valuesToUseForNewItem) {
                 console.warn(
-                    "[runConfigActions] 'customActionNewItem' skipped: hookConfig or valuesToUseForNewItem not provided."
+                    "[runConfigActions] 'customActionNewItem' skipped: hookConfig or valuesToUseForNewItem not provided.",
                 );
                 continue;
             }
 
             // Convert config format to buildValuesFromConfig format (stays DRY!)
-            const { convertCustomActionConfig } = await import(
-                "@moix197/helpers"
-            );
+            const { convertCustomActionConfig } =
+                await import("@moix197/helpers");
             const { insertedItemValues, staticValues } =
                 convertCustomActionConfig(
                     hookConfig.valuesToUseForNewItem,
                     resultValues, // parent data (e.g., wedding)
-                    resultValues // item data (e.g., segment)
+                    resultValues, // item data (e.g., segment)
                 );
 
             // Reuse existing buildValuesFromConfig infrastructure!
@@ -743,7 +747,7 @@ async function runConfigActions(options: {
                 resultValues,
                 user,
                 getCb,
-                models
+                models,
             );
 
             // Add to database operations for atomic execution
@@ -760,7 +764,7 @@ async function runConfigActions(options: {
         if (modType?.type === "sendNotification") {
             if (!cb || !models) {
                 console.warn(
-                    "[runConfigActions] 'sendNotification' skipped: cb/models not provided."
+                    "[runConfigActions] 'sendNotification' skipped: cb/models not provided.",
                 );
                 continue;
             }
@@ -776,12 +780,12 @@ async function runConfigActions(options: {
                     resultValues,
                     user,
                     models,
-                    getCb
+                    getCb,
                 );
 
                 if (recipientIds.length === 0) {
                     console.warn(
-                        "[runConfigActions] No recipients found for notification"
+                        "[runConfigActions] No recipients found for notification",
                     );
                     continue;
                 }
@@ -797,28 +801,28 @@ async function runConfigActions(options: {
                 // Interpolate notification content
                 const title = interpolateString(
                     modType.notification.title,
-                    resultValues
+                    resultValues,
                 );
                 const message = interpolateString(
                     modType.notification.message,
-                    resultValues
+                    resultValues,
                 );
 
                 // Resolve link category (supports dynamic values like "{scope}")
                 const linkCategory = interpolateString(
                     modType.notification.linkTo.category,
-                    resultValues
+                    resultValues,
                 );
                 const linkItemId = getByPath(
                     resultValues,
-                    modType.notification.linkTo.itemId
+                    modType.notification.linkTo.itemId,
                 );
 
                 // Create notification for each recipient
                 for (const recipientId of recipientIds) {
                     const recipientDisplay = await getUserDisplay(
                         recipientId,
-                        models
+                        models,
                     );
 
                     const notificationData = {
@@ -857,7 +861,7 @@ async function runConfigActions(options: {
             } catch (error) {
                 console.error(
                     "[runConfigActions] Error creating notifications:",
-                    error
+                    error,
                 );
                 // Don't fail the main operation if notifications fail
             }
@@ -867,7 +871,7 @@ async function runConfigActions(options: {
         if (modType?.type === "sendEmail") {
             if (!models) {
                 console.warn(
-                    "[runConfigActions] 'sendEmail' skipped: models not provided."
+                    "[runConfigActions] 'sendEmail' skipped: models not provided.",
                 );
                 continue;
             }
@@ -887,7 +891,7 @@ async function runConfigActions(options: {
         if (modType?.type === "validateItemsLimit") {
             if (!models) {
                 console.warn(
-                    "[runConfigActions] 'validateItemsLimit' skipped: models not provided."
+                    "[runConfigActions] 'validateItemsLimit' skipped: models not provided.",
                 );
                 continue;
             }
@@ -911,7 +915,7 @@ async function runConfigActions(options: {
 
                 if (!model) {
                     console.warn(
-                        `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`
+                        `[runConfigActions] 'validateItemsLimit' skipped: model not found for category ${category}`,
                     );
                     continue;
                 }
@@ -920,7 +924,7 @@ async function runConfigActions(options: {
 
                 if (count >= maxItems) {
                     throw new Error(
-                        `Maximum of ${maxItems} items allowed. Please delete an existing item to create a new one.`
+                        `Maximum of ${maxItems} items allowed. Please delete an existing item to create a new one.`,
                     );
                 }
             } catch (error) {
@@ -929,7 +933,7 @@ async function runConfigActions(options: {
                 }
                 console.error(
                     "[runConfigActions] Error validating items limit:",
-                    error
+                    error,
                 );
                 throw new Error("Failed to validate item limit");
             }
@@ -939,7 +943,7 @@ async function runConfigActions(options: {
         if (modType?.type === "preventDuplicateCreate") {
             if (!getCb || !models) {
                 console.warn(
-                    "[runConfigActions] 'preventDuplicateCreate' skipped: getCb/models not provided."
+                    "[runConfigActions] 'preventDuplicateCreate' skipped: getCb/models not provided.",
                 );
                 continue;
             }
@@ -962,8 +966,7 @@ async function runConfigActions(options: {
                         value = getByPath(user, valuePath);
                     } else {
                         // Try resultValues first, then fall back to static value
-                        value =
-                            getByPath(resultValues, valuePath) ?? valuePath;
+                        value = getByPath(resultValues, valuePath) ?? valuePath;
                     }
                 } else {
                     value = valuePath;
@@ -991,7 +994,7 @@ async function runConfigActions(options: {
                 }
                 console.error(
                     "[runConfigActions] Error checking for duplicates:",
-                    error
+                    error,
                 );
                 throw new Error("Failed to check for duplicates");
             }
@@ -1001,7 +1004,7 @@ async function runConfigActions(options: {
         if (modType?.type === "ensureSingleDefault") {
             if (!models) {
                 console.warn(
-                    "[runConfigActions] 'ensureSingleDefault' skipped: models not provided."
+                    "[runConfigActions] 'ensureSingleDefault' skipped: models not provided.",
                 );
                 continue;
             }
@@ -1028,7 +1031,7 @@ async function runConfigActions(options: {
 
                 if (!model) {
                     console.warn(
-                        `[runConfigActions] 'ensureSingleDefault' skipped: model not found for category ${category}`
+                        `[runConfigActions] 'ensureSingleDefault' skipped: model not found for category ${category}`,
                     );
                     continue;
                 }
@@ -1038,12 +1041,12 @@ async function runConfigActions(options: {
 
                 console.log(
                     `[runConfigActions] Unset existing default for ${category} with filter:`,
-                    defaultFilter
+                    defaultFilter,
                 );
             } catch (error) {
                 console.error(
                     "[runConfigActions] Error ensuring single default:",
-                    error
+                    error,
                 );
                 // Don't fail the main operation if this fails
             }
@@ -1053,7 +1056,7 @@ async function runConfigActions(options: {
         if (modType?.type === "broadcastRefetch") {
             if (!broadcastCb) {
                 console.warn(
-                    "[runConfigActions] 'broadcastRefetch' skipped: broadcastCb not provided."
+                    "[runConfigActions] 'broadcastRefetch' skipped: broadcastCb not provided.",
                 );
                 continue;
             }
@@ -1129,7 +1132,7 @@ async function runConfigActions(options: {
                 } catch (error) {
                     console.error(
                         `[runConfigActions] Failed to broadcast ${operation.category}:`,
-                        error
+                        error,
                     );
                     // Don't fail the transaction if broadcast fails
                 }
@@ -1150,7 +1153,7 @@ async function runConfigActions(options: {
                             user?.userTenant?.tenantId?.industry;
                         const targetConfig = getConfigByCategoryCb(
                             operation.category,
-                            userIndustry
+                            userIndustry,
                         );
 
                         if (targetConfig?.afterNew) {
@@ -1171,7 +1174,7 @@ async function runConfigActions(options: {
                     } catch (error) {
                         console.error(
                             `[runConfigActions] Failed to execute afterNew hooks for ${operation.category}:`,
-                            error
+                            error,
                         );
                         // Re-throw to rollback the entire transaction
                         throw error;
@@ -1249,7 +1252,7 @@ async function runConfigActions(options: {
                 } catch (error) {
                     console.error(
                         `[runConfigActions] Failed to broadcast ${operation.category} update:`,
-                        error
+                        error,
                     );
                     // Don't fail the transaction if broadcast fails
                 }
@@ -1260,7 +1263,7 @@ async function runConfigActions(options: {
         for (const operation of dbOperations) {
             if (!cb) {
                 console.error(
-                    "[runConfigActions] cb required for database operations"
+                    "[runConfigActions] cb required for database operations",
                 );
                 continue;
             }
@@ -1291,7 +1294,7 @@ async function runConfigActions(options: {
                     } catch (error) {
                         console.error(
                             `[runConfigActions] Failed to broadcast ${operation.category} insert:`,
-                            error
+                            error,
                         );
                     }
                 }
@@ -1338,7 +1341,7 @@ async function runConfigActions(options: {
                     } catch (error) {
                         console.error(
                             `[runConfigActions] Failed to broadcast ${operation.category} update:`,
-                            error
+                            error,
                         );
                     }
                 }

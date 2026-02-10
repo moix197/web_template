@@ -24,6 +24,7 @@ const videography_projects = {
         values: [
             { key: "title", value: "title" },
             { key: "client", value: "clientDisplay.name" },
+            { key: "event date", value: "eventDate", type: "date" },
             { key: "stage", value: "stage", className: "sm:justify-center" },
             { key: "status", value: "status", className: "sm:justify-center" },
             {
@@ -48,6 +49,7 @@ const videography_projects = {
             type: "addValue",
             staticValues: {
                 industry: "wedding_videography",
+                eventDate: new Date(),
             },
             userValues: {
                 createdBy: "userTenant._id",
@@ -160,6 +162,7 @@ const videography_projects = {
             itemId: "_id",
             staticValues: {
                 dataModel: "Wedding",
+                startsAt: new Date(),
             },
             insertedItemValues: {
                 dataId: "weddingsId",
@@ -192,6 +195,7 @@ const videography_projects = {
                 { name: "clientDisplay" },
                 { name: "documentReferences" },
                 { name: "tenantId" },
+                { name: "eventDate" },
                 { name: "data" },
                 { name: "dataId" },
                 { name: "stage" },
