@@ -449,6 +449,55 @@ const videography_projects = {
                     },
                 },
                 {
+                    name: "applied_expenses",
+                    sectionTitle: "assigned Expenses",
+                    sectionTitleSingular: "Expense",
+                    relatedValue: "scopeId",
+                    passedValue: "_id",
+                    showAtMain: true,
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    additionalDataValues: {
+                        scope: "projects",
+                    },
+                    itemsTable: {
+                        values: [
+                            { key: "Expense", value: "expenseTitle" },
+                            {
+                                key: "Category",
+                                value: "category",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Amount",
+                                value: "amountSnapshot",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Qty",
+                                value: "quantity",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Total",
+                                value: "totalAmount",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Status",
+                                value: "status",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "Actions",
+                                value: "actions",
+                                type: "quickMenu",
+                                className: "!col-span-2 sm:justify-center",
+                            },
+                        ],
+                    },
+                },
+                {
                     name: "memberships",
                     label: "Users Access",
                     showAtMainTop: true,

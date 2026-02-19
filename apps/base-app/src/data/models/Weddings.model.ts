@@ -20,6 +20,7 @@ export type SegmentKind =
     | "reception"
     | "party"
     | "photoshoot"
+    | "full"
     | "other";
 
 export interface ContactRef {

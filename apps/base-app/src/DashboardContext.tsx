@@ -317,6 +317,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "contacts",
                                     "plans",
                                     "applied_plans",
+                                    "applied_expenses",
                                     "expenses",
                                     "merchantAccounts",
                                     "subscriptions",

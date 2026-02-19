@@ -127,6 +127,9 @@ export async function processPaymentWebhook(
     });
 
     // 4. Update Invoice - add transaction to array if not already there
+    // TODO: Replace this read-check-write with MongoDB $addToSet for atomic dedup.
+    // Under concurrency (capture route + webhook), both can read a stale transactions[]
+    // and last-write-wins could lose a transaction ID. $addToSet would prevent this atomically.
     const transactionIds = invoice.transactions || [];
     if (
         isNewTransaction &&

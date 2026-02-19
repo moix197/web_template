@@ -90,7 +90,7 @@ const expenses = {
                     label: "title",
                     placeholder: "Enter your expense title here",
                     type: "text",
-                    validation: "letters",
+                    validation: "textAllowEmptyString",
                 },
                 {
                     name: "amount",

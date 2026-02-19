@@ -25,6 +25,7 @@ import Membership from "./Membership.model";
 import Interest from "./Interest.model";
 import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
+import AppliedExpense from "./AppliedExpense.model";
 import AppliedPlan from "./AppliedPlan.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
@@ -61,6 +62,7 @@ const basicModels = {
     notifications: Notification,
     addons: Addon,
     applied_addons: AppliedAddon,
+    applied_expenses: AppliedExpense,
     applied_plans: AppliedPlan,
     filterPresets: FilterPreset,
     verificationTokens: VerificationTokenModel,

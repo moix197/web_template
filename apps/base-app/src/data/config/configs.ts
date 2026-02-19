@@ -23,6 +23,7 @@ import interests from "./interests";
 import memberships from "./memberships";
 import addons from "./addons";
 import applied_addons from "./applied_addons";
+import applied_expenses from "./applied_expenses";
 import applied_plans from "./applied_plans";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
@@ -59,6 +60,7 @@ const basicConfigs = {
     notifications,
     addons,
     applied_addons,
+    applied_expenses,
     applied_plans,
     filterPresets,
     fileSystem,
@@ -88,6 +90,7 @@ const dashboardConfig = {
         notifications,
         addons,
         applied_addons,
+        applied_expenses,
         applied_plans,
         filterPresets,
         fileSystem,
