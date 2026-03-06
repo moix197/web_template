@@ -129,6 +129,7 @@ const SegmentSchema = new Schema<Segment>(
                 "reception",
                 "party",
                 "photoshoot",
+                "full",
                 "other",
             ],
             default: "other",

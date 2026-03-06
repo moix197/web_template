@@ -1,270 +1,277 @@
 "use client";
 import React, { FC, SVGProps, useContext, useState } from "react";
 import {
-    SideNav,
-    SidebarProvider,
-    SidebarInset,
-    ContentAreaSkeleton,
+  SideNav,
+  SidebarProvider,
+  SidebarInset,
+  ContentAreaSkeleton,
 } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
 import { DashboardContext, useDashboardRoot } from "@/DashboardContext";
 import {
-    AuthProvider,
-    UserSessionDataContainer,
-    UserSessionDataContext,
+  AuthProvider,
+  UserSessionDataContainer,
+  UserSessionDataContext,
 } from "@moix197/auth";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
+import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
-    tenantSlug: string | undefined,
-    category: string,
-    tenantId: string | undefined,
-    userTenantId: string | undefined,
+  tenantSlug: string | undefined,
+  category: string,
+  tenantId: string | undefined,
+  userTenantId: string | undefined,
 ): string {
-    if (!tenantSlug || !tenantId) return `/dashboard/${tenantSlug}/${category}`;
+  if (!tenantSlug || !tenantId) return `/dashboard/${tenantSlug}/${category}`;
 
-    const params = new URLSearchParams();
+  const params = new URLSearchParams();
 
-    // Check for default preset first
-    const defaultPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_defaultPreset`;
-    const defaultPresetId = getLocalStorage<string>(defaultPresetKey, null);
+  // Check for default preset first
+  const defaultPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_defaultPreset`;
+  const defaultPresetId = getLocalStorage<string>(defaultPresetKey, null);
 
-    if (defaultPresetId && userTenantId) {
-        // Load default preset from cache
-        const cachedPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
-        const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
+  if (defaultPresetId && userTenantId) {
+    // Load default preset from cache
+    const cachedPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
+    const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
 
-        if (cachedPreset) {
-            // Use default preset's filters and sorting
-            Object.keys(cachedPreset.filters || {}).forEach((key) => {
-                const value = cachedPreset.filters[key];
-                if (value && value.toString().trim() !== "") {
-                    params.set(key, value);
-                }
-            });
-
-            if (cachedPreset.sortField) {
-                params.set("_sort", cachedPreset.sortField);
-                params.set("_order", cachedPreset.sortOrder || "asc");
-            }
-
-            const queryString = params.toString();
-            return `/dashboard/${tenantSlug}/${category}${
-                queryString ? `?${queryString}` : ""
-            }`;
-        }
-    }
-
-    // No default preset - use last saved filters and sorting
-    const viewStorageKey = `tenant_${tenantId}_category_view_${category}`;
-    const filtersStorageKey = `tenant_${tenantId}_category_filters_${category}`;
-    const sortingStorageKey = `tenant_${tenantId}_category_sorting_${category}`;
-
-    const savedView = getLocalStorage<string>(viewStorageKey, "all");
-    const savedFilters = getLocalStorage<Record<string, any>>(
-        filtersStorageKey,
-        {},
-    );
-    const savedSorting = getLocalStorage<{ field: string; order: string }>(
-        sortingStorageKey,
-        { field: "", order: "asc" },
-    );
-
-    // Add view if not default
-    if (savedView !== "all") {
-        params.set("view", savedView);
-    }
-
-    // Add filters
-    Object.keys(savedFilters).forEach((key) => {
-        const value = savedFilters[key];
+    if (cachedPreset) {
+      // Use default preset's filters and sorting
+      Object.keys(cachedPreset.filters || {}).forEach((key) => {
+        const value = cachedPreset.filters[key];
         if (value && value.toString().trim() !== "") {
-            params.set(key, value);
+          params.set(key, value);
         }
-    });
+      });
 
-    // Add sorting if present
-    if (savedSorting.field) {
-        params.set("_sort", savedSorting.field);
-        params.set("_order", savedSorting.order);
-    }
+      if (cachedPreset.sortField) {
+        params.set("_sort", cachedPreset.sortField);
+        params.set("_order", cachedPreset.sortOrder || "asc");
+      }
 
-    const queryString = params.toString();
-    return `/dashboard/${tenantSlug}/${category}${
+      const queryString = params.toString();
+      return `/dashboard/${tenantSlug}/${category}${
         queryString ? `?${queryString}` : ""
-    }`;
+      }`;
+    }
+  }
+
+  // No default preset - use last saved filters and sorting
+  const viewStorageKey = `tenant_${tenantId}_category_view_${category}`;
+  const filtersStorageKey = `tenant_${tenantId}_category_filters_${category}`;
+  const sortingStorageKey = `tenant_${tenantId}_category_sorting_${category}`;
+
+  const savedView = getLocalStorage<string>(viewStorageKey, "all");
+  const savedFilters = getLocalStorage<Record<string, any>>(
+    filtersStorageKey,
+    {},
+  );
+  const savedSorting = getLocalStorage<{ field: string; order: string }>(
+    sortingStorageKey,
+    { field: "", order: "asc" },
+  );
+
+  // Add view if not default
+  if (savedView !== "all") {
+    params.set("view", savedView);
+  }
+
+  // Add filters
+  Object.keys(savedFilters).forEach((key) => {
+    const value = savedFilters[key];
+    if (value && value.toString().trim() !== "") {
+      params.set(key, value);
+    }
+  });
+
+  // Add sorting if present
+  if (savedSorting.field) {
+    params.set("_sort", savedSorting.field);
+    params.set("_order", savedSorting.order);
+  }
+
+  const queryString = params.toString();
+  return `/dashboard/${tenantSlug}/${category}${
+    queryString ? `?${queryString}` : ""
+  }`;
 }
 
 function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
-    const { config } = useContext(DashboardDataContext);
-    const { session } = useContext(UserSessionDataContext);
-    const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
-    const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
-    const router = useRouter();
-    const { activeTenant, configState } = useTenantData();
+  const { config } = useContext(DashboardDataContext);
+  const { session } = useContext(UserSessionDataContext);
+  const { availableTenants } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
+  const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+  const router = useRouter();
+  const { activeTenant, configState } = useTenantData();
 
-    // Show skeleton when config is not ready (idle or loading)
-    // DashboardContext handles tenant resolution, so we just check configState
-    const shouldShowSkeleton =
-        configState?.status === "loading" || configState?.status === "idle";
+  // Show skeleton when config is not ready (idle or loading)
+  // DashboardContext handles tenant resolution, so we just check configState
+  const shouldShowSkeleton =
+    configState?.status === "loading" || configState?.status === "idle";
 
-    // Fetch the userTenant record (membership) for current user + active tenant
-    // Note: This is different from availableTenants - this is the membership record
-    useDashboardData(
-        "userTenants",
-        setCurrentUserTenant,
-        false,
-        session?.user?.id && activeTenant?._id
-            ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null,
-    );
+  // Fetch the userTenant record (membership) for current user + active tenant
+  // Note: This is different from availableTenants - this is the membership record
+  useDashboardData(
+    "userTenants",
+    setCurrentUserTenant,
+    false,
+    session?.user?.id && activeTenant?._id
+      ? { userId: session.user.id, tenantId: activeTenant._id }
+      : null,
+  );
 
-    const userTenantId = currentUserTenant?.[0]?._id;
+  const userTenantId = currentUserTenant?.[0]?._id;
 
-    const navItems = [
+  const navItems = [
+    {
+      href: `/dashboard/${activeTenant?.slug}`,
+      label: "Homee",
+      menuPosition: 0,
+      icon: FaHome,
+      categoryKey: "home",
+      routeCategory: "home",
+    },
+    ...Object.entries(
+      config as Record<
+        string,
         {
-            href: `/dashboard/${activeTenant?.slug}`,
-            label: "Home",
-            menuPosition: 0,
-            icon: FaHome,
-            categoryKey: "home",
-            routeCategory: "home",
-        },
-        ...Object.entries(
-            config as Record<
-                string,
-                {
-                    data: {
-                        name?: string;
-                        hideFromNav?: boolean;
-                        pluralName?: string;
-                        menuPosition?: string;
-                        icon?: FC<SVGProps<SVGSVGElement>>;
-                        navParent?: string;
-                        navOrder?: number;
-                    };
+          data: {
+            name?: string;
+            hideFromNav?: boolean;
+            pluralName?: string;
+            menuPosition?: string;
+            icon?: FC<SVGProps<SVGSVGElement>>;
+            navParent?: string;
+            navOrder?: number;
+          };
+        }
+      >,
+    )
+      .filter(([_, value]) => !value.data.hideFromNav)
+      .map(([key, value]) => {
+        return {
+          href: buildCategoryHref(
+            activeTenant?.slug,
+            key,
+            activeTenant?._id,
+            userTenantId,
+          ),
+          label: value.data.pluralName || key,
+          menuPosition: value?.data?.menuPosition || "",
+          icon: value?.data?.icon || undefined,
+          navParent: value?.data?.navParent,
+          navOrder: value?.data?.navOrder,
+          categoryKey: value.data.name || key,
+          routeCategory: key,
+        };
+      }),
+    ...(session?.user?.role === "owner"
+      ? [
+          {
+            href: `/dashboard/${activeTenant?.slug}/import`,
+            label: "Import",
+            menuPosition: 999,
+            icon: FaFileImport,
+            categoryKey: "import",
+            routeCategory: "import",
+          },
+        ]
+      : []),
+  ].sort((a, b) => {
+    const getOrder = (pos?: string | number) =>
+      pos === undefined || pos === "" ? Infinity : Number(pos);
+
+    return getOrder(a.menuPosition) - getOrder(b.menuPosition);
+  });
+  return (
+    <div className="flex h-screen bg-primary">
+      <SidebarProvider
+        className="flex w-full"
+        style={{ "--sidebar-width": "250px" } as React.CSSProperties}
+      >
+        <SideNav
+          className="bg-secondary dark:bg-primary w-[250px] flex-shrink-0"
+          navItems={activeTenant?._id ? navItems : []}
+          user={
+            session?.user
+              ? {
+                  name: session.user.name,
+                  role: session?.user?.role, //session?.user?.role,
+                  image: session?.user?.image,
+                  email: session?.user?.email,
                 }
-            >,
-        )
-            .filter(([_, value]) => !value.data.hideFromNav)
-            .map(([key, value]) => {
-                return {
-                    href: buildCategoryHref(
-                        activeTenant?.slug,
-                        key,
-                        activeTenant?._id,
-                        userTenantId,
-                    ),
-                    label: value.data.pluralName || key,
-                    menuPosition: value?.data?.menuPosition || "",
-                    icon: value?.data?.icon || undefined,
-                    navParent: value?.data?.navParent,
-                    navOrder: value?.data?.navOrder,
-                    categoryKey: value.data.name || key,
-                    routeCategory: key,
-                };
-            }),
-    ].sort((a, b) => {
-        const getOrder = (pos?: string | number) =>
-            pos === undefined || pos === "" ? Infinity : Number(pos);
-
-        return getOrder(a.menuPosition) - getOrder(b.menuPosition);
-    });
-
-    return (
-        <div className="flex h-screen bg-primary">
-            <SidebarProvider
-                className="flex w-full"
-                style={{ "--sidebar-width": "250px" } as React.CSSProperties}
-            >
-                <SideNav
-                    className="bg-secondary dark:bg-primary w-[250px] flex-shrink-0"
-                    navItems={activeTenant?._id ? navItems : []}
-                    user={
-                        session?.user
-                            ? {
-                                  name: session.user.name,
-                                  role: session?.user?.role, //session?.user?.role,
-                                  image: session?.user?.image,
-                                  email: session?.user?.email,
-                              }
-                            : undefined
-                    }
-                    workspaceData={{
-                        items:
-                            availableTenants?.map((item: any) => ({
-                                _id: item?._id,
-                                label: item?.name,
-                                url: `/dashboard/${item?.slug}`,
-                                slug: item?.slug,
-                            })) || [],
-                        configItems: [
-                            {
-                                label: "new workspace",
-                                url: "/dashboard/workspaces/new",
-                            },
-                            {
-                                label: "manage",
-                                url: activeTenant?.slug
-                                    ? `/dashboard/${activeTenant?.slug}/manage`
-                                    : "",
-                            },
-                        ],
-                        activeItem: activeTenant,
-                        cb: async (tenant) => {
-                            if (tenant?._id == activeTenant?._id) return;
-                            // Save the selected tenant to user-specific localStorage
-                            if (session?.user?.id) {
-                                setUserLastTenantSlug(
-                                    session.user.id,
-                                    tenant?.slug,
-                                );
-                            }
-                            router.push(`/dashboard/${tenant?.slug}`);
-                        },
-                    }}
-                    title="Timioo"
-                    activeTenantId={activeTenant?._id}
-                    isLoading={shouldShowSkeleton}
-                />
-                <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
-                    {shouldShowSkeleton ? <ContentAreaSkeleton /> : children}
-                </SidebarInset>
-            </SidebarProvider>
-            <Notification />
-        </div>
-    );
+              : undefined
+          }
+          workspaceData={{
+            items:
+              availableTenants?.map((item: any) => ({
+                _id: item?._id,
+                label: item?.name,
+                url: `/dashboard/${item?.slug}`,
+                slug: item?.slug,
+              })) || [],
+            configItems: [
+              {
+                label: "new workspace",
+                url: "/dashboard/workspaces/new",
+              },
+              {
+                label: "manage",
+                url: activeTenant?.slug
+                  ? `/dashboard/${activeTenant?.slug}/manage`
+                  : "",
+              },
+            ],
+            activeItem: activeTenant,
+            cb: async (tenant) => {
+              if (tenant?._id == activeTenant?._id) return;
+              // Save the selected tenant to user-specific localStorage
+              if (session?.user?.id) {
+                setUserLastTenantSlug(session.user.id, tenant?.slug);
+              }
+              router.push(`/dashboard/${tenant?.slug}`);
+            },
+          }}
+          title="Timioo"
+          activeTenantId={activeTenant?._id}
+          isLoading={shouldShowSkeleton}
+        />
+        <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
+          {shouldShowSkeleton ? <ContentAreaSkeleton /> : children}
+        </SidebarInset>
+      </SidebarProvider>
+      <Notification />
+    </div>
+  );
 }
 
 function DashboardLayoutAuthProvider({
-    children,
+  children,
 }: {
-    children: React.ReactNode;
+  children: React.ReactNode;
 }) {
-    return (
-        <UserSessionDataContainer>
-            <DashboardContext>
-                <DashboardLayoutContent>{children}</DashboardLayoutContent>
-            </DashboardContext>
-        </UserSessionDataContainer>
-    );
+  return (
+    <UserSessionDataContainer>
+      <DashboardContext>
+        <DashboardLayoutContent>{children}</DashboardLayoutContent>
+      </DashboardContext>
+    </UserSessionDataContainer>
+  );
 }
 
 export default function DashboardLayout({
-    children,
+  children,
 }: Readonly<{
-    children: React.ReactNode;
+  children: React.ReactNode;
 }>) {
-    return (
-        <AuthProvider>
-            <DashboardLayoutAuthProvider>
-                {children}
-            </DashboardLayoutAuthProvider>
-        </AuthProvider>
-    );
+  return (
+    <AuthProvider>
+      <DashboardLayoutAuthProvider>{children}</DashboardLayoutAuthProvider>
+    </AuthProvider>
+  );
 }

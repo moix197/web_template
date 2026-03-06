@@ -124,7 +124,7 @@ function FilePreviewModal({
 
         if (isPdf) {
             return (
-                <div className="bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden">
+                <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden">
                     <iframe
                         src={`${fileUrl}#toolbar=0`}
                         className="w-full h-[70vh]"
@@ -192,8 +192,9 @@ function FilePreviewModal({
             onClose={onClose}
             size="6xl"
             title={file.name}
+            className="!max-w-6xl !w-full"
         >
-            <div className="space-y-4">
+            <div className="space-y-0">
                 {/* File Metadata */}
                 <div className="border-b border-gray-200 dark:border-gray-600 pb-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-600 dark:text-gray-400">

@@ -283,7 +283,7 @@ const weddings = {
             fieldList: [
                 {
                     name: "segments",
-                    sectionTitle: "shooting sessionss",
+                    sectionTitle: "shooting sessions",
                     sectionTitleSingular: "shooting session",
                     useDrawerToUpdate: true,
                     itemsTable: {

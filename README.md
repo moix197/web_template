@@ -4,7 +4,7 @@
 
 **A data-driven Next.js monorepo that auto-generates CRUD operations, forms, and UI components from simple configuration files.**
 
-## 🚀 Quick Start
+## 🚀 Quick Start_
 
 ```bash
 npm install     # Install dependencies
