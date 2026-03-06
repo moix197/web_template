@@ -6,7 +6,7 @@ import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -28,6 +28,8 @@ async function updateDataRoute(req: Request): Promise<any> {
             path: "tenantId",
         },
     });
+
+    assertTenantActive(userTenant, body.category, ["tenants", "users", "userTenants"]);
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry

@@ -251,6 +251,7 @@ export const industryRoleRegistry: Record<
                         "location.name",
                         "location.address",
                         "location.room",
+                        "documentReference",
                         "_id",
                         "seqId",
                     ],
