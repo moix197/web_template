@@ -75,6 +75,16 @@ function CategoryTabs() {
         }
     }, [existingValues, itemId, category, tenantSlug, router]);
 
+    // Redirect to canonical seqId URL when arriving via _id
+    useEffect(() => {
+        if (!existingValues?._id) return;
+        const seqId = existingValues?.seqId;
+        if (seqId && String(itemId) !== String(seqId)) {
+            const tabSuffix = activeTab !== "general" ? `/${activeTab}` : "";
+            router.replace(`/dashboard/${tenantSlug}/${category}/${seqId}${tabSuffix}`);
+        }
+    }, [existingValues?._id, existingValues?.seqId]);
+
     const update = useCallback(
         async (
             formItem: object,
@@ -182,7 +192,7 @@ function CategoryTabs() {
                         existingValues={existingValues}
                         category={category}
                         parentCategory=""
-                        itemId={existingValues?._id}
+                        itemId={existingValues?.seqId || existingValues?._id}
                         tenantSlug={tenantSlug}
                         updateCb={update}
                         config={config}

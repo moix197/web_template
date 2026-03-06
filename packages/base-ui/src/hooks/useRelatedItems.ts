@@ -103,7 +103,7 @@ export function useRelatedItems(
                                     parentItem.name ||
                                     "Untitled",
                                 category: parentRel.category,
-                                path: `/dashboard/${tenantSlug}/${parentRel.category}/${parentItem._id}`,
+                                path: `/dashboard/${tenantSlug}/${parentRel.category}/${parentItem.seqId ?? parentItem._id}`,
                                 icon: parentConfig?.data?.icon,
                                 relationshipType: "parent",
                                 metadata: {
@@ -140,7 +140,7 @@ export function useRelatedItems(
                                             sibling.name ||
                                             "Untitled",
                                         category: currentCategory,
-                                        path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling._id}`,
+                                        path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling.seqId ?? sibling._id}`,
                                         icon: categoryConfig?.data?.icon,
                                         relationshipType: "sibling",
                                         metadata: {
@@ -176,7 +176,7 @@ export function useRelatedItems(
                                 sibling.name ||
                                 "Untitled",
                             category: currentCategory,
-                            path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling._id}`,
+                            path: `/dashboard/${tenantSlug}/${currentCategory}/${sibling.seqId ?? sibling._id}`,
                             icon: categoryConfig?.data?.icon,
                             relationshipType: "sibling",
                         });
