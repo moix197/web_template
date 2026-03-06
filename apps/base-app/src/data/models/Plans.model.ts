@@ -42,7 +42,6 @@ const planSchema = new Schema(
         status: {
             type: String,
             default: "active",
-            index: true,
             enum: LifecycleStatusValues,
         },
 
@@ -87,6 +86,7 @@ const planSchema = new Schema(
 // Uniqueness per owner scope (same code can exist per owner)
 planSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });
 planSchema.index({ tenantId: 1, seqId: 1 });
+planSchema.index({ tenantId: 1, ownerType: 1, status: 1 });
 
 /** Convenience: expose price in cents without changing your existing API */
 planSchema.virtual("priceCents").get(function () {

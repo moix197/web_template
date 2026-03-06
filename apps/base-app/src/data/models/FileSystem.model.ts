@@ -53,7 +53,9 @@ const fileSystemSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-fileSystemSchema.index({ name: 1 });
+fileSystemSchema.index({ tenantId: 1, parentId: 1 });
+fileSystemSchema.index({ tenantId: 1, path: 1 }, { unique: true });
+fileSystemSchema.index({ tenantId: 1, name: 1 });
 
 const FileSystemModel =
     mongoose.models.FileSystem ||

@@ -27,7 +27,7 @@ export interface InterestDoc {
 
 const InterestSchema = new Schema<InterestDoc>(
     {
-        scope: { type: String, required: true, index: true },
+        scope: { type: String, required: true },
         scopeId: {
             type: Schema.Types.ObjectId,
             required: true,

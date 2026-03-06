@@ -66,9 +66,8 @@ const TenantSchema = new Schema<TenantDoc>(
 );
 
 TenantSchema.index({ slug: 1 }, { unique: true });
-TenantSchema.index({ industry: 1 });
-TenantSchema.index({ status: 1 });
-TenantSchema.index({ plan: 1 });
+TenantSchema.index({ status: 1, industry: 1 });
+TenantSchema.index({ plan: 1, status: 1 });
 
 const Tenant = models.Tenant || model<TenantDoc>("Tenant", TenantSchema);
 

@@ -116,6 +116,8 @@ bookSchema.index({ tenantId: 1, createdBy: 1 });
 bookSchema.index({ tenantId: 1, visibility: 1 });
 bookSchema.index({ tenantId: 1, isActive: 1 });
 bookSchema.index({ invoiceId: 1 }); // fast lookup from invoice to job
+bookSchema.index({ tenantId: 1, contact: 1 });
+bookSchema.index({ tenantId: 1, status: 1 });
 
 const BookModel = mongoose.models.Book || mongoose.model("Book", bookSchema);
 export default BookModel;

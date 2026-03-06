@@ -62,6 +62,7 @@ usageSchema.index(
 // Helpful secondary indexes
 usageSchema.index({ tenantId: 1, key: 1, updatedAt: -1 });
 usageSchema.index({ targetType: 1, key: 1, updatedAt: -1 });
+usageSchema.index({ tenantId: 1, targetId: 1, key: 1, periodStart: 1 });
 
 const Usage = models.Usage || model("Usage", usageSchema);
 export default Usage;

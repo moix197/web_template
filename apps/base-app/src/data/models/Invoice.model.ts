@@ -11,7 +11,7 @@ const invoiceSchema = new Schema(
             required: true,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         // one_time for Book/Wedding etc; recurring for subscription periods
         kind: {
@@ -95,8 +95,8 @@ invoiceSchema.index(
     { unique: true, partialFilterExpression: { kind: "recurring" } }
 );
 
-// Index for seqId
-invoiceSchema.index({ tenantId: 1, seqId: 1 });
+// Per-tenant seqId uniqueness
+invoiceSchema.index({ tenantId: 1, seqId: 1 }, { unique: true });
 
 // Pre-save hook to generate seqId for new documents
 invoiceSchema.pre("validate", async function (next) {

@@ -22,7 +22,6 @@ const TransactionSchema = new Schema(
             type: String,
             required: true,
             default: "",
-            index: true,
         },
 
         amount: { type: Number, required: true, default: 0 },

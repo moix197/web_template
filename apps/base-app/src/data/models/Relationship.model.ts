@@ -34,12 +34,10 @@ const RelationshipSchema = new Schema<RelationshipDoc>(
             kind: {
                 type: String,
                 required: true,
-                index: true,
             },
             id: {
                 type: Schema.Types.ObjectId,
                 required: true,
-                index: true,
             },
         },
 
@@ -47,19 +45,16 @@ const RelationshipSchema = new Schema<RelationshipDoc>(
             kind: {
                 type: String,
                 required: true,
-                index: true,
             },
             id: {
                 type: Schema.Types.ObjectId,
                 required: true,
-                index: true,
             },
         },
 
         rel: {
             type: String,
             required: true,
-            index: true,
         },
 
         meta: {
