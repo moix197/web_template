@@ -120,7 +120,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
             type: String,
             enum: ["active", "on_hold", "cancelled", "completed"],
             default: "active",
-            index: true,
         },
 
         startsAt: { type: Date, index: true },
@@ -152,7 +151,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
         owner: {
             type: Schema.Types.ObjectId,
             ref: "UserTenant",
-            index: true,
         },
         ownerDisplay: { name: String, email: String },
 
@@ -185,6 +183,8 @@ ProjectSchema.index({ tenantId: 1, eventDate: 1 });
 ProjectSchema.index({ tenantId: 1, code: 1 }, { unique: false });
 ProjectSchema.index({ tenantId: 1, seqId: 1 });
 ProjectSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
+ProjectSchema.index({ tenantId: 1, status: 1 });
+ProjectSchema.index({ tenantId: 1, owner: 1 });
 
 ProjectSchema.methods = {
     recomputeFinance(this: ProjectDoc) {

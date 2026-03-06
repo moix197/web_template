@@ -167,6 +167,7 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
             type: Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
+            index: true,
         },
         scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "tasks")
         scopeId: {

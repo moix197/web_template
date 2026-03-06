@@ -15,15 +15,14 @@ const expenseSchema = new Schema(
         seqId: { type: Number, index: true, required: true },
 
         // 🔗 Polymorphic owner (optional = global expense)
-        parentModel: { type: String, index: true }, // e.g., "Book", "Wedding", "Dog"
+        parentModel: { type: String }, // e.g., "Book", "Wedding", "Dog"
         parent_id: {
             type: Types.ObjectId,
             refPath: "parentModel",
-            index: true,
         },
 
         // Optional provenance to the plan that spawned this cost
-        planId: { type: Types.ObjectId, ref: "Plan", index: true },
+        planId: { type: Types.ObjectId, ref: "Plan" },
 
         // Money snapshot
         title: { type: String, required: true, trim: true },
@@ -54,12 +53,10 @@ const expenseSchema = new Schema(
             type: String,
             enum: ["manual", "template"],
             default: "manual",
-            index: true,
         },
         originTemplateId: {
             type: Types.ObjectId,
             ref: "ExpenseTemplate",
-            index: true,
         },
 
         // Posting controls
@@ -67,14 +64,12 @@ const expenseSchema = new Schema(
             type: String,
             enum: ["pending", "posted", "void"],
             default: "posted",
-            index: true,
         },
-        incurredAt: { type: Date, required: true, index: true }, // when it applies
+        incurredAt: { type: Date, required: true }, // when it applies
 
         periodMonth: {
             type: String,
             required: true,
-            index: true,
             match: [/^\d{4}-(0[1-9]|1[0-2])$/, "periodMonth must be 'YYYY-MM'"],
         },
         meta: { type: Schema.Types.Mixed, default: () => ({}) },

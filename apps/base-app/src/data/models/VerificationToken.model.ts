@@ -23,7 +23,7 @@ const verificationTokenSchema = new mongoose.Schema(
 );
 
 // Index for faster lookups
-verificationTokenSchema.index({ identifier: 1, token: 1 });
+verificationTokenSchema.index({ identifier: 1, token: 1 }, { unique: true });
 
 const VerificationTokenModel =
     mongoose.models.VerificationToken ||

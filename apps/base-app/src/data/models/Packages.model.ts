@@ -53,6 +53,9 @@ const packageSchema = new mongoose.Schema(
 // Ensure unique constraint for packages by name
 //packageSchema.index({ name: 1 }, { unique: true });
 
+packageSchema.index({ tenantId: 1, isActive: 1 });
+packageSchema.index({ tenantId: 1, name: 1 });
+
 const PackageModel =
 	mongoose.models.Package || mongoose.model("Package", packageSchema);
 

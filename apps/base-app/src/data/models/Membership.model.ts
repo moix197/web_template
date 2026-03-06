@@ -56,21 +56,12 @@ const MembershipSchema = new Schema<IMembership>(
 );
 
 // Indexes for performance
-MembershipSchema.index({ userTenantId: 1, tenantId: 1 }); // Get all user memberships
-MembershipSchema.index({ scope: 1, scopeId: 1, tenantId: 1 }); // Get all scope memberships
-MembershipSchema.index({ userTenantId: 1, scope: 1, tenantId: 1 }); // Get user memberships by scope
 MembershipSchema.index(
     { tenantId: 1, scope: 1, scopeId: 1, userTenantId: 1 },
     { unique: true }
 ); // Unique constraint
-
-// Compound index for efficient access checks
-MembershipSchema.index({
-    tenantId: 1,
-    userTenantId: 1,
-    scope: 1,
-    scopeId: 1,
-});
+MembershipSchema.index({ tenantId: 1, userTenantId: 1, scope: 1 }); // All memberships for a user within a tenant
+MembershipSchema.index({ scope: 1, scopeId: 1, tenantId: 1 }); // All members of a scope
 
 const Membership =
     models.Membership || model<IMembership>("Membership", MembershipSchema);

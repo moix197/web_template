@@ -47,13 +47,11 @@ const NotificationSchema = new Schema<NotificationDoc>(
             type: Schema.Types.ObjectId,
             required: true,
             ref: "Tenant",
-            index: true,
         },
         recipientId: {
             type: Schema.Types.ObjectId,
             required: true,
             ref: "UserTenant",
-            index: true,
         },
         recipientDisplay: {
             name: String,
@@ -94,7 +92,6 @@ const NotificationSchema = new Schema<NotificationDoc>(
         read: {
             type: Boolean,
             default: false,
-            index: true,
         },
         readAt: Date,
         seqId: { type: Number, required: true, index: true },

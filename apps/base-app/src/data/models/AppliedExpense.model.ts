@@ -108,7 +108,7 @@ const AppliedExpenseSchema = new Schema<AppliedExpenseDoc>(
 );
 
 // Indexes for performance
-AppliedExpenseSchema.index({ tenantId: 1, scopeId: 1 });
+AppliedExpenseSchema.index({ tenantId: 1, scope: 1, scopeId: 1 });
 AppliedExpenseSchema.index({ tenantId: 1, expenseId: 1 });
 AppliedExpenseSchema.index({ tenantId: 1, status: 1 });
 AppliedExpenseSchema.index({ tenantId: 1, scopeId: 1, status: 1 });

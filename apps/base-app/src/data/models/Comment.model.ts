@@ -43,19 +43,16 @@ const CommentSchema = new Schema<CommentDoc>(
         scopeId: {
             type: Schema.Types.ObjectId,
             required: true,
-            index: true,
             refPath: "scope", // Dynamic reference based on scope field
         },
         parentId: {
             type: Schema.Types.ObjectId,
             required: false,
-            index: true,
         },
         visibility: {
             type: String,
             enum: ["internal", "team", "assignees", "client"],
             default: "team",
-            index: true,
         },
 
         body: { type: String, required: true },
@@ -85,6 +82,8 @@ CommentSchema.index({
     createdAt: -1,
 });
 CommentSchema.index({ tenantId: 1, createdAt: -1 });
+CommentSchema.index({ tenantId: 1, parentId: 1, createdAt: -1 });
+CommentSchema.index({ tenantId: 1, scopeId: 1, visibility: 1, createdAt: -1 });
 
 const Comment = models.Comment || model<CommentDoc>("Comment", CommentSchema);
 

@@ -106,8 +106,6 @@ const subscriptionSchema = new Schema(
     { timestamps: true },
 );
 
-subscriptionSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1 });
-
 // Prevent two active subscriptions for the same tenant (race condition guard)
 subscriptionSchema.index(
     { tenantId: 1, parentModel: 1, parent_id: 1 },
