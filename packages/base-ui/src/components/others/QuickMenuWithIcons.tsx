@@ -339,7 +339,7 @@ function QuickMenuWithIcons({
         if (action.priority === 1 && itemUrl && useDrawerToUpdate) {
             return (
                 <SolidButton
-                    href={`${itemUrl}${item?._id}`}
+                    href={`${itemUrl}${item?.seqId ?? item?._id}`}
                     popoverText={action.popoverText}
                     className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
                 >
@@ -387,7 +387,7 @@ function QuickMenuWithIcons({
             {editItemCb && (
                 <SolidButton
                     href={
-                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item._id}`
+                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item.seqId ?? item._id}`
                     }
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
