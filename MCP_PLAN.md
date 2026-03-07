@@ -1,0 +1,868 @@
+# MCP Server Plan — Revised (Architecture Review Applied, Round 2)
+
+## Context
+
+Add a custom MCP server to the monorepo that exposes internal project knowledge — Mongo schemas, RBAC structure, SaaS config engine, industry configs, tenant rules, environment variable documentation, and curated internal package APIs — making it available to Claude Code locally.
+
+**Goal:** Claude reliably understands codebase rules, package APIs, and infrastructure patterns. Live DB access is secondary.
+
+**Constraints:**
+- Own app: `apps/mcp-server/` with own Docker image `Dockerfile.mcp`
+- NOT deployed to VPS — do not touch `deploy-staging.yml` or `deploy-production.yml`
+- Excluded from turbo build pipeline: no `build` script (primary) + `--filter='!mcp-server'` in CI (explicit guard)
+- LOCAL-ONLY primary use case; Docker is secondary
+- No mutating operations ever. All tools strictly read-only
+- Live MongoDB access deferred to v1.5+; if added, must be read-only connection
+
+---
+
+## Phased Rollout
+
+### v1 (Ship First) — Core Static Knowledge
+
+**Goal: server starts fast, tools are reliable, outputs are accurate, no transport weirdness.**
+
+- Config resources + tools (summary view by default, raw on request)
+- AST-parsed schema resources + tools
+- RBAC resources + tools
+- `explain_category` tool (highest-value synthesis tool)
+- `search_configs` tool (returns ranked snippets, not full objects)
+- `find_owner` tool (symbol/category/model ownership lookup)
+
+> **First success criteria:** fast startup, reliable outputs, no parser flakiness. Get this right before adding more parsing layers.
+
+### v1.1 (After v1 Proves Stable) — Extended Knowledge
+
+- `packages://registry` — all packages with curated descriptions
+- Curated package APIs: `@moix197/helpers`, `@moix197/base-ui`, `@moix197/dashboard` (shallow extraction + hand-curated notes)
+- `env://documentation` resource (hardcoded, curated)
+- `tenant://rules` resource
+
+> **Why deferred:** package extraction is another parsing layer. v1 stability should be proven first.
+
+### v1.5 (Deeper Introspection) — Architecture + Live Data
+
+Priority order:
+1. **Queue introspection first** — closer to "architecture knowledge" than runtime data; safer and more stable than DB; higher code-writing ROI
+2. **Deeper package APIs** — auth, db, validation, payments flow explanations
+3. **Live read-only DB** — `query_tasks`, env-gated behind `MCP_MONGO_ENABLED=true` (last because it adds external I/O risk)
+
+---
+
+## CI/CD Exclusion — Two Real Guards + Optional Scaffolding
+
+**Three-layer approach, with honest descriptions of what each layer actually does:**
+
+### Layer 1 (Primary): No `build` script in `apps/mcp-server/package.json`
+
+The `mcp-server` package uses `compile` (not `build`) as its script name. Turborepo's root `tasks.build` pipeline only runs packages that declare a `build` script — so without one, `turbo run build` from the repo root simply skips this app. **This is the primary protection.** It works by default, requires no config, and is the most reliable guard.
+
+### Layer 2 (Explicit CI Guard): `--filter='!mcp-server'` in CI
+
+In `ci.yml`, the build job explicitly excludes mcp-server via the CLI filter:
+
+```yaml
+# Turbo build — excludes mcp-server explicitly
+- run: turbo run build --filter='!mcp-server'
+```
+
+This is the meaningful explicit guard. It documents intent clearly, survives accidental script renames, and is the correct Turborepo mechanism for task-level exclusion (root-level `excludes` is not a supported config field — `--filter` on the CLI is the documented way).
+
+### Layer 3 (Optional Scaffolding): Package-level `turbo.json`
+
+Optionally, add `apps/mcp-server/turbo.json`:
+
+```json
+{
+  "extends": ["//"],
+  "tasks": {}
+}
+```
+
+This is valid per the documented Turborepo package configuration pattern (`extends: ["//"]`). However, an empty `tasks` object does **not** actively exclude the package from any pipeline — it is not a special exclusion feature. Its value is as optional scaffolding: a placeholder for future package-specific task overrides if needed. Do not describe it as a protection mechanism.
+
+> **Summary:** The real guards are Layer 1 (no `build` script) and Layer 2 (`--filter='!mcp-server'` in CI). The package-level `turbo.json` is fine to keep but should not be described as an exclusion mechanism.
+
+### Layer 4: Deploy workflows
+`deploy-staging.yml` and `deploy-production.yml` only reference `Dockerfile` and `Dockerfile.realtime` by name. `Dockerfile.mcp` is never referenced. This is already the case — keep it that way.
+
+---
+
+## `apps/mcp-server/package.json`
+
+Script named `compile` (belt-and-suspenders, not sole protection).
+
+**Dependencies:** `@modelcontextprotocol/sdk`, `dotenv`, `zod`, `ts-morph`
+
+**Dev Dependencies:** `tsx`, `typescript`, `@types/node`
+
+**Note:** `mongoose` is a v1.5 dependency only. Do not add until `query_tasks` is implemented.
+
+---
+
+## Directory Structure
+
+```
+apps/mcp-server/src/
+├── index.ts                  # Entry: loads .env, selects stdio or HTTP transport
+├── server.ts                 # McpServer instance, registers all resources + tools
+├── transports/
+│   ├── stdio.ts              # Primary: Claude Code local use via .mcp.json
+│   └── http.ts               # Secondary: Docker (+ /health endpoint)
+├── loaders/
+│   ├── configLoader.ts       # tsx dynamic import; stubs @react-icons/* before import
+│   ├── modelParser.ts        # AST-based parsing via ts-morph (NO Mongoose execution)
+│   ├── packageLoader.ts      # [v1.1] Shallow curated extraction from helpers/base-ui/dashboard
+│   └── mongoClient.ts        # [v1.5] Lazy read-only connection gated on MCP_MONGO_URI + MCP_MONGO_ENABLED
+├── cache/
+│   └── cacheManager.ts       # In-memory cache: config registry, parsed models by path+mtime, package APIs by package+mtime
+├── resources/
+│   ├── configResources.ts    # config:// URI handlers (summary + /raw variants)
+│   ├── schemaResources.ts    # mongo:// URI handlers
+│   ├── rbacResources.ts      # rbac:// URI handlers
+│   ├── tenantResources.ts    # [v1.1] tenant:// URI handler
+│   ├── envResources.ts       # [v1.1] env:// URI handler (curated, no actual values)
+│   ├── packageResources.ts   # [v1.1] packages:// URI handlers (curated: helpers, base-ui, dashboard)
+│   └── queueResources.ts     # [v1.5] queue:// URI handlers
+├── tools/
+│   ├── configTools.ts        # list_configs, get_config, get_lifecycle_hooks, list_industries, get_industry_config
+│   ├── schemaTools.ts        # list_models, get_schema
+│   ├── rbacTools.ts          # get_rbac
+│   ├── explainTools.ts       # explain_category (high-value synthesis tool)
+│   ├── searchTools.ts        # search_configs (ranked snippets), find_owner
+│   ├── packageTools.ts       # [v1.1] list_packages, search_helpers, get_component_api
+│   └── dbTools.ts            # [v1.5] query_tasks (env-gated)
+└── utils/
+    ├── sanitize.ts           # Strips functions/symbols/non-serializable values
+    └── trustLabel.ts         # Attaches sourceType/confidence metadata to all tool outputs
+```
+
+---
+
+## Caching Rules (Explicit)
+
+All expensive operations cached in memory. No re-parsing on every tool call.
+
+| Resource | Cache Key | Invalidation |
+|----------|-----------|--------------|
+| Config registry | `"configs"` (singleton) | Cached after first load, never re-loaded in same process |
+| Parsed models | `filePath + mtime` | Re-parsed only if file mtime changes |
+| Package API extraction | `packageName + mtime` | Re-parsed only if source mtime changes |
+| RBAC registry | `"rbac"` (singleton) | Cached after first load |
+| `find_owner` reverse symbol→owner index | `"symbol-index"` (singleton) | Built during the same lazy-load pass as config + model caches; never re-scanned at query time |
+
+**Why this matters:** stdio startup must be fast (Claude Code handshake). Config/model loading happens lazily on first tool call, then cached.
+
+**Cache invalidation in long-running sessions:** Configs and RBAC are cached for the lifetime of the process. If you modify a config or role file while the MCP server is running (e.g., an all-day dev session), Claude will silently serve stale data. The `cache_bust` tool (see v1 tools) resets all singletons and logs "reloaded at X", making stale-cache problems visible and fixable without restarting the server.
+
+---
+
+## Trust Labels — Every Tool Output
+
+**Every tool and resource response includes a trust metadata envelope.** This helps debug weird Claude behavior by making the data provenance explicit.
+
+```typescript
+// Standard trust label shape
+{
+  "sourceType": "ast-parsed" | "dynamic-import" | "static-curated" | "live-db",
+  "generatedAt": "2026-03-07T12:00:00.000Z",  // ISO timestamp
+  "confidence": "high" | "medium" | "low"
+}
+```
+
+**Source type meanings:**
+- `static-curated` — hardcoded by a human; high confidence (env docs, package registry descriptions)
+- `ast-parsed` — extracted from source files via ts-morph; high confidence for signatures, medium for inferred relationships
+- `dynamic-import` — config loaded via tsx at runtime; medium confidence (depends on React stubs working)
+- `live-db` — read directly from MongoDB; high confidence for data, but external I/O
+
+**Example output with trust label:**
+```json
+{
+  "category": "tasks",
+  "model": "tasks",
+  "lifecycleHooks": { "beforeNew": ["..."] },
+  "_meta": {
+    "sourceType": "dynamic-import",
+    "generatedAt": "2026-03-07T12:00:00.000Z",
+    "confidence": "medium"
+  }
+}
+```
+
+**In `explain_category`:** facts section gets `"confidence": "high"` (direct data); inferences section gets `"confidence": "medium"` (derived).
+
+---
+
+## Import Strategy
+
+### Configs (`configLoader.ts`)
+Use `tsx` dynamic import with module stub to intercept `@react-icons/*` before config files load.
+
+Stub pattern: register a custom resolver that maps `@react-icons/*` → a no-op stub (`() => null`) before any dynamic import.
+
+For Docker: use `esbuild` to pre-bundle configs with `@react-icons/*` marked external, resolving to stubs at runtime.
+
+**Start here. Build nothing else first.**
+
+The configLoader POC is the first thing to write — before `server.ts`, before any tool or resource file. Everything downstream (`explain_category`, `search_configs`, `get_config`, the summary view, the symbol index) depends on configs loading cleanly. If the tsx stub approach fails, the esbuild fallback changes the entire loader architecture. Two hours of POC work can save two days of rework.
+
+The tsx + module stub approach is the highest-risk piece of v1. Whether tsx's module resolution can be intercepted at the process level to affect dynamic imports is non-obvious and must be verified in isolation before the rest of the loader is built.
+
+**Proof-of-concept acceptance criteria:**
+1. Create a minimal `poc/configLoader.poc.ts` (not part of the final server)
+2. Import one known config file that uses `@react-icons/*` via tsx dynamic import with the stub registered
+3. Confirm the config object loads without a "Cannot find module" error
+4. Confirm the icon field in the output is the stub value (not a real React component)
+
+**If the POC fails:** Fall back to the esbuild pre-bundling approach for both local/stdio and Docker modes (not only Docker as currently specified). Do not proceed to build the full loader until one approach is confirmed working.
+
+### Models (`modelParser.ts`) — AST via ts-morph
+Use `ts-morph` to parse `.model.ts` files **without executing any Mongoose code**.
+
+**What to extract per model file:**
+- All exported `interface` definitions (name + fields + field types + optional flag)
+- All exported `type` aliases (e.g., `TaskStatus`, `TaskPriority` enums)
+- All `Schema.index(...)` calls — extracted as text for index documentation
+- `ref` / `refPath` values for relationship mapping
+- `required: true` fields
+- Pre-save hooks (presence noted, not content)
+
+**Key constraint:** `ts-morph` only reads and type-checks. Never executes. Mongoose model registration is never called.
+
+```typescript
+import { Project, SyntaxKind } from "ts-morph";
+
+function parseModelFile(filePath: string) {
+  const project = new Project({ skipAddingFilesFromTsConfig: true });
+  const sourceFile = project.addSourceFileAtPath(filePath);
+  const interfaces = sourceFile.getInterfaces().map(i => ({
+    name: i.getName(),
+    properties: i.getProperties().map(p => ({
+      name: p.getName(),
+      type: p.getTypeNode()?.getText() ?? "unknown",
+      optional: p.hasQuestionToken(),
+    }))
+  }));
+  const typeAliases = sourceFile.getTypeAliases().map(t => ({
+    name: t.getName(),
+    type: t.getTypeNode()?.getText() ?? "unknown",
+  }));
+  const indexCalls = sourceFile
+    .getDescendantsOfKind(SyntaxKind.CallExpression)
+    .filter(c => c.getExpression().getText().endsWith(".index"))
+    .map(c => c.getText());
+  return { interfaces, typeAliases, indexCalls };
+}
+```
+
+### Packages (`packageLoader.ts`) — Shallow + Curated [v1.1]
+
+**Curated-first, shallow approach.** No deep automatic extraction.
+
+**What to expose per package:**
+- Package name, path, purpose (hand-written)
+- Top-level export names (from `index.ts`)
+- Hand-curated notes for key exports (not auto-generated)
+- AST-extracted signatures only for highest-value packages: helpers, base-ui, dashboard
+
+**Quality bar:** Better to expose 10 exports with accurate descriptions than 100 exports with noisy or wrong descriptions. Descriptions are where the work is — don't auto-generate them.
+
+---
+
+## Resources (URIs)
+
+### Config Resources
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `config://categories` | All registered category names from `basicConfigs` | Safe |
+| `config://category/{name}` | **Curated summary view** — key fields only (name, model, forms summary, hook count, visibility options) | Safe |
+| `config://category/{name}/raw` | Full sanitized config JSON | Safe |
+| `config://lifecycle/{name}` | `beforeNew`, `afterNew`, `afterUpdate`, `beforeUpdate` hooks | Safe |
+| `config://industry/{industry}/resolved` | Final merged config map (common + industry overrides applied) | Safe |
+| `config://industry/{industry}/sources` | Per-category provenance: which keys came from `common` vs industry | Safe |
+
+> **Why two config views:** Full config objects are large and often include UI-oriented structure that does not help Claude reason. The summary view provides high-signal data; the raw view is available when full detail is needed.
+
+### Schema Resources
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `mongo://schemas` | All parsed model names | Safe |
+| `mongo://schemas/{model}` | Interfaces, field types, enums, indexes, refs — from AST | Safe |
+
+### RBAC Resources
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `rbac://registry` | Full `industryRoleRegistry` | Safe |
+| `rbac://industry/{industry}` | Roles + permissions + fieldPermissions for one industry | Safe |
+
+### Meta Resources (v1)
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `mcp://guide` | Decision guide: when to use each tool vs. reading files directly. Lists all tools with one-line purpose descriptions and example trigger phrases. Hand-curated, updated as tools are added. | Safe |
+
+> **Why this exists:** Claude Code benefits from an in-server signal for when to reach for the MCP vs. reading files directly. This resource is the authoritative "when to call what" reference. It is a static hand-curated document in `resources/metaResources.ts`, never auto-generated.
+
+### Infrastructure Resources [v1.1]
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `tenant://rules` | Tenant hierarchy, industry keys, `dashboardConfig` structure | Safe |
+| `env://documentation` | Curated env var docs grouped by concern (no actual values) | Safe |
+
+### Package API Resources [v1.1 — Shallow + Curated]
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `packages://registry` | All monorepo packages: name, path, curated description, top-level exports | Safe |
+| `packages://helpers` | Curated `@moix197/helpers` exports: signatures + hand-written one-line descriptions | Safe |
+| `packages://base-ui/components` | Curated list: SolidButton, SelectionGrid, DrawerBasic, GenericModal, DataFilter, PayPalButton, CommandPalette | Safe |
+| `packages://base-ui/component/{name}` | Full prop interface for a specific curated component | Safe |
+| `packages://dashboard/hooks` | `useDashboardData`, `useWidgetData`, `useRelatedItemsData` — signatures + param descriptions | Safe |
+
+### Queue Resources [v1.5 — First Priority in v1.5]
+
+| URI | Content | Safety |
+|-----|---------|--------|
+| `queue://overview` | Queue names, cron patterns, env vars (`ENABLE_QUEUE_WORKERS`, etc.) | Safe |
+| `queue://job-types` | All job type interfaces with field descriptions | Safe |
+| `queue://workers` | Active workers, their queue, concurrency, lifecycle functions called | Safe |
+| `queue://scheduled-jobs` | Contents of `scheduledJobs.ts` — enabled jobs, cron patterns, `jobType` strings | Safe |
+
+### Industry Config — Resolved vs. Sources Split
+
+`config://industry/{industry}/resolved` returns what `getConfigByCategory(industry)` returns.
+
+`config://industry/{industry}/sources` returns per-category provenance:
+```json
+{
+  "tasks": { "source": "common", "overriddenBy": null },
+  "weddings": { "source": "industry", "overriddenBy": "weddings" },
+  "projects": { "source": "industry", "note": "industry key maps to videography_projects config" }
+}
+```
+
+---
+
+## Tools
+
+### v1 Tools
+
+| Tool | Args | Purpose | Safety |
+|------|------|---------|--------|
+| `list_configs` | `{ industry? }` | List config category names | Safe |
+| `get_config` | `{ category, raw?: boolean }` | Summary or full sanitized config for one category | Safe |
+| `get_lifecycle_hooks` | `{ category }` | All lifecycle hooks for a category | Safe |
+| `list_models` | none | All parsed model names | Safe |
+| `get_schema` | `{ model }` | AST-parsed schema: interfaces, field types, indexes, enums, refs | Safe |
+| `get_rbac` | `{ industry? }` | RBAC structure; scoped to one industry if provided | Safe |
+| `get_industry_config` | `{ industry }` | Resolved config map for an industry | Safe |
+| `list_industries` | none | Industry keys with config category counts | Safe |
+| `search_configs` | `{ query, scope?: "category\|field\|label\|all", industry?, limit?: number (default 10, max 25) }` | Returns ranked snippets — category + path + match preview + score | Safe |
+| `explain_category` | `{ category, industry? }` | Synthesized: model, hooks, RBAC, access mirroring, related configs | Safe |
+| `find_owner` | `{ symbol?, package?, category?, model? }` | Find which package/config/model owns a given symbol or category | Safe |
+| `cache_bust` | none | Reset all in-memory singletons (config registry, model cache, RBAC, symbol index). Logs "reloaded at <timestamp>". Use when config/role files are modified during a live session. | Safe |
+
+### v1.1 Tools
+
+| Tool | Args | Purpose | Safety |
+|------|------|---------|--------|
+| `list_packages` | none | All monorepo packages: name, npm scope, path, curated description | Safe |
+| `search_helpers` | `{ query }` | Search `@moix197/helpers` function names and descriptions by keyword | Safe |
+| `get_component_api` | `{ component }` | Full prop interface + usage pattern for a specific curated UI component | Safe |
+| `diff_industry_configs` | `{ industryA, industryB, category? }` | Compare resolved configs between two industries. Returns per-category diff: keys only in A, only in B, and keys present in both with differing values. Scoped to one category if provided. | Safe |
+
+### `diff_industry_configs` Tool [v1.1]
+
+Answers the common question: "How does weddings differ from videography?"
+
+Operates on already-cached resolved configs from `get_industry_config`. No additional loading cost.
+
+**Output format:**
+```json
+{
+  "industryA": "weddings",
+  "industryB": "videography",
+  "category": null,
+  "diff": {
+    "tasks": {
+      "onlyInA": ["weddingSpecificField"],
+      "onlyInB": [],
+      "differing": [
+        { "path": "beforeNew[0].staticValues.industry", "a": "wedding_planning", "b": "wedding_videography" }
+      ]
+    }
+  },
+  "_meta": { "sourceType": "dynamic-import", "confidence": "medium" }
+}
+```
+
+> **Why v1.1 and not v1:** Depends on `get_industry_config` being stable first. The diff operation itself is trivial once resolved configs are cached.
+
+### v1.5 Tools (Deferred)
+
+| Tool | Args | Purpose | Safety |
+|------|------|---------|--------|
+| `get_queue_info` | `{ queue? }` | Queue name + job types + how to add a job + example code | Safe |
+| `query_tasks` | `{ tenantId, status?, scopeId?, limit? }` | Live read-only MongoDB query | Sensitive (env-gated) |
+
+---
+
+## `search_configs` Tool — Ranked Snippets, Not Full Objects
+
+**Never return full config blobs from search.** Return ranked snippets so Claude gets signal, not noise.
+
+**Signature:**
+```typescript
+search_configs({ query: string, scope?: "category" | "field" | "label" | "all", industry?: string, limit?: number })
+```
+
+**`limit` param:** Maximum number of snippets to return. Default: `10`. Maximum: `25`. Enforced server-side. Broad queries (e.g., `scope: "all"`) can match hundreds of fields; the limit prevents context window saturation. Claude should prefer narrower `scope` values before increasing `limit`.
+
+**Output format — ranked snippets:**
+```json
+[
+  {
+    "category": "tasks",
+    "path": "visibility.options",
+    "match": "public",
+    "score": 0.95,
+    "_meta": { "sourceType": "dynamic-import", "confidence": "medium" }
+  },
+  {
+    "category": "weddings",
+    "path": "forms.create[3].name",
+    "match": "visibility",
+    "score": 0.82,
+    "_meta": { "sourceType": "dynamic-import", "confidence": "medium" }
+  }
+]
+```
+
+**Scope options:**
+- `"category"` — match against category names only
+- `"field"` — match against field names inside `forms.create` / `forms.update`
+- `"label"` — match against field labels/titles inside config form definitions
+- `"all"` — all three above (default), results grouped by match type
+
+**Why not full blobs:** If Claude asks "where is visibility configured?", returning 8 full config objects is noise. A ranked snippet with `category + path + value preview` is the right signal.
+
+---
+
+## `find_owner` Tool
+
+Practical tool for big monorepos. Answers: "Where does X live?"
+
+**Signature:**
+```typescript
+find_owner({ symbol?: string, package?: string, category?: string, model?: string })
+```
+
+**Examples:**
+- `find_owner({ symbol: "useDashboardData" })` → `@moix197/dashboard`, path: `packages/base-dashboard/src/hooks/useDashboardData.ts`
+- `find_owner({ category: "tasks" })` → config file path, model name, RBAC entries
+- `find_owner({ model: "TaskStatus" })` → `apps/base-app/src/data/models/task.model.ts`, line reference
+- `find_owner({ package: "payments" })` → `@moix197/payments`, exports summary
+
+**Implementation:** Searches cached registries (configs, models, package APIs). Static lookup, no filesystem scan at query time.
+
+**Index construction:** The reverse symbol→owner map is built during the same lazy-load pass that populates the config registry and parsed model cache (triggered on first tool call, then held in memory). It is never rebuilt during a session. This guarantees sub-millisecond lookup at query time regardless of codebase size.
+
+---
+
+## `explain_category` Tool — Specification
+
+Highest-value tool. Synthesized document. Degrades gracefully when info is missing.
+
+**Output structure — facts vs inferences, with trust labels:**
+```json
+{
+  "category": "weddings",
+  "industry": "weddings",
+  "dataQuality": "complete",
+  "facts": {
+    "model": "weddings",
+    "configSource": "industry-specific",
+    "lifecycleHooks": {
+      "beforeNew": ["addValue: sets scope, tenantId, fetches project title from DB"],
+      "afterNew": ["newItem: creates relationships record linking project → wedding"],
+      "afterUpdate": ["broadcastRefetch on visibility change", "updateItem: syncs eventDate to parent project"]
+    },
+    "rbacPermissions": {
+      "owner": ["weddings:*"],
+      "videographer": ["weddings:read (restricted fields)"]
+    },
+    "fieldPermissions": {
+      "videographer": ["city", "couple", "timeline", "segments", "eventDate", "_id", "seqId"]
+    },
+    "schemaHighlights": {
+      "tenantScoped": true,
+      "keyFields": ["tenantId", "scopeId", "eventDate", "couple"],
+      "indexes": ["tenantId + scopeId", "tenantId + eventDate"]
+    },
+    "_meta": { "sourceType": "ast-parsed", "confidence": "high" }
+  },
+  "inferences": {
+    "visibilityOptions": ["private", "public", "client_only"],
+    "accessMirroring": {
+      "enabled": true,
+      "targets": [{ "category": "projects", "via": "scopeId", "strategy": "direct" }]
+    },
+    "relatedConfigs": ["projects (via scopeId)", "memberships", "fileSystem", "tasks"],
+    "_meta": { "sourceType": "dynamic-import", "confidence": "medium" }
+  },
+  "notes": []
+}
+```
+
+**Graceful degradation:**
+```json
+{
+  "category": "unknown-category",
+  "dataQuality": "partial",
+  "facts": { "model": null, "lifecycleHooks": {}, "rbacPermissions": {} },
+  "inferences": {},
+  "notes": [
+    "No explicit model mapping found",
+    "No RBAC entries found for this category",
+    "No lifecycle hooks defined"
+  ]
+}
+```
+
+**`dataQuality` field:**
+- `"complete"` — all three sources (config, schema, RBAC) resolved successfully
+- `"partial"` — one or more sources failed or returned empty; `notes` array describes what is missing
+
+Claude should treat `"dataQuality": "partial"` as a signal to not answer confidently from the response alone. The `notes` array provides specifics, but `dataQuality` provides an unambiguous top-level signal that does not require reading the full response to detect.
+
+---
+
+## Config Summary View — What to Include
+
+`config://category/{name}` (summary, default) exposes only high-signal fields:
+
+```json
+{
+  "name": "tasks",
+  "model": "tasks",
+  "singularName": "Task",
+  "pluralName": "Tasks",
+  "formFieldCount": { "create": 8, "update": 6 },
+  "formFieldNames": ["title", "status", "priority", "assignees", "dueDate", "projectId", "description", "visibility"],
+  "lifecycleHookCount": { "beforeNew": 1, "afterNew": 2, "afterUpdate": 3 },
+  "visibilityConfig": { "default": "private", "options": ["private", "public"] },
+  "accessMirroringEnabled": true,
+  "_meta": { "sourceType": "dynamic-import", "confidence": "medium" }
+}
+```
+
+`config://category/{name}/raw` (full) → full sanitized config JSON for when more detail is needed.
+
+---
+
+## Structured Error Responses
+
+All tools return consistent structured errors. No crashes.
+
+```typescript
+{ "err": true, "code": "CATEGORY_NOT_FOUND", "message": "Unknown category: foo" }
+
+// Error codes
+"CATEGORY_NOT_FOUND"    // Unknown config category
+"MODEL_NOT_FOUND"       // Unknown Mongoose model
+"COMPONENT_NOT_FOUND"   // Unknown curated component
+"INDUSTRY_NOT_FOUND"    // Unknown or malformed industry key
+"DB_DISABLED"           // query_tasks called without MCP_MONGO_ENABLED=true
+"PARSE_ERROR"           // AST parsing failed for a model file
+```
+
+---
+
+## Tool Safety Classification
+
+| Classification | Definition | Examples |
+|---------------|-----------|----------|
+| Safe read-only | Reads static files or in-memory data. Zero external I/O | All v1 + v1.1 tools |
+| Sensitive read-only | External I/O (DB) but never mutates. Env-gated | `query_tasks` (v1.5 only) |
+| Disabled | Mutating operations | Never implemented |
+
+---
+
+## `env://documentation` — Curated Structure [v1.1]
+
+Hardcoded in `envResources.ts`. No runtime env scanning. No actual values exposed.
+
+**Groups:** `auth` | `mongo` | `realtime` | `storage` | `billing` | `email` | `mcp`
+
+Key entries:
+- `auth`: NEXTAUTH_SECRET, NEXTAUTH_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+- `mongo`: MONGODB_URI (required), MCP_MONGO_URI (optional, v1.5), MCP_MONGO_ENABLED (default: false)
+- `realtime`: WS_PORT, WS_SECRET, NEXT_PUBLIC_API_URL
+- `storage`: SUPABASE_URL, SUPABASE_SERVICE_KEY
+- `billing`: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET (note: encrypted in MerchantAccount, not raw env)
+- `email`: EMAIL_FROM, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS
+- `mcp`: MCP_TRANSPORT (default: stdio), MCP_PORT (default: 5050)
+- Queue env (v1.5): ENABLE_QUEUE_WORKERS, QUEUE_SUBSCRIPTION_CRON
+
+---
+
+## Package APIs — What Gets Exposed [v1.1, Shallow + Curated]
+
+### `packages://registry`
+
+Descriptions hand-curated in `packageResources.ts`. Not auto-generated.
+
+```json
+[
+  { "name": "@moix197/helpers",       "path": "packages/helpers",         "description": "Shared utilities: getByPath, slugify, interpolateString, encryption, date helpers", "topExports": ["getByPath", "setNestedValue", "interpolateString", "slugify", "flattenUpdateObject"] },
+  { "name": "@moix197/base-ui",       "path": "packages/base-ui",         "description": "UI component library: SolidButton, SelectionGrid, PayPalButton, DrawerBasic, DataFilter", "topExports": ["SolidButton", "SelectionGrid", "DrawerBasic", "GenericModal", "PayPalButton"] },
+  { "name": "@moix197/dashboard",     "path": "packages/base-dashboard",  "description": "Dashboard data hooks: useDashboardData, useWidgetData, useRelatedItemsData", "topExports": ["useDashboardData", "useWidgetData", "useRelatedItemsData"] },
+  { "name": "@moix197/auth",          "path": "packages/auth",            "description": "Authentication: requireUserWithRole, session helpers", "topExports": ["requireUserWithRole"] },
+  { "name": "@moix197/db",            "path": "packages/db",              "description": "Database CRUD: addItemToDb, updateItemFromDb, getDataFromDb", "topExports": ["addItemToDb", "updateItemFromDb", "getDataFromDb"] },
+  { "name": "@moix197/validation",    "path": "packages/validation",      "description": "Form validation: validateValuesFromDataModelAndReturnOnlyValidOnes", "topExports": ["validateValuesFromDataModelAndReturnOnlyValidOnes"] },
+  { "name": "@moix197/payments",      "path": "packages/payments",        "description": "Payment integrations: PayPal orders, subscriptions, webhook helpers", "topExports": ["createOneTimeOrder", "createSubscription", "verifyWebhookSignature"] },
+  { "name": "@moix197/mailer",        "path": "packages/mailer",          "description": "Email sending: queueCustomEmail, sendWorkspaceInviteEmail", "topExports": ["queueCustomEmail", "sendWorkspaceInviteEmail"] },
+  { "name": "@moix197/notifications", "path": "packages/notifications",   "description": "Notification system: useNotificationActions, useNotificationState", "topExports": ["useNotificationActions", "useNotificationState"] },
+  { "name": "@moix197/queue",         "path": "packages/queue",           "description": "BullMQ queue infrastructure: QUEUE_NAMES, addJob, QueueManager", "topExports": ["addJob", "QueueManager", "QUEUE_NAMES", "CRON_PATTERNS"] }
+]
+```
+
+### `@moix197/helpers` — All Functions (small surface, all high value)
+- `getByPath(obj, path)` — nested access with `*` wildcard
+- `setNestedValue(obj, path, value)` — set nested values
+- `interpolateString(template, data)` — `{field}` placeholder replacement
+- `flattenUpdateObject(obj, prefix?)` — flatten for MongoDB `$set`
+- `slugify(input)` — URL-safe slugs
+- `sanitizeFileName(fileName)` — safe file names
+- `encryptCredentials` / `decryptCredentials` — credential encryption
+- `parseDate(dateStr)` / `parseNumber(numStr)` — safe parsers
+- `getDateByKind` / `setDateByKind` — date helpers
+- `realtimeBroadcast` — trigger realtime events from backend
+- `roleHasGlobalVisibilityForCategory` — RBAC visibility helper
+- `generateInviteToken` / `hashToken` / `timingSafeEqual` — auth utilities
+- `setLocalStorage` / `getLocalStorage` — type-safe localStorage
+
+### `@moix197/base-ui` — Curated Components Only
+- `SolidButton` — primary button; expose full `confirmationData` + `popoverPosition` props
+- `SelectionGrid` — plan selection; expose full `displayConfig`, `actionConfig`, `requiresExtraSelection`
+- `DrawerBasic`, `GenericModal` — overlay components
+- `DataFilter`, `PresetManager` — filter system
+- `CommandPalette` — keyboard navigation
+- `PayPalButton` — payment integration props
+
+### `@moix197/dashboard` — All 3 Hooks
+- `useDashboardData(category, setData, individualItem?, individualFilter?, filters?)` — document dot notation (`system.plans`, `admin.users`)
+- `useWidgetData` — widget data hook
+- `useRelatedItemsData` — related items hook
+
+---
+
+## `sanitize.ts` — Simplified Stripping Rules
+
+Strip non-serializable values. No smart heuristics.
+
+**Rules:**
+1. Strip `typeof value === 'function'` — replace with `"[Function: <name>]"`
+2. Strip `typeof value === 'symbol'` — replace with `"[Symbol]"`
+3. Strip anything that causes `JSON.stringify` to throw
+
+**What NOT to do:**
+- Do NOT use capitalized function names as React component detection (false positives)
+- Do NOT rely on `$$typeof`
+- Do NOT attempt generic "React component detection" logic
+
+**Better approach:** During config loading, replace known icon imports (e.g., `FaRing`) with their string name before reaching sanitize.ts.
+
+---
+
+## Queue Package — What Gets Exposed [v1.5 — First Priority]
+
+Queue introspection comes before live Mongo in v1.5 because queues are architecture knowledge (stable, safe, high code-writing ROI), not runtime data.
+
+Five queues defined in `packages/queue/src/config.ts`. Three API patterns to document:
+```typescript
+// Pattern 1: addJob() — for subscription/lifecycle events
+import { addJob } from "@moix197/queue/server";
+await addJob("subscriptions", "cancel-expired", data, { attempts: 3 });
+
+// Pattern 2: QueueManager.addRecurringJob() — for cron registration
+await QueueManager.addRecurringJob(QUEUE_NAMES.SUBSCRIPTION, "cancel-expired", data, CRON_PATTERNS.EVERY_15_MINUTES);
+
+// Pattern 3: queueCustomEmail() — always use for emails (has sync fallback)
+import { queueCustomEmail } from "@moix197/mailer/src/queueAdapter";
+await queueCustomEmail({ to, subject, html });
+```
+
+---
+
+## `Dockerfile.mcp` (repo root)
+
+Same 3-stage pattern as `Dockerfile.realtime`.
+
+- **Stage 1 (deps):** Copy package files, `npm ci`
+- **Stage 2 (builder):** Copy `apps/mcp-server/src/`. Also copy `apps/base-app/src/data/{config,models,roles}/` and `packages/{helpers,base-ui,base-dashboard}/src/`. Run `npm run compile`.
+- **Stage 3 (runner):** Node 20 Alpine, non-root user. Copy `dist/`. Expose port 5050. `CMD ["node", "dist/index.js"]`.
+
+---
+
+## `docker-compose.mcp.yml` (repo root)
+
+Standalone — no dependency on main compose stack.
+
+```yaml
+services:
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    ports:
+      - "5050:5050"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_PORT: 5050
+      NODE_ENV: production
+      # Uncomment for v1.5:
+      # MCP_MONGO_URI: mongodb://...
+      # MCP_MONGO_ENABLED: "true"
+```
+
+---
+
+## `.mcp.json` Update
+
+```json
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["shadcn@latest", "mcp"]
+    },
+    "timioo": {
+      "command": "npx",
+      "args": ["tsx", "apps/mcp-server/src/index.ts"],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "NODE_ENV": "development"
+      }
+    }
+  }
+}
+```
+
+Config data lazy-loads on first tool/resource call (not at boot) to keep stdio handshake fast.
+
+---
+
+## Key Reference Files
+
+| File | Purpose |
+|------|---------|
+| `Dockerfile.realtime` | Pattern for `Dockerfile.mcp` |
+| `turbo.json` | Root turbo config — no changes needed for exclusion |
+| `apps/mcp-server/turbo.json` | Package-level turbo config (`extends: ["//"]`, empty tasks) — optional scaffolding for future overrides; not an exclusion mechanism |
+| `.github/workflows/ci.yml` | Add `--filter='!mcp-server'` to turbo build command |
+| `apps/base-app/src/data/config/configs.ts` | Config registry (`basicConfigs`, `dashboardConfig`, `getConfigByCategory`) |
+| `apps/base-app/src/data/roles/registry.ts` | Full `industryRoleRegistry` |
+| `apps/base-app/src/data/models/*.model.ts` | Source files for AST parser |
+| `packages/realtime-server/src/index.ts` | Pattern for env loading + transport selection |
+| `packages/helpers/src/` | Source for helper function extraction |
+| `packages/base-ui/src/` | Source for curated component API extraction |
+| `packages/base-dashboard/src/` | Source for dashboard hook extraction |
+| `packages/*/package.json` | Scanned for `list_packages` / `packages://registry` |
+| `packages/queue/src/config.ts` | Queue names + cron patterns (v1.5) |
+| `packages/queue/src/types.ts` | Job type interfaces (v1.5) |
+| `apps/base-app/src/config/scheduledJobs.ts` | Scheduled job registry (v1.5) |
+
+---
+
+## Verification
+
+### Mechanical Checks
+
+1. `npx tsx apps/mcp-server/src/index.ts` starts without errors (stdio mode)
+2. `/mcp` in Claude Code shows `timioo` server with all v1 tools listed
+3. `config://category/tasks` returns **summary view** (not full blob)
+4. `config://category/tasks/raw` returns full sanitized config
+5. `get_schema { model: "Task" }` returns AST-parsed schema with `_meta.sourceType: "ast-parsed"`
+6. `search_configs { query: "visibility" }` returns ranked snippets with `category + path + match + score`
+7. `npm run build` at monorepo root — turbo skips mcp-server (no `build` script defined; primary protection)
+8. `turbo run build --filter='mcp-server'` — skipped (no `build` script defined)
+9. `docker compose -f docker-compose.mcp.yml up` — healthy on port 5050
+10. `curl http://localhost:5050/health` → `{ "ok": true }`
+11. `query_tasks` without `MCP_MONGO_ENABLED=true` → `{ "err": true, "code": "DB_DISABLED" }`
+
+After v1.1:
+
+12. `list_packages` returns registry with `topExports` per package
+13. `packages://helpers` returns curated helper signatures with trust labels
+14. `get_component_api { component: "SolidButton" }` returns full prop interface
+
+### Failure-Mode Tests (Structured Error Validation)
+
+| Input | Expected error code |
+|-------|---------------------|
+| `get_config { category: "nonexistent" }` | `CATEGORY_NOT_FOUND` |
+| `get_schema { model: "FakeModel" }` | `MODEL_NOT_FOUND` |
+| `get_component_api { component: "UnknownWidget" }` | `COMPONENT_NOT_FOUND` |
+| `get_industry_config { industry: "!!badkey" }` | `INDUSTRY_NOT_FOUND` |
+| `query_tasks` with MCP_MONGO_ENABLED unset | `DB_DISABLED` |
+
+## CLAUDE.md Integration — Required Deliverable
+
+The MCP server is only useful if Claude reaches for it at the right moments. **Updating CLAUDE.md is a required step of v1 delivery**, not optional polish.
+
+### What to add to CLAUDE.md
+
+Add a new section titled `## MCP Server — When to Use Each Tool` with the following decision rules:
+
+| When you need to... | Use this |
+|---------------------|----------|
+| Understand what a config category does (hooks, RBAC, schema, access mirroring) | `explain_category { category }` |
+| Find where a symbol, helper, or model is defined | `find_owner { symbol }` |
+| Check RBAC permissions before writing auth logic | `get_rbac { industry }` |
+| Look up field names or indexes on a Mongo model | `get_schema { model }` |
+| Find which configs use a specific field or option | `search_configs { query, scope }` |
+| Compare how two industries differ | `diff_industry_configs { industryA, industryB }` — v1.1 |
+| Check if a helper already exists before writing one | `search_helpers { query }` — v1.1 |
+| Get props for a UI component | `get_component_api { component }` — v1.1 |
+
+**Mandatory call rules to include in CLAUDE.md:**
+- Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
+- Before writing any utility function, call `search_helpers` to check if it already exists in `@moix197/helpers`
+- Before reading a config file directly, try `get_config` first — it returns the sanitized summary faster
+- Use `mcp://guide` as the authoritative reference if unsure which tool to use
+
+> **Why this matters:** Without explicit instructions in CLAUDE.md, Claude will default to reading files directly, missing the synthesized context that `explain_category` provides, and potentially duplicating existing helpers.
+
+---
+
+### Claude-Facing Workflow Tests (Real Success Metrics)
+
+**RBAC queries:**
+- "What roles can update tasks in the weddings industry?" → lists owner/admin/projectDirector/projectLead
+- "Can a videographer create tasks?" → no, tasks:read only
+- "What fields can an editor read from tasks in weddings?" → exact fieldPermissions list
+
+**Schema queries:**
+- "What indexes does the Task model have?" → all compound indexes with fields
+- "What are valid values for TaskStatus?" → `todo | ready | in_progress | qa | review | done | canceled | need`
+
+**Config queries:**
+- "Show me lifecycle hooks for the weddings config" → describes beforeNew/afterNew/afterUpdate
+- "Where is visibility configured?" → search_configs returns ranked snippets, not full config dumps
+- "Explain the weddings config" → facts/inferences/notes with trust labels
+
+**Package and ownership queries (v1.1):**
+- "What helpers exist for working with dates?" → returns `getDateByKind`, `setDateByKind`, `parseDate`
+- "What props does SolidButton accept?" → full prop interface
+- "Which package owns useDashboardData?" → `find_owner` returns `@moix197/dashboard`
+- "Is there already a helper for slugifying strings?" → yes, `slugify(input: string): string`
+
+**Architecture queries:**
+- "What is the difference between `system.plans` and `plans`?" → explains system.X = global, X = tenant-scoped
+- "What env vars are needed for development?" → returns auth + mongo + realtime required vars
