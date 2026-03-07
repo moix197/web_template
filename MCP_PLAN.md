@@ -4,7 +4,7 @@
 
 Add a custom MCP server to the monorepo that exposes internal project knowledge — Mongo schemas, RBAC structure, SaaS config engine, industry configs, tenant rules, environment variable documentation, and curated internal package APIs — making it available to Claude Code locally.
 
-**Goal:** Claude reliably understands codebase rules, package APIs, and infrastructure patterns. Live DB access is secondary.
+**Goal:** Claude reliably understands codebase rules, package APIs, and infrastructure patterns without requiring full application runtime execution. Live DB access is secondary.
 
 **Constraints:**
 - Own app: `apps/mcp-server/` with own Docker image `Dockerfile.mcp`
@@ -13,6 +13,67 @@ Add a custom MCP server to the monorepo that exposes internal project knowledge 
 - LOCAL-ONLY primary use case; Docker is secondary
 - No mutating operations ever. All tools strictly read-only
 - Live MongoDB access deferred to v1.5+; if added, must be read-only connection
+
+---
+
+## Code Reuse Strategy
+
+The MCP server is not a reimplementation of Timioo's logic. It is a read-only introspection layer over the existing system.
+
+Whenever possible, the MCP should reuse Timioo's existing source-of-truth modules rather than duplicating logic. However, the MCP must remain lightweight and side-effect free, so reuse must follow strict rules.
+
+**Reuse Principle:** Reuse facts, but build new presentation and synthesis.
+
+Existing Timioo modules provide authoritative facts about the system: config registries, RBAC registry, model definitions, helper utilities, package metadata, queue definitions. The MCP layer then converts those facts into structured tool responses, summaries, ranked search results, synthesized explanations, and trust-labeled outputs.
+
+### Safe Reuse (Preferred)
+
+The MCP should reuse existing code when it is pure (no side effects), read-only, stable, and a single source of truth.
+
+| Module | Why reuse |
+|--------|-----------|
+| `basicConfigs` / `getConfigByCategory` | Canonical config registry |
+| `industryRoleRegistry` | RBAC source of truth |
+| `packages/*/package.json` | Authoritative package metadata |
+| `@moix197/helpers` | Pure utility functions |
+| Queue constants (`QUEUE_NAMES`, `CRON_PATTERNS`) | Architecture constants |
+
+Reusing these avoids divergence between the application and the MCP knowledge layer.
+
+### Reuse via Adapter (Recommended When Needed)
+
+Sometimes a module is correct but not MCP-ready. In those cases the MCP should wrap the module rather than duplicate it.
+
+| Module | MCP Adapter Purpose |
+|--------|---------------------|
+| Config registry | Sanitize non-serializable values |
+| Helpers | Expose only documented functions |
+| RBAC registry | Normalize permissions structure |
+| Model parsing | Transform AST output into MCP schema response |
+
+Adapters also add trust labels, structured error responses, and caching.
+
+### Do NOT Reuse Directly
+
+The MCP must never import modules that require the application runtime. Avoid modules that:
+
+- Perform database queries
+- Depend on Next.js runtime or request/session objects
+- Depend on React rendering
+- Trigger side effects
+- Require environment bootstrapping
+
+If information is needed from such modules, extract the static data source instead. For example: don't import `apps/base-app/src/lib/auth.ts` to get session logic — it depends on NextAuth request context. Instead, read `industryRoleRegistry` directly.
+
+### MCP-Specific Responsibilities
+
+The MCP codebase owns concerns that do not exist in the main application: tool registration, resource URIs, trust labels, structured error responses, caching, AST parsing, synthesis tools (`explain_category`, `find_owner`, etc.), and output shaping for LLM consumption. These stay MCP-specific.
+
+### Architecture Rule
+
+> The MCP should never become a second application runtime. It should remain: **thin + read-only + deterministic.**
+>
+> If you find yourself adding a runtime dependency to make a tool work, stop and find the static data source instead.
 
 ---
 
@@ -110,7 +171,7 @@ apps/mcp-server/src/
 │   ├── stdio.ts              # Primary: Claude Code local use via .mcp.json
 │   └── http.ts               # Secondary: Docker (+ /health endpoint)
 ├── loaders/
-│   ├── configLoader.ts       # tsx dynamic import; stubs @react-icons/* before import
+│   ├── configLoader.ts       # tsx dynamic import; stubs @react-icons/all-files/* before import
 │   ├── modelParser.ts        # AST-based parsing via ts-morph (NO Mongoose execution)
 │   ├── packageLoader.ts      # [v1.1] Shallow curated extraction from helpers/base-ui/dashboard
 │   └── mongoClient.ts        # [v1.5] Lazy read-only connection gated on MCP_MONGO_URI + MCP_MONGO_ENABLED
@@ -135,6 +196,10 @@ apps/mcp-server/src/
 └── utils/
     ├── sanitize.ts           # Strips functions/symbols/non-serializable values
     └── trustLabel.ts         # Attaches sourceType/confidence metadata to all tool outputs
+└── __tests__/
+    ├── sanitize.test.ts          # Pure function: functions/symbols/nested/circular
+    ├── configLoader.smoke.test.ts # Smoke: output shape, no React components, trust label present
+    └── explainCategory.test.ts   # Output shape: dataQuality complete vs partial
 ```
 
 ---
@@ -197,11 +262,11 @@ All expensive operations cached in memory. No re-parsing on every tool call.
 ## Import Strategy
 
 ### Configs (`configLoader.ts`)
-Use `tsx` dynamic import with module stub to intercept `@react-icons/*` before config files load.
+Use `tsx` dynamic import with module stub to intercept `@react-icons/all-files/*` before config files load.
 
-Stub pattern: register a custom resolver that maps `@react-icons/*` → a no-op stub (`() => null`) before any dynamic import.
+Stub pattern: register a custom resolver that maps `@react-icons/all-files/*` → a no-op stub (`() => null`) before any dynamic import.
 
-For Docker: use `esbuild` to pre-bundle configs with `@react-icons/*` marked external, resolving to stubs at runtime.
+For Docker: use `esbuild` to pre-bundle configs with `@react-icons/all-files/*` marked external, resolving to stubs at runtime.
 
 **Start here. Build nothing else first.**
 
@@ -211,7 +276,7 @@ The tsx + module stub approach is the highest-risk piece of v1. Whether tsx's mo
 
 **Proof-of-concept acceptance criteria:**
 1. Create a minimal `poc/configLoader.poc.ts` (not part of the final server)
-2. Import one known config file that uses `@react-icons/*` via tsx dynamic import with the stub registered
+2. Import one known config file that uses `@react-icons/all-files/*` via tsx dynamic import with the stub registered
 3. Confirm the config object loads without a "Cannot find module" error
 4. Confirm the icon field in the output is the stub value (not a real React component)
 
@@ -676,7 +741,7 @@ Strip non-serializable values. No smart heuristics.
 - Do NOT rely on `$$typeof`
 - Do NOT attempt generic "React component detection" logic
 
-**Better approach:** During config loading, replace known icon imports (e.g., `FaRing`) with their string name before reaching sanitize.ts.
+**Better approach:** During config loading, replace known icon imports (e.g., `FaRing` from `@react-icons/all-files/fa/FaRing`) with their string name before reaching sanitize.ts.
 
 ---
 
@@ -812,6 +877,47 @@ After v1.1:
 | `get_industry_config { industry: "!!badkey" }` | `INDUSTRY_NOT_FOUND` |
 | `query_tasks` with MCP_MONGO_ENABLED unset | `DB_DISABLED` |
 
+## Automated Tests
+
+**What to test and why:**
+
+| File | Why | Key cases |
+|------|-----|-----------|
+| `sanitize.ts` | Pure fn, no deps; wrong = silent corruption of all outputs | functions → `[Function: name]`, symbols → `[Symbol]`, nested objects, circular refs don't throw |
+| `configLoader.smoke.ts` | tsx+stub is highest-risk; stub failure = silently wrong data everywhere | one real config loads, no React component in output, trust label present, icon field is stub value |
+| `explainCategory.ts` | Most-relied-on tool; malformed output = downstream failures | `dataQuality: "complete"` when all 3 sources resolve, `"partial"` when one missing, `notes` populated on partial |
+
+**What NOT to test:**
+- Resource URI handlers — thin wrappers over cache; testing = testing the cache twice
+- `find_owner` lookup — if index builds correctly the lookup is trivial
+- Tool registration — covered by mechanical check (server starts + `/mcp` lists tools)
+
+**Test location:** `apps/mcp-server/src/__tests__/`
+
+**Runner:** Vitest (same as rest of monorepo). Add to `apps/mcp-server/package.json`:
+```json
+"scripts": {
+  "test": "vitest run"
+},
+"devDependencies": {
+  "vitest": "..."
+}
+```
+
+**configLoader smoke test pattern** (DI mock — never imports real configs at test time):
+```typescript
+// Mock the dynamic import result to return a known fixture
+// Assert: no functions in output, no React components, _meta.sourceType present
+```
+
+**explainCategory test pattern** (inject stub loaders):
+```typescript
+// Complete: all three stubs (config, schema, RBAC) return data → dataQuality === "complete"
+// Partial: schema stub returns null → dataQuality === "partial", notes array non-empty
+```
+
+---
+
 ## CLAUDE.md Integration — Required Deliverable
 
 The MCP server is only useful if Claude reaches for it at the right moments. **Updating CLAUDE.md is a required step of v1 delivery**, not optional polish.
@@ -866,3 +972,88 @@ Add a new section titled `## MCP Server — When to Use Each Tool` with the foll
 **Architecture queries:**
 - "What is the difference between `system.plans` and `plans`?" → explains system.X = global, X = tenant-scoped
 - "What env vars are needed for development?" → returns auth + mongo + realtime required vars
+
+---
+
+## Execution Plan — Session Breakdown
+
+Each session has a tightly scoped context paste and a single verifiable exit criterion. Do not proceed to the next session until the current exit criterion is met.
+
+---
+
+### Session 1 — POC Gate
+
+**Context to paste:** `Import Strategy` section only (Configs subsection + Proof-of-concept acceptance criteria).
+
+**Instruction:**
+> Build only `poc/configLoader.poc.ts`. Do not create any other files. Stop and report results against the 4 acceptance criteria defined in the Import Strategy section.
+
+**Exit criteria (all 4 must pass):**
+1. `poc/configLoader.poc.ts` exists and is runnable via `npx tsx`
+2. One known config file that uses `@react-icons/all-files/*` loads via dynamic import with the stub registered
+3. No "Cannot find module" error during import
+4. Icon field in output is the stub value, not a real React component
+
+**If POC fails:** Switch to esbuild pre-bundling for both local and Docker modes. Do not scaffold the server until one approach is confirmed working.
+
+---
+
+### Session 2 — Scaffolding
+
+**Context to paste:** `Directory Structure` section + `apps/mcp-server/package.json` section + `.mcp.json Update` section + `Dockerfile.mcp` and `docker-compose.mcp.yml` sections.
+
+**Instruction:**
+> Scaffold the full app directory structure and get the server starting cleanly in stdio mode. No business logic, no tools, no resources — only the server entry point, transport wiring, and health endpoint. Stop when the exit criterion is met.
+
+**Exit criteria:**
+- `npx tsx apps/mcp-server/src/index.ts` starts without errors in stdio mode
+
+---
+
+### Session 3 — Config + RBAC
+
+**Context to paste:** `Configs (configLoader.ts)` subsection + `Caching Rules` section + `Config Resources` subsection + `RBAC Resources` subsection + `v1 Tools` section (config and RBAC tools only) + `sanitize.ts` section + `Trust Labels` section + Mechanical Checks 1–4.
+
+**Instruction:**
+> Implement the config and RBAC layers only. No schema parsing, no synthesis tools. Stop when all exit criteria pass.
+
+**Exit criteria (Mechanical Checks 1–4):**
+1. `npx tsx apps/mcp-server/src/index.ts` starts without errors (stdio mode)
+2. `/mcp` in Claude Code shows `timioo` server with all v1 tools listed
+3. `config://category/tasks` returns **summary view** (not full blob)
+4. `config://category/tasks/raw` returns full sanitized config
+5. `get_rbac { industry: "weddings" }` returns the correct role list (owner, admin, projectDirector, projectLead, videographer, editor) — RBAC layer sanity check
+
+> **Note:** Check 5 is added here to verify the RBAC layer is functional, not deferred to Session 4's workflow tests.
+
+---
+
+### Session 4 — Schema + Synthesis
+
+**Context to paste:** `Models (modelParser.ts)` subsection + `Schema Resources` subsection + `search_configs Tool` section + `explain_category Tool` section + `find_owner Tool` section + `cache_bust` tool spec + Mechanical Checks 5–6 + all of `Claude-Facing Workflow Tests`.
+
+**Instruction:**
+> Implement schema parsing and all synthesis tools (`explain_category`, `search_configs`, `find_owner`, `cache_bust`). Stop when all exit criteria pass.
+
+**Exit criteria:**
+- Mechanical Check 5: `get_schema { model: "Task" }` returns AST-parsed schema with `_meta.sourceType: "ast-parsed"`
+- Mechanical Check 6: `search_configs { query: "visibility" }` returns ranked snippets with `category + path + match + score`
+- All Claude-facing workflow tests pass (RBAC queries, schema queries, config queries, ownership queries)
+- `sanitize.test.ts` passes (all 4 cases: function replacement, symbol replacement, nested objects, circular refs)
+- `explainCategory.test.ts` passes (complete + partial dataQuality cases)
+
+**Do not move to Session 5 until every workflow test returns a correct answer.**
+
+---
+
+### Session 5 — CI + CLAUDE.md
+
+**Context to paste:** `CI/CD Exclusion` section + `CLAUDE.md Integration — Required Deliverable` section.
+
+**Instruction:**
+> Add the CI filter guard and write the CLAUDE.md section. These are required v1 deliverables — the MCP server is not considered shipped until both are done.
+
+**Exit criteria:**
+- `npm run build` at monorepo root — turbo skips `mcp-server` (no `build` script)
+- `turbo run build --filter='mcp-server'` — skipped (no `build` script)
+- `CLAUDE.md` contains the `## MCP Server — When to Use Each Tool` section with all decision rules and mandatory call rules defined in the plan
