@@ -49,6 +49,7 @@ import membershipsConfig from "./data/config/memberships";
 import interestsConfig from "./data/config/interests";
 import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
+import deliverablesConfig from "@/data/config/deliverables";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
@@ -77,6 +78,7 @@ const configMetadata: Record<string, any> = {
     weddings: { icon: (weddings.data as any)?.icon },
     interests: { icon: (interestsConfig.data as any)?.icon },
     addons: { icon: (addonsConfig.data as any)?.icon },
+    deliverables: { icon: (deliverablesConfig.data as any)?.icon },
     notifications: { icon: (notificationsConfig.data as any)?.icon },
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
     invoices: { icon: (invoicesConfig.data as any)?.icon },
@@ -348,6 +350,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "applied_addons",
                                     "tasks",
                                     "interests",
+                                    "deliverables",
+                                    "applied_deliverables",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),

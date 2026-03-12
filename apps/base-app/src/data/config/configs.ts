@@ -25,6 +25,8 @@ import addons from "./addons";
 import applied_addons from "./applied_addons";
 import applied_expenses from "./applied_expenses";
 import applied_plans from "./applied_plans";
+import deliverables from "./deliverables";
+import applied_deliverables from "./applied_deliverables";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
@@ -62,6 +64,8 @@ const basicConfigs = {
     applied_addons,
     applied_expenses,
     applied_plans,
+    deliverables,
+    applied_deliverables,
     filterPresets,
     fileSystem,
     relationships,
@@ -101,6 +105,8 @@ const dashboardConfig = {
         tasks: wedding_videography_tasks,
         weddings,
         interests,
+        deliverables,
+        applied_deliverables,
     },
     system: { books },
     gyms: { transactions },

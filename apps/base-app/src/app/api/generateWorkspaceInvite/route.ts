@@ -1,10 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
+import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { generateInviteToken } from "@moix197/helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail } from "@moix197/mailer";
 
@@ -72,6 +73,27 @@ async function create(req: Request): Promise<CreateResponse> {
     });
 
     const finalValues = result.resultValues;
+
+    // Guard 1: Check if invited user is already a tenant member
+    const existingMember = await getDataFromDb({
+        category: "userTenants",
+        data: { tenantId: finalValues.tenantId, "display.email": finalValues.account },
+        models: basicModels,
+    });
+    if (existingMember?.length > 0) {
+        throw new Error("This user is already a member of this workspace");
+    }
+
+    // Guard 2: Atomically find and revoke any pending invite for this email.
+    // Using findOneAndUpdate (not read+write) to avoid a race condition where the
+    // user accepts their invite between our read and our update.
+    await findOneAndUpdateInDb({
+        category: "invites",
+        filter: { tenantId: finalValues.tenantId, account: finalValues.account, status: "pending" },
+        update: { status: "revoked" },
+        models: basicModels,
+    });
+
     const { token, tokenHash } = generateInviteToken();
     finalValues.tokenHash = tokenHash;
 
@@ -88,6 +110,13 @@ async function create(req: Request): Promise<CreateResponse> {
         category: body.category,
         data: finalValues,
         models: basicModels,
+    });
+
+    await secureBroadcast({
+        event: "category:itemCreated",
+        category: body.category,
+        itemId: insertedItem._id?.toString() || "",
+        tenantId: (finalValues.tenantId as string) || "",
     });
 
     //TODO RETURN TOKEN AND JOIN CLAIM URL

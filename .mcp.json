@@ -3,6 +3,14 @@
         "shadcn": {
             "command": "npx",
             "args": ["shadcn@latest", "mcp"]
+        },
+        "timioo": {
+            "command": "npx",
+            "args": ["tsx", "apps/mcp-server/src/index.ts"],
+            "env": {
+                "MCP_TRANSPORT": "stdio",
+                "NODE_ENV": "development"
+            }
         }
     }
 }

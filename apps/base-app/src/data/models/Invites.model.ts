@@ -41,6 +41,9 @@ const InviteSchema = new Schema<InviteDoc>(
     { timestamps: true }
 );
 
+// Compound index for atomic pending-invite lookups by tenant + email
+InviteSchema.index({ tenantId: 1, account: 1, status: 1 });
+
 const Invite = models.Invite || model<InviteDoc>("Invite", InviteSchema);
 
 export default Invite;

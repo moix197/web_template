@@ -8,6 +8,15 @@
 - **Reuse Hooks** Prefer existing hooks over local state logic when a hook already exists.
 - Inspect an existing implementation of a similar category or route before introducing a new pattern
 - When unsure, prefer consistency with the existing codebase over introducing new patterns or abstractions.
+- **Small focused functions** — functions should do one thing. 
+  If a function exceeds ~30 lines, it's doing too much. Break it into 
+  smaller named functions that describe what they do.
+- **Separation of concerns** — don't mix data fetching, transformation, 
+  validation, and side effects in the same function. Each step should be 
+  independently readable and ideally reusable.
+- **Name functions after what they do, not how they do it** — 
+  `getActiveTenantConfig()` not `processData()`. If you can't name it 
+  clearly, the function is probably doing too much.
 
 ## 1. Architecture Overview
 
@@ -74,9 +83,7 @@ When implementing a feature:
 
 ## 6. MCP Server — When to Use Each Tool
 
-> **The timioo MCP server (v1) is not yet built.** Tools listed below will be available after v1 ships. Until then, read source files directly.
-
-Once v1 ships:
+The timioo MCP server (v1) is built and available. Use `mcp://guide` as the authoritative reference if unsure which tool to use.
 
 | When you need to... | Use this |
 |---|---|
@@ -89,7 +96,11 @@ Once v1 ships:
 | Check if a helper already exists before writing one | `search_helpers { query }` — v1.1 |
 | Get props for a UI component | `get_component_api { component }` — v1.1 |
 
-Mandatory rules (activate after v1): before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories; before writing any utility function, call `search_helpers`; before reading a config file directly, try `get_config` first.
+**Mandatory call rules:**
+- Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
+- Before writing any utility function, call `search_helpers` to check if it already exists in `@moix197/helpers`
+- Before reading a config file directly, try `get_config` first — it returns the sanitized summary faster
+- Use `mcp://guide` as the authoritative reference if unsure which tool to use
 
 shadcn MCP is available now: use `mcp__shadcn__search_items_in_registries` before building any new UI component from scratch.
 
