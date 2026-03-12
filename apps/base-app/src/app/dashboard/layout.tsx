@@ -130,11 +130,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const navItems = [
     {
       href: `/dashboard/${activeTenant?.slug}`,
-      label: "Homee",
+      label: "Home",
       menuPosition: 0,
       icon: FaHome,
       categoryKey: "home",
       routeCategory: "home",
+      navOrder: 1,
     },
     ...Object.entries(
       config as Record<
