@@ -17,6 +17,16 @@
 - **Name functions after what they do, not how they do it** — 
   `getActiveTenantConfig()` not `processData()`. If you can't name it 
   clearly, the function is probably doing too much.
+- Use the timioo MCP server to gather context:
+   - `explain_category` for any category you will touch
+   - `get_rbac` before any auth or permissions work
+   - `search_configs` before searching files for where something is configured
+   - `find_owner` before searching files for where a symbol lives
+   - `get_schema` before reading any model file directly
+- **Never read config, model, RBAC, or route files directly until MCP tools 
+have been called first and returned insufficient information.**
+- Skipping MCP tools to read files directly is always wrong, even for 
+analysis or planning tasks.
 
 ## 1. Architecture Overview
 
@@ -81,7 +91,16 @@ When implementing a feature:
 5. Make minimal changes rather than large refactors
 6. Preserve existing behavior unless explicitly asked to change it
 
-## 6. MCP Server — When to Use Each Tool
+## 6. MCP Server — Mandatory Usage — When to Use Each Tool
+
+MCP tools are the primary source of truth for architecture understanding. 
+File reading is a fallback for when MCP tools return insufficient detail.
+
+**Required before any task:**
+- Analysis or refactor task → `explain_category` on all affected categories first
+- Any utility function → `search_helpers` before writing anything  
+- Any auth/permissions work → `get_rbac` before writing anything
+- Any config question → `get_config` before opening any file
 
 The timioo MCP server (v1) is built and available. Use `mcp://guide` as the authoritative reference if unsure which tool to use.
 
