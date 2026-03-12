@@ -13,7 +13,7 @@ const videography_projects = {
     icon: FaCamera,
     //icon: FaLayerGroup,
     scope: "all",
-    menuPosition: 1, // Position in nav
+    navOrder: 2, // Position in nav
   },
 
   // Enable assigned view toggle

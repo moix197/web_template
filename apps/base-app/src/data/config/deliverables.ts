@@ -7,6 +7,7 @@ const deliverables = {
     pluralName: "Deliverables",
     icon: FaFileAlt,
     scope: "all",
+    navOrder: 4,
   },
   postCreationBehavior: {
     action: "redirect",
