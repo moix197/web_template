@@ -94,7 +94,13 @@ function SideNav({
 
     // Organize nav items into top-level and nested
     const { topLevelItems, childrenMap } = useMemo(() => {
-        const topLevel = navItems.filter((item) => !item.navParent);
+        const topLevel = navItems
+            .filter((item) => !item.navParent)
+            .sort((a, b) => {
+                const getOrder = (navOrder?: number) =>
+                    navOrder === undefined ? Infinity : navOrder;
+                return getOrder(a.navOrder) - getOrder(b.navOrder);
+            });
         const childMap = navItems.reduce(
             (acc, item) => {
                 if (item.navParent) {

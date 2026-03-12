@@ -60,6 +60,21 @@ export const ConnectionStatusValues = ["connected", "disconnected"] as const;
 export type ConnectionStatus = (typeof ConnectionStatusValues)[number];
 
 // =============================================
+// DELIVERABLE STATUS
+// For applied deliverable delivery workflow
+// Models: AppliedDeliverable
+// draft → in_progress → sent → approved (or revision → in_progress)
+// =============================================
+export const DeliverableStatusValues = [
+    "draft",
+    "in_progress",
+    "sent",
+    "approved",
+    "revision",
+] as const;
+export type DeliverableStatus = (typeof DeliverableStatusValues)[number];
+
+// =============================================
 // UNIVERSAL HELPER FUNCTIONS
 // These work across all status types
 // =============================================

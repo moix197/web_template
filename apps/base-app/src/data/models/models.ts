@@ -27,6 +27,8 @@ import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
 import AppliedExpense from "./AppliedExpense.model";
 import AppliedPlan from "./AppliedPlan.model";
+import Deliverable from "./Deliverable.model";
+import AppliedDeliverable from "./AppliedDeliverable.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
 import VerificationTokenModel from "./VerificationToken.model";
@@ -67,6 +69,8 @@ const basicModels = {
     filterPresets: FilterPreset,
     verificationTokens: VerificationTokenModel,
     relationships: Relationship,
+    deliverables: Deliverable,
+    applied_deliverables: AppliedDeliverable,
     //usage: Usage,
 };
 

@@ -246,6 +246,30 @@ async function addItemsWithTransaction({
     );
 }
 
+interface FindOneAndUpdateInDbProps {
+    category: string;
+    filter: any;
+    update: any;
+    models: any;
+    modelKey?: string;
+}
+
+async function findOneAndUpdateInDb({
+    category,
+    filter,
+    update,
+    models,
+    modelKey,
+}: FindOneAndUpdateInDbProps) {
+    const actualModelKey = modelKey || category;
+    transformObjectIds(filter);
+    return models[actualModelKey].findOneAndUpdate(
+        filter,
+        { $set: update },
+        { new: false },
+    );
+}
+
 async function checkIfItemExistsOnDb({
     category,
     data,
@@ -402,4 +426,5 @@ export {
     addItemsWithTransaction,
     checkIfItemExistsOnDb,
     getTenantsForUser,
+    findOneAndUpdateInDb,
 };

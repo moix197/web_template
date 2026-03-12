@@ -26,6 +26,12 @@ Whenever possible, the MCP should reuse Timioo's existing source-of-truth module
 
 Existing Timioo modules provide authoritative facts about the system: config registries, RBAC registry, model definitions, helper utilities, package metadata, queue definitions. The MCP layer then converts those facts into structured tool responses, summaries, ranked search results, synthesized explanations, and trust-labeled outputs.
 
+**Dynamic over enumerated** — MCP tools must never hardcode lists of 
+config properties, hook names, field names, or permission keys. 
+Always derive them from the source data structure at runtime. 
+Hardcoded enumerations create maintenance debt and will silently 
+omit new additions.
+
 ### Safe Reuse (Preferred)
 
 The MCP should reuse existing code when it is pure (no side effects), read-only, stable, and a single source of truth.
@@ -981,7 +987,7 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 
 ---
 
-### Session 1 — POC Gate
+### Session 1 — POC Gate [DONE]
 
 **Context to paste:** `Import Strategy` section only (Configs subsection + Proof-of-concept acceptance criteria).
 
@@ -998,7 +1004,7 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 
 ---
 
-### Session 2 — Scaffolding
+### Session 2 — Scaffolding [DONE]
 
 **Context to paste:** `Directory Structure` section + `apps/mcp-server/package.json` section + `.mcp.json Update` section + `Dockerfile.mcp` and `docker-compose.mcp.yml` sections.
 
@@ -1010,7 +1016,7 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 
 ---
 
-### Session 3 — Config + RBAC
+### Session 3 — Config + RBAC — [DONE]
 
 **Context to paste:** `Configs (configLoader.ts)` subsection + `Caching Rules` section + `Config Resources` subsection + `RBAC Resources` subsection + `v1 Tools` section (config and RBAC tools only) + `sanitize.ts` section + `Trust Labels` section + Mechanical Checks 1–4.
 
@@ -1028,7 +1034,7 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 
 ---
 
-### Session 4 — Schema + Synthesis
+### Session 4 — Schema + Synthesis - [DONE]
 
 **Context to paste:** `Models (modelParser.ts)` subsection + `Schema Resources` subsection + `search_configs Tool` section + `explain_category Tool` section + `find_owner Tool` section + `cache_bust` tool spec + Mechanical Checks 5–6 + all of `Claude-Facing Workflow Tests`.
 
@@ -1057,3 +1063,18 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 - `npm run build` at monorepo root — turbo skips `mcp-server` (no `build` script)
 - `turbo run build --filter='mcp-server'` — skipped (no `build` script)
 - `CLAUDE.md` contains the `## MCP Server — When to Use Each Tool` section with all decision rules and mandatory call rules defined in the plan
+
+### Session 6 — v1.1: Package APIs + Infrastructure Docs
+**Context to paste:** v1.1 sections (packageLoader, package resources, 
+env resources, tenant resources, v1.1 tools)
+Exit criteria: list_packages, packages://helpers, get_component_api, 
+diff_industry_configs all pass
+
+### Session 7 — v1.5: Queue Introspection
+**Context to paste:** Queue Package section + queue resources + v1.5 tools (queue only)
+Exit criteria: get_queue_info returns correct queue structure
+
+### Session 8 — v1.5: Live DB (deferred)
+**Context to paste:** mongoClient section + query_tasks spec
+Exit criteria: query_tasks works with MCP_MONGO_ENABLED=true, 
+returns DB_DISABLED without it

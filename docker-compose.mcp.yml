@@ -1,0 +1,11 @@
+services:
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    ports:
+      - "5050:5050"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_PORT: 5050
+      NODE_ENV: production
