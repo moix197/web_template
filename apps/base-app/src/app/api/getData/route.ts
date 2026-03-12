@@ -18,34 +18,23 @@ import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 
-async function getDataRoute(req: Request): Promise<any> {
-    const { searchParams } = new URL(req.url);
-    const paramsObject = Object.fromEntries(searchParams.entries());
-    const {
-        category,
-        data,
-        activeTenantId,
-        filters,
-        parentItemId,
-        parentCategory,
-    } = paramsObject;
-    let dataFromDb;
+const SKIPPED_CATEGORIES = [
+    "tenants",
+    /*"users",
+    "userTenants",*/
+    //"invites",
+];
 
-    const skippedCategoriesFromTenantRole = [
-        "tenants",
-        /*"users",
-        "userTenants",*/
-        //"invites",
-    ];
-
-    //const allowedTenantRoles =
-    //	category == "tenants" || category == "users" ? [] : ["owner", "user"];
-
-    const { userToken, userTenant } = await requireUserWithRole({
+// IMPORTANT: getData uses the actual data category (not "userTenants") as the
+// requireUserWithRole `category` parameter — unlike write routes. Read routes
+// do not write to userTenants; they read data scoped by tenantId. See CLAUDE.md §3.
+async function resolveAuth(req: Request, params: Record<string, string>) {
+    const { category, activeTenantId } = params;
+    return requireUserWithRole({
         req,
         action: "read",
         allowedSystemRoles: ["owner", "user", "viewer"],
-        requiredPermissions: skippedCategoriesFromTenantRole.includes(category)
+        requiredPermissions: SKIPPED_CATEGORIES.includes(category)
             ? []
             : [`${category}:read`],
         category: category,
@@ -54,6 +43,14 @@ async function getDataRoute(req: Request): Promise<any> {
             path: "tenantId",
         },
     });
+}
+
+function resolveContext(
+    params: Record<string, string>,
+    userTenant: any,
+    userToken: any,
+) {
+    const { category, filters, parentCategory } = params;
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry,
@@ -71,35 +68,18 @@ async function getDataRoute(req: Request): Promise<any> {
             categoryName: category,
             industry: userTenant?.tenantId?.industry,
             tenantRoleKey: userTenant?.role,
-            parentCategory: parentCategory, // ← For scope-based permissions
+            parentCategory, // ← For scope-based permissions
         },
     );
 
-    // Early return if no fields allowed
-    if (
-        !skippedCategoriesFromTenantRole.includes(category) &&
-        readAllowed.size === 0 &&
-        category !== "roles"
-    ) {
-        return {
-            result: {
-                message: `No readable fields for ${category}`,
-                value: [],
-                allowed: false,
-            },
-        };
-    }
-
     const select = [...readAllowed, "_id"].join(" ");
 
-    // Prepare visibility filtering
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
         cfgForCat,
         userTenant,
         userToken,
     );
 
-    // Parse filters and sorting from URL parameters
     let { filterQuery, sortObject } = parseFiltersAndSort(filters);
 
     // ============================================
@@ -115,199 +95,291 @@ async function getDataRoute(req: Request): Promise<any> {
         filterQuery, // Frontend filters (potentially malicious)
     );
 
-    if (category == "roles") {
-        // Return role options for the user's tenant industry
+    return {
+        activeTenantConfigs,
+        cfgForCat,
+        readAllowed,
+        select,
+        visibilityContext,
+        visibilityConfig,
+        filterQuery,
+        sortObject,
+    };
+}
 
-        dataFromDb = getRoleOptionsForIndustry(userTenant?.tenantId?.industry);
-    } else if (category == "tenants") {
-        dataFromDb = await getTenantsForUser(userToken.id);
-        // Apply filters to tenants result if needed
-        /*if (Object.keys(filterQuery).length > 0) {
-            dataFromDb = dataFromDb.filter((item) => {
-                return Object.keys(filterQuery).every((key) => {
-                    const regex = new RegExp(
-                        filterQuery[key].$regex,
-                        filterQuery[key].$options
-                    );
-                    return regex.test(item[key] || "");
-                });
-            });
-        }*/
-    } else if (category == "subscriptions") {
-        const finalData = JSON.parse(filters);
+// ============================================
+// Fetch param types
+// ============================================
 
-        const userOrOwner =
-            finalData?.parent_id == activeTenantId
-                ? { ...finalData }
-                : { tenantId: activeTenantId };
+interface FetchDataParams {
+    category: string;
+    data: string | undefined;
+    activeTenantId: string;
+    filters: string;
+    userToken: any;
+    userTenant: any;
+    cfgForCat: any;
+    select: string;
+    filterQuery: Record<string, any>;
+    sortObject: Record<string, any>;
+    visibilityContext: VisibilityContext | undefined;
+    visibilityConfig: any;
+}
 
-        const modelKey = cfgForCat?.data?.model;
-        dataFromDb = await getDataFromDb({
-            category,
-            data: { ...userOrOwner, ...filterQuery },
-            models: basicModels,
+type DataFetcher = (params: FetchDataParams) => Promise<any>;
+
+// ============================================
+// Per-category fetcher functions
+// ============================================
+
+function fetchRoles(params: FetchDataParams) {
+    return Promise.resolve(
+        getRoleOptionsForIndustry(params.userTenant?.tenantId?.industry),
+    );
+}
+
+async function fetchTenants(params: FetchDataParams) {
+    return getTenantsForUser(params.userToken.id);
+}
+
+async function fetchSubscriptions(params: FetchDataParams) {
+    const { category, filters, activeTenantId, cfgForCat, select,
+        filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
+    const finalData = JSON.parse(filters);
+    const userOrOwner =
+        finalData?.parent_id == activeTenantId
+            ? { ...finalData }
+            : { tenantId: activeTenantId };
+    return getDataFromDb({
+        category,
+        data: { ...userOrOwner, ...filterQuery },
+        models: basicModels,
+        select,
+        modelKey: cfgForCat?.data?.model,
+        visibilityContext,
+        visibilityConfig,
+        sort: sortObject,
+    });
+}
+
+async function fetchCheckoutSessions(params: FetchDataParams) {
+    const { category, filters, activeTenantId, cfgForCat, select,
+        filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
+    const finalData = JSON.parse(filters);
+    const userOrOwner =
+        finalData?.billToId == activeTenantId
+            ? { ...finalData }
+            : { tenantId: activeTenantId };
+    return getDataFromDb({
+        category,
+        data: { ...userOrOwner, ...filterQuery },
+        models: basicModels,
+        select,
+        modelKey: cfgForCat?.data?.model,
+        visibilityContext,
+        visibilityConfig,
+        sort: sortObject,
+    });
+}
+
+async function fetchFileSystem(params: FetchDataParams) {
+    const { filters, activeTenantId, data, select, userTenant } = params;
+    const finalData = filters ? JSON.parse(filters) : {};
+    const { parentCategory, parentItemId, ...otherFilters } = finalData;
+
+    if (parentCategory && parentItemId) {
+        return fetchFileSystemWithParent({
+            parentCategory,
+            parentItemId,
+            otherFilters,
+            activeTenantId,
             select,
-            modelKey,
-            visibilityContext,
-            visibilityConfig,
-            sort: sortObject,
+            userTenant,
         });
-    } else if (category == "checkoutSessions") {
-        const finalData = JSON.parse(filters);
+    }
 
-        const userOrOwner =
-            finalData?.billToId == activeTenantId
-                ? { ...finalData }
-                : { tenantId: activeTenantId };
+    return getDataFromDb({
+        category: "fileSystem",
+        data: {
+            tenantId: activeTenantId,
+            ...(typeof data === "string" ? JSON.parse(data) : data),
+            ...params.filterQuery,
+        },
+        models: basicModels,
+        select,
+    });
+}
 
-        const modelKey = cfgForCat?.data?.model;
-        dataFromDb = await getDataFromDb({
-            category,
-            data: { ...userOrOwner, ...filterQuery },
+async function fetchFileSystemWithParent({
+    parentCategory,
+    parentItemId,
+    otherFilters,
+    activeTenantId,
+    select,
+    userTenant,
+}: {
+    parentCategory: string;
+    parentItemId: string;
+    otherFilters: Record<string, any>;
+    activeTenantId: string;
+    select: string;
+    userTenant: any;
+}) {
+    try {
+        // Step 1: Check if parent item exists
+        const parentItem = await checkIfItemExistsOnDb({
+            category: parentCategory,
+            data: { _id: parentItemId },
             models: basicModels,
-            select,
-            modelKey,
-            visibilityContext,
-            visibilityConfig,
-            sort: sortObject,
+            skipNotFound: false,
         });
-    } else if (category == "fileSystem") {
-        // FileSystem access is controlled by parent item permissions
-        // User must have access to the parent item (e.g., project) to see its files
-        const finalData = filters ? JSON.parse(filters) : {};
-        const { parentCategory, parentItemId, ...otherFilters } = finalData;
 
-        if (parentCategory && parentItemId) {
-            try {
-                // Step 1: Check if parent item exists
-                const parentItem = await checkIfItemExistsOnDb({
-                    category: parentCategory,
-                    data: { _id: parentItemId },
-                    models: basicModels,
-                    skipNotFound: false,
-                });
+        // Step 2: Check if user has access to parent item
+        const hasAccess = await checkUpdatePermission({
+            userId: userTenant._id.toString(),
+            category: parentCategory,
+            itemId: parentItemId,
+            tenantId: userTenant.tenantId._id
+                ? userTenant.tenantId._id.toString()
+                : userTenant.tenantId.toString(),
+            models: basicModels,
+            item: parentItem,
+            userRole: userTenant.role,
+            industry: userTenant.tenantId.industry,
+        });
 
-                // Step 2: Check if user has access to parent item
-                const hasAccess = await checkUpdatePermission({
-                    userId: userTenant._id.toString(),
-                    category: parentCategory,
-                    itemId: parentItemId,
-                    tenantId: userTenant.tenantId._id
-                        ? userTenant.tenantId._id.toString()
-                        : userTenant.tenantId.toString(),
-                    models: basicModels,
-                    item: parentItem,
-                    userRole: userTenant.role,
-                    industry: userTenant.tenantId.industry,
-                });
-
-                if (!hasAccess) {
-                    // No access to parent = no files returned
-                    dataFromDb = [];
-                } else {
-                    // User has access - return files for this parent item
-                    const pathPattern = `^${parentCategory}/${parentItemId}/`;
-                    dataFromDb = await getDataFromDb({
-                        category: "fileSystems",
-                        data: {
-                            tenantId: activeTenantId,
-                            isDirectory: false,
-                            $or: [
-                                { name: parentItemId },
-                                { rootName: parentItemId },
-                            ],
-                            ...otherFilters,
-                        },
-                        models: basicModels,
-                        select,
-                    });
-                }
-            } catch (error) {
-                // Parent item not found or access check failed
-                console.error("FileSystem access check error:", error);
-                dataFromDb = [];
-            }
-        } else {
-            // No parent validation - use standard filters (for backwards compatibility)
-            dataFromDb = await getDataFromDb({
-                category: "fileSystem",
-                data: {
-                    tenantId: activeTenantId,
-                    ...(typeof data === "string" ? JSON.parse(data) : data),
-                    ...filterQuery,
-                },
-                models: basicModels,
-                select,
-            });
+        if (!hasAccess) {
+            return [];
         }
-    } else {
-        const modelKey = cfgForCat?.data?.model;
 
-        dataFromDb = await getDataFromDb({
-            category,
+        return getDataFromDb({
+            category: "fileSystems",
             data: {
                 tenantId: activeTenantId,
-                ...(typeof data === "string" ? JSON.parse(data) : data),
-                ...filterQuery,
+                isDirectory: false,
+                $or: [
+                    { name: parentItemId },
+                    { rootName: parentItemId },
+                ],
+                ...otherFilters,
             },
             models: basicModels,
             select,
-            modelKey,
-            visibilityContext,
-            visibilityConfig,
-            categoryConfig: cfgForCat,
-            sort: sortObject,
         });
+    } catch (error) {
+        console.error("FileSystem access check error:", error);
+        return [];
     }
+}
 
-    // Apply array filtering if configured (for related items with nested arrays)
-    // Backend-driven: Looks up arrayFilter from parent category's config (SECURE)
-    if (parentItemId && parentCategory && dataFromDb) {
-        try {
-            // Get parent category's config
-            const parentCategoryConfig = activeTenantConfigs[parentCategory];
-
-            // Check if parent config has related items defined
-            if (parentCategoryConfig?.forms?.update?.related) {
-                // Find the related item config for the requested category
-                const relatedConfig =
-                    parentCategoryConfig.forms.update.related.find(
-                        (rel: any) => rel.name === category,
-                    );
-
-                // Check if this related item has arrayFilter configured
-                if (relatedConfig?.arrayFilter) {
-                    // Fetch parent item to get reference data (e.g., task with meta.segmentId)
-                    const parentItem = await getDataFromDb({
-                        category: parentCategory,
-                        data: { _id: parentItemId },
-                        models: basicModels,
-                    });
-
-                    if (parentItem && parentItem.length > 0) {
-                        // Apply array filtering using arrayFilter from CONFIG (not frontend input)
-                        dataFromDb = await filterNestedArrays(
-                            dataFromDb,
-                            relatedConfig.arrayFilter, // ✅ Trusted config, not user input
-                            parentItem[0],
-                            basicModels,
-                        );
-                    }
-                }
-            }
-        } catch (error) {
-            console.error("[getData] Array filtering failed:", error);
-            // Continue without filtering on error (fail-safe)
-        }
-    }
-
-    return {
-        result: {
-            message: `${paramsObject.category} data retrieved successfully`,
-            value: dataFromDb,
-            allowed: true,
+async function fetchDefault(params: FetchDataParams) {
+    const { category, data, activeTenantId, cfgForCat, select,
+        filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
+    return getDataFromDb({
+        category,
+        data: {
+            tenantId: activeTenantId,
+            ...(typeof data === "string" ? JSON.parse(data) : data),
+            ...filterQuery,
         },
-    };
+        models: basicModels,
+        select,
+        modelKey: cfgForCat?.data?.model,
+        visibilityContext,
+        visibilityConfig,
+        categoryConfig: cfgForCat,
+        sort: sortObject,
+    });
+}
+
+// ============================================
+// Strategy map
+// ============================================
+
+const DATA_FETCHERS: Partial<Record<string, DataFetcher>> = {
+    roles: fetchRoles,
+    tenants: fetchTenants,
+    subscriptions: fetchSubscriptions,
+    checkoutSessions: fetchCheckoutSessions,
+    fileSystem: fetchFileSystem,
+};
+
+// ============================================
+// Post-fetch array filtering
+// ============================================
+
+async function applyArrayFiltering(
+    dataFromDb: any,
+    category: string,
+    parentItemId: string | undefined,
+    parentCategory: string | undefined,
+    activeTenantConfigs: any,
+): Promise<any> {
+    if (!parentItemId || !parentCategory || !dataFromDb) return dataFromDb;
+
+    try {
+        const parentCategoryConfig = activeTenantConfigs[parentCategory];
+
+        if (!parentCategoryConfig?.forms?.update?.related) return dataFromDb;
+
+        const relatedConfig = parentCategoryConfig.forms.update.related.find(
+            (rel: any) => rel.name === category,
+        );
+
+        if (!relatedConfig?.arrayFilter) return dataFromDb;
+
+        const parentItem = await getDataFromDb({
+            category: parentCategory,
+            data: { _id: parentItemId },
+            models: basicModels,
+        });
+
+        if (!parentItem || parentItem.length === 0) return dataFromDb;
+
+        return filterNestedArrays(
+            dataFromDb,
+            relatedConfig.arrayFilter, // ✅ Trusted config, not user input
+            parentItem[0],
+            basicModels,
+        );
+    } catch (error) {
+        console.error("[getData] Array filtering failed:", error);
+        // Continue without filtering on error (fail-safe)
+        return dataFromDb;
+    }
+}
+
+// ============================================
+// Main handler
+// ============================================
+
+async function getDataRoute(req: Request): Promise<any> {
+    const { searchParams } = new URL(req.url);
+    const paramsObject = Object.fromEntries(searchParams.entries());
+    const { category, data, activeTenantId, filters, parentItemId, parentCategory } = paramsObject;
+
+    const { userToken, userTenant } = await resolveAuth(req, paramsObject);
+    const ctx = resolveContext(paramsObject, userTenant, userToken);
+
+    if (!SKIPPED_CATEGORIES.includes(category) && ctx.readAllowed.size === 0 && category !== "roles") {
+        return { result: { message: `No readable fields for ${category}`, value: [], allowed: false } };
+    }
+
+    const fetcher = DATA_FETCHERS[category] ?? fetchDefault;
+    let dataFromDb = await fetcher({
+        category, data, activeTenantId, filters,
+        userToken, userTenant,
+        cfgForCat: ctx.cfgForCat,
+        select: ctx.select,
+        filterQuery: ctx.filterQuery,
+        sortObject: ctx.sortObject,
+        visibilityContext: ctx.visibilityContext,
+        visibilityConfig: ctx.visibilityConfig,
+    });
+
+    dataFromDb = await applyArrayFiltering(dataFromDb, category, parentItemId, parentCategory, ctx.activeTenantConfigs);
+
+    return { result: { message: `${category} data retrieved successfully`, value: dataFromDb, allowed: true } };
 }
 
 export const GET = apiHandler({ GET: getDataRoute });

@@ -143,7 +143,7 @@ export default function ImportPage() {
                         onCheckedChange={(v) => setContinueOnError(!!v)}
                     />
                     <Label htmlFor="continueOnError" className="cursor-pointer text-sm">
-                        <strong>Continue on error</strong> — don't stop when a record fails
+                        <strong>Continue on error</strong> — don&apos;t stop when a record fails
                     </Label>
                 </div>
             </div>

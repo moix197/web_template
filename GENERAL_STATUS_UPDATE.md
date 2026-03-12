@@ -286,7 +286,6 @@ These models are directly tied to:
 - [ ] Remove redundant `isActive` from Books.model.ts (has both `isActive` and `status`)
 - [ ] Verify all configs updated
 - [ ] Full application test
-- [ ] Update CLAUDE.md if needed
 
 ---
 

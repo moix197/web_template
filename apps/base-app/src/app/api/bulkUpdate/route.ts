@@ -6,36 +6,49 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { bulkUpdateDocuments } from "@moix197/db/utils/crud";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { resolveTenantId } from "@moix197/server-helpers";
+
+interface BulkUpdateRequestBody {
+    category: string;
+    ids: string[];
+    data: Record<string, unknown>;
+    activeTenant?: { _id?: string };
+}
 
 async function bulkUpdateDataRoute(req: Request): Promise<any> {
-    const body = await req.json();
+    const body = (await req.json()) as BulkUpdateRequestBody;
 
-    // Validate request body
     if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
-        return {
-            err: true,
-            message: "Invalid request: 'ids' must be a non-empty array",
-        };
+        throw new Error("Invalid request: 'ids' must be a non-empty array");
     }
 
-    const { userTenant, userToken } = await requireUserWithRole({
+    const { userTenant, userToken } = await resolveAuth(req, body);
+    const { cfgForCat, validatedValues, model } = resolveContext(body, userToken, userTenant);
+    const result = await runBulkUpdateLifecycle({ body, userTenant, validatedValues, model });
+
+    return {
+        message: `Successfully updated ${result.modifiedCount} ${body.category} item(s)`,
+        modifiedCount: result.modifiedCount,
+        matchedCount: result.matchedCount,
+    };
+}
+
+async function resolveAuth(req: Request, body: BulkUpdateRequestBody) {
+    return requireUserWithRole({
         req,
         action: "update",
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`${body.category}:update`],
         category: "userTenants",
         data: { tenantId: body?.activeTenant?._id },
-        populate: {
-            path: "tenantId",
-        },
+        populate: { path: "tenantId" },
     });
+}
 
-    const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry
-    );
+function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant: any) {
+    const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
 
-    // Check allowed fields for update action
     const allowed = allowedFieldsForAction(
         cfgForCat,
         "update",
@@ -53,7 +66,6 @@ async function bulkUpdateDataRoute(req: Request): Promise<any> {
     const allDefs = cfgForCat?.forms?.update?.values ?? [];
     const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
-    // Validate the data to be updated
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: body.category,
@@ -66,42 +78,36 @@ async function bulkUpdateDataRoute(req: Request): Promise<any> {
     const model = basicModels[modelKey];
 
     if (!model) {
-        return {
-            err: true,
-            message: `Model not found for category: ${body.category}`,
-        };
+        throw new Error(`Model not found for category: ${body.category}`);
     }
 
-    // Perform bulk update
-    const result = await bulkUpdateDocuments(
-        model,
-        body.ids,
-        validatedValues
-    );
+    return { activeTenantConfigs, cfgForCat, validatedValues, model };
+}
 
-    // Broadcast update notification (notification only, no data)
-    const tenantId =
-        body?.activeTenant?._id ||
-        userTenant?.tenantId?._id ||
-        userTenant?.tenantId?.toString?.();
+async function runBulkUpdateLifecycle({
+    body,
+    userTenant,
+    validatedValues,
+    model,
+}: {
+    body: BulkUpdateRequestBody;
+    userTenant: any;
+    validatedValues: any;
+    model: any;
+}) {
+    const result = await bulkUpdateDocuments(model, body.ids, validatedValues);
 
-    if (tenantId) {
-        // Broadcast for each updated item
-        for (const id of body.ids) {
-            await secureBroadcast({
-                event: "category:itemUpdated",
-                category: body.category,
-                itemId: id,
-                tenantId,
-            });
-        }
+    const tenantId = resolveTenantId(body.activeTenant, userTenant);
+    for (const id of body.ids) {
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: body.category,
+            itemId: id,
+            tenantId,
+        });
     }
 
-    return {
-        message: `Successfully updated ${result.modifiedCount} ${body.category} item(s)`,
-        modifiedCount: result.modifiedCount,
-        matchedCount: result.matchedCount,
-    };
+    return result;
 }
 
 export const POST = apiHandler({ POST: bulkUpdateDataRoute });
