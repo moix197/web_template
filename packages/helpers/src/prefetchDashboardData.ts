@@ -78,8 +78,8 @@ export async function prefetchDashboardData(
         // Returns promise for chaining, but can still be used fire-and-forget
         const result = await getAllItems(
             category,
-            options.itemId || null,
-            filters
+            null,
+            options.itemId ? { _id: options.itemId, ...filters } : filters
         );
         // Handle undefined from inflight/race conditions with optional chaining
         return result?.data;
