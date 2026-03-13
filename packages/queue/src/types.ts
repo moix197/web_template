@@ -85,12 +85,20 @@ export interface ScheduledJobData extends BaseJobData {
     data?: Record<string, any>; // Optional job-specific data
 }
 
+// Email Ingest Job Types (for Gmail integration)
+export interface EmailIngestJobData {
+    type: "EMAIL_INGEST";
+    integrationId: string;
+    historyId: string;
+}
+
 export type JobData =
     | SubscriptionJobData
     | EmailJobData
     | NotificationJobData
     | GenericJobData
-    | ScheduledJobData;
+    | ScheduledJobData
+    | EmailIngestJobData;
 
 // ============================================================================
 // Job Result Types

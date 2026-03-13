@@ -194,3 +194,32 @@ export const isMemberRestricted = (s: MembershipStatus): boolean =>
 
 /** Check if connection is active */
 export const isConnected = (s: ConnectionStatus): boolean => s === "connected";
+
+// =============================================
+// MAILBOX STATUS
+// For email inbox items
+// unread → read → archived (user actions, forward-only)
+// =============================================
+export const MailboxStatusValues = ["unread", "read", "archived"] as const;
+export type MailboxStatus = (typeof MailboxStatusValues)[number];
+// State machine: unread → read → archived (user actions, forward-only)
+
+// =============================================
+// EMAIL INGESTION STATUS
+// For email ingestion pipeline
+// pending → processing → ingested | error → pending (retry)
+// =============================================
+export const EmailIngestionStatusValues = ["pending", "processing", "ingested", "error"] as const;
+export type EmailIngestionStatus = (typeof EmailIngestionStatusValues)[number];
+// pending → processing → ingested | error → pending (retry)
+
+// =============================================
+// INTEGRATION SYNC STATUS
+// For external integration sync state
+// =============================================
+export const IntegrationSyncStatusValues = ["ok", "needsResync", "syncError"] as const;
+export type IntegrationSyncStatus = (typeof IntegrationSyncStatusValues)[number];
+
+export const isMailboxRead = (s: MailboxStatus): boolean => s !== "unread";
+export const isEmailIngested = (s: EmailIngestionStatus): boolean => s === "ingested";
+export const isEmailFailed = (s: EmailIngestionStatus): boolean => s === "error";

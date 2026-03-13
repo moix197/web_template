@@ -33,6 +33,8 @@ import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
 import VerificationTokenModel from "./VerificationToken.model";
 import Relationship from "./Relationship.model";
+import EmailIntegration from "./EmailIntegration.model";
+import IncomingEmail from "./IncomingEmail.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -71,6 +73,8 @@ const basicModels = {
     relationships: Relationship,
     deliverables: Deliverable,
     applied_deliverables: AppliedDeliverable,
+    emailIntegrations: EmailIntegration,
+    incomingEmails: IncomingEmail,
     //usage: Usage,
 };
 

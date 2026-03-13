@@ -231,7 +231,10 @@ function DashboardDataContainer({
                 return { data: [], metadata: { allowed: false } };
 
             // Merge individualFilter (data) with filters
-            const mergedFilters = { ...data, ...filters };
+            const mergedFilters = {
+                ...(data && typeof data === "object" ? data : {}),
+                ...filters,
+            };
 
             // Detect system. prefix and route to getSystemItems
             if (category.startsWith("system.")) {
