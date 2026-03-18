@@ -1,7 +1,7 @@
 // Global Scheduled Jobs Configuration
 // Jobs that run on cron schedules independent of item lifecycle events
 
-import { CRON_PATTERNS } from "@moix197/queue/server";
+import { CRON_PATTERNS, QUEUE_NAMES } from "@moix197/queue/server";
 
 /**
  * Global Scheduled Job Definition
@@ -53,6 +53,12 @@ export interface ScheduledJob {
      * Example: "ENABLE_NOTIFICATION_DIGEST"
      */
     enabledEnvVar?: string;
+
+    /**
+     * Optional: Override which queue this job is registered in.
+     * Defaults to QUEUE_NAMES.SCHEDULED when not specified.
+     */
+    queueName?: string;
 }
 
 /**
@@ -64,6 +70,16 @@ export interface ScheduledJob {
  * Jobs are processed by the scheduled job worker in mailer package.
  */
 export const scheduledJobs: ScheduledJob[] = [
+    // Gmail watch renewal — renews Pub/Sub watches expiring within 24 hours
+    {
+        name: "gmail-watch-renewal",
+        description: "Renew Gmail Pub/Sub watches expiring within the next 24 hours",
+        jobType: "gmail-watch-renewal",
+        schedule: CRON_PATTERNS.HOURLY,
+        enabled: true,
+        queueName: QUEUE_NAMES.EMAIL_INGEST,
+    },
+
     // Daily notification digest - sends email summary of unread notifications
     {
         name: "daily-notification-digest",

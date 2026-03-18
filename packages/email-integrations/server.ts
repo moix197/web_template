@@ -1,0 +1,12 @@
+// Server-only exports from @moix197/email-integrations. DO NOT import in client-side code!
+export * from "./src/config";
+export * from "./src/helpers/index";
+export * from "./src/providers/gmail/client";
+export * from "./src/providers/gmail/oauth";
+export * from "./src/providers/gmail/watchManager";
+export * from "./src/providers/gmail/historyFetcher";
+export * from "./src/providers/gmail/messageNormalizer";
+export * from "./src/providers/gmail/notifyDisconnected";
+export * from "./src/workers/emailIngestWorker";
+export * from "./src/renewExpiringWatches";
+export * from "./src/queueAdapter";

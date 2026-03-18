@@ -4,7 +4,10 @@ import {
     QUEUE_NAMES,
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
+import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
 import { basicModels } from "@/data/models/models";
+import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
+import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import {
     initializeEmailWorkers,
@@ -54,7 +57,7 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
 
             // Register recurring job with BullMQ
             await QueueManager.addRecurringJob(
-                QUEUE_NAMES.SCHEDULED,
+                job.queueName || QUEUE_NAMES.SCHEDULED,
                 job.name,
                 {
                     jobType: job.jobType,
@@ -142,6 +145,17 @@ function setupWorkers() {
                 await initializeEmailWorkers();
 
                 console.log("[Setup] Email workers initialized");
+
+                // Initialize email ingest worker (Gmail)
+                initializeEmailIngestWorker({
+                    getDataFromDb,
+                    updateItemFromDb,
+                    addItemToDb,
+                    sendEmails,
+                    models: basicModels,
+                });
+
+                console.log("[Setup] Email ingest worker initialized");
 
                 // Initialize scheduled job workers
                 /*await initializeScheduledJobWorkers({

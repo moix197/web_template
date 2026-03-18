@@ -34,6 +34,8 @@ import relationships from "./relationships";
 import homeWeddings from "./home_weddings";
 import homeGyms from "./home_gyms";
 import homeSystem from "./home_system";
+import emailIntegrations from "./emailIntegrations";
+import incomingEmails from "./incomingEmails";
 
 const basicConfigs = {
     books,
@@ -69,6 +71,8 @@ const basicConfigs = {
     filterPresets,
     fileSystem,
     relationships,
+    emailIntegrations,
+    incomingEmails,
 };
 
 const dashboardConfig = {
@@ -99,6 +103,8 @@ const dashboardConfig = {
         filterPresets,
         fileSystem,
         relationships,
+        emailIntegrations,
+        incomingEmails,
     },
     weddings: {
         projects: videography_projects,

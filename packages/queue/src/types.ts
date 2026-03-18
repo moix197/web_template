@@ -92,13 +92,20 @@ export interface EmailIngestJobData {
     historyId: string;
 }
 
+// Gmail Watch Renewal Job Types
+export interface GmailWatchRenewalJobData {
+    jobType: "gmail-watch-renewal";
+    tenantId: string;
+}
+
 export type JobData =
     | SubscriptionJobData
     | EmailJobData
     | NotificationJobData
     | GenericJobData
     | ScheduledJobData
-    | EmailIngestJobData;
+    | EmailIngestJobData
+    | GmailWatchRenewalJobData;
 
 // ============================================================================
 // Job Result Types
