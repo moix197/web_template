@@ -316,5 +316,10 @@ class QueueManagerClass {
     }
 }
 
-// Export singleton instance
-export const QueueManager = new QueueManagerClass();
+// Export singleton instance — stored on global so Next.js API routes and
+// instrumentation share the same instance across webpack bundle contexts.
+const globalForQueue = global as typeof globalThis & { __queueManager?: QueueManagerClass };
+if (!globalForQueue.__queueManager) {
+    globalForQueue.__queueManager = new QueueManagerClass();
+}
+export const QueueManager = globalForQueue.__queueManager;

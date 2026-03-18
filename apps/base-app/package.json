@@ -21,6 +21,7 @@
         "@moix197/workspaces": "*",
         "@moix197/payments": "*",
         "@moix197/mailer": "*",
+        "@moix197/email-integrations": "*",
         "@moix197/data-importer": "*",
         "@moix197/forms": "*",
         "@moix197/next-ui": "*",

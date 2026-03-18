@@ -1,0 +1,616 @@
+# `@moix197/email-integrations`
+
+Inbound email reception for the platform. Connects tenant Gmail accounts via OAuth2 + Google Pub/Sub push notifications, and stores normalized messages in the `incomingEmails` collection. Designed with a clear provider abstraction so additional email providers (e.g. Outlook) can be added without touching the worker or webhook infrastructure.
+
+> **Server-only package.** Import exclusively from `@moix197/email-integrations/server`. Never import in client components or any file that runs in the browser.
+
+---
+
+## Table of Contents
+
+1. [Architecture Overview](#architecture-overview)
+2. [Data Flow](#data-flow)
+3. [Package Structure](#package-structure)
+4. [Configuration & Environment Variables](#configuration--environment-variables)
+5. [One-Time GCP Setup](#one-time-gcp-setup)
+6. [How It Works](#how-it-works)
+   - [OAuth Connect Flow](#oauth-connect-flow)
+   - [Ingest Pipeline](#ingest-pipeline)
+   - [Token Refresh](#token-refresh)
+   - [Watch Lifecycle & Renewal](#watch-lifecycle--renewal)
+   - [historyId Invalidation Recovery](#historyid-invalidation-recovery)
+   - [Idempotency](#idempotency)
+7. [Data Models](#data-models)
+8. [Status Types](#status-types)
+9. [API Routes](#api-routes)
+10. [Worker & Scheduled Jobs](#worker--scheduled-jobs)
+11. [Testing](#testing)
+12. [Adding a New Email Provider](#adding-a-new-email-provider)
+
+---
+
+## Architecture Overview
+
+```
+packages/email-integrations/          ← all provider logic lives here
+apps/base-app/src/
+  data/models/EmailIntegration.model.ts
+  data/models/IncomingEmail.model.ts
+  data/config/emailIntegrations.ts    ← dashboard category
+  data/config/incomingEmails.ts       ← dashboard category
+  config/setupEmailIntegrations.ts    ← env → config singleton
+  app/api/email/                      ← OAuth routes (thin)
+  app/api/webhooks/gmail/push/        ← Pub/Sub webhook (thin)
+```
+
+The package is structured like `packages/payments`: one package owns all external provider logic (OAuth, inbox watching, message ingestion). App routes are thin — they call into the package and let it do the work.
+
+**Config singleton:** `setEmailIntegrationsConfig()` is called once at startup (`setupEmailIntegrations()` in `apps/base-app/src/config/`). All provider functions read from the singleton via `getEmailIntegrationsConfig()` — no env vars are accessed directly inside the package.
+
+---
+
+## Data Flow
+
+```
+1. Tenant connects Gmail account
+   GET /api/email/connect/gmail
+        ↓ generates OAuth URL + state JWT
+   Browser → Google OAuth consent
+        ↓ authorization code
+   GET /api/email/callback/gmail
+        ↓ exchanges code → tokens → registerWatch()
+   emailIntegrations doc { status: "connected" }
+
+2. New email arrives in Gmail
+   Gmail → Pub/Sub topic → push to /api/webhooks/gmail/push
+        ↓ OIDC verified, integration resolved by email address
+   BullMQ job enqueued (EMAIL_INGEST, 2s delay, deduplicated by jobId)
+        ↓ emailIngestWorker picks up job
+   refreshToken if needed
+   fetchHistorySince(startHistoryId) with pagination
+   gmail.users.messages.get() for each INBOX message
+   normalizeMessage() → addItemToDb("incomingEmails")
+   advance historyId in emailIntegrations doc
+
+3. Watch renewal (every 24h scheduled job)
+   renewExpiringWatches() finds integrations with watchExpiry < now+24h
+        ↓ calls renewWatch() for each connected one
+   watchExpiry updated to +7 days
+```
+
+---
+
+## Package Structure
+
+```
+packages/email-integrations/
+├── package.json
+├── server.ts                          ← single public export (server-only)
+├── index.ts                           ← re-exports server.ts
+└── src/
+    ├── config.ts                      ← EmailIntegrationsConfig singleton + types
+    ├── queueAdapter.ts                ← enqueueEmailIngest() – lazy queue import
+    ├── renewExpiringWatches.ts        ← scheduled watch renewal logic
+    ├── helpers/
+    │   ├── token.ts                   ← needsRefresh(), isPermanentOAuthError()
+    │   ├── emailAddress.ts            ← parseEmailAddress()
+    │   ├── pubsub.ts                  ← decodePubSubPayload()
+    │   └── index.ts                   ← barrel re-export
+    ├── providers/
+    │   └── gmail/
+    │       ├── client.ts              ← buildGmailOAuth2Client() from config singleton
+    │       ├── oauth.ts               ← generateAuthUrl(), exchangeCodeForTokens(),
+    │       │                             refreshAccessToken(), revokeToken(),
+    │       │                             getConnectedEmail()
+    │       ├── watchManager.ts        ← registerWatch(), renewWatch()
+    │       ├── historyFetcher.ts      ← fetchHistorySince() with pagination + 404 recovery
+    │       ├── messageNormalizer.ts   ← normalizeMessage() pure fn → NormalizedEmail
+    │       └── notifyDisconnected.ts  ← email to tenant owner on token revocation
+    └── workers/
+        └── emailIngestWorker.ts      ← BullMQ worker: EMAIL_INGEST + gmail-watch-renewal
+```
+
+### Key interfaces exported from `server.ts`
+
+| Interface / Type | Description |
+|---|---|
+| `OAuthTokens` | `{ accessToken, refreshToken, tokenExpiry }` |
+| `TokenRefreshResult` | Discriminated union: `{ ok: true; tokens }` \| `{ ok: false; permanent; error }` |
+| `EmailIntegrationsConfig` | Full config shape passed to `setEmailIntegrationsConfig()` |
+| `NormalizedEmail` | Shape stored in `incomingEmails` collection |
+| `WatchResult` | `{ historyId, watchExpiry }` returned by `registerWatch()` / `renewWatch()` |
+| `FetchHistoryResult` | `{ messageIds, watchUpdate? }` returned by `fetchHistorySince()` |
+| `EmailIngestWorkerConfig` | DI config required by `initializeEmailIngestWorker()` |
+
+---
+
+## Configuration & Environment Variables
+
+Call `setupEmailIntegrations()` once at app startup (already done in `apps/base-app/src/config/setupEmailIntegrations.ts`). It reads the following env vars and calls `setEmailIntegrationsConfig()`:
+
+```env
+# Gmail OAuth credentials
+# Falls back to GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET if GMAIL_* not set
+# (same GCP OAuth app works for both NextAuth and Gmail)
+GMAIL_CLIENT_ID=
+GMAIL_CLIENT_SECRET=
+GMAIL_REDIRECT_URI=https://your-domain.com/api/email/callback/gmail
+
+# Google Pub/Sub
+GMAIL_PUBSUB_TOPIC=projects/YOUR_GCP_PROJECT/topics/gmail-push
+GMAIL_PUBSUB_AUDIENCE=https://your-domain.com/api/webhooks/gmail/push
+
+# State JWT for OAuth callback (prevents CSRF)
+EMAIL_INTEGRATION_STATE_SECRET=<random 32+ byte secret>
+
+# Encryption for OAuth tokens at rest
+# Do NOT reuse payment encryption keys
+EMAIL_ENCRYPTION_KEY=<32-byte hex>
+EMAIL_ENCRYPTION_SALT=<16-byte hex>
+```
+
+**Token encryption** is handled by `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`, applied via Mongoose middleware in `EmailIntegration.model.ts`. The middleware handles both plain object assignment (`credentials: {...}`) and dot-notation updates (`credentials.accessToken`, etc.) that Mongoose emits after `flattenUpdateObject()`.
+
+---
+
+## One-Time GCP Setup
+
+These steps are done once in the Google Cloud Console — they are not code changes:
+
+1. Create a GCP project (or reuse the one for Google OAuth login).
+2. Enable the **Gmail API** and **Cloud Pub/Sub API**.
+3. Create a Pub/Sub topic named `gmail-push`.
+4. Create a **push subscription** on that topic targeting `GMAIL_PUBSUB_AUDIENCE` (your webhook URL).
+5. Grant the service account `gmail-api-push@system.gserviceaccount.com` the **Pub/Sub Publisher** role on the topic. This allows Gmail to push to your subscription.
+
+---
+
+## How It Works
+
+### OAuth Connect Flow
+
+```
+GET /api/email/connect/gmail
+```
+
+1. Authenticates the user via `requireUserWithRole`.
+2. Checks for an existing `{ tenantId, provider: "gmail", status: "connected" }` document. Throws if found — only one connected Gmail per tenant.
+3. Signs a state JWT (`{ tenantId, userTenantId, nonce }`) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()`.
+4. Returns the Google OAuth URL (offline access, `prompt: "consent"` to always get a refresh token).
+
+```
+GET /api/email/callback/gmail?code=...&state=...
+```
+
+1. Verifies the state JWT; rejects if tampered or expired.
+2. Calls `exchangeCodeForTokens(code)` → `OAuthTokens`.
+3. Calls `getConnectedEmail(accessToken)` to fetch the Gmail address.
+4. **Upsert logic**: looks for an existing `{ tenantId, provider: "gmail", email }` document.
+   - If found: updates credentials, sets `status: "connected"`, clears `disconnectReason`, resets `syncStatus: "ok"`, calls `registerWatch()`.
+   - If not found: creates a new document, then calls `registerWatch()`.
+5. Stores the `historyId` returned by `registerWatch()` as the baseline for future history fetches.
+
+```
+DELETE /api/email/integrations/[id]
+```
+
+1. Calls `revokeToken(accessToken)` against Google.
+2. Updates the document: `{ status: "disconnected", disconnectReason: "manual" }`.
+
+---
+
+### Ingest Pipeline
+
+```
+POST /api/webhooks/gmail/push
+```
+
+The webhook route delegates to a pure `handleGmailPush(rawBody, authHeader, deps)` function (testable without HTTP).
+
+1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
+2. **Payload decode**: `decodePubSubPayload()` base64-decodes the Pub/Sub message and extracts `emailAddress` + `historyId`.
+3. **Tenant resolution**: queries `emailIntegrations` by `{ email: emailAddress, status: "connected" }`. If no match, logs a warning and returns `200` without enqueuing.
+4. **Enqueue**: calls `enqueueEmailIngest(integrationId, historyId)` with:
+   - `jobId: "email_ingest_${integrationId}"` — deduplicates pushes for the same integration within the 2-second delay window.
+   - `delay: 2000ms` — allows Gmail to finish delivering the message before fetching history.
+
+**Worker (`emailIngestWorker.ts`)**
+
+Registered on `QUEUE_NAMES.EMAIL_INGEST`. Handles two job types dispatched by `job.data.type`:
+
+| Job type | Triggered by | Handler |
+|---|---|---|
+| `EMAIL_INGEST` | Pub/Sub webhook | `processEmailIngest()` |
+| `gmail-watch-renewal` | Scheduled job (daily) | `renewExpiringWatches()` |
+
+`processEmailIngest()` steps:
+
+1. Load integration from DB; abort if not found or not `"connected"`.
+2. **Inline watch renewal**: if `watchExpiry < now`, renew before fetching history.
+3. **Token refresh**: if `needsRefresh(tokenExpiry)`, call `refreshAccessToken()`. See [Token Refresh](#token-refresh).
+4. **Fetch history**: `fetchHistorySince(credentials, startHistoryId)`. See [historyId Invalidation Recovery](#historyid-invalidation-recovery).
+5. **Per-message loop**: for each `messageId`, fetch full message from `gmail.users.messages.get()`, normalize with `normalizeMessage()`, insert into `incomingEmails`. Duplicate key errors (code 11000) are silently skipped.
+6. **Advance `historyId`**: update `emailIntegrations` with `{ historyId: pushHistoryId, syncStatus: "ok" }`.
+
+---
+
+### Token Refresh
+
+`needsRefresh(tokenExpiry)` returns `true` if the token expires within 5 minutes.
+
+`refreshAccessToken(refreshToken)` returns a `TokenRefreshResult` discriminated union:
+
+```typescript
+type TokenRefreshResult =
+  | { ok: true; tokens: OAuthTokens }
+  | { ok: false; permanent: boolean; error: string };
+```
+
+Permanent error strings: `invalid_grant`, `invalid_client`, `unauthorized_client`.
+
+**On permanent failure:**
+1. Set `{ status: "disconnected", disconnectReason: "token_revoked" }` on the integration.
+2. Call `notifyDisconnected()` — sends an email to the tenant owner.
+3. Return without rethrowing (BullMQ will not retry).
+
+**On transient failure:** throw the error — BullMQ retries according to its configured backoff.
+
+---
+
+### Watch Lifecycle & Renewal
+
+Gmail Pub/Sub watches expire after ~7 days. Two mechanisms keep them alive:
+
+**Inline renewal (emailIngestWorker):** if `watchExpiry < now` when a job runs, the worker calls `registerWatch()` before processing history and updates `historyId` + `watchExpiry`. Errors are logged but do not block ingestion.
+
+**Scheduled renewal (renewExpiringWatches):** runs daily as a BullMQ scheduled job (`gmail-watch-renewal`) on `QUEUE_NAMES.EMAIL_INGEST`. Finds all integrations with `watchExpiry < now + 24h`, skips any with `status !== "connected"`, and calls `renewWatch()` for each. Errors per-integration are logged but processing continues for others.
+
+Scheduled job registered in `apps/base-app/src/config/scheduledJobs.ts`:
+```typescript
+{
+  name: "gmail-watch-renewal",
+  cron: "0 3 * * *",          // daily at 03:00
+  queueName: QUEUE_NAMES.EMAIL_INGEST,
+}
+```
+
+---
+
+### historyId Invalidation Recovery
+
+Gmail's `history.list` returns `404` when the stored `historyId` is too old (expired). Recovery path in `fetchHistorySince()`:
+
+1. `404` caught → call `registerWatch()` inline.
+   - **Success:** return `{ messageIds: [], watchUpdate: { syncStatus: "needsResync" } }`. Worker updates the integration and returns without processing messages this cycle.
+   - **Failure:** return `{ messageIds: [], watchUpdate: { syncStatus: "syncError" } }`. Worker throws — BullMQ retries.
+2. On the next successful ingest after recovery, `syncStatus` is reset to `"ok"`.
+
+---
+
+### Idempotency
+
+- **Webhook deduplication:** `jobId: "email_ingest_${integrationId}"` ensures only one queued job per integration within the BullMQ delay window. Rapid Pub/Sub pushes collapse into one job.
+- **Message deduplication:** `incomingEmails` has a unique index on `{ tenantId, messageId }`. Duplicate inserts (code 11000) are silently ignored.
+- **Reconnect deduplication:** the OAuth callback upserts on `{ tenantId, provider, email }` — no duplicate integration documents are created.
+
+---
+
+## Data Models
+
+### `emailIntegrations`
+
+Stores per-tenant OAuth connection state and Gmail watch metadata.
+
+| Field | Type | Notes |
+|---|---|---|
+| `tenantId` | ObjectId | Required, indexed |
+| `provider` | `"gmail"` | Enum, extensible |
+| `status` | `ConnectionStatus` | `"connected"` \| `"disconnected"` |
+| `disconnectReason` | `"token_revoked"` \| `"manual"` | Optional |
+| `email` | String | Connected Gmail address |
+| `credentials` | Encrypted object | `{ accessToken, refreshToken, tokenExpiry }` |
+| `historyId` | String | Last processed Gmail historyId |
+| `watchExpiry` | Date | Gmail Pub/Sub watch expiry (~7 days from registration) |
+| `scopes` | `[String]` | OAuth scopes granted |
+| `syncStatus` | `IntegrationSyncStatus` | `"ok"` \| `"needsResync"` \| `"syncError"` |
+
+Indexes: `{ tenantId, provider, email }` unique · `{ tenantId, status }`
+
+**Encryption:** The `credentials` field is encrypted at rest using `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`. Encryption uses `EMAIL_ENCRYPTION_KEY` + `EMAIL_ENCRYPTION_SALT` (not the payment keys). The Mongoose `pre("save")` and `pre("updateOne")` hooks handle both full-object assignment and dot-notation key updates.
+
+### `incomingEmails`
+
+Stores normalized inbound messages. Append-only; never updated after insert except for future phase status transitions.
+
+| Field | Type | Notes |
+|---|---|---|
+| `tenantId` | ObjectId | Required, indexed |
+| `integrationId` | ObjectId | Ref to `emailIntegrations` |
+| `provider` | `"gmail"` | Enum, extensible |
+| `messageId` | String | Gmail message ID — idempotency key |
+| `threadId` | String | Gmail thread ID |
+| `from` | `{ email, name }` | Parsed sender |
+| `to` | `[{ email, name }]` | Parsed recipients |
+| `subject` | String | |
+| `bodyText` | String | Plain text, base64url-decoded |
+| `bodyHtml` | String | HTML, base64url-decoded |
+| `snippet` | String | First 200 chars of Gmail snippet |
+| `receivedAt` | Date | Parsed from `Date` header |
+| `mailboxStatus` | `MailboxStatus` | `"unread"` → `"read"` → `"archived"` |
+| `ingestionStatus` | `EmailIngestionStatus` | `"pending"` → `"processing"` → `"ingested"` \| `"error"` |
+| `ingestionError` | String | Optional, set on `"error"` |
+| `aiDraftStatus` | null | Reserved for Phase 2 |
+| `historyId` | String | historyId at time of ingestion |
+| `rawMetadata` | Mixed | `{ labelIds, rawHeaders }` — raw Gmail data |
+
+Indexes: `{ tenantId, messageId }` unique · `{ tenantId, mailboxStatus, receivedAt: -1 }` · `{ tenantId, ingestionStatus }`
+
+---
+
+## Status Types
+
+Defined in `packages/helpers/src/types/statusTypes.ts`:
+
+```typescript
+// emailIntegrations.status — existing type
+type ConnectionStatus = "connected" | "disconnected"
+
+// emailIntegrations.syncStatus
+type IntegrationSyncStatus = "ok" | "needsResync" | "syncError"
+
+// incomingEmails.mailboxStatus
+// State machine: unread → read → archived (user-driven, forward-only)
+type MailboxStatus = "unread" | "read" | "archived"
+
+// incomingEmails.ingestionStatus
+// State machine: pending → processing → ingested | error → pending (retry)
+type EmailIngestionStatus = "pending" | "processing" | "ingested" | "error"
+```
+
+Helper functions: `isMailboxRead(s)`, `isEmailIngested(s)`, `isEmailFailed(s)`.
+
+---
+
+## API Routes
+
+All routes are thin. Business logic lives in the package or in helpers.
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/email/connect/gmail` | `requireUserWithRole` | Returns Google OAuth URL |
+| `GET` | `/api/email/callback/gmail` | Unauthenticated (state JWT) | Handles OAuth callback, creates/upserts integration |
+| `DELETE` | `/api/email/integrations/[id]` | `requireUserWithRole` | Revokes token, sets `disconnected` |
+| `POST` | `/api/webhooks/gmail/push` | OIDC Bearer (Google) | Receives Pub/Sub push, enqueues ingest job |
+
+**Webhook security:** the webhook verifies the Bearer token using `google-auth-library` `OAuth2Client.verifyIdToken()`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`. Always returns `200` to prevent Pub/Sub retry storms.
+
+---
+
+## Worker & Scheduled Jobs
+
+**Worker initialization** — called in `apps/base-app/src/config/setupWorkers.ts`:
+
+```typescript
+initializeEmailIngestWorker({
+  getDataFromDb,
+  updateItemFromDb,
+  addItemToDb,
+  sendEmails,
+  models: basicModels,
+});
+```
+
+The worker uses dependency injection so all DB calls are testable without a real database.
+
+**Scheduled job** — registered in `apps/base-app/src/config/scheduledJobs.ts`:
+
+```typescript
+{
+  name: "gmail-watch-renewal",
+  cron: "0 3 * * *",
+  queueName: QUEUE_NAMES.EMAIL_INGEST,  // routes to email worker, not default scheduled queue
+}
+```
+
+The `queueName` field on `ScheduledJob` overrides the default `QUEUE_NAMES.SCHEDULED`, allowing the renewal job to be processed by the email ingest worker rather than the general scheduled worker.
+
+---
+
+## Testing
+
+Tests live in `src/__tests__/`. Run with:
+
+```bash
+vitest run packages/email-integrations
+```
+
+| Test file | Coverage |
+|---|---|
+| `messageNormalizer.test.ts` | Pure fn: full message, missing body, multi-recipient, encoded subject, date parsing, snippet truncation |
+| `oauth.test.ts` | `refreshAccessToken`: success, `invalid_grant`, `invalid_client`, network error, 503 |
+| `notifyDisconnected.test.ts` | Owner found → email sent; no owner → no email; `sendEmail` throws → doesn't propagate |
+| `historyFetcher.test.ts` | Single page, multi-page, empty, 404 → `needsResync`, `registerWatch` fails → `syncError` |
+| `renewExpiringWatches.test.ts` | Renews connected; skips disconnected; continues on per-integration error; no-op when none expiring |
+| `webhookHandler.test.ts` | Valid OIDC → job enqueued; invalid OIDC → no job; unknown email → no job; disconnected → no job; queue error → `200`; jobId deduplication |
+| `emailIngestWorker.test.ts` | Happy path, historyId advance, token expiry, refresh success, permanent failure → disconnected + notify + no-retry, transient → throw, idempotency (11000 skip), watch lapse inline renew, pagination, inbound filter |
+
+All tests use DI mocks (`vi.fn()`) for DB functions. No real DB or Mongoose in unit tests.
+
+---
+
+## Adding a New Email Provider
+
+This section documents the exact steps required to add a second email provider (e.g. Microsoft Outlook / Microsoft Graph) following the same patterns as Gmail.
+
+### Step 1 — Extend the config singleton
+
+In `src/config.ts`, add a new key to `EmailIntegrationsConfig`:
+
+```typescript
+export interface EmailIntegrationsConfig {
+  gmail: { ... };
+  outlook: {            // ← new
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
+    tenantId: string;   // Azure tenant ID ("common" for multi-tenant)
+    webhookSecret: string;
+  };
+  stateSecret: string;
+  encryptionKey: string;
+  encryptionSalt: string;
+}
+```
+
+No other changes needed in `config.ts`.
+
+### Step 2 — Create the provider directory
+
+Mirror the Gmail directory structure under `src/providers/outlook/`:
+
+```
+src/providers/outlook/
+├── client.ts          ← builds an authenticated MSAL / Graph client from config
+├── oauth.ts           ← generateAuthUrl(), exchangeCodeForTokens(), refreshAccessToken(),
+│                         revokeToken(), getConnectedEmail()
+├── subscriptionManager.ts  ← equivalent of watchManager.ts (Graph change notifications)
+├── historyFetcher.ts  ← equivalent of historyFetcher.ts (delta query)
+├── messageNormalizer.ts    ← pure fn: Graph message → NormalizedEmail
+└── notifyDisconnected.ts   ← copy from gmail, change the log prefix
+```
+
+**Key differences from Gmail:**
+
+| Concern | Gmail | Outlook |
+|---|---|---|
+| OAuth library | `google-auth-library` / `googleapis` | `@azure/msal-node` + `@microsoft/microsoft-graph-client` |
+| Push mechanism | Google Pub/Sub | Microsoft Graph change notifications (webhook per subscription) |
+| Watch expiry | ~7 days | Up to 4230 minutes (~3 days) — renew more often |
+| History equivalent | `users.history.list` with `startHistoryId` | Delta query: `GET /me/mailFolders/inbox/messages/delta` |
+| Token refresh | `refreshAccessToken()` same pattern | MSAL handles refresh internally; check `AuthenticationResult.expiresOn` |
+| Permanent error codes | `invalid_grant`, `invalid_client` | `AADSTS70011`, `AADSTS50076`, etc. — add to `isPermanentOAuthError()` |
+
+### Step 3 — Extend `isPermanentOAuthError()` in `src/helpers/token.ts`
+
+Add Outlook-specific permanent error codes:
+
+```typescript
+const PERMANENT_OAUTH_ERRORS = [
+  // Gmail
+  "invalid_grant", "invalid_client", "unauthorized_client",
+  // Outlook
+  "AADSTS70011", "AADSTS50076", "AADSTS65001",
+];
+```
+
+### Step 4 — Extend the `provider` enum
+
+Both Mongoose models use `provider: { type: String, enum: ["gmail"] }`. Add `"outlook"` to the enum in:
+- `apps/base-app/src/data/models/EmailIntegration.model.ts`
+- `apps/base-app/src/data/models/IncomingEmail.model.ts`
+
+Also update the config categories:
+- `apps/base-app/src/data/config/emailIntegrations.ts` — add `"outlook"` to any provider field options
+- `apps/base-app/src/data/config/incomingEmails.ts` — same
+
+### Step 5 — Add API routes for Outlook
+
+```
+apps/base-app/src/app/api/email/connect/outlook/route.ts
+apps/base-app/src/app/api/email/callback/outlook/route.ts
+apps/base-app/src/app/api/webhooks/outlook/push/route.ts
+```
+
+Copy the Gmail routes and substitute the Gmail-specific imports with Outlook equivalents. The state JWT pattern, upsert logic, and `requireUserWithRole` usage are identical — only the provider functions differ.
+
+**Outlook webhook note:** Graph change notifications use a validation handshake on subscription creation (GET request to your webhook URL during subscription setup). Your webhook handler must respond with the `validationToken` query param when it receives one. After validation, subsequent notifications arrive as POST requests.
+
+### Step 6 — Extend the worker
+
+In `src/workers/emailIngestWorker.ts`, add a new job type dispatch:
+
+```typescript
+if (jobType === "EMAIL_INGEST") {
+  await processEmailIngest(job, config);
+} else if (jobType === "OUTLOOK_INGEST") {    // ← new
+  await processOutlookIngest(job, config);
+} else if (jobType === "gmail-watch-renewal") {
+  await renewExpiringWatches({ ... });
+} else if (jobType === "outlook-subscription-renewal") {  // ← new
+  await renewExpiringOutlookSubscriptions({ ... });
+}
+```
+
+Create `processOutlookIngest()` following the same steps as `processEmailIngest()`:
+1. Load integration (filter by `provider: "outlook"`)
+2. Check subscription expiry
+3. Refresh token if needed (check MSAL `expiresOn`)
+4. Run delta query
+5. Normalize and insert messages
+6. Advance delta link
+
+### Step 7 — Add `queueAdapter` function for Outlook
+
+In `src/queueAdapter.ts`, add:
+
+```typescript
+export async function enqueueOutlookIngest(integrationId: string, deltaLink: string): Promise<void> {
+  // same pattern as enqueueEmailIngest, different jobId prefix and type
+}
+```
+
+### Step 8 — Add renewal scheduled job
+
+In `apps/base-app/src/config/scheduledJobs.ts`:
+
+```typescript
+{
+  name: "outlook-subscription-renewal",
+  cron: "0 */2 * * *",   // every 2h — Graph subscriptions are shorter-lived
+  queueName: QUEUE_NAMES.EMAIL_INGEST,
+}
+```
+
+### Step 9 — Environment variables
+
+Add Outlook env vars to `apps/base-app/.env.example` and update `setupEmailIntegrations.ts`:
+
+```env
+OUTLOOK_CLIENT_ID=
+OUTLOOK_CLIENT_SECRET=
+OUTLOOK_REDIRECT_URI=https://your-domain.com/api/email/callback/outlook
+OUTLOOK_TENANT_ID=common
+OUTLOOK_WEBHOOK_SECRET=
+```
+
+### Step 10 — Export from `server.ts`
+
+Add the new provider exports:
+
+```typescript
+export * from "./src/providers/outlook/client";
+export * from "./src/providers/outlook/oauth";
+export * from "./src/providers/outlook/subscriptionManager";
+export * from "./src/providers/outlook/historyFetcher";
+export * from "./src/providers/outlook/messageNormalizer";
+export * from "./src/providers/outlook/notifyDisconnected";
+```
+
+### Step 11 — Tests
+
+Create `src/__tests__/outlookMessageNormalizer.test.ts`, `outlookOauth.test.ts`, etc. following the same patterns as the Gmail tests. All DB functions must be injected as `vi.fn()` — no real DB or network calls.
+
+### Checklist for new provider
+
+- [ ] `src/providers/<provider>/` directory with all 6 files
+- [ ] Provider added to `provider` enum in both Mongoose models
+- [ ] Provider config key added to `EmailIntegrationsConfig`
+- [ ] Env vars added to `.env.example` and `setupEmailIntegrations.ts`
+- [ ] OAuth connect + callback routes created (thin, delegates to package)
+- [ ] Webhook route created with appropriate security verification
+- [ ] Worker dispatch case added for new job type(s)
+- [ ] Renewal scheduled job added with appropriate cron + `queueName`
+- [ ] `enqueue*` function added to `queueAdapter.ts`
+- [ ] New exports added to `server.ts`
+- [ ] Unit tests for normalizer, oauth, history fetcher, and worker
+- [ ] Config categories updated if provider appears in dashboard UI

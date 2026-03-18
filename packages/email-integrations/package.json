@@ -1,0 +1,33 @@
+{
+    "name": "@moix197/email-integrations",
+    "type": "module",
+    "version": "0.0.1",
+    "description": "Email integrations package for Gmail OAuth and push notifications",
+    "main": "index.ts",
+    "exports": {
+        ".": "./index.ts",
+        "./server": "./server.ts",
+        "./config": "./src/config.ts"
+    },
+    "scripts": {
+        "test": "vitest run"
+    },
+    "author": "",
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "dependencies": {
+        "@moix197/helpers": "*",
+        "googleapis": "^144.0.0",
+        "google-auth-library": "^9.0.0",
+        "jsonwebtoken": "^9.0.2"
+    },
+    "devDependencies": {
+        "postcss": "*",
+        "tailwindcss": "*"
+    }
+}

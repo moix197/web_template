@@ -133,6 +133,45 @@ EmailIntegrationSchema.pre(
             }
         }
 
+        // Case 2: Flattened credentials (e.g. "credentials.accessToken")
+        const flattenedCreds: Record<string, any> = {};
+        let hasAnyCredField = false;
+
+        for (const key in (update?.$set ?? {})) {
+            if (key.startsWith("credentials.")) {
+                flattenedCreds[key.replace("credentials.", "")] = update.$set[key];
+                hasAnyCredField = true;
+            }
+        }
+
+        if (hasAnyCredField) {
+            const filter = this.getFilter();
+            const existingDoc = await this.model.findOne(filter).select("credentials tenantId");
+
+            if (existingDoc) {
+                let existingCreds = existingDoc.credentials;
+                if (typeof existingCreds === "string" && isEncrypted(existingCreds)) {
+                    const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
+                    const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                    if (masterKey && salt) {
+                        existingCreds = decryptCredentials(existingCreds, masterKey, salt, existingDoc.tenantId.toString());
+                    }
+                }
+                const merged = { ...(typeof existingCreds === "object" ? existingCreds : {}), ...flattenedCreds };
+
+                for (const key in (update.$set ?? {})) {
+                    if (key.startsWith("credentials.")) delete update.$set[key];
+                }
+
+                const masterKey = process.env.PAYMENT_ENCRYPTION_KEY;
+                const salt = process.env.PAYMENT_ENCRYPTION_SALT;
+                if (!masterKey || !salt) throw new Error("Missing encryption keys in environment variables");
+                const tenantId = (existingDoc.tenantId ?? update.$set?.tenantId)?.toString();
+                if (!tenantId) throw new Error("Could not find tenantId for credential encryption");
+                update.$set.credentials = encryptCredentials(merged, masterKey, salt, tenantId);
+            }
+        }
+
         next();
     }
 );

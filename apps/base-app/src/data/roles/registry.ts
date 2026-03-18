@@ -101,6 +101,8 @@ export const industryRoleRegistry: Record<
                 "userTenants:create",
                 "userTenants:read",
                 "userTenants:update",
+                "emailIntegrations:*",
+                "incomingEmails:read",
             ],
             globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
         },
@@ -140,6 +142,7 @@ export const industryRoleRegistry: Record<
                 "fileSystem:*",
                 "roles:read",
                 "filterPresets:*",
+                "incomingEmails:read",
             ],
         },
         projectDirector: {
@@ -412,7 +415,11 @@ export const industryRoleRegistry: Record<
         },
     },
     gyms: {
-        owner: { key: "owner", label: "Owner", permissions: ["*"] },
+        owner: {
+            key: "owner",
+            label: "Owner",
+            permissions: ["*", "emailIntegrations:*", "incomingEmails:read"],
+        },
         admin: {
             key: "admin",
             label: "Admin",

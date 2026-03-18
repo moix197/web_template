@@ -20,6 +20,10 @@ export async function register() {
         const { setupMailer } = await import("./config/setupMailer");
         setupMailer();
 
+        // Setup email integrations config BEFORE workers start (ingest worker needs Gmail config)
+        const { setupEmailIntegrations } = await import("./config/setupEmailIntegrations");
+        setupEmailIntegrations();
+
         const { setupWorkers, setupGracefulShutdown } = await import(
             "./config/setupWorkers"
         );

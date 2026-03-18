@@ -1,0 +1,427 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// --- Hoisted mocks ---
+
+const mockRegisterWorker = vi.hoisted(() => vi.fn());
+const mockRefreshAccessToken = vi.hoisted(() => vi.fn());
+const mockRegisterWatch = vi.hoisted(() => vi.fn());
+const mockFetchHistorySince = vi.hoisted(() => vi.fn());
+const mockNormalizeMessage = vi.hoisted(() => vi.fn());
+const mockNotifyDisconnected = vi.hoisted(() => vi.fn());
+const mockNeedsRefresh = vi.hoisted(() => vi.fn());
+const mockRenewExpiringWatches = vi.hoisted(() => vi.fn());
+const mockMessagesGet = vi.hoisted(() => vi.fn());
+const mockSetCredentials = vi.hoisted(() => vi.fn());
+
+vi.mock("@moix197/queue/server", () => ({
+    QueueManager: { registerWorker: mockRegisterWorker },
+    QUEUE_NAMES: { EMAIL_INGEST: "email_ingest" },
+}));
+
+vi.mock("../providers/gmail/client", () => ({
+    buildGmailOAuth2Client: vi.fn().mockReturnValue({ setCredentials: mockSetCredentials }),
+}));
+
+vi.mock("../providers/gmail/oauth", () => ({
+    refreshAccessToken: mockRefreshAccessToken,
+}));
+
+vi.mock("../providers/gmail/watchManager", () => ({
+    registerWatch: mockRegisterWatch,
+}));
+
+vi.mock("../providers/gmail/historyFetcher", () => ({
+    fetchHistorySince: mockFetchHistorySince,
+}));
+
+vi.mock("../providers/gmail/messageNormalizer", () => ({
+    normalizeMessage: mockNormalizeMessage,
+}));
+
+vi.mock("../providers/gmail/notifyDisconnected", () => ({
+    notifyDisconnected: mockNotifyDisconnected,
+}));
+
+vi.mock("../helpers/token", () => ({
+    needsRefresh: mockNeedsRefresh,
+}));
+
+vi.mock("../renewExpiringWatches", () => ({
+    renewExpiringWatches: mockRenewExpiringWatches,
+}));
+
+vi.mock("googleapis", () => ({
+    google: {
+        gmail: vi.fn().mockReturnValue({
+            users: {
+                messages: { get: mockMessagesGet },
+            },
+        }),
+    },
+}));
+
+import { initializeEmailIngestWorker } from "../workers/emailIngestWorker";
+
+// --- Fixtures ---
+
+const INTEGRATION_ID = "int1";
+const TENANT_ID = "tenant1";
+const HISTORY_ID = "push_history_99";
+
+function makeCredentials(overrides: Partial<{
+    accessToken: string;
+    refreshToken: string;
+    tokenExpiry: number;
+}> = {}) {
+    return {
+        accessToken: "access_token",
+        refreshToken: "refresh_token",
+        tokenExpiry: Date.now() + 3600_000,
+        ...overrides,
+    };
+}
+
+function makeIntegration(overrides: Partial<{
+    status: string;
+    watchExpiry: Date;
+    historyId: string;
+    credentials: any;
+    email: string;
+}> = {}) {
+    return {
+        _id: { toString: () => INTEGRATION_ID },
+        tenantId: { toString: () => TENANT_ID },
+        email: overrides.email ?? "test@gmail.com",
+        provider: "gmail",
+        status: overrides.status ?? "connected",
+        credentials: overrides.credentials ?? makeCredentials(),
+        historyId: overrides.historyId ?? "base_history",
+        watchExpiry: overrides.watchExpiry ?? new Date(Date.now() + 7 * 86400_000),
+        ...overrides,
+    };
+}
+
+function makeNormalizedMessage(overrides: any = {}) {
+    return {
+        messageId: "gmail_msg1",
+        threadId: "thread1",
+        from: { email: "sender@example.com", name: "Sender" },
+        to: [{ email: "test@gmail.com", name: "Test" }],
+        subject: "Hello",
+        bodyText: "Body text",
+        bodyHtml: "<p>Body</p>",
+        snippet: "Hello...",
+        receivedAt: new Date(),
+        historyId: HISTORY_ID,
+        rawMetadata: { labelIds: ["INBOX"], rawHeaders: {} },
+        ...overrides,
+    };
+}
+
+function makeConfig(overrides: Partial<{
+    integrations: any[];
+}> = {}) {
+    const integrations = overrides.integrations ?? [makeIntegration()];
+    return {
+        getDataFromDb: vi.fn().mockResolvedValue(integrations),
+        updateItemFromDb: vi.fn().mockResolvedValue(undefined),
+        addItemToDb: vi.fn().mockResolvedValue(undefined),
+        sendEmails: vi.fn().mockResolvedValue(undefined),
+        models: {},
+    };
+}
+
+// Extracts the registered worker callback after calling initializeEmailIngestWorker
+function registerAndGetCallback(config: ReturnType<typeof makeConfig>) {
+    initializeEmailIngestWorker(config);
+    expect(mockRegisterWorker).toHaveBeenCalledWith("email_ingest", expect.any(Function));
+    return mockRegisterWorker.mock.calls[mockRegisterWorker.mock.calls.length - 1][1] as (
+        job: any
+    ) => Promise<void>;
+}
+
+describe("emailIngestWorker — EMAIL_INGEST job type", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        // Sensible defaults for most tests
+        mockNeedsRefresh.mockReturnValue(false); // token is fresh
+        mockFetchHistorySince.mockResolvedValue({ messageIds: ["gmail_msg1"] });
+        mockNormalizeMessage.mockReturnValue(makeNormalizedMessage());
+        mockMessagesGet.mockResolvedValue({ data: { id: "gmail_msg1" } });
+        mockNotifyDisconnected.mockResolvedValue(undefined);
+        mockRenewExpiringWatches.mockResolvedValue(undefined);
+    });
+
+    it("happy path: fetches history, inserts message, advances historyId", async () => {
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        // Message inserted
+        expect(config.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "incomingEmails",
+                data: expect.objectContaining({
+                    tenantId: TENANT_ID,
+                    integrationId: INTEGRATION_ID,
+                    provider: "gmail",
+                    ingestionStatus: "ingested",
+                }),
+            })
+        );
+
+        // historyId advanced + syncStatus cleared
+        const finalUpdate = config.updateItemFromDb.mock.calls.find(
+            (c: any[]) => c[0]?.data?.historyId === HISTORY_ID && c[0]?.data?.syncStatus === "ok"
+        );
+        expect(finalUpdate).toBeDefined();
+    });
+
+    it("returns early when integration is not found or disconnected", async () => {
+        const config = makeConfig({ integrations: [] });
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+        expect(config.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("renews watch inline when watchExpiry is in the past", async () => {
+        const pastExpiry = new Date(Date.now() - 1000);
+        const watchResult = {
+            historyId: "renewed_history",
+            watchExpiry: new Date(Date.now() + 7 * 86400_000),
+        };
+        mockRegisterWatch.mockResolvedValueOnce(watchResult);
+
+        const config = makeConfig({
+            integrations: [makeIntegration({ watchExpiry: pastExpiry })],
+        });
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(mockRegisterWatch).toHaveBeenCalledTimes(1);
+        expect(config.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    historyId: "renewed_history",
+                    watchExpiry: watchResult.watchExpiry,
+                }),
+            })
+        );
+    });
+
+    it("continues processing even if inline watch renewal fails", async () => {
+        const pastExpiry = new Date(Date.now() - 1000);
+        mockRegisterWatch.mockRejectedValueOnce(new Error("Watch renewal failed"));
+
+        const config = makeConfig({
+            integrations: [makeIntegration({ watchExpiry: pastExpiry })],
+        });
+        const handler = registerAndGetCallback(config);
+
+        // Should not throw; continues to fetch history
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(mockFetchHistorySince).toHaveBeenCalled();
+    });
+
+    it("refreshes token when needsRefresh returns true", async () => {
+        mockNeedsRefresh.mockReturnValue(true);
+        const newCredentials = makeCredentials({ accessToken: "new_access" });
+        mockRefreshAccessToken.mockResolvedValueOnce({ ok: true, tokens: newCredentials });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(mockRefreshAccessToken).toHaveBeenCalledWith("refresh_token");
+        // Credentials saved to DB
+        expect(config.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ credentials: newCredentials }),
+            })
+        );
+    });
+
+    it("permanent token failure → marks disconnected, notifies owner, does not retry", async () => {
+        mockNeedsRefresh.mockReturnValue(true);
+        mockRefreshAccessToken.mockResolvedValueOnce({
+            ok: false,
+            permanent: true,
+            error: "invalid_grant",
+        });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        // Must not throw (return, not throw)
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        // Integration marked disconnected
+        expect(config.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    status: "disconnected",
+                    disconnectReason: "token_revoked",
+                }),
+            })
+        );
+        // Owner notified
+        expect(mockNotifyDisconnected).toHaveBeenCalledWith(
+            TENANT_ID,
+            "test@gmail.com",
+            expect.objectContaining({ getDataFromDb: config.getDataFromDb })
+        );
+        // No message processing
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("transient token failure → throws so BullMQ can retry", async () => {
+        mockNeedsRefresh.mockReturnValue(true);
+        mockRefreshAccessToken.mockResolvedValueOnce({
+            ok: false,
+            permanent: false,
+            error: "service_unavailable",
+        });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await expect(
+            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+        ).rejects.toThrow("Token refresh failed (transient)");
+
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+        expect(mockNotifyDisconnected).not.toHaveBeenCalled();
+    });
+
+    it("idempotency: silently skips duplicate message (code 11000)", async () => {
+        const dupError = Object.assign(new Error("Duplicate key"), { code: 11000 });
+        const config = makeConfig();
+        config.addItemToDb.mockRejectedValueOnce(dupError);
+        const handler = registerAndGetCallback(config);
+
+        // Should not throw
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        // historyId still advanced
+        const finalUpdate = config.updateItemFromDb.mock.calls.find(
+            (c: any[]) => c[0]?.data?.historyId === HISTORY_ID
+        );
+        expect(finalUpdate).toBeDefined();
+    });
+
+    it("rethrows non-duplicate addItemToDb errors", async () => {
+        const dbError = new Error("Connection lost");
+        const config = makeConfig();
+        config.addItemToDb.mockRejectedValueOnce(dbError);
+        const handler = registerAndGetCallback(config);
+
+        await expect(
+            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+        ).rejects.toThrow("Connection lost");
+    });
+
+    it("processes all messageIds from history (pagination scenario)", async () => {
+        mockFetchHistorySince.mockResolvedValueOnce({
+            messageIds: ["msg1", "msg2", "msg3"],
+        });
+        mockMessagesGet.mockResolvedValue({ data: { id: "some_msg" } });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).toHaveBeenCalledTimes(3);
+    });
+
+    it("returns early on needsResync watchUpdate without processing messages", async () => {
+        mockFetchHistorySince.mockResolvedValueOnce({
+            messageIds: [],
+            watchUpdate: {
+                historyId: "new_h",
+                watchExpiry: new Date(Date.now() + 7 * 86400_000),
+                syncStatus: "needsResync",
+            },
+        });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+        // watchUpdate fields saved
+        expect(config.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({ syncStatus: "needsResync" }),
+            })
+        );
+    });
+
+    it("throws on syncError watchUpdate so BullMQ can retry", async () => {
+        mockFetchHistorySince.mockResolvedValueOnce({
+            messageIds: [],
+            watchUpdate: {
+                historyId: "h",
+                watchExpiry: new Date(0),
+                syncStatus: "syncError",
+            },
+        });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await expect(
+            handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
+        ).rejects.toThrow("Watch sync error");
+    });
+
+    it("sets syncStatus ok on final historyId update after successful ingest", async () => {
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        const lastUpdate = config.updateItemFromDb.mock.calls[config.updateItemFromDb.mock.calls.length - 1][0];
+        expect(lastUpdate.data.syncStatus).toBe("ok");
+        expect(lastUpdate.data.historyId).toBe(HISTORY_ID);
+    });
+});
+
+describe("emailIngestWorker — gmail-watch-renewal job type", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockRenewExpiringWatches.mockResolvedValue(undefined);
+    });
+
+    it("calls renewExpiringWatches with correct dependencies", async () => {
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j2", data: { type: "gmail-watch-renewal" } });
+
+        expect(mockRenewExpiringWatches).toHaveBeenCalledWith(
+            expect.objectContaining({
+                getDataFromDb: config.getDataFromDb,
+                updateItemFromDb: config.updateItemFromDb,
+                models: config.models,
+            })
+        );
+    });
+
+    it("dispatches by jobType field as well as type field", async () => {
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j3", data: { jobType: "gmail-watch-renewal" } });
+
+        expect(mockRenewExpiringWatches).toHaveBeenCalledTimes(1);
+    });
+});
