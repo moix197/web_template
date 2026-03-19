@@ -14,8 +14,10 @@ export async function classifyIntent(
     email: EmailInput,
     client: OpenAI,
     model: string,
+    hints?: string[],
 ): Promise<ClassificationResult> {
-    const raw = await classifyWithDeepSeek(email, AiIntentValues, client, model);
+    const emailWithHints: EmailInput = hints?.length ? { ...email, hints } : email;
+    const raw = await classifyWithDeepSeek(emailWithHints, AiIntentValues, client, model);
 
     const isValidIntent = (AiIntentValues as readonly string[]).includes(raw.intent);
     const intent: AiIntent = isValidIntent ? (raw.intent as AiIntent) : "unknown";

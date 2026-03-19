@@ -62,6 +62,9 @@ const IncomingEmailSchema = new Schema(
                 "Message-ID": { type: String },
                 Date: { type: String },
             },
+            contentTypes: [{ type: String }],
+            listUnsubscribe: { type: String },
+            listId: { type: String },
         },
     },
     { timestamps: true, minimize: false }

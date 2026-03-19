@@ -38,6 +38,9 @@ export const AiIntentValues = [
     "follow_up",
     "vendor_outreach",
     "spam",
+    "calendar_invite",
+    "newsletter",
+    "unrelated",
     "unknown",
 ] as const;
 export type AiIntent = (typeof AiIntentValues)[number];

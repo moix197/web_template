@@ -55,6 +55,8 @@ const AiEmailDraftSchema = new Schema(
         sentAt: { type: Date, default: null },
         sentMessageId: { type: String, default: null },
         editedReply: { type: String, default: null },
+        preClassified: { type: Boolean, default: false },
+        preClassifyRule: { type: String, default: null },
         errorMessage: { type: String, default: null },
         retryCount: { type: Number, default: 0 },
     },

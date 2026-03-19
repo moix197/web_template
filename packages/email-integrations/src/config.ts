@@ -15,6 +15,10 @@ export interface EmailIntegrationsConfig {
     stateSecret: string;
     encryptionKey: string;
     encryptionSalt: string;
+    ingestionFilters?: {
+        hardExcludeLabels: string[];  // default: ["SPAM", "TRASH"]
+        softExcludeLabels: string[];  // default: [] (OFF)
+    };
 }
 
 export type TokenRefreshResult =

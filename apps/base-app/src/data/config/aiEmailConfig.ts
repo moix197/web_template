@@ -35,7 +35,7 @@ const aiEmailConfig: AiEmailConfigShape = {
     ],
 
     // Intents that are classified but skipped — no draft generated
-    skipIntents: ["spam", "vendor_outreach"],
+    skipIntents: ["spam", "vendor_outreach", "calendar_invite", "newsletter", "unrelated"],
 
     // Per-industry, per-intent: which DB categories to query for context
     contextCategories: {

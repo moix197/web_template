@@ -4,6 +4,7 @@ import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
 import { validateDraft } from "./policyValidator";
+import { preClassify } from "./preClassifier";
 import {
     enqueueAiClassify,
     enqueueAiBuildContext,
@@ -169,8 +170,41 @@ export async function runClassification(
         return;
     }
 
+    const preClassifyInput = {
+        from: email.from?.email ?? "",
+        subject: email.subject ?? "",
+        contentTypes: email.rawMetadata?.contentTypes ?? [],
+        listUnsubscribe: email.rawMetadata?.listUnsubscribe,
+        listId: email.rawMetadata?.listId,
+    };
+    const preClassifyResult = preClassify(preClassifyInput);
+
+    if (preClassifyResult && deps.pipelineConfig.skipIntents.includes(preClassifyResult.intent)) {
+        await updateDraftStatusAndLog(
+            draftId,
+            "skipped",
+            {
+                intent: preClassifyResult.intent,
+                intentConfidence: preClassifyResult.confidence,
+                preClassified: true,
+                preClassifyRule: preClassifyResult.rule,
+            },
+            `Pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule}`,
+            { updateItemFromDb, models },
+        );
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        console.log(`[PipelineOrchestrator] Draft ${draftId} pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule} — LLM skipped`);
+        return;
+    }
+
     await updateDraftStatusAndLog(draftId, "classifying", {}, "Starting classification", { updateItemFromDb, models });
     await syncEmailAiStatus(incomingEmailId, "classifying", { updateItemFromDb, models });
+
+    const hints: string[] = [];
+    if ((email.rawMetadata?.contentTypes ?? []).includes("text/calendar")) hints.push("has_calendar_attachment");
+    if (email.rawMetadata?.listUnsubscribe) hints.push("has_unsubscribe_header");
+    if (email.rawMetadata?.listId) hints.push("from_mailing_list");
+    if (/^no-?reply@|^notifications?@/i.test(email.from?.email ?? "")) hints.push("from_noreply_address");
 
     const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
 
@@ -178,6 +212,7 @@ export async function runClassification(
         { from: email.from?.email ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
         openaiClient,
         config.classificationModel,
+        hints,
     );
 
     await updateDraftStatusAndLog(

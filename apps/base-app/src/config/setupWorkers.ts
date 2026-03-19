@@ -12,6 +12,7 @@ import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
+import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
 import {
     initializeEmailWorkers,
     initializeScheduledJobWorkers,
@@ -150,6 +151,7 @@ function setupWorkers() {
                 console.log("[Setup] Email workers initialized");
 
                 // Initialize email ingest worker (Gmail)
+                const emailIntegrationsConfig = getEmailIntegrationsConfig();
                 initializeEmailIngestWorker({
                     getDataFromDb,
                     updateItemFromDb,
@@ -157,6 +159,7 @@ function setupWorkers() {
                     sendEmails,
                     models: basicModels,
                     afterNewHooks: incomingEmailsConfig.afterNew,
+                    ingestionFilters: emailIntegrationsConfig.ingestionFilters,
                 });
 
                 console.log("[Setup] Email ingest worker initialized");
