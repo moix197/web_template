@@ -80,6 +80,17 @@ export const scheduledJobs: ScheduledJob[] = [
         queueName: QUEUE_NAMES.EMAIL_INGEST,
     },
 
+    // AI stalled pipeline recovery — re-enqueues drafts stuck in intermediate states
+    {
+        name: "ai-stalled-recovery",
+        description: "Recover AI email pipeline drafts stuck in intermediate states for over 10 minutes",
+        jobType: "ai-stalled-recovery",
+        schedule: "*/5 * * * *", // Every 5 minutes
+        enabled: true,
+        enabledEnvVar: "ENABLE_AI_STALLED_RECOVERY",
+        queueName: QUEUE_NAMES.AI_PIPELINE,
+    },
+
     // Daily notification digest - sends email summary of unread notifications
     {
         name: "daily-notification-digest",

@@ -35,6 +35,7 @@ import VerificationTokenModel from "./VerificationToken.model";
 import Relationship from "./Relationship.model";
 import EmailIntegration from "./EmailIntegration.model";
 import IncomingEmail from "./IncomingEmail.model";
+import AiEmailDraft from "./AiEmailDraft.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -75,6 +76,7 @@ const basicModels = {
     applied_deliverables: AppliedDeliverable,
     emailIntegrations: EmailIntegration,
     incomingEmails: IncomingEmail,
+    aiEmailDrafts: AiEmailDraft,
     //usage: Usage,
 };
 

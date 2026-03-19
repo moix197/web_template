@@ -1,0 +1,540 @@
+import OpenAI from "openai";
+import { getAiEmailConfig } from "../config";
+import { classifyIntent } from "./intentClassifier";
+import { buildContext } from "./contextBuilder";
+import { generateDraft } from "./draftGenerator";
+import { validateDraft } from "./policyValidator";
+import {
+    enqueueAiClassify,
+    enqueueAiBuildContext,
+    enqueueAiGenerateDraft,
+    enqueueAiValidate,
+} from "../queueAdapter";
+import type { AiPipelineJobData } from "@moix197/queue";
+import type { AiDraftStatus } from "@moix197/helpers";
+import type { ContextData, AiEmailPipelineConfig } from "../types";
+
+export interface OrchestratorDeps {
+    getDataFromDb: (args: any) => Promise<any>;
+    addItemToDb: (args: any) => Promise<any>;
+    updateItemFromDb: (args: any) => Promise<any>;
+    models: any;
+    pipelineConfig: AiEmailPipelineConfig;
+}
+
+// ─── Shared helpers ───────────────────────────────────────────────────────────
+
+function makeAuditEntry(status: AiDraftStatus, message?: string): object {
+    return { status, timestamp: new Date(), message };
+}
+
+async function updateDraftStatusAndLog(
+    draftId: string,
+    status: AiDraftStatus,
+    fields: Record<string, any>,
+    auditMessage: string,
+    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+): Promise<void> {
+    await deps.updateItemFromDb({
+        id: draftId,
+        category: "aiEmailDrafts",
+        data: {},
+        customUpdateField: {
+            $set: { status, ...fields },
+            $push: { auditLog: { $each: [makeAuditEntry(status, auditMessage)], $slice: -50 } },
+        },
+        models: deps.models,
+    });
+}
+
+async function syncEmailAiStatus(
+    incomingEmailId: string,
+    status: AiDraftStatus,
+    deps: Pick<OrchestratorDeps, "updateItemFromDb" | "models">,
+): Promise<void> {
+    await deps.updateItemFromDb({
+        id: incomingEmailId,
+        category: "incomingEmails",
+        data: { aiDraftStatus: status },
+        models: deps.models,
+    });
+}
+
+async function loadDraft(
+    params: { draftId?: string; incomingEmailId: string; tenantId: string },
+    deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
+): Promise<any> {
+    const filter = params.draftId
+        ? { _id: params.draftId, tenantId: params.tenantId }
+        : { tenantId: params.tenantId, incomingEmailId: params.incomingEmailId };
+
+    const result = await deps.getDataFromDb({
+        category: "aiEmailDrafts",
+        data: filter,
+        models: deps.models,
+    });
+    return Array.isArray(result) ? result[0] : result;
+}
+
+async function loadEmail(
+    incomingEmailId: string,
+    tenantId: string,
+    deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
+): Promise<any> {
+    const result = await deps.getDataFromDb({
+        category: "incomingEmails",
+        data: { _id: incomingEmailId, tenantId },
+        models: deps.models,
+    });
+    return Array.isArray(result) ? result[0] : result;
+}
+
+async function loadTenant(
+    tenantId: string,
+    deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
+): Promise<any> {
+    const result = await deps.getDataFromDb({
+        category: "tenants",
+        data: { _id: tenantId },
+        models: deps.models,
+    });
+    return Array.isArray(result) ? result[0] : result;
+}
+
+// ─── Classification ───────────────────────────────────────────────────────────
+
+export async function runClassification(
+    jobData: AiPipelineJobData,
+    deps: OrchestratorDeps,
+): Promise<void> {
+    const { incomingEmailId, tenantId, integrationId } = jobData;
+    const { getDataFromDb, addItemToDb, updateItemFromDb, models } = deps;
+    const config = getAiEmailConfig();
+
+    if (!config.enabled) {
+        console.log("[PipelineOrchestrator] AI disabled, skipping classification");
+        return;
+    }
+
+    // Create draft or recover existing (11000 = duplicate → already created)
+    let draft: any;
+    try {
+        draft = await addItemToDb({
+            category: "aiEmailDrafts",
+            data: { tenantId, incomingEmailId, integrationId, status: "pending", retryCount: 0 },
+            models,
+        });
+    } catch (err: any) {
+        if (err?.code === 11000) {
+            draft = await loadDraft({ incomingEmailId, tenantId }, { getDataFromDb, models });
+            if (!draft) {
+                throw new Error(`Draft not found after duplicate key for incomingEmailId ${incomingEmailId}`);
+            }
+        } else {
+            throw err;
+        }
+    }
+
+    const draftId = draft._id.toString();
+
+    // Guard: skip if already past classification
+    if (
+        draft.status === "classified" ||
+        draft.status === "building_context" ||
+        draft.status === "generating" ||
+        draft.status === "validating" ||
+        draft.status === "ready" ||
+        draft.status === "skipped"
+    ) {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already past classification (${draft.status}), skipping`);
+        return;
+    }
+
+    // Check integration is still connected
+    const integrations = await getDataFromDb({
+        category: "emailIntegrations",
+        data: { _id: integrationId, status: "connected" },
+        models,
+    });
+    if (!integrations?.length) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Integration disconnected" }, "Integration disconnected", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        return;
+    }
+
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+    if (!email) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        return;
+    }
+
+    await updateDraftStatusAndLog(draftId, "classifying", {}, "Starting classification", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "classifying", { updateItemFromDb, models });
+
+    const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
+
+    const result = await classifyIntent(
+        { from: email.from?.email ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
+        openaiClient,
+        config.classificationModel,
+    );
+
+    await updateDraftStatusAndLog(
+        draftId,
+        "classified",
+        {
+            intent: result.intent,
+            intentConfidence: result.intentConfidence,
+            detectedLanguage: result.detectedLanguage,
+            llmProvider: "deepseek",
+            llmModel: config.classificationModel,
+            llmTokensUsed: result.tokensUsed,
+        },
+        `Classified as ${result.intent} (confidence: ${result.intentConfidence})`,
+        { updateItemFromDb, models },
+    );
+    await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models });
+
+    console.log(`[PipelineOrchestrator] Draft ${draftId} classified: intent=${result.intent}, lang=${result.detectedLanguage}`);
+
+    // Enqueue context build — skip/auto-draft decision happens in runContextBuild
+    await enqueueAiBuildContext({ incomingEmailId, tenantId, integrationId, draftId });
+}
+
+// ─── Context Build ────────────────────────────────────────────────────────────
+
+export async function runContextBuild(
+    jobData: AiPipelineJobData,
+    deps: OrchestratorDeps,
+): Promise<void> {
+    const { incomingEmailId, tenantId, integrationId, draftId: jobDraftId } = jobData;
+    const { getDataFromDb, updateItemFromDb, models, pipelineConfig } = deps;
+    const config = getAiEmailConfig();
+
+    if (!config.enabled) {
+        console.log("[PipelineOrchestrator] AI disabled, skipping context build");
+        return;
+    }
+
+    const draft = await loadDraft({ draftId: jobDraftId, incomingEmailId, tenantId }, { getDataFromDb, models });
+    if (!draft) {
+        console.error(`[PipelineOrchestrator] Draft not found for context build (incomingEmailId: ${incomingEmailId})`);
+        return;
+    }
+
+    const draftId = draft._id.toString();
+
+    // Guard: skip if already past context build
+    if (
+        draft.status === "generating" ||
+        draft.status === "validating" ||
+        draft.status === "ready" ||
+        draft.status === "skipped"
+    ) {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already past context build (${draft.status}), skipping`);
+        return;
+    }
+
+    // Skip intents: classify-only, no draft
+    if (pipelineConfig.skipIntents.includes(draft.intent)) {
+        await updateDraftStatusAndLog(
+            draftId,
+            "skipped",
+            { errorMessage: `Intent ${draft.intent} requires no draft` },
+            `Skipped: intent ${draft.intent} is in skipIntents`,
+            { updateItemFromDb, models },
+        );
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        return;
+    }
+
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+    if (!email) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: "Incoming email not found" }, "Incoming email not found during context build", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        return;
+    }
+
+    const tenant = await loadTenant(tenantId, { getDataFromDb, models });
+    const industry: string = tenant?.industry ?? "";
+
+    await updateDraftStatusAndLog(draftId, "building_context", {}, "Starting context build", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "building_context", { updateItemFromDb, models });
+
+    const contextResult = await buildContext(
+        {
+            incomingEmailId,
+            tenantId,
+            integrationId,
+            intent: draft.intent,
+            industry,
+            senderEmail: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
+            threadId: email.threadId,
+        },
+        {
+            contextCategories: pipelineConfig.contextCategories,
+            maxItemsPerCategory: config.maxItemsPerCategory,
+            maxCharsPerItem: config.maxCharsPerItem,
+        },
+        { getDataFromDb, models },
+    );
+
+    if ("skipped" in contextResult) {
+        await updateDraftStatusAndLog(draftId, "skipped", { errorMessage: contextResult.reason }, `Context build skipped: ${contextResult.reason}`, { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        return;
+    }
+
+    const snapshotFields = {
+        contextSnapshot: contextResult,
+        snapshotGeneratedAt: contextResult.snapshotGeneratedAt,
+    };
+
+    // Non-auto-draft: save context snapshot, pause pipeline for human trigger (Stage 3)
+    if (!pipelineConfig.autoDraftIntents.includes(draft.intent)) {
+        await updateDraftStatusAndLog(
+            draftId,
+            "classified",
+            snapshotFields,
+            `Context built; intent ${draft.intent} is not auto-draft — pipeline paused`,
+            { updateItemFromDb, models },
+        );
+        await syncEmailAiStatus(incomingEmailId, "classified", { updateItemFromDb, models });
+        console.log(`[PipelineOrchestrator] Draft ${draftId} context built, pipeline paused (non-auto intent: ${draft.intent})`);
+        return;
+    }
+
+    // Auto-draft: save snapshot and enqueue generation
+    await updateDraftStatusAndLog(
+        draftId,
+        "building_context",
+        snapshotFields,
+        "Context built, enqueueing draft generation",
+        { updateItemFromDb, models },
+    );
+    await enqueueAiGenerateDraft({ incomingEmailId, tenantId, integrationId, draftId });
+
+    console.log(`[PipelineOrchestrator] Draft ${draftId} context built, enqueued generation`);
+}
+
+// ─── Draft Generation ─────────────────────────────────────────────────────────
+
+export async function runDraftGeneration(
+    jobData: AiPipelineJobData,
+    deps: OrchestratorDeps,
+): Promise<void> {
+    const { incomingEmailId, tenantId, integrationId, draftId: jobDraftId } = jobData;
+    const { getDataFromDb, updateItemFromDb, models, pipelineConfig } = deps;
+    const config = getAiEmailConfig();
+
+    if (!config.enabled) {
+        console.log("[PipelineOrchestrator] AI disabled, skipping draft generation");
+        return;
+    }
+
+    const draft = await loadDraft({ draftId: jobDraftId, incomingEmailId, tenantId }, { getDataFromDb, models });
+    if (!draft) {
+        console.error(`[PipelineOrchestrator] Draft not found for draft generation (incomingEmailId: ${incomingEmailId})`);
+        return;
+    }
+
+    const draftId = draft._id.toString();
+
+    // Guard: skip if already past generation
+    if (draft.status === "validating" || draft.status === "ready" || draft.status === "skipped") {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already past draft generation (${draft.status}), skipping`);
+        return;
+    }
+
+    if (!draft.contextSnapshot) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Context snapshot missing — cannot generate draft" }, "Context snapshot missing", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
+
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+    if (!email) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during draft generation", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
+
+    const tenant = await loadTenant(tenantId, { getDataFromDb, models });
+    const industry: string = tenant?.industry ?? "";
+    const businessName: string = tenant?.name ?? tenant?.businessName ?? "Our Business";
+    const tone: string = pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.";
+
+    await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models });
+
+    const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
+
+    const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
+    const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
+    const contextSnapshot = draft.contextSnapshot as ContextData;
+
+    const draftResult = await generateDraft(
+        {
+            email: {
+                subject: email.subject ?? "",
+                from: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
+                body: emailBody,
+                attachments,
+            },
+            contextData: contextSnapshot,
+            tone,
+            businessName,
+            language: draft.detectedLanguage ?? "en",
+        },
+        openaiClient,
+        config.draftModel,
+    );
+
+    await updateDraftStatusAndLog(
+        draftId,
+        "generating",
+        {
+            draftReply: draftResult.draftReply,
+            summary: draftResult.summary,
+            suggestedActions: draftResult.suggestedActions,
+            confidenceScore: draftResult.confidenceScore,
+        },
+        `Draft generated (confidence: ${draftResult.confidenceScore})`,
+        { updateItemFromDb, models },
+    );
+    await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
+
+    console.log(`[PipelineOrchestrator] Draft ${draftId} generated, enqueued validation`);
+}
+
+// ─── Validation ───────────────────────────────────────────────────────────────
+
+export async function runValidation(
+    jobData: AiPipelineJobData,
+    deps: OrchestratorDeps,
+): Promise<void> {
+    const { incomingEmailId, tenantId, draftId: jobDraftId } = jobData;
+    const { getDataFromDb, updateItemFromDb, models } = deps;
+    const config = getAiEmailConfig();
+
+    if (!config.enabled) {
+        console.log("[PipelineOrchestrator] AI disabled, skipping validation");
+        return;
+    }
+
+    const draft = await loadDraft({ draftId: jobDraftId, incomingEmailId, tenantId }, { getDataFromDb, models });
+    if (!draft) {
+        console.error(`[PipelineOrchestrator] Draft not found for validation (incomingEmailId: ${incomingEmailId})`);
+        return;
+    }
+
+    const draftId = draft._id.toString();
+
+    // Guard: skip if already terminal
+    if (draft.status === "ready" || draft.status === "skipped") {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already past validation (${draft.status}), skipping`);
+        return;
+    }
+
+    await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models });
+    await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models });
+
+    const violations = validateDraft(
+        {
+            draftReply: draft.draftReply ?? "",
+            summary: draft.summary ?? "",
+            suggestedActions: draft.suggestedActions ?? [],
+            confidenceScore: draft.confidenceScore ?? 0,
+        },
+        { confidenceThreshold: config.confidenceThreshold },
+    );
+
+    const auditMsg = violations.length > 0
+        ? `Validation complete with ${violations.length} violation(s)`
+        : "Validation passed";
+
+    await updateDraftStatusAndLog(
+        draftId,
+        "ready",
+        { policyViolations: violations },
+        auditMsg,
+        { updateItemFromDb, models },
+    );
+    await syncEmailAiStatus(incomingEmailId, "ready", { updateItemFromDb, models });
+
+    console.log(`[PipelineOrchestrator] Draft ${draftId} ready (violations: ${violations.length})`);
+}
+
+// ─── Stalled Pipeline Recovery ────────────────────────────────────────────────
+
+const STALLED_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_RETRY_COUNT = 8;
+
+const INTERMEDIATE_STATUSES = ["classifying", "building_context", "generating", "validating"];
+
+export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void> {
+    const { getDataFromDb, updateItemFromDb, models } = deps;
+
+    const cutoff = new Date(Date.now() - STALLED_TIMEOUT_MS);
+
+    // Cross-tenant query — intentionally omits tenantId (system-level recovery operation)
+    const stalledDrafts: any[] = (await getDataFromDb({
+        category: "aiEmailDrafts",
+        data: {
+            status: { $in: INTERMEDIATE_STATUSES },
+            updatedAt: { $lt: cutoff },
+        },
+        models,
+    })) ?? [];
+
+    if (!stalledDrafts.length) {
+        console.log("[PipelineOrchestrator] No stalled drafts found");
+        return;
+    }
+
+    console.log(`[PipelineOrchestrator] Found ${stalledDrafts.length} stalled draft(s), recovering...`);
+
+    for (const draft of stalledDrafts) {
+        const draftId = draft._id.toString();
+        const { tenantId, incomingEmailId, integrationId, status, retryCount = 0 } = draft;
+
+        if (retryCount > MAX_RETRY_COUNT) {
+            console.warn(`[PipelineOrchestrator] Draft ${draftId} exceeded max retries (${retryCount}), marking failed`);
+            await updateItemFromDb({
+                id: draftId,
+                category: "aiEmailDrafts",
+                data: {},
+                customUpdateField: {
+                    $set: { status: "failed", errorMessage: `Exceeded max stalled retries (${retryCount})` },
+                    $push: { auditLog: { $each: [makeAuditEntry("failed", "Stalled recovery: exceeded max retries")], $slice: -50 } },
+                },
+                models,
+            });
+            continue;
+        }
+
+        await updateItemFromDb({
+            id: draftId,
+            category: "aiEmailDrafts",
+            data: {},
+            customUpdateField: {
+                $inc: { retryCount: 1 },
+                $push: { auditLog: { $each: [makeAuditEntry(status, `Stalled recovery: re-enqueueing ${status}`)], $slice: -50 } },
+            },
+            models,
+        });
+
+        if (status === "classifying") {
+            await enqueueAiClassify({ incomingEmailId, tenantId, integrationId });
+        } else if (status === "building_context") {
+            await enqueueAiBuildContext({ incomingEmailId, tenantId, integrationId, draftId });
+        } else if (status === "generating") {
+            await enqueueAiGenerateDraft({ incomingEmailId, tenantId, integrationId, draftId });
+        } else if (status === "validating") {
+            await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
+        }
+
+        console.log(`[PipelineOrchestrator] Re-enqueued ${status} step for draft ${draftId}`);
+    }
+}

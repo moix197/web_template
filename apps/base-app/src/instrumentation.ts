@@ -24,6 +24,10 @@ export async function register() {
         const { setupEmailIntegrations } = await import("./config/setupEmailIntegrations");
         setupEmailIntegrations();
 
+        // Setup AI email config BEFORE workers start (AI pipeline worker needs API key)
+        const { setupAiEmail } = await import("./config/setupAiEmail");
+        setupAiEmail();
+
         const { setupWorkers, setupGracefulShutdown } = await import(
             "./config/setupWorkers"
         );
