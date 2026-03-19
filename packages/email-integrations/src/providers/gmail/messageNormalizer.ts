@@ -20,6 +20,9 @@ export interface NormalizedEmail {
             "Message-ID": string;
             Date: string;
         };
+        contentTypes: string[];
+        listUnsubscribe?: string;
+        listId?: string;
     };
 }
 
@@ -38,12 +41,16 @@ function decodeBase64Url(data: string): string {
     ).toString("utf-8");
 }
 
-function extractBody(payload: any): { text: string; html: string } {
+function traversePayload(payload: any): { text: string; html: string; contentTypes: string[] } {
     let text = "";
     let html = "";
+    const mimeTypes: string[] = [];
 
     function traverse(part: any): void {
         if (!part) return;
+        if (part.mimeType) {
+            mimeTypes.push(part.mimeType);
+        }
         if (part.mimeType === "text/plain" && part.body?.data) {
             text = text || decodeBase64Url(part.body.data);
         } else if (part.mimeType === "text/html" && part.body?.data) {
@@ -55,7 +62,7 @@ function extractBody(payload: any): { text: string; html: string } {
     }
 
     traverse(payload);
-    return { text, html };
+    return { text, html, contentTypes: [...new Set(mimeTypes)] };
 }
 
 export function normalizeMessage(message: any, historyId: string): NormalizedEmail {
@@ -66,13 +73,16 @@ export function normalizeMessage(message: any, historyId: string): NormalizedEma
     const dateRaw = getHeader(headers, "date");
     const messageIdHeader = getHeader(headers, "message-id");
 
+    const listUnsubscribeRaw = getHeader(headers, "list-unsubscribe");
+    const listIdRaw = getHeader(headers, "list-id");
+
     const from = parseEmailAddress(fromRaw);
     const to = toRaw
         .split(",")
         .map((s: string) => parseEmailAddress(s.trim()))
         .filter((p: { email: string; name: string }) => p.email);
 
-    const { text: bodyText, html: bodyHtml } = extractBody(message.payload);
+    const { text: bodyText, html: bodyHtml, contentTypes } = traversePayload(message.payload);
     const snippet = (message.snippet ?? "").slice(0, 200);
     const receivedAt = dateRaw ? new Date(dateRaw) : new Date();
 
@@ -96,6 +106,9 @@ export function normalizeMessage(message: any, historyId: string): NormalizedEma
                 "Message-ID": messageIdHeader,
                 Date: dateRaw,
             },
+            contentTypes,
+            ...(listUnsubscribeRaw ? { listUnsubscribe: listUnsubscribeRaw } : {}),
+            ...(listIdRaw ? { listId: listIdRaw } : {}),
         },
     };
 }

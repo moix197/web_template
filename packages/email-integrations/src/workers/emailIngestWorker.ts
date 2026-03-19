@@ -17,6 +17,10 @@ export interface EmailIngestWorkerConfig {
     sendEmails: Function;
     models: any;
     afterNewHooks?: any[];
+    ingestionFilters?: {
+        hardExcludeLabels: string[];
+        softExcludeLabels: string[];
+    };
 }
 
 async function processEmailIngest(
@@ -24,7 +28,11 @@ async function processEmailIngest(
     config: EmailIngestWorkerConfig
 ): Promise<void> {
     const { integrationId, historyId: pushHistoryId } = job.data;
-    const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models, afterNewHooks } = config;
+    const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models, afterNewHooks, ingestionFilters } = config;
+    const excludedLabels = [
+        ...(ingestionFilters?.hardExcludeLabels ?? ["SPAM", "TRASH"]),
+        ...(ingestionFilters?.softExcludeLabels ?? []),
+    ];
 
     // 1. Load integration
     const integrations = await getDataFromDb({
@@ -90,7 +98,7 @@ async function processEmailIngest(
 
     // 4. Fetch history
     const startHistoryId = integration.historyId ?? pushHistoryId;
-    const historyResult = await fetchHistorySince(credentials, startHistoryId);
+    const historyResult = await fetchHistorySince(credentials, startHistoryId, excludedLabels);
 
     if (historyResult.watchUpdate) {
         await updateItemFromDb({

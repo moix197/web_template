@@ -13,12 +13,17 @@ import type { AiPipelineJobData } from "@moix197/queue";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
+const MockOpenAI = vi.hoisted(() => vi.fn(function MockOpenAI(this: any) { return this; }));
 vi.mock("openai", () => ({
-    default: vi.fn().mockImplementation(() => ({})),
+    default: MockOpenAI,
 }));
 
 vi.mock("../pipeline/intentClassifier", () => ({
     classifyIntent: vi.fn(),
+}));
+
+vi.mock("../pipeline/preClassifier", () => ({
+    preClassify: vi.fn().mockReturnValue(null),
 }));
 
 vi.mock("../pipeline/contextBuilder", () => ({
@@ -44,6 +49,7 @@ import { classifyIntent } from "../pipeline/intentClassifier";
 import { buildContext } from "../pipeline/contextBuilder";
 import { generateDraft } from "../pipeline/draftGenerator";
 import { validateDraft } from "../pipeline/policyValidator";
+import { preClassify } from "../pipeline/preClassifier";
 import {
     enqueueAiBuildContext,
     enqueueAiGenerateDraft,
@@ -75,7 +81,7 @@ const mockAiConfig = {
 
 const mockPipelineConfig: AiEmailPipelineConfig = {
     autoDraftIntents: ["inquiry", "booking_request", "follow_up", "payment_question", "rescheduling"],
-    skipIntents: ["spam", "vendor_outreach"],
+    skipIntents: ["spam", "vendor_outreach", "calendar_invite", "newsletter", "unrelated"],
     contextCategories: {
         weddings: {
             inquiry: ["contacts", "weddings"],
@@ -121,6 +127,7 @@ function makeEmail(overrides: Partial<Record<string, any>> = {}): Record<string,
         snippet: "Hello there",
         body: "Hello there, I have a question.",
         threadId: "thread_001",
+        rawMetadata: { contentTypes: ["text/plain", "text/html"] },
         ...overrides,
     };
 }
@@ -265,6 +272,126 @@ describe("runClassification", () => {
 
         expect(deps.addItemToDb).not.toHaveBeenCalled();
         expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+    });
+
+    it("pre-classified calendar invite skips LLM and writes skipped status directly", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "calendar_invite",
+            confidence: 0.95,
+            preClassified: true,
+            rule: "content_type_calendar",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        status: "skipped",
+                        intent: "calendar_invite",
+                        preClassified: true,
+                        preClassifyRule: "content_type_calendar",
+                    }),
+                }),
+            }),
+        );
+        expect(classifyIntent).not.toHaveBeenCalled();
+        expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+    });
+
+    it("pre-classified newsletter skips LLM and writes skipped status directly", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: [], listUnsubscribe: "<mailto:unsub@news.com>" } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "newsletter",
+            confidence: 0.90,
+            preClassified: true,
+            rule: "list_header",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "skipped", intent: "newsletter" }),
+                }),
+            }),
+        );
+        expect(classifyIntent).not.toHaveBeenCalled();
+        expect(enqueueAiBuildContext).not.toHaveBeenCalled();
+    });
+
+    it("email that does not match pre-classifier proceeds to LLM classification as before", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail());
+        vi.mocked(preClassify).mockReturnValueOnce(null);
+        vi.mocked(classifyIntent).mockResolvedValue({
+            intent: "inquiry",
+            intentConfidence: 0.9,
+            detectedLanguage: "en",
+            tokensUsed: 42,
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(classifyIntent).toHaveBeenCalled();
+        expect(enqueueAiBuildContext).toHaveBeenCalled();
+    });
+
+    it("pre-classified draft does NOT set llmTokensUsed, llmProvider, or llmModel", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "calendar_invite",
+            confidence: 0.95,
+            preClassified: true,
+            rule: "content_type_calendar",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        const updateCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            (call) => call[0].customUpdateField?.$set?.status === "skipped",
+        );
+        expect(updateCall).toBeDefined();
+        const setFields = updateCall![0].customUpdateField.$set;
+        expect(setFields).not.toHaveProperty("llmTokensUsed");
+        expect(setFields).not.toHaveProperty("llmProvider");
+        expect(setFields).not.toHaveProperty("llmModel");
+    });
+
+    it("OpenAI constructor is not called for a pre-classified email", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "calendar_invite",
+            confidence: 0.95,
+            preClassified: true,
+            rule: "content_type_calendar",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(MockOpenAI).not.toHaveBeenCalled();
     });
 });
 

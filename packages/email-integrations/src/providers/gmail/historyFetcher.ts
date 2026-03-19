@@ -3,11 +3,12 @@ import { buildGmailOAuth2Client } from "./client";
 import { registerWatch } from "./watchManager";
 import type { OAuthTokens } from "../../config";
 
-function isInboundMessage(labelIds: string[]): boolean {
+function shouldIngestMessage(labelIds: string[], excludedLabels: string[]): boolean {
     return (
         labelIds.includes("INBOX") &&
         !labelIds.includes("SENT") &&
-        !labelIds.includes("DRAFT")
+        !labelIds.includes("DRAFT") &&
+        !labelIds.some(l => excludedLabels.includes(l))
     );
 }
 
@@ -22,7 +23,8 @@ export interface FetchHistoryResult {
 
 export async function fetchHistorySince(
     tokens: OAuthTokens,
-    startHistoryId: string
+    startHistoryId: string,
+    excludedLabels: string[] = ["SPAM", "TRASH"]
 ): Promise<FetchHistoryResult> {
     const oauth2Client = buildGmailOAuth2Client();
     oauth2Client.setCredentials({
@@ -46,7 +48,7 @@ export async function fetchHistorySince(
             for (const record of res.data.history ?? []) {
                 for (const added of record.messagesAdded ?? []) {
                     const labelIds = added.message?.labelIds ?? [];
-                    if (isInboundMessage(labelIds)) {
+                    if (shouldIngestMessage(labelIds, excludedLabels)) {
                         messageIds.push(added.message!.id!);
                     }
                 }
