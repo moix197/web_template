@@ -22,6 +22,7 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
+        "@moix197/server-helpers": "*",
         "googleapis": "^144.0.0",
         "google-auth-library": "^9.0.0",
         "jsonwebtoken": "^9.0.2"

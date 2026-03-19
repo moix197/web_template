@@ -1,0 +1,96 @@
+import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import type { AiPipelineJobData } from "@moix197/queue";
+
+export async function enqueueAiClassify(params: {
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+}): Promise<void> {
+    const { incomingEmailId, tenantId, integrationId } = params;
+    const jobData: AiPipelineJobData = {
+        type: "AI_CLASSIFY",
+        incomingEmailId,
+        tenantId,
+        integrationId,
+    };
+
+    await QueueManager.addJob(
+        QUEUE_NAMES.AI_PIPELINE,
+        "AI_CLASSIFY",
+        jobData,
+        {
+            jobId: `ai_classify_${incomingEmailId}`,
+            attempts: 4,
+            backoff: { type: "exponential", delay: 15000 },
+        },
+    );
+}
+
+export async function enqueueAiBuildContext(params: {
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId: string;
+}): Promise<void> {
+    const jobData: AiPipelineJobData = {
+        type: "AI_BUILD_CONTEXT",
+        ...params,
+    };
+
+    await QueueManager.addJob(
+        QUEUE_NAMES.AI_PIPELINE,
+        "AI_BUILD_CONTEXT",
+        jobData,
+        {
+            jobId: `ai_build_context_${params.incomingEmailId}`,
+            attempts: 2,
+            backoff: { type: "exponential", delay: 15000 },
+        },
+    );
+}
+
+export async function enqueueAiGenerateDraft(params: {
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId: string;
+}): Promise<void> {
+    const jobData: AiPipelineJobData = {
+        type: "AI_GENERATE_DRAFT",
+        ...params,
+    };
+
+    await QueueManager.addJob(
+        QUEUE_NAMES.AI_PIPELINE,
+        "AI_GENERATE_DRAFT",
+        jobData,
+        {
+            jobId: `ai_generate_draft_${params.incomingEmailId}`,
+            attempts: 4,
+            backoff: { type: "exponential", delay: 15000 },
+        },
+    );
+}
+
+export async function enqueueAiValidate(params: {
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId: string;
+}): Promise<void> {
+    const jobData: AiPipelineJobData = {
+        type: "AI_VALIDATE",
+        ...params,
+    };
+
+    await QueueManager.addJob(
+        QUEUE_NAMES.AI_PIPELINE,
+        "AI_VALIDATE",
+        jobData,
+        {
+            jobId: `ai_validate_${params.incomingEmailId}`,
+            attempts: 2,
+            backoff: { type: "exponential", delay: 15000 },
+        },
+    );
+}

@@ -1,5 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
-import { MailboxStatusValues, EmailIngestionStatusValues } from "@moix197/helpers";
+import { MailboxStatusValues, EmailIngestionStatusValues, AiDraftStatusValues } from "@moix197/helpers";
 
 const IncomingEmailSchema = new Schema(
     {
@@ -47,7 +47,11 @@ const IncomingEmailSchema = new Schema(
             default: "pending",
         },
         ingestionError: { type: String, default: undefined },
-        aiDraftStatus: { type: Schema.Types.Mixed, default: null },
+        aiDraftStatus: {
+            type: String,
+            enum: AiDraftStatusValues,
+            default: null,
+        },
         historyId: { type: String, default: null },
         rawMetadata: {
             labelIds: [{ type: String }],
@@ -66,6 +70,7 @@ const IncomingEmailSchema = new Schema(
 IncomingEmailSchema.index({ tenantId: 1, messageId: 1 }, { unique: true });
 IncomingEmailSchema.index({ tenantId: 1, mailboxStatus: 1, receivedAt: -1 });
 IncomingEmailSchema.index({ tenantId: 1, ingestionStatus: 1 });
+IncomingEmailSchema.index({ tenantId: 1, aiDraftStatus: 1 });
 
 const IncomingEmailModel =
     models.IncomingEmail || model("IncomingEmail", IncomingEmailSchema);

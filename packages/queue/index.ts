@@ -28,6 +28,7 @@ export type {
     WorkerStatus,
     AddJobOptions,
     ScheduleJobHook,
+    AiPipelineJobData,
 } from "./src/types";
 
 // NOTE: Server-only exports moved to server.ts:

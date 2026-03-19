@@ -5,10 +5,13 @@ import {
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
+import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
+import incomingEmailsConfig from "@/data/config/incomingEmails";
+import aiEmailConfig from "@/data/config/aiEmailConfig";
 import {
     initializeEmailWorkers,
     initializeScheduledJobWorkers,
@@ -153,9 +156,21 @@ function setupWorkers() {
                     addItemToDb,
                     sendEmails,
                     models: basicModels,
+                    afterNewHooks: incomingEmailsConfig.afterNew,
                 });
 
                 console.log("[Setup] Email ingest worker initialized");
+
+                // Initialize AI pipeline worker
+                initializeAiPipelineWorker({
+                    getDataFromDb,
+                    updateItemFromDb,
+                    addItemToDb,
+                    models: basicModels,
+                    pipelineConfig: aiEmailConfig,
+                });
+
+                console.log("[Setup] AI pipeline worker initialized");
 
                 // Initialize scheduled job workers
                 /*await initializeScheduledJobWorkers({

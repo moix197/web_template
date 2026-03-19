@@ -8,6 +8,7 @@ import { normalizeMessage } from "../providers/gmail/messageNormalizer";
 import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
 import { needsRefresh } from "../helpers/token";
 import { renewExpiringWatches } from "../renewExpiringWatches";
+import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
 
 export interface EmailIngestWorkerConfig {
     getDataFromDb: Function;
@@ -15,6 +16,7 @@ export interface EmailIngestWorkerConfig {
     addItemToDb: Function;
     sendEmails: Function;
     models: any;
+    afterNewHooks?: any[];
 }
 
 async function processEmailIngest(
@@ -22,7 +24,7 @@ async function processEmailIngest(
     config: EmailIngestWorkerConfig
 ): Promise<void> {
     const { integrationId, historyId: pushHistoryId } = job.data;
-    const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models } = config;
+    const { getDataFromDb, updateItemFromDb, addItemToDb, sendEmails, models, afterNewHooks } = config;
 
     // 1. Load integration
     const integrations = await getDataFromDb({
@@ -125,7 +127,7 @@ async function processEmailIngest(
         const normalized = normalizeMessage(msgRes.data, pushHistoryId);
 
         try {
-            await addItemToDb({
+            const inserted = await addItemToDb({
                 category: "incomingEmails",
                 data: {
                     tenantId,
@@ -136,6 +138,16 @@ async function processEmailIngest(
                 },
                 models,
             });
+
+            if (inserted && afterNewHooks) {
+                const hookResult = await runConfigActions({
+                    config: afterNewHooks,
+                    values: inserted,
+                    getCb: getDataFromDb as (args: any) => Promise<any>,
+                    models,
+                });
+                await executeSideEffects(hookResult.sideEffects, { itemData: inserted, models });
+            }
         } catch (err: any) {
             if (err?.code === 11000) {
                 console.log(`[EmailIngestWorker] Duplicate message ${messageId}, skipping`);

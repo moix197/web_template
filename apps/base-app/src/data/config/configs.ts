@@ -36,6 +36,7 @@ import homeGyms from "./home_gyms";
 import homeSystem from "./home_system";
 import emailIntegrations from "./emailIntegrations";
 import incomingEmails from "./incomingEmails";
+import aiEmailDrafts from "./aiEmailDrafts";
 
 const basicConfigs = {
     books,
@@ -73,6 +74,7 @@ const basicConfigs = {
     relationships,
     emailIntegrations,
     incomingEmails,
+    aiEmailDrafts,
 };
 
 const dashboardConfig = {
@@ -105,6 +107,7 @@ const dashboardConfig = {
         relationships,
         emailIntegrations,
         incomingEmails,
+        aiEmailDrafts,
     },
     weddings: {
         projects: videography_projects,

@@ -12,6 +12,7 @@ export interface QueueConfig {
         email?: WorkerConfig;
         notification?: WorkerConfig;
         scheduled?: WorkerConfig;
+        aiPipeline?: WorkerConfig;
     };
     defaultJobOptions?: JobsOptions;
 }
@@ -98,6 +99,15 @@ export interface GmailWatchRenewalJobData {
     tenantId: string;
 }
 
+// AI Pipeline Job Types
+export interface AiPipelineJobData {
+    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE";
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId?: string;
+}
+
 export type JobData =
     | SubscriptionJobData
     | EmailJobData
@@ -105,7 +115,8 @@ export type JobData =
     | GenericJobData
     | ScheduledJobData
     | EmailIngestJobData
-    | GmailWatchRenewalJobData;
+    | GmailWatchRenewalJobData
+    | AiPipelineJobData;
 
 // ============================================================================
 // Job Result Types
@@ -176,6 +187,7 @@ export interface ScheduleJobHook {
     type: "scheduleJob";
     queueName: string;
     jobName: string;
+    jobId?: string; // Supports string interpolation e.g. "ai_classify_{_id}" for queue-level dedup
     delay?: number;
     priority?: number;
     data: Record<string, any>;

@@ -444,6 +444,27 @@ async function executeSideEffects(
                         "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found",
                     );
                 }
+            } else if (sideEffect.type === "scheduleJob") {
+                const { QueueManager, QUEUE_NAMES } = await import("@moix197/queue/server");
+
+                const queueNameResolved =
+                    (QUEUE_NAMES as Record<string, string>)[sideEffect.queueName] ??
+                    sideEffect.queueName;
+
+                await QueueManager.addJob(
+                    queueNameResolved,
+                    sideEffect.jobName,
+                    sideEffect.resolvedData,
+                    {
+                        jobId: sideEffect.jobId,
+                        delay: sideEffect.delay,
+                        priority: sideEffect.priority,
+                    },
+                );
+
+                console.log(
+                    `[executeSideEffects] Scheduled job ${sideEffect.jobName} on queue ${queueNameResolved}${sideEffect.jobId ? ` (jobId: ${sideEffect.jobId})` : ""}`,
+                );
             }
         } catch (error) {
             console.error(
@@ -1065,6 +1086,31 @@ async function runConfigActions(options: {
             sideEffects.push({
                 type: "broadcastRefetch",
                 category: modType.category,
+            });
+            continue;
+        }
+
+        if (modType?.type === "scheduleJob") {
+            const resolvedJobData = await buildValuesFromConfig(
+                modType.data || {},
+                resultValues,
+                user,
+                getCb,
+                models,
+            );
+
+            const resolvedJobId = modType.jobId
+                ? interpolateString(modType.jobId, resultValues)
+                : undefined;
+
+            sideEffects.push({
+                type: "scheduleJob",
+                queueName: modType.queueName,
+                jobName: modType.jobName,
+                jobId: resolvedJobId,
+                delay: modType.delay,
+                priority: modType.priority,
+                resolvedData: resolvedJobData,
             });
             continue;
         }

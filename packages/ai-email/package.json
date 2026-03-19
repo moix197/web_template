@@ -1,0 +1,32 @@
+{
+    "name": "@moix197/ai-email",
+    "type": "module",
+    "version": "0.0.1",
+    "description": "AI email classification and draft generation pipeline",
+    "main": "index.ts",
+    "exports": {
+        ".": "./index.ts",
+        "./server": "./server.ts"
+    },
+    "scripts": {
+        "test": "vitest run",
+        "test:watch": "vitest"
+    },
+    "author": "",
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "dependencies": {
+        "@moix197/helpers": "*",
+        "@moix197/queue": "*",
+        "openai": "^4.0.0"
+    },
+    "devDependencies": {
+        "typescript": "^5.0.0",
+        "vitest": "^1.0.0"
+    }
+}

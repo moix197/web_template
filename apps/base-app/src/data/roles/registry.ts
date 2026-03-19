@@ -103,6 +103,8 @@ export const industryRoleRegistry: Record<
                 "userTenants:update",
                 "emailIntegrations:*",
                 "incomingEmails:read",
+                // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
+                "aiEmailDrafts:*",
             ],
             globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
         },
@@ -143,6 +145,9 @@ export const industryRoleRegistry: Record<
                 "roles:read",
                 "filterPresets:*",
                 "incomingEmails:read",
+                // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
+                "aiEmailDrafts:read",
+                "aiEmailDrafts:update",
             ],
         },
         projectDirector: {
@@ -418,12 +423,25 @@ export const industryRoleRegistry: Record<
         owner: {
             key: "owner",
             label: "Owner",
-            permissions: ["*", "emailIntegrations:*", "incomingEmails:read"],
+            permissions: [
+                "*",
+                "emailIntegrations:*",
+                "incomingEmails:read",
+                // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
+                "aiEmailDrafts:*",
+            ],
         },
         admin: {
             key: "admin",
             label: "Admin",
-            permissions: ["members:*", "plans:*", "invites:*"],
+            permissions: [
+                "members:*",
+                "plans:*",
+                "invites:*",
+                // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
+                "aiEmailDrafts:read",
+                "aiEmailDrafts:update",
+            ],
         },
         trainer: {
             key: "trainer",

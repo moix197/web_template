@@ -11,6 +11,7 @@ export const QUEUE_NAMES = {
     CLEANUP: "cleanup",
     SCHEDULED: "scheduled",
     EMAIL_INGEST: "email_ingest",
+    AI_PIPELINE: "ai_pipeline",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
