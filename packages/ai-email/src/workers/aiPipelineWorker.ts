@@ -5,6 +5,7 @@ import {
     runContextBuild,
     runDraftGeneration,
     runValidation,
+    runSendReply,
     recoverStalledDrafts,
     type OrchestratorDeps,
 } from "../pipeline/pipelineOrchestrator";
@@ -27,6 +28,8 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
                 await runDraftGeneration(jobData, config);
             } else if (jobType === "AI_VALIDATE") {
                 await runValidation(jobData, config);
+            } else if (jobType === "AI_SEND_REPLY") {
+                await runSendReply(jobData, config);
             } else if (jobType === "ai-stalled-recovery") {
                 await recoverStalledDrafts(config);
             } else {

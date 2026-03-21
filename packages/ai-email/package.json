@@ -23,6 +23,7 @@
     "dependencies": {
         "@moix197/helpers": "*",
         "@moix197/queue": "*",
+        "@moix197/email-integrations": "*",
         "openai": "^4.0.0"
     },
     "devDependencies": {

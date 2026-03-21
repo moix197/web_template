@@ -4,6 +4,7 @@ import {
     runContextBuild,
     runDraftGeneration,
     runValidation,
+    runSendReply,
     recoverStalledDrafts,
     type OrchestratorDeps,
 } from "../pipeline/pipelineOrchestrator";
@@ -43,6 +44,13 @@ vi.mock("../queueAdapter", () => ({
     enqueueAiBuildContext: vi.fn(),
     enqueueAiGenerateDraft: vi.fn(),
     enqueueAiValidate: vi.fn(),
+    enqueueAiSendReply: vi.fn(),
+}));
+
+vi.mock("@moix197/email-integrations/server", () => ({
+    sendGmailReply: vi.fn(),
+    needsRefresh: vi.fn().mockReturnValue(false),
+    refreshAccessToken: vi.fn(),
 }));
 
 import { classifyIntent } from "../pipeline/intentClassifier";
@@ -55,7 +63,9 @@ import {
     enqueueAiGenerateDraft,
     enqueueAiValidate,
     enqueueAiClassify,
+    enqueueAiSendReply,
 } from "../queueAdapter";
+import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -137,6 +147,20 @@ function makeTenant(overrides: Partial<Record<string, any>> = {}): Record<string
         _id: TENANT_ID,
         name: "Smith Wedding Co",
         industry: "weddings",
+        ...overrides,
+    };
+}
+
+function makeIntegration(overrides: Partial<Record<string, any>> = {}): Record<string, any> {
+    return {
+        _id: INTEGRATION_ID,
+        tenantId: TENANT_ID,
+        status: "connected",
+        credentials: {
+            accessToken: "acc_token",
+            refreshToken: "ref_token",
+            tokenExpiry: Date.now() + 3600_000,
+        },
         ...overrides,
     };
 }
@@ -848,8 +872,403 @@ describe("recoverStalledDrafts", () => {
             expect.objectContaining({
                 category: "aiEmailDrafts",
                 data: expect.objectContaining({
-                    status: { $in: ["classifying", "building_context", "generating", "validating"] },
+                    status: { $in: ["classifying", "building_context", "generating", "validating", "regenerating", "sending"] },
                     updatedAt: expect.objectContaining({ $lt: expect.any(Date) }),
+                }),
+            }),
+        );
+    });
+
+    it("re-enqueues AI_CLASSIFY for draft stuck in regenerating", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "regenerating", retryCount: 1 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(vi.mocked(enqueueAiClassify)).toHaveBeenCalledWith(
+            expect.objectContaining({ incomingEmailId: INCOMING_EMAIL_ID, tenantId: TENANT_ID }),
+        );
+    });
+
+    it("re-enqueues AI_SEND_REPLY for draft stuck in sending", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValue([
+            makeDraft({ status: "sending", retryCount: 2 }),
+        ]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(vi.mocked(enqueueAiSendReply)).toHaveBeenCalledWith(
+            expect.objectContaining({ draftId: DRAFT_ID }),
+        );
+    });
+});
+
+// ─── runSendReply ─────────────────────────────────────────────────────────────
+
+describe("runSendReply", () => {
+    it("sends reply via Gmail and updates draft to sent on happy path", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "sending", draftReply: "Thank you for your inquiry." });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])                // draft load
+            .mockResolvedValueOnce([makeEmail()])           // email load
+            .mockResolvedValueOnce([makeIntegration()]);    // integration load
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "gmail_msg_001" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).toHaveBeenCalledWith(
+            expect.objectContaining({
+                to: "client@example.com",
+                body: "Thank you for your inquiry.",
+                threadId: "thread_001",
+            }),
+        );
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        status: "sent",
+                        sentMessageId: "gmail_msg_001",
+                    }),
+                }),
+            }),
+        );
+    });
+
+    it("syncs incomingEmail aiDraftStatus to sent", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_002" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "incomingEmails",
+                data: { aiDraftStatus: "sent" },
+            }),
+        );
+    });
+
+    it("uses editedReply when available instead of draftReply", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({
+            status: "sending",
+            draftReply: "Original AI draft",
+            editedReply: "User-edited reply",
+        });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_003" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).toHaveBeenCalledWith(
+            expect.objectContaining({ body: "User-edited reply" }),
+        );
+    });
+
+    it("falls back to draftReply when editedReply is empty", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({
+            status: "sending",
+            draftReply: "Original AI draft",
+            editedReply: "",
+        });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_004" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).toHaveBeenCalledWith(
+            expect.objectContaining({ body: "Original AI draft" }),
+        );
+    });
+
+    // ─── Idempotency: sentMessageId guard ─────────────────────────────────
+
+    it("skips sending when sentMessageId already exists (idempotency)", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({
+            status: "sending",
+            draftReply: "Reply",
+            sentMessageId: "already_sent_123",
+        });
+
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([draft]);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    // ─── Status guard ─────────────────────────────────────────────────────
+
+    it("skips when draft is not in sending state", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
+            makeDraft({ status: "approved", draftReply: "Reply" }),
+        ]);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("skips when draft is already sent", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
+            makeDraft({ status: "sent", draftReply: "Reply", sentMessageId: "msg_x" }),
+        ]);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+    });
+
+    // ─── Integration disconnect ───────────────────────────────────────────
+
+    it("sets status to failed when integration credentials are missing", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration({ credentials: null })]);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed" }),
+                }),
+            }),
+        );
+    });
+
+    it("sets status to failed when integration is not found", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([]);  // no integration
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed" }),
+                }),
+            }),
+        );
+    });
+
+    // ─── Token refresh ────────────────────────────────────────────────────
+
+    it("refreshes token when expired and sends with new credentials", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(true);
+        vi.mocked(refreshAccessToken).mockResolvedValue({
+            ok: true,
+            tokens: { accessToken: "new_acc", refreshToken: "new_ref", tokenExpiry: Date.now() + 7200_000 },
+        });
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_refreshed" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        // Should update integration credentials
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "emailIntegrations",
+                data: expect.objectContaining({
+                    credentials: expect.objectContaining({ accessToken: "new_acc" }),
+                }),
+            }),
+        );
+        // Should still send
+        expect(sendGmailReply).toHaveBeenCalled();
+    });
+
+    it("sets status to failed when token refresh fails permanently", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(true);
+        vi.mocked(refreshAccessToken).mockResolvedValue({
+            ok: false,
+            permanent: true,
+            error: "Token revoked",
+        });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        status: "failed",
+                        errorMessage: "OAuth token permanently revoked",
+                    }),
+                }),
+            }),
+        );
+    });
+
+    // ─── No reply content ─────────────────────────────────────────────────
+
+    it("sets status to failed when neither draftReply nor editedReply exist", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: null, editedReply: null })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed" }),
+                }),
+            }),
+        );
+    });
+
+    // ─── Gmail API error ──────────────────────────────────────────────────
+
+    it("sets status to failed when sendGmailReply throws", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockRejectedValue(new Error("Gmail API rate limit"));
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        status: "failed",
+                        errorMessage: "Gmail API rate limit",
+                    }),
+                }),
+            }),
+        );
+    });
+
+    it("syncs incomingEmail aiDraftStatus to failed on Gmail error", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockRejectedValue(new Error("Network error"));
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "incomingEmails",
+                data: { aiDraftStatus: "failed" },
+            }),
+        );
+    });
+
+    // ─── Audit log capping ────────────────────────────────────────────────
+
+    it("caps audit log at 50 entries via $slice", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_audit" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        // Find the update call for aiEmailDrafts (not incomingEmails)
+        const draftUpdateCall = vi.mocked(deps.updateItemFromDb).mock.calls.find(
+            (call) => call[0].customUpdateField?.$push?.auditLog,
+        );
+        expect(draftUpdateCall).toBeDefined();
+        expect(draftUpdateCall![0].customUpdateField.$push.auditLog.$slice).toBe(-50);
+    });
+
+    // ─── Draft not found ──────────────────────────────────────────────────
+
+    it("returns early when draft is not found", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([]);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    // ─── Email not found ──────────────────────────────────────────────────
+
+    it("sets status to failed when incoming email is not found", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([makeDraft({ status: "sending", draftReply: "Reply" })])
+            .mockResolvedValueOnce([]);  // no email
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed" }),
                 }),
             }),
         );

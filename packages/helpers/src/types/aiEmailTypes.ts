@@ -4,8 +4,11 @@
 // pending → classifying → classified → building_context → generating → validating → ready
 //                                                                                  → failed (retriable)
 //                                                                                  → skipped (terminal)
-// ready → approved → sent (terminal)
+// ready → approved → sending → sent (terminal)
 // ready → rejected (terminal)
+// ready → regenerating → classifying → ... → ready
+// approved → rejected (terminal)
+// approved → sending → sent (terminal)
 // =============================================
 export const AiDraftStatusValues = [
     "pending",
@@ -16,7 +19,9 @@ export const AiDraftStatusValues = [
     "validating",
     "ready",
     "approved",
+    "sending",
     "sent",
+    "regenerating",
     "rejected",
     "failed",
     "skipped",
@@ -62,11 +67,13 @@ export function isAiDraftIntermediate(status: AiDraftStatus): boolean {
         status === "classifying" ||
         status === "building_context" ||
         status === "generating" ||
-        status === "validating"
+        status === "validating" ||
+        status === "regenerating" ||
+        status === "sending"
     );
 }
 
 /** Draft is ready for human review/action */
 export function isAiDraftActionable(status: AiDraftStatus): boolean {
-    return status === "ready" || status === "approved";
+    return status === "ready";
 }
