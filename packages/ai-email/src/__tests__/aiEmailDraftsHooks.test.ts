@@ -131,10 +131,6 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
             expect(sendHooks[0].queueName).toBe("AI_PIPELINE");
         });
 
-        it("uses draft _id as jobId for deduplication", () => {
-            expect(sendHooks[0].jobId).toBe("ai_send_reply_{_id}");
-        });
-
         it("passes draftId, tenantId, incomingEmailId, integrationId via insertedItemValues", () => {
             const ivs = sendHooks[0].data.insertedItemValues;
             expect(ivs).toEqual(
@@ -156,12 +152,8 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
             expect(regenHooks[0].type).toBe("scheduleJob");
         });
 
-        it("enqueues AI_CLASSIFY job to re-run full pipeline", () => {
-            expect(regenHooks[0].jobName).toBe("AI_CLASSIFY");
-        });
-
-        it("uses reclassify prefix in jobId to avoid collision with initial classify", () => {
-            expect(regenHooks[0].jobId).toBe("ai_reclassify_{incomingEmailId}");
+        it("enqueues AI_GENERATE_DRAFT job (context snapshot already exists on regenerating draft)", () => {
+            expect(regenHooks[0].jobName).toBe("AI_GENERATE_DRAFT");
         });
     });
 

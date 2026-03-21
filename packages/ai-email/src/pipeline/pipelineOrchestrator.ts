@@ -21,6 +21,7 @@ export interface OrchestratorDeps {
     getDataFromDb: (args: any) => Promise<any>;
     addItemToDb: (args: any) => Promise<any>;
     updateItemFromDb: (args: any) => Promise<any>;
+    findOneAndUpdateInDb: (args: any) => Promise<any>;
     models: any;
     pipelineConfig: AiEmailPipelineConfig;
 }
@@ -420,47 +421,70 @@ export async function runDraftGeneration(
     const businessName: string = tenant?.name ?? tenant?.businessName ?? "Our Business";
     const tone: string = pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.";
 
-    await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models });
-    await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models });
+    try {
+        const claimed = await deps.findOneAndUpdateInDb({
+            category: "aiEmailDrafts",
+            filter: { _id: draftId, status: { $in: ["regenerating", "building_context"] } },
+            update: { status: "generating" },
+            models: deps.models,
+        });
+        if (!claimed) {
+            console.log(`[PipelineOrchestrator] Draft ${draftId} already claimed by another job, skipping`);
+            return;
+        }
+        await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models });
 
-    const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
+        const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
 
-    const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
-    const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
-    const contextSnapshot = draft.contextSnapshot as ContextData;
+        const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
+        const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
+        const contextSnapshot = draft.contextSnapshot as ContextData;
 
-    const draftResult = await generateDraft(
-        {
-            email: {
-                subject: email.subject ?? "",
-                from: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
-                body: emailBody,
-                attachments,
+        const draftResult = await generateDraft(
+            {
+                email: {
+                    subject: email.subject ?? "",
+                    from: email.from?.email ?? (typeof email.from === "string" ? email.from : ""),
+                    body: emailBody,
+                    attachments,
+                },
+                contextData: contextSnapshot,
+                tone,
+                businessName,
+                language: draft.detectedLanguage ?? "en",
             },
-            contextData: contextSnapshot,
-            tone,
-            businessName,
-            language: draft.detectedLanguage ?? "en",
-        },
-        openaiClient,
-        config.draftModel,
-    );
+            openaiClient,
+            config.draftModel,
+        );
 
-    await updateDraftStatusAndLog(
-        draftId,
-        "generating",
-        {
-            draftReply: draftResult.draftReply,
-            summary: draftResult.summary,
-            suggestedActions: draftResult.suggestedActions,
-            confidenceScore: draftResult.confidenceScore,
-        },
-        `Draft generated (confidence: ${draftResult.confidenceScore})`,
-        { updateItemFromDb, models },
-    );
-    await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
+        if (!draftResult.draftReply) {
+            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "LLM returned empty draft" }, "Draft generation returned empty content", { updateItemFromDb, models });
+            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+            return;
+        }
 
-    console.log(`[PipelineOrchestrator] Draft ${draftId} generated, enqueued validation`);
+        await updateDraftStatusAndLog(
+            draftId,
+            "generating",
+            {
+                draftReply: draftResult.draftReply,
+                summary: draftResult.summary,
+                suggestedActions: draftResult.suggestedActions,
+                confidenceScore: draftResult.confidenceScore,
+            },
+            `Draft generated (confidence: ${draftResult.confidenceScore})`,
+            { updateItemFromDb, models },
+        );
+        await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
+
+        console.log(`[PipelineOrchestrator] Draft ${draftId} generated, enqueued validation`);
+    } catch (err: any) {
+        const message = err?.message ?? "Unknown error during draft generation";
+        console.error(`[PipelineOrchestrator] Draft ${draftId} generation failed: ${message}`);
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: message }, `Draft generation failed: ${message}`, { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+    }
 }
 
 // ─── Validation ───────────────────────────────────────────────────────────────
@@ -538,15 +562,15 @@ export async function runSendReply(
 
     const draftId = draft._id.toString();
 
-    // Idempotency guard: already sent
-    if (draft.sentMessageId) {
-        console.log(`[PipelineOrchestrator] Draft ${draftId} already sent (sentMessageId: ${draft.sentMessageId}), skipping`);
-        return;
-    }
-
-    // Status guard: must be in "sending" state (user explicitly clicked Send)
-    if (draft.status !== "sending") {
-        console.log(`[PipelineOrchestrator] Draft ${draftId} not in sending state (status: ${draft.status}), skipping`);
+    // Atomic claim: only proceed if status is "sending" and not yet sent
+    const claimed = await deps.findOneAndUpdateInDb({
+        category: "aiEmailDrafts",
+        filter: { _id: draftId, status: "sending", sentMessageId: null },
+        update: { status: "sending_in_progress" },
+        models: deps.models,
+    });
+    if (!claimed) {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already claimed or sent, skipping`);
         return;
     }
 
@@ -683,8 +707,10 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             models,
         });
 
-        if (status === "classifying" || status === "regenerating") {
+        if (status === "classifying") {
             await enqueueAiClassify({ incomingEmailId, tenantId, integrationId });
+        } else if (status === "regenerating") {
+            await enqueueAiGenerateDraft({ incomingEmailId, tenantId, integrationId, draftId });
         } else if (status === "building_context") {
             await enqueueAiBuildContext({ incomingEmailId, tenantId, integrationId, draftId });
         } else if (status === "generating") {

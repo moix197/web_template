@@ -278,7 +278,7 @@ const incomingEmails = {
               actionType: "updateField",
               field: "status",
               value: "regenerating",
-              showWhen: { field: "status", equals: "ready" },
+              showWhen: { field: "status", in: ["ready", "failed"] },
               confirmModal: {
                 active: true,
                 titleText: "Regenerate this draft?",

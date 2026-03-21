@@ -181,6 +181,7 @@ function makeDeps(overrides: Partial<OrchestratorDeps> = {}): OrchestratorDeps {
         getDataFromDb: vi.fn(),
         addItemToDb: vi.fn(),
         updateItemFromDb: vi.fn(),
+        findOneAndUpdateInDb: vi.fn().mockResolvedValue({ _id: DRAFT_ID }),
         models: {},
         pipelineConfig: mockPipelineConfig,
         ...overrides,
@@ -618,6 +619,104 @@ describe("runDraftGeneration", () => {
             expect.anything(),
         );
     });
+
+    it("sets status to failed when generateDraft returns empty draftReply", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "",
+            summary: "",
+            suggestedActions: [],
+            confidenceScore: 0,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(enqueueAiValidate).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed", errorMessage: "LLM returned empty draft" }),
+                }),
+            }),
+        );
+    });
+
+    it("sets status to failed when enqueueAiValidate throws", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Thank you for your inquiry.",
+            summary: "Client asking about availability.",
+            suggestedActions: [],
+            confidenceScore: 0.85,
+        });
+
+        vi.mocked(enqueueAiValidate).mockRejectedValueOnce(new Error("Queue unavailable"));
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ status: "failed", errorMessage: "Queue unavailable" }),
+                }),
+            }),
+        );
+    });
+
+    it("proceeds through generation when draft status is regenerating (regression: BullMQ dedup fix)", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "regenerating", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Regenerated reply.",
+            summary: "Regenerated summary.",
+            suggestedActions: [],
+            confidenceScore: 0.9,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).toHaveBeenCalled();
+        expect(vi.mocked(enqueueAiValidate)).toHaveBeenCalledWith(
+            expect.objectContaining({ draftId: DRAFT_ID }),
+        );
+    });
+
+    it("returns early without generating when findOneAndUpdateInDb returns null (concurrent job already claimed)", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "regenerating", contextSnapshot: makeContextData() });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
 });
 
 // ─── runValidation ────────────────────────────────────────────────────────────
@@ -879,7 +978,7 @@ describe("recoverStalledDrafts", () => {
         );
     });
 
-    it("re-enqueues AI_CLASSIFY for draft stuck in regenerating", async () => {
+    it("re-enqueues AI_GENERATE_DRAFT for draft stuck in regenerating", async () => {
         const deps = makeDeps();
         vi.mocked(deps.getDataFromDb).mockResolvedValue([
             makeDraft({ status: "regenerating", retryCount: 1 }),
@@ -887,8 +986,8 @@ describe("recoverStalledDrafts", () => {
 
         await recoverStalledDrafts(deps);
 
-        expect(vi.mocked(enqueueAiClassify)).toHaveBeenCalledWith(
-            expect.objectContaining({ incomingEmailId: INCOMING_EMAIL_ID, tenantId: TENANT_ID }),
+        expect(vi.mocked(enqueueAiGenerateDraft)).toHaveBeenCalledWith(
+            expect.objectContaining({ incomingEmailId: INCOMING_EMAIL_ID, tenantId: TENANT_ID, draftId: DRAFT_ID }),
         );
     });
 
@@ -1019,6 +1118,7 @@ describe("runSendReply", () => {
         });
 
         vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([draft]);
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
 
         await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
 
@@ -1033,6 +1133,7 @@ describe("runSendReply", () => {
         vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
             makeDraft({ status: "approved", draftReply: "Reply" }),
         ]);
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
 
         await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
 
@@ -1045,6 +1146,7 @@ describe("runSendReply", () => {
         vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
             makeDraft({ status: "sent", draftReply: "Reply", sentMessageId: "msg_x" }),
         ]);
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
 
         await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
 
@@ -1272,5 +1374,18 @@ describe("runSendReply", () => {
                 }),
             }),
         );
+    });
+
+    it("returns early without sending when findOneAndUpdateInDb returns null (concurrent job already claimed)", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
+            makeDraft({ status: "sending", draftReply: "Reply" }),
+        ]);
+        vi.mocked(deps.findOneAndUpdateInDb).mockResolvedValueOnce(null);
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(sendGmailReply).not.toHaveBeenCalled();
+        expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 });
