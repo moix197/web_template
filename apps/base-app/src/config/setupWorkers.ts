@@ -7,7 +7,7 @@ import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
 import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
+import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
@@ -169,6 +169,7 @@ function setupWorkers() {
                     getDataFromDb,
                     updateItemFromDb,
                     addItemToDb,
+                    findOneAndUpdateInDb,
                     models: basicModels,
                     pipelineConfig: aiEmailConfig,
                 });

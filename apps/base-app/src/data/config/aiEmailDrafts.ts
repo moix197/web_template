@@ -247,7 +247,6 @@ const aiEmailDrafts = {
           condition: { path: "status", equals: "sending" },
           queueName: "AI_PIPELINE",
           jobName: "AI_SEND_REPLY",
-          jobId: "ai_send_reply_{_id}",
           data: {
             staticValues: {
               type: "AI_SEND_REPLY",
@@ -260,22 +259,22 @@ const aiEmailDrafts = {
             },
           },
         },
-        // On regenerating: enqueue AI_CLASSIFY to re-run full pipeline
+        // On regenerating: enqueue AI_GENERATE_DRAFT directly (context snapshot already exists on the draft)
         {
           type: "scheduleJob",
           triggerFields: ["status"],
           condition: { path: "status", equals: "regenerating" },
           queueName: "AI_PIPELINE",
-          jobName: "AI_CLASSIFY",
-          jobId: "ai_reclassify_{incomingEmailId}",
+          jobName: "AI_GENERATE_DRAFT",
           data: {
             staticValues: {
-              type: "AI_CLASSIFY",
+              type: "AI_GENERATE_DRAFT",
             },
             insertedItemValues: {
               incomingEmailId: "incomingEmailId",
               tenantId: "tenantId",
               integrationId: "integrationId",
+              draftId: "_id",
             },
           },
         },
