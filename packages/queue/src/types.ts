@@ -101,7 +101,7 @@ export interface GmailWatchRenewalJobData {
 
 // AI Pipeline Job Types
 export interface AiPipelineJobData {
-    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE";
+    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE" | "AI_SEND_REPLY";
     incomingEmailId: string;
     tenantId: string;
     integrationId: string;

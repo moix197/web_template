@@ -175,6 +175,7 @@ beforeNew: [{
 - **DRY lookup order** — before writing anything new: `@moix197/helpers` → `@moix197/server-helpers` (backend) → `@moix197/base-ui` → shadcn → write new code.
 - **Status type reference** — valid status enums live in `packages/helpers/src/types/statusTypes.ts`. Never invent status strings. Use the provided helper functions (`isTerminalStatus()`, `isActiveStatus()`, etc.) instead of hardcoded string comparisons.
 - Config categories may share the same Mongo collection; do not assume one model per config.
+- **`fieldPermissions` overrides wildcard grants** — in the roles registry, a role may have `category:*` (full access) but if `fieldPermissions` also specifies fields for that category+action (e.g., `aiEmailDrafts: { update: ['editReply'] }`), the field whitelist wins. Only the listed fields can be updated; all others are silently stripped by `allowedFieldsForAction`. When a `customAction` with `updateField` silently fails, check `fieldPermissions` in the registry — the target field may not be whitelisted for the user's role.
 
 ---
 

@@ -94,3 +94,26 @@ export async function enqueueAiValidate(params: {
         },
     );
 }
+
+export async function enqueueAiSendReply(params: {
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId: string;
+}): Promise<void> {
+    const jobData: AiPipelineJobData = {
+        type: "AI_SEND_REPLY",
+        ...params,
+    };
+
+    await QueueManager.addJob(
+        QUEUE_NAMES.AI_PIPELINE,
+        "AI_SEND_REPLY",
+        jobData,
+        {
+            jobId: `ai_send_reply_${params.draftId}`,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 15000 },
+        },
+    );
+}

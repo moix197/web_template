@@ -200,6 +200,8 @@ export type { ScheduledItemAlertProps } from "./src/components/alerts/ScheduledI
 export { PendingPaymentAlert } from "./src/components/alerts/PendingPaymentAlert";
 export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPaymentAlert";
 export type { PostCreationBehavior } from "./src/types/postCreation";
+export { shouldShowAction } from "./src/helpers/shouldShowAction";
+export { useCustomActionHandler } from "./src/helpers/useCustomActionHandler";
 export { ThemeProvider, useTheme } from "./src/providers/ThemeProvider";
 export { ThemeToggle } from "./src/components/buttons/ThemeToggle";
 export { default as FileListDisplay } from "./src/components/files/FileListDisplay";

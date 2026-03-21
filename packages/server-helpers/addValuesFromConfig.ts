@@ -95,6 +95,8 @@ const ruleFunctions: Record<string, RuleFn> = {
         return source + appendValue;
     },
 
+    now: () => new Date(),
+
     // add more configs here as you need them…
 };
 

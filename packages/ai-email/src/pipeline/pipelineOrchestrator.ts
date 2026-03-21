@@ -10,7 +10,9 @@ import {
     enqueueAiBuildContext,
     enqueueAiGenerateDraft,
     enqueueAiValidate,
+    enqueueAiSendReply,
 } from "../queueAdapter";
+import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
 import type { AiPipelineJobData } from "@moix197/queue";
 import type { AiDraftStatus } from "@moix197/helpers";
 import type { ContextData, AiEmailPipelineConfig } from "../types";
@@ -102,6 +104,19 @@ async function loadTenant(
     return Array.isArray(result) ? result[0] : result;
 }
 
+async function loadIntegration(
+    integrationId: string,
+    tenantId: string,
+    deps: Pick<OrchestratorDeps, "getDataFromDb" | "models">,
+): Promise<any> {
+    const result = await deps.getDataFromDb({
+        category: "emailIntegrations",
+        data: { _id: integrationId, tenantId },
+        models: deps.models,
+    });
+    return Array.isArray(result) ? result[0] : result;
+}
+
 // ─── Classification ───────────────────────────────────────────────────────────
 
 export async function runClassification(
@@ -138,13 +153,18 @@ export async function runClassification(
 
     const draftId = draft._id.toString();
 
-    // Guard: skip if already past classification
+    // Guard: skip if already past classification.
+    // "regenerating" is intentionally excluded — it is a valid re-entry point.
     if (
         draft.status === "classified" ||
         draft.status === "building_context" ||
         draft.status === "generating" ||
         draft.status === "validating" ||
         draft.status === "ready" ||
+        draft.status === "approved" ||
+        draft.status === "sending" ||
+        draft.status === "sent" ||
+        draft.status === "rejected" ||
         draft.status === "skipped"
     ) {
         console.log(`[PipelineOrchestrator] Draft ${draftId} already past classification (${draft.status}), skipping`);
@@ -501,12 +521,115 @@ export async function runValidation(
     console.log(`[PipelineOrchestrator] Draft ${draftId} ready (violations: ${violations.length})`);
 }
 
+// ─── Send Reply ───────────────────────────────────────────────────────────────
+
+export async function runSendReply(
+    jobData: AiPipelineJobData,
+    deps: OrchestratorDeps,
+): Promise<void> {
+    const { incomingEmailId, tenantId, integrationId, draftId: jobDraftId } = jobData;
+    const { getDataFromDb, updateItemFromDb, models } = deps;
+
+    const draft = await loadDraft({ draftId: jobDraftId, incomingEmailId, tenantId }, { getDataFromDb, models });
+    if (!draft) {
+        console.error(`[PipelineOrchestrator] Draft not found for send reply (incomingEmailId: ${incomingEmailId})`);
+        return;
+    }
+
+    const draftId = draft._id.toString();
+
+    // Idempotency guard: already sent
+    if (draft.sentMessageId) {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} already sent (sentMessageId: ${draft.sentMessageId}), skipping`);
+        return;
+    }
+
+    // Status guard: must be in "sending" state (user explicitly clicked Send)
+    if (draft.status !== "sending") {
+        console.log(`[PipelineOrchestrator] Draft ${draftId} not in sending state (status: ${draft.status}), skipping`);
+        return;
+    }
+
+    const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+    if (!email) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Incoming email not found" }, "Incoming email not found during send", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
+
+    const integration = await loadIntegration(integrationId, tenantId, { getDataFromDb, models });
+    if (!integration?.credentials) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "Integration or OAuth credentials not found" }, "Integration or OAuth credentials not found", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
+
+    // Refresh token if expired (same pattern as emailIngestWorker)
+    let credentials = integration.credentials;
+    if (needsRefresh(credentials.tokenExpiry)) {
+        const refreshResult = await refreshAccessToken(credentials.refreshToken);
+        if (refreshResult.ok === false) {
+            const errMsg = refreshResult.permanent
+                ? "OAuth token permanently revoked"
+                : `Token refresh failed: ${refreshResult.error}`;
+            await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, errMsg, { updateItemFromDb, models });
+            await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+            return;
+        }
+        credentials = refreshResult.tokens;
+        await deps.updateItemFromDb({
+            id: integrationId,
+            category: "emailIntegrations",
+            data: { credentials },
+            models,
+        });
+    }
+
+    const replyBody = draft.editedReply || draft.draftReply;
+    if (!replyBody) {
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: "No reply content to send" }, "No reply content found", { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+        return;
+    }
+
+    const toAddress = email.from?.email ?? (typeof email.from === "string" ? email.from : "");
+    const messageId = email.messageId ?? "";
+
+    try {
+        const result = await sendGmailReply({
+            tokens: credentials,
+            to: toAddress,
+            subject: email.subject ?? "",
+            body: replyBody,
+            inReplyTo: messageId,
+            references: messageId,
+            threadId: email.threadId ?? "",
+        });
+
+        await updateDraftStatusAndLog(
+            draftId,
+            "sent",
+            { sentAt: new Date(), sentMessageId: result.messageId },
+            `Reply sent (gmailMessageId: ${result.messageId})`,
+            { updateItemFromDb, models },
+        );
+        await syncEmailAiStatus(incomingEmailId, "sent", { updateItemFromDb, models });
+
+        console.log(`[PipelineOrchestrator] Draft ${draftId} sent, gmailMessageId: ${result.messageId}`);
+    } catch (err: any) {
+        const errMsg = err?.message ?? String(err);
+        console.error(`[PipelineOrchestrator] Draft ${draftId} send failed:`, errMsg);
+        await updateDraftStatusAndLog(draftId, "failed", { errorMessage: errMsg }, `Send failed: ${errMsg}`, { updateItemFromDb, models });
+        await syncEmailAiStatus(incomingEmailId, "failed", { updateItemFromDb, models });
+    }
+}
+
 // ─── Stalled Pipeline Recovery ────────────────────────────────────────────────
 
 const STALLED_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_RETRY_COUNT = 8;
 
-const INTERMEDIATE_STATUSES = ["classifying", "building_context", "generating", "validating"];
+const INTERMEDIATE_STATUSES = ["classifying", "building_context", "generating", "validating", "regenerating", "sending"];
 
 export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void> {
     const { getDataFromDb, updateItemFromDb, models } = deps;
@@ -560,7 +683,7 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             models,
         });
 
-        if (status === "classifying") {
+        if (status === "classifying" || status === "regenerating") {
             await enqueueAiClassify({ incomingEmailId, tenantId, integrationId });
         } else if (status === "building_context") {
             await enqueueAiBuildContext({ incomingEmailId, tenantId, integrationId, draftId });
@@ -568,6 +691,8 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             await enqueueAiGenerateDraft({ incomingEmailId, tenantId, integrationId, draftId });
         } else if (status === "validating") {
             await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
+        } else if (status === "sending") {
+            await enqueueAiSendReply({ incomingEmailId, tenantId, integrationId, draftId });
         }
 
         console.log(`[PipelineOrchestrator] Re-enqueued ${status} step for draft ${draftId}`);

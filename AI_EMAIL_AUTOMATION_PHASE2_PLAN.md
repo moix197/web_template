@@ -347,32 +347,157 @@ Extend the orchestrator created in Stage 1 Session 1.6 with the remaining pipeli
 
 ---
 
-## Stage 3: Approval Flow + Sending + Actions
+## Stage 3: AI Email Approval Flow + Sending (Revised)
 
 **Prerequisite:** Stage 2 complete, draft quality validated by human review.
 
-### Session 3.1 — Extended Statuses + Model Fields + RBAC
-- Add `"approved"`, `"sent"`, `"rejected"` to `AiDraftStatusValues`
-- Add model fields: `approvedBy`, `approvedAt`, `sentAt`, `sentMessageId`, `editedReply`
-- RBAC: upgrade to `aiEmailDrafts:*` for owners, add `:update` for admins
+**Verifiable outcome:** User approves/rejects/regenerates drafts via action buttons → approved drafts can be sent via a separate Send button → Gmail reply sent → inbox auto-refreshes.
 
-### Session 3.2 — Gmail Reply Sender
-- `packages/ai-email/src/actions/replyMailer.ts` — RFC 2822 with `In-Reply-To`/`References` headers, `threadId` in Gmail API, token refresh via existing `refreshAccessToken`
-- Plain text `Content-Type: text/plain` — acknowledged tradeoff: may look unformatted in HTML threads
-- Add `AI_SEND_REPLY` job type to queue types + worker + queue adapter
+**Key design change from original plan:** Approve and Send are **two separate steps**. Approve marks the draft as reviewed (user can still edit `editedReply`). A separate Send button on approved drafts triggers the actual Gmail send. This eliminates the `editedReply` race condition and gives users a clear two-step confirmation flow.
 
-### Session 3.3 — Approval API Routes
-- `POST /api/ai-email/drafts/[id]/approve` — optional edits, enqueues send
-- `POST /api/ai-email/drafts/[id]/reject` — status + reason
-- `POST /api/ai-email/drafts/[id]/regenerate` — accepts optional `{ intent?: string }` to override classification. If `intent` provided, updates the draft's intent and re-enqueues from context build. If absent, re-enqueues from classification. This prevents perpetuating wrong classifications when the user knows the correct intent.
-- `GET /api/ai-email/drafts/[id]/thread` — original email + thread + draft
+**Status flow:**
+```
+ready → [Approve] → approved → [Send] → sending → sent
+ready → [Reject] → rejected
+ready → [Regenerate] → regenerating → classifying → ... → ready
+approved → [Reject] → rejected  (can still reject after approving, before sending)
+```
 
-### Session 3.4 — Action Executor
-- `packages/ai-email/src/actions/actionExecutor.ts` — V1: `create_contact`, `create_task` via `addItemToDb`
-- Wire into approve route
+---
 
-### Session 3.5 — Tests
-- `replyMailer.test.ts`, `actionExecutor.test.ts`
+### Session 3.0 — Foundation fixes (prerequisite) [DONE]
+
+**Files to modify:**
+
+1. **`packages/helpers/src/types/aiEmailTypes.ts`**
+   - Add `"regenerating"` and `"sending"` to `AiDraftStatusValues`
+   - Add `"regenerating"` and `"sending"` to `isAiDraftIntermediate()`
+   - Remove `"approved"` from `isAiDraftActionable()` (it's now a stable state, not an immediate-action state)
+
+2. **`packages/server-helpers/addValuesFromConfig.ts`** (line ~98)
+   - Add `now` rule to `ruleFunctions`:
+     ```typescript
+     now: () => new Date(),
+     ```
+
+3. **`packages/queue/src/types.ts`**
+   - Add `"AI_SEND_REPLY"` to `AiPipelineJobData.type` union
+
+4. **`apps/base-app/src/data/config/aiEmailDrafts.ts`** — Add `"regenerating"` and `"sending"` to status option lists
+
+**Verify:** `turbo build --filter=@moix197/helpers --filter=@moix197/server-helpers --filter=@moix197/queue`
+
+---
+
+### Session 3.1 — Config + Hooks + Actions [DONE]
+
+**Files to modify:**
+
+1. **`apps/base-app/src/data/config/aiEmailDrafts.ts`** — Major overhaul:
+
+   - **Status options**: Add `approved`, `rejected`, `sent`, `regenerating`, `sending` to read form status lists
+   - **`forms.update`**: Add `editedReply` textarea — editable when `status` is `"ready"` or `"approved"` (two-step flow: user can edit after approving, before sending). Remove `status` from editable fields (read-only display only).
+   - **`itemsTable.customActions`**: Four buttons using `actionType: "updateField"`:
+     - **Approve** (green check): `value: "approved"`, `showWhen: status === "ready"`, confirm modal "Approve this draft?"
+     - **Send** (green paper plane): `value: "sending"`, `showWhen: status === "approved"`, confirm modal "Send this reply via Gmail?"
+     - **Reject** (red X): `value: "rejected"`, `showWhen: status in ["ready", "approved"]`, confirm modal "Reject this draft?"
+     - **Regenerate** (blue redo): `value: "regenerating"`, `showWhen: status === "ready"`, confirm modal "Regenerate this draft?"
+   - **`beforeUpdate` hooks**:
+     - On `status === "approved"`: set `approvedBy` via `userValues`, set `approvedAt` via `modifiedValues: [{ name: "approvedAt", rule: "now" }]`
+     - On `status === "sending"`: no field changes needed (just transitions to sending state)
+     - On `status === "regenerating"`: clear draft fields (`draftReply`, `summary`, `confidenceScore`, `suggestedActions`, `policyViolations`, `editedReply`, `approvedBy`, `approvedAt`, `errorMessage`) via `staticValues: { ... null }`. Append sentinel audit entry.
+   - **`afterUpdate` hooks**:
+     - On `status === "sending"` + `triggerFields: ["status"]`: enqueue `AI_SEND_REPLY` with `jobId: "ai_send_reply_{_id}"`
+     - On `status === "regenerating"` + `triggerFields: ["status"]`: enqueue `AI_CLASSIFY` with `jobId: "ai_reclassify_{incomingEmailId}"` (different prefix from initial classify)
+     - On any status change (`triggerFields: ["status"]`): sync `incomingEmail.aiDraftStatus` via `updateItem`
+     - On any status change: `broadcastRefetch` for `aiEmailDrafts`
+     - On any status change: `broadcastRefetch` for `incomingEmails` (Issue F fix)
+   - **`related`**: Add reverse link to view original email
+
+2. **`apps/base-app/src/data/config/incomingEmails.ts`**
+   - Add `related` section for aiEmailDrafts (view AI draft from inbox)
+
+3. **RBAC** (`apps/base-app/src/data/roles/registry.ts`)
+   - Add `incomingEmails:update` for `owner` role (Issue E fix)
+
+**Verify:** Dev server starts. Action buttons visible on `status: "ready"` drafts. Clicking triggers correct status transitions.
+
+---
+
+### Session 3.2 — Gmail Reply Worker + Orchestrator [DONE]
+
+**New file:**
+- **`packages/email-integrations/src/providers/gmail/messageSender.ts`**
+  - `sendGmailReply({ auth, to, subject, body, inReplyTo, references, threadId })`
+  - RFC 2822 message with `In-Reply-To` + `References` headers
+  - Base64url encode, `gmail.users.messages.send()`
+  - Uses existing `buildGmailOAuth2Client()` from `client.ts`
+
+**Files to modify:**
+
+1. **`packages/ai-email/src/pipeline/pipelineOrchestrator.ts`**
+   - Add `runSendReply()`:
+     1. Load draft — **idempotency guard**: if `draft.sentMessageId` exists, return (Issue C fix)
+     2. Verify `status === "sending"` (not `"approved"` — the user explicitly clicked Send)
+     3. Load incoming email (for `from`, `subject`, `messageId`, headers)
+     4. Load integration (OAuth tokens)
+     5. Determine reply: `draft.editedReply || draft.draftReply`
+     6. Call `sendGmailReply()`
+     7. Update draft: `{ status: "sent", sentAt: new Date(), sentMessageId }`
+     8. Sync `incomingEmail.aiDraftStatus` to `"sent"`
+     9. Append auditLog entry
+   - Modify `runClassification()`: treat `"regenerating"` as valid entry point (same as `"pending"`)
+   - Update `INTERMEDIATE_STATUSES` to include `"regenerating"` and `"sending"` (Issue B fix)
+
+2. **`packages/ai-email/src/workers/aiPipelineWorker.ts`**
+   - Wire `AI_SEND_REPLY` → `runSendReply()`
+
+3. **`packages/ai-email/src/queueAdapter.ts`**
+   - Add `enqueueAiSendReply()` with `jobId: "ai_send_reply_${draftId}"`, attempts: 3
+
+**Verify:** Full approve → send → sent flow works end-to-end.
+
+---
+
+### Session 3.3 — Tests
+
+**New files:**
+- `packages/email-integrations/src/__tests__/messageSender.test.ts` — RFC 2822, threading headers, Re: prefix, token refresh, errors
+- `packages/ai-email/src/__tests__/aiEmailDraftsHooks.test.ts` — Approve/reject/regenerate flows, triggerFields, no-op on non-status changes
+
+**Extend:**
+- `packages/ai-email/src/__tests__/pipelineOrchestrator.test.ts` — `runSendReply()` happy path, status guard, editedReply fallback, integration disconnect, sentMessageId idempotency, stalled approved recovery, audit log capping
+
+---
+
+### Stage 3 Key Files
+
+| File | Changes |
+|------|---------|
+| `packages/helpers/src/types/aiEmailTypes.ts` | Add `"regenerating"` + `"sending"` statuses |
+| `packages/server-helpers/addValuesFromConfig.ts` | Add `now` rule function |
+| `packages/queue/src/types.ts` | Add `AI_SEND_REPLY` type |
+| `apps/base-app/src/data/config/aiEmailDrafts.ts` | Hooks, customActions, editedReply, status options |
+| `apps/base-app/src/data/config/incomingEmails.ts` | Related section |
+| `apps/base-app/src/data/roles/registry.ts` | Add `incomingEmails:update` |
+| `packages/email-integrations/src/providers/gmail/messageSender.ts` | **New** — Gmail reply |
+| `packages/ai-email/src/pipeline/pipelineOrchestrator.ts` | `runSendReply()`, regenerating support, INTERMEDIATE_STATUSES update |
+| `packages/ai-email/src/workers/aiPipelineWorker.ts` | Wire `AI_SEND_REPLY` |
+| `packages/ai-email/src/queueAdapter.ts` | Add `enqueueAiSendReply()` |
+
+### Stage 3 Verification
+
+1. `turbo build` passes for all affected packages
+2. All unit tests pass (existing + new)
+3. **Two-step flow**: draft reaches `ready` → Approve → `approved` (user can still edit `editedReply`) → Send → `sending` → `sent` via Gmail API
+4. **Reject from ready**: button → `rejected` → synced to incomingEmail
+5. **Reject from approved**: button → `rejected` → synced to incomingEmail (user changed their mind before sending)
+6. **Regenerate**: button → `regenerating` → fields cleared → pipeline re-runs → new draft at `ready`
+7. **Stalled `sending`** draft (>10 min) recovered by scheduled job
+8. **Duplicate send click**: jobId dedup + sentMessageId guard prevents double-send
+9. **Inbox auto-refresh**: inbox view auto-refreshes on draft status change (broadcastRefetch for incomingEmails)
+10. **`editedReply` editable** at `ready` and `approved`, locked at `sending`/`sent`/`rejected`
+11. **Status not directly editable** by users — only changed via action buttons
 
 ---
 

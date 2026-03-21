@@ -5,6 +5,7 @@ export * from "./src/providers/gmail/client";
 export * from "./src/providers/gmail/oauth";
 export * from "./src/providers/gmail/watchManager";
 export * from "./src/providers/gmail/historyFetcher";
+export * from "./src/providers/gmail/messageSender";
 export * from "./src/providers/gmail/messageNormalizer";
 export * from "./src/providers/gmail/notifyDisconnected";
 export * from "./src/workers/emailIngestWorker";
