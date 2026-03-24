@@ -154,6 +154,19 @@ export interface WorkerStatus {
 }
 
 // ============================================================================
+// Tenant Fairness Types
+// ============================================================================
+
+export interface TenantFairnessConfig {
+    /** Max concurrent AI pipeline jobs per tenant (default: 1) */
+    maxConcurrentPerTenant: number;
+    /** Milliseconds to delay a throttled job before retry (default: 30000) */
+    delayWhenThrottled: number;
+    /** Redis key TTL seconds — auto-releases slot on worker crash (default: 600) */
+    ttlSeconds: number;
+}
+
+// ============================================================================
 // Queue Manager Types
 // ============================================================================
 

@@ -30,6 +30,14 @@ export {
 // Worker initialization
 export { initializeWorkers } from "./src/workers";
 
+// Tenant fairness (per-tenant slot management for AI pipeline)
+export {
+    acquireTenantSlot,
+    releaseTenantSlot,
+    getTenantSlotKey,
+} from "./src/tenantFairness";
+export { TENANT_FAIRNESS_DEFAULTS } from "./src/config";
+
 // ============================================================================
 // Convenience Functions
 // ============================================================================

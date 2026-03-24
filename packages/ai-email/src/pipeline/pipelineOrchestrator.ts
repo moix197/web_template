@@ -11,9 +11,18 @@ import {
     enqueueAiGenerateDraft,
     enqueueAiValidate,
     enqueueAiSendReply,
+    releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
 import type { AiPipelineJobData } from "@moix197/queue";
+import {
+    AiDraftStatusValues,
+    isAiDraftIntermediate,
+    isAiDraftPastClassification,
+    isAiDraftPastContextBuild,
+    isAiDraftPastGeneration,
+    isAiDraftPastValidation,
+} from "@moix197/helpers";
 import type { AiDraftStatus } from "@moix197/helpers";
 import type { ContextData, AiEmailPipelineConfig } from "../types";
 
@@ -156,18 +165,7 @@ export async function runClassification(
 
     // Guard: skip if already past classification.
     // "regenerating" is intentionally excluded — it is a valid re-entry point.
-    if (
-        draft.status === "classified" ||
-        draft.status === "building_context" ||
-        draft.status === "generating" ||
-        draft.status === "validating" ||
-        draft.status === "ready" ||
-        draft.status === "approved" ||
-        draft.status === "sending" ||
-        draft.status === "sent" ||
-        draft.status === "rejected" ||
-        draft.status === "skipped"
-    ) {
+    if (isAiDraftPastClassification(draft.status)) {
         console.log(`[PipelineOrchestrator] Draft ${draftId} already past classification (${draft.status}), skipping`);
         return;
     }
@@ -246,6 +244,7 @@ export async function runClassification(
             llmProvider: "deepseek",
             llmModel: config.classificationModel,
             llmTokensUsed: result.tokensUsed,
+            llmClassificationTokens: result.tokensUsed ?? 0,
         },
         `Classified as ${result.intent} (confidence: ${result.intentConfidence})`,
         { updateItemFromDb, models },
@@ -282,12 +281,7 @@ export async function runContextBuild(
     const draftId = draft._id.toString();
 
     // Guard: skip if already past context build
-    if (
-        draft.status === "generating" ||
-        draft.status === "validating" ||
-        draft.status === "ready" ||
-        draft.status === "skipped"
-    ) {
+    if (isAiDraftPastContextBuild(draft.status)) {
         console.log(`[PipelineOrchestrator] Draft ${draftId} already past context build (${draft.status}), skipping`);
         return;
     }
@@ -398,7 +392,7 @@ export async function runDraftGeneration(
     const draftId = draft._id.toString();
 
     // Guard: skip if already past generation
-    if (draft.status === "validating" || draft.status === "ready" || draft.status === "skipped") {
+    if (isAiDraftPastGeneration(draft.status)) {
         console.log(`[PipelineOrchestrator] Draft ${draftId} already past draft generation (${draft.status}), skipping`);
         return;
     }
@@ -464,18 +458,24 @@ export async function runDraftGeneration(
             return;
         }
 
-        await updateDraftStatusAndLog(
-            draftId,
-            "generating",
-            {
-                draftReply: draftResult.draftReply,
-                summary: draftResult.summary,
-                suggestedActions: draftResult.suggestedActions,
-                confidenceScore: draftResult.confidenceScore,
+        await updateItemFromDb({
+            id: draftId,
+            category: "aiEmailDrafts",
+            data: {},
+            customUpdateField: {
+                $set: {
+                    status: "generating",
+                    draftReply: draftResult.draftReply,
+                    summary: draftResult.summary,
+                    suggestedActions: draftResult.suggestedActions,
+                    confidenceScore: draftResult.confidenceScore,
+                    llmDraftTokens: draftResult.tokensUsed ?? 0,
+                },
+                $inc: { llmTokensUsed: draftResult.tokensUsed ?? 0 },
+                $push: { auditLog: { $each: [makeAuditEntry("generating", `Draft generated (confidence: ${draftResult.confidenceScore})`)], $slice: -50 } },
             },
-            `Draft generated (confidence: ${draftResult.confidenceScore})`,
-            { updateItemFromDb, models },
-        );
+            models,
+        });
         await enqueueAiValidate({ incomingEmailId, tenantId, integrationId, draftId });
 
         console.log(`[PipelineOrchestrator] Draft ${draftId} generated, enqueued validation`);
@@ -510,8 +510,8 @@ export async function runValidation(
 
     const draftId = draft._id.toString();
 
-    // Guard: skip if already terminal
-    if (draft.status === "ready" || draft.status === "skipped") {
+    // Guard: skip if already past validation
+    if (isAiDraftPastValidation(draft.status)) {
         console.log(`[PipelineOrchestrator] Draft ${draftId} already past validation (${draft.status}), skipping`);
         return;
     }
@@ -562,7 +562,8 @@ export async function runSendReply(
 
     const draftId = draft._id.toString();
 
-    // Atomic claim: only proceed if status is "sending" and not yet sent
+    // Atomic claim: transition to sending_in_progress to prevent duplicate sends.
+    // sentMessageId: null ensures a completed send can never be re-claimed.
     const claimed = await deps.findOneAndUpdateInDb({
         category: "aiEmailDrafts",
         filter: { _id: draftId, status: "sending", sentMessageId: null },
@@ -653,7 +654,7 @@ export async function runSendReply(
 const STALLED_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_RETRY_COUNT = 8;
 
-const INTERMEDIATE_STATUSES = ["classifying", "building_context", "generating", "validating", "regenerating", "sending"];
+const INTERMEDIATE_STATUSES = AiDraftStatusValues.filter(isAiDraftIntermediate);
 
 export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void> {
     const { getDataFromDb, updateItemFromDb, models } = deps;
@@ -706,6 +707,14 @@ export async function recoverStalledDrafts(deps: OrchestratorDeps): Promise<void
             },
             models,
         });
+
+        // Release the fairness slot before re-enqueueing so the recovered job
+        // can acquire it immediately instead of waiting for TTL expiry.
+        try {
+            await releaseAiPipelineTenantSlot(tenantId);
+        } catch (err: any) {
+            console.warn(`[PipelineOrchestrator] Failed to release fairness slot for tenant ${tenantId}:`, err?.message);
+        }
 
         if (status === "classifying") {
             await enqueueAiClassify({ incomingEmailId, tenantId, integrationId });

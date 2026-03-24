@@ -50,6 +50,8 @@ const AiEmailDraftSchema = new Schema(
         llmProvider: { type: String, default: null },
         llmModel: { type: String, default: null },
         llmTokensUsed: { type: Number, default: null },
+        llmClassificationTokens: { type: Number, default: 0 },
+        llmDraftTokens: { type: Number, default: 0 },
         approvedBy: { type: Types.ObjectId, ref: "UserTenant", default: null },
         approvedAt: { type: Date, default: null },
         sentAt: { type: Date, default: null },
@@ -66,6 +68,7 @@ const AiEmailDraftSchema = new Schema(
 AiEmailDraftSchema.index({ tenantId: 1, incomingEmailId: 1 }, { unique: true });
 AiEmailDraftSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 AiEmailDraftSchema.index({ tenantId: 1, intent: 1 });
+AiEmailDraftSchema.index({ tenantId: 1, createdAt: -1 });
 
 const AiEmailDraftModel =
     models.AiEmailDraft || model("AiEmailDraft", AiEmailDraftSchema);

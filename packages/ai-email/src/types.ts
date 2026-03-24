@@ -62,6 +62,7 @@ export interface DraftResult {
     summary: string;
     suggestedActions: string[];
     confidenceScore: number;
+    tokensUsed?: number;
 }
 
 // ============================================================================

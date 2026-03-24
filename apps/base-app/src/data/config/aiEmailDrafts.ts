@@ -377,6 +377,18 @@ const aiEmailDrafts = {
           type: "number",
           validation: "number",
         },
+        {
+          name: "llmClassificationTokens",
+          label: "Classification Tokens",
+          type: "number",
+          validation: "number",
+        },
+        {
+          name: "llmDraftTokens",
+          label: "Draft Tokens",
+          type: "number",
+          validation: "number",
+        },
       ],
     },
   },
