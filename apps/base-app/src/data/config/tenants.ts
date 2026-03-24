@@ -322,6 +322,28 @@ const tenants = {
                         ],
                     },
                 },
+                {
+                    name: "emailIntegrations",
+                    showAsArrayList: true,
+                    useDrawerToUpdate: true,
+                    relatedValue: "tenantId",
+                    passedValue: "_id",
+                    itemsTable: {
+                        values: [
+                            { key: "email", value: "email" },
+                            {
+                                key: "provider",
+                                value: "provider",
+                                className: "sm:justify-center",
+                            },
+                            {
+                                key: "status",
+                                value: "status",
+                                className: "sm:justify-center",
+                            },
+                        ],
+                    },
+                },
             ],
             values: [
                 {

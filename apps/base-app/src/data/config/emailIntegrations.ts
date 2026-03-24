@@ -6,6 +6,7 @@ const emailIntegrations = {
     singularName: "Email Integration",
     pluralName: "Email Integrations",
     icon: FaEnvelope,
+    hideFromNav: true,
   },
   itemsTable: {
     values: [

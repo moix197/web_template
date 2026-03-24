@@ -3,6 +3,7 @@ import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import { setupMailer } from "@/config/setupMailer";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
     exchangeCodeForTokens,
     getConnectedEmail,
@@ -79,9 +80,10 @@ export async function GET(req: Request): Promise<NextResponse> {
                 },
                 models: basicModels,
             });
+            await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
         } else {
             // New integration
-            await addItemToDb({
+            const created = await addItemToDb({
                 category: "emailIntegrations",
                 data: {
                     tenantId,
@@ -96,6 +98,9 @@ export async function GET(req: Request): Promise<NextResponse> {
                 },
                 models: basicModels,
             });
+            if (created) {
+                await secureBroadcast({ event: "category:itemCreated", category: "emailIntegrations", itemId: created._id.toString(), tenantId }).catch(() => {});
+            }
         }
 
         return NextResponse.redirect(new URL("/dashboard?emailConnect=success", req.url));
