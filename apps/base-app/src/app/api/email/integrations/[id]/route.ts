@@ -2,6 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 async function disconnectIntegration(req: Request): Promise<any> {
     const { searchParams } = new URL(req.url);
@@ -43,6 +44,8 @@ async function disconnectIntegration(req: Request): Promise<any> {
         },
         models: basicModels,
     });
+
+    await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: id, tenantId }).catch(() => {});
 
     return { message: "Email integration disconnected" };
 }

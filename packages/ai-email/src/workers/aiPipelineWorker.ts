@@ -1,5 +1,6 @@
 import { QueueManager, QUEUE_NAMES, getRedisConnection, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
 import type { AiPipelineJobData } from "@moix197/queue";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
     runClassification,
     runContextBuild,
@@ -14,6 +15,20 @@ export interface AiPipelineWorkerConfig extends OrchestratorDeps {}
 
 // Job types that run at the system level (no tenantId, skip fairness)
 const SYSTEM_JOB_TYPES = new Set(["ai-stalled-recovery"]);
+
+const INBOX_BROADCAST_JOB_TYPES = new Set(["AI_VALIDATE", "AI_SEND_REPLY"]);
+const DRAFT_BROADCAST_JOB_TYPES = new Set(["AI_GENERATE_DRAFT", "AI_VALIDATE", "AI_SEND_REPLY"]);
+
+async function broadcastPipelineJobResult(jobType: string, jobData: AiPipelineJobData): Promise<void> {
+    if (SYSTEM_JOB_TYPES.has(jobType) || !jobData.tenantId || !jobData.incomingEmailId) return;
+    const { tenantId, incomingEmailId, draftId } = jobData;
+    if (INBOX_BROADCAST_JOB_TYPES.has(jobType)) {
+        await secureBroadcast({ event: "category:itemUpdated", category: "incomingEmails", itemId: incomingEmailId, tenantId }).catch(() => {});
+    }
+    if (draftId && DRAFT_BROADCAST_JOB_TYPES.has(jobType)) {
+        await secureBroadcast({ event: "category:itemUpdated", category: "aiEmailDrafts", itemId: draftId, tenantId }).catch(() => {});
+    }
+}
 
 async function processJob(jobType: string, jobData: AiPipelineJobData, config: AiPipelineWorkerConfig): Promise<void> {
     if (jobType === "AI_CLASSIFY") {
@@ -45,7 +60,11 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
 
             // System jobs (stalled recovery) run without a tenantId — skip fairness
             if (SYSTEM_JOB_TYPES.has(jobType) || !jobData.tenantId) {
-                await processJob(jobType, jobData, config);
+                try {
+                    await processJob(jobType, jobData, config);
+                } finally {
+                    await broadcastPipelineJobResult(jobType, jobData);
+                }
                 return;
             }
 
@@ -65,6 +84,7 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
                 await processJob(jobType, jobData, config);
             } finally {
                 await releaseTenantSlot(redis, jobData.tenantId);
+                await broadcastPipelineJobResult(jobType, jobData);
             }
         },
         2, // global concurrency unchanged

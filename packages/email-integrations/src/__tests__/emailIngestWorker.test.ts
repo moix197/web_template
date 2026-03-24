@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // --- Hoisted mocks ---
 
 const mockRegisterWorker = vi.hoisted(() => vi.fn());
+const mockSecureBroadcast = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockRefreshAccessToken = vi.hoisted(() => vi.fn());
 const mockRegisterWatch = vi.hoisted(() => vi.fn());
 const mockFetchHistorySince = vi.hoisted(() => vi.fn());
@@ -12,6 +13,10 @@ const mockNeedsRefresh = vi.hoisted(() => vi.fn());
 const mockRenewExpiringWatches = vi.hoisted(() => vi.fn());
 const mockMessagesGet = vi.hoisted(() => vi.fn());
 const mockSetCredentials = vi.hoisted(() => vi.fn());
+
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
+    secureBroadcast: mockSecureBroadcast,
+}));
 
 vi.mock("@moix197/queue/server", () => ({
     QueueManager: { registerWorker: mockRegisterWorker },

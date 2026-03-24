@@ -9,6 +9,7 @@ import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
 import { needsRefresh } from "../helpers/token";
 import { renewExpiringWatches } from "../renewExpiringWatches";
 import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 export interface EmailIngestWorkerConfig {
     getDataFromDb: Function;
@@ -146,6 +147,15 @@ async function processEmailIngest(
                 },
                 models,
             });
+
+            if (inserted) {
+                await secureBroadcast({
+                    event: "category:itemCreated",
+                    category: "incomingEmails",
+                    itemId: inserted._id.toString(),
+                    tenantId,
+                }).catch(() => {});
+            }
 
             if (inserted && afterNewHooks) {
                 const hookResult = await runConfigActions({
