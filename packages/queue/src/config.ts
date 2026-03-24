@@ -1,4 +1,4 @@
-import type { QueueConfig, AddJobOptions } from "./types";
+import type { QueueConfig, AddJobOptions, TenantFairnessConfig } from "./types";
 
 // ============================================================================
 // Queue Names Registry
@@ -91,6 +91,16 @@ export const DEFAULT_JOB_OPTIONS: AddJobOptions = {
     removeOnFail: {
         age: 604800, // 7 days
     },
+};
+
+// ============================================================================
+// Tenant Fairness Defaults
+// ============================================================================
+
+export const TENANT_FAIRNESS_DEFAULTS: TenantFairnessConfig = {
+    maxConcurrentPerTenant: 1,
+    delayWhenThrottled: 30_000,
+    ttlSeconds: 600,
 };
 
 // ============================================================================

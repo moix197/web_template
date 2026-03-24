@@ -65,7 +65,7 @@ class QueueManagerClass {
      */
     registerWorker(
         queueName: string,
-        processor: (job: any) => Promise<any>,
+        processor: (job: any, token?: string) => Promise<any>,
         concurrency?: number
     ): void {
         if (!this.config) {
@@ -87,7 +87,8 @@ class QueueManagerClass {
         this.workers[queueName].on("failed", (job, err) => {
             console.error(
                 `[Queue] Job ${job?.id} in ${queueName} failed:`,
-                err.message
+                err.message,
+                `\n  Job data: ${JSON.stringify(job?.data ?? {})}\n  Stack: ${err.stack ?? "no stack"}`,
             );
         });
 

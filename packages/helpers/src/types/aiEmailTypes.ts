@@ -20,6 +20,7 @@ export const AiDraftStatusValues = [
     "ready",
     "approved",
     "sending",
+    "sending_in_progress",
     "sent",
     "regenerating",
     "rejected",
@@ -69,11 +70,39 @@ export function isAiDraftIntermediate(status: AiDraftStatus): boolean {
         status === "generating" ||
         status === "validating" ||
         status === "regenerating" ||
-        status === "sending"
+        status === "sending" ||
+        status === "sending_in_progress"
     );
 }
 
 /** Draft is ready for human review/action */
 export function isAiDraftActionable(status: AiDraftStatus): boolean {
     return status === "ready";
+}
+
+// =============================================
+// PIPELINE-STAGE GUARD HELPERS
+// Used by the orchestrator to prevent re-processing drafts
+// that have already progressed past a given pipeline stage.
+// =============================================
+
+/** Draft has progressed past classification — should not be re-classified */
+export function isAiDraftPastClassification(status: AiDraftStatus): boolean {
+    // "regenerating" excluded — it's a valid re-entry point
+    return !["pending", "classifying", "failed", "regenerating"].includes(status);
+}
+
+/** Draft has progressed past context build — should not rebuild context */
+export function isAiDraftPastContextBuild(status: AiDraftStatus): boolean {
+    return ["generating", "validating", "ready", "approved", "sending", "sending_in_progress", "sent", "rejected", "failed", "skipped"].includes(status);
+}
+
+/** Draft has progressed past generation — should not regenerate */
+export function isAiDraftPastGeneration(status: AiDraftStatus): boolean {
+    return ["validating", "ready", "approved", "sending", "sending_in_progress", "sent", "rejected", "failed", "skipped"].includes(status);
+}
+
+/** Draft has progressed past validation — should not revalidate */
+export function isAiDraftPastValidation(status: AiDraftStatus): boolean {
+    return ["ready", "approved", "sending", "sending_in_progress", "sent", "rejected", "failed", "skipped"].includes(status);
 }

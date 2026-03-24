@@ -1,4 +1,4 @@
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import { QueueManager, QUEUE_NAMES, getRedisConnection, releaseTenantSlot } from "@moix197/queue/server";
 import type { AiPipelineJobData } from "@moix197/queue";
 
 export async function enqueueAiClassify(params: {
@@ -65,7 +65,7 @@ export async function enqueueAiGenerateDraft(params: {
         "AI_GENERATE_DRAFT",
         jobData,
         {
-            jobId: `ai_generate_draft_${params.incomingEmailId}_${Date.now()}`,
+            jobId: `ai_generate_draft_${params.incomingEmailId}`,
             attempts: 4,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -88,7 +88,7 @@ export async function enqueueAiValidate(params: {
         "AI_VALIDATE",
         jobData,
         {
-            jobId: `ai_validate_${params.incomingEmailId}_${Date.now()}`,
+            jobId: `ai_validate_${params.incomingEmailId}`,
             attempts: 2,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -116,4 +116,14 @@ export async function enqueueAiSendReply(params: {
             backoff: { type: "exponential", delay: 15000 },
         },
     );
+}
+
+/**
+ * Release the AI pipeline tenant fairness slot for a given tenant.
+ * Called by stalled recovery before re-enqueueing a recovered draft so the
+ * re-enqueued job can acquire the slot without waiting for the TTL to expire.
+ */
+export async function releaseAiPipelineTenantSlot(tenantId: string): Promise<void> {
+    const redis = getRedisConnection();
+    await releaseTenantSlot(redis, tenantId);
 }

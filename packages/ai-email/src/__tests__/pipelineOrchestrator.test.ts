@@ -45,6 +45,7 @@ vi.mock("../queueAdapter", () => ({
     enqueueAiGenerateDraft: vi.fn(),
     enqueueAiValidate: vi.fn(),
     enqueueAiSendReply: vi.fn(),
+    releaseAiPipelineTenantSlot: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@moix197/email-integrations/server", () => ({
@@ -64,6 +65,7 @@ import {
     enqueueAiValidate,
     enqueueAiClassify,
     enqueueAiSendReply,
+    releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
 
@@ -418,6 +420,33 @@ describe("runClassification", () => {
 
         expect(MockOpenAI).not.toHaveBeenCalled();
     });
+
+    it("sets llmClassificationTokens from LLM result", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail());
+        vi.mocked(preClassify).mockReturnValueOnce(null);
+        vi.mocked(classifyIntent).mockResolvedValue({
+            intent: "inquiry",
+            intentConfidence: 0.9,
+            detectedLanguage: "en",
+            tokensUsed: 150,
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        llmClassificationTokens: 150,
+                    }),
+                }),
+            }),
+        );
+    });
 });
 
 // ─── runContextBuild ──────────────────────────────────────────────────────────
@@ -717,6 +746,92 @@ describe("runDraftGeneration", () => {
         expect(generateDraft).not.toHaveBeenCalled();
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
+
+    it("uses $inc for llmTokensUsed (atomic) with tokensUsed from draftResult", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Reply here.",
+            summary: "Summary.",
+            suggestedActions: [],
+            confidenceScore: 0.9,
+            tokensUsed: 420,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $inc: { llmTokensUsed: 420 },
+                }),
+            }),
+        );
+    });
+
+    it("does not clobber classification tokens ($inc defaults to 0 when tokensUsed is undefined)", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Reply here.",
+            summary: "Summary.",
+            suggestedActions: [],
+            confidenceScore: 0.9,
+            // tokensUsed deliberately omitted
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $inc: { llmTokensUsed: 0 },
+                }),
+            }),
+        );
+    });
+
+    it("sets llmDraftTokens in $set from draftResult tokensUsed", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "building_context", contextSnapshot: makeContextData(), detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Reply here.",
+            summary: "Summary.",
+            suggestedActions: [],
+            confidenceScore: 0.9,
+            tokensUsed: 320,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        llmDraftTokens: 320,
+                    }),
+                }),
+            }),
+        );
+    });
 });
 
 // ─── runValidation ────────────────────────────────────────────────────────────
@@ -971,7 +1086,7 @@ describe("recoverStalledDrafts", () => {
             expect.objectContaining({
                 category: "aiEmailDrafts",
                 data: expect.objectContaining({
-                    status: { $in: ["classifying", "building_context", "generating", "validating", "regenerating", "sending"] },
+                    status: { $in: expect.arrayContaining(["classifying", "building_context", "generating", "validating", "regenerating", "sending"]) },
                     updatedAt: expect.objectContaining({ $lt: expect.any(Date) }),
                 }),
             }),
@@ -1387,5 +1502,184 @@ describe("runSendReply", () => {
 
         expect(sendGmailReply).not.toHaveBeenCalled();
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    // ─── Bug 0A: claim guard uses sentMessageId: null, not invalid status ─
+
+    it("claim guard filters by sentMessageId: null and valid sending status", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "sending", draftReply: "Reply" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeIntegration()]);
+
+        vi.mocked(needsRefresh).mockReturnValue(false);
+        vi.mocked(sendGmailReply).mockResolvedValue({ messageId: "msg_005" });
+
+        await runSendReply(makeJobData({ type: "AI_SEND_REPLY", draftId: DRAFT_ID }), deps);
+
+        expect(deps.findOneAndUpdateInDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                filter: { _id: DRAFT_ID, status: "sending", sentMessageId: null },
+                update: { status: "sending_in_progress" },
+            }),
+        );
+    });
+});
+
+// ─── Phase 0 Bug 0B: Extended guard coverage ─────────────────────────────────
+
+describe("Phase 0 Bug 0B: guards skip drafts in previously-missing statuses", () => {
+    it("runContextBuild skips draft in approved status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "approved" })]);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(buildContext).not.toHaveBeenCalled();
+    });
+
+    it("runContextBuild skips draft in sent status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "sent" })]);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(buildContext).not.toHaveBeenCalled();
+    });
+
+    it("runContextBuild skips draft in rejected status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "rejected" })]);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(buildContext).not.toHaveBeenCalled();
+    });
+
+    it("runContextBuild skips draft in failed status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "failed" })]);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(buildContext).not.toHaveBeenCalled();
+    });
+
+    it("runDraftGeneration skips draft in approved status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "approved" })]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runDraftGeneration skips draft in sent status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "sent" })]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runDraftGeneration skips draft in rejected status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "rejected" })]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runValidation skips draft in approved status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "approved" })]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        expect(validateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runValidation skips draft in sent status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "sent" })]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        expect(validateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runValidation skips draft in sending status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "sending" })]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        expect(validateDraft).not.toHaveBeenCalled();
+    });
+
+    it("runValidation skips draft in failed status", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "failed" })]);
+
+        await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+        expect(validateDraft).not.toHaveBeenCalled();
+    });
+});
+
+// ─── recoverStalledDrafts — fairness slot release ─────────────────────────────
+
+describe("recoverStalledDrafts — tenant fairness slot release", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("releases tenant slot before re-enqueueing each recovered draft", async () => {
+        const deps = makeDeps();
+        const stalledDraft = makeDraft({ status: "classifying" });
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([stalledDraft]);
+
+        await recoverStalledDrafts(deps);
+
+        expect(releaseAiPipelineTenantSlot).toHaveBeenCalledWith(TENANT_ID);
+        expect(enqueueAiClassify).toHaveBeenCalled();
+    });
+
+    it("releases slot before re-enqueueing for every intermediate status", async () => {
+        const statusToEnqueue: Array<[string, typeof enqueueAiClassify]> = [
+            ["building_context", enqueueAiBuildContext as any],
+            ["generating", enqueueAiGenerateDraft as any],
+            ["validating", enqueueAiValidate as any],
+            ["sending", enqueueAiSendReply as any],
+        ];
+
+        for (const [status, enqueueFn] of statusToEnqueue) {
+            vi.clearAllMocks();
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: status as any })]);
+
+            await recoverStalledDrafts(deps);
+
+            expect(releaseAiPipelineTenantSlot).toHaveBeenCalledWith(TENANT_ID);
+            expect(enqueueFn).toHaveBeenCalled();
+        }
+    });
+
+    it("still re-enqueues if slot release fails (non-blocking)", async () => {
+        const deps = makeDeps();
+        const stalledDraft = makeDraft({ status: "classifying" });
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([stalledDraft]);
+        vi.mocked(releaseAiPipelineTenantSlot).mockRejectedValueOnce(new Error("Redis unavailable"));
+
+        // Should NOT throw — slot release failure is non-blocking
+        await expect(recoverStalledDrafts(deps)).resolves.not.toThrow();
+
+        // Still re-enqueues despite release failure
+        expect(enqueueAiClassify).toHaveBeenCalled();
     });
 });

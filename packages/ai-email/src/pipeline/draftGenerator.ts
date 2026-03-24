@@ -32,7 +32,7 @@ export async function generateDraft(
     try {
         raw = await generateDraftWithDeepSeek(prompt, client, model);
     } catch {
-        return { draftReply: "", summary: "", suggestedActions: [], confidenceScore: 0 };
+        return { draftReply: "", summary: "", suggestedActions: [], confidenceScore: 0, tokensUsed: 0 };
     }
 
     return {
@@ -40,5 +40,6 @@ export async function generateDraft(
         summary: raw.summary,
         suggestedActions: raw.suggestedActions,
         confidenceScore: raw.confidenceScore,
+        tokensUsed: raw.tokensUsed,
     };
 }

@@ -186,6 +186,7 @@ describe("generateDraft", () => {
             summary: "",
             suggestedActions: [],
             confidenceScore: 0,
+            tokensUsed: 0,
         });
     });
 
@@ -193,5 +194,23 @@ describe("generateDraft", () => {
         mockGenerateDraftWithDeepSeek.mockRejectedValue(new Error("Timeout"));
 
         await expect(generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL)).resolves.not.toThrow();
+    });
+
+    // ── Token tracking ────────────────────────────────────────────────────────
+
+    it("returns tokensUsed from raw response", async () => {
+        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse({ tokensUsed: 512 }));
+
+        const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
+
+        expect(result.tokensUsed).toBe(512);
+    });
+
+    it("returns tokensUsed of 0 on error", async () => {
+        mockGenerateDraftWithDeepSeek.mockRejectedValue(new Error("LLM failed"));
+
+        const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
+
+        expect(result.tokensUsed).toBe(0);
     });
 });
