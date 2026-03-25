@@ -8,8 +8,16 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarMenuSub,
+    SidebarMenuSubButton,
+    SidebarMenuSubItem,
     useSidebar,
 } from "../ui/sidebar";
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from "../ui/collapsible";
 import { SideNavSkeleton } from "../skeletons/SideNavSkeleton";
 import {
     DropdownMenu,
@@ -29,7 +37,7 @@ import type { FC, SVGProps } from "react";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { LogOutButton } from "../../../../web_auth";
 
@@ -299,114 +307,149 @@ function SideNav({
                             childrenMap[item.categoryKey || ""] || [];
                         const hasChildren = children.length > 0;
 
-                        // Items with children - use DropdownMenu
+                        // Items with children - use inline Collapsible
                         if (hasChildren) {
+                            const sortedChildren = children.sort(
+                                (a, b) => {
+                                    const getOrder = (
+                                        navOrder?: number,
+                                    ) =>
+                                        navOrder === undefined
+                                            ? Infinity
+                                            : navOrder;
+                                    return (
+                                        getOrder(a.navOrder) -
+                                        getOrder(b.navOrder)
+                                    );
+                                },
+                            );
+                            const hasActiveChild =
+                                sortedChildren.some(
+                                    (child) =>
+                                        child.routeCategory &&
+                                        params?.category ===
+                                            child.routeCategory,
+                                );
+
                             return (
-                                <DropdownMenu key={`nav-item-${index}`}>
+                                <Collapsible
+                                    key={`nav-item-${index}`}
+                                    defaultOpen={hasActiveChild}
+                                    className="group/collapsible"
+                                >
                                     <SidebarMenuItem>
-                                        <DropdownMenuTrigger asChild>
-                                            <SidebarMenuButton
-                                                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground text-primary dark:text-secondary/70"
-                                                onMouseEnter={
-                                                    !isTouch
-                                                        ? () =>
-                                                              handlePrefetch(
-                                                                  item.href ||
-                                                                      "",
-                                                              )
-                                                        : undefined
-                                                }
-                                                onTouchStart={
-                                                    isTouch
-                                                        ? () =>
-                                                              handlePrefetch(
-                                                                  item.href ||
-                                                                      "",
-                                                              )
-                                                        : undefined
-                                                }
-                                            >
+                                        <CollapsibleTrigger asChild>
+                                            <SidebarMenuButton isActive={hasActiveChild} className="text-primary dark:text-secondary/70">
                                                 {item.icon && (
                                                     <item.icon className="h-[18px] w-[18px]" />
                                                 )}
                                                 <span className="flex-1 text-[13px] font-medium tracking-wide">
                                                     {item.label}
                                                 </span>
-                                                <ChevronDown className="ml-auto h-3.5 w-3.5 opacity-50" />
+                                                <ChevronRight className="ml-auto h-3.5 w-3.5 opacity-50 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
                                             </SidebarMenuButton>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                            side={isMobile ? "bottom" : "right"}
-                                            align="start"
-                                            className="min-w-56"
-                                        >
-                                            {children
-                                                .sort((a, b) => {
-                                                    const getOrder = (
-                                                        navOrder?: number,
-                                                    ) =>
-                                                        navOrder === undefined
-                                                            ? Infinity
-                                                            : navOrder;
-                                                    return (
-                                                        getOrder(a.navOrder) -
-                                                        getOrder(b.navOrder)
-                                                    );
-                                                })
-                                                .map((child, childIndex) =>
-                                                    child?.href ? (
-                                                        <DropdownMenuItem
-                                                            asChild
-                                                            key={`nav-child-${childIndex}`}
-                                                        >
-                                                            <Link
-                                                                href={
-                                                                    child.href
-                                                                }
-                                                                onClick={
-                                                                    handleNavigationClick
-                                                                }
-                                                                onMouseEnter={
-                                                                    !isTouch
-                                                                        ? () =>
-                                                                              handlePrefetch(
-                                                                                  child.href!,
-                                                                              )
-                                                                        : undefined
-                                                                }
-                                                                onTouchStart={
-                                                                    isTouch
-                                                                        ? () =>
-                                                                              handlePrefetch(
-                                                                                  child.href!,
-                                                                              )
-                                                                        : undefined
-                                                                }
+                                        </CollapsibleTrigger>
+                                        <CollapsibleContent>
+                                            <SidebarMenuSub>
+                                                {sortedChildren.map(
+                                                    (
+                                                        child,
+                                                        childIndex,
+                                                    ) => {
+                                                        const isChildActive =
+                                                            child.routeCategory
+                                                                ? params?.category ===
+                                                                  child.routeCategory
+                                                                : false;
+
+                                                        return child?.href ? (
+                                                            <SidebarMenuSubItem
+                                                                key={`nav-child-${childIndex}`}
                                                             >
-                                                                {child.icon && (
-                                                                    <child.icon className="mr-2 h-4 w-4" />
-                                                                )}
-                                                                {child.label}
-                                                            </Link>
-                                                        </DropdownMenuItem>
-                                                    ) : (
-                                                        <DropdownMenuItem
-                                                            key={`nav-child-${childIndex}`}
-                                                            onClick={() => {
-                                                                child?.onClick?.();
-                                                                handleNavigationClick();
-                                                            }}
-                                                        >
-                                                            {child.icon && (
-                                                                <child.icon className="mr-2 h-4 w-4" />
-                                                            )}
-                                                            {child.label}
-                                                        </DropdownMenuItem>
-                                                    ),
+                                                                <SidebarMenuSubButton
+                                                                    asChild
+                                                                    isActive={
+                                                                        isChildActive
+                                                                    }
+                                                                    className={
+                                                                        isChildActive
+                                                                            ? "bg-sidenav-active font-medium"
+                                                                            : ""
+                                                                    }
+                                                                >
+                                                                    <Link
+                                                                        href={
+                                                                            child.href
+                                                                        }
+                                                                        onClick={
+                                                                            handleNavigationClick
+                                                                        }
+                                                                        onMouseEnter={
+                                                                            !isTouch
+                                                                                ? () =>
+                                                                                      handlePrefetch(
+                                                                                          child.href!,
+                                                                                      )
+                                                                                : undefined
+                                                                        }
+                                                                        onTouchStart={
+                                                                            isTouch
+                                                                                ? () =>
+                                                                                      handlePrefetch(
+                                                                                          child.href!,
+                                                                                      )
+                                                                                : undefined
+                                                                        }
+                                                                        className={cn(
+                                                                            "border-l-[2.5px] rounded-l-none",
+                                                                            isChildActive
+                                                                                ? "border-l-third text-primary dark:text-secondary"
+                                                                                : "border-l-transparent text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary hover:border-l-third/30",
+                                                                        )}
+                                                                    >
+                                                                        {child.icon && (
+                                                                            <child.icon className="mr-2 h-4 w-4" />
+                                                                        )}
+                                                                        {
+                                                                            child.label
+                                                                        }
+                                                                    </Link>
+                                                                </SidebarMenuSubButton>
+                                                            </SidebarMenuSubItem>
+                                                        ) : (
+                                                            <SidebarMenuSubItem
+                                                                key={`nav-child-${childIndex}`}
+                                                            >
+                                                                <SidebarMenuSubButton
+                                                                    isActive={
+                                                                        isChildActive
+                                                                    }
+                                                                    className={cn(
+                                                                        "border-l-[2.5px] rounded-l-none",
+                                                                        isChildActive
+                                                                            ? "bg-sidenav-active font-medium border-l-third text-primary dark:text-secondary"
+                                                                            : "border-l-transparent text-primary dark:text-secondary/70 hover:text-primary dark:text-secondary hover:border-l-third/30",
+                                                                    )}
+                                                                    onClick={() => {
+                                                                        child?.onClick?.();
+                                                                        handleNavigationClick();
+                                                                    }}
+                                                                >
+                                                                    {child.icon && (
+                                                                        <child.icon className="mr-2 h-4 w-4" />
+                                                                    )}
+                                                                    {
+                                                                        child.label
+                                                                    }
+                                                                </SidebarMenuSubButton>
+                                                            </SidebarMenuSubItem>
+                                                        );
+                                                    },
                                                 )}
-                                        </DropdownMenuContent>
+                                            </SidebarMenuSub>
+                                        </CollapsibleContent>
                                     </SidebarMenuItem>
-                                </DropdownMenu>
+                                </Collapsible>
                             );
                         }
 
