@@ -8,6 +8,8 @@ const discardedEmails = {
     singularName: "Discarded Email",
     pluralName: "Discarded",
     icon: FaTrashAlt,
+    navParent: "emails",
+    navOrder: 2,
   },
   defaultFilters: { mailboxFolder: "discarded" },
   itemsTable: {

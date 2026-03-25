@@ -149,6 +149,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             icon?: FC<SVGProps<SVGSVGElement>>;
             navParent?: string;
             navOrder?: number;
+            navParentDef?: {
+              key: string;
+              label: string;
+              icon?: FC<SVGProps<SVGSVGElement>>;
+              navOrder?: number;
+            };
           };
         }
       >,
@@ -183,7 +189,28 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           },
         ]
       : []),
-  ].sort((a, b) => {
+  ];
+
+  // Auto-inject parent stub nav items for any navParentDef key not already present
+  const existingCategoryKeys = new Set(navItems.map((i) => i.categoryKey).filter(Boolean));
+  const parentStubs = new Map<string, { label: string; categoryKey: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; menuPosition: string }>();
+  Object.values(config as Record<string, { data: { navParentDef?: { key: string; label: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number } } }>).forEach(
+    (value) => {
+      const def = value.data?.navParentDef;
+      if (def && !existingCategoryKeys.has(def.key) && !parentStubs.has(def.key)) {
+        parentStubs.set(def.key, {
+          label: def.label,
+          categoryKey: def.key,
+          icon: def.icon,
+          navOrder: def.navOrder,
+          menuPosition: "",
+        });
+      }
+    },
+  );
+  (navItems as any[]).push(...parentStubs.values());
+
+  const sortedNavItems = [...navItems].sort((a, b) => {
     const getOrder = (pos?: string | number) =>
       pos === undefined || pos === "" ? Infinity : Number(pos);
 
@@ -197,7 +224,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       >
         <SideNav
           className="bg-secondary dark:bg-primary w-[250px] flex-shrink-0"
-          navItems={activeTenant?._id ? navItems : []}
+          navItems={activeTenant?._id ? sortedNavItems : []}
           user={
             session?.user
               ? {
