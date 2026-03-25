@@ -10,11 +10,14 @@ import {
     recoverStalledDrafts,
     type OrchestratorDeps,
 } from "../pipeline/pipelineOrchestrator";
+import { discardedEmailCleanup } from "../cleanup/discardedEmailCleanup";
 
-export interface AiPipelineWorkerConfig extends OrchestratorDeps {}
+export interface AiPipelineWorkerConfig extends OrchestratorDeps {
+    deleteItemFromDb: (args: any) => Promise<any>;
+}
 
 // Job types that run at the system level (no tenantId, skip fairness)
-const SYSTEM_JOB_TYPES = new Set(["ai-stalled-recovery"]);
+const SYSTEM_JOB_TYPES = new Set(["ai-stalled-recovery", "ai-email-cleanup"]);
 
 const INBOX_BROADCAST_JOB_TYPES = new Set(["AI_VALIDATE", "AI_SEND_REPLY"]);
 const DRAFT_BROADCAST_JOB_TYPES = new Set(["AI_GENERATE_DRAFT", "AI_VALIDATE", "AI_SEND_REPLY"]);
@@ -43,6 +46,12 @@ async function processJob(jobType: string, jobData: AiPipelineJobData, config: A
         await runSendReply(jobData, config);
     } else if (jobType === "ai-stalled-recovery") {
         await recoverStalledDrafts(config);
+    } else if (jobType === "ai-email-cleanup") {
+        await discardedEmailCleanup({
+            getDataFromDb: config.getDataFromDb,
+            deleteItemFromDb: config.deleteItemFromDb,
+            models: config.models,
+        });
     } else {
         console.warn(`[AiPipelineWorker] Unknown job type: ${jobType}`);
     }

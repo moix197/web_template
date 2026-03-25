@@ -20,7 +20,7 @@ The AI email pipeline marks non-actionable emails with `aiDraftStatus: "skipped"
 
 ---
 
-# PHASE 1 — Ingestion Pre-Filter (Layer 1)
+# PHASE 1 — Ingestion Pre-Filter (Layer 1) ✅ DONE
 
 > **Goal**: Clear newsletters (List-*/noreply signals) are never stored in the DB.
 > **Risk**: Low — pure function + worker integration, no model or config changes.
@@ -157,13 +157,13 @@ Document:
 
 ### Phase 1 Acceptance Criteria
 
-- [ ] `isAutomatedEmail()` helper implemented and exported
-- [ ] Worker skips automated emails before `addItemToDb`
-- [ ] All unit tests pass for `isAutomatedEmail`
-- [ ] All integration tests pass for `emailIngestWorker`
-- [ ] Manual verification: newsletter with `List-Unsubscribe` is never stored
-- [ ] Manual verification: real client email is stored normally
-- [ ] Documentation updated in `packages/email-integrations/README.md`
+- [x] `isAutomatedEmail()` helper implemented and exported
+- [x] Worker skips automated emails before `addItemToDb`
+- [x] All unit tests pass for `isAutomatedEmail`
+- [x] All integration tests pass for `emailIngestWorker`
+- [x] Manual verification: newsletter with `List-Unsubscribe` is never stored
+- [x] Manual verification: real client email is stored normally
+- [x] Documentation updated in `packages/email-integrations/README.md`
 
 ---
 
@@ -234,11 +234,11 @@ No changes to `OrchestratorDeps` for this part. Uses already-injected `updateIte
 
 **File:** `apps/base-app/src/data/config/incomingEmails.ts`
 
-Add `defaultFilters` to `itemsTable` and `mailboxFolder` to forms:
+Add `defaultFilters` at the config root level and `mailboxFolder` to forms:
 
 ```typescript
+defaultFilters: { mailboxFolder: { $ne: "discarded" } },
 itemsTable: {
-    defaultFilters: { mailboxFolder: { $ne: "discarded" } },
     values: [ ... ]  // unchanged
 },
 forms: {
@@ -278,8 +278,8 @@ const discardedEmails = {
         pluralName: "Discarded",
         icon: FaTrashAlt,
     },
+    defaultFilters: { mailboxFolder: "discarded" },
     itemsTable: {
-        defaultFilters: { mailboxFolder: "discarded" },
         values: [
             { key: "from", value: "from.email" },
             { key: "subject", value: "subject" },
@@ -298,14 +298,14 @@ export default discardedEmails;
 
 Register in the configs index file. **RBAC**: Check with `get_rbac` before implementation to determine if `discardedEmails` needs explicit permission entries in the roles registry.
 
-## 2.5 getData Route: Add `itemsTable.defaultFilters` Support (SECURITY-HARDENED)
+## 2.5 getData Route: Add `defaultFilters` Support (SECURITY-HARDENED)
 
 **File:** `apps/base-app/src/app/api/getData/route.ts`
 
 In `fetchDefault`, enforce config-level default filters using `$and` to prevent client bypass:
 
 ```typescript
-const defaultFilters = cfgForCat?.itemsTable?.defaultFilters ?? {};
+const defaultFilters = cfgForCat?.defaultFilters ?? {};
 const hasDefaults = Object.keys(defaultFilters).length > 0;
 
 // Use $and to enforce defaults — client filters CANNOT override them
@@ -338,8 +338,8 @@ Add test cases for `mailboxFolder: "discarded"` routing:
 |---|---|
 | `apps/base-app/src/data/models/IncomingEmail.model.ts` | Add `mailboxFolder` field + 2 indexes |
 | `packages/ai-email/src/pipeline/pipelineOrchestrator.ts` | `mailboxFolder: "discarded"` in 2 skip paths |
-| `apps/base-app/src/app/api/getData/route.ts` | Add `itemsTable.defaultFilters` merge with `$and` enforcement |
-| `apps/base-app/src/data/config/incomingEmails.ts` | Add `defaultFilters` to itemsTable + `mailboxFolder` to forms |
+| `apps/base-app/src/app/api/getData/route.ts` | Add `defaultFilters` merge with `$and` enforcement |
+| `apps/base-app/src/data/config/incomingEmails.ts` | Add `defaultFilters` to config root + `mailboxFolder` to forms |
 | `apps/base-app/src/data/config/discardedEmails.ts` | NEW — discarded mailbox view config |
 | Configs index file | Register `discardedEmails` config |
 
@@ -396,16 +396,16 @@ Document:
 
 ### Phase 2 Acceptance Criteria
 
-- [ ] `mailboxFolder` field added to IncomingEmail model with indexes
-- [ ] Pipeline orchestrator routes skipped emails to `mailboxFolder: "discarded"` in both skip paths
-- [ ] `defaultFilters` enforced via `$and` in getData route (security-hardened)
-- [ ] `incomingEmails` config updated with `defaultFilters` and `mailboxFolder` form field
-- [ ] `discardedEmails` config created and registered
-- [ ] RBAC checked and updated if needed
-- [ ] All pipeline orchestrator tests pass
-- [ ] Manual verification: AI-classified non-actionable email appears in Discarded, not in inbox
-- [ ] Manual verification: client cannot bypass `defaultFilters`
-- [ ] Documentation updated in `packages/ai-email/README.md` and `packages/email-integrations/README.md`
+- [x] `mailboxFolder` field added to IncomingEmail model with indexes
+- [x] Pipeline orchestrator routes skipped emails to `mailboxFolder: "discarded"` in both skip paths
+- [x] `defaultFilters` enforced via `$and` in getData route (security-hardened)
+- [x] `incomingEmails` config updated with `defaultFilters` and `mailboxFolder` form field
+- [x] `discardedEmails` config created and registered
+- [x] RBAC checked and updated if needed
+- [x] All pipeline orchestrator tests pass
+- [x] Manual verification: AI-classified non-actionable email appears in Discarded, not in inbox
+- [x] Manual verification: client cannot bypass `defaultFilters`
+- [x] Documentation updated in `packages/ai-email/README.md` and `packages/email-integrations/README.md`
 
 ---
 
@@ -637,14 +637,14 @@ Document:
 
 ### Phase 3 Acceptance Criteria
 
-- [ ] `discardedEmailCleanup` function implemented with DI
-- [ ] Worker integration: `ai-email-cleanup` job type registered
-- [ ] `deleteItemFromDb` added to `AiPipelineWorkerConfig` and passed from `setupWorkers.ts`
-- [ ] Scheduled job registered in `scheduledJobs.ts` with env var overrides
-- [ ] All cleanup tests pass
+- [x] `discardedEmailCleanup` function implemented with DI
+- [x] Worker integration: `ai-email-cleanup` job type registered
+- [x] `deleteItemFromDb` added to `AiPipelineWorkerConfig` and passed from `setupWorkers.ts`
+- [x] Scheduled job registered in `scheduledJobs.ts` with env var overrides
+- [x] All cleanup tests pass (10/10)
 - [ ] Manual verification: cleanup deletes only terminal-status discarded emails + their drafts
 - [ ] Manual verification: active pipeline emails are NOT touched
-- [ ] Documentation updated in `packages/ai-email/README.md`
+- [x] Documentation updated in `packages/ai-email/README.md`
 
 ---
 
@@ -658,8 +658,8 @@ Document:
 | `packages/email-integrations/src/workers/emailIngestWorker.ts` | 1 | Layer 1: skip storage using `isAutomatedEmail()` |
 | `apps/base-app/src/data/models/IncomingEmail.model.ts` | 2 | Add `mailboxFolder` field + 2 indexes |
 | `packages/ai-email/src/pipeline/pipelineOrchestrator.ts` | 2 | `mailboxFolder: "discarded"` in 2 skip paths |
-| `apps/base-app/src/app/api/getData/route.ts` | 2 | Add `itemsTable.defaultFilters` merge with `$and` enforcement |
-| `apps/base-app/src/data/config/incomingEmails.ts` | 2 | Add `defaultFilters` to itemsTable + `mailboxFolder` to forms |
+| `apps/base-app/src/app/api/getData/route.ts` | 2 | Add `defaultFilters` merge with `$and` enforcement |
+| `apps/base-app/src/data/config/incomingEmails.ts` | 2 | Add `defaultFilters` to config root + `mailboxFolder` to forms |
 | `apps/base-app/src/data/config/discardedEmails.ts` | 2 | NEW — discarded mailbox view config |
 | Configs index file | 2 | Register `discardedEmails` config |
 | `packages/ai-email/src/cleanup/discardedEmailCleanup.ts` | 3 | NEW — cleanup function (separate module) |

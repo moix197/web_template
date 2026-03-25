@@ -80,6 +80,18 @@ export const scheduledJobs: ScheduledJob[] = [
         queueName: QUEUE_NAMES.EMAIL_INGEST,
     },
 
+    // AI discarded email cleanup — deletes old discarded emails and their AI drafts
+    {
+        name: "ai-email-cleanup",
+        description: "Delete old discarded emails and their AI drafts",
+        jobType: "ai-email-cleanup",
+        schedule: "0 3 * * *",                              // Default: 3am daily
+        enabled: true,
+        scheduleEnvVar: "DISCARD_CLEANUP_CRON",              // Override via env
+        enabledEnvVar: "ENABLE_DISCARD_EMAIL_CLEANUP",       // Toggle via env
+        queueName: QUEUE_NAMES.AI_PIPELINE,
+    },
+
     // AI stalled pipeline recovery — re-enqueues drafts stuck in intermediate states
     {
         name: "ai-stalled-recovery",

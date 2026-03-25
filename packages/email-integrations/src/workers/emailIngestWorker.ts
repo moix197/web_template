@@ -7,6 +7,7 @@ import { fetchHistorySince } from "../providers/gmail/historyFetcher";
 import { normalizeMessage } from "../providers/gmail/messageNormalizer";
 import { notifyDisconnected } from "../providers/gmail/notifyDisconnected";
 import { needsRefresh } from "../helpers/token";
+import { isAutomatedEmail } from "../helpers/isAutomatedEmail";
 import { renewExpiringWatches } from "../renewExpiringWatches";
 import { runConfigActions, executeSideEffects } from "@moix197/server-helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -134,6 +135,12 @@ async function processEmailIngest(
         });
 
         const normalized = normalizeMessage(msgRes.data, pushHistoryId);
+
+        const automatedCheck = isAutomatedEmail(normalized);
+        if (automatedCheck.automated) {
+            console.log(`[EmailIngestWorker] Discarding automated email ${messageId} — reason: ${automatedCheck.reason}, from: ${normalized.from?.email}`);
+            continue;
+        }
 
         try {
             const inserted = await addItemToDb({

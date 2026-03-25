@@ -52,6 +52,11 @@ const IncomingEmailSchema = new Schema(
             enum: AiDraftStatusValues,
             default: null,
         },
+        mailboxFolder: {
+            type: String,
+            enum: ["inbox", "discarded"],
+            default: "inbox",
+        },
         historyId: { type: String, default: null },
         rawMetadata: {
             labelIds: [{ type: String }],
@@ -74,6 +79,8 @@ IncomingEmailSchema.index({ tenantId: 1, messageId: 1 }, { unique: true });
 IncomingEmailSchema.index({ tenantId: 1, mailboxStatus: 1, receivedAt: -1 });
 IncomingEmailSchema.index({ tenantId: 1, ingestionStatus: 1 });
 IncomingEmailSchema.index({ tenantId: 1, aiDraftStatus: 1 });
+IncomingEmailSchema.index({ tenantId: 1, mailboxFolder: 1, receivedAt: -1 });
+IncomingEmailSchema.index({ mailboxFolder: 1, aiDraftStatus: 1, receivedAt: 1 });
 
 const IncomingEmailModel =
     models.IncomingEmail || model("IncomingEmail", IncomingEmailSchema);

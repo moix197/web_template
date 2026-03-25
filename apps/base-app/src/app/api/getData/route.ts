@@ -275,13 +275,23 @@ async function fetchFileSystemWithParent({
 async function fetchDefault(params: FetchDataParams) {
     const { category, data, activeTenantId, cfgForCat, select,
         filterQuery, visibilityContext, visibilityConfig, sortObject } = params;
+
+    const baseFilter = {
+        tenantId: activeTenantId,
+        ...(typeof data === "string" ? JSON.parse(data) : data),
+        ...filterQuery,
+    };
+
+    // Enforce config-level defaultFilters using $and so clients cannot override them
+    const defaultFilters = cfgForCat?.defaultFilters ?? {};
+    const hasDefaults = Object.keys(defaultFilters).length > 0;
+    const finalFilter = hasDefaults
+        ? { $and: [defaultFilters, baseFilter] }
+        : baseFilter;
+
     return getDataFromDb({
         category,
-        data: {
-            tenantId: activeTenantId,
-            ...(typeof data === "string" ? JSON.parse(data) : data),
-            ...filterQuery,
-        },
+        data: finalFilter,
         models: basicModels,
         select,
         modelKey: cfgForCat?.data?.model,

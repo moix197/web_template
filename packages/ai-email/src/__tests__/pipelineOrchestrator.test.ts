@@ -358,6 +358,67 @@ describe("runClassification", () => {
         expect(enqueueAiBuildContext).not.toHaveBeenCalled();
     });
 
+    it("pre-classifier skip moves email to discarded mailbox folder", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "calendar_invite",
+            confidence: 0.95,
+            preClassified: true,
+            rule: "content_type_calendar",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: INCOMING_EMAIL_ID,
+                category: "incomingEmails",
+                data: { mailboxFolder: "discarded" },
+            }),
+        );
+    });
+
+    it("mailboxFolder update happens AFTER syncEmailAiStatus in pre-classifier skip", async () => {
+        const deps = makeDeps();
+        const callOrder: string[] = [];
+        vi.mocked(deps.updateItemFromDb).mockImplementation(async (args: any) => {
+            if (args.data?.mailboxFolder) callOrder.push("mailboxFolder");
+            if (args.customUpdateField?.$set?.aiDraftStatus === "skipped"
+                || (args.category === "incomingEmails" && args.data?.aiDraftStatus === "skipped")) {
+                callOrder.push("syncAiStatus");
+            }
+            // syncEmailAiStatus updates incomingEmails with aiDraftStatus
+            if (args.category === "incomingEmails" && args.data?.aiDraftStatus) {
+                callOrder.push("syncAiStatus");
+            }
+        });
+        vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([{ _id: INTEGRATION_ID, status: "connected" }])
+            .mockResolvedValueOnce(makeEmail({ rawMetadata: { contentTypes: ["text/calendar"] } }));
+        vi.mocked(preClassify).mockReturnValueOnce({
+            intent: "calendar_invite",
+            confidence: 0.95,
+            preClassified: true,
+            rule: "content_type_calendar",
+        });
+
+        await runClassification(makeJobData(), deps);
+
+        // mailboxFolder update should come after the aiDraftStatus sync
+        const mailboxIdx = deps.updateItemFromDb.mock.calls.findIndex(
+            (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
+        );
+        const syncIdx = deps.updateItemFromDb.mock.calls.findIndex(
+            (call: any[]) => call[0]?.category === "incomingEmails" && call[0]?.data?.aiDraftStatus === "skipped",
+        );
+        expect(mailboxIdx).toBeGreaterThan(syncIdx);
+    });
+
     it("email that does not match pre-classifier proceeds to LLM classification as before", async () => {
         const deps = makeDeps();
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
@@ -500,6 +561,41 @@ describe("runContextBuild", () => {
                 }),
             }),
         );
+    });
+
+    it("skipIntents match moves email to discarded mailbox folder", async () => {
+        const deps = makeDeps();
+        vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "classified", intent: "spam" })]);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: INCOMING_EMAIL_ID,
+                category: "incomingEmails",
+                data: { mailboxFolder: "discarded" },
+            }),
+        );
+    });
+
+    it("non-skip intent does NOT set mailboxFolder to discarded", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "classified", intent: "inquiry" });
+        const contextData = makeContextData();
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        const mailboxFolderCalls = deps.updateItemFromDb.mock.calls.filter(
+            (call: any[]) => call[0]?.data?.mailboxFolder === "discarded",
+        );
+        expect(mailboxFolderCalls).toHaveLength(0);
     });
 
     it("pauses pipeline at classified for non-auto non-skip intents", async () => {

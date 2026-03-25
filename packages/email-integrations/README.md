@@ -69,7 +69,9 @@ The package is structured like `packages/payments`: one package owns all externa
    refreshToken if needed
    fetchHistorySince(startHistoryId) with pagination
    gmail.users.messages.get() for each INBOX message
-   normalizeMessage() → addItemToDb("incomingEmails")
+   normalizeMessage()
+   isAutomatedEmail() check — List-*/noreply signals → skip, never stored
+   addItemToDb("incomingEmails")
    advance historyId in emailIntegrations doc
 
 3. Watch renewal (every 24h scheduled job)
@@ -95,6 +97,7 @@ packages/email-integrations/
     │   ├── token.ts                   ← needsRefresh(), isPermanentOAuthError()
     │   ├── emailAddress.ts            ← parseEmailAddress()
     │   ├── pubsub.ts                  ← decodePubSubPayload()
+    │   ├── isAutomatedEmail.ts        ← isAutomatedEmail() — Layer 1 pre-filter
     │   └── index.ts                   ← barrel re-export
     ├── providers/
     │   └── gmail/
@@ -229,8 +232,25 @@ Registered on `QUEUE_NAMES.EMAIL_INGEST`. Handles two job types dispatched by `j
 2. **Inline watch renewal**: if `watchExpiry < now`, renew before fetching history.
 3. **Token refresh**: if `needsRefresh(tokenExpiry)`, call `refreshAccessToken()`. See [Token Refresh](#token-refresh).
 4. **Fetch history**: `fetchHistorySince(credentials, startHistoryId)`. See [historyId Invalidation Recovery](#historyid-invalidation-recovery).
-5. **Per-message loop**: for each `messageId`, fetch full message from `gmail.users.messages.get()`, normalize with `normalizeMessage()`, insert into `incomingEmails`. Duplicate key errors (code 11000) are silently skipped.
+5. **Per-message loop**: for each `messageId`, fetch full message from `gmail.users.messages.get()`, normalize with `normalizeMessage()`, run `isAutomatedEmail()` pre-filter, insert into `incomingEmails`. Duplicate key errors (code 11000) are silently skipped.
 6. **Advance `historyId`**: update `emailIntegrations` with `{ historyId: pushHistoryId, syncStatus: "ok" }`.
+
+#### Ingestion Pre-Filter (Layer 1)
+
+Before storing a normalized message, `isAutomatedEmail()` checks for signals that indicate the email is automated (newsletters, transactional notifications, bounce messages). Detected emails are discarded — no DB record is created and no AI processing runs.
+
+**Checks (evaluated in order, first match wins):**
+
+1. `rawMetadata.listUnsubscribe` header present → reason: `"listUnsubscribe"`
+2. `rawMetadata.listId` header present → reason: `"listId"`
+3. Sender matches automated pattern → reason: `"automatedSender"`
+   - Pattern: `/^no-?reply@|^notifications?@|^mailer@|^do-not-reply@|^bounce@/i`
+
+**Structured logging** includes `messageId`, `from`, and `reason` for diagnosability.
+
+**Idempotency**: re-delivered Gmail messages hit the same header check and are skipped again. No DB state is needed for the pre-filter.
+
+**File**: `src/helpers/isAutomatedEmail.ts`
 
 ---
 
@@ -337,13 +357,14 @@ Stores normalized inbound messages. Append-only; never updated after insert exce
 | `snippet` | String | First 200 chars of Gmail snippet |
 | `receivedAt` | Date | Parsed from `Date` header |
 | `mailboxStatus` | `MailboxStatus` | `"unread"` → `"read"` → `"archived"` |
+| `mailboxFolder` | `"inbox"` \| `"discarded"` | Default `"inbox"`. Set to `"discarded"` by AI pipeline when classified as non-actionable |
 | `ingestionStatus` | `EmailIngestionStatus` | `"pending"` → `"processing"` → `"ingested"` \| `"error"` |
 | `ingestionError` | String | Optional, set on `"error"` |
 | `aiDraftStatus` | null | Reserved for Phase 2 |
 | `historyId` | String | historyId at time of ingestion |
 | `rawMetadata` | Mixed | `{ labelIds, rawHeaders }` — raw Gmail data |
 
-Indexes: `{ tenantId, messageId }` unique · `{ tenantId, mailboxStatus, receivedAt: -1 }` · `{ tenantId, ingestionStatus }`
+Indexes: `{ tenantId, messageId }` unique · `{ tenantId, mailboxStatus, receivedAt: -1 }` · `{ tenantId, ingestionStatus }` · `{ tenantId, mailboxFolder, receivedAt: -1 }` · `{ mailboxFolder, aiDraftStatus, receivedAt: 1 }` (cleanup)
 
 ---
 
@@ -432,7 +453,8 @@ vitest run packages/email-integrations
 | `historyFetcher.test.ts` | Single page, multi-page, empty, 404 → `needsResync`, `registerWatch` fails → `syncError` |
 | `renewExpiringWatches.test.ts` | Renews connected; skips disconnected; continues on per-integration error; no-op when none expiring |
 | `webhookHandler.test.ts` | Valid OIDC → job enqueued; invalid OIDC → no job; unknown email → no job; disconnected → no job; queue error → `200`; jobId deduplication |
-| `emailIngestWorker.test.ts` | Happy path, historyId advance, token expiry, refresh success, permanent failure → disconnected + notify + no-retry, transient → throw, idempotency (11000 skip), watch lapse inline renew, pagination, inbound filter |
+| `isAutomatedEmail.test.ts` | Pure fn: listUnsubscribe, listId, noreply sender, no-reply, do-not-reply, notifications, mailer, bounce, normal sender, missing from, priority order |
+| `emailIngestWorker.test.ts` | Happy path, historyId advance, token expiry, refresh success, permanent failure → disconnected + notify + no-retry, transient → throw, idempotency (11000 skip), watch lapse inline renew, pagination, inbound filter, Layer 1 pre-filter (automated skipped, noreply skipped, non-automated stored, mixed batch) |
 
 All tests use DI mocks (`vi.fn()`) for DB functions. No real DB or Mongoose in unit tests.
 
