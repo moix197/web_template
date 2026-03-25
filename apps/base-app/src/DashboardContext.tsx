@@ -94,6 +94,26 @@ const configMetadata: Record<string, any> = {
     discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
 };
 
+// Auto-discover navParentDef from all imported configs and merge into configMetadata.
+// This allows any config to define a nav parent group (with icon) without manually
+// registering it here — just set navParentDef in the config's data field.
+const _allImportedConfigs = [
+    videography_projects, wedding_videography_tasks, weddings, usersConfig, plansConfig,
+    paymentsConfig, merchantAccountConfig, tenantsConfig, userTenantsConfig, invitesConfig,
+    subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
+    transactionsConfig, addonsConfig, deliverablesConfig, notificationsConfig, filterPresetsConfig,
+    invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
+    aiEmailDraftsConfig, discardedEmailsConfig,
+];
+_allImportedConfigs.forEach((cfg) => {
+    const parentDef = (cfg.data as any)?.navParentDef;
+    const cfgKey = (cfg.data as any)?.configName || (cfg.data as any)?.name;
+    if (parentDef && cfgKey) {
+        if (!configMetadata[cfgKey]) configMetadata[cfgKey] = {};
+        configMetadata[cfgKey].navParentDef = parentDef;
+    }
+});
+
 // Reserved paths that don't belong to a tenant (global routes)
 const GLOBAL_ROUTE_PREFIXES = [
     "/dashboard/workspaces", // Create new workspace
@@ -289,7 +309,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
                 const configs = response?.value?.configs || {};
 
-                // Merge filtered configs with local metadata (icons, customActions)
+                // Merge filtered configs with local metadata (icons, customActions, navParentDef)
                 const enrichedConfigs = Object.entries(configs).reduce(
                     (acc: any, [name, config]: [string, any]) => {
                         acc[name] = {
@@ -297,6 +317,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             data: {
                                 ...config.data,
                                 icon: configMetadata[name]?.icon,
+                                ...(configMetadata[name]?.navParentDef && {
+                                    navParentDef: configMetadata[name].navParentDef,
+                                }),
                             },
                             itemsTable: config.itemsTable
                                 ? {
