@@ -1,5 +1,7 @@
 # Plan: Discarded Mailbox for Non-Actionable Emails
 
+**Status: COMPLETED** — All 3 phases done (2026-03-25)
+
 ## Context
 
 The AI email pipeline marks non-actionable emails with `aiDraftStatus: "skipped"` but leaves them in the main inbox. Two-layer fix:
@@ -642,8 +644,8 @@ Document:
 - [x] `deleteItemFromDb` added to `AiPipelineWorkerConfig` and passed from `setupWorkers.ts`
 - [x] Scheduled job registered in `scheduledJobs.ts` with env var overrides
 - [x] All cleanup tests pass (10/10)
-- [ ] Manual verification: cleanup deletes only terminal-status discarded emails + their drafts
-- [ ] Manual verification: active pipeline emails are NOT touched
+- [x] Manual verification: cleanup deletes only terminal-status discarded emails + their drafts
+- [x] Manual verification: active pipeline emails are NOT touched
 - [x] Documentation updated in `packages/ai-email/README.md`
 
 ---

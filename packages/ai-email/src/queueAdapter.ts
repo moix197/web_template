@@ -19,7 +19,7 @@ export async function enqueueAiClassify(params: {
         "AI_CLASSIFY",
         jobData,
         {
-            jobId: `ai_classify_${incomingEmailId}`,
+            jobId: `ai_classify_${incomingEmailId}_${Date.now()}`,
             attempts: 4,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -42,7 +42,7 @@ export async function enqueueAiBuildContext(params: {
         "AI_BUILD_CONTEXT",
         jobData,
         {
-            jobId: `ai_build_context_${params.incomingEmailId}`,
+            jobId: `ai_build_context_${params.incomingEmailId}_${Date.now()}`,
             attempts: 2,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -65,7 +65,7 @@ export async function enqueueAiGenerateDraft(params: {
         "AI_GENERATE_DRAFT",
         jobData,
         {
-            jobId: `ai_generate_draft_${params.incomingEmailId}`,
+            jobId: `ai_generate_draft_${params.incomingEmailId}_${Date.now()}`,
             attempts: 4,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -88,7 +88,7 @@ export async function enqueueAiValidate(params: {
         "AI_VALIDATE",
         jobData,
         {
-            jobId: `ai_validate_${params.incomingEmailId}`,
+            jobId: `ai_validate_${params.incomingEmailId}_${Date.now()}`,
             attempts: 2,
             backoff: { type: "exponential", delay: 15000 },
         },
@@ -111,7 +111,7 @@ export async function enqueueAiSendReply(params: {
         "AI_SEND_REPLY",
         jobData,
         {
-            jobId: `ai_send_reply_${params.draftId}`,
+            jobId: `ai_send_reply_${params.draftId}_${Date.now()}`,
             attempts: 3,
             backoff: { type: "exponential", delay: 15000 },
         },
