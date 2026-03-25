@@ -118,6 +118,11 @@ export {
     useSidebar,
 } from "./src/components/ui/sidebar";
 export {
+    Collapsible,
+    CollapsibleTrigger,
+    CollapsibleContent,
+} from "./src/components/ui/collapsible";
+export {
     DropdownMenu,
     DropdownMenuTrigger,
     DropdownMenuContent,
