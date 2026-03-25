@@ -104,6 +104,7 @@ export const industryRoleRegistry: Record<
         "emailIntegrations:*",
         "incomingEmails:read",
         "incomingEmails:update",
+        "discardedEmails:read",
         // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:*",
       ],
@@ -154,6 +155,7 @@ export const industryRoleRegistry: Record<
         "roles:read",
         "filterPresets:*",
         "incomingEmails:read",
+        "discardedEmails:read",
         // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:read",
         "aiEmailDrafts:update",
@@ -430,6 +432,7 @@ export const industryRoleRegistry: Record<
         "emailIntegrations:*",
         "incomingEmails:read",
         "incomingEmails:update",
+        "discardedEmails:read",
         // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:*",
       ],

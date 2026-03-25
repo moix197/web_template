@@ -58,6 +58,7 @@ import commentsConfig from "@/data/config/comments";
 import emailIntegrationsConfig from "@/data/config/emailIntegrations";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
+import discardedEmailsConfig from "@/data/config/discardedEmails";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -90,6 +91,7 @@ const configMetadata: Record<string, any> = {
     emailIntegrations: { icon: (emailIntegrationsConfig.data as any)?.icon },
     incomingEmails: { icon: (incomingEmailsConfig.data as any)?.icon },
     aiEmailDrafts: { icon: (aiEmailDraftsConfig.data as any)?.icon },
+    discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
 };
 
 // Reserved paths that don't belong to a tenant (global routes)
@@ -338,6 +340,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "emailIntegrations",
                                     "incomingEmails",
                                     "aiEmailDrafts",
+                                    "discardedEmails",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),

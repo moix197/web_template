@@ -212,6 +212,7 @@ export async function runClassification(
             { updateItemFromDb, models },
         );
         await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
         console.log(`[PipelineOrchestrator] Draft ${draftId} pre-classified as ${preClassifyResult.intent} by rule ${preClassifyResult.rule} — LLM skipped`);
         return;
     }
@@ -296,6 +297,7 @@ export async function runContextBuild(
             { updateItemFromDb, models },
         );
         await syncEmailAiStatus(incomingEmailId, "skipped", { updateItemFromDb, models });
+        await updateItemFromDb({ id: incomingEmailId, category: "incomingEmails", data: { mailboxFolder: "discarded" }, models });
         return;
     }
 

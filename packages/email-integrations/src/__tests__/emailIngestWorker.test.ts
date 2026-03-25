@@ -11,6 +11,7 @@ const mockNormalizeMessage = vi.hoisted(() => vi.fn());
 const mockNotifyDisconnected = vi.hoisted(() => vi.fn());
 const mockNeedsRefresh = vi.hoisted(() => vi.fn());
 const mockRenewExpiringWatches = vi.hoisted(() => vi.fn());
+const mockIsAutomatedEmail = vi.hoisted(() => vi.fn());
 const mockMessagesGet = vi.hoisted(() => vi.fn());
 const mockSetCredentials = vi.hoisted(() => vi.fn());
 
@@ -53,6 +54,10 @@ vi.mock("../helpers/token", () => ({
 
 vi.mock("../renewExpiringWatches", () => ({
     renewExpiringWatches: mockRenewExpiringWatches,
+}));
+
+vi.mock("../helpers/isAutomatedEmail", () => ({
+    isAutomatedEmail: mockIsAutomatedEmail,
 }));
 
 vi.mock("googleapis", () => ({
@@ -150,6 +155,7 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         vi.clearAllMocks();
         // Sensible defaults for most tests
         mockNeedsRefresh.mockReturnValue(false); // token is fresh
+        mockIsAutomatedEmail.mockReturnValue({ automated: false }); // not automated by default
         mockFetchHistorySince.mockResolvedValue({ messageIds: ["gmail_msg1"] });
         mockNormalizeMessage.mockReturnValue(makeNormalizedMessage());
         mockMessagesGet.mockResolvedValue({ data: { id: "gmail_msg1" } });
@@ -386,6 +392,59 @@ describe("emailIngestWorker — EMAIL_INGEST job type", () => {
         await expect(
             handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } })
         ).rejects.toThrow("Watch sync error");
+    });
+
+    it("skips automated email with listUnsubscribe — addItemToDb NOT called", async () => {
+        mockIsAutomatedEmail.mockReturnValue({ automated: true, reason: "listUnsubscribe" });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("skips automated email from noreply sender — addItemToDb NOT called", async () => {
+        mockIsAutomatedEmail.mockReturnValue({ automated: true, reason: "automatedSender" });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("stores non-automated email normally", async () => {
+        mockIsAutomatedEmail.mockReturnValue({ automated: false });
+
+        const config = makeConfig();
+        config.addItemToDb.mockResolvedValue({ _id: { toString: () => "inserted1" } });
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).toHaveBeenCalledTimes(1);
+    });
+
+    it("mixed batch: only non-automated emails are stored", async () => {
+        mockFetchHistorySince.mockResolvedValueOnce({
+            messageIds: ["msg1", "msg2", "msg3"],
+        });
+        mockMessagesGet.mockResolvedValue({ data: { id: "some_msg" } });
+        // msg1 automated, msg2 normal, msg3 normal
+        mockIsAutomatedEmail
+            .mockReturnValueOnce({ automated: true, reason: "listId" })
+            .mockReturnValueOnce({ automated: false })
+            .mockReturnValueOnce({ automated: false });
+
+        const config = makeConfig();
+        const handler = registerAndGetCallback(config);
+
+        await handler({ id: "j1", data: { type: "EMAIL_INGEST", integrationId: INTEGRATION_ID, historyId: HISTORY_ID } });
+
+        expect(config.addItemToDb).toHaveBeenCalledTimes(2);
     });
 
     it("sets syncStatus ok on final historyId update after successful ingest", async () => {

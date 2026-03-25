@@ -7,6 +7,7 @@ const incomingEmails = {
     pluralName: "Inbox",
     icon: FaInbox,
   },
+  defaultFilters: { mailboxFolder: { $ne: "discarded" } },
   itemsTable: {
     values: [
       { key: "from", value: "from.email" },
@@ -70,6 +71,16 @@ const incomingEmails = {
             { value: "unread", name: "Unread" },
             { value: "read", name: "Read" },
             { value: "archived", name: "Archived" },
+          ],
+        },
+        {
+          name: "mailboxFolder",
+          label: "Mailbox",
+          type: "select",
+          validation: "text",
+          options: [
+            { value: "inbox", name: "Inbox" },
+            { value: "discarded", name: "Discarded" },
           ],
         },
         {
@@ -149,6 +160,16 @@ const incomingEmails = {
             { value: "unread", name: "Unread" },
             { value: "read", name: "Read" },
             { value: "archived", name: "Archived" },
+          ],
+        },
+        {
+          name: "mailboxFolder",
+          label: "Mailbox",
+          type: "select",
+          validation: "text",
+          options: [
+            { value: "inbox", name: "Inbox" },
+            { value: "discarded", name: "Discarded" },
           ],
         },
         {
