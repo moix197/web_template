@@ -4,8 +4,8 @@ import { FaCog } from "@react-icons/all-files/fa/FaCog";
 const emailIntegrations = {
   data: {
     name: "emailIntegrations",
-    singularName: "Setting",
-    pluralName: "Settings",
+    singularName: "Email Integration Setting",
+    pluralName: "Email Integration Settings",
     icon: FaCog,
     hideFromNav: true,
     navParent: "emails",
