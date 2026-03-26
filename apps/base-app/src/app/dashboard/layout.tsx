@@ -193,8 +193,9 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Auto-inject parent stub nav items for any navParentDef key not already present
   const existingCategoryKeys = new Set(navItems.map((i) => i.categoryKey).filter(Boolean));
-  const parentStubs = new Map<string, { label: string; categoryKey: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; menuPosition: string }>();
-  Object.values(config as Record<string, { data: { navParentDef?: { key: string; label: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number } } }>).forEach(
+  type NavAction = { icon?: FC<SVGProps<SVGSVGElement>>; href?: string };
+  const parentStubs = new Map<string, { label: string; categoryKey: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; menuPosition: string; actions?: NavAction[] }>();
+  Object.values(config as Record<string, { data: { navParentDef?: { key: string; label: string; icon?: FC<SVGProps<SVGSVGElement>>; navOrder?: number; actions?: NavAction[] } } }>).forEach(
     (value) => {
       const def = value.data?.navParentDef;
       if (def && !existingCategoryKeys.has(def.key) && !parentStubs.has(def.key)) {
@@ -204,6 +205,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           icon: def.icon,
           navOrder: def.navOrder,
           menuPosition: "",
+          actions: def.actions?.map((action) => ({
+            ...action,
+            href: action.href
+              ? buildCategoryHref(activeTenant?.slug, action.href, activeTenant?._id, userTenantId)
+              : undefined,
+          })),
         });
       }
     },
