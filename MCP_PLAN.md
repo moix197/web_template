@@ -1201,7 +1201,7 @@ function normalizeForSearch(s: string): string {
 ```
 Scoring: +3 exact name match, +2 substring of normalized name, +1 appears in description. Return top 15 only. Do NOT add fuzzy/Levenshtein matching — defer until helpers exceed 200+ exports and normalized substring proves insufficient.
 
-**Step 5: `diff_industry_configs` in `tools/configTools.ts`** (modify — independent)
+**Step 5: `diff_industry_configs` in `tools/configTools.ts`** (modify — independent) ✅ DONE
 
 - Args: `{ industryA: z.string(), industryB: z.string(), categories: z.array(z.string()).min(1).max(10) }`. Categories is **required**, not optional — nobody needs a full diff of all categories across two industries.
 - **Schema-aware structural diff**, NOT recursive generic diff. Configs have known structure — diff at each structural level explicitly:
@@ -1217,16 +1217,16 @@ Scoring: +3 exact name match, +2 substring of normalized name, +1 appears in des
 - Do NOT implement a recursive maxDepth diff. The structural approach is simpler and more maintainable.
 - Trust: dynamic-import, medium.
 
-**Step 6: `cache/cacheManager.ts`** (modify)
+**Step 6: `cache/cacheManager.ts`** (modify) ✅ DONE
 
 - Add `"package-registry"` to `SingletonKey` union
 - Add `packageFileCache: Map<string, CachedResult>` for composite mtime keys (keyed by `packageShortName::compositeHash`). This is separate from the singleton cache and the model file cache.
 
-**Step 7: `server.ts`** (modify — depends on all above)
+**Step 7: `server.ts`** (modify — depends on all above) ✅ DONE
 
 Import + register: packageResources, tenantResources, envResources, packageTools. Bump version to 1.1.0.
 
-**Step 8: CLAUDE.md** (modify — last)
+**Step 8: CLAUDE.md** (modify — last) ✅ DONE
 
 Remove "— v1.1" suffixes from diff_industry_configs, search_helpers, get_component_api. Add list_packages to tool table.
 
