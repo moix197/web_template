@@ -90,6 +90,7 @@ When implementing a feature:
 4. Follow patterns already used in similar categories
 5. Make minimal changes rather than large refactors
 6. Preserve existing behavior unless explicitly asked to change it
+7. **Update the related README** — after executing a plan, update the relevant README (`packages/<pkg>/README.md` for package changes, or the root `README.md` for general changes) with documentation covering general functionality and an **API / Available Methods & Components** section listing the public interface (exported functions, hooks, components, etc.)
 
 ## 6. MCP Server — Mandatory Usage — When to Use Each Tool
 
