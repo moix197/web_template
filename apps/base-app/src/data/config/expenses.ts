@@ -7,6 +7,8 @@ const expenses = {
     pluralName: "expenses",
     icon: GiPayMoney,
     navOrder: 6,
+    navParent: "library",
+    navParentDef: { key: "library", label: "Library", icon: "", navOrder: 4 },
   },
   postCreationBehavior: {
     action: "redirect",

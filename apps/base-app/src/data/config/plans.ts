@@ -1,4 +1,5 @@
 import { FaArchive } from "@react-icons/all-files/fa/FaArchive";
+import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
 const plans = {
   data: {
@@ -8,6 +9,13 @@ const plans = {
     icon: FaArchive,
     scope: "all",
     navOrder: 7,
+    navParent: "library",
+    navParentDef: {
+      key: "library",
+      label: "Library",
+      icon: ImBooks,
+      navOrder: 4,
+    },
   },
   postCreationBehavior: {
     action: "redirect",

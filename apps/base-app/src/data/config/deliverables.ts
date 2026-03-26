@@ -8,6 +8,8 @@ const deliverables = {
     icon: FaFileAlt,
     scope: "all",
     navOrder: 4,
+    navParent: "library",
+    navParentDef: { key: "library", label: "Library", icon: "", navOrder: 4 },
   },
   postCreationBehavior: {
     action: "redirect",
