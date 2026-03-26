@@ -8,6 +8,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarMenuAction,
     SidebarMenuSub,
     SidebarMenuSubButton,
     SidebarMenuSubItem,
@@ -41,6 +42,12 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { LogOutButton } from "../../../../web_auth";
 
+type NavAction = {
+    icon?: FC<SVGProps<SVGSVGElement>>;
+    href?: string;
+    onClick?: () => void;
+};
+
 type NavItem = {
     href?: string;
     label: string;
@@ -50,6 +57,7 @@ type NavItem = {
     navOrder?: number;
     categoryKey?: string;
     routeCategory?: string;
+    actions?: NavAction[];
 };
 
 type SideNavProps = {
@@ -349,6 +357,39 @@ function SideNav({
                                                 <ChevronRight className="ml-auto h-3.5 w-3.5 opacity-50 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
                                             </SidebarMenuButton>
                                         </CollapsibleTrigger>
+                                        {item.actions?.map(
+                                            (action, actionIndex) =>
+                                                action.href ? (
+                                                    <SidebarMenuAction
+                                                        key={`nav-action-${actionIndex}`}
+                                                        asChild
+                                                        showOnHover
+                                                    >
+                                                        <Link
+                                                            href={action.href}
+                                                            onClick={
+                                                                handleNavigationClick
+                                                            }
+                                                        >
+                                                            {action.icon && (
+                                                                <action.icon />
+                                                            )}
+                                                        </Link>
+                                                    </SidebarMenuAction>
+                                                ) : (
+                                                    <SidebarMenuAction
+                                                        key={`nav-action-${actionIndex}`}
+                                                        showOnHover
+                                                        onClick={
+                                                            action.onClick
+                                                        }
+                                                    >
+                                                        {action.icon && (
+                                                            <action.icon />
+                                                        )}
+                                                    </SidebarMenuAction>
+                                                ),
+                                        )}
                                         <CollapsibleContent>
                                             <SidebarMenuSub>
                                                 {sortedChildren.map(

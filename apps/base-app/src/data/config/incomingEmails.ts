@@ -1,5 +1,6 @@
 import { FaInbox } from "@react-icons/all-files/fa/FaInbox";
 import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
+import { FaCog } from "@react-icons/all-files/fa/FaCog";
 
 const incomingEmails = {
   data: {
@@ -9,7 +10,13 @@ const incomingEmails = {
     icon: FaInbox,
     navParent: "emails",
     navOrder: 1,
-    navParentDef: { key: "emails", label: "Emails", icon: FaEnvelope, navOrder: 10 },
+    navParentDef: {
+      key: "emails",
+      label: "Emails",
+      icon: FaEnvelope,
+      navOrder: 10,
+      actions: [{ icon: FaCog, href: "emailIntegrations" }],
+    },
   },
   defaultFilters: { mailboxFolder: { $ne: "discarded" } },
   itemsTable: {

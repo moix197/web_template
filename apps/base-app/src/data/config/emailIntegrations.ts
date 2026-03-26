@@ -1,18 +1,20 @@
 import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
+import { FaCog } from "@react-icons/all-files/fa/FaCog";
 
 const emailIntegrations = {
   data: {
     name: "emailIntegrations",
     singularName: "Setting",
     pluralName: "Settings",
-    icon: FaEnvelope,
-    hideFromNav: false,
+    icon: FaCog,
+    hideFromNav: true,
     navParent: "emails",
     navParentDef: {
       key: "emails",
       label: "Emails",
       icon: FaEnvelope,
       navOrder: 10,
+      actions: [{ icon: FaCog, href: "emailIntegrations" }],
     },
   },
   preventNewItemFromCategoryPage: true,
