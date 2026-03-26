@@ -14,10 +14,12 @@ import type { AiPipelineJobData } from "@moix197/queue";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
-const MockOpenAI = vi.hoisted(() => vi.fn(function MockOpenAI(this: any) { return this; }));
-vi.mock("openai", () => ({
-    default: MockOpenAI,
+vi.mock("@moix197/ai/server", () => ({
+    createLlmClient: vi.fn(() => ({})),
+    validateResponse: vi.fn(() => []),
 }));
+
+vi.mock("openai", () => ({ default: vi.fn() }));
 
 vi.mock("../pipeline/intentClassifier", () => ({
     classifyIntent: vi.fn(),
@@ -33,10 +35,6 @@ vi.mock("../pipeline/contextBuilder", () => ({
 
 vi.mock("../pipeline/draftGenerator", () => ({
     generateDraft: vi.fn(),
-}));
-
-vi.mock("../pipeline/policyValidator", () => ({
-    validateDraft: vi.fn(),
 }));
 
 vi.mock("../queueAdapter", () => ({
@@ -57,7 +55,7 @@ vi.mock("@moix197/email-integrations/server", () => ({
 import { classifyIntent } from "../pipeline/intentClassifier";
 import { buildContext } from "../pipeline/contextBuilder";
 import { generateDraft } from "../pipeline/draftGenerator";
-import { validateDraft } from "../pipeline/policyValidator";
+import { validateResponse } from "@moix197/ai/server";
 import { preClassify } from "../pipeline/preClassifier";
 import {
     enqueueAiBuildContext,
@@ -464,7 +462,8 @@ describe("runClassification", () => {
         expect(setFields).not.toHaveProperty("llmModel");
     });
 
-    it("OpenAI constructor is not called for a pre-classified email", async () => {
+    it("LLM client is not created for a pre-classified email", async () => {
+        const { createLlmClient } = await import("@moix197/ai/server");
         const deps = makeDeps();
         vi.mocked(deps.addItemToDb).mockResolvedValue(makeDraft());
         vi.mocked(deps.getDataFromDb)
@@ -479,7 +478,7 @@ describe("runClassification", () => {
 
         await runClassification(makeJobData(), deps);
 
-        expect(MockOpenAI).not.toHaveBeenCalled();
+        expect(createLlmClient).not.toHaveBeenCalled();
     });
 
     it("sets llmClassificationTokens from LLM result", async () => {
@@ -938,7 +937,7 @@ describe("runValidation", () => {
         vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
             makeDraft({ status: "generating", draftReply: "Hello", confidenceScore: 0.9 }),
         ]);
-        vi.mocked(validateDraft).mockReturnValue([]);
+        vi.mocked(validateResponse).mockReturnValue([]);
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
@@ -957,7 +956,7 @@ describe("runValidation", () => {
             makeDraft({ status: "generating", draftReply: "x", confidenceScore: 0.3 }),
         ]);
         const violations = [{ type: "low_confidence", message: "Confidence below threshold" }];
-        vi.mocked(validateDraft).mockReturnValue(violations);
+        vi.mocked(validateResponse).mockReturnValue(violations);
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
@@ -976,7 +975,7 @@ describe("runValidation", () => {
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-        expect(validateDraft).not.toHaveBeenCalled();
+        expect(validateResponse).not.toHaveBeenCalled();
         expect(deps.updateItemFromDb).not.toHaveBeenCalled();
     });
 
@@ -985,7 +984,7 @@ describe("runValidation", () => {
         vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([
             makeDraft({ status: "generating", draftReply: "Hello", confidenceScore: 0.8 }),
         ]);
-        vi.mocked(validateDraft).mockReturnValue([]);
+        vi.mocked(validateResponse).mockReturnValue([]);
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
@@ -1059,7 +1058,7 @@ describe("Full pipeline status transitions", () => {
         vi.mocked(validDeps.getDataFromDb).mockResolvedValueOnce([
             makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.85 }),
         ]);
-        vi.mocked(validateDraft).mockReturnValue([]);
+        vi.mocked(validateResponse).mockReturnValue([]);
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), validDeps);
 
         expect(statusTransitions).toContain("classifying");
@@ -1697,7 +1696,7 @@ describe("Phase 0 Bug 0B: guards skip drafts in previously-missing statuses", ()
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-        expect(validateDraft).not.toHaveBeenCalled();
+        expect(validateResponse).not.toHaveBeenCalled();
     });
 
     it("runValidation skips draft in sent status", async () => {
@@ -1706,7 +1705,7 @@ describe("Phase 0 Bug 0B: guards skip drafts in previously-missing statuses", ()
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-        expect(validateDraft).not.toHaveBeenCalled();
+        expect(validateResponse).not.toHaveBeenCalled();
     });
 
     it("runValidation skips draft in sending status", async () => {
@@ -1715,7 +1714,7 @@ describe("Phase 0 Bug 0B: guards skip drafts in previously-missing statuses", ()
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-        expect(validateDraft).not.toHaveBeenCalled();
+        expect(validateResponse).not.toHaveBeenCalled();
     });
 
     it("runValidation skips draft in failed status", async () => {
@@ -1724,7 +1723,7 @@ describe("Phase 0 Bug 0B: guards skip drafts in previously-missing statuses", ()
 
         await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-        expect(validateDraft).not.toHaveBeenCalled();
+        expect(validateResponse).not.toHaveBeenCalled();
     });
 });
 

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type OpenAI from "openai";
 
-// Mock deepseek module — DI pattern consistent with intentClassifier tests
-const mockGenerateDraftWithDeepSeek = vi.hoisted(() => vi.fn());
+// Mock @moix197/ai/server — DI pattern consistent with intentClassifier tests
+const mockGenerateResponse = vi.hoisted(() => vi.fn());
 
-vi.mock("../llm/deepseek", () => ({
-    generateDraftWithDeepSeek: mockGenerateDraftWithDeepSeek,
+vi.mock("@moix197/ai/server", () => ({
+    generateResponse: mockGenerateResponse,
 }));
 
 vi.mock("openai", () => ({ default: vi.fn() }));
@@ -45,18 +45,19 @@ function makeParams(overrides: Partial<DraftGeneratorParams> = {}): DraftGenerat
     };
 }
 
-function makeRawResponse(overrides?: Partial<{
-    draftReply: string;
+/** Generic GenerationResult shape returned by @moix197/ai */
+function makeGenericResponse(overrides?: Partial<{
+    response: string;
     summary: string;
     suggestedActions: string[];
-    confidenceScore: number;
+    confidence: number;
     tokensUsed: number;
 }>) {
     return {
-        draftReply: "Thank you for your inquiry. We'd be happy to help.",
+        response: "Thank you for your inquiry. We'd be happy to help.",
         summary: "Client asked about their booking. Replied with confirmation.",
         suggestedActions: ["Follow up in 3 days", "Send contract"],
-        confidenceScore: 0.87,
+        confidence: 0.87,
         tokensUsed: 350,
         ...overrides,
     };
@@ -69,8 +70,8 @@ beforeEach(() => {
 describe("generateDraft", () => {
     // ── Happy path ────────────────────────────────────────────────────────────
 
-    it("returns a valid DraftResult on happy path", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
+    it("returns a valid DraftResult mapped from generic GenerationResult", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
 
         const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
@@ -82,14 +83,14 @@ describe("generateDraft", () => {
         });
     });
 
-    it("maps all DraftResult fields from raw response", async () => {
-        const raw = makeRawResponse({
-            draftReply: "Custom reply here",
+    it("maps all DraftResult fields from generic response", async () => {
+        const generic = makeGenericResponse({
+            response: "Custom reply here",
             summary: "Custom summary",
             suggestedActions: ["Action A", "Action B"],
-            confidenceScore: 0.55,
+            confidence: 0.55,
         });
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(raw);
+        mockGenerateResponse.mockResolvedValue(generic);
 
         const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
@@ -99,55 +100,36 @@ describe("generateDraft", () => {
         expect(result.confidenceScore).toBe(0.55);
     });
 
-    // ── Language pass-through ─────────────────────────────────────────────────
+    // ── Context conversion to ContextBlock[] ─────────────────────────────────
 
-    it("passes language through to the prompt (system prompt includes language code)", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
+    it("passes context as ContextBlock[] to generateResponse", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
 
-        await generateDraft(makeParams({ language: "es" }), STUB_CLIENT, STUB_MODEL);
+        await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
-        const call = mockGenerateDraftWithDeepSeek.mock.calls[0];
-        const prompt = call[0];
-        expect(prompt.system).toContain("es");
-    });
-
-    it("passes different language codes to the prompt builder", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
-
-        await generateDraft(makeParams({ language: "fr" }), STUB_CLIENT, STUB_MODEL);
-
-        const prompt = mockGenerateDraftWithDeepSeek.mock.calls[0][0];
-        expect(prompt.system).toContain("fr");
-    });
-
-    // ── Prompt content verification ───────────────────────────────────────────
-
-    it("includes email body in user prompt passed to LLM", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
-        const body = "Specific body content about my wedding query";
-
-        await generateDraft(
-            makeParams({ email: { subject: "Test", from: "a@b.com", body } }),
-            STUB_CLIENT,
-            STUB_MODEL,
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.context).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ label: "Contact Info", trusted: true }),
+                expect.objectContaining({ label: "Context Data", trusted: true }),
+                expect.objectContaining({ label: "Thread History", trusted: true }),
+            ]),
         );
-
-        const prompt = mockGenerateDraftWithDeepSeek.mock.calls[0][0];
-        expect(prompt.user).toContain(body);
     });
 
-    it("includes contactInfo from contextData in user prompt", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
+    it("includes contactInfo content in the Contact Info context block", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
         const contextData = makeContextData({ contactInfo: { name: "Bob", email: "bob@test.com" } });
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const prompt = mockGenerateDraftWithDeepSeek.mock.calls[0][0];
-        expect(prompt.user).toContain("Bob");
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
+        expect(contactBlock.content).toContain("Bob");
     });
 
-    it("includes threadHistory from contextData in user prompt", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
+    it("includes threadHistory in the Thread History context block", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
         const threadHistory = [
             { subject: "Earlier message", from: "a@b.com", snippet: "Prior thread content", receivedAt: new Date() },
         ];
@@ -155,20 +137,83 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const prompt = mockGenerateDraftWithDeepSeek.mock.calls[0][0];
-        expect(prompt.user).toContain("Earlier message");
-        expect(prompt.user).toContain("Prior thread content");
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const threadBlock = callArgs.context.find((b: { label: string }) => b.label === "Thread History");
+        expect(threadBlock.content).toContain("Earlier message");
+        expect(threadBlock.content).toContain("Prior thread content");
+    });
+
+    // ── formatContactInfo field stripping (security) ─────────────────────────
+
+    it("strips _id, __v, createdAt, updatedAt, tenantId from contactInfo before passing to LLM", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+        const contactInfo = {
+            _id: "mongo_id_123",
+            __v: 3,
+            createdAt: new Date("2026-01-01"),
+            updatedAt: new Date("2026-02-01"),
+            tenantId: "tenant_secret",
+            name: "Alice",
+            email: "alice@example.com",
+            phone: "+1234567890",
+        };
+        const contextData = makeContextData({ contactInfo });
+
+        await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
+        expect(contactBlock.content).toContain("Alice");
+        expect(contactBlock.content).toContain("alice@example.com");
+        expect(contactBlock.content).not.toContain("mongo_id_123");
+        expect(contactBlock.content).not.toContain("tenant_secret");
+        expect(contactBlock.content).not.toContain("__v");
+    });
+
+    it("returns '(unknown contact)' when contactInfo is null", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+        const contextData = makeContextData({ contactInfo: null });
+
+        await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
+        expect(contactBlock.content).toBe("(unknown contact)");
+    });
+
+    // ── Language pass-through ─────────────────────────────────────────────────
+
+    it("passes language through to generateResponse", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+
+        await generateDraft(makeParams({ language: "es" }), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.language).toBe("es");
+    });
+
+    it("passes different language codes to generateResponse", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+
+        await generateDraft(makeParams({ language: "fr" }), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.language).toBe("fr");
     });
 
     // ── Client and model pass-through ─────────────────────────────────────────
 
-    it("passes client and model to generateDraftWithDeepSeek", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse());
+    it("passes client and model to generateResponse", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
 
         await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
-        expect(mockGenerateDraftWithDeepSeek).toHaveBeenCalledWith(
-            expect.objectContaining({ system: expect.any(String), user: expect.any(String) }),
+        expect(mockGenerateResponse).toHaveBeenCalledWith(
+            expect.objectContaining({
+                content: expect.any(String),
+                instructions: "professional",
+                businessName: "My Venue",
+            }),
             STUB_CLIENT,
             STUB_MODEL,
         );
@@ -176,8 +221,8 @@ describe("generateDraft", () => {
 
     // ── Error / fallback ──────────────────────────────────────────────────────
 
-    it("returns empty fallback draft when generateDraftWithDeepSeek throws", async () => {
-        mockGenerateDraftWithDeepSeek.mockRejectedValue(new Error("LLM network error"));
+    it("returns empty fallback draft when generateResponse throws", async () => {
+        mockGenerateResponse.mockRejectedValue(new Error("LLM network error"));
 
         const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
@@ -191,15 +236,15 @@ describe("generateDraft", () => {
     });
 
     it("does not propagate the error when LLM throws", async () => {
-        mockGenerateDraftWithDeepSeek.mockRejectedValue(new Error("Timeout"));
+        mockGenerateResponse.mockRejectedValue(new Error("Timeout"));
 
         await expect(generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL)).resolves.not.toThrow();
     });
 
     // ── Token tracking ────────────────────────────────────────────────────────
 
-    it("returns tokensUsed from raw response", async () => {
-        mockGenerateDraftWithDeepSeek.mockResolvedValue(makeRawResponse({ tokensUsed: 512 }));
+    it("returns tokensUsed from generic response", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse({ tokensUsed: 512 }));
 
         const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
@@ -207,7 +252,7 @@ describe("generateDraft", () => {
     });
 
     it("returns tokensUsed of 0 on error", async () => {
-        mockGenerateDraftWithDeepSeek.mockRejectedValue(new Error("LLM failed"));
+        mockGenerateResponse.mockRejectedValue(new Error("LLM failed"));
 
         const result = await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
