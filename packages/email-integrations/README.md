@@ -1,6 +1,6 @@
 # `@moix197/email-integrations`
 
-Inbound email reception for the platform. Connects tenant Gmail accounts via OAuth2 + Google Pub/Sub push notifications, and stores normalized messages in the `incomingEmails` collection. Designed with a clear provider abstraction so additional email providers (e.g. Outlook) can be added without touching the worker or webhook infrastructure.
+Inbound email reception for the platform. Connects tenant Gmail accounts via OAuth2 + Google Pub/Sub push notifications, and stores normalized messages in the `incomingEmails` collection. Supports multiple email accounts per tenant — each account creates its own integration, and incoming emails are tagged with `integrationEmail` for filtering by source account in the dashboard. Designed with a clear provider abstraction so additional email providers (e.g. Outlook) can be added without touching the worker or webhook infrastructure.
 
 > **Server-only package.** Import exclusively from `@moix197/email-integrations/server`. Never import in client components or any file that runs in the browser.
 
@@ -52,7 +52,7 @@ The package is structured like `packages/payments`: one package owns all externa
 ## Data Flow
 
 ```
-1. Tenant connects Gmail account
+1. Tenant connects Gmail account (multiple accounts supported per tenant)
    GET /api/email/connect/gmail
         ↓ generates OAuth URL + state JWT
    Browser → Google OAuth consent
@@ -177,9 +177,10 @@ GET /api/email/connect/gmail
 ```
 
 1. Authenticates the user via `requireUserWithRole`.
-2. Checks for an existing `{ tenantId, provider: "gmail", status: "connected" }` document. Throws if found — only one connected Gmail per tenant.
-3. Signs a state JWT (`{ tenantId, userTenantId, nonce }`) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()`.
-4. Returns the Google OAuth URL (offline access, `prompt: "consent"` to always get a refresh token).
+2. Signs a state JWT (`{ tenantId, userTenantId, nonce }`) with `EMAIL_INTEGRATION_STATE_SECRET`. The nonce is generated with `generateInviteToken()`.
+3. Returns the Google OAuth URL (offline access, `prompt: "consent"` to always get a refresh token).
+
+Multiple Gmail accounts can be connected per tenant. The unique index `{ tenantId, provider, email }` prevents duplicate integrations for the same email address while allowing different addresses.
 
 ```
 GET /api/email/callback/gmail?code=...&state=...
@@ -240,7 +241,7 @@ Registered on `QUEUE_NAMES.EMAIL_INGEST`. Handles two job types dispatched by `j
 2. **Inline watch renewal**: if `watchExpiry < now`, renew before fetching history.
 3. **Token refresh**: if `needsRefresh(tokenExpiry)`, call `refreshAccessToken()`. See [Token Refresh](#token-refresh).
 4. **Fetch history**: `fetchHistorySince(credentials, startHistoryId)`. See [historyId Invalidation Recovery](#historyid-invalidation-recovery).
-5. **Per-message loop**: for each `messageId`, fetch full message from `gmail.users.messages.get()`, normalize with `normalizeMessage()`, run `isAutomatedEmail()` pre-filter, insert into `incomingEmails`. Duplicate key errors (code 11000) are silently skipped.
+5. **Per-message loop**: for each `messageId`, fetch full message from `gmail.users.messages.get()`, normalize with `normalizeMessage()`, run `isAutomatedEmail()` pre-filter, insert into `incomingEmails` with `integrationEmail` snapshotted from the integration's `email` field. Duplicate key errors (code 11000) are silently skipped.
 6. **Advance `historyId`**: update `emailIntegrations` with `{ historyId: pushHistoryId, syncStatus: "ok" }`.
 
 #### Ingestion Pre-Filter (Layer 1)
@@ -319,7 +320,7 @@ Gmail's `history.list` returns `404` when the stored `historyId` is too old (exp
 
 - **Webhook deduplication:** `jobId: "email_ingest_${integrationId}"` ensures only one queued job per integration within the BullMQ delay window. Rapid Pub/Sub pushes collapse into one job.
 - **Message deduplication:** `incomingEmails` has a unique index on `{ tenantId, messageId }`. Duplicate inserts (code 11000) are silently ignored.
-- **Reconnect deduplication:** the OAuth callback upserts on `{ tenantId, provider, email }` — no duplicate integration documents are created.
+- **Reconnect deduplication:** the OAuth callback upserts on `{ tenantId, provider, email }` — no duplicate integration documents are created. Connecting a different email address creates a new integration (multi-account support).
 
 ---
 
@@ -354,6 +355,7 @@ Stores normalized inbound messages. Append-only; never updated after insert exce
 |---|---|---|
 | `tenantId` | ObjectId | Required, indexed |
 | `integrationId` | ObjectId | Ref to `emailIntegrations` |
+| `integrationEmail` | String | Denormalized email address from the integration, snapshotted at ingest time. Used as the "Account" column in the dashboard for filtering by source account. |
 | `provider` | `"gmail"` | Enum, extensible |
 | `messageId` | String | Gmail message ID — idempotency key |
 | `threadId` | String | Gmail thread ID |
@@ -372,7 +374,7 @@ Stores normalized inbound messages. Append-only; never updated after insert exce
 | `historyId` | String | historyId at time of ingestion |
 | `rawMetadata` | Mixed | `{ labelIds, rawHeaders }` — raw Gmail data |
 
-Indexes: `{ tenantId, messageId }` unique · `{ tenantId, mailboxStatus, receivedAt: -1 }` · `{ tenantId, ingestionStatus }` · `{ tenantId, mailboxFolder, receivedAt: -1 }` · `{ mailboxFolder, aiDraftStatus, receivedAt: 1 }` (cleanup)
+Indexes: `{ tenantId, messageId }` unique · `{ tenantId, mailboxStatus, receivedAt: -1 }` · `{ tenantId, ingestionStatus }` · `{ tenantId, mailboxFolder, receivedAt: -1 }` · `{ tenantId, mailboxFolder, aiDraftStatus, receivedAt: -1 }` · `{ tenantId, integrationId, receivedAt: -1 }`
 
 ---
 

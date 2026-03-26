@@ -23,6 +23,7 @@ const incomingEmails = {
     values: [
       { key: "from", value: "from.email" },
       { key: "subject", value: "subject" },
+      { key: "account", value: "integrationEmail" },
       {
         key: "mailboxStatus",
         value: "mailboxStatus",
@@ -71,6 +72,12 @@ const incomingEmails = {
           name: "bodyText",
           label: "Body",
           type: "textarea",
+          validation: "textAllowEmptyString",
+        },
+        {
+          name: "integrationEmail",
+          label: "Account",
+          type: "text",
           validation: "textAllowEmptyString",
         },
         {
