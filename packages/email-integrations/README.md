@@ -192,13 +192,21 @@ GET /api/email/callback/gmail?code=...&state=...
    - If found: updates credentials, sets `status: "connected"`, clears `disconnectReason`, resets `syncStatus: "ok"`, calls `registerWatch()`.
    - If not found: creates a new document, then calls `registerWatch()`.
 5. Stores the `historyId` returned by `registerWatch()` as the baseline for future history fetches.
+6. Broadcasts `category:itemCreated` or `category:itemUpdated` via `secureBroadcast`, so the original tab auto-updates in real time.
 
-```
-DELETE /api/email/integrations/[id]
-```
+### Disconnect (Config-Driven)
 
-1. Calls `revokeToken(accessToken)` against Google.
-2. Updates the document: `{ status: "disconnected", disconnectReason: "manual" }`.
+Disconnect is **not** a custom API route. It uses the platform's config-driven system via the generic `POST /api/update` endpoint:
+
+1. The `emailIntegrations` config declares a `customAction` with `actionType: "updateField"` that sets `status: "disconnected"`.
+2. A `beforeUpdate` lifecycle hook (`addValue`) automatically sets `disconnectReason: "manual"` when status changes to `"disconnected"`.
+3. The generic update route handles auth, tenant scoping, validation, DB update, and real-time broadcast.
+
+This follows the same pattern as `aiEmailDrafts` (approve/reject/send actions).
+
+### Reconnect (Config-Driven)
+
+Reconnect uses the `backendAction` custom action type (see [Config-Driven Actions](#config-driven-actions--backendaction)). It calls the same `/api/email/connect/gmail` endpoint and opens the OAuth URL in a new tab. The callback's upsert logic handles reconnecting an existing disconnected integration.
 
 ---
 
@@ -400,10 +408,78 @@ All routes are thin. Business logic lives in the package or in helpers.
 |---|---|---|---|
 | `GET` | `/api/email/connect/gmail` | `requireUserWithRole` | Returns Google OAuth URL |
 | `GET` | `/api/email/callback/gmail` | Unauthenticated (state JWT) | Handles OAuth callback, creates/upserts integration |
-| `DELETE` | `/api/email/integrations/[id]` | `requireUserWithRole` | Revokes token, sets `disconnected` |
+| `POST` | `/api/update` (generic) | `requireUserWithRole` | Handles disconnect via config `customAction` + `beforeUpdate` hook |
 | `POST` | `/api/webhooks/gmail/push` | OIDC Bearer (Google) | Receives Pub/Sub push, enqueues ingest job |
 
+> **Note:** Disconnect no longer has a dedicated route. It uses the platform's generic `/api/update` endpoint, driven by the `emailIntegrations` config (`customAction` with `actionType: "updateField"` + `beforeUpdate` hook). See [Disconnect (Config-Driven)](#disconnect-config-driven).
+
 **Webhook security:** the webhook verifies the Bearer token using `google-auth-library` `OAuth2Client.verifyIdToken()`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`. Always returns `200` to prevent Pub/Sub retry storms.
+
+---
+
+## Config-Driven Actions (`backendAction`)
+
+The `emailIntegrations` category uses two platform features to integrate OAuth flows into the config-driven UI without custom frontend code:
+
+### `createAction` (page-level header button)
+
+Replaces the default "Create new" button in the category page header. Instead of navigating to a `/new` form page, it calls a backend endpoint and handles the response.
+
+```typescript
+// in emailIntegrations config
+preventNewItemFromCategoryPage: true,
+createAction: {
+  label: "Connect Gmail",
+  endpoint: "/api/email/connect/gmail",  // backend route to call
+  responseAction: "openInNewTab",         // open returned URL in new tab
+  responseField: "authUrl",               // key in response.data containing the URL
+},
+```
+
+**Flow:** Click button → `GET /api/email/connect/gmail?tenantId=...` → response `{ data: { authUrl } }` → `window.open(authUrl, "_blank")` → OAuth completes in new tab → callback broadcasts real-time event → original tab auto-updates.
+
+### `customActions` with `actionType: "backendAction"` (per-item actions)
+
+Works the same as `createAction` but on individual items in the table (via the quick menu). Used for the "Reconnect" action on disconnected integrations.
+
+```typescript
+// in emailIntegrations config itemsTable.customActions
+{
+  label: "Reconnect",
+  actionType: "backendAction",
+  endpoint: "/api/email/connect/gmail",
+  responseAction: "openInNewTab",
+  responseField: "authUrl",
+  showWhen: { field: "status", equals: "disconnected" },
+}
+```
+
+**Implementation files:**
+- `packages/base-ui/src/helpers/useCustomActionHandler.ts` — handles `backendAction` type (calls endpoint, opens URL)
+- `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx` — routes `backendAction` through the handler
+- `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — renders `createAction` button in header
+
+### `customActions` with `actionType: "updateField"` (disconnect)
+
+Standard platform pattern. The "Disconnect" button sets `status: "disconnected"` via the generic `/api/update` endpoint. A `beforeUpdate` lifecycle hook automatically sets `disconnectReason: "manual"`.
+
+```typescript
+// in emailIntegrations config
+itemsTable.customActions: [{
+  label: "Disconnect",
+  actionType: "updateField",
+  field: "status",
+  value: "disconnected",
+  showWhen: { field: "status", equals: "connected" },
+  confirmModal: { ... },
+}],
+forms.update.beforeUpdate: [{
+  type: "addValue",
+  triggerFields: ["status"],
+  condition: { path: "status", equals: "disconnected" },
+  staticValues: { disconnectReason: "manual" },
+}],
+```
 
 ---
 

@@ -3,10 +3,26 @@ import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
 const emailIntegrations = {
   data: {
     name: "emailIntegrations",
-    singularName: "Email Integration",
-    pluralName: "Email Integrations",
+    singularName: "Setting",
+    pluralName: "Settings",
     icon: FaEnvelope,
-    hideFromNav: true,
+    hideFromNav: false,
+    navParent: "emails",
+    navParentDef: {
+      key: "emails",
+      label: "Emails",
+      icon: FaEnvelope,
+      navOrder: 10,
+    },
+  },
+  preventNewItemFromCategoryPage: true,
+  createAction: {
+    label: "Connect Gmail",
+    icon: "FaEnvelope",
+    actionType: "backendAction",
+    endpoint: "/api/email/connect/gmail",
+    responseAction: "openInNewTab",
+    responseField: "authUrl",
   },
   itemsTable: {
     values: [
@@ -21,6 +37,44 @@ const emailIntegrations = {
         value: "status",
         className: "sm:justify-center",
       },
+      {
+        key: "Actions",
+        value: "actions",
+        type: "quickMenu",
+      },
+    ],
+    customActions: [
+      {
+        label: "Disconnect",
+        title: "Disconnect email integration",
+        popoverText: "Disconnect",
+        icon: "FaTimes",
+        color: "red",
+        actionType: "updateField",
+        field: "status",
+        value: "disconnected",
+        showWhen: { field: "status", equals: "connected" },
+        confirmModal: {
+          active: true,
+          titleText: "Disconnect this email integration?",
+          bodyText:
+            "This will stop syncing emails from this account. You can reconnect later.",
+          confirmText: "Disconnect",
+          closeText: "Cancel",
+        },
+      },
+      {
+        label: "Reconnect",
+        title: "Reconnect email integration",
+        popoverText: "Reconnect",
+        icon: "FaRedo",
+        color: "green",
+        actionType: "backendAction",
+        endpoint: "/api/email/connect/gmail",
+        responseAction: "openInNewTab",
+        responseField: "authUrl",
+        showWhen: { field: "status", equals: "disconnected" },
+      },
     ],
   },
   forms: {
@@ -31,6 +85,32 @@ const emailIntegrations = {
         { name: "status" },
         { name: "syncStatus" },
         { name: "watchExpiry" },
+      ],
+    },
+    update: {
+      values: [
+        {
+          name: "status",
+          type: "select",
+          validation: "text",
+          options: [
+            { value: "connected", name: "Connected" },
+            { value: "disconnected", name: "Disconnected" },
+          ],
+        },
+        {
+          name: "disconnectReason",
+          type: "text",
+          validation: "textAllowEmptyString",
+        },
+      ],
+      beforeUpdate: [
+        {
+          type: "addValue",
+          triggerFields: ["status"],
+          condition: { path: "status", equals: "disconnected" },
+          staticValues: { disconnectReason: "manual" },
+        },
       ],
     },
   },
