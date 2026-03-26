@@ -1,4 +1,5 @@
 import { FaUserFriends } from "@react-icons/all-files/fa/FaUserFriends";
+import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 //TODO IMPORTANT
 //PROPAGATE ANY EMAIL CHANGE TO DOCUMENTS
 //THAT MAY BE REFERENCING THIS EMAIL.
@@ -10,6 +11,13 @@ const contacts = {
     pluralName: "contacts",
     icon: FaUserFriends,
     navOrder: 4,
+    navParent: "library",
+    navParentDef: {
+      key: "library",
+      label: "Library",
+      icon: ImBooks,
+      navOrder: 4,
+    },
   },
   postCreationBehavior: {
     action: "redirect",

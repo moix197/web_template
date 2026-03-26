@@ -1,4 +1,5 @@
 import { FaBoxes } from "@react-icons/all-files/fa/FaBoxes";
+import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
 const addons = {
   data: {
@@ -8,6 +9,13 @@ const addons = {
     icon: FaBoxes,
     scope: "all",
     navOrder: 8,
+    navParent: "library",
+    navParentDef: {
+      key: "library",
+      label: "Library",
+      icon: ImBooks,
+      navOrder: 4,
+    },
   },
   postCreationBehavior: {
     action: "redirect",

@@ -1,4 +1,4 @@
-# Plan: Add Real-time Broadcasting to Email Ingestion & AI Draft Pipeline
+# Plan: Add Real-time Broadcasting to Email Ingestion & AI Draft Pipeline — DONE ✅
 
 ## Context
 
