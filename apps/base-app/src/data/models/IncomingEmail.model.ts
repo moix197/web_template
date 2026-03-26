@@ -14,6 +14,7 @@ const IncomingEmailSchema = new Schema(
             ref: "EmailIntegration",
             required: true,
         },
+        integrationEmail: { type: String, default: null },
         provider: {
             type: String,
             enum: ["gmail"],
@@ -80,7 +81,8 @@ IncomingEmailSchema.index({ tenantId: 1, mailboxStatus: 1, receivedAt: -1 });
 IncomingEmailSchema.index({ tenantId: 1, ingestionStatus: 1 });
 IncomingEmailSchema.index({ tenantId: 1, aiDraftStatus: 1 });
 IncomingEmailSchema.index({ tenantId: 1, mailboxFolder: 1, receivedAt: -1 });
-IncomingEmailSchema.index({ mailboxFolder: 1, aiDraftStatus: 1, receivedAt: 1 });
+IncomingEmailSchema.index({ tenantId: 1, integrationId: 1, receivedAt: -1 });
+IncomingEmailSchema.index({ tenantId: 1, mailboxFolder: 1, aiDraftStatus: 1, receivedAt: -1 });
 
 const IncomingEmailModel =
     models.IncomingEmail || model("IncomingEmail", IncomingEmailSchema);

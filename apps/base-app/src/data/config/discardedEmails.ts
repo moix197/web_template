@@ -16,6 +16,7 @@ const discardedEmails = {
     values: [
       { key: "from", value: "from.email" },
       { key: "subject", value: "subject" },
+      { key: "account", value: "integrationEmail" },
       {
         key: "aiDraftStatus",
         value: "aiDraftStatus",
@@ -59,6 +60,12 @@ const discardedEmails = {
           name: "bodyText",
           label: "Body",
           type: "textarea",
+          validation: "textAllowEmptyString",
+        },
+        {
+          name: "integrationEmail",
+          label: "Account",
+          type: "text",
           validation: "textAllowEmptyString",
         },
         {

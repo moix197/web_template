@@ -4,7 +4,6 @@ import { basicModels } from "@/data/models/models";
 import { generateAuthUrl } from "@moix197/email-integrations/server";
 import { generateInviteToken } from "@moix197/helpers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
-import { getDataFromDb } from "@moix197/db/server";
 import jwt from "jsonwebtoken";
 
 async function connectGmail(req: Request) {
@@ -26,15 +25,6 @@ async function connectGmail(req: Request) {
   });
 
   const tenantId = userTenant.tenantId._id.toString();
-
-  const existing = await getDataFromDb({
-    category: "emailIntegrations",
-    data: { tenantId, provider: "gmail", status: "connected" },
-    models: basicModels,
-  });
-  if (existing && existing.length > 0) {
-    throw new Error("A Gmail account is already connected. Disconnect it first.");
-  }
 
   const userTenantId = userTenant._id.toString();
   const { token: nonce } = generateInviteToken();

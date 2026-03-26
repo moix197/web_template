@@ -148,6 +148,7 @@ async function processEmailIngest(
                 data: {
                     tenantId,
                     integrationId,
+                    integrationEmail: integration.email,
                     provider: "gmail",
                     ingestionStatus: "ingested",
                     ...normalized,
