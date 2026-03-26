@@ -1,9 +1,8 @@
-import OpenAI from "openai";
+import { createLlmClient, validateResponse } from "@moix197/ai/server";
 import { getAiEmailConfig } from "../config";
 import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
 import { generateDraft } from "./draftGenerator";
-import { validateDraft } from "./policyValidator";
 import { preClassify } from "./preClassifier";
 import {
     enqueueAiClassify,
@@ -226,11 +225,11 @@ export async function runClassification(
     if (email.rawMetadata?.listId) hints.push("from_mailing_list");
     if (/^no-?reply@|^notifications?@/i.test(email.from?.email ?? "")) hints.push("from_noreply_address");
 
-    const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
+    const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
     const result = await classifyIntent(
         { from: email.from?.email ?? "", subject: email.subject ?? "", snippet: email.snippet ?? "" },
-        openaiClient,
+        llmClient,
         config.classificationModel,
         hints,
     );
@@ -431,7 +430,7 @@ export async function runDraftGeneration(
         await updateDraftStatusAndLog(draftId, "generating", {}, "Starting draft generation", { updateItemFromDb, models });
         await syncEmailAiStatus(incomingEmailId, "generating", { updateItemFromDb, models });
 
-        const openaiClient = new OpenAI({ baseURL: config.baseUrl, apiKey: config.apiKey });
+        const llmClient = createLlmClient({ apiKey: config.apiKey, baseUrl: config.baseUrl });
 
         const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
         const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
@@ -450,7 +449,7 @@ export async function runDraftGeneration(
                 businessName,
                 language: draft.detectedLanguage ?? "en",
             },
-            openaiClient,
+            llmClient,
             config.draftModel,
         );
 
@@ -521,12 +520,13 @@ export async function runValidation(
     await updateDraftStatusAndLog(draftId, "validating", {}, "Starting validation", { updateItemFromDb, models });
     await syncEmailAiStatus(incomingEmailId, "validating", { updateItemFromDb, models });
 
-    const violations = validateDraft(
+    const violations = validateResponse(
         {
-            draftReply: draft.draftReply ?? "",
+            response: draft.draftReply ?? "",
             summary: draft.summary ?? "",
             suggestedActions: draft.suggestedActions ?? [],
-            confidenceScore: draft.confidenceScore ?? 0,
+            confidence: draft.confidenceScore ?? 0,
+            tokensUsed: draft.llmDraftTokens ?? 0,
         },
         { confidenceThreshold: config.confidenceThreshold },
     );

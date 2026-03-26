@@ -21,9 +21,12 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@moix197/ai": "*",
         "@moix197/helpers": "*",
         "@moix197/queue": "*",
-        "@moix197/email-integrations": "*",
+        "@moix197/email-integrations": "*"
+    },
+    "peerDependencies": {
         "openai": "^4.0.0"
     },
     "devDependencies": {
