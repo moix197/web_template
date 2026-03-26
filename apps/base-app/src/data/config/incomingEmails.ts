@@ -21,22 +21,12 @@ const incomingEmails = {
   defaultFilters: { mailboxFolder: { $ne: "discarded" } },
   itemsTable: {
     values: [
+      { key: "account", value: "integrationEmail" },
       { key: "from", value: "from.email" },
       { key: "subject", value: "subject" },
-      { key: "account", value: "integrationEmail" },
-      {
-        key: "mailboxStatus",
-        value: "mailboxStatus",
-        className: "sm:justify-center",
-      },
       {
         key: "receivedAt",
         value: "receivedAt",
-        className: "sm:justify-center",
-      },
-      {
-        key: "aiDraftStatus",
-        value: "aiDraftStatus",
         className: "sm:justify-center",
       },
       {

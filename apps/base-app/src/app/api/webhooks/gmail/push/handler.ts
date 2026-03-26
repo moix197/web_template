@@ -12,7 +12,7 @@ export async function handleGmailPush(
     authHeader: string | null,
     deps: HandleGmailPushDeps
 ): Promise<{ status: number }> {
-    const { pubsubAudience, addJob, models } = deps;
+    const { pubsubAudience, models } = deps;
 
     // 1. Verify OIDC token
     if (!authHeader?.startsWith("Bearer ")) {
