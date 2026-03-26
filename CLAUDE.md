@@ -112,9 +112,10 @@ The timioo MCP server (v1) is built and available. Use `mcp://guide` as the auth
 | Check RBAC permissions before writing auth logic | `get_rbac { industry }` |
 | Look up field names or indexes on a Mongo model | `get_schema { model }` |
 | Find which configs use a specific field or option | `search_configs { query, scope }` |
-| Compare how two industries differ | `diff_industry_configs { industryA, industryB }` — v1.1 |
-| Check if a helper already exists before writing one | `search_helpers { query }` — v1.1 |
-| Get props for a UI component | `get_component_api { component }` — v1.1 |
+| Compare how two industries differ | `diff_industry_configs { industryA, industryB }` |
+| Check if a helper already exists before writing one | `search_helpers { query }` |
+| Get props for a UI component | `get_component_api { component }` |
+| List all available packages | `list_packages` |
 
 **Mandatory call rules:**
 - Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
