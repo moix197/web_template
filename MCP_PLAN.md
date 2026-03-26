@@ -1065,10 +1065,226 @@ Each session has a tightly scoped context paste and a single verifiable exit cri
 - `CLAUDE.md` contains the `## MCP Server — When to Use Each Tool` section with all decision rules and mandatory call rules defined in the plan
 
 ### Session 6 — v1.1: Package APIs + Infrastructure Docs
-**Context to paste:** v1.1 sections (packageLoader, package resources, 
-env resources, tenant resources, v1.1 tools)
-Exit criteria: list_packages, packages://helpers, get_component_api, 
-diff_industry_configs all pass
+
+**Design Principle: AST-first, not catalog-first.** Extract package exports, function signatures, and component props dynamically from source files using ts-morph. No hand-curated catalogs that create maintenance burden. Only curate: package descriptions (24 stable one-liners), export group classifications, env://documentation, and tenant://rules.
+
+**Instruction:**
+> Implement the v1.1 package knowledge layer, infrastructure docs, and industry diff tool. Follow the AST-first approach with a strict 3-file split for the package loader. Follow the existing patterns in modelParser.ts (for AST), configResources.ts (for resources), and configTools.ts (for tools).
+
+#### Architecture Decisions
+
+1. **One shared ts-morph Project instance** — unlike modelParser.ts (per-parse), the packageLoader needs cross-file resolution for `export * from`. Create lazily on first use, reuse across calls. Configure with `paths` mapping `@moix197/*` to local `packages/*/index.ts` and `jsx: ReactJSX` for .tsx files.
+
+2. **Composite mtime cache key** — cache extracted results against a key covering ALL visited source files (barrel + resolved re-export targets), not just the barrel. Barrel mtime doesn't change when a sub-module's exports change. Store in a dedicated `packageFileCache` map in cacheManager keyed by `packageShortName::compositeHash`, where `compositeHash` is derived from all visited file mtimes. Do NOT reuse the singleton cache or the single-file modelFileCache pattern.
+
+3. **Shallow re-export resolution** — follow `export * from` and `export { X } from` one level deep. Do NOT use `resolveSourceFileDependencies()` (pulls in entire dependency trees, triggers circular imports in base-ui).
+
+4. **Export group classification at registry level** — base-ui barrel has ~221 export lines including shadcn primitives. Classify exports into groups at the registry level (not the extractor):
+   - `"first-party"`: PascalCase named exports from first-party source paths
+   - `"shadcn-primitives"`: exports from `./src/components/ui/` paths — stub response pointing to shadcn MCP tools
+   - `get_component_api` with no specific component returns first-party only + count message: `"221 total exports. Showing N first-party components. Shadcn primitives available via shadcn MCP tools."`
+   - Cap individual signatures at ~10 parameters before truncating with `"...and N more. Use find_owner to see full source."`
+   - Do NOT add arbitrary count limits like "top 50" — the grouping strategy is the size control.
+
+5. **Type export handling** — check both `ExportDeclaration.isTypeOnly()` and individual `ExportSpecifier.isTypeOnly()` (both forms present in base-ui).
+
+6. **Props extraction boundary** — extract props only from explicit `XxxProps` TypeScript interfaces. If props are inferred through `React.ComponentProps<typeof X>` chains, mark with `confidence: "low"` and return `"see source"`. Do NOT write a type-checker resolver for this in v1.1.
+
+#### Complexity guards — hard rules
+
+These rules prevent the package loader from growing beyond its intended scope:
+
+- **No deep AST traversal** — barrel → exports → signatures → props → stop
+- **No JSX analysis** — never parse component render trees
+- **No dependency graph walking** — never follow imports beyond one level of re-exports
+- **Extractor functions accept node references, never file paths** — file resolution happens in the orchestration layer, not the extraction layer. Any function in packageExtractor that takes a file path is a contract violation.
+- **The loader extracts shape, not meaning** — it never evaluates, never follows dependency chains, never infers semantics from usage
+
+#### 3-file split for package loader (mandatory structure)
+
+The package loader MUST be split into three files with typed interface contracts as the boundary enforcement:
+
+**`loaders/packageRegistry.ts`** — Static manifest only
+- Package names, barrel paths, categories (`"universal" | "backend" | "ui" | "payments" | "infra"`), descriptions, export group definitions
+- No AST. No fs calls beyond reading barrel path strings.
+- Exports: `PackageEntry` interface, `PACKAGE_REGISTRY` array
+- Interface:
+  ```typescript
+  interface PackageEntry {
+      name: string;           // "@moix197/helpers"
+      shortName: string;      // "helpers"
+      barrelPath: string;     // absolute path to index.ts
+      category: "universal" | "backend" | "ui" | "payments" | "infra";
+      description: string;
+      exportGroups?: ExportGroup[];  // only for packages needing classification (base-ui)
+  }
+  ```
+
+**`loaders/packageExtractor.ts`** — ts-morph extraction only
+- Owns the shared ts-morph Project instance (lazy init)
+- Exactly three pure extraction functions that accept node references, not file paths:
+  ```typescript
+  extractExports(barrelPath: string, project: Project): RawExport[]
+  extractFunctionSignature(exported: RawExport): FunctionSignature | null
+  extractComponentProps(exported: RawExport): PropDefinition[] | null
+  ```
+- Handle missing source files gracefully (record in `unresolvableExports`)
+- Handle packages with no barrel (cubone_explorer, filex_explorer, text_editor → `{ exports: [], note: "no barrel file" }`)
+- Handle both `export function` and `export const = () =>` forms
+
+**`loaders/packageLoader.ts`** — Public API + orchestration
+- Coordinates registry + extractor + caching
+- Owns composite mtime cache key computation
+- No AST logic whatsoever
+- Exports: `getPackageRegistry()`, `getPackageExports(packageDir)`, `getComponentProps(packageDir, componentName)`, `searchExports(packageDir, query)`
+
+**Shared interfaces** (define before any extraction logic):
+```typescript
+interface RawExport { name: string; kind: "function" | "component" | "type" | "constant"; node: Node; sourceFile: string; }
+interface FunctionSignature { name: string; params: ParamDef[]; returnType: string; }
+interface PropDefinition { name: string; type: string; optional: boolean; }
+interface ParamDef { name: string; type: string; optional: boolean; }
+```
+
+#### Step-by-step implementation
+
+**Step 1a: `loaders/packageRegistry.ts`** (new — define interfaces + static manifest first)
+
+- Define all shared interfaces: `PackageEntry`, `ExportGroup`, `RawExport`, `FunctionSignature`, `PropDefinition`, `ParamDef`
+- Build `PACKAGE_REGISTRY` array with all 24 packages
+- Define `exportGroups` for base-ui (first-party vs shadcn-primitives by path prefix)
+
+**Step 1b: `loaders/packageExtractor.ts`** (new — depends on 1a interfaces)
+
+- Shared ts-morph Project instance (lazy, configured with `@moix197/*` path mappings, `jsx: ReactJSX`)
+- `extractExports`: parse barrel, follow `export *` and `export { X } from` one level
+- `extractFunctionSignature`: from RawExport node, extract params + return type
+- `extractComponentProps`: find `XxxProps` interface, extract property names/types/optional. Mark `React.ComponentProps<typeof X>` as `confidence: "low"`, return `"see source"`
+
+**Step 1c: `loaders/packageLoader.ts`** (new — depends on 1a + 1b)
+
+- Public API orchestrating registry + extractor
+- Composite mtime cache key: hash of all visited file mtimes per package
+- Export group filtering logic
+
+**Step 2: `resources/packageResources.ts`** (new — depends on Step 1)
+
+| URI | Returns | Trust |
+|---|---|---|
+| `packages://registry` | All packages: name, path, description, top exports | static-curated, high |
+| `packages://helpers` | All helpers exports with AST signatures | ast-parsed, high |
+| `packages://base-ui/components` | First-party component exports (shadcn excluded by default) | ast-parsed, high |
+| `packages://base-ui/component/{name}` | Full prop interface for one component | ast-parsed, high |
+| `packages://dashboard/hooks` | Hook exports with signatures | ast-parsed, high |
+
+**Step 3: `resources/tenantResources.ts` + `resources/envResources.ts`** (new — independent of Step 1)
+
+- `tenant://rules`: hierarchy, industry keys (from RBAC registry dynamically), `system.X` vs `X`, `dashboardConfig` structure. Trust: static-curated, high.
+- `env://documentation`: curated from `apps/base-app/.env.example`. Groups: Auth, Database, Storage, Email (SES), WebSocket, Payments, Redis/Queue, AI, Scheduled Jobs, System Bootstrap, GitHub, MCP. Each entry: `{ name, group, description, required, publiclyExposed }`. No actual values. Trust: static-curated, high.
+
+**Step 4: `tools/packageTools.ts`** (new — depends on Step 1)
+
+- `list_packages` — no args. All packages from registry.
+- `search_helpers` — `{ query: string }`. Normalized search (see below) on helpers export names. Returns top 15 results scored by match quality.
+- `get_component_api` — `{ component: string }`. Prop interface. COMPONENT_NOT_FOUND on missing, shadcn note on primitives.
+
+**search_helpers normalization** — apply to both query and export names before matching:
+```typescript
+function normalizeForSearch(s: string): string {
+    return s
+        .toLowerCase()
+        .replace(/([a-z])([A-Z])/g, "$1 $2")  // camelCase split: getByPath → get by path
+        .replace(/[_-]/g, " ")                  // underscores/hyphens to space
+        .replace(/\s+/g, " ")                   // collapse whitespace
+        .trim();
+}
+```
+Scoring: +3 exact name match, +2 substring of normalized name, +1 appears in description. Return top 15 only. Do NOT add fuzzy/Levenshtein matching — defer until helpers exceed 200+ exports and normalized substring proves insufficient.
+
+**Step 5: `diff_industry_configs` in `tools/configTools.ts`** (modify — independent)
+
+- Args: `{ industryA: z.string(), industryB: z.string(), categories: z.array(z.string()).min(1).max(10) }`. Categories is **required**, not optional — nobody needs a full diff of all categories across two industries.
+- **Schema-aware structural diff**, NOT recursive generic diff. Configs have known structure — diff at each structural level explicitly:
+  ```typescript
+  interface ConfigDiff {
+      fields:       { onlyInA: string[]; onlyInB: string[]; changed: Array<{ field: string; a: unknown; b: unknown }> }
+      hooks:        { onlyInA: string[]; onlyInB: string[]; changed: string[] }  // phase-level only, no body decomposition
+      permissions:  { onlyInA: string[]; onlyInB: string[] }
+      topLevelKeys: { onlyInA: string[]; onlyInB: string[] }
+  }
+  ```
+- This is O(n) in categories, not exponential in depth. For hook bodies, report `changed: true` only — user calls `explain_category` per industry for detail.
+- Do NOT implement a recursive maxDepth diff. The structural approach is simpler and more maintainable.
+- Trust: dynamic-import, medium.
+
+**Step 6: `cache/cacheManager.ts`** (modify)
+
+- Add `"package-registry"` to `SingletonKey` union
+- Add `packageFileCache: Map<string, CachedResult>` for composite mtime keys (keyed by `packageShortName::compositeHash`). This is separate from the singleton cache and the model file cache.
+
+**Step 7: `server.ts`** (modify — depends on all above)
+
+Import + register: packageResources, tenantResources, envResources, packageTools. Bump version to 1.1.0.
+
+**Step 8: CLAUDE.md** (modify — last)
+
+Remove "— v1.1" suffixes from diff_industry_configs, search_helpers, get_component_api. Add list_packages to tool table.
+
+#### Dependency graph
+
+```
+Step 1a (packageRegistry)  ──> Step 1b (packageExtractor) ──> Step 1c (packageLoader)
+                                                                  ├──> Step 2 (packageResources)
+                                                                  └──> Step 4 (packageTools)
+Step 3 (tenant + env)              ← independent
+Step 5 (diff_industry_configs)     ← independent
+Step 6 (cacheManager)              ← independent
+Step 7 (server.ts)                 ← depends on all above
+Step 8 (CLAUDE.md)                 ← last
+```
+
+#### Files touched
+
+New (7): `loaders/packageRegistry.ts`, `loaders/packageExtractor.ts`, `loaders/packageLoader.ts`, `resources/packageResources.ts`, `resources/tenantResources.ts`, `resources/envResources.ts`, `tools/packageTools.ts`
+
+Modified (4): `cache/cacheManager.ts`, `tools/configTools.ts`, `server.ts`, `CLAUDE.md`
+
+No changes needed: trustLabel.ts, sanitize.ts, package.json (ts-morph already present)
+
+#### Key reference files
+
+- `apps/mcp-server/src/loaders/modelParser.ts` — AST pattern (adapt, don't copy — use shared Project, NOT per-parse instantiation)
+- `apps/mcp-server/src/resources/configResources.ts` — resource registration pattern
+- `apps/mcp-server/src/tools/configTools.ts` — tool registration + zod schema pattern
+- `packages/helpers/index.ts` — barrel (16 re-exports)
+- `packages/base-ui/index.ts` — barrel (~221 export lines, components + shadcn)
+- `packages/base-dashboard/index.ts` — barrel (14 re-exports)
+- `apps/base-app/.env.example` — env var source of truth
+
+#### Exit criteria
+
+1. `list_packages` → returns all 24 packages with descriptions
+2. `search_helpers { query: "slug" }` → finds slugify with signature
+3. `search_helpers { query: "get by path" }` → finds getByPath (normalization works)
+4. `get_component_api { component: "SolidButton" }` → returns prop interface
+5. `get_component_api { component: "Popover" }` → returns shadcn note (not COMPONENT_NOT_FOUND)
+6. `packages://base-ui/components` resource → returns first-party only, with count message
+7. `packages://helpers` resource → returns exports with AST signatures
+8. `diff_industry_configs { industryA: "weddings", industryB: "gyms", categories: ["plans"] }` → returns structural diff (fields/hooks/permissions/topLevelKeys)
+9. `diff_industry_configs` without `categories` → returns zod validation error (required field)
+10. `env://documentation` resource → returns grouped env docs (no values)
+11. `tenant://rules` resource → returns hierarchy with industry keys
+12. Server starts without errors: `npx tsx apps/mcp-server/src/index.ts`
+
+#### Risk mitigations baked into this session
+
+| Risk | Mitigation | Guard |
+|---|---|---|
+| packageLoader complexity creep | 3-file split with typed interface contracts | Extractor never takes file paths, only node refs |
+| base-ui response size | exportGroups classification at registry level | First-party default, shadcn opt-in via shadcn MCP |
+| search_helpers weak results | normalizeForSearch (camelCase split, lowercase, strip separators) + scoring | Top 15 cap, no fuzzy matching in v1.1 |
+| diff_industry_configs explosion | Structural diff (not recursive), categories required (1-10) | O(n) in categories, hook bodies report changed only |
+| Cache key staleness | Dedicated packageFileCache with composite mtime hash | Separate from singleton and model caches |
 
 ### Session 7 — v1.5: Queue Introspection
 **Context to paste:** Queue Package section + queue resources + v1.5 tools (queue only)
