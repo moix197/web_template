@@ -1148,26 +1148,26 @@ interface ParamDef { name: string; type: string; optional: boolean; }
 
 #### Step-by-step implementation
 
-**Step 1a: `loaders/packageRegistry.ts`** (new — define interfaces + static manifest first)
+**Step 1a: `loaders/packageRegistry.ts`** ✅ DONE
 
 - Define all shared interfaces: `PackageEntry`, `ExportGroup`, `RawExport`, `FunctionSignature`, `PropDefinition`, `ParamDef`
 - Build `PACKAGE_REGISTRY` array with all 24 packages
 - Define `exportGroups` for base-ui (first-party vs shadcn-primitives by path prefix)
 
-**Step 1b: `loaders/packageExtractor.ts`** (new — depends on 1a interfaces)
+**Step 1b: `loaders/packageExtractor.ts`** ✅ DONE
 
 - Shared ts-morph Project instance (lazy, configured with `@moix197/*` path mappings, `jsx: ReactJSX`)
 - `extractExports`: parse barrel, follow `export *` and `export { X } from` one level
 - `extractFunctionSignature`: from RawExport node, extract params + return type
 - `extractComponentProps`: find `XxxProps` interface, extract property names/types/optional. Mark `React.ComponentProps<typeof X>` as `confidence: "low"`, return `"see source"`
 
-**Step 1c: `loaders/packageLoader.ts`** (new — depends on 1a + 1b)
+**Step 1c: `loaders/packageLoader.ts`** ✅ DONE (also includes Step 6: cacheManager update)
 
 - Public API orchestrating registry + extractor
 - Composite mtime cache key: hash of all visited file mtimes per package
 - Export group filtering logic
 
-**Step 2: `resources/packageResources.ts`** (new — depends on Step 1)
+**Step 2: `resources/packageResources.ts`** (new — depends on Step 1) ✅ DONE
 
 | URI | Returns | Trust |
 |---|---|---|

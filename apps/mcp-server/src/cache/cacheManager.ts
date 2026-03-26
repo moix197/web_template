@@ -1,7 +1,12 @@
-type SingletonKey = "configs" | "rbac" | "symbol-index";
+type SingletonKey = "configs" | "rbac" | "symbol-index" | "package-registry";
 
 const singletons = new Map<SingletonKey, unknown>();
 const modelFileCache = new Map<string, unknown>();
+
+/** Separate cache for package exports keyed by `shortName::compositeHash`.
+ *  Composite hash covers all visited source file mtimes, so it invalidates
+ *  when any sub-module changes (not just the barrel). */
+const packageFileCache = new Map<string, unknown>();
 
 export const cacheManager = {
     get<T>(key: SingletonKey): T | undefined {
@@ -22,8 +27,17 @@ export const cacheManager = {
         modelFileCache.set(cacheKey, value);
     },
 
+    getPackageFile<T>(compositeKey: string): T | undefined {
+        return packageFileCache.get(compositeKey) as T | undefined;
+    },
+
+    setPackageFile<T>(compositeKey: string, value: T): void {
+        packageFileCache.set(compositeKey, value);
+    },
+
     bust(): void {
         singletons.clear();
         modelFileCache.clear();
+        packageFileCache.clear();
     },
 };
