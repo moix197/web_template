@@ -1,6 +1,6 @@
 # @moix197/ai-email
 
-AI email classification and draft generation pipeline. Processes incoming emails through intent classification, context assembly, and draft generation using an LLM backend (DeepSeek-compatible OpenAI API).
+AI email classification and draft generation pipeline. **Delegates LLM operations to `@moix197/ai`** for classification, generation, and validation. This package owns email-specific logic: pre-classification rules, intent definitions, context assembly from DB, formatting, Gmail integration, queue orchestration, and adapter types that map generic AI results to MongoDB field names.
 
 ---
 
@@ -11,7 +11,7 @@ Two entry points:
 | Import path | Use case |
 |---|---|
 | `@moix197/ai-email` | Types only — safe in client and server |
-| `@moix197/ai-email/server` | Pipeline workers, orchestrator, LLM client — **server only** |
+| `@moix197/ai-email/server` | Pipeline workers, orchestrator, queue adapter — **server only** |
 
 Never import `@moix197/ai-email/server` in client components.
 
@@ -26,10 +26,32 @@ Ingest → [classify] → [build-context] → [generate-draft] → [validate]
 ```
 
 1. **Pre-classify** (deterministic, no LLM) — checks content type, list headers, and sender pattern. If matched and intent is in `skipIntents`, the draft is written as `skipped`, the email is moved to the Discarded mailbox (`mailboxFolder: "discarded"`), and no further jobs are enqueued.
-2. **Classify** — LLM classifies intent, confidence, and detected language. If intent is in `skipIntents`, the email is moved to Discarded and stops here.
+2. **Classify** — calls `classify()` from `@moix197/ai/server` with email-specific `EMAIL_INTENT_DEFINITIONS`. Maps generic `ClassificationResult` to `EmailClassificationResult` (preserving MongoDB field names). If intent is in `skipIntents`, the email is moved to Discarded and stops here.
 3. **Build context** — assembles tenant-scoped data snapshot (thread history, contact info, config categories).
-4. **Generate draft** — LLM writes a reply draft with summary and suggested actions.
-5. **Validate** — checks draft against tenant policy rules before marking it `ready`.
+4. **Generate draft** — calls `generateResponse()` from `@moix197/ai/server` with email context converted to generic `ContextBlock[]`. Maps generic `GenerationResult` to `DraftResult` (preserving MongoDB field names).
+5. **Validate** — calls `validateResponse()` from `@moix197/ai/server` with explicit field mapping from MongoDB document to generic type. Checks draft against tenant policy rules before marking it `ready`.
+
+LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
+
+---
+
+## Adapter Types
+
+This package defines two adapter types that bridge generic AI results to email-specific MongoDB field names:
+
+**`EmailClassificationResult`** — maps from `@moix197/ai`'s `ClassificationResult`:
+| Generic field | Email field | Why |
+|---|---|---|
+| `confidence` | `intentConfidence` | MongoDB document field name |
+| `language` | `detectedLanguage` | MongoDB document field name |
+
+**`DraftResult`** — maps from `@moix197/ai`'s `GenerationResult`:
+| Generic field | Email field | Why |
+|---|---|---|
+| `response` | `draftReply` | MongoDB document field name |
+| `confidence` | `confidenceScore` | MongoDB document field name |
+
+These adapter types live in `src/types.ts`.
 
 ---
 
@@ -80,13 +102,17 @@ Defined in `@moix197/helpers/src/types/aiEmailTypes.ts`:
 | `spam` | Unsolicited commercial email, phishing, junk |
 | `unknown` | Genuinely unclassifiable (should be rare) |
 
+All 14 intent definitions (with descriptions) are owned by this package in `EMAIL_INTENT_DEFINITIONS` within `src/pipeline/intentClassifier.ts` and passed to `@moix197/ai`'s `classify()` function.
+
 **Skipped by default** (`skipIntents`): `spam`, `vendor_outreach`, `calendar_invite`, `newsletter`, `unrelated`
 
 ---
 
 ## Configuration
 
-Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts`. Two config shapes:
+Set at startup via `setupAiEmail()` in `apps/base-app/src/config/setupAiEmail.ts`. This function initializes both:
+- **`@moix197/ai` config** via `setAiConfig()` — LLM connection (`apiKey`, `baseUrl`)
+- **`@moix197/ai-email` config** via `setAiEmailConfig()` — pipeline-specific settings
 
 **`AiEmailConfig`** — LLM connection and limits:
 
@@ -205,17 +231,17 @@ cd packages/ai-email
 npm test
 ```
 
-Tests live in `src/__tests__/`. All DB dependencies are injected and replaced with `vi.fn()` in tests — no real DB or LLM calls.
+Tests live in `src/__tests__/`. All DB dependencies are injected and replaced with `vi.fn()` in tests — no real DB or LLM calls. Tests mock `@moix197/ai/server` instead of `openai` directly.
 
 Key test files:
 
 | File | Covers |
 |---|---|
 | `preClassifier.test.ts` | All pre-classifier rules, edge cases, priority |
-| `pipelineOrchestrator.test.ts` | Pre-classified skip path, LLM path, idempotency, discarded mailbox routing (pre-classifier skip → discarded, skipIntents → discarded, non-skip → NOT discarded, call order) |
-| `intentClassifier.test.ts` | LLM classification, hint passing |
-| `classificationPrompt.test.ts` | Prompt structure, hint injection |
-| `draftGenerator.test.ts` | Draft generation output shape |
-| `contextBuilder.test.ts` | Context assembly |
-| `policyValidator.test.ts` | Draft policy validation |
+| `pipelineOrchestrator.test.ts` | Pre-classified skip path, LLM path, idempotency, discarded mailbox routing, `validateResponse` called with generic field shape |
+| `intentClassifier.test.ts` | LLM classification via `@moix197/ai`, `EMAIL_INTENT_DEFINITIONS` passed with descriptions, adapter mapping to `EmailClassificationResult` |
+| `draftGenerator.test.ts` | Draft generation via `@moix197/ai`, email context converted to `ContextBlock[]`, `formatContactInfo` strips `_id`/`__v`/`createdAt`/`updatedAt`/`tenantId` |
+| `contextBuilder.test.ts` | Context assembly from DB |
 | `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, terminal status guard |
+| `queueAdapter.test.ts` | BullMQ job enqueue |
+| `aiEmailDraftsHooks.test.ts` | AI email draft lifecycle hooks |

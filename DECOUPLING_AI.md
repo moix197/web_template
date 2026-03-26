@@ -571,7 +571,7 @@ Step 2 should not break any existing behavior. The adapter types preserve MongoD
 
 ---
 
-## Step 3: Update Tests
+## ~~Step 3: Update Tests~~ ✅ DONE
 
 ### 3.1 Move and adapt tests to `packages/ai/`
 - `classificationPrompt.test.ts` → adapt for generic `IntentDefinition[]` input
@@ -628,7 +628,7 @@ grep -r "from.*\.\./prompts/draftPrompt" packages/ai-email/src/__tests__/
 
 ---
 
-## Step 4: Documentation
+## ~~Step 4: Documentation~~ ✅ DONE
 
 ### 4.1 Create `packages/ai/README.md`
 
@@ -684,7 +684,7 @@ Reflect the refactored scope:
 
 ---
 
-## Step 5: Final Integration Verify
+## ~~Step 5: Final Integration Verify~~ ✅ DONE
 
 1. Full test suite from root — `npm test` — no regressions
 2. Manual verification: trigger an AI email classification + draft generation and confirm:
