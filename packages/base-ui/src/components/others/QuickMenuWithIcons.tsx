@@ -11,6 +11,7 @@ import { FaRedo } from "@react-icons/all-files/fa/FaRedo";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
 import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
+import { FaUnlink } from "@react-icons/all-files/fa/FaUnlink";
 import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
 
 const iconMap: Record<string, any> = {
@@ -21,6 +22,7 @@ const iconMap: Record<string, any> = {
     FaRedo,
     MdEdit,
     FaEye,
+    FaUnlink,
 };
 import { useNotificationActions } from "@moix197/notifications";
 import {
@@ -271,7 +273,7 @@ function QuickMenuWithIcons({
                         ? (iconMap[action.icon] ?? FaTasks)
                         : (typeof action.icon === "function" ? action.icon : FaTasks),
                 label: displayConfig.title || displayConfig.label || "Action",
-                loading: (action.actionType === "updateField" || action.actionType === "delete")
+                loading: (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction")
                     ? customActionLoadingItems[item._id] || false
                     : customLoading[actionIndex] || false,
                 disabled: isDisabled,
@@ -280,7 +282,7 @@ function QuickMenuWithIcons({
                     e.preventDefault();
 
                     try {
-                        if (action.actionType === "updateField" || action.actionType === "delete") {
+                        if (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction") {
                             await handleCustomAction(item, action);
                         } else if (action.hookType) {
                             setCustomLoading((prev) => ({

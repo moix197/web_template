@@ -32,6 +32,20 @@ export function useCustomActionHandler({
                     id: itemId,
                     activeTenant: { _id: activeTenantId },
                 });
+            } else if (action.actionType === "backendAction") {
+                const params = new URLSearchParams();
+                if (activeTenantId) params.set("tenantId", activeTenantId);
+                if (action.params) {
+                    action.params.forEach((p: { name: string; fromField: string }) => {
+                        const val = item?.[p.fromField];
+                        if (val) params.set(p.name, String(val));
+                    });
+                }
+                const response = await fetch(`${action.endpoint}?${params.toString()}`);
+                result = await response.json();
+                if (!result.err && action.responseAction === "openInNewTab" && result.data?.[action.responseField]) {
+                    window.open(result.data[action.responseField], "_blank");
+                }
             }
             if (result) showNotification(result);
         } catch {

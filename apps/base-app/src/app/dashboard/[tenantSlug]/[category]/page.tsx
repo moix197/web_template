@@ -10,6 +10,70 @@ import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { useNotificationActions } from "@moix197/notifications";
+
+function CreateActionButton({
+    createAction,
+    activeTenantId,
+    singularName,
+}: {
+    createAction: {
+        label: string;
+        endpoint: string;
+        responseAction: string;
+        responseField: string;
+    };
+    activeTenantId?: string;
+    singularName?: string;
+}) {
+    const [isLoading, setIsLoading] = useState(false);
+    const { showNotification } = useNotificationActions();
+
+    const handleClick = async () => {
+        setIsLoading(true);
+        try {
+            const params = new URLSearchParams();
+            if (activeTenantId) params.set("tenantId", activeTenantId);
+            const response = await fetch(
+                `${createAction.endpoint}?${params.toString()}`,
+            );
+            const result = await response.json();
+            if (result.err) {
+                showNotification(result);
+            } else if (
+                createAction.responseAction === "openInNewTab" &&
+                result.data?.[createAction.responseField]
+            ) {
+                window.open(
+                    result.data[createAction.responseField],
+                    "_blank",
+                );
+            }
+        } catch {
+            showNotification({
+                err: true,
+                message: "Error performing action",
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <SolidButton
+            className="w-full md:w-auto"
+            onClick={handleClick}
+            isLoading={isLoading}
+        >
+            <span className="flex justify-center items-center">
+                <span className="mr-2">
+                    {createAction.label || `Create new ${singularName}`}
+                </span>
+                <FaPlus className="w-4 h-4" />
+            </span>
+        </SolidButton>
+    );
+}
 
 const CategoryPage = () => {
     const { category } = useParams() as {
@@ -472,7 +536,13 @@ const CategoryPage = () => {
                     }
                     itemCount={displayData?.length}
                     action={
-                        category !== "usersData" &&
+                        config[category]?.createAction ? (
+                            <CreateActionButton
+                                createAction={config[category].createAction}
+                                activeTenantId={activeTenant?._id}
+                                singularName={config[category]?.data?.singularName}
+                            />
+                        ) : category !== "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&
                         config[category]?.perm[category]?.create &&
                         !config[category]?.preventNewItemFromCategoryPage ? (
