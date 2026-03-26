@@ -43,7 +43,7 @@ Only email-domain logic remains:
 
 ---
 
-## Step 1: Create `packages/ai/` Package Structure
+## ~~Step 1: Create `packages/ai/` Package Structure~~ ✅ DONE
 
 ### 1.1 `packages/ai/package.json`
 ```json
@@ -285,7 +285,7 @@ Step 1 is fully self-contained. If all tests pass, the generic AI package is ver
 
 ---
 
-## Step 2: Refactor `@moix197/ai-email` to Consume `@moix197/ai`
+## ~~Step 2: Refactor `@moix197/ai-email` to Consume `@moix197/ai`~~ ✅ DONE
 
 ### 2.1 `packages/ai-email/package.json`
 - **Add**: `"@moix197/ai": "*"`

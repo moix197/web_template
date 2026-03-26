@@ -20,13 +20,14 @@ export interface AiEmailConfig {
 }
 
 // ============================================================================
-// ClassificationResult — output from the intent classifier
+// EmailClassificationResult — email-specific adapter over generic ClassificationResult
+// Maps generic AI field names to email/MongoDB field names
 // ============================================================================
 
-export interface ClassificationResult {
+export interface EmailClassificationResult {
     intent: AiIntent;
-    intentConfidence: number;
-    detectedLanguage: string; // ISO 639-1 e.g. "en", "es"
+    intentConfidence: number;       // ← mapped from generic "confidence"
+    detectedLanguage: string;       // ← mapped from generic "language" (ISO 639-1)
     tokensUsed: number;
 }
 
