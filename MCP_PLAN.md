@@ -1177,12 +1177,12 @@ interface ParamDef { name: string; type: string; optional: boolean; }
 | `packages://base-ui/component/{name}` | Full prop interface for one component | ast-parsed, high |
 | `packages://dashboard/hooks` | Hook exports with signatures | ast-parsed, high |
 
-**Step 3: `resources/tenantResources.ts` + `resources/envResources.ts`** (new — independent of Step 1)
+**Step 3: `resources/tenantResources.ts` + `resources/envResources.ts`** (new — independent of Step 1) ✅ DONE
 
 - `tenant://rules`: hierarchy, industry keys (from RBAC registry dynamically), `system.X` vs `X`, `dashboardConfig` structure. Trust: static-curated, high.
 - `env://documentation`: curated from `apps/base-app/.env.example`. Groups: Auth, Database, Storage, Email (SES), WebSocket, Payments, Redis/Queue, AI, Scheduled Jobs, System Bootstrap, GitHub, MCP. Each entry: `{ name, group, description, required, publiclyExposed }`. No actual values. Trust: static-curated, high.
 
-**Step 4: `tools/packageTools.ts`** (new — depends on Step 1)
+**Step 4: `tools/packageTools.ts`** (new — depends on Step 1) ✅ DONE
 
 - `list_packages` — no args. All packages from registry.
 - `search_helpers` — `{ query: string }`. Normalized search (see below) on helpers export names. Returns top 15 results scored by match quality.
