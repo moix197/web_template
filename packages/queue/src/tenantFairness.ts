@@ -38,8 +38,8 @@ end
 return redis.call('DECR', key)
 `;
 
-export function getTenantSlotKey(tenantId: string): string {
-    return `ai_pipeline:active:${tenantId}`;
+export function getTenantSlotKey(queueName: string, tenantId: string): string {
+    return `${queueName}:active:${tenantId}`;
 }
 
 /**
@@ -49,11 +49,12 @@ export function getTenantSlotKey(tenantId: string): string {
  */
 export async function acquireTenantSlot(
     redis: Redis,
+    queueName: string,
     tenantId: string,
     maxConcurrent: number,
     ttlSeconds: number,
 ): Promise<boolean> {
-    const key = getTenantSlotKey(tenantId);
+    const key = getTenantSlotKey(queueName, tenantId);
     const result = await (redis as any).eval(
         ACQUIRE_SLOT_LUA,
         1,
@@ -70,8 +71,9 @@ export async function acquireTenantSlot(
  */
 export async function releaseTenantSlot(
     redis: Redis,
+    queueName: string,
     tenantId: string,
 ): Promise<void> {
-    const key = getTenantSlotKey(tenantId);
+    const key = getTenantSlotKey(queueName, tenantId);
     await (redis as any).eval(RELEASE_SLOT_LUA, 1, key);
 }

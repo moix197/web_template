@@ -85,6 +85,12 @@ import { getToken as nextAuthGetToken } from "next-auth/jwt";
 /**
  * Extract the auth token from a request.
  * Wraps next-auth's getToken so the rest of the codebase never imports next-auth/jwt directly.
+ *
+ * Handles two v5 requirements automatically:
+ * 1. `secret` — falls back to AUTH_SECRET / NEXTAUTH_SECRET if not provided
+ * 2. `salt` — must match the cookie name, which differs between HTTP and HTTPS:
+ *    - HTTP  (dev):  "authjs.session-token"
+ *    - HTTPS (prod): "__Secure-authjs.session-token"
  */
 export async function getAuthToken({
   req,
@@ -93,13 +99,24 @@ export async function getAuthToken({
   req: Request;
   secret?: string;
 }): Promise<any> {
+  const resolvedSecret =
+    secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const isSecure =
+    req.headers.get("x-forwarded-proto") === "https" ||
+    process.env.NODE_ENV === "production";
+  const cookieName = isSecure
+    ? "__Secure-authjs.session-token"
+    : "authjs.session-token";
+
   return nextAuthGetToken({
     req: req as any,
-    secret,
-    salt: "authjs.session-token", // v5 requires salt = cookie name
+    secret: resolvedSecret,
+    salt: cookieName,
   });
 }
 ```
+
+> **Why dynamic salt?** In HTTPS (production), v5 prefixes the cookie with `__Secure-` and uses the full cookie name as the JWT salt. Hardcoding `"authjs.session-token"` would silently fail token decryption in production. The secret fallback ensures callers like `getUserTenantForSocket` (which pass no secret) don't throw in v5.
 
 ### Step 2b: Create client-side wrappers
 
@@ -183,7 +200,13 @@ import { googleSignIn, authSignOut } from "../client/auth";
 
 **File:** `packages/web_auth/src/server/helpers.ts`
 
-`getSession` is removed in v5. `updateSigningCredentials` currently just returns `getSession()`. Check if it's used anywhere — if unused, remove it. If used client-side, replace with a wrapper around `useSession().update()`.
+`getSession` is **removed** in v5 — the import alone will cause a build failure. `updateSigningCredentials` calls `getSession()` and has **zero usages** across the entire codebase (confirmed via grep). This cleanup is unconditional:
+
+1. **Remove** the `getSession` import from `helpers.ts`
+2. **Remove** the `updateSigningCredentials` function from `helpers.ts`
+3. **Remove** the `export { updateSigningCredentials }` line from `packages/web_auth/index.ts`
+
+This must be done before Phase 3 to avoid build failures when compiling against v5.
 
 ### Step 2f: Update package exports
 
@@ -241,7 +264,25 @@ All `next-auth/*` imports should now be confined to these files inside `packages
 - `src/client/auth.ts` — `signIn`, `signOut` from `next-auth/react`
 - `src/middleware.ts` — middleware from `next-auth`
 
-**Verify:** All existing tests pass. Manual smoke test of all auth flows.
+### Step 2i: Audit `@moix197/web_auth` alias and deep imports
+
+The codebase uses **two different import paths** for the same package:
+- `@moix197/auth` — the npm package name (from `package.json`)
+- `@moix197/web_auth` — resolves via tsconfig path alias (`@moix197/*` → `../../packages/*` → `packages/web_auth/`)
+
+Both work, but 23+ files use `@moix197/web_auth` and several use **deep imports** that bypass the public API:
+- `@moix197/web_auth/src/server/guard` — used by many API routes for `requireUserWithRole`
+- `@moix197/web_auth/src/server/membershipCheck` — used by some routes
+
+**Action items:**
+1. **Standardize new imports** on `@moix197/auth` (matching `package.json` name) for all code written in this migration
+2. **Promote deep-imported symbols** — ensure `requireUserWithRole`, `membershipCheck`, and any other symbols accessed via deep imports are exported from `packages/web_auth/index.ts` (most already are)
+3. **Do NOT bulk-rename** existing `@moix197/web_auth` imports — they work fine and can be migrated incrementally in a separate PR. This is not a blocker for v5.
+4. **Verify** no deep imports reach into `next-auth` internals: `grep -r "web_auth/src.*next-auth" apps/` → zero results
+
+**Verify:** All existing tests pass. Run the grep check to confirm decoupling.
+
+> **Important:** Phase 2 verification confirms **compile-time decoupling only** (the grep check + TypeScript compilation). The `getAuthToken` wrapper includes a `salt` parameter that v4 silently ignores, so end-to-end token extraction cannot be meaningfully tested until Phase 3 is complete. Do not treat Phase 2 as a full auth regression — that comes after Phase 3.
 
 ---
 
@@ -253,40 +294,27 @@ Now that imports are decoupled, we update the internal `next-auth` usage within 
 
 **New file:** `packages/web_auth/src/server/auth.config.ts`
 
-Contains only parts that don't need DB access — provider definitions (without `authorize`), pages, redirect callback, and the `authorized` callback for middleware. This is needed because middleware may run in Edge Runtime where mongoose is unavailable.
+Contains **only** the `authorized` callback and page overrides needed by middleware. This is needed because middleware runs in Edge Runtime where mongoose is unavailable.
+
+> **Why no providers here?** The `authorized` callback only checks `!!auth?.user` — it doesn't need Google credentials or provider definitions. Including providers would create a dependency on `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` env vars in Edge Runtime, which may not be inlined correctly by Next.js's static analysis for code inside shared packages. If those env vars are undefined, the middleware could silently fail to protect routes. Providers belong only in the full config (`buildAuthOptions`) used by the route handler.
 
 ```typescript
-import Google from "next-auth/providers/google";
-import Credentials from "next-auth/providers/credentials";
 import type { NextAuthConfig } from "next-auth";
 
-export function buildAuthConfig({ env }: {
-  env: { GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET: string }
-}): NextAuthConfig {
-  return {
-    providers: [
-      Google({
-        clientId: env.GOOGLE_CLIENT_ID,
-        clientSecret: env.GOOGLE_CLIENT_SECRET,
-        authorization: {
-          params: { prompt: "consent", access_type: "offline", response_type: "code" },
-        },
-      }),
-      Credentials({ id: "email-login", name: "Email", credentials: { email: {}, token: {} } }),
-    ],
-    pages: { signIn: "/login", signOut: "/" },
-    callbacks: {
-      authorized({ auth }) {
-        return !!auth?.user;
-      },
-      redirect({ url, baseUrl }) {
-        if (url.startsWith("/")) return `${baseUrl}${url}`;
-        try { if (new URL(url).origin === new URL(baseUrl).origin) return url; } catch {}
-        return `${baseUrl}/dashboard`;
-      },
+export const authConfig: NextAuthConfig = {
+  providers: [], // providers are defined in buildAuthOptions (route handler only)
+  pages: { signIn: "/login", signOut: "/" },
+  callbacks: {
+    authorized({ auth }) {
+      return !!auth?.user;
     },
-  };
-}
+    redirect({ url, baseUrl }) {
+      if (url.startsWith("/")) return `${baseUrl}${url}`;
+      try { if (new URL(url).origin === new URL(baseUrl).origin) return url; } catch {}
+      return `${baseUrl}/dashboard`;
+    },
+  },
+};
 ```
 
 ### Step 3b: Update `buildAuthOptions.ts`
@@ -301,6 +329,7 @@ Changes:
 - Add `session: { strategy: "jwt" }` explicitly
 - Provider calls: `GoogleProvider({...})` → `Google({...})`, `CredentialsProvider({...})` → `Credentials({...})`
 - `authorize(credentials)` — v5 passes `(credentials, request)`. The credentials object is the same shape. Logic stays identical.
+- **Critical: `authorize` must return `null` on failure, never throw.** In v5, thrown errors are wrapped in `CredentialsSignin` and the error message is sent to the client via URL parameter. Our current code already returns `null` on all failure paths — verify this is preserved.
 - All callback logic (jwt, session, signIn, redirect) **stays identical** — only type annotations change
 
 ### Step 3c: Update `createAuth.ts`
@@ -339,23 +368,20 @@ export const { GET, POST } = handlers;
 
 ```typescript
 import NextAuth from "next-auth";
-import { buildAuthConfig } from "./server/auth.config";
+import { authConfig } from "./server/auth.config";
 
-const { auth } = NextAuth(buildAuthConfig({
-  env: {
-    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID!,
-    GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!,
-  },
-}));
+const { auth } = NextAuth(authConfig);
 
 export default auth;
 ```
 
 **File:** `apps/base-app/src/middleware.ts` — unchanged (re-exports from auth package).
 
+> **Verify immediately after this step:** Visit `/dashboard` while logged out → must redirect to `/login` (not 500, not 200). Test this on a preview/staging deploy too — edge runtime behavior can differ between local dev and production.
+
 ### Step 3f: Update `token.ts` (already created in Phase 2)
 
-The `salt: "authjs.session-token"` parameter is already set in the wrapper from Phase 2. No further changes needed.
+The dynamic salt logic is already set in the wrapper from Phase 2 (auto-detects HTTP vs HTTPS). No further changes needed.
 
 ### Step 3g: Add environment variables
 
@@ -379,6 +405,36 @@ Keep `NEXTAUTH_SECRET`/`NEXTAUTH_URL` — v5 reads them as fallback.
 
 ---
 
+## Phase 3.5: Update Socket.io Server Cookie Names
+
+**File:** `packages/realtime-server/src/index.ts`
+
+The Socket.io server reads the session cookie directly from the `Cookie` header to authenticate WebSocket connections (lines ~166-169). The cookie names are **hardcoded** to v4 values:
+
+```typescript
+// CURRENT (v4) — will silently fail after migration
+const sessionToken =
+    cookies["next-auth.session-token"] ||
+    cookies["__Secure-next-auth.session-token"];
+```
+
+Replace with:
+
+```typescript
+// v5 cookie names first, v4 fallback for rolling deploy safety
+const sessionToken =
+    cookies["authjs.session-token"] ||                 // v5 HTTP (dev)
+    cookies["__Secure-authjs.session-token"] ||        // v5 HTTPS (prod)
+    cookies["next-auth.session-token"] ||              // v4 fallback (remove after one deploy cycle)
+    cookies["__Secure-next-auth.session-token"];       // v4 HTTPS fallback (remove after one deploy cycle)
+```
+
+> **Why this matters:** Without this change, every WebSocket connection will silently fail to authenticate after the migration. The socket server won't find the cookie → won't call `/api/getUserTenantForSocket` → user appears disconnected from real-time updates. No error is surfaced to the user. The v4 fallback lines allow a zero-downtime deploy window and should be removed in a follow-up cleanup PR.
+
+**Verify:** After Phase 3.5, log in and open the browser network tab → confirm the WebSocket handshake succeeds (101 Upgrade). Trigger a real-time event and confirm it appears in the UI without a page refresh.
+
+---
+
 ## Phase 4: Client Components (lowest risk)
 
 These `next-auth/react` imports inside `packages/web_auth/` are **unchanged in v5**:
@@ -387,7 +443,9 @@ These `next-auth/react` imports inside `packages/web_auth/` are **unchanged in v
 
 The `signIn`/`signOut` from `next-auth/react` are now wrapped in `src/client/auth.ts` (Phase 2), and `Buttons.tsx` already uses the wrappers.
 
-**Only change if TypeScript complains.** Likely zero changes needed.
+**Only change if TypeScript complains.** Likely zero changes needed for `SessionProvider` and `useSession`.
+
+**However, explicitly verify `verify/page.tsx`:** The `credentialSignIn` wrapper (from Phase 2b) calls `signIn("email-login", { redirect: false })`. In v5, the return shape is `{ ok: boolean, error: string | undefined, status: number, url: string | null }` — compatible with our existing `result?.ok` / `result?.error` checks, but should be smoke-tested end-to-end with the magic link flow to confirm.
 
 ---
 
@@ -413,14 +471,15 @@ Remove any dead imports across changed files.
 | 6 | `packages/web_auth/src/server/buildAuthOptions.ts` | v5 import paths, types, provider syntax, `session.strategy` | HIGH |
 | 7 | `packages/web_auth/src/server/createAuth.ts` | Destructure v5 return `{ handlers, auth, signIn, signOut }` | MEDIUM |
 | 8 | `packages/web_auth/src/server/guard.ts` | Use `getAuthToken` wrapper instead of direct `getToken` | LOW |
-| 9 | `packages/web_auth/src/server/helpers.ts` | Remove `getSession` import, fix/remove `updateSigningCredentials` | LOW |
+| 9 | `packages/web_auth/src/server/helpers.ts` | Remove `getSession` import and `updateSigningCredentials` (unconditional — zero usages, import breaks v5 build) | LOW |
 | 10 | `packages/web_auth/src/components/Buttons.tsx` | Use `googleSignIn`/`authSignOut` wrappers | LOW |
-| 11 | `packages/web_auth/src/middleware.ts` | Rewrite for v5 `auth` middleware | HIGH |
-| 12 | `packages/web_auth/index.ts` | Add new wrapper exports | LOW |
+| 11 | `packages/web_auth/src/middleware.ts` | Rewrite for v5 `auth` middleware (simplified — no providers in edge config) | HIGH |
+| 12 | `packages/web_auth/index.ts` | Add new wrapper exports, remove `updateSigningCredentials` export | LOW |
 | 13 | `apps/base-app/src/app/api/auth/[...nextauth]/route.ts` | `authHandler` → `handlers` | LOW |
 | 14 | `apps/base-app/src/app/auth/verify/page.tsx` | Use `credentialSignIn` from `@moix197/auth` | LOW |
 | 15 | `apps/base-app/src/app/api/getUserTenantForSocket/route.ts` | Use `getAuthToken` from `@moix197/auth` | LOW |
 | 16 | `.env` / `.env.example` | Add `AUTH_SECRET`, `AUTH_URL` | LOW |
+| 17 | `packages/realtime-server/src/index.ts` | Update hardcoded cookie names from v4 → v5 (with v4 fallback) | **HIGH** |
 
 **Decoupling result — after migration:**
 - `next-auth/*` imports exist ONLY inside `packages/web_auth/` (7 internal files)
@@ -444,9 +503,16 @@ Remove any dead imports across changed files.
    - [ ] Create/update/delete operations work with correct permissions
 6. **Session data shape:**
    - [ ] `session.user.id`, `session.user.role`, `session.user.account`, `session.user.email` all populated
-7. **Socket auth:** `/api/getUserTenantForSocket` works
-8. `npm run build` — succeeds
-9. `npx turbo run test` — all tests pass
+7. **Socket auth (HTTP endpoint):** `/api/getUserTenantForSocket` returns correct data when authenticated
+8. **Socket auth (WebSocket handshake):**
+   - [ ] Open browser network tab → confirm WebSocket handshake succeeds (101 Upgrade, not connection error)
+   - [ ] Trigger a real-time event → confirm it appears in the UI without page refresh
+   - [ ] This verifies the cookie name update in `realtime-server/src/index.ts` actually works
+9. **Staging/preview deploy verification:**
+   - [ ] Visit `/dashboard` logged out on staging → redirect to `/login` (not 500, not 200)
+   - [ ] This catches edge runtime env var issues that don't surface in local dev
+10. `npm run build` — succeeds
+11. `npx turbo run test` — all tests pass
 
 ---
 

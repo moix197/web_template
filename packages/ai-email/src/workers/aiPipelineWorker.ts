@@ -78,7 +78,7 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
             }
 
             const redis = getRedisConnection();
-            const acquired = await acquireTenantSlot(redis, jobData.tenantId, maxConcurrentPerTenant, ttlSeconds);
+            const acquired = await acquireTenantSlot(redis, "ai_pipeline", jobData.tenantId, maxConcurrentPerTenant, ttlSeconds);
 
             if (!acquired) {
                 // Add jitter to spread out retries — avoids thundering herd at the 30s mark
@@ -92,7 +92,7 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
             try {
                 await processJob(jobType, jobData, config);
             } finally {
-                await releaseTenantSlot(redis, jobData.tenantId);
+                await releaseTenantSlot(redis, "ai_pipeline", jobData.tenantId);
                 await broadcastPipelineJobResult(jobType, jobData);
             }
         },
