@@ -21,7 +21,6 @@ vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
 
 vi.mock("@moix197/queue/server", () => ({
     QueueManager: { registerWorker: mockRegisterWorker },
-    QUEUE_NAMES: { EMAIL_INGEST: "email_ingest" },
 }));
 
 vi.mock("../providers/gmail/client", () => ({

@@ -94,7 +94,7 @@ npm test -- --filter=queue     # new + existing tests pass
 
 ---
 
-## Session 2 — Move domain types to consumer packages
+## Session 2 — Move domain types to consumer packages ✅ DONE
 
 **Goal:** Each domain type moves to the package that owns it. The queue package still exports them (re-export or keep) — removal happens in Session 4. This session is about creating the local copies so consumers don't break.
 
@@ -148,7 +148,7 @@ npm test                       # full test suite passes
 
 ---
 
-## Session 3 — Replace `QUEUE_NAMES` imports with local constants
+## Session 3 — Replace `QUEUE_NAMES` imports with local constants ✅ DONE
 
 **Goal:** Each consumer defines its own queue name as an `as const` local constant. `QUEUE_NAMES` still exists in the queue package — removal happens in Session 4.
 
@@ -237,7 +237,7 @@ grep -r "QUEUE_NAMES" --include="*.ts" packages/ apps/ | grep -v "node_modules" 
 
 ---
 
-## Session 4 — Clean up the queue package
+## Session 4 — Clean up the queue package ✅ DONE
 
 **Goal:** Remove all domain knowledge from the queue package. After this session, the package is pure BullMQ infrastructure.
 
@@ -321,7 +321,7 @@ grep -r "QUEUE_NAMES" --include="*.ts" packages/ apps/ | grep -v "node_modules" 
 
 ---
 
-## Session 5 — Final validation and documentation
+## Session 5 — Final validation and documentation ✅ DONE
 
 **Goal:** End-to-end confidence that nothing broke.
 
@@ -347,7 +347,7 @@ Run the verification greps from Session 4 one final time. Confirm:
 
 ---
 
-## Session 6 — Documentation updates
+## Session 6 — Documentation updates ✅ DONE
 
 **Goal:** Update all READMEs that reference queue imports, `QUEUE_NAMES`, or worker initialization patterns so documentation matches the new architecture.
 

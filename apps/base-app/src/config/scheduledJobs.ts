@@ -1,7 +1,10 @@
 // Global Scheduled Jobs Configuration
 // Jobs that run on cron schedules independent of item lifecycle events
 
-import { CRON_PATTERNS, QUEUE_NAMES } from "@moix197/queue/server";
+import { CRON_PATTERNS } from "@moix197/queue/server";
+import { EMAIL_INGEST_QUEUE } from "@moix197/email-integrations/server";
+import { AI_PIPELINE_QUEUE } from "@moix197/ai-email/server";
+import { SCHEDULED_QUEUE } from "@moix197/mailer/server";
 
 /**
  * Global Scheduled Job Definition
@@ -56,7 +59,7 @@ export interface ScheduledJob {
 
     /**
      * Optional: Override which queue this job is registered in.
-     * Defaults to QUEUE_NAMES.SCHEDULED when not specified.
+     * Defaults to SCHEDULED_QUEUE when not specified.
      */
     queueName?: string;
 }
@@ -77,7 +80,7 @@ export const scheduledJobs: ScheduledJob[] = [
         jobType: "gmail-watch-renewal",
         schedule: CRON_PATTERNS.HOURLY,
         enabled: true,
-        queueName: QUEUE_NAMES.EMAIL_INGEST,
+        queueName: EMAIL_INGEST_QUEUE,
     },
 
     // AI discarded email cleanup — deletes old discarded emails and their AI drafts
@@ -89,7 +92,7 @@ export const scheduledJobs: ScheduledJob[] = [
         enabled: true,
         scheduleEnvVar: "DISCARD_CLEANUP_CRON",              // Override via env
         enabledEnvVar: "ENABLE_DISCARD_EMAIL_CLEANUP",       // Toggle via env
-        queueName: QUEUE_NAMES.AI_PIPELINE,
+        queueName: AI_PIPELINE_QUEUE,
     },
 
     // AI stalled pipeline recovery — re-enqueues drafts stuck in intermediate states
@@ -100,7 +103,7 @@ export const scheduledJobs: ScheduledJob[] = [
         schedule: "*/5 * * * *", // Every 5 minutes
         enabled: true,
         enabledEnvVar: "ENABLE_AI_STALLED_RECOVERY",
-        queueName: QUEUE_NAMES.AI_PIPELINE,
+        queueName: AI_PIPELINE_QUEUE,
     },
 
     // Daily notification digest - sends email summary of unread notifications

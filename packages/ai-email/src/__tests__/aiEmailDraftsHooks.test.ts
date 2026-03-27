@@ -128,7 +128,7 @@ describe("aiEmailDrafts afterUpdate hooks", () => {
 
         it("enqueues AI_SEND_REPLY job", () => {
             expect(sendHooks[0].jobName).toBe("AI_SEND_REPLY");
-            expect(sendHooks[0].queueName).toBe("AI_PIPELINE");
+            expect(sendHooks[0].queueName).toBe("ai_pipeline");
         });
 
         it("passes draftId, tenantId, incomingEmailId, integrationId via insertedItemValues", () => {

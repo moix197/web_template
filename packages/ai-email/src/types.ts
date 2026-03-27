@@ -1,4 +1,17 @@
 import type { AiDraftStatus, AiIntent } from "@moix197/helpers";
+import type { BaseJobData } from "@moix197/queue";
+
+// ============================================================================
+// AI Pipeline Job Data — domain type owned by ai-email package
+// ============================================================================
+
+export interface AiPipelineJobData {
+    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE" | "AI_SEND_REPLY";
+    incomingEmailId: string;
+    tenantId: string;
+    integrationId: string;
+    draftId?: string;
+}
 
 // ============================================================================
 // AiEmailConfig — singleton config set at startup via setupAiEmail()

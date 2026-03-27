@@ -1,5 +1,6 @@
 import { google } from "googleapis";
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import { QueueManager } from "@moix197/queue/server";
+import { EMAIL_INGEST_QUEUE } from "../constants";
 import { buildGmailOAuth2Client } from "../providers/gmail/client";
 import { refreshAccessToken } from "../providers/gmail/oauth";
 import { registerWatch } from "../providers/gmail/watchManager";
@@ -194,7 +195,7 @@ async function processEmailIngest(
 
 export function initializeEmailIngestWorker(config: EmailIngestWorkerConfig): void {
     QueueManager.registerWorker(
-        QUEUE_NAMES.EMAIL_INGEST,
+        EMAIL_INGEST_QUEUE,
         async (job: any) => {
             const jobType = job.data.type ?? job.data.jobType;
             console.log(`[EmailIngestWorker] Processing job ${job.id}, type: ${jobType}`);

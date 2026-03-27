@@ -325,7 +325,7 @@ const incomingEmails = {
   afterNew: [
     {
       type: "scheduleJob",
-      queueName: "AI_PIPELINE",
+      queueName: "ai_pipeline",
       jobName: "AI_CLASSIFY",
       jobId: "ai_classify_{_id}",
       data: {

@@ -1,5 +1,6 @@
-import { QueueManager, QUEUE_NAMES, getRedisConnection, releaseTenantSlot } from "@moix197/queue/server";
-import type { AiPipelineJobData } from "@moix197/queue";
+import { QueueManager, getRedisConnection, releaseTenantSlot } from "@moix197/queue/server";
+import { AI_PIPELINE_QUEUE } from "./constants";
+import type { AiPipelineJobData } from "./types";
 
 export async function enqueueAiClassify(params: {
     incomingEmailId: string;
@@ -15,7 +16,7 @@ export async function enqueueAiClassify(params: {
     };
 
     await QueueManager.addJob(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         "AI_CLASSIFY",
         jobData,
         {
@@ -38,7 +39,7 @@ export async function enqueueAiBuildContext(params: {
     };
 
     await QueueManager.addJob(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         "AI_BUILD_CONTEXT",
         jobData,
         {
@@ -61,7 +62,7 @@ export async function enqueueAiGenerateDraft(params: {
     };
 
     await QueueManager.addJob(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         "AI_GENERATE_DRAFT",
         jobData,
         {
@@ -84,7 +85,7 @@ export async function enqueueAiValidate(params: {
     };
 
     await QueueManager.addJob(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         "AI_VALIDATE",
         jobData,
         {
@@ -107,7 +108,7 @@ export async function enqueueAiSendReply(params: {
     };
 
     await QueueManager.addJob(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         "AI_SEND_REPLY",
         jobData,
         {

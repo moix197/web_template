@@ -13,7 +13,7 @@ import {
     releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
-import type { AiPipelineJobData } from "@moix197/queue";
+import type { AiPipelineJobData } from "../types";
 import {
     AiDraftStatusValues,
     isAiDraftIntermediate,

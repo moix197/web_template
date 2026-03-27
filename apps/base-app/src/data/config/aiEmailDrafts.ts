@@ -245,7 +245,7 @@ const aiEmailDrafts = {
           type: "scheduleJob",
           triggerFields: ["status"],
           condition: { path: "status", equals: "sending" },
-          queueName: "AI_PIPELINE",
+          queueName: "ai_pipeline",
           jobName: "AI_SEND_REPLY",
           data: {
             staticValues: {
@@ -264,7 +264,7 @@ const aiEmailDrafts = {
           type: "scheduleJob",
           triggerFields: ["status"],
           condition: { path: "status", equals: "regenerating" },
-          queueName: "AI_PIPELINE",
+          queueName: "ai_pipeline",
           jobName: "AI_GENERATE_DRAFT",
           data: {
             staticValues: {

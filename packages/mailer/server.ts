@@ -13,6 +13,7 @@
  * - workers: BullMQ workers for processing email jobs
  */
 
+export { EMAIL_QUEUE, SCHEDULED_QUEUE } from "./src/constants";
 export * from "./src/mailer";
 export * from "./src/hooks";
 export * from "./src/sendEmails";

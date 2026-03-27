@@ -8,7 +8,7 @@
  * import from @moix197/queue/server instead.
  *
  * Example:
- * import type { QueueConfig, JobData } from "@moix197/queue"; // ✅ Safe in client code
+ * import type { QueueConfig, BaseJobData } from "@moix197/queue"; // ✅ Safe in client code
  * import { QueueManager } from "@moix197/queue/server";        // ✅ Only in server code
  */
 
@@ -16,24 +16,21 @@
 export type {
     QueueConfig,
     WorkerConfig,
-    JobData,
     BaseJobData,
-    SubscriptionJobData,
-    EmailJobData,
-    NotificationJobData,
     GenericJobData,
+    ScheduledJobData,
     JobResult,
     QueueMetrics,
     AllQueueMetrics,
     WorkerStatus,
     AddJobOptions,
     ScheduleJobHook,
-    AiPipelineJobData,
+    TenantFairnessConfig,
 } from "./src/types";
 
 // NOTE: Server-only exports moved to server.ts:
 // - QueueManager (uses BullMQ)
-// - QUEUE_NAMES, CRON_PATTERNS, getQueueConfig
+// - CRON_PATTERNS, getQueueConfig
 // - getRedisConnection, closeRedisConnection, etc.
 // - initializeWorkers
 // - initializeQueues, shutdownQueues

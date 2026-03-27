@@ -1,7 +1,8 @@
 // Subscription Workers Initialization
 // Registers subscription lifecycle workers with BullMQ
 
-import { QueueManager, QUEUE_NAMES, CRON_PATTERNS } from "@moix197/queue/server";
+import { QueueManager, CRON_PATTERNS } from "@moix197/queue/server";
+import { SUBSCRIPTION_QUEUE } from "../constants";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { sendEmails } from "@moix197/mailer/server";
@@ -109,7 +110,7 @@ export async function initializeSubscriptionWorkers(
     try {
         // Register subscription worker with BullMQ
         QueueManager.registerWorker(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             (job) => subscriptionProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5")
         );
@@ -123,7 +124,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 1: Cancel expired subscriptions
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "cancel-expired",
             {
                 jobType: "cancel-expired",
@@ -138,7 +139,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 2: Activate scheduled subscriptions
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "activate-scheduled",
             {
                 jobType: "activate-scheduled",
@@ -153,7 +154,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 3: Cancel PayPal subscriptions before expiry
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "cancel-paypal",
             {
                 jobType: "cancel-paypal",
@@ -168,7 +169,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 4: Expire trial subscriptions
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "expire-trials",
             {
                 jobType: "expire-trials",
@@ -183,7 +184,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 5: Activate paid subscriptions (fallback for webhook failures)
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "activate-paid",
             {
                 jobType: "activate-paid",
@@ -198,7 +199,7 @@ export async function initializeSubscriptionWorkers(
 
         // Job 6: Cleanup duplicate active subscriptions
         await QueueManager.addRecurringJob(
-            QUEUE_NAMES.SUBSCRIPTION,
+            SUBSCRIPTION_QUEUE,
             "cleanup-duplicate-active",
             {
                 jobType: "cleanup-duplicate-active",

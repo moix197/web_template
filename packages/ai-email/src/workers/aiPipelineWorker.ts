@@ -1,5 +1,6 @@
-import { QueueManager, QUEUE_NAMES, getRedisConnection, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
-import type { AiPipelineJobData } from "@moix197/queue";
+import { QueueManager, getRedisConnection, acquireTenantSlot, releaseTenantSlot, TENANT_FAIRNESS_DEFAULTS } from "@moix197/queue/server";
+import { AI_PIPELINE_QUEUE } from "../constants";
+import type { AiPipelineJobData } from "../types";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
     runClassification,
@@ -61,7 +62,7 @@ export function initializeAiPipelineWorker(config: AiPipelineWorkerConfig): void
     const { maxConcurrentPerTenant, delayWhenThrottled, ttlSeconds } = TENANT_FAIRNESS_DEFAULTS;
 
     QueueManager.registerWorker(
-        QUEUE_NAMES.AI_PIPELINE,
+        AI_PIPELINE_QUEUE,
         async (job: any, token?: string) => {
             const jobData = job.data as AiPipelineJobData;
             const jobType = jobData.type ?? job.name;

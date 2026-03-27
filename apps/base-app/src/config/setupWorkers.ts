@@ -1,7 +1,6 @@
 import {
     initializeQueues,
     QueueManager,
-    QUEUE_NAMES,
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
@@ -16,6 +15,7 @@ import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
 import {
     initializeEmailWorkers,
     initializeScheduledJobWorkers,
+    SCHEDULED_QUEUE,
 } from "@moix197/mailer/server";
 
 // Singleton flag to ensure workers only initialize once
@@ -35,7 +35,7 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
     console.log("[Setup] Cleaning old scheduled jobs before re-registering...");
 
     try {
-        await QueueManager.removeAllRepeatingJobs(QUEUE_NAMES.SCHEDULED);
+        await QueueManager.removeAllRepeatingJobs(SCHEDULED_QUEUE);
     } catch (error) {
         console.error("[Setup] Failed to clean old jobs:", error);
         // Continue anyway - first startup won't have old jobs to remove
@@ -61,7 +61,7 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
 
             // Register recurring job with BullMQ
             await QueueManager.addRecurringJob(
-                job.queueName || QUEUE_NAMES.SCHEDULED,
+                job.queueName || SCHEDULED_QUEUE,
                 job.name,
                 {
                     jobType: job.jobType,
