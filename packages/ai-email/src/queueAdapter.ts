@@ -125,5 +125,5 @@ export async function enqueueAiSendReply(params: {
  */
 export async function releaseAiPipelineTenantSlot(tenantId: string): Promise<void> {
     const redis = getRedisConnection();
-    await releaseTenantSlot(redis, tenantId);
+    await releaseTenantSlot(redis, "ai_pipeline", tenantId);
 }

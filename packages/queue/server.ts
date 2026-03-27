@@ -68,7 +68,7 @@ export const shutdownQueues = async (): Promise<void> => {
 export const addJob = async (
     queueName: string,
     jobName: string,
-    data: import("./src/types").JobData,
+    data: import("./src/types").JobData | Record<string, unknown>,
     options?: import("./src/types").AddJobOptions
 ): Promise<void> => {
     const { QueueManager } = await import("./src/QueueManager");
@@ -81,7 +81,7 @@ export const addJob = async (
 export const addRecurringJob = async (
     queueName: string,
     jobName: string,
-    data: import("./src/types").JobData,
+    data: import("./src/types").JobData | Record<string, unknown>,
     cronPattern: string
 ): Promise<void> => {
     const { QueueManager } = await import("./src/QueueManager");

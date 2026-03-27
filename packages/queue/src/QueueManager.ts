@@ -61,6 +61,29 @@ class QueueManagerClass {
     }
 
     /**
+     * Register a queue (without a worker).
+     * Idempotent — if the queue already exists, returns early.
+     * Use this for packages that only enqueue jobs but don't process them.
+     */
+    registerQueue(queueName: string): void {
+        if (this.queues[queueName]) return;
+
+        if (!this.config) {
+            throw new Error("Queue system not initialized");
+        }
+
+        const connection = getRedisConnection(this.config.redis);
+        this.queues[queueName] = new Queue(queueName, {
+            connection,
+            defaultJobOptions: this.config.defaultJobOptions,
+        });
+
+        if (process.env.NODE_ENV !== "production") {
+            console.log(`[Queue] Registered queue: "${queueName}"`);
+        }
+    }
+
+    /**
      * Register a worker for a specific queue
      */
     registerWorker(
@@ -105,17 +128,15 @@ class QueueManagerClass {
     async addJob(
         queueName: string,
         jobName: string,
-        data: JobData,
+        data: JobData | Record<string, unknown>,
         options?: AddJobOptions
     ): Promise<void> {
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             const jobOptions = {
@@ -137,17 +158,15 @@ class QueueManagerClass {
     async addRecurringJob(
         queueName: string,
         jobName: string,
-        data: JobData,
+        data: JobData | Record<string, unknown>,
         cronPattern: string
     ): Promise<void> {
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             await queue.add(jobName, data, {
