@@ -1,6 +1,8 @@
 // Queue adapter for email ingest jobs
 // Mirrors the pattern in packages/mailer/src/queueAdapter.ts
 
+import { EMAIL_INGEST_QUEUE } from "./constants";
+
 let QueueManagerInstance: any = null;
 
 function initializeQueueImports(): boolean {
@@ -33,7 +35,7 @@ export async function enqueueEmailIngest(
     }
 
     await QueueManagerInstance.addJob(
-        "email_ingest",
+        EMAIL_INGEST_QUEUE,
         "email-ingest",
         { type: "EMAIL_INGEST", integrationId, historyId },
         { jobId: `email_ingest_${integrationId}`, delay: 2000, removeOnComplete: true, removeOnFail: true }

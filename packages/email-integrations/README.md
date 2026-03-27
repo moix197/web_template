@@ -228,7 +228,7 @@ The webhook route delegates to a pure `handleGmailPush(rawBody, authHeader, deps
 
 **Worker (`emailIngestWorker.ts`)**
 
-Registered on `QUEUE_NAMES.EMAIL_INGEST`. Handles two job types dispatched by `job.data.type`:
+Registered on `EMAIL_INGEST_QUEUE` (local constant from `src/constants.ts`). Handles two job types dispatched by `job.data.type`:
 
 | Job type | Triggered by | Handler |
 |---|---|---|
@@ -292,14 +292,14 @@ Gmail Pub/Sub watches expire after ~7 days. Two mechanisms keep them alive:
 
 **Inline renewal (emailIngestWorker):** if `watchExpiry < now` when a job runs, the worker calls `registerWatch()` before processing history and updates `historyId` + `watchExpiry`. Errors are logged but do not block ingestion.
 
-**Scheduled renewal (renewExpiringWatches):** runs daily as a BullMQ scheduled job (`gmail-watch-renewal`) on `QUEUE_NAMES.EMAIL_INGEST`. Finds all integrations with `watchExpiry < now + 24h`, skips any with `status !== "connected"`, and calls `renewWatch()` for each. Errors per-integration are logged but processing continues for others.
+**Scheduled renewal (renewExpiringWatches):** runs daily as a BullMQ scheduled job (`gmail-watch-renewal`) on `EMAIL_INGEST_QUEUE`. Finds all integrations with `watchExpiry < now + 24h`, skips any with `status !== "connected"`, and calls `renewWatch()` for each. Errors per-integration are logged but processing continues for others.
 
 Scheduled job registered in `apps/base-app/src/config/scheduledJobs.ts`:
 ```typescript
 {
   name: "gmail-watch-renewal",
   cron: "0 3 * * *",          // daily at 03:00
-  queueName: QUEUE_NAMES.EMAIL_INGEST,
+  queueName: EMAIL_INGEST_QUEUE,
 }
 ```
 
@@ -507,11 +507,11 @@ The worker uses dependency injection so all DB calls are testable without a real
 {
   name: "gmail-watch-renewal",
   cron: "0 3 * * *",
-  queueName: QUEUE_NAMES.EMAIL_INGEST,  // routes to email worker, not default scheduled queue
+  queueName: EMAIL_INGEST_QUEUE,  // routes to email worker, not default scheduled queue
 }
 ```
 
-The `queueName` field on `ScheduledJob` overrides the default `QUEUE_NAMES.SCHEDULED`, allowing the renewal job to be processed by the email ingest worker rather than the general scheduled worker.
+The `queueName` field on `ScheduledJob` overrides the default `SCHEDULED_QUEUE` (from `@moix197/mailer/server`), allowing the renewal job to be processed by the email ingest worker rather than the general scheduled worker.
 
 ---
 
@@ -667,7 +667,7 @@ In `apps/base-app/src/config/scheduledJobs.ts`:
 {
   name: "outlook-subscription-renewal",
   cron: "0 */2 * * *",   // every 2h — Graph subscriptions are shorter-lived
-  queueName: QUEUE_NAMES.EMAIL_INGEST,
+  queueName: EMAIL_INGEST_QUEUE,  // local constant from @moix197/email-integrations/server
 }
 ```
 

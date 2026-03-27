@@ -1233,16 +1233,20 @@ const amount = plan.price; // ✅ Use YOUR data
 
 ## 🔄 Queue System (BullMQ + Redis)
 
-Asynchronous job processing for subscription lifecycle management and non-blocking email sending.
+Domain-agnostic background job processing infrastructure. The `@moix197/queue` package is pure BullMQ infrastructure with zero business logic — consumer packages own their queue names, job data types, and worker processors.
 
 ### Overview
 
 The queue system provides reliable background job processing using **BullMQ** and **Redis**. It handles:
 
--   ⏰ **Subscription Lifecycle**: Automated subscription state transitions (cancel expired, activate scheduled, PayPal grace period)
--   📧 **Async Email Sending**: Non-blocking emails with automatic retries and sync fallback
+-   ⏰ **Subscription Lifecycle**: Automated subscription state transitions (cancel expired, activate scheduled, PayPal grace period) — owned by `@moix197/payments`
+-   📧 **Async Email Sending**: Non-blocking emails with automatic retries and sync fallback — owned by `@moix197/mailer`
+-   📨 **Email Ingestion**: Gmail Pub/Sub push notifications and watch renewals — owned by `@moix197/email-integrations`
+-   🤖 **AI Pipeline**: Email classification, context building, draft generation — owned by `@moix197/ai-email`
 -   🔄 **Automatic Retries**: 3 attempts with exponential backoff for failed jobs
--   📊 **Job Scheduling**: Cron-based recurring tasks (every 15 minutes)
+-   📊 **Job Scheduling**: Cron-based recurring tasks
+
+**Architecture:** Each consumer package defines its own queue name as an `as const` local constant (e.g., `SUBSCRIPTION_QUEUE = "subscriptions" as const` in `packages/payments/src/constants.ts`). Workers register themselves via `QueueManager.registerWorker()` with the local constant. The queue package has no knowledge of domain queues — queues are created lazily on first `addJob()` or `registerWorker()` call.
 
 ### Quick Start
 
@@ -1497,7 +1501,7 @@ export async function cleanupExpiredSessions(
 #### Common Cron Patterns
 
 ```typescript
-import { CRON_PATTERNS } from "@moix197/queue";
+import { CRON_PATTERNS } from "@moix197/queue/server";
 
 // Pre-defined patterns:
 CRON_PATTERNS.EVERY_15_MINUTES; // */15 * * * *
@@ -1638,9 +1642,10 @@ export interface ScheduledJob {
 
 ```typescript
 // In your test file or API endpoint
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue";
+import { QueueManager } from "@moix197/queue/server";
+import { SCHEDULED_QUEUE } from "@moix197/mailer/server";
 
-await QueueManager.addJob(QUEUE_NAMES.SCHEDULED, "daily-notification-digest", {
+await QueueManager.addJob(SCHEDULED_QUEUE, "daily-notification-digest", {
     jobType: "notification-digest",
     jobName: "daily-notification-digest",
     tenantId: systemTenantId,
@@ -2611,7 +2616,7 @@ Add monitoring endpoint (optional):
 
 ```typescript
 // GET /api/queue/metrics
-import { getQueueMetrics } from "@moix197/queue";
+import { getQueueMetrics } from "@moix197/queue/server";
 
 const metrics = await getQueueMetrics();
 console.log(metrics);
@@ -2672,7 +2677,7 @@ console.log(metrics);
 
 1. **Check worker status:**
     ```typescript
-    import { getWorkerStatus } from "@moix197/queue";
+    import { getWorkerStatus } from "@moix197/queue/server";
     console.log(getWorkerStatus());
     ```
 2. **Verify job name matches worker processor:**

@@ -1,4 +1,5 @@
 // Server-only exports from @moix197/email-integrations. DO NOT import in client-side code!
+export { EMAIL_INGEST_QUEUE } from "./src/constants";
 export * from "./src/config";
 export * from "./src/helpers/index";
 export * from "./src/providers/gmail/client";

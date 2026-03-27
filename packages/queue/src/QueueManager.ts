@@ -1,11 +1,10 @@
 import { Queue, Worker } from "bullmq";
 import { getRedisConnection, closeRedisConnection } from "./connection";
-import { getQueueConfig, QUEUE_NAMES, DEFAULT_JOB_OPTIONS } from "./config";
+import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
 import type {
     QueueConfig,
     QueueRegistry,
     WorkerRegistry,
-    JobData,
     AddJobOptions,
     QueueMetrics,
     AllQueueMetrics,
@@ -40,17 +39,8 @@ class QueueManagerClass {
 
             console.log("[Queue] Initializing queue system...");
 
-            // Get Redis connection
-            const connection = getRedisConnection(this.config.redis);
-
-            // Create queues
-            Object.values(QUEUE_NAMES).forEach((queueName) => {
-                this.queues[queueName] = new Queue(queueName, {
-                    connection,
-                    defaultJobOptions: this.config!.defaultJobOptions,
-                });
-                console.log(`[Queue] Created queue: ${queueName}`);
-            });
+            // Verify Redis connection is available
+            getRedisConnection(this.config.redis);
 
             this.initialized = true;
             console.log("[Queue] Queue system initialized successfully");
@@ -128,7 +118,7 @@ class QueueManagerClass {
     async addJob(
         queueName: string,
         jobName: string,
-        data: JobData | Record<string, unknown>,
+        data: object,
         options?: AddJobOptions
     ): Promise<void> {
         if (!this.initialized) {
@@ -158,7 +148,7 @@ class QueueManagerClass {
     async addRecurringJob(
         queueName: string,
         jobName: string,
-        data: JobData | Record<string, unknown>,
+        data: object,
         cronPattern: string
     ): Promise<void> {
         if (!this.initialized) {
@@ -201,10 +191,8 @@ class QueueManagerClass {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             const repeatableJobs = await queue.getRepeatableJobs();

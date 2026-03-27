@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const addJob = vi.hoisted(() => vi.fn());
 vi.mock("@moix197/queue/server", () => ({
     QueueManager: { addJob },
-    QUEUE_NAMES: { AI_PIPELINE: "AI_PIPELINE" },
     getRedisConnection: vi.fn(),
     releaseTenantSlot: vi.fn(),
 }));
@@ -44,7 +43,7 @@ describe("enqueueAiClassify", () => {
         await enqueueAiClassify(BASE_PARAMS);
 
         expect(addJob).toHaveBeenCalledWith(
-            "AI_PIPELINE",
+            "ai_pipeline",
             "AI_CLASSIFY",
             expect.objectContaining({ type: "AI_CLASSIFY", incomingEmailId: "email_123" }),
             expect.objectContaining({
@@ -71,7 +70,7 @@ describe("enqueueAiBuildContext", () => {
         await enqueueAiBuildContext(BASE_PARAMS);
 
         expect(addJob).toHaveBeenCalledWith(
-            "AI_PIPELINE",
+            "ai_pipeline",
             "AI_BUILD_CONTEXT",
             expect.objectContaining({ type: "AI_BUILD_CONTEXT", incomingEmailId: "email_123" }),
             expect.objectContaining({
@@ -94,7 +93,7 @@ describe("enqueueAiGenerateDraft", () => {
         await enqueueAiGenerateDraft(BASE_PARAMS);
 
         expect(addJob).toHaveBeenCalledWith(
-            "AI_PIPELINE",
+            "ai_pipeline",
             "AI_GENERATE_DRAFT",
             expect.objectContaining({ type: "AI_GENERATE_DRAFT", draftId: "draft_abc" }),
             expect.objectContaining({
@@ -117,7 +116,7 @@ describe("enqueueAiValidate", () => {
         await enqueueAiValidate(BASE_PARAMS);
 
         expect(addJob).toHaveBeenCalledWith(
-            "AI_PIPELINE",
+            "ai_pipeline",
             "AI_VALIDATE",
             expect.objectContaining({ type: "AI_VALIDATE", draftId: "draft_abc" }),
             expect.objectContaining({
@@ -143,7 +142,7 @@ describe("enqueueAiSendReply", () => {
         await enqueueAiSendReply(BASE_PARAMS);
 
         expect(addJob).toHaveBeenCalledWith(
-            "AI_PIPELINE",
+            "ai_pipeline",
             "AI_SEND_REPLY",
             expect.objectContaining({ type: "AI_SEND_REPLY", draftId: "draft_abc" }),
             expect.objectContaining({

@@ -447,11 +447,9 @@ async function executeSideEffects(
                     );
                 }
             } else if (sideEffect.type === "scheduleJob") {
-                const { QueueManager, QUEUE_NAMES } = await import("@moix197/queue/server");
+                const { QueueManager } = await import("@moix197/queue/server");
 
-                const queueNameResolved =
-                    (QUEUE_NAMES as Record<string, string>)[sideEffect.queueName] ??
-                    sideEffect.queueName;
+                const queueNameResolved = sideEffect.queueName;
 
                 await QueueManager.addJob(
                     queueNameResolved,

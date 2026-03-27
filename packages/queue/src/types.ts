@@ -7,13 +7,7 @@ import type { RedisOptions } from "ioredis";
 
 export interface QueueConfig {
     redis: RedisOptions;
-    workers?: {
-        subscription?: WorkerConfig;
-        email?: WorkerConfig;
-        notification?: WorkerConfig;
-        scheduled?: WorkerConfig;
-        aiPipeline?: WorkerConfig;
-    };
+    workers?: Record<string, WorkerConfig>;
     defaultJobOptions?: JobsOptions;
 }
 
@@ -35,43 +29,6 @@ export interface BaseJobData {
     metadata?: Record<string, any>;
 }
 
-// Subscription Job Types
-export interface SubscriptionJobData extends BaseJobData {
-    jobType:
-        | "cancel-expired"
-        | "activate-scheduled"
-        | "cancel-paypal"
-        | "expire-trials"
-        | "process-webhook"
-        | "activate-paid"
-        | "cleanup-duplicate-active";
-    subscriptionId?: string;
-    planId?: string;
-}
-
-// Email Job Types
-export interface EmailJobData extends BaseJobData {
-    recipientEmail: string;
-    subject: string;
-    body: string;
-    template?: "custom" | "workspaceInvite" | "verification";
-    templateData?: Record<string, any>;
-    itemData?: Record<string, any>;
-}
-
-// Notification Job Types
-export interface NotificationJobData extends BaseJobData {
-    recipientId: string;
-    title: string;
-    message: string;
-    type?: "info" | "success" | "warning" | "error";
-    priority?: "low" | "normal" | "high";
-    relatedItem?: {
-        category: string;
-        itemId: string;
-    };
-}
-
 // Generic Job Data (for config-driven jobs)
 export interface GenericJobData extends BaseJobData {
     category: string;
@@ -81,42 +38,10 @@ export interface GenericJobData extends BaseJobData {
 
 // Scheduled Job Types (for global recurring jobs)
 export interface ScheduledJobData extends BaseJobData {
-    jobType: string; // e.g., "notification-digest", "cleanup-expired", etc.
+    jobType: string;
     jobName: string; // Unique identifier for the job
     data?: Record<string, any>; // Optional job-specific data
 }
-
-// Email Ingest Job Types (for Gmail integration)
-export interface EmailIngestJobData {
-    type: "EMAIL_INGEST";
-    integrationId: string;
-    historyId: string;
-}
-
-// Gmail Watch Renewal Job Types
-export interface GmailWatchRenewalJobData {
-    jobType: "gmail-watch-renewal";
-    tenantId: string;
-}
-
-// AI Pipeline Job Types
-export interface AiPipelineJobData {
-    type: "AI_CLASSIFY" | "AI_BUILD_CONTEXT" | "AI_GENERATE_DRAFT" | "AI_VALIDATE" | "AI_SEND_REPLY";
-    incomingEmailId: string;
-    tenantId: string;
-    integrationId: string;
-    draftId?: string;
-}
-
-export type JobData =
-    | SubscriptionJobData
-    | EmailJobData
-    | NotificationJobData
-    | GenericJobData
-    | ScheduledJobData
-    | EmailIngestJobData
-    | GmailWatchRenewalJobData
-    | AiPipelineJobData;
 
 // ============================================================================
 // Job Result Types
@@ -158,7 +83,7 @@ export interface WorkerStatus {
 // ============================================================================
 
 export interface TenantFairnessConfig {
-    /** Max concurrent AI pipeline jobs per tenant (default: 1) */
+    /** Max concurrent jobs per tenant (default: 1) */
     maxConcurrentPerTenant: number;
     /** Milliseconds to delay a throttled job before retry (default: 30000) */
     delayWhenThrottled: number;

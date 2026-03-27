@@ -1,3 +1,22 @@
+import type { BaseJobData } from "@moix197/queue";
+
+// ============================================================================
+// Subscription Job Data — domain type owned by payments package
+// ============================================================================
+
+export interface SubscriptionJobData extends BaseJobData {
+    jobType:
+        | "cancel-expired"
+        | "activate-scheduled"
+        | "cancel-paypal"
+        | "expire-trials"
+        | "process-webhook"
+        | "activate-paid"
+        | "cleanup-duplicate-active";
+    subscriptionId?: string;
+    planId?: string;
+}
+
 // Payment types for MercadoPago integration
 
 export interface MercadoPagoCredentials {

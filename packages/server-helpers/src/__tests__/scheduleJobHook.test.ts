@@ -6,10 +6,6 @@ vi.mock("@moix197/queue/server", () => ({
     QueueManager: {
         addJob: vi.fn().mockResolvedValue(undefined),
     },
-    QUEUE_NAMES: {
-        AI_PIPELINE: "ai_pipeline",
-        EMAIL: "emails",
-    },
 }));
 
 // Mock @moix197/helpers for interpolateString
@@ -33,7 +29,7 @@ describe("scheduleJob hook", () => {
         const config = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE",
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 jobId: "ai_classify_{_id}",
                 data: {
@@ -63,7 +59,7 @@ describe("scheduleJob hook", () => {
         expect(hookResult.sideEffects).toHaveLength(1);
         expect(hookResult.sideEffects[0]).toMatchObject({
             type: "scheduleJob",
-            queueName: "AI_PIPELINE",
+            queueName: "ai_pipeline",
             jobName: "AI_CLASSIFY",
             jobId: "ai_classify_email123",
             resolvedData: expect.objectContaining({
@@ -80,7 +76,7 @@ describe("scheduleJob hook", () => {
         const sideEffects = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE",
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 jobId: "ai_classify_email123",
                 resolvedData: {
@@ -107,13 +103,13 @@ describe("scheduleJob hook", () => {
         );
     });
 
-    it("resolves QUEUE_NAMES key to queue name string", async () => {
+    it("passes queue name string directly to addJob", async () => {
         const { QueueManager } = await import("@moix197/queue/server");
 
         const sideEffects = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE", // key, not value
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 resolvedData: { incomingEmailId: "x", tenantId: "t", integrationId: "i" },
             },
@@ -122,7 +118,7 @@ describe("scheduleJob hook", () => {
         await executeSideEffects(sideEffects, { itemData: {} });
 
         expect(QueueManager.addJob).toHaveBeenCalledWith(
-            "ai_pipeline", // resolved to actual queue name
+            "ai_pipeline",
             expect.any(String),
             expect.anything(),
             expect.anything(),
@@ -133,7 +129,7 @@ describe("scheduleJob hook", () => {
         const config = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE",
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 condition: {
                     path: "status",
@@ -158,7 +154,7 @@ describe("scheduleJob hook", () => {
         const config = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE",
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 jobId: "ai_classify_{_id}",
                 data: {
@@ -203,7 +199,7 @@ describe("scheduleJob hook", () => {
         const config = [
             {
                 type: "scheduleJob",
-                queueName: "AI_PIPELINE",
+                queueName: "ai_pipeline",
                 jobName: "AI_CLASSIFY",
                 data: {
                     insertedItemValues: {

@@ -4,8 +4,8 @@ import type Redis from "ioredis";
 // Tenant Fairness — Per-Tenant Slot Acquisition
 // ============================================================================
 //
-// Prevents one burst tenant from starving others in the shared AI_PIPELINE
-// queue. Each tenant is allowed at most `maxConcurrentPerTenant` concurrent
+// Prevents one burst tenant from starving others in a shared queue.
+// Each tenant is allowed at most `maxConcurrentPerTenant` concurrent
 // jobs. Slot state is stored in Redis with a TTL so crash recovery is
 // automatic (slot auto-releases after ttlSeconds).
 //

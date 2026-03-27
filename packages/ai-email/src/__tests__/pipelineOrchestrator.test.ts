@@ -10,7 +10,7 @@ import {
 } from "../pipeline/pipelineOrchestrator";
 import { setAiEmailConfig } from "../config";
 import type { AiEmailPipelineConfig } from "../types";
-import type { AiPipelineJobData } from "@moix197/queue";
+import type { AiPipelineJobData } from "../types";
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 

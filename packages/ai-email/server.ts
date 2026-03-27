@@ -5,6 +5,7 @@
  * This file imports @moix197/ai, queue, and DB utilities.
  */
 
+export { AI_PIPELINE_QUEUE } from "./src/constants";
 export { setAiEmailConfig, getAiEmailConfig } from "./src/config";
 export { classifyIntent } from "./src/pipeline/intentClassifier";
 export {
