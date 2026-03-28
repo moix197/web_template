@@ -337,6 +337,8 @@ const videography_projects = {
           showAsArrayList: true,
           useDrawerToUpdate: true,
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "title", value: "title" },
               {
@@ -352,6 +354,7 @@ const videography_projects = {
               {
                 key: "status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {
@@ -426,6 +429,8 @@ const videography_projects = {
             scope: "projects",
           },
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Addon", value: "addonName" },
               {
@@ -446,6 +451,7 @@ const videography_projects = {
               {
                 key: "Status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {
@@ -470,6 +476,8 @@ const videography_projects = {
             scope: "projects",
           },
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Expense", value: "expenseTitle" },
               {
@@ -495,6 +503,7 @@ const videography_projects = {
               {
                 key: "Status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {
@@ -519,11 +528,14 @@ const videography_projects = {
             scope: "projects",
           },
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Deliverable", value: "deliverableName" },
               {
                 key: "Status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {

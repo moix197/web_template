@@ -151,6 +151,8 @@ function GeneralTab({
                             useDrawerToUpdate={item.useDrawerToUpdate || false}
                             activeTenantId={activeTenantId}
                             sourceConfig={sourceConfig}
+                            displayMode={item?.itemsTable?.displayMode}
+                            allowDisplayModeToggle={item?.itemsTable?.allowDisplayModeToggle}
                         />
                     );
                 })}
