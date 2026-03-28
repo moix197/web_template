@@ -266,9 +266,9 @@ const groupedData = useMemo(() => {
 
 ---
 
-## Phase 5 — StackedList Two-Line Card Redesign
+## Phase 5 — StackedList Two-Line Card Redesign + Polish [DONE]
 
-*Restructure StackedList rows from a single horizontal line to a two-line card layout. Fixes desktop gap, alignment issues, and mobile info loss.*
+*Restructure StackedList rows from a two-line card layout into a multi-column card grid. Includes button color refinements and mobile header fix.*
 
 ### Problem
 
