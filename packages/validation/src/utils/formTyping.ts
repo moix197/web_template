@@ -523,6 +523,43 @@ function validateMentionsArray(value: any) {
     return { err: false };
 }
 
+function validateBoolean(value: any) {
+    if (value === true || value === false) return { err: false };
+    if (value === "true" || value === "false") return { err: false };
+    return { err: true, message: "Value must be true or false" };
+}
+
+function createSelectValidator(options: Array<{ value: string; name: string }>) {
+    const allowedValues = new Set(options.map(o => o.value));
+    return function validateSelectOption(value: any) {
+        if (typeof value !== "string") {
+            return { err: true, message: "Invalid option selected" };
+        }
+        if (!allowedValues.has(value)) {
+            return { err: true, message: "Invalid option selected" };
+        }
+        return { err: false };
+    };
+}
+
+function createMultiSelectValidator(options: Array<{ value: string; name: string }>) {
+    const allowedValues = new Set(options.map(o => o.value));
+    return function validateMultiSelectOptions(value: any) {
+        if (!Array.isArray(value)) {
+            return { err: true, message: "Invalid options selected" };
+        }
+        for (const item of value) {
+            if (typeof item !== "string") {
+                return { err: true, message: "Invalid options selected" };
+            }
+            if (!allowedValues.has(item)) {
+                return { err: true, message: "Invalid options selected" };
+            }
+        }
+        return { err: false };
+    };
+}
+
 export {
     validatePlainText,
     validateAmpleText,
@@ -543,4 +580,7 @@ export {
     validateFileObject,
     validateObjectId,
     validateMentionsArray,
+    validateBoolean,
+    createSelectValidator,
+    createMultiSelectValidator,
 };

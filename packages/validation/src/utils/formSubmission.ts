@@ -17,10 +17,16 @@ import {
     validateFileObject,
     validateObjectId,
     validateMentionsArray,
+    validateBoolean,
+    createSelectValidator,
+    createMultiSelectValidator,
 } from "./formTyping";
 
 import { checkDateIsAfterToday } from "./checkTimePassed";
 import { getNestedValue } from "@moix197/helpers";
+
+const SINGLE_SELECT_TYPES = new Set(["select", "searchableSelect"]);
+const MULTI_SELECT_TYPES = new Set(["multiSearchableSelect"]);
 
 interface ValidationResponse {
     err: boolean;
@@ -50,16 +56,9 @@ const validationsPerField: any = {
         validateDate,
         validateDateIsAfterToday,
     ],
-    end: [
-        validateEmptyString,
-        validateDateIsCompleted,
-        validateDate,
-        validateEndDate,
-        validateDateIsAfterToday,
-    ],
+    end: [validateEmptyString, validateDate, validateDateIsAfterToday],
     paymentMethods: [],
-    //TODO FIX BOOLEAN VALIDATION TO ACTUALLY CHECK IF IT'S A BOOLEAN
-    boolean: [validateEmptyString],
+    boolean: [validateBoolean],
     title: [validateEmptyString, validateAmpleText],
     //admins: [validateMultiWalletAddress],
     //walletsAry: [validateMultiWalletAddress],
@@ -187,8 +186,27 @@ function validate(key: any, value: any, items: any, validationValues: any) {
         return { err: false, name: key, result: [] };
     }
 
-    // Get validation functions array with defensive fallback
-    const validationFunctions = validationsPerField[validationType] || [];
+    // Get validation functions — dynamic for select-like types, static for everything else
+    const fieldType = validationMeta.type;
+    const hasStaticOptions = Array.isArray(validationMeta.options);
+
+    let validationFunctions: Function[];
+
+    if (SINGLE_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
+        // Static options (single value) — validate against whitelist
+        const selectValidator = createSelectValidator(validationMeta.options);
+        validationFunctions = [validateEmptyString, selectValidator];
+    } else if (MULTI_SELECT_TYPES.has(fieldType) && hasStaticOptions) {
+        // Static options (multi value) — validate each element against whitelist
+        const multiSelectValidator = createMultiSelectValidator(validationMeta.options);
+        validationFunctions = [multiSelectValidator];
+    } else if ((SINGLE_SELECT_TYPES.has(fieldType) || MULTI_SELECT_TYPES.has(fieldType)) && !hasStaticOptions) {
+        // String options (DB references like "contacts") — skip select validation, fall through to text
+        validationFunctions = validationsPerField[validationType] || [];
+    } else {
+        validationFunctions = validationsPerField[validationType] || [];
+    }
+
     if (validationFunctions.length === 0) {
         console.error(
             `SECURITY WARNING: No validation functions found for validation type: ${validationType}`
@@ -340,22 +358,6 @@ function validateVesting(value: any, items: any) {
     return {
         err: false,
         message: "Please check your vesting strategy",
-    };
-}
-
-function validateEndDate(value: any, items: any) {
-    /*let result = checkSecondDateComesAfter(items.launch, value);
-
-	if (!result) {
-		return {
-			err: true,
-			message:
-				"The end date cannot be closer than the Launch date, please update and try again",
-		};
-	}*/
-
-    return {
-        err: true,
     };
 }
 

@@ -270,3 +270,152 @@ describe("validateValuesFromDataModelAndReturnOnlyValidOnes", () => {
         expect(result).not.toHaveProperty("status");
     });
 });
+
+// ─── Phase 3: Boolean, Select, and End Date paths ──────────────────
+
+describe("validate — boolean path", () => {
+    const boolMeta = { validation: "boolean", required: true };
+
+    it("passes true", () => {
+        const result = validate("active", true, {}, { active: boolMeta });
+        expect(result.err).toBe(false);
+    });
+
+    it("passes false", () => {
+        const result = validate("active", false, {}, { active: boolMeta });
+        expect(result.err).toBe(false);
+    });
+
+    it('rejects "yes"', () => {
+        const result = validate("active", "yes", {}, { active: boolMeta });
+        expect(result.err).toBe(true);
+    });
+
+    it("rejects 0", () => {
+        const result = validate("active", 0, {}, { active: boolMeta });
+        expect(result.err).toBe(true);
+    });
+});
+
+describe("validate — select with static options", () => {
+    const selectMeta = {
+        validation: "text",
+        required: true,
+        type: "select",
+        options: [
+            { value: "USD", name: "US Dollar" },
+            { value: "ARS", name: "Argentine Peso" },
+        ],
+    };
+
+    it("passes a valid option", () => {
+        const result = validate("currency", "USD", {}, { currency: selectMeta });
+        expect(result.err).toBe(false);
+    });
+
+    it("rejects an invalid option", () => {
+        const result = validate("currency", "FAKE", {}, { currency: selectMeta });
+        expect(result.err).toBe(true);
+    });
+
+    it("rejects empty string (required)", () => {
+        const result = validate("currency", "", {}, { currency: selectMeta });
+        expect(result.err).toBe(true);
+    });
+});
+
+describe("validate — searchableSelect with static options", () => {
+    const meta = {
+        validation: "text",
+        required: true,
+        type: "searchableSelect",
+        options: [
+            { value: "person", name: "Person" },
+            { value: "organization", name: "Organization" },
+        ],
+    };
+
+    it("passes a valid option", () => {
+        const result = validate("contactType", "person", {}, { contactType: meta });
+        expect(result.err).toBe(false);
+    });
+
+    it("rejects an invalid option", () => {
+        const result = validate("contactType", "invalid", {}, { contactType: meta });
+        expect(result.err).toBe(true);
+    });
+});
+
+describe("validate — multiSearchableSelect with static options", () => {
+    const meta = {
+        validation: "text",
+        required: true,
+        type: "multiSearchableSelect",
+        options: [
+            { value: "lead", name: "Lead" },
+            { value: "customer", name: "Customer" },
+        ],
+    };
+
+    it("passes a valid array of options", () => {
+        const result = validate("tags", ["lead"], {}, { tags: meta });
+        expect(result.err).toBe(false);
+    });
+
+    it("rejects an array with an invalid option", () => {
+        const result = validate("tags", ["invalid"], {}, { tags: meta });
+        expect(result.err).toBe(true);
+    });
+
+    it("rejects non-array input", () => {
+        const result = validate("tags", "lead", {}, { tags: meta });
+        expect(result.err).toBe(true);
+    });
+});
+
+describe("validate — select-like with string options (DB ref)", () => {
+    const meta = {
+        validation: "text",
+        required: true,
+        type: "searchableSelect",
+        options: "contacts",
+    };
+
+    it("falls through to text validation — valid text passes", () => {
+        const result = validate("contactId", "some-valid-text", {}, { contactId: meta });
+        expect(result.err).toBe(false);
+    });
+
+    it("falls through to text validation — XSS is rejected", () => {
+        const result = validate("contactId", "<script>", {}, { contactId: meta });
+        expect(result.err).toBe(true);
+    });
+});
+
+describe("validate — optional select empty", () => {
+    const meta = {
+        validation: "text",
+        required: false,
+        type: "select",
+        options: [{ value: "USD", name: "US Dollar" }],
+    };
+
+    it("passes empty string for optional select", () => {
+        const result = validate("currency", "", {}, { currency: meta });
+        expect(result.err).toBe(false);
+    });
+});
+
+describe("validate — end date path", () => {
+    it("passes a valid future date", () => {
+        const futureDate = new Date();
+        futureDate.setFullYear(futureDate.getFullYear() + 1);
+        const result = validate("end", futureDate, {}, { end: "end" });
+        expect(result.err).toBe(false);
+    });
+
+    it("rejects empty string", () => {
+        const result = validate("end", "", {}, { end: "end" });
+        expect(result.err).toBe(true);
+    });
+});
