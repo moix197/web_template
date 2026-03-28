@@ -72,6 +72,8 @@ function RelatedItemWithList({
             isRelated={true}
             newItemCb={createNew}
             activeTenantId={activeTenantId}
+            displayMode={relatedItem?.itemsTable?.displayMode}
+            allowDisplayModeToggle={relatedItem?.itemsTable?.allowDisplayModeToggle}
         ></ArrayList>
     ) : relatedItem?.values?.length > 0 ? (
         <MainWithTabs

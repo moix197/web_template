@@ -3,7 +3,6 @@
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -28,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Avatar } from "../avatars/Avatar";
 import Link from "next/link";
 import { useContext, useMemo } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
@@ -40,7 +38,6 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { LogOutButton } from "../../../../web_auth";
 
 type NavAction = {
   icon?: FC<SVGProps<SVGSVGElement>>;
@@ -490,31 +487,6 @@ function SideNav({
         </SidebarMenu>
       </SidebarContent>
 
-      {/* Footer with user info */}
-      {user && (
-        <SidebarFooter className="border-t border-third-darker pt-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex gap-2.5 items-center px-1">
-              <Avatar
-                img={user?.image}
-                name={user?.name}
-                className="ring-2 ring-third-darker"
-              />
-              <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-[13px] font-medium text-primary dark:text-secondary truncate">
-                  {user?.name?.split(" ")[0]}
-                </span>
-                <span className="text-[11px] text-primary dark:text-secondary truncate">
-                  {user?.email}
-                </span>
-              </div>
-            </div>
-            <div className="px-1">
-              <LogOutButton />
-            </div>
-          </div>
-        </SidebarFooter>
-      )}
     </Sidebar>
   );
 }

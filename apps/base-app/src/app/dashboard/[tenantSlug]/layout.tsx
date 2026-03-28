@@ -9,6 +9,7 @@ import {
     SolidButton,
 } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
+import { signOut } from "next-auth/react";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
@@ -84,6 +85,17 @@ export default function TenantLayout({
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications || []}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
+                    user={session?.user ? {
+                        name: session.user.name,
+                        email: session.user.email,
+                        image: session.user.image,
+                    } : undefined}
+                    onUserSettingsClick={() => {
+                        if (activeTenant?.slug && userTenantId) {
+                            router.push(`/dashboard/${activeTenant.slug}/userTenants/${userTenantId}`);
+                        }
+                    }}
+                    onLogout={() => signOut()}
                 />
 
                 {/* Frozen Workspace Alert */}

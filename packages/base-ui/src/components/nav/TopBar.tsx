@@ -3,6 +3,7 @@
 import { NotificationCenter } from "@moix197/notifications";
 import { ThemeToggle } from "../buttons/ThemeToggle";
 import { SolidButton } from "../buttons/GeneralButtons";
+import { UserMenu } from "./UserMenu";
 import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
 import { HiMenu } from "@react-icons/all-files/hi/HiMenu";
 import { HiX } from "@react-icons/all-files/hi/HiX";
@@ -16,6 +17,13 @@ interface TopBarProps {
     className?: string;
     notifications?: any[];
     onCommandPaletteOpen?: () => void;
+    user?: {
+        name: string;
+        email: string;
+        image?: string;
+    };
+    onUserSettingsClick?: () => void;
+    onLogout?: () => void;
 }
 
 export function TopBar({
@@ -26,6 +34,9 @@ export function TopBar({
     className = "",
     notifications = [],
     onCommandPaletteOpen,
+    user,
+    onUserSettingsClick,
+    onLogout,
 }: TopBarProps) {
     const { openMobile, toggleSidebar } = useSidebar();
 
@@ -64,6 +75,14 @@ export function TopBar({
                         notifications={notifications}
                         activeTenantId={activeTenantId}
                         tenantSlug={tenantSlug}
+                    />
+                )}
+
+                {user && onLogout && (
+                    <UserMenu
+                        user={user}
+                        onSettingsClick={onUserSettingsClick}
+                        onLogout={onLogout}
                     />
                 )}
 

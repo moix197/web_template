@@ -21,12 +21,18 @@ const videography_projects = {
     enabled: true,
   },
   itemsTable: {
+    initialLimit: 15,
     values: [
       { key: "title", value: "title" },
       { key: "client", value: "clientDisplay.name" },
       { key: "event date", value: "eventDate", type: "date" },
       { key: "stage", value: "stage", className: "sm:justify-center" },
-      { key: "status", value: "status", className: "sm:justify-center" },
+      {
+        key: "status",
+        value: "status",
+        type: "badge",
+        className: "sm:justify-center",
+      },
       {
         key: "actions",
         value: "actions",
@@ -373,6 +379,8 @@ const videography_projects = {
           sectionTitle: "assigned Plan",
           sectionTitleSingular: "Plan",
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Plan", value: "planName" },
               {
@@ -393,6 +401,7 @@ const videography_projects = {
               {
                 key: "Status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {

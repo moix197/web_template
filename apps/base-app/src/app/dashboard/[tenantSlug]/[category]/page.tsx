@@ -674,6 +674,7 @@ const CategoryPage = () => {
                     isLoading={isLoading}
                     isRelated={false}
                     onSortChange={handleSortChange}
+                    initialLimit={config[category]?.itemsTable?.initialLimit}
                 ></TableHover>
             </div>
         </>

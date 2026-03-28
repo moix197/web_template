@@ -8,6 +8,11 @@ import { Badge } from "../badges/Badge";
 import { SortToggle } from "./SortToggle";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { SectionBorder } from "../borders/SectionBorder";
+import { SolidButton } from "../buttons/GeneralButtons";
+import {
+  getStatusBadgeColor,
+  getStatusBorderColor,
+} from "../../utils/statusColorMap";
 
 type TableValue = {
   key: string;
@@ -53,6 +58,7 @@ interface TableProps {
   useDrawerToUpdate?: boolean;
   currentSortOrder?: "asc" | "desc";
   onSortChange?: (field: string, order: "asc" | "desc") => void;
+  initialLimit?: number;
 }
 
 const TableHover = ({
@@ -81,11 +87,32 @@ const TableHover = ({
   currentSortOrder = "asc",
   isLoading = false,
   onSortChange,
+  initialLimit,
 }: TableProps) => {
   const router = useRouter();
   const [headKeys, setHeadKeys] = useState(valuesToUse);
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [lastclickedItem, setLastClickedItem] = useState({});
+  const [showAll, setShowAll] = useState(false);
+
+  // Detect the status/badge field for row border coloring
+  const statusField = useMemo(() => {
+    if (!headKeys) return null;
+    const badgeCol = headKeys.find(
+      (v) => v.type === "badge" || v.type === "status",
+    );
+    return badgeCol ? badgeCol.value : null;
+  }, [headKeys]);
+
+  // Truncation
+  const displayedData = useMemo(() => {
+    if (!data) return [];
+    if (initialLimit && !showAll) return data.slice(0, initialLimit);
+    return data;
+  }, [data, initialLimit, showAll]);
+
+  const isTruncated = initialLimit && !showAll && data?.length > initialLimit;
+  const shouldStick = data?.length > 10;
 
   useEffect(() => {
     // Only call if we have a valid active item (prevents undefined after data updates)
@@ -149,9 +176,12 @@ const TableHover = ({
   return (
     <>
       {data?.length > 0 ? (
-        <div className="w-full border border-gray-700 rounded-lg bg-primary ">
+        <>
+        <div
+          className={`w-full border border-gray-700 rounded-lg bg-primary ${shouldStick ? "max-h-[600px] overflow-y-auto" : ""}`}
+        >
           <div
-            className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700`}
+            className={`hidden sm:grid ${gridColumns} py-2 border-b border-gray-700 ${shouldStick ? "sticky top-0 z-10 bg-primary" : ""}`}
           >
             {headKeys.map((value, index) => {
               const val = value as any;
@@ -185,29 +215,40 @@ const TableHover = ({
             })}
           </div>
           <div className="flex flex-col  ">
-            {data?.length > 0 &&
-              data.map((item: any, index: number) => {
+            {displayedData?.length > 0 &&
+              displayedData.map((item: any, index: number) => {
+                const rowStatusColor =
+                  statusField && getNestedValue(item, statusField)
+                    ? getStatusBorderColor(
+                        String(getNestedValue(item, statusField)),
+                      )
+                    : "";
                 return (
                   <div
                     key={`table_items_${index}`}
-                    /*style={{
-                                            animationDelay: `${index * 0.1}s`,
-                                        }}*/
-                    className={`rounded p-3 sm:p-0  sm:grid ${gridColumns} color-black   border-b last:border-b-0 border-gray-700`}
+                    className={`p-3 sm:p-0 sm:grid ${gridColumns} color-black border-b last:border-b-0 border-gray-700 ${rowStatusColor ? `border-l-4 ${rowStatusColor} last:rounded-bl-lg` : ""}`}
                     onClick={() => {
                       //handleRowClick(item, index);
                     }}
                   >
                     {headKeys.map((value, i) => {
                       const val = value as any;
+                      const isPrimary =
+                        i === 0 && val?.type !== "quickMenu" && val?.type !== "indexValueName";
+                      const isIndex = val?.type === "indexValueName";
+                      const isAction = val?.type === "quickMenu";
                       return (
                         <div
                           key={`table_items_inner_${index}_${i}`}
-                          className={`col-span-2 flex items-center justify-between sm:justify-center px-4 py-2 sm:my-1 uppercase  text-secondary
-                                                        sm:border-r  sm:last:border-r-0
-                                                         border-gray-700  overflow-ellipsis text-xs text-right sm:text-center ${
-                                                           val?.className || ""
-                                                         }`}
+                          className={`col-span-2 flex items-center justify-between sm:justify-center px-4 py-2 sm:my-1 uppercase text-secondary
+                                                        sm:border-r sm:last:border-r-0
+                                                         border-gray-700 overflow-ellipsis text-right sm:text-center ${
+                                                           isPrimary
+                                                             ? "font-semibold text-sm"
+                                                             : isAction || isIndex
+                                                               ? "text-xs"
+                                                               : "text-xs opacity-70"
+                                                         } ${val?.className || ""}`}
                         >
                           <div className="flex sm:hidden items-center  opacity-70">
                             {val?.label ? val?.label : val?.key}
@@ -219,7 +260,12 @@ const TableHover = ({
                           )}
                           {val?.type == "badge" && (
                             <div className="w-full flex justify-center">
-                              <Badge size="xs" color="gray">
+                              <Badge
+                                size="xs"
+                                color={getStatusBadgeColor(
+                                  String(getNestedValue(item, val.value) || ""),
+                                )}
+                              >
                                 {getNestedValue(item, val.value)}
                               </Badge>
                             </div>
@@ -275,6 +321,17 @@ const TableHover = ({
               })}
           </div>
         </div>
+        {isTruncated && (
+          <div className="flex justify-center py-3">
+            <SolidButton
+              size="sm"
+              onClick={() => setShowAll(true)}
+            >
+              Show all {data.length} items
+            </SolidButton>
+          </div>
+        )}
+        </>
       ) : isLoading ? (
         <div className="w-full text-center p-4">
           <LoadingCont isLoading={isLoading} size="xl"></LoadingCont>

@@ -1,0 +1,74 @@
+"use client";
+
+import { Avatar } from "../avatars/Avatar";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+
+interface UserMenuProps {
+    user: {
+        name: string;
+        email: string;
+        image?: string;
+    };
+    onSettingsClick?: () => void;
+    onLogout: () => void;
+}
+
+function UserMenu({ user, onSettingsClick, onLogout }: UserMenuProps) {
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button
+                    type="button"
+                    aria-label={`User menu for ${user.name}`}
+                    className="cursor-pointer rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-third"
+                >
+                    <Avatar
+                        img={user.image}
+                        name={user.name}
+                        className="h-8 w-8 ring-2 ring-third-darker"
+                    />
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" side="bottom" sideOffset={8} className="w-56 cursor-pointer">
+                <DropdownMenuLabel className="font-normal">
+                    <div className="flex items-center gap-2.5">
+                        <Avatar
+                            img={user.image}
+                            name={user.name}
+                            className="h-9 w-9 ring-2 ring-third-darker"
+                        />
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                            <span className="text-sm font-medium text-primary dark:text-secondary truncate">
+                                {user.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground truncate">
+                                {user.email}
+                            </span>
+                        </div>
+                    </div>
+                </DropdownMenuLabel>
+                {onSettingsClick && (
+                    <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={onSettingsClick}>
+                            Account Settings
+                        </DropdownMenuItem>
+                    </>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onLogout}>
+                    Log Out
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
+export { UserMenu };

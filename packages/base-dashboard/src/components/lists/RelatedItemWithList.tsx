@@ -262,6 +262,8 @@ function RelatedItemWithList({
             activeTenantId={activeTenantId}
             itemUrl={itemUrl}
             isParentLoading={isLoading}
+            displayMode={relatedItem?.itemsTable?.displayMode}
+            allowDisplayModeToggle={relatedItem?.itemsTable?.allowDisplayModeToggle}
         ></ArrayList>
     ) : (
         <MainWithTabs
