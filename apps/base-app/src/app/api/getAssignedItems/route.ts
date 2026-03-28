@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -102,7 +103,7 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
     const filtersParam = searchParams.get("filters");
 
     if (!category || !activeTenantId) {
-        throw new Error("Missing required parameters: category, activeTenantId");
+        throw new UserFacingError("Missing required parameters: category, activeTenantId");
     }
 
     const { userToken, userTenant } = await resolveAuth(req, { category, activeTenantId });
@@ -141,7 +142,7 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         });
 
         if (!targetMember) {
-            throw new Error("Member not found in this tenant");
+            throw new UserFacingError("Member not found in this tenant");
         }
 
         targetUserId = targetMember._id;

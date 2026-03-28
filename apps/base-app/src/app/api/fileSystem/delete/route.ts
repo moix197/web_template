@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { basicModels } from "@/data/models/models";
 import FileSystemModel from "@/data/models/FileSystem.model";
@@ -183,7 +184,7 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
             // Only treat as error if deletion actually failed (no data returned)
             if (deleteError && (!data || data.length === 0)) {
                 console.error("Supabase delete error:", deleteError);
-                throw new Error("Failed to delete file from storage");
+                throw new UserFacingError("Failed to delete file from storage");
             }
 
             console.log(`✅ Deleted from storage: ${file.path}`);

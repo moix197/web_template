@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -19,7 +20,7 @@ async function bulkUpdateDataRoute(req: Request): Promise<any> {
     const body = (await req.json()) as BulkUpdateRequestBody;
 
     if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
-        throw new Error("Invalid request: 'ids' must be a non-empty array");
+        throw new UserFacingError("Invalid request: 'ids' must be a non-empty array");
     }
 
     const { userTenant, userToken } = await resolveAuth(req, body);

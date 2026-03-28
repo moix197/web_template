@@ -266,6 +266,138 @@ const groupedData = useMemo(() => {
 
 ---
 
+## Phase 5 — StackedList Two-Line Card Redesign
+
+*Restructure StackedList rows from a single horizontal line to a two-line card layout. Fixes desktop gap, alignment issues, and mobile info loss.*
+
+### Problem
+
+The current StackedList row is a single-row flexbox: `[Title (flex-1)] ---gap--- [Badge] [Name] [Date] [⋮]`. This causes:
+1. **Huge desktop gap** — `flex-1` on primary field expands greedily, pushing metadata far right
+2. **No alignment across rows** — secondary fields have no width constraints, varying content sizes cause jagged layout
+3. **Mobile info loss** — secondary fields hidden with `hidden sm:flex`, users see only title + actions
+4. **Not distinct from table** — feels like a broken table rather than a purposeful list view
+
+### Solution — Two-Line Card
+
+Restructure each row into two lines, matching proven UX patterns (GitHub Issues, Linear, email clients):
+
+```
+┌──────────────────────────────────────────────────────┐
+│ Invoice #1234                       [Pending]    [⋮] │
+│ Client: Acme Corp                       03/28/2026  │
+└──────────────────────────────────────────────────────┘
+```
+
+- **Top line**: title (left, semibold, truncate) + badge/status fields + quickMenu (right)
+- **Bottom line**: text metadata as `label: value` pairs (left, dim) + date fields (right, dim)
+- **No hidden fields on mobile** — two-line layout fits all screen sizes naturally
+
+### 5.1 Extend field classification
+
+**File**: `packages/base-ui/src/components/tables/StackedList.tsx`
+
+Extend the existing `primaryField / secondaryFields / quickMenuField` useMemo to further classify secondary fields:
+
+```typescript
+const { primaryField, badgeFields, metadataFields, dateFields, quickMenuField } = useMemo(() => {
+  if (!valuesToUse) return { primaryField: null, badgeFields: [], metadataFields: [], dateFields: [], quickMenuField: null };
+
+  let primary: TableValue | null = null;
+  let quickMenu: TableValue | null = null;
+  const badges: TableValue[] = [];
+  const metadata: TableValue[] = [];
+  const dates: TableValue[] = [];
+
+  for (const field of valuesToUse) {
+    if (field.type === "quickMenu") {
+      quickMenu = field;
+    } else if (!primary && field.type !== "indexValueName") {
+      primary = field;
+    } else if (field.type === "badge" || field.type === "status") {
+      badges.push(field);
+    } else if (field.type === "date") {
+      dates.push(field);
+    } else {
+      metadata.push(field);
+    }
+  }
+
+  return { primaryField: primary, badgeFields: badges, metadataFields: metadata, dateFields: dates, quickMenuField: quickMenu };
+}, [valuesToUse]);
+```
+
+Placement rules:
+- **Top line right**: `badgeFields` (colored, prominent) + `quickMenuField`
+- **Bottom line left**: `metadataFields` as `label: value` in small dim text
+- **Bottom line right**: `dateFields` in small dim text
+
+### 5.2 Restructure row layout
+
+**File**: `packages/base-ui/src/components/tables/StackedList.tsx`
+
+Replace the current single `flex items-center` row with a two-line card:
+
+```tsx
+<div className="flex flex-col gap-1 px-4 py-3 rounded-lg border border-gray-700 bg-primary transition-colors {statusBorder} {activeRing}">
+  {/* Top line: title + badges + actions */}
+  <div className="flex items-center gap-2">
+    <div className="flex-1 min-w-0">
+      <span className="font-semibold text-sm text-secondary uppercase truncate block">
+        {renderCellValue(primaryField, item)}
+      </span>
+    </div>
+    <div className="flex items-center gap-2 flex-shrink-0">
+      {badgeFields.map(field => renderCellValue(field, item))}
+      {quickMenu}
+    </div>
+  </div>
+
+  {/* Bottom line: metadata left, dates right */}
+  {(metadataFields.length > 0 || dateFields.length > 0) && (
+    <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center gap-3 min-w-0">
+        {metadataFields.map(field => (
+          <span className="text-xs text-secondary/60 truncate">
+            <span className="opacity-60">{field.label || field.key}:</span>{" "}
+            {getNestedValue(item, field.value)}
+          </span>
+        ))}
+      </div>
+      <div className="flex items-center gap-3 flex-shrink-0">
+        {dateFields.map(field => renderCellValue(field, item))}
+      </div>
+    </div>
+  )}
+</div>
+```
+
+### 5.3 Remove `hidden sm:flex` on secondary fields
+
+The two-line layout naturally fits all screen sizes. No more hiding secondary fields on mobile. Bottom line uses `flex-wrap` so metadata wraps gracefully on small screens.
+
+### 5.4 What stays the same
+
+- Status left-border stripe (`border-l-4`)
+- Active ring state / hover state
+- Show-more truncation logic
+- All click handlers, CRUD callbacks, QuickMenu rendering
+- `indexOffset` support
+- Props interface (no changes needed)
+- No changes to ArrayList, configs, or other consumers
+
+**Verify Phase 5:**
+- Open a category with `displayMode: "list"` and 4-5 fields → rows show two-line cards with title+badge on top, metadata below
+- Rows with varying content lengths → badges align on top-right, no gap in the middle
+- Mobile viewport → all fields visible (no more hidden secondary fields)
+- Category with only 2-3 fields → bottom line minimal or absent, still clean
+- Toggle between table and list → clearly different visual styles
+- CRUD operations (add, delete, edit via drawer) still work in list mode
+- Grouped mode + stacked list → still works correctly
+- Show-more truncation → still works
+
+---
+
 ## Config Shape Summary (After All Phases)
 
 ```typescript
@@ -289,7 +421,7 @@ itemsTable: {
 
 - ArrayList's CRUD logic (add, delete, move, drawer) — stays as-is
 - TableHover's existing rendering — only add indexOffset prop
-- StackedList's existing rendering — only add indexOffset prop
+- StackedList's props interface — no changes to public API
 - QuickMenuWithIcons — unchanged
 - SectionBorder — reused as-is for group headers (no modifications)
 - FormDrawer — unchanged

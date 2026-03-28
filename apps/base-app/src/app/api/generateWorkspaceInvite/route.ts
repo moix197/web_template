@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
@@ -81,7 +82,7 @@ async function create(req: Request): Promise<CreateResponse> {
         models: basicModels,
     });
     if (existingMember?.length > 0) {
-        throw new Error("This user is already a member of this workspace");
+        throw new UserFacingError("This user is already a member of this workspace");
     }
 
     // Guard 2: Atomically find and revoke any pending invite for this email.
@@ -104,7 +105,7 @@ async function create(req: Request): Promise<CreateResponse> {
     });
 
     if (!email?.messageId)
-        throw new Error("We couldn't send the invitation, please try again");
+        throw new UserFacingError("We couldn't send the invitation, please try again");
 
     const insertedItem = await addItemToDb({
         category: body.category,

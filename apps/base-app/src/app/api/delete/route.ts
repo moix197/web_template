@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -24,7 +25,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
     const itemId = body.id || body._id || body.itemId;
 
     if (!itemId) {
-        throw new Error("Item ID is required (provide id, _id, or itemId)");
+        throw new UserFacingError("Item ID is required (provide id, _id, or itemId)");
     }
 
     const { userTenant, userToken } = await resolveAuth(req, body);
@@ -44,7 +45,7 @@ async function deleteDataRoute(req: Request): Promise<any> {
     });
 
     if (!itemToDelete) {
-        throw new Error(`${body.category} item not found`);
+        throw new UserFacingError(`${body.category} item not found`);
     }
 
     requireDeletePermission(cfgForCat, {

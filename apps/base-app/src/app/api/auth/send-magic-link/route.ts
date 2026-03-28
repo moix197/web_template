@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
@@ -9,13 +10,13 @@ async function sendMagicLink(req: Request) {
     const { email, callbackUrl } = body;
 
     if (!email || typeof email !== "string") {
-        throw new Error("Email is required");
+        throw new UserFacingError("Email is required");
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-        throw new Error("Invalid email format");
+        throw new UserFacingError("Invalid email format");
     }
 
     // Generate a random token

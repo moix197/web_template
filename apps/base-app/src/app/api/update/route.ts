@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import {
   updateItemFromDb,
@@ -170,7 +171,7 @@ async function assertMembershipPermission(
   });
 
   if (!hasPermission) {
-    throw new Error("You need to be assigned to this item to make updates");
+    throw new UserFacingError("You need to be assigned to this item to make updates");
   }
 }
 
