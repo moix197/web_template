@@ -73,7 +73,10 @@ export {
     TooltipTrigger,
     TooltipContent,
     TooltipProvider,
+    TooltipArrow,
 } from "./src/components/ui/tooltip";
+export { HoverTooltip } from "./src/components/popovers/HoverTooltip";
+export type { HoverTooltipProps } from "./src/components/popovers/HoverTooltip";
 export { Blockquote } from "./src/components/ui/blockquote";
 export { Rating, RatingStar } from "./src/components/ui/rating";
 export { Alert, AlertTitle, AlertDescription } from "./src/components/ui/alert";
@@ -209,6 +212,8 @@ export { PendingPaymentAlert } from "./src/components/alerts/PendingPaymentAlert
 export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPaymentAlert";
 export type { PostCreationBehavior } from "./src/types/postCreation";
 export { shouldShowAction } from "./src/helpers/shouldShowAction";
+export { groupItems } from "./src/helpers/groupItems";
+export type { GroupedData } from "./src/helpers/groupItems";
 export { useCustomActionHandler } from "./src/helpers/useCustomActionHandler";
 export { ThemeProvider, useTheme } from "./src/providers/ThemeProvider";
 export { ThemeToggle } from "./src/components/buttons/ThemeToggle";

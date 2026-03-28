@@ -110,8 +110,7 @@ export function DropdownButton({
                 <DropdownMenuTrigger asChild>
                     <button
                         type="button"
-                        title={popoverText}
-                        className={`py-2 px-2 h-[auto] bg-third-dark hover:bg-third rounded-lg flex items-center justify-center ${className}`}
+                        className={`whitespace-nowrap cursor-pointer flex uppercase focus:ring-0 ring-0 text-white bg-third-dark hover:bg-third hover:text-secondary text-xs py-2 px-2 h-[auto] rounded-lg items-center justify-center ${className}`}
                     >
                         {triggerIcon}
                         {triggerLabel && (

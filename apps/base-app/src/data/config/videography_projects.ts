@@ -530,6 +530,9 @@ const videography_projects = {
           itemsTable: {
             displayMode: "list",
             allowDisplayModeToggle: true,
+            groupBy: "status",
+            groupOrder: ["draft", "in_progress", "sent", "revision", "approved"],
+            allowGroupToggle: true,
             values: [
               { key: "Deliverable", value: "deliverableName" },
               {
