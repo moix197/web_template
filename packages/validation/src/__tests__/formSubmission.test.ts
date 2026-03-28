@@ -419,3 +419,165 @@ describe("validate — end date path", () => {
         expect(result.err).toBe(true);
     });
 });
+
+// ─── Phase 4: options/type threading through validation map builder ─
+
+describe("validateValuesFromDataModelAndReturnOnlyValidOnes — select threading", () => {
+    it("top-level select field validates against static options", () => {
+        const configs: Record<string, any> = {
+            invoices: {
+                forms: {
+                    update: {
+                        values: [
+                            {
+                                name: "currency",
+                                validation: "text",
+                                type: "select",
+                                options: [
+                                    { value: "USD", name: "US Dollar" },
+                                    { value: "ARS", name: "Argentine Peso" },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        };
+
+        // Valid option passes
+        const result = validateValuesFromDataModelAndReturnOnlyValidOnes({
+            configs,
+            category: "invoices",
+            values: { currency: "USD" },
+            validFields: configs.invoices.forms.update.values,
+        });
+        expect(result).toHaveProperty("currency", "USD");
+    });
+
+    it("top-level select field rejects invalid option", () => {
+        const configs: Record<string, any> = {
+            invoices: {
+                forms: {
+                    update: {
+                        values: [
+                            {
+                                name: "currency",
+                                validation: "text",
+                                type: "select",
+                                options: [
+                                    { value: "USD", name: "US Dollar" },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        };
+
+        expect(() =>
+            validateValuesFromDataModelAndReturnOnlyValidOnes({
+                configs,
+                category: "invoices",
+                values: { currency: "FAKE" },
+                validFields: configs.invoices.forms.update.values,
+            })
+        ).toThrow();
+    });
+
+    it("array section select field validates against static options", () => {
+        const configs: Record<string, any> = {
+            orders: {
+                forms: {
+                    update: {
+                        values: [{ name: "title", validation: "text" }],
+                        arrayList: [
+                            {
+                                name: "items",
+                                values: [
+                                    {
+                                        name: "size",
+                                        validation: "text",
+                                        type: "select",
+                                        options: [
+                                            { value: "S", name: "Small" },
+                                            { value: "M", name: "Medium" },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        };
+
+        // Valid array item passes
+        const result = validateValuesFromDataModelAndReturnOnlyValidOnes({
+            configs,
+            category: "orders",
+            values: { items: [{ _id: "507f1f77bcf86cd799439011", isActive: true, size: "S" }] },
+            validFields: configs.orders.forms.update.values,
+            valueType: "update",
+        });
+        expect(result.items[0]).toHaveProperty("size", "S");
+    });
+
+    it("array section select field rejects invalid option", () => {
+        const configs: Record<string, any> = {
+            orders: {
+                forms: {
+                    update: {
+                        values: [{ name: "title", validation: "text" }],
+                        arrayList: [
+                            {
+                                name: "items",
+                                values: [
+                                    {
+                                        name: "size",
+                                        validation: "text",
+                                        type: "select",
+                                        options: [
+                                            { value: "S", name: "Small" },
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        };
+
+        expect(() =>
+            validateValuesFromDataModelAndReturnOnlyValidOnes({
+                configs,
+                category: "orders",
+                values: { items: [{ _id: "507f1f77bcf86cd799439011", isActive: true, size: "XL" }] },
+                validFields: configs.orders.forms.update.values,
+                valueType: "update",
+            })
+        ).toThrow();
+    });
+
+    it("non-select fields are unaffected by threading", () => {
+        const configs: Record<string, any> = {
+            tasks: {
+                forms: {
+                    update: {
+                        values: [
+                            { name: "title", validation: "text" },
+                        ],
+                    },
+                },
+            },
+        };
+
+        const result = validateValuesFromDataModelAndReturnOnlyValidOnes({
+            configs,
+            category: "tasks",
+            values: { title: "My Task" },
+            validFields: configs.tasks.forms.update.values,
+        });
+        expect(result).toHaveProperty("title", "My Task");
+    });
+});
