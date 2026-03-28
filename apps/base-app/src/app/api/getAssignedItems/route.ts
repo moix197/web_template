@@ -142,7 +142,7 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         });
 
         if (!targetMember) {
-            throw new UserFacingError("Member not found in this tenant");
+            throw new UserFacingError("Member not found in this tenant", 404);
         }
 
         targetUserId = targetMember._id;

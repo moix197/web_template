@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sanitizeDbError } from "./sanitizeDbError";
+import { resolveErrorStatus } from "./resolveErrorStatus";
 
 type HandlerFunction = (req: Request) => Promise<any>;
 
@@ -34,7 +35,7 @@ function apiHandler(handlers: Handlers) {
                     err: true,
                     message: sanitizeDbError(error),
                 },
-                { status: 500 }
+                { status: resolveErrorStatus(error) }
             );
         }
     };

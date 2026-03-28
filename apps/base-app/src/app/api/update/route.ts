@@ -171,7 +171,7 @@ async function assertMembershipPermission(
   });
 
   if (!hasPermission) {
-    throw new UserFacingError("You need to be assigned to this item to make updates");
+    throw new UserFacingError("You need to be assigned to this item to make updates", 403);
   }
 }
 

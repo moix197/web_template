@@ -82,7 +82,7 @@ async function create(req: Request): Promise<CreateResponse> {
         models: basicModels,
     });
     if (existingMember?.length > 0) {
-        throw new UserFacingError("This user is already a member of this workspace");
+        throw new UserFacingError("This user is already a member of this workspace", 409);
     }
 
     // Guard 2: Atomically find and revoke any pending invite for this email.
@@ -105,7 +105,7 @@ async function create(req: Request): Promise<CreateResponse> {
     });
 
     if (!email?.messageId)
-        throw new UserFacingError("We couldn't send the invitation, please try again");
+        throw new UserFacingError("We couldn't send the invitation, please try again", 502);
 
     const insertedItem = await addItemToDb({
         category: body.category,

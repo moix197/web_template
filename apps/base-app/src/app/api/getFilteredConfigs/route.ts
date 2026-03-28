@@ -28,7 +28,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     });
 
     if (!tenant) {
-        throw new UserFacingError("Tenant not found");
+        throw new UserFacingError("Tenant not found", 404);
     }
 
     // Authenticate user - same pattern as update/create routes
