@@ -153,6 +153,8 @@ function BasicForm({
       newTempObj[item.name] = {
         validation: item.validation,
         required: item.required !== false, // Default to true if undefined
+        options: item.options,
+        type: item.type,
       };
     });
     setValidationValues(newTempObj);

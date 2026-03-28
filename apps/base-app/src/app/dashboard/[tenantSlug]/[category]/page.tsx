@@ -626,8 +626,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "all"
-                                                    ? "bg-third text-secondary dark:text-primary "
-                                                    : "bg-primary text-secondary "
+                                                    ? "bg-third text-secondary dark:text-secondary dark:hover:text-secondary/80 "
+                                                    : "bg-primary dark:bg-primary text-secondary dark:text-secondary dark:hover:text-secondary/80 "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("all")
@@ -640,8 +640,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "assigned"
-                                                    ? "bg-third text-secondary dark:text-primary "
-                                                    : "bg-primary text-secondary "
+                                                    ? "bg-third text-secondary dark:text-secondary dark:hover:text-secondary/80 "
+                                                    : "bg-primary dark:bg-primary text-secondary dark:text-secondary dark:hover:text-secondary/80 "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("assigned")

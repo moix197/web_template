@@ -88,6 +88,8 @@ type FieldDef = {
     name: string;
     validation: string;
     required?: boolean; // Optional, defaults to true when undefined
+    type?: string;
+    options?: Array<{ value: string; name: string }> | string;
 };
 type ArraySection = { name: string; values: FieldDef[] };
 type FieldListSection = { name: string; values: FieldDef[] };
@@ -241,6 +243,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     acc[f.name] = {
                         validation: f.validation,
                         required: f.required !== false, // Default to true if undefined
+                        options: f.options,
+                        type: f.type,
                     };
                     return acc;
                 },
@@ -317,6 +321,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                     acc[f.name] = {
                         validation: f.validation,
                         required: f.required !== false, // Default to true if undefined
+                        options: f.options,
+                        type: f.type,
                     };
                     return acc;
                 },
