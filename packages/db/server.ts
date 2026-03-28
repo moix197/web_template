@@ -23,6 +23,7 @@ export {
     addItemsWithTransaction,
     checkIfItemExistsOnDb,
     getTenantsForUser,
+    findOneAndUpdateInDb,
     type GetDataFromDbProps,
 } from "./server/crud";
 

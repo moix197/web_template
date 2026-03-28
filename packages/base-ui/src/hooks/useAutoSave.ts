@@ -72,6 +72,13 @@ export interface UseAutoSaveReturn {
 
     /** Last successfully saved value */
     latestValue: any;
+
+    /**
+     * Mark the field as modified by the user.
+     * Call this on user interaction events (onChange, onPaste, etc.)
+     * This is the ONLY way to trigger "modified" status - value changes alone don't trigger it.
+     */
+    markModified: () => void;
 }
 
 /**
@@ -80,10 +87,14 @@ export interface UseAutoSaveReturn {
  * Uses a state machine pattern with discriminated union for clean status tracking:
  * - initializing: Waiting for initial data to load (prevents false "modified" state)
  * - idle: Data loaded, no pending changes
- * - modified: User changed value, not saved yet
+ * - modified: User changed value (via markModified()), not saved yet
  * - saving: Save operation in progress
  * - saved: Save succeeded (includes response, auto-transitions to idle after 2s)
  * - error: Save failed (includes message, auto-transitions to modified/idle after 3s)
+ *
+ * IMPORTANT: "modified" status is ONLY set via markModified(), not by value changes.
+ * This follows industry standard patterns (React Hook Form, Formik) where only user
+ * interaction triggers dirty/modified state, not external value updates (websocket, etc.)
  */
 export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const {
@@ -114,11 +125,12 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
     const successTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const errorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    // --- INITIALIZING / MODIFIED STATE LOGIC ---
-
     // Ref to track if the component has mounted
     const isMountedRef = useRef(false);
 
+    // --- VALUE SYNC LOGIC (External updates like websocket) ---
+    // This effect syncs latestValue when value prop changes
+    // It does NOT set "modified" - that only happens via markModified()
     useEffect(() => {
         if (operationType !== "update") return;
 
@@ -127,28 +139,42 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             isMountedRef.current = true;
         }
 
-        // Handle "initializing" state: sync latestValue but don't show "modified"
+        // Handle "initializing" state: sync latestValue and transition to idle
         if (saveState.status === "initializing") {
             // Sync latestValue if value has changed (initial data arriving)
             if (value !== latestValueRef.current) {
                 setLatestValue(value);
                 latestValueRef.current = value;
             }
-            // Transition to "idle" after mount (we've captured the initial value)
-            // Use a microtask to ensure we don't transition too early
+            // Transition to "idle" after mount and data received
             if (isMountedRef.current && hasReceivedData) {
                 setSaveState({ status: "idle" });
             }
             return;
         }
 
-        // Handle "idle" state: user changes trigger "modified"
+        // Handle "idle" state: external updates sync silently
+        // Note: We do NOT set "modified" here - only markModified() does that
         if (saveState.status === "idle" && value !== latestValueRef.current) {
-            setSaveState({ status: "modified" });
+            // External update (websocket, parent state change) - sync silently
+            setLatestValue(value);
+            latestValueRef.current = value;
+            // Stay in idle state - this is NOT a user modification
         }
-    }, [value, operationType, saveState.status]);
 
-    // --- END OF INITIALIZING / MODIFIED STATE LOGIC ---
+        // Handle "modified" state: check if user reverted changes
+        // If value returns to match latestValue, clear the modified status
+        if (saveState.status === "modified" && value === latestValueRef.current) {
+            // User reverted to original value - clear modified status
+            setSaveState({ status: "idle" });
+        }
+
+        // Note: If "modified" and value !== latestValue, user still has unsaved changes
+        // We do NOT sync latestValue here to preserve user's work
+
+    }, [value, operationType, saveState.status, hasReceivedData]);
+
+    // --- END OF VALUE SYNC LOGIC ---
 
     // Cleanup timeouts on unmount
     useEffect(() => {
@@ -161,6 +187,22 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
             }
         };
     }, []);
+
+    /**
+     * Mark the field as modified by the user.
+     * This should be called by input components on user interaction events
+     * (onChange, onPaste, onSelect, etc.)
+     *
+     * This is the ONLY way to transition to "modified" state.
+     * Value changes alone do NOT trigger "modified" (industry standard pattern).
+     */
+    const markModified = useCallback(() => {
+        // Only mark as modified if we're in idle state
+        // If already modified, saving, or in error state, ignore
+        if (saveState.status === "idle") {
+            setSaveState({ status: "modified" });
+        }
+    }, [saveState.status]);
 
     /**
      * Trigger save operation
@@ -355,5 +397,6 @@ export function useAutoSave(options: UseAutoSaveOptions): UseAutoSaveReturn {
         triggerSave,
         reset,
         latestValue,
+        markModified,
     };
 }

@@ -20,6 +20,7 @@ export type SegmentKind =
     | "reception"
     | "party"
     | "photoshoot"
+    | "full"
     | "other";
 
 export interface ContactRef {
@@ -128,6 +129,7 @@ const SegmentSchema = new Schema<Segment>(
                 "reception",
                 "party",
                 "photoshoot",
+                "full",
                 "other",
             ],
             default: "other",
@@ -156,7 +158,7 @@ const SegmentSchema = new Schema<Segment>(
 
         notes: String,
     },
-    { _id: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
+    { _id: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
 
 const WeddingSchema = new Schema<WeddingDataDoc>(
@@ -165,15 +167,16 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
             type: Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
+            index: true,
         },
         scope: { type: String, required: false }, // Dynamic collection name (e.g., "projects", "tasks")
         scopeId: {
             type: Schema.Types.ObjectId,
             required: false,
             index: true,
-            refPath: 'scope' // Dynamic reference based on scope field
+            refPath: "scope", // Dynamic reference based on scope field
         },
-        seqId: { type: Number, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         eventDate: { type: Date, required: true }, // auto-set from segments
 
@@ -256,7 +259,7 @@ const WeddingSchema = new Schema<WeddingDataDoc>(
         timestamps: true,
         toJSON: { virtuals: true },
         toObject: { virtuals: true },
-    }
+    },
 );
 
 // Indexes
@@ -294,12 +297,12 @@ function sumCoverageHours(segments: Segment[] | undefined) {
 }
 function deriveEventDateFromSegments(
     segments: Segment[] | undefined,
-    fallback?: Date
+    fallback?: Date,
 ) {
     if (!segments?.length) return fallback ?? new Date();
     return segments.reduce<Date>(
         (acc, s) => (acc && acc < s.startAt ? acc : s.startAt),
-        segments[0].startAt
+        segments[0].startAt,
     );
 }
 function derivePrimaryLocationFromSegments(segments: Segment[] | undefined) {
@@ -319,7 +322,7 @@ WeddingSchema.pre("validate", function (next) {
     if (!doc.eventDate) {
         (this as any).eventDate = deriveEventDateFromSegments(
             doc.segments,
-            doc.eventDate
+            doc.eventDate,
         );
     }
     if (typeof doc.coverageHours !== "number") {

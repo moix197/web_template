@@ -7,7 +7,7 @@ import { SolidButton } from "./GeneralButtons";
 interface CloseButtonProps {
     onClick: (e: React.MouseEvent) => void;
     label: string; // Required for accessibility (aria-label)
-    size?: "sm" | "md" | "lg";
+    size?: "xs" | "sm" | "md" | "lg";
     variant?: "ghost" | "danger";
     className?: string;
     isLoading?: boolean;
@@ -55,7 +55,7 @@ const variants = {
 export function CloseButton({
     onClick,
     label,
-    size = "md",
+    size = "xs",
     variant = "ghost",
     className = "",
     isLoading = false,
@@ -71,14 +71,17 @@ export function CloseButton({
                 inline-flex items-center justify-center
                 rounded-lg
                 focus:outline-none 
-                disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer bg-transparent p-1 py-1 px-1
-                
+                bg-transparent
+
                 ${sizes[size]}
                 ${variants[variant]}
                 ${className}
             `}
         >
-            <FaTimes className={iconSizes[size]} aria-hidden="true" />
+            <FaTimes
+                className={`text-red-500 ${iconSizes[size]}`}
+                aria-hidden="true"
+            />
         </SolidButton>
     );
 }

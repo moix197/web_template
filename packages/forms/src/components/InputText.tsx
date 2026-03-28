@@ -68,7 +68,7 @@ function InputText({
     const [validationError, setValidationError] = useState<string | null>(null);
 
     // Auto-save hook for save logic
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
@@ -164,7 +164,7 @@ function InputText({
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Input
-                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
+                        className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
                         value={
                             !isChild ? (value ?? "") : (value[childName] ?? "")
@@ -241,6 +241,9 @@ function InputText({
                             // This allows users to type trailing zeros and dots naturally
                             // Conversion to number happens on blur
                             setValue(newVal);
+
+                            // Mark as modified on user interaction (industry standard pattern)
+                            markModified();
                         }}
                     />
                 </div>

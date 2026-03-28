@@ -13,9 +13,12 @@ export * from "./src/NavigationContext";
 export * from "./src/dateHelpers";
 export * from "./src/batchProcessing";
 export * from "./src/roleHelpers";
+export * from "./src/tenantGuard";
 export * from "./src/types/configLoadingState";
 export * from "./src/types/tenantState";
 export * from "./src/types/autoSaveState";
+export * from "./src/types/statusTypes";
+export * from "./src/types/aiEmailTypes";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts

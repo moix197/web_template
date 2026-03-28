@@ -233,7 +233,7 @@ function DocumentFileInput({
                     allowedTypes={allowedTypes}
                     onUploadComplete={handleUploadComplete}
                     maxFiles={1}
-                    className="bg-primary dark:bg-fourth border-1 border-gray-600 text-secondary"
+                    className="bg-primary dark:bg-background border-1 border-third-darker text-secondary"
                 />
             )}
 

@@ -106,9 +106,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
             imageCategory: imageCategory as string,
             parentFolderId: parentFolderId as string,
             subFolder: subFolder as string | undefined,
-            uploadedBy: userTenant.tenantId._id
-                ? userTenant.tenantId._id.toString()
-                : userTenant.tenantId.toString(),
+            uploadedBy: userTenant._id.toString(),
             uploadedByDisplay: {
                 name: userTenant.display?.name,
                 email: userTenant.display?.email,

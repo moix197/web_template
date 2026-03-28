@@ -100,6 +100,40 @@ export function getTrialSubscriptionsQuery(
 }
 
 /**
+ * Get subscriptions in pending_activation that need activation check
+ *
+ * Criteria:
+ * - status: "pending_activation"
+ *
+ * Used by: activate-paid worker (fallback for webhook failures)
+ */
+export function getPendingActivationSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    return {
+        tenantId: systemTenantId,
+        status: "pending_activation",
+    };
+}
+
+/**
+ * Get all active subscriptions for duplicate detection
+ *
+ * Criteria:
+ * - status: "active"
+ *
+ * Used by: cleanup-duplicate-active worker
+ */
+export function getAllActiveSubscriptionsQuery(
+    systemTenantId: string
+): SubscriptionQuery {
+    return {
+        tenantId: systemTenantId,
+        status: "active",
+    };
+}
+
+/**
  * Helper to execute subscription queries with getDataFromDb
  *
  * @param queryBuilder - Function that returns the query object

@@ -2,6 +2,7 @@
 // Provides queue-based email sending with sync fallback for reliability
 
 import type { EmailJobData } from "./workers/emailWorker";
+import { EMAIL_QUEUE } from "./constants";
 import {
     sendCustomEmail,
     sendWorkspaceInviteEmail,
@@ -58,7 +59,7 @@ export async function queueEmail(
     if (isQueueAvailable()) {
         try {
             await addJobFunction(
-                "emails", // QUEUE_NAMES.EMAIL
+                EMAIL_QUEUE,
                 `send-${emailData.jobType}`,
                 emailData,
                 {

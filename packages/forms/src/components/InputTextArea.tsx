@@ -19,6 +19,7 @@ interface InputTextAreaProps {
     cb?: any;
     validation?: any;
     disable?: boolean;
+    hasReceivedData?: boolean;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
 }
@@ -33,6 +34,7 @@ function InputTextArea({
     placeholder,
     validation,
     disable = false,
+    hasReceivedData = false,
     calculatedFieldDependencies,
     getCalculatedFieldValue,
 }: InputTextAreaProps) {
@@ -40,10 +42,11 @@ function InputTextArea({
     const [validationError, setValidationError] = useState<string | null>(null);
 
     // Auto-save hook for save logic
-    const { saveState, triggerSave } = useAutoSave({
+    const { saveState, triggerSave, markModified } = useAutoSave({
         name,
         value,
         operationType,
+        hasReceivedData,
         cb,
         calculatedFieldDependencies,
         getCalculatedFieldValue,
@@ -83,14 +86,15 @@ function InputTextArea({
                 >
                     <LoadingCont
                         isLoading={saveState.status === "saving"}
-                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-fourth"
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
                     ></LoadingCont>
                     {/* Save status indicator (modified/saved/error states) */}
                     {saveState.status !== "saving" && (
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Textarea
-                        className="w-full border-1 border-gray-hover focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 min-h-[150px]"
+                        className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
+                        collapsible
                         disabled={disable}
                         onBlur={(e) => {
                             triggerSave();
@@ -100,6 +104,8 @@ function InputTextArea({
                             let hasError = validate(e.target.value);
                             if (hasError) return;
                             setValue(e.target.value);
+                            // Mark as modified on user interaction
+                            markModified();
                         }}
                         value={value}
                         placeholder={placeholder}

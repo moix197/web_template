@@ -42,7 +42,8 @@ jobs:
         continue-on-error: true
 
       - name: Build all apps and packages
-        run: npm run build
+        # Turbo build — excludes mcp-server explicitly
+        run: npx turbo run build --filter='!@moix197/mcp-server'
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}

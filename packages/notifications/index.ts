@@ -9,5 +9,4 @@ export {
 	useNotificationState,
 	useNotificationActions,
 } from "./src/hooks/useNotifications";
-export { NotificationBell } from "./src/components/NotificationBell";
-export { NotificationDropdown } from "./src/components/NotificationDropdown";
+export { NotificationCenter } from "./src/components/NotificationCenter";

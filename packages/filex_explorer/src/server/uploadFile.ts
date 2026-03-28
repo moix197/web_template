@@ -1,5 +1,6 @@
 import path from "path";
 import fs from "fs";
+import { sanitizeFileName } from "@moix197/helpers";
 import { getOrCreateParentFolder, getRelatedPaths, getParentObjFromDb } from "../utils/helpers";
 import { getFileExplorerConfig, isPrivateBucketMode } from "../../config";
 import { getStorageClient } from "../../config";
@@ -33,6 +34,8 @@ async function uploadFile({
         throw new Error("Couldn't upload the file");
     }
 
+    const sanitizedFileName = sanitizeFileName(file.name);
+
     const { enviroment, fileSystemModel, insertDocument } =
         getFileExplorerConfig();
 
@@ -59,7 +62,7 @@ async function uploadFile({
     const { itemPath, fullItemPath, parentFolderPath, fullParentFolderPath } =
         await getRelatedPaths(
             actualParentId,
-            file.name,
+            sanitizedFileName,
             actualParentId === rootParent?._id ? rootParent : null
         );
 
@@ -76,6 +79,7 @@ async function uploadFile({
         await uploadFiletoFileSystem({
             fullParentFolderPath,
             file,
+            fileName: sanitizedFileName,
         });
 
         // For local file system, construct public URL
@@ -86,7 +90,7 @@ async function uploadFile({
     const fileDoc = await insertDocument(
         fileSystemModel,
         {
-            name: file.name,
+            name: sanitizedFileName,
             isDirectory: false,
             path: itemPath,
             parentId: actualParentId,
@@ -135,11 +139,13 @@ async function uploadFileToSupabase({ filePath, file }: uploadFileToSupabase) {
 interface uploadFiletoFileSystem {
     file: any;
     fullParentFolderPath: string;
+    fileName: string;
 }
 
 async function uploadFiletoFileSystem({
     fullParentFolderPath,
     file,
+    fileName,
 }: uploadFiletoFileSystem) {
     if (!fs.existsSync(fullParentFolderPath)) {
         await fs.promises.mkdir(fullParentFolderPath, { recursive: true });
@@ -147,7 +153,7 @@ async function uploadFiletoFileSystem({
 
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    fs.writeFileSync(path.resolve(fullParentFolderPath, file.name), buffer);
+    fs.writeFileSync(path.resolve(fullParentFolderPath, fileName), buffer);
 }
 
 /**

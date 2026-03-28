@@ -1,0 +1,115 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// ─── Hoisted mocks ──────────────────────────────────────────────────────────
+
+const { mockQueueAdd, mockQueueInstances, mockRedisConnection } = vi.hoisted(() => {
+    const mockQueueAdd = vi.fn().mockResolvedValue({});
+    const mockQueueInstances: any[] = [];
+    const mockRedisConnection = {};
+    return { mockQueueAdd, mockQueueInstances, mockRedisConnection };
+});
+
+vi.mock("bullmq", () => {
+    // Use a real function so `new Queue(...)` works
+    function MockQueue(name: string, opts: any) {
+        const instance = { name, opts, add: mockQueueAdd, close: vi.fn().mockResolvedValue(undefined) };
+        mockQueueInstances.push(instance);
+        return instance;
+    }
+    function MockWorker(_name: string, _processor: any, _opts: any) {
+        return {
+            on: vi.fn(),
+            close: vi.fn().mockResolvedValue(undefined),
+            isRunning: vi.fn().mockReturnValue(true),
+            opts: { concurrency: 5 },
+        };
+    }
+    return { Queue: MockQueue, Worker: MockWorker };
+});
+
+vi.mock("../connection", () => ({
+    getRedisConnection: vi.fn().mockReturnValue(mockRedisConnection),
+    closeRedisConnection: vi.fn().mockResolvedValue(undefined),
+}));
+
+// ─── Import after mocks ─────────────────────────────────────────────────────
+
+import { QueueManager } from "../QueueManager";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+async function resetQueueManager(): Promise<void> {
+    if (QueueManager.isInitialized()) {
+        await QueueManager.shutdown();
+    }
+}
+
+// ─── Tests ───────────────────────────────────────────────────────────────────
+
+describe("QueueManager — registerQueue & lazy registration", () => {
+    beforeEach(async () => {
+        await resetQueueManager();
+        mockQueueInstances.length = 0;
+        vi.clearAllMocks();
+    });
+
+    afterEach(async () => {
+        await resetQueueManager();
+    });
+
+    it("registerQueue() creates a BullMQ Queue for the given name", async () => {
+        await QueueManager.initialize();
+        const countBeforeRegister = mockQueueInstances.length;
+
+        QueueManager.registerQueue("test_queue");
+
+        const newInstances = mockQueueInstances.slice(countBeforeRegister);
+        expect(newInstances).toHaveLength(1);
+        expect(newInstances[0].name).toBe("test_queue");
+        expect(QueueManager.getQueue("test_queue")).toBeDefined();
+    });
+
+    it("registerQueue() is idempotent — calling twice does not create a duplicate", async () => {
+        await QueueManager.initialize();
+
+        QueueManager.registerQueue("test_queue");
+        const countAfterFirst = mockQueueInstances.length;
+
+        QueueManager.registerQueue("test_queue");
+        const countAfterSecond = mockQueueInstances.length;
+
+        expect(countAfterSecond).toBe(countAfterFirst);
+    });
+
+    it("addJob() auto-registers an unknown queue before adding the job", async () => {
+        await QueueManager.initialize();
+
+        await QueueManager.addJob("lazy_queue", "test-job", { tenantId: "t1" });
+
+        expect(QueueManager.getQueue("lazy_queue")).toBeDefined();
+        expect(mockQueueAdd).toHaveBeenCalledWith(
+            "test-job",
+            { tenantId: "t1" },
+            expect.any(Object),
+        );
+    });
+
+    it("addRecurringJob() auto-registers an unknown queue before adding the job", async () => {
+        await QueueManager.initialize();
+
+        await QueueManager.addRecurringJob("recurring_queue", "cron-job", { tenantId: "t1" }, "0 * * * *");
+
+        expect(QueueManager.getQueue("recurring_queue")).toBeDefined();
+        expect(mockQueueAdd).toHaveBeenCalledWith(
+            "cron-job",
+            { tenantId: "t1" },
+            expect.objectContaining({ repeat: { pattern: "0 * * * *" } }),
+        );
+    });
+
+    it("registerQueue() throws if queue system is not initialized", () => {
+        expect(() => QueueManager.registerQueue("fail_queue")).toThrow(
+            "Queue system not initialized",
+        );
+    });
+});

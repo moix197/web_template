@@ -31,7 +31,7 @@ const PaymentCustomerSchema = new Schema(
 );
 
 PaymentCustomerSchema.index(
-    { tenantId: 1, userId: 1, provider: 1 },
+    { tenantId: 1, customerId: 1, provider: 1 },
     { unique: true }
 );
 

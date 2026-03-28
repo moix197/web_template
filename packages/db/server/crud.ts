@@ -53,21 +53,22 @@ async function getDataFromDb({
     // Handle scope: "related" - inherit access from parent items
     if (dataScope === "related" && visibilityContext) {
         try {
-            const { buildRelatedItemVisibilityQuery } = await import(
-                "@moix197/helpers/src/visibilitySystem"
-            );
+            const { buildRelatedItemVisibilityQuery } =
+                await import("@moix197/helpers/src/visibilitySystem");
 
-            const relatedVisibilityQuery = await buildRelatedItemVisibilityQuery(
-                visibilityContext,
-                category,
-                categoryConfig,
-                models
-            );
+            const relatedVisibilityQuery =
+                await buildRelatedItemVisibilityQuery(
+                    visibilityContext,
+                    category,
+                    categoryConfig,
+                    models,
+                );
 
             if (Object.keys(relatedVisibilityQuery).length > 0) {
-                filter = Object.keys(filter).length > 0
-                    ? { $and: [filter, relatedVisibilityQuery] }
-                    : relatedVisibilityQuery;
+                filter =
+                    Object.keys(filter).length > 0
+                        ? { $and: [filter, relatedVisibilityQuery] }
+                        : relatedVisibilityQuery;
             }
         } catch (error) {
             console.error("Failed to apply related item visibility:", error);
@@ -81,7 +82,7 @@ async function getDataFromDb({
                 visibilityContext,
                 category,
                 models,
-                visibilityConfig
+                visibilityConfig,
             );
 
             // Merge visibility query with existing filter
@@ -95,13 +96,13 @@ async function getDataFromDb({
         } catch (error) {
             console.error(
                 "Failed to apply membership-based visibility:",
-                error
+                error,
             );
             // Fallback to basic visibility query
             const visibilityQuery = buildVisibilityQuery(
                 visibilityConfig,
                 visibilityContext,
-                category
+                category,
             );
             if (Object.keys(visibilityQuery).length > 0) {
                 if (Object.keys(filter).length > 0) {
@@ -120,7 +121,7 @@ async function getDataFromDb({
         filter,
         sort,
         select,
-        populate
+        populate,
     );
 
     if (!dataFromDb) {
@@ -153,7 +154,7 @@ async function updateItemFromDb({
         models[actualModelKey],
         { _id: new ObjectId(id), ...filterValues },
         data,
-        customUpdateField // Pass through custom update field
+        customUpdateField, // Pass through custom update field
     );
 
     if (!updatedItem) {
@@ -233,16 +234,39 @@ async function addItemsWithTransaction({
         throw new Error(`Unknown operation type: ${operation.type}`);
     });
 
-    const result = await insertMultipleDocumentsWithTransaction(
-        preparedOperations
-    );
+    const result =
+        await insertMultipleDocumentsWithTransaction(preparedOperations);
 
     if (!result.err) {
         return (result as { err: false; results: any[] }).results;
     }
 
     throw new Error(
-        `Transaction failed: ${result.error?.message || "Unknown error"}`
+        `Transaction failed: ${result.error?.message || "Unknown error"}`,
+    );
+}
+
+interface FindOneAndUpdateInDbProps {
+    category: string;
+    filter: any;
+    update: any;
+    models: any;
+    modelKey?: string;
+}
+
+async function findOneAndUpdateInDb({
+    category,
+    filter,
+    update,
+    models,
+    modelKey,
+}: FindOneAndUpdateInDbProps) {
+    const actualModelKey = modelKey || category;
+    transformObjectIds(filter);
+    return models[actualModelKey].findOneAndUpdate(
+        filter,
+        { $set: update },
+        { new: false },
     );
 }
 
@@ -265,12 +289,12 @@ async function checkIfItemExistsOnDb({
         models[actualModelKey],
         filter,
         {},
-        populate
+        populate,
     );
 
     if (!dataFromDb && !skipNotFound) {
         throw new Error(
-            `The item doesn't exists, please contact a system admin`
+            `The item doesn't exists, please contact a system admin`,
         );
     }
 
@@ -402,4 +426,5 @@ export {
     addItemsWithTransaction,
     checkIfItemExistsOnDb,
     getTenantsForUser,
+    findOneAndUpdateInDb,
 };

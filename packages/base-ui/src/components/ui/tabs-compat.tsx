@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Tabs as ShadcnTabs, TabsList, TabsTrigger, TabsContent } from "./tabs";
+import { ScrollableContainer } from "./scrollable-container";
 import { cn } from "../../lib/utils";
 
 // Flowbite-compatible API types
@@ -31,7 +32,7 @@ const getTabItems = (children: React.ReactNode): React.ReactElement[] => {
         (child): child is React.ReactElement =>
             React.isValidElement(child) &&
             ((child.type as any)?.displayName === "TabItem" ||
-                (child.type as any)?.displayName === "GenericTabItem")
+                (child.type as any)?.displayName === "GenericTabItem"),
     );
 };
 
@@ -46,14 +47,14 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
             className = "",
             ...props
         },
-        ref
+        ref,
     ) => {
         const tabItems = getTabItems(children);
 
         // Variant-based className for TabsList
         const tabsListClassName = cn(
             variant === "fullWidth" && "w-full grid",
-            variant === "hiddenHeader" && "hidden"
+            variant === "hiddenHeader" && "hidden",
         );
 
         // Style TabsList grid based on number of tabs for fullWidth
@@ -72,23 +73,28 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
                 className={cn("w-full", className)}
                 {...props}
             >
-                <TabsList
-                    className={`bg-primary mb-2 px-1 py-6 ${tabsListClassName}`}
-                    style={tabsListStyle}
+                <ScrollableContainer
+                    className={`mb-2 ${variant == "hiddenHeader" && "!hidden"}`}
+                    fadeClassName="from-third-dark"
                 >
-                    {tabItems.map((item, index) => (
-                        <TabsTrigger
-                            key={index}
-                            value={String(index)}
-                            className={cn(
-                                "w-full data-[state=active]:bg-third data-[state=active]:text-white uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
-                                item.props.className
-                            )}
-                        >
-                            {item.props.title}
-                        </TabsTrigger>
-                    ))}
-                </TabsList>
+                    <TabsList
+                        className={`bg-primary px-1 py-6 ${tabsListClassName}`}
+                        style={tabsListStyle}
+                    >
+                        {tabItems.map((item, index) => (
+                            <TabsTrigger
+                                key={index}
+                                value={String(index)}
+                                className={cn(
+                                    "w-full data-[state=active]:bg-third data-[state=active]:text-secondary dark:data-[state=active]:text-primary uppercase tracking-wider cursor-pointer px-4 py-2 hover:bg-gray-hover mr-2 last:mr-0",
+                                    item.props.className,
+                                )}
+                            >
+                                {item.props.title}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </ScrollableContainer>
                 {tabItems.map((item, index) => (
                     <TabsContent
                         key={index}
@@ -100,7 +106,7 @@ export const Tabs = React.forwardRef<TabsRef, TabsProps>(
                 ))}
             </ShadcnTabs>
         );
-    }
+    },
 );
 Tabs.displayName = "Tabs";
 

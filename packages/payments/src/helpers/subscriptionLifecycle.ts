@@ -7,9 +7,12 @@ import {
     getScheduledSubscriptionsQuery,
     getSubscriptionsPendingPayPalCancellationQuery,
     getTrialSubscriptionsQuery,
+    getPendingActivationSubscriptionsQuery,
+    getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
 import { cancelPayPalSubscription } from "./subscription";
+import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { checkDateNotification } from "@moix197/helpers";
 
 interface LifecycleDependencies {
@@ -40,7 +43,7 @@ interface LifecycleResult {
  * @returns Number of subscriptions processed and failed
  */
 export async function cancelExpiredSubscriptions(
-    deps: LifecycleDependencies
+    deps: LifecycleDependencies,
 ): Promise<LifecycleResult> {
     const {
         getDataFromDb,
@@ -62,11 +65,11 @@ export async function cancelExpiredSubscriptions(
             getExpiredSubscriptionsQuery,
             systemTenantId,
             getDataFromDb,
-            models
+            models,
         );
 
         console.log(
-            `[cancelExpiredSubscriptions] Found ${subscriptions.length} expired subscriptions`
+            `[cancelExpiredSubscriptions] Found ${subscriptions.length} expired subscriptions`,
         );
 
         // Process each subscription
@@ -82,23 +85,21 @@ export async function cancelExpiredSubscriptions(
 
                 // Broadcast update via websocket
                 await secureBroadcast({
-                    event: "subscription:cancelled",
-                    data: {
-                        _id: subscription._id.toString(),
-                        status: "cancelled",
-                    },
-                    tenantId: systemTenantId,
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
                 });
 
                 console.log(
-                    `[cancelExpiredSubscriptions] Cancelled subscription: ${subscription._id}`
+                    `[cancelExpiredSubscriptions] Cancelled subscription: ${subscription._id}`,
                 );
 
                 result.processed++;
             } catch (error) {
                 console.error(
                     `[cancelExpiredSubscriptions] Failed to cancel subscription ${subscription._id}:`,
-                    error
+                    error,
                 );
                 result.failed++;
                 result.errors.push({
@@ -112,7 +113,7 @@ export async function cancelExpiredSubscriptions(
         }
 
         console.log(
-            `[cancelExpiredSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`
+            `[cancelExpiredSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
         );
 
         return result;
@@ -134,7 +135,7 @@ export async function cancelExpiredSubscriptions(
  * @returns Number of subscriptions processed and failed
  */
 export async function activateScheduledSubscriptions(
-    deps: LifecycleDependencies
+    deps: LifecycleDependencies,
 ): Promise<LifecycleResult> {
     const {
         getDataFromDb,
@@ -156,11 +157,11 @@ export async function activateScheduledSubscriptions(
             getScheduledSubscriptionsQuery,
             systemTenantId,
             getDataFromDb,
-            models
+            models,
         );
 
         console.log(
-            `[activateScheduledSubscriptions] Found ${subscriptions.length} scheduled subscriptions ready for activation`
+            `[activateScheduledSubscriptions] Found ${subscriptions.length} scheduled subscriptions ready for activation`,
         );
 
         // Process each subscription
@@ -173,7 +174,7 @@ export async function activateScheduledSubscriptions(
                 const currentPeriodEnd = calculatePeriodEnd(
                     subscription.interval || "month",
                     subscription.intervalCount || 1,
-                    currentPeriodStart
+                    currentPeriodStart,
                 );
 
                 // Update subscription
@@ -189,27 +190,33 @@ export async function activateScheduledSubscriptions(
                     models,
                 });
 
+                // Update tenant status based on plan (paused for free, active for paid)
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: subscription.planId?.toString(),
+                        tenantId: subscription.parent_id.toString(),
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+
                 // Broadcast update via websocket
                 await secureBroadcast({
-                    event: "subscription:activated",
-                    data: {
-                        _id: subscription._id.toString(),
-                        status: "active",
-                        currentPeriodStart,
-                        currentPeriodEnd,
-                    },
-                    tenantId: systemTenantId,
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
                 });
 
                 console.log(
-                    `[activateScheduledSubscriptions] Activated subscription: ${subscription._id}`
+                    `[activateScheduledSubscriptions] Activated subscription: ${subscription._id}`,
                 );
 
                 result.processed++;
             } catch (error) {
                 console.error(
                     `[activateScheduledSubscriptions] Failed to activate subscription ${subscription._id}:`,
-                    error
+                    error,
                 );
                 result.failed++;
                 result.errors.push({
@@ -223,7 +230,7 @@ export async function activateScheduledSubscriptions(
         }
 
         console.log(
-            `[activateScheduledSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`
+            `[activateScheduledSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
         );
 
         return result;
@@ -250,7 +257,7 @@ export async function activateScheduledSubscriptions(
  * @returns Number of subscriptions processed and failed
  */
 export async function cancelPayPalSubscriptionsBeforeExpiry(
-    deps: LifecycleDependencies
+    deps: LifecycleDependencies,
 ): Promise<LifecycleResult> {
     const {
         getDataFromDb,
@@ -272,11 +279,11 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
             getSubscriptionsPendingPayPalCancellationQuery,
             systemTenantId,
             getDataFromDb,
-            models
+            models,
         );
 
         console.log(
-            `[cancelPayPalSubscriptionsBeforeExpiry] Found ${subscriptions.length} subscriptions pending PayPal cancellation`
+            `[cancelPayPalSubscriptionsBeforeExpiry] Found ${subscriptions.length} subscriptions pending PayPal cancellation`,
         );
 
         // Process each subscription
@@ -295,18 +302,18 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
                         getDataFromDb,
                         updateItemFromDb,
                         initializePaymentProvider,
-                    }
+                    },
                 );
 
                 if (cancelResult.success) {
                     console.log(
-                        `[cancelPayPalSubscriptionsBeforeExpiry] Cancelled PayPal subscription: ${subscription._id}`
+                        `[cancelPayPalSubscriptionsBeforeExpiry] Cancelled PayPal subscription: ${subscription._id}`,
                     );
                     result.processed++;
                 } else {
                     console.error(
                         `[cancelPayPalSubscriptionsBeforeExpiry] Failed to cancel PayPal subscription ${subscription._id}:`,
-                        cancelResult.message
+                        cancelResult.message,
                     );
                     result.failed++;
                     result.errors.push({
@@ -317,7 +324,7 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
             } catch (error) {
                 console.error(
                     `[cancelPayPalSubscriptionsBeforeExpiry] Failed to process subscription ${subscription._id}:`,
-                    error
+                    error,
                 );
                 result.failed++;
                 result.errors.push({
@@ -331,14 +338,14 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
         }
 
         console.log(
-            `[cancelPayPalSubscriptionsBeforeExpiry] Complete. Processed: ${result.processed}, Failed: ${result.failed}`
+            `[cancelPayPalSubscriptionsBeforeExpiry] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
         );
 
         return result;
     } catch (error) {
         console.error(
             "[cancelPayPalSubscriptionsBeforeExpiry] Fatal error:",
-            error
+            error,
         );
         throw error;
     }
@@ -352,7 +359,7 @@ function generateTrialExpiredEmailBody(
     tenantName: string,
     tenantSlug: string,
     tenantId: string,
-    recipientName: string
+    recipientName: string,
 ): string {
     return `
         <div style="font-family: sans-serif; padding: 20px;">
@@ -392,7 +399,7 @@ function generateTrialWarningEmailBody(
     tenantId: string,
     recipientName: string,
     daysRemaining: number,
-    expiryDate: string
+    expiryDate: string,
 ): string {
     return `
         <div style="font-family: sans-serif; padding: 20px;">
@@ -422,12 +429,11 @@ async function createTrialNotification(
     subscription: any,
     notificationType: "warning" | "expired",
     daysRemaining: number | null,
-    models: any
+    models: any,
 ): Promise<void> {
     try {
-        const { resolveRecipients, getUserDisplay } = await import(
-            "@moix197/server-helpers/recipientHelpers"
-        );
+        const { resolveRecipients, getUserDisplay } =
+            await import("@moix197/server-helpers/recipientHelpers");
 
         const tenantId = subscription.parent_id._id;
         const tenantSlug = subscription.parent_id.slug;
@@ -443,12 +449,12 @@ async function createTrialNotification(
                 tenantId: tenantId,
             },
             null, // No user context
-            models
+            models,
         );
 
         if (recipientIds.length === 0) {
             console.warn(
-                `[TrialExpiry] No owners found for tenant ${tenantId}`
+                `[TrialExpiry] No owners found for tenant ${tenantId}`,
             );
             return;
         }
@@ -507,7 +513,7 @@ async function createTrialNotification(
         }
 
         console.log(
-            `[TrialExpiry] Created ${recipientIds.length} ${notificationType} notification(s) for tenant ${tenantId}`
+            `[TrialExpiry] Created ${recipientIds.length} ${notificationType} notification(s) for tenant ${tenantId}`,
         );
     } catch (error) {
         console.error(`[TrialExpiry] Failed to create notification:`, error);
@@ -548,6 +554,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         sendEmails,
         updateItemFromDb,
         getDataFromDb,
+        secureBroadcast,
         systemTenantId,
     } = deps;
     console.log("[TrialExpiry] Starting trial expiry check...");
@@ -558,8 +565,8 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
 
         console.log(
             `[TrialExpiry] Warning intervals: ${warningIntervals.join(
-                ", "
-            )} days`
+                ", ",
+            )} days`,
         );
 
         // Find all active trial subscriptions using helper pattern
@@ -571,7 +578,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         });
 
         console.log(
-            `[TrialExpiry] Found ${trialSubscriptions.length} trial subscriptions`
+            `[TrialExpiry] Found ${trialSubscriptions.length} trial subscriptions`,
         );
 
         let warningsSent = 0;
@@ -588,7 +595,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 trialEndDate,
                 warningIntervals,
                 sentWarningDays,
-                1 // 1-day buffer for 15-minute jobs
+                1, // 1-day buffer for 15-minute jobs
             );
 
             console.log(
@@ -601,13 +608,13 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                     isExpired: trialEndDate < now,
                     shouldNotify: notificationCheck.shouldNotify,
                     interval: notificationCheck.interval,
-                }
+                },
             );
 
             // Skip if already processed (idempotency check)
             if (subscription.meta?.trial?.expiredAt) {
                 console.log(
-                    `[TrialExpiry] Subscription ${subscription._id} already processed, skipping`
+                    `[TrialExpiry] Subscription ${subscription._id} already processed, skipping`,
                 );
                 continue;
             }
@@ -615,7 +622,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
             // Case 1: Trial has expired - cancel subscription and freeze tenant
             if (trialEndDate < now) {
                 console.log(
-                    `[TrialExpiry] Trial expired for subscription ${subscription._id} (tenant: ${subscription.parent_id._id})`
+                    `[TrialExpiry] Trial expired for subscription ${subscription._id} (tenant: ${subscription.parent_id._id})`,
                 );
 
                 // Update subscription status to cancelled + mark as processed
@@ -631,14 +638,18 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 });
                 subscriptionsCancelled++;
 
-                // Freeze tenant (set status = disabled)
-                await updateItemFromDb({
-                    category: "tenants",
-                    id: subscription.parent_id._id.toString(),
-                    data: { status: "disabled" },
-                    models,
-                });
-                tenantsFrozen++;
+                // Freeze tenant (trial expired = no active plan)
+                const tenantResult = await updateTenantStatusFromPlan(
+                    {
+                        planId: null, // No active plan after trial expires
+                        tenantId: subscription.parent_id._id.toString(),
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+                if (tenantResult.updated) {
+                    tenantsFrozen++;
+                }
 
                 // Send trial expired email using injected dependency
                 try {
@@ -646,7 +657,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id.name,
                         subscription.parent_id.slug,
                         subscription.parent_id._id.toString(),
-                        subscription.billToDisplay.name
+                        subscription.billToDisplay.name,
                     );
 
                     await sendEmails({
@@ -663,18 +674,18 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription,
                         "expired",
                         null,
-                        models
+                        models,
                     );
                 } catch (emailError) {
                     console.error(
                         `[TrialExpiry] Failed to send expiry email:`,
-                        emailError
+                        emailError,
                     );
                     // Don't throw - email failure shouldn't block cancellation
                 }
 
                 console.log(
-                    `[TrialExpiry] Cancelled subscription and froze tenant ${subscription.parent_id._id}`
+                    `[TrialExpiry] Cancelled subscription and froze tenant ${subscription.parent_id._id}`,
                 );
             }
             // Case 2: Trial expires in N days - send warning email using generic helper
@@ -683,7 +694,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 const daysRemaining = notificationCheck.daysRemaining;
 
                 console.log(
-                    `[TrialExpiry] Sending ${interval}-day warning for subscription ${subscription._id}`
+                    `[TrialExpiry] Sending ${interval}-day warning for subscription ${subscription._id}`,
                 );
 
                 try {
@@ -693,7 +704,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription.parent_id._id.toString(),
                         subscription.billToDisplay.name,
                         daysRemaining,
-                        trialEndDate.toLocaleDateString()
+                        trialEndDate.toLocaleDateString(),
                     );
 
                     await sendEmails({
@@ -710,7 +721,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                         subscription,
                         "warning",
                         daysRemaining,
-                        models
+                        models,
                     );
 
                     // Track that this warning was sent
@@ -730,7 +741,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
                 } catch (emailError) {
                     console.error(
                         `[TrialExpiry] Failed to send ${interval}-day warning email:`,
-                        emailError
+                        emailError,
                     );
                     // Don't throw - continue processing other subscriptions
                 }
@@ -738,7 +749,7 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
         }
 
         console.log(
-            `[TrialExpiry] Job complete - Warnings sent: ${warningsSent}, Subscriptions cancelled: ${subscriptionsCancelled}, Tenants frozen: ${tenantsFrozen}`
+            `[TrialExpiry] Job complete - Warnings sent: ${warningsSent}, Subscriptions cancelled: ${subscriptionsCancelled}, Tenants frozen: ${tenantsFrozen}`,
         );
 
         return {
@@ -750,5 +761,333 @@ export async function expireTrials(deps: LifecycleDependencies): Promise<{
     } catch (error) {
         console.error("[TrialExpiry] Error processing trial expiry:", error);
         throw error; // BullMQ will retry
+    }
+}
+
+/**
+ * Activate subscriptions with pending_activation status that have a paid invoice
+ *
+ * Finds subscriptions where:
+ * - status: "pending_activation"
+ * - Has matching invoice with status: "paid"
+ *
+ * Action: Set status to "active", calculate currentPeriodStart/End
+ *
+ * Purpose: Fallback activation when BILLING.SUBSCRIPTION.ACTIVATED webhook fails
+ *
+ * @returns Number of subscriptions processed and failed
+ */
+export async function activatePaidSubscriptions(
+    deps: LifecycleDependencies,
+): Promise<LifecycleResult> {
+    const {
+        getDataFromDb,
+        updateItemFromDb,
+        secureBroadcast,
+        models,
+        systemTenantId,
+    } = deps;
+
+    const result: LifecycleResult = {
+        processed: 0,
+        failed: 0,
+        errors: [],
+    };
+
+    try {
+        // Get pending_activation subscriptions
+        const subscriptions = await executeSubscriptionQuery(
+            getPendingActivationSubscriptionsQuery,
+            systemTenantId,
+            getDataFromDb,
+            models,
+        );
+
+        console.log(
+            `[activatePaidSubscriptions] Found ${subscriptions.length} pending_activation subscriptions`,
+        );
+
+        // Process each subscription
+        for (const subscription of subscriptions) {
+            try {
+                // Check for paid invoice matching this subscription
+                const paidInvoices = await getDataFromDb({
+                    category: "invoices",
+                    data: {
+                        $or: [
+                            { subscriptionId: subscription._id },
+                            {
+                                parent_id: subscription._id,
+                                parentModel: "Subscription",
+                            },
+                        ],
+                        status: "paid",
+                    },
+                    models,
+                });
+
+                // Skip if no paid invoice found
+                if (!paidInvoices || paidInvoices.length === 0) {
+                    console.log(
+                        `[activatePaidSubscriptions] No paid invoice for subscription ${subscription._id}, skipping`,
+                    );
+                    continue;
+                }
+
+                const now = new Date();
+
+                // Cancel old active subscription for this tenant (only 1 active per tenant)
+                const oldSubscriptions = await getDataFromDb({
+                    category: "subscriptions",
+                    data: {
+                        tenantId: systemTenantId,
+                        parent_id: subscription.parent_id,
+                        parentModel: "Tenant",
+                        status: "active",
+                        _id: { $ne: subscription._id },
+                    },
+                    models,
+                });
+
+                const oldSub = oldSubscriptions?.[0];
+                if (oldSub) {
+                    await updateItemFromDb({
+                        category: "subscriptions",
+                        id: oldSub._id.toString(),
+                        data: { status: "cancelled", cancelAt: now },
+                        models,
+                    });
+
+                    await secureBroadcast({
+                        event: "category:itemUpdated",
+                        category: "subscriptions",
+                        itemId: oldSub._id.toString(),
+                        tenantId: oldSub.parent_id.toString(),
+                    });
+
+                    console.log(
+                        `[activatePaidSubscriptions] Cancelled old subscription: ${oldSub._id}`,
+                    );
+                }
+
+                // Calculate period dates (same logic as activateScheduledSubscriptions)
+                const currentPeriodStart = now;
+                const currentPeriodEnd = calculatePeriodEnd(
+                    subscription.interval || "month",
+                    subscription.intervalCount || 1,
+                    currentPeriodStart,
+                );
+
+                // Update subscription to active
+                await updateItemFromDb({
+                    category: "subscriptions",
+                    id: subscription._id.toString(),
+                    data: {
+                        status: "active",
+                        currentPeriodStart,
+                        currentPeriodEnd,
+                        startAt: now,
+                    },
+                    models,
+                });
+
+                // Broadcast update via websocket
+                await secureBroadcast({
+                    event: "category:itemUpdated",
+                    category: "subscriptions",
+                    itemId: subscription._id.toString(),
+                    tenantId: subscription.parent_id.toString(),
+                });
+
+                console.log(
+                    `[activatePaidSubscriptions] Activated subscription: ${subscription._id} (paid invoice found)`,
+                );
+
+                result.processed++;
+            } catch (error) {
+                console.error(
+                    `[activatePaidSubscriptions] Failed to activate subscription ${subscription._id}:`,
+                    error,
+                );
+                result.failed++;
+                result.errors.push({
+                    subscriptionId: subscription._id,
+                    error:
+                        error instanceof Error
+                            ? error.message
+                            : "Unknown error",
+                });
+            }
+        }
+
+        console.log(
+            `[activatePaidSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
+        );
+
+        return result;
+    } catch (error) {
+        console.error("[activatePaidSubscriptions] Fatal error:", error);
+        throw error;
+    }
+}
+
+/**
+ * Cleanup duplicate active subscriptions
+ *
+ * Finds cases where a tenant (parent_id) has more than one "active" subscription
+ * and cancels all but the most recent one (by createdAt).
+ *
+ * If the remaining subscription is on the default/free plan (SYSTEM_DEFAULT_PLAN_ID),
+ * the tenant status is set to "paused".
+ *
+ * @returns Number of subscriptions processed and failed
+ */
+export async function cleanupDuplicateActiveSubscriptions(
+    deps: LifecycleDependencies,
+): Promise<LifecycleResult> {
+    const {
+        getDataFromDb,
+        updateItemFromDb,
+        secureBroadcast,
+        models,
+        systemTenantId,
+    } = deps;
+
+    const result: LifecycleResult = {
+        processed: 0,
+        failed: 0,
+        errors: [],
+    };
+
+    try {
+        // Get all active subscriptions
+        const subscriptions = await executeSubscriptionQuery(
+            getAllActiveSubscriptionsQuery,
+            systemTenantId,
+            getDataFromDb,
+            models,
+        );
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Found ${subscriptions.length} active subscriptions`,
+        );
+
+        if (subscriptions.length === 0) {
+            return result;
+        }
+
+        // Group subscriptions by parent_id
+        const groupedByParent: Map<string, any[]> = new Map();
+        for (const subscription of subscriptions) {
+            const parentId = subscription.parent_id?.toString();
+            if (!parentId) continue;
+
+            if (!groupedByParent.has(parentId)) {
+                groupedByParent.set(parentId, []);
+            }
+            groupedByParent.get(parentId)!.push(subscription);
+        }
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Found ${groupedByParent.size} unique parents`,
+        );
+
+        // Process each group with duplicates
+        for (const [parentId, parentSubscriptions] of groupedByParent) {
+            if (parentSubscriptions.length <= 1) {
+                // No duplicates, skip
+                continue;
+            }
+
+            console.log(
+                `[cleanupDuplicateActiveSubscriptions] Parent ${parentId} has ${parentSubscriptions.length} active subscriptions`,
+            );
+
+            // Sort by createdAt descending (most recent first)
+            parentSubscriptions.sort(
+                (a, b) =>
+                    new Date(b.createdAt).getTime() -
+                    new Date(a.createdAt).getTime(),
+            );
+
+            // Keep the first one (most recent), cancel the rest
+            const keeper = parentSubscriptions[0];
+            const duplicates = parentSubscriptions.slice(1);
+
+            console.log(
+                `[cleanupDuplicateActiveSubscriptions] Keeping most recent subscription: ${keeper._id}`,
+            );
+
+            // Cancel duplicates
+            for (const duplicate of duplicates) {
+                try {
+                    const now = new Date();
+
+                    await updateItemFromDb({
+                        category: "subscriptions",
+                        id: duplicate._id.toString(),
+                        data: { status: "cancelled", cancelAt: now },
+                        models,
+                    });
+
+                    // Broadcast update via websocket
+                    await secureBroadcast({
+                        event: "category:itemUpdated",
+                        category: "subscriptions",
+                        itemId: duplicate._id.toString(),
+                        tenantId: duplicate.parent_id.toString(),
+                    });
+
+                    console.log(
+                        `[cleanupDuplicateActiveSubscriptions] Cancelled duplicate subscription: ${duplicate._id}`,
+                    );
+
+                    result.processed++;
+                } catch (error) {
+                    console.error(
+                        `[cleanupDuplicateActiveSubscriptions] Failed to cancel subscription ${duplicate._id}:`,
+                        error,
+                    );
+                    result.failed++;
+                    result.errors.push({
+                        subscriptionId: duplicate._id,
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : "Unknown error",
+                    });
+                }
+            }
+
+            // Update tenant status based on keeper's plan (paused for free, active for paid)
+            try {
+                await updateTenantStatusFromPlan(
+                    {
+                        planId: keeper.planId?.toString(),
+                        tenantId: parentId,
+                        models,
+                    },
+                    { getDataFromDb, updateItemFromDb, secureBroadcast },
+                );
+            } catch (error) {
+                console.error(
+                    `[cleanupDuplicateActiveSubscriptions] Failed to update tenant ${parentId} status:`,
+                    error,
+                );
+                // Don't add to failed count - subscription cleanup succeeded
+            }
+        }
+
+        console.log(
+            `[cleanupDuplicateActiveSubscriptions] Complete. Processed: ${result.processed}, Failed: ${result.failed}`,
+        );
+
+        return result;
+    } catch (error) {
+        console.error(
+            "[cleanupDuplicateActiveSubscriptions] Fatal error:",
+            error,
+        );
+        throw error;
     }
 }

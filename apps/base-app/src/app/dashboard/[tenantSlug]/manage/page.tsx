@@ -33,7 +33,7 @@ function OptionsPage() {
         "system.merchantAccounts",
         setSystemMerchantAccounts,
         false,
-        null
+        null,
     );
 
     // Get PayPal client ID from first connected merchant account
@@ -43,23 +43,23 @@ function OptionsPage() {
     // Get related items configuration
     const relatedItems = useMemo(
         () => config["tenants"]?.forms?.update?.related || [],
-        [config]
+        [config],
     );
 
     const showAtMainItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => item.showAtMain || item.showAtMainTop
+                (item: any) => item.showAtMain || item.showAtMainTop,
             ),
-        [relatedItems]
+        [relatedItems],
     );
 
     const regularTabItems = useMemo(
         () =>
             relatedItems.filter(
-                (item: any) => !item.showAtMain && !item.showAtMainTop
+                (item: any) => !item.showAtMain && !item.showAtMainTop,
             ),
-        [relatedItems]
+        [relatedItems],
     );
 
     // Load data for showAtMain/showAtMainTop items
@@ -86,7 +86,7 @@ function OptionsPage() {
                     };
                     const { data } = await getAllItems(item.name, filter);
                     result[item.name] = data || [];
-                })
+                }),
             );
 
             setMainRelatedData(result);
@@ -114,7 +114,7 @@ function OptionsPage() {
         }
 
         const activeTabItem = regularTabItems.find(
-            (item: any) => item.name === activeTab
+            (item: any) => item.name === activeTab,
         );
 
         if (!activeTabItem) {
@@ -158,7 +158,7 @@ function OptionsPage() {
             showNotification(result);
             return result;
         },
-        [activeTenant, existingValues?._id, showNotification]
+        [activeTenant, existingValues?._id, showNotification],
     );
 
     const getRelatedItemsAndOrderByPosition = useCallback((relatedItems) => {
@@ -169,8 +169,8 @@ function OptionsPage() {
                 item?.showAtMainTop
                     ? "showAtMainTop"
                     : item?.showAtMain
-                    ? "showAtMain"
-                    : "regular"
+                      ? "showAtMain"
+                      : "regular"
             ].push(item);
         });
 
@@ -182,7 +182,7 @@ function OptionsPage() {
             relatedItems.length > 0
                 ? getRelatedItemsAndOrderByPosition(relatedItems)
                 : [],
-        [relatedItems, getRelatedItemsAndOrderByPosition]
+        [relatedItems, getRelatedItemsAndOrderByPosition],
     );
 
     const content = (

@@ -1,6 +1,10 @@
 import { Schema, model, models, Types } from "mongoose";
+import {
+    MembershipStatusValues,
+    MembershipStatus,
+} from "@moix197/helpers";
 
-export type MembershipStatus = "active" | "invited";
+export type UserTenantStatus = MembershipStatus;
 
 export interface UserTenantDoc {
     _id: Types.ObjectId;
@@ -8,7 +12,7 @@ export interface UserTenantDoc {
     tenantId: Types.ObjectId; // ref Tenant
     display: { name?: string; email?: string; phone?: string };
     role: string; // validated against allowed roles elsewhere
-    status: MembershipStatus; // invited|active
+    status: MembershipStatus; // invited|active|paused|banned
     createdAt: Date;
     updatedAt: Date;
 }
@@ -29,7 +33,7 @@ const UserTenantSchema = new Schema<UserTenantDoc>(
         role: { type: String, required: true, trim: true },
         status: {
             type: String,
-            enum: ["active", "banned", "paused", "invited"],
+            enum: MembershipStatusValues,
             default: "invited",
         },
     },

@@ -1,14 +1,21 @@
 import {
     initializeQueues,
     QueueManager,
-    QUEUE_NAMES,
 } from "@moix197/queue/server";
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
+import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
+import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { basicModels } from "@/data/models/models";
+import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb } from "@moix197/db/server";
+import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
+import incomingEmailsConfig from "@/data/config/incomingEmails";
+import aiEmailConfig from "@/data/config/aiEmailConfig";
+import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
 import {
     initializeEmailWorkers,
     initializeScheduledJobWorkers,
+    SCHEDULED_QUEUE,
 } from "@moix197/mailer/server";
 
 // Singleton flag to ensure workers only initialize once
@@ -28,7 +35,7 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
     console.log("[Setup] Cleaning old scheduled jobs before re-registering...");
 
     try {
-        await QueueManager.removeAllRepeatingJobs(QUEUE_NAMES.SCHEDULED);
+        await QueueManager.removeAllRepeatingJobs(SCHEDULED_QUEUE);
     } catch (error) {
         console.error("[Setup] Failed to clean old jobs:", error);
         // Continue anyway - first startup won't have old jobs to remove
@@ -54,7 +61,7 @@ async function registerScheduledJobs(systemTenantId: string): Promise<void> {
 
             // Register recurring job with BullMQ
             await QueueManager.addRecurringJob(
-                QUEUE_NAMES.SCHEDULED,
+                job.queueName || SCHEDULED_QUEUE,
                 job.name,
                 {
                     jobType: job.jobType,
@@ -142,6 +149,33 @@ function setupWorkers() {
                 await initializeEmailWorkers();
 
                 console.log("[Setup] Email workers initialized");
+
+                // Initialize email ingest worker (Gmail)
+                const emailIntegrationsConfig = getEmailIntegrationsConfig();
+                initializeEmailIngestWorker({
+                    getDataFromDb,
+                    updateItemFromDb,
+                    addItemToDb,
+                    sendEmails,
+                    models: basicModels,
+                    afterNewHooks: incomingEmailsConfig.afterNew,
+                    ingestionFilters: emailIntegrationsConfig.ingestionFilters,
+                });
+
+                console.log("[Setup] Email ingest worker initialized");
+
+                // Initialize AI pipeline worker
+                initializeAiPipelineWorker({
+                    getDataFromDb,
+                    updateItemFromDb,
+                    addItemToDb,
+                    findOneAndUpdateInDb,
+                    deleteItemFromDb,
+                    models: basicModels,
+                    pipelineConfig: aiEmailConfig,
+                });
+
+                console.log("[Setup] AI pipeline worker initialized");
 
                 // Initialize scheduled job workers
                 /*await initializeScheduledJobWorkers({

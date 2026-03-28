@@ -23,7 +23,10 @@ import interests from "./interests";
 import memberships from "./memberships";
 import addons from "./addons";
 import applied_addons from "./applied_addons";
+import applied_expenses from "./applied_expenses";
 import applied_plans from "./applied_plans";
+import deliverables from "./deliverables";
+import applied_deliverables from "./applied_deliverables";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
@@ -31,6 +34,10 @@ import relationships from "./relationships";
 import homeWeddings from "./home_weddings";
 import homeGyms from "./home_gyms";
 import homeSystem from "./home_system";
+import emailIntegrations from "./emailIntegrations";
+import incomingEmails from "./incomingEmails";
+import aiEmailDrafts from "./aiEmailDrafts";
+import discardedEmails from "./discardedEmails";
 
 const basicConfigs = {
     books,
@@ -59,10 +66,17 @@ const basicConfigs = {
     notifications,
     addons,
     applied_addons,
+    applied_expenses,
     applied_plans,
+    deliverables,
+    applied_deliverables,
     filterPresets,
     fileSystem,
     relationships,
+    emailIntegrations,
+    incomingEmails,
+    aiEmailDrafts,
+    discardedEmails,
 };
 
 const dashboardConfig = {
@@ -88,16 +102,23 @@ const dashboardConfig = {
         notifications,
         addons,
         applied_addons,
+        applied_expenses,
         applied_plans,
         filterPresets,
         fileSystem,
         relationships,
+        emailIntegrations,
+        incomingEmails,
+        aiEmailDrafts,
+        discardedEmails,
     },
     weddings: {
         projects: videography_projects,
         tasks: wedding_videography_tasks,
         weddings,
         interests,
+        deliverables,
+        applied_deliverables,
     },
     system: { books },
     gyms: { transactions },

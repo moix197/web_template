@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { useDashboardData } from "../../hooks/useDashboardData";
+import React, { useMemo } from "react";
+import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
 import { getByPath } from "@moix197/helpers";
+import { WidgetSkeleton } from "./WidgetSkeleton";
 
 interface UpcomingItemsWidgetProps {
     title: string;
@@ -25,17 +26,14 @@ export function UpcomingItemsWidget({
     displayFields,
     linkPattern,
 }: UpcomingItemsWidgetProps) {
-    const [items, setItems] = useState<any>(null);
-
-    // Fetch data using existing hook
-    useDashboardData(category, setItems, false, null, filters);
+    const state = useWidgetData(category, filters);
 
     // Sort by date field (upcoming = future dates first, sorted ascending)
     const displayItems = useMemo(() => {
-        if (!items || items.length === 0) return [];
+        if (state.status !== "loaded") return [];
 
         const now = new Date();
-        const sorted = [...items]
+        const sorted = [...state.data]
             .filter((item) => {
                 const dateValue = getByPath(item, dateField);
                 if (!dateValue) return false;
@@ -50,9 +48,21 @@ export function UpcomingItemsWidget({
             .slice(0, limit);
 
         return sorted;
-    }, [items, dateField, limit]);
+    }, [state, dateField, limit]);
 
-    const isEmpty = displayItems.length === 0;
+    if (state.status === "loading") {
+        return (
+            <SectionBorder title={title} collapsible={true}>
+                <WidgetSkeleton
+                    variant="table"
+                    rows={Math.min(limit, 3)}
+                />
+            </SectionBorder>
+        );
+    }
+
+    const isEmpty =
+        state.status === "empty" || displayItems.length === 0;
 
     return (
         <SectionBorder title={title} collapsible={true}>

@@ -9,6 +9,7 @@ import {
     SolidButton,
 } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
+import { signOut } from "next-auth/react";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
@@ -43,7 +44,7 @@ export default function TenantLayout({
         false,
         session?.user?.id && activeTenant?._id
             ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null
+            : null,
     );
 
     const userTenantId = currentUserTenant?.[0]?._id;
@@ -71,7 +72,7 @@ export default function TenantLayout({
     const currentItem =
         currentItemId && currentCategory && dashboardContext?.[currentCategory]
             ? dashboardContext[currentCategory]?.find(
-                  (item: any) => item._id === currentItemId
+                  (item: any) => item._id === currentItemId,
               )
             : null;
 
@@ -84,10 +85,21 @@ export default function TenantLayout({
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications || []}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
+                    user={session?.user ? {
+                        name: session.user.name,
+                        email: session.user.email,
+                        image: session.user.image,
+                    } : undefined}
+                    onUserSettingsClick={() => {
+                        if (activeTenant?.slug && userTenantId) {
+                            router.push(`/dashboard/${activeTenant.slug}/userTenants/${userTenantId}`);
+                        }
+                    }}
+                    onLogout={() => signOut()}
                 />
 
                 {/* Frozen Workspace Alert */}
-                {activeTenant?.status === "disabled" && (
+                {activeTenant?.status === "paused" && (
                     <div className="px-4 md:px-6 pt-4">
                         <AlertBanner
                             type="warning"
@@ -104,7 +116,7 @@ export default function TenantLayout({
                                 <SolidButton
                                     onClick={() =>
                                         router.push(
-                                            `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`
+                                            `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`,
                                         )
                                     }
                                     className="whitespace-nowrap mt-4  sm:w-auto"

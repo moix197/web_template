@@ -59,7 +59,7 @@ const filterPresets = {
                     name: "name",
                     label: "Preset Name",
                     type: "text",
-                    validation: "letters",
+                    validation: "text",
                     placeholder: "e.g., High Priority Tasks",
                     required: true,
                 },
@@ -103,7 +103,7 @@ const filterPresets = {
                     name: "name",
                     label: "Preset Name",
                     type: "text",
-                    validation: "letters",
+                    validation: "text",
                 },
                 {
                     name: "isDefault",

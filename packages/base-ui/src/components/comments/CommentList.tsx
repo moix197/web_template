@@ -49,7 +49,7 @@ export function CommentList({
     // Sort comments newest first
     const sortedComments = [...comments].sort(
         (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
     return (

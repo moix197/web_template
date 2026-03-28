@@ -102,10 +102,10 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
 );
 
 // Indexes for performance
-AppliedPlanSchema.index({ tenantId: 1, scopeId: 1 }); // Get plan for a scope
+AppliedPlanSchema.index({ tenantId: 1, scope: 1, scopeId: 1 }); // Get plan for a scope
 AppliedPlanSchema.index({ tenantId: 1, planId: 1 }); // Analytics per plan type
 AppliedPlanSchema.index({ tenantId: 1, status: 1 }); // Filter by status
-AppliedPlanSchema.index({ tenantId: 1, scopeId: 1, status: 1 }); // Active plan for scope
+AppliedPlanSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 }); // Active plan for scope
 
 // Pre-save hook to compute totalPrice from base pricing
 

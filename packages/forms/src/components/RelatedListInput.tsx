@@ -9,7 +9,7 @@ import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaUserMinus } from "@react-icons/all-files/fa/FaUserMinus";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaEdit } from "@react-icons/all-files/fa/FaEdit";
-import { postCall } from "@moix197/base-ui";
+import { postCall, shouldShowAction, useCustomActionHandler } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { getNestedValue } from "@moix197/helpers";
 import FormDrawer from "./FormDrawer";
@@ -51,11 +51,12 @@ function RelatedListInput({
     const [openModal, setOpenModal] = useState(false);
     const [newItemTrigger, setNewItemTrigger] = useState<any>(null);
     const [showInlineForm, setShowInlineForm] = useState(false);
-    const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>(
-        {}
-    );
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
     const { showNotification } = useNotificationActions();
+    const { handleAction: handleActionFromHook, loadingItems } = useCustomActionHandler({
+        activeTenantId,
+        category,
+    });
 
     const itemCount = existingValues?.length || 0;
 
@@ -66,75 +67,17 @@ function RelatedListInput({
         config?.[category]?.data?.pluralName || `${singularName}s`;
 
     async function handleAction(item: any, action: any): Promise<void> {
-        const itemId = item._id;
-
         // Edit action - toggle inline form open/closed, no API call
         if (action.actionType === "edit") {
-            // Toggle: if already editing this item, close it; otherwise open it
-            setEditingItemId(editingItemId === itemId ? null : itemId);
+            setEditingItemId(editingItemId === item._id ? null : item._id);
             return;
         }
-
-        setLoadingItems((prev) => ({ ...prev, [itemId]: true }));
-
-        try {
-            let result;
-
-            if (action.actionType === "updateField") {
-                // Update specific field
-                const updatedData = {
-                    ...item,
-                    [action.field]: action.value,
-                };
-
-                result = await postCall("/api/update", {
-                    data: updatedData,
-                    category,
-                    id: itemId,
-                    activeTenant: { _id: activeTenantId },
-                });
-            } else if (action.actionType === "delete") {
-                // Delete item
-                result = await postCall("/api/delete", {
-                    category,
-                    id: itemId,
-                    activeTenant: { _id: activeTenantId },
-                });
-            }
-
-            showNotification(result);
-
-            // Websocket handles data refresh automatically - no need to call updateCb
-        } catch (error) {
-            showNotification({
-                err: true,
-                message: `Error performing action on ${singularName.toLowerCase()}`,
-            });
-        } finally {
-            setLoadingItems((prev) => ({ ...prev, [itemId]: false }));
-        }
-    }
-
-    // Check if action should be shown based on showWhen condition
-    function shouldShowAction(item: any, action: any): boolean {
-        if (!action.showWhen) return true;
-
-        const fieldValue = getNestedValue(item, action.showWhen.field);
-
-        if (action.showWhen.equals !== undefined) {
-            return fieldValue === action.showWhen.equals;
-        }
-
-        if (action.showWhen.notEquals !== undefined) {
-            return fieldValue !== action.showWhen.notEquals;
-        }
-
-        return true;
+        await handleActionFromHook(item, action);
     }
 
     // Get status badge variant (configurable or default)
     function getStatusVariant(
-        status: string
+        status: string,
     ): "warning" | "success" | "failure" | "gray" {
         const statusColors = relatedItem?.statusColors || {};
 
@@ -248,7 +191,7 @@ function RelatedListInput({
 
                                             const value = getNestedValue(
                                                 item,
-                                                field.value
+                                                field.value,
                                             );
 
                                             return (
@@ -263,7 +206,7 @@ function RelatedListInput({
                                                     "status" ? (
                                                         <Badge
                                                             color={getStatusVariant(
-                                                                value
+                                                                value,
                                                             )}
                                                             className="text-xs"
                                                         >
@@ -276,7 +219,7 @@ function RelatedListInput({
                                                     )}
                                                 </div>
                                             );
-                                        }
+                                        },
                                     )}
                                 </div>
 
@@ -285,29 +228,31 @@ function RelatedListInput({
                                     <div className="flex flex-col sm:flex-row gap-2 ml-4">
                                         {relatedItem.customActions
                                             .filter((action: any) =>
-                                                shouldShowAction(item, action)
+                                                shouldShowAction(item, action),
                                             )
                                             .map(
                                                 (
                                                     action: any,
-                                                    actionIndex: number
+                                                    actionIndex: number,
                                                 ) => {
                                                     const IconComponent =
-                                                        iconMap[action.icon];
+                                                        typeof action.icon === "string"
+                                                            ? iconMap[action.icon]
+                                                            : action.icon;
                                                     return (
                                                         <SolidButton
                                                             key={actionIndex}
                                                             className={`py-2 px-3 h-auto ${
                                                                 action.color
                                                                     ? getButtonColor(
-                                                                          action.color
+                                                                          action.color,
                                                                       )
                                                                     : "bg-gray-700 hover:bg-gray-600"
                                                             }`}
                                                             onClick={() =>
                                                                 handleAction(
                                                                     item,
-                                                                    action
+                                                                    action,
                                                                 )
                                                             }
                                                             isLoading={
@@ -339,7 +284,7 @@ function RelatedListInput({
                                                                         ?.closeText,
                                                                 actionColor:
                                                                     getButtonColor(
-                                                                        action.color
+                                                                        action.color,
                                                                     ),
                                                             }}
                                                         >
@@ -348,7 +293,7 @@ function RelatedListInput({
                                                             )}
                                                         </SolidButton>
                                                     );
-                                                }
+                                                },
                                             )}
                                     </div>
                                 )}
@@ -378,7 +323,7 @@ function RelatedListInput({
                                                     activeTenant: {
                                                         _id: activeTenantId,
                                                     },
-                                                }
+                                                },
                                             );
                                             showNotification(result);
                                             if (!result?.err) {

@@ -1,18 +1,4 @@
-import type { QueueConfig, AddJobOptions } from "./types";
-
-// ============================================================================
-// Queue Names Registry
-// ============================================================================
-
-export const QUEUE_NAMES = {
-    SUBSCRIPTION: "subscriptions",
-    EMAIL: "emails",
-    NOTIFICATION: "notifications",
-    CLEANUP: "cleanup",
-    SCHEDULED: "scheduled",
-} as const;
-
-export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+import type { QueueConfig, AddJobOptions, TenantFairnessConfig } from "./types";
 
 // ============================================================================
 // Default Queue Configuration
@@ -28,32 +14,6 @@ export const getQueueConfig = (): QueueConfig => {
             // Containerized Redis has no password, db defaults to 0, no TLS
             maxRetriesPerRequest: null, // Required for BullMQ
             enableReadyCheck: false,
-        },
-        workers: {
-            subscription: {
-                concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_SUBSCRIPTION || "5"
-                ),
-            },
-            email: {
-                concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_EMAIL || "10"
-                ),
-                limiter: {
-                    max: 100, // Max 100 emails
-                    duration: 60000, // Per minute
-                },
-            },
-            notification: {
-                concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_NOTIFICATION || "10"
-                ),
-            },
-            scheduled: {
-                concurrency: parseInt(
-                    process.env.QUEUE_CONCURRENCY_SCHEDULED || "5"
-                ),
-            },
         },
         defaultJobOptions: {
             attempts: parseInt(process.env.QUEUE_MAX_RETRIES || "3"),
@@ -92,10 +52,21 @@ export const DEFAULT_JOB_OPTIONS: AddJobOptions = {
 };
 
 // ============================================================================
+// Tenant Fairness Defaults
+// ============================================================================
+
+export const TENANT_FAIRNESS_DEFAULTS: TenantFairnessConfig = {
+    maxConcurrentPerTenant: 1,
+    delayWhenThrottled: 30_000,
+    ttlSeconds: 600,
+};
+
+// ============================================================================
 // Cron Patterns for Scheduled Jobs
 // ============================================================================
 
 export const CRON_PATTERNS = {
+    EVERY_1_MINUTES: "*/1 * * * *",
     EVERY_5_MINUTES: "*/5 * * * *",
     EVERY_15_MINUTES: "*/15 * * * *",
     HOURLY: "0 * * * *",

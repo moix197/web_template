@@ -1,0 +1,65 @@
+import { isConnected } from "@moix197/helpers";
+import type { ConnectionStatus } from "@moix197/helpers";
+import { renewWatch } from "./providers/gmail/watchManager";
+
+export interface RenewExpiringWatchesConfig {
+    getDataFromDb: Function;
+    updateItemFromDb: Function;
+    models: any;
+}
+
+/**
+ * Find all connected integrations with watchExpiry within the next 24 hours
+ * and renew their Gmail Pub/Sub watch subscriptions.
+ *
+ * Processes all matching integrations; logs and continues on per-integration errors.
+ */
+export async function renewExpiringWatches(
+    config: RenewExpiringWatchesConfig
+): Promise<void> {
+    const { getDataFromDb, updateItemFromDb, models } = config;
+
+    const cutoff = new Date(Date.now() + 24 * 60 * 60 * 1000); // now + 24h
+
+    const integrations = await getDataFromDb({
+        category: "emailIntegrations",
+        data: { watchExpiry: { $lt: cutoff } },
+        models,
+    });
+
+    if (!integrations || integrations.length === 0) {
+        console.log("[RenewExpiringWatches] No integrations due for renewal");
+        return;
+    }
+
+    for (const integration of integrations) {
+        if (!isConnected(integration.status as ConnectionStatus)) {
+            console.log(
+                `[RenewExpiringWatches] Skipping disconnected integration ${integration._id}`
+            );
+            continue;
+        }
+
+        try {
+            const watchResult = await renewWatch(integration.credentials);
+            await updateItemFromDb({
+                category: "emailIntegrations",
+                id: integration._id.toString(),
+                data: {
+                    historyId: watchResult.historyId,
+                    watchExpiry: watchResult.watchExpiry,
+                },
+                models,
+            });
+            console.log(
+                `[RenewExpiringWatches] Renewed watch for integration ${integration._id}, expires ${watchResult.watchExpiry.toISOString()}`
+            );
+        } catch (err) {
+            console.error(
+                `[RenewExpiringWatches] Failed to renew watch for integration ${integration._id}:`,
+                err
+            );
+            // Continue with remaining integrations
+        }
+    }
+}

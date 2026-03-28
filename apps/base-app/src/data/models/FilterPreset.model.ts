@@ -41,7 +41,7 @@ const FilterPresetSchema = new Schema<FilterPresetDoc>(
             required: true,
             ref: "Tenant",
         },
-        seqId: { type: Number, required: true, index: true },
+        seqId: { type: Number, required: true },
 
         // Future team presets
         isShared: { type: Boolean, default: false },
@@ -65,6 +65,7 @@ FilterPresetSchema.index(
         partialFilterExpression: { isDefault: true },
     }
 );
+FilterPresetSchema.index({ tenantId: 1, seqId: 1 });
 
 // Auto-generate seqId
 FilterPresetSchema.pre("validate", async function (next) {

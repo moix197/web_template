@@ -72,6 +72,11 @@ function RelatedItemWithList({
             isRelated={true}
             newItemCb={createNew}
             activeTenantId={activeTenantId}
+            displayMode={relatedItem?.itemsTable?.displayMode}
+            allowDisplayModeToggle={relatedItem?.itemsTable?.allowDisplayModeToggle}
+            groupBy={relatedItem?.itemsTable?.groupBy}
+            groupOrder={relatedItem?.itemsTable?.groupOrder}
+            allowGroupToggle={relatedItem?.itemsTable?.allowGroupToggle}
         ></ArrayList>
     ) : relatedItem?.values?.length > 0 ? (
         <MainWithTabs

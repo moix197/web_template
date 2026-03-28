@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
 
@@ -14,7 +15,7 @@ async function getSystemData(req: Request): Promise<any> {
     ];
 
     if (!validSystemCategories.includes(category)) {
-        throw new Error("Invalid category provided");
+        throw new UserFacingError("Invalid category provided");
     }
 
     const dataFromDb = await getDataFromDb({

@@ -8,4 +8,5 @@ export * from "./provider";
 export * from "./subscription";
 export * from "./subscriptionQueries";
 export * from "./subscriptionLifecycle";
+export * from "./tenantStatus";
 export * from "./webhook";

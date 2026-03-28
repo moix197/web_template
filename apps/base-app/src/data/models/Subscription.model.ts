@@ -103,10 +103,14 @@ const subscriptionSchema = new Schema(
             // When subscription should activate (for downgrades scheduled for future)
         },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
-subscriptionSchema.index({ tenantId: 1, parentModel: 1, parent_id: 1 });
+// Prevent two active subscriptions for the same tenant (race condition guard)
+subscriptionSchema.index(
+    { tenantId: 1, parentModel: 1, parent_id: 1 },
+    { unique: true, partialFilterExpression: { status: "active" } }
+);
 /*subscriptionSchema.pre(/^find/, function (next) {
     (this as any).populate({ path: "planId", select: "name" });
     next();

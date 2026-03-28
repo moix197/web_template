@@ -1,0 +1,155 @@
+# @moix197/ai
+
+Provider-agnostic AI service — classification, generation, and validation via LLM. Any consumer can define their own intents, format their own context, and get intelligent responses back without coupling to a specific domain (email, chat, etc.).
+
+---
+
+## Exports
+
+Two entry points:
+
+| Import path | Use case |
+|---|---|
+| `@moix197/ai` | Types only — safe in client and server |
+| `@moix197/ai/server` | LLM client, classification, generation, validation — **server only** |
+
+Never import `@moix197/ai/server` in client components.
+
+---
+
+## API / Available Methods & Components
+
+### Config
+
+| Export | Description |
+|---|---|
+| `setAiConfig(config: AiConfig)` | Initialize the config singleton — must be called before any LLM call |
+| `getAiConfig(): AiConfig` | Retrieve the current config |
+
+### LLM Client
+
+| Export | Description |
+|---|---|
+| `createLlmClient(config)` | Creates a provider-agnostic LLM client (OpenAI-compatible API) |
+| `requestJsonCompletion<T>(client, prompt, options)` | Sends a prompt to the LLM and parses a structured JSON response. Rethrows network errors (429, timeout); returns `{ parsed: null }` on JSON parse failure |
+
+### AI Functions
+
+| Export | Description |
+|---|---|
+| `classify(input, client, model)` | Classifies text against consumer-provided `IntentDefinition[]`. Temperature: `0.1` |
+| `generateResponse(input, client, model)` | Generates a response given content + `ContextBlock[]` + instructions. Temperature: `0.3` |
+| `validateResponse(result, config)` | Checks confidence threshold, response length, banned phrases, and prompt injection signals |
+| `runPipeline(input, client, options?)` | Default classify → generate → validate chain. Optional `skipIntents` to short-circuit generation |
+
+### Prompt Builders
+
+| Export | Description |
+|---|---|
+| `buildClassificationPrompt(input, intents)` | Builds a system/user prompt pair for classification |
+| `buildGenerationPrompt(input)` | Builds a system/user prompt pair for generation |
+
+---
+
+## Types
+
+| Type | Description |
+|---|---|
+| `AiConfig` | LLM connection config (`apiKey`, `baseUrl`) |
+| `LlmPrompt` | System + user prompt pair |
+| `LlmJsonResult<T>` | Structured JSON completion result (`parsed`, `tokensUsed`, `raw`) |
+| `LlmClient` | OpenAI-compatible client instance |
+| `IntentDefinition` | Consumer-defined intent (`name`, `description`) |
+| `ClassifyInput` | Input for classification (`text`, `from?`, `subject?`, `hints?`, `intents`) |
+| `ClassificationResult` | Classification output (`intent`, `confidence`, `language`, `tokensUsed`) |
+| `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?`) |
+| `GenerateInput` | Input for generation (`content`, `subject?`, `from?`, `context?`, `instructions`, `businessName?`, `language?`, `attachmentNote?`) |
+| `GenerationResult` | Generation output (`response`, `summary`, `suggestedActions`, `confidence`, `tokensUsed`) |
+| `PolicyViolation` | Validation violation (`type`, `message`) |
+| `ValidationConfig` | Validation settings (`confidenceThreshold`, `minResponseLength?`, `maxResponseLength?`, `bannedPhrases?`) |
+| `PipelineInput` | Full pipeline input (classify + generate + validate configs) |
+| `PipelineResult` | Pipeline output (classification + generation + violations) |
+
+---
+
+## Consumer Guide
+
+### 1. Initialize config at startup
+
+```typescript
+import { setAiConfig } from "@moix197/ai/server";
+
+setAiConfig({
+    apiKey: process.env.AI_LLM_API_KEY!,
+    baseUrl: process.env.AI_LLM_BASE_URL!,
+});
+```
+
+### 2. Define your intents
+
+```typescript
+import type { IntentDefinition } from "@moix197/ai";
+
+const MY_INTENTS: IntentDefinition[] = [
+    { name: "question", description: "User asking a question" },
+    { name: "complaint", description: "User expressing dissatisfaction" },
+    { name: "praise", description: "User sharing positive feedback" },
+];
+```
+
+### 3. Build context blocks from your domain data
+
+```typescript
+import type { ContextBlock } from "@moix197/ai";
+
+const context: ContextBlock[] = [
+    { label: "Customer Info", content: JSON.stringify(customer), trusted: true },
+    { label: "Message History", content: formatHistory(thread), trusted: false },
+];
+```
+
+Blocks with `trusted: false` are wrapped in `[BEGIN UNTRUSTED CONTENT]` markers in the prompt to guard against prompt injection.
+
+### 4. Call individual functions or use the pipeline
+
+```typescript
+import { createLlmClient, classify, generateResponse, validateResponse } from "@moix197/ai/server";
+
+const client = createLlmClient({ apiKey, baseUrl });
+
+// Individual calls
+const classification = await classify({ text, intents: MY_INTENTS }, client, model);
+const generation = await generateResponse({ content: text, context, instructions: "Be helpful" }, client, model);
+const violations = validateResponse(generation, { confidenceThreshold: 0.6 });
+
+// Or use the default pipeline
+import { runPipeline } from "@moix197/ai/server";
+const result = await runPipeline(pipelineInput, client, { skipIntents: ["spam"] });
+```
+
+---
+
+## Error Contract
+
+- **Network errors** (429, timeout) — rethrown as-is. The caller (or orchestrator) handles retries and fallback logic.
+- **JSON parse failures** (LLM returned non-JSON or malformed JSON) — `requestJsonCompletion` returns `{ parsed: null, tokensUsed, raw }`. `classify` and `generateResponse` return a zero-confidence fallback result.
+
+---
+
+## Testing
+
+```bash
+cd packages/ai
+npm test
+```
+
+Tests live in `src/__tests__/`. All tests use DI mocks — no real LLM calls.
+
+| File | Covers |
+|---|---|
+| `completion.test.ts` | JSON parsing, fallback on malformed JSON, token counting, network error propagation |
+| `classify.test.ts` | Valid classification, invalid intent fallback, missing fields, temperature is 0.1 |
+| `generate.test.ts` | Valid generation, fallback, context formatting, temperature is 0.3 |
+| `validate.test.ts` | Confidence threshold, length checks, prompt injection signals, banned phrases |
+| `classificationPrompt.test.ts` | Prompt structure with consumer-provided intents |
+| `generationPrompt.test.ts` | Prompt structure with context blocks, untrusted content markers |

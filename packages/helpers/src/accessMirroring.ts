@@ -388,11 +388,11 @@ async function applyMembershipOperation(
     const { targetCategory, targetId, operation: op, users } = operation;
 
     // Apply operation for each user
-    for (const userId of users) {
+    for (const userTenantId of users) {
         const membershipData: MembershipData = {
             scope: targetCategory,
             scopeId: targetId,
-            userId: userId,
+            userTenantId: userTenantId,
             tenantId: tenantId,
             direct: false, // Inherited access from source
         };

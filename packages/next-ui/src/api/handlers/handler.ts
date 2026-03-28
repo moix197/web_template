@@ -1,5 +1,6 @@
-// filepath: /path/to/handler.ts
 import { NextResponse } from "next/server";
+import { sanitizeDbError } from "./sanitizeDbError";
+import { resolveErrorStatus } from "./resolveErrorStatus";
 
 type HandlerFunction = (req: Request) => Promise<any>;
 
@@ -16,11 +17,7 @@ function apiHandler(handlers: Handlers) {
 
         if (!handlers[method]) {
             return NextResponse.json(
-                {
-                    err: true,
-                    message: "Method Not Allowed",
-                    error: new Error("Method Not Allowed"),
-                },
+                { err: true, message: "Method Not Allowed" },
                 { status: 405 }
             );
         }
@@ -32,17 +29,13 @@ function apiHandler(handlers: Handlers) {
                 ...result,
             });
         } catch (error) {
-            console.log("error", error);
-            const err = error as Error;
+            console.error("error", error);
             return NextResponse.json(
                 {
                     err: true,
-                    message: err.message
-                        ? err.message
-                        : "An error occurred, please try again later",
-                    error: err,
+                    message: sanitizeDbError(error),
                 },
-                { status: 500 }
+                { status: resolveErrorStatus(error) }
             );
         }
     };

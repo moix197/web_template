@@ -1,7 +1,8 @@
 // Scheduled Job Worker for BullMQ
 // Handles global recurring jobs (daily digests, cleanup tasks, etc.)
 
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import { QueueManager } from "@moix197/queue/server";
+import { SCHEDULED_QUEUE } from "../constants";
 import {
     sendDailyNotificationDigest,
     sendDailyTasksDigest,
@@ -17,7 +18,7 @@ interface ScheduledJobWorkerConfig {
 /**
  * Scheduled job data structure
  */
-export interface ScheduledJobData {
+export interface ScheduledEmailJobData {
     jobType: string; // Type of job to process
     jobName: string; // Unique job identifier
     data?: Record<string, any>; // Optional job-specific data
@@ -36,7 +37,7 @@ async function scheduledJobProcessor(
     config: ScheduledJobWorkerConfig
 ): Promise<any> {
     const { models, systemTenantId, getDataFromDb } = config;
-    const jobData: ScheduledJobData = job.data;
+    const jobData: ScheduledEmailJobData = job.data;
 
     console.log(
         `[ScheduledJobWorker] Processing job: ${job.id}, type: ${jobData.jobType}, name: ${jobData.jobName}`
@@ -102,7 +103,7 @@ export async function initializeScheduledJobWorkers(
         // Register scheduled job worker with BullMQ
         // Concurrency set to 1 to prevent duplicate digest emails and ensure sequential processing
         QueueManager.registerWorker(
-            QUEUE_NAMES.SCHEDULED,
+            SCHEDULED_QUEUE,
             (job) => scheduledJobProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_SCHEDULED || "1")
         );

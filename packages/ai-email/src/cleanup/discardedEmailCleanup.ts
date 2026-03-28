@@ -1,0 +1,64 @@
+export interface DiscardedEmailCleanupDeps {
+    getDataFromDb: (args: any) => Promise<any>;
+    deleteItemFromDb: (args: any) => Promise<any>;
+    models: any;
+}
+
+export async function discardedEmailCleanup(deps: DiscardedEmailCleanupDeps): Promise<void> {
+    const retentionDays = parseInt(process.env.DISCARD_EMAIL_RETENTION_DAYS ?? "1", 10);
+    const batchSize = parseInt(process.env.DISCARD_CLEANUP_BATCH_SIZE ?? "100", 10);
+    const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+
+    // Cross-tenant query — intentional for system-level cleanup.
+    // Uses dedicated index: { mailboxFolder: 1, aiDraftStatus: 1, receivedAt: 1 }
+    // Only deletes emails with terminal aiDraftStatus to avoid race with active pipeline (H4).
+    const oldEmails: any[] = (await deps.getDataFromDb({
+        category: "incomingEmails",
+        data: {
+            mailboxFolder: "discarded",
+            aiDraftStatus: { $in: ["skipped", "completed", "failed"] },
+            receivedAt: { $lt: cutoff },
+        },
+        models: deps.models,
+        limit: batchSize,
+        sort: { receivedAt: 1 },  // Oldest first for consistent forward progress (M6)
+    })) ?? [];
+
+    if (!oldEmails.length) {
+        console.log("[DiscardedEmailCleanup] No old discarded emails to clean up");
+        return;
+    }
+
+    console.log(`[DiscardedEmailCleanup] Cleaning up ${oldEmails.length} discarded email(s), retention: ${retentionDays}d`);
+
+    for (const email of oldEmails) {
+        const emailId = email._id.toString();
+        try {
+            // Delete child drafts first
+            const drafts: any[] = (await deps.getDataFromDb({
+                category: "aiEmailDrafts",
+                data: { incomingEmailId: emailId, tenantId: email.tenantId },
+                models: deps.models,
+            })) ?? [];
+
+            let allDraftsDeleted = true;
+            for (const draft of drafts) {
+                try {
+                    await deps.deleteItemFromDb({ id: draft._id.toString(), category: "aiEmailDrafts", models: deps.models });
+                } catch (draftErr: any) {
+                    console.warn(`[DiscardedEmailCleanup] Failed to delete draft ${draft._id} for email ${emailId}: ${draftErr?.message}`);
+                    allDraftsDeleted = false;
+                }
+            }
+
+            // Only delete parent email if ALL child drafts were deleted (M5 — no orphaned refs)
+            if (allDraftsDeleted) {
+                await deps.deleteItemFromDb({ id: emailId, category: "incomingEmails", models: deps.models });
+            } else {
+                console.warn(`[DiscardedEmailCleanup] Skipping email ${emailId} deletion — some drafts failed to delete`);
+            }
+        } catch (err: any) {
+            console.warn(`[DiscardedEmailCleanup] Cleanup failed for email ${emailId}: ${err?.message}`);
+        }
+    }
+}

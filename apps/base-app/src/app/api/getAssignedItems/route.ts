@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -11,28 +12,12 @@ import {
 } from "@moix197/helpers/src/visibilitySystem";
 import { buildDataScopeFilter, parseFiltersAndSort, roleHasAnyGlobalVisibility } from "@moix197/helpers";
 
-async function getAssignedItemsRoute(req: Request): Promise<any> {
-    const { searchParams } = new URL(req.url);
-    const category = searchParams.get("category");
-    const activeTenantId = searchParams.get("activeTenantId");
-    const filtersParam = searchParams.get("filters");
-
-    if (!category || !activeTenantId) {
-        throw new Error(
-            "Missing required parameters: category, activeTenantId"
-        );
-    }
-
-    // Parse filters and sorting from URL parameters
-    let { filterQuery, sortObject } = parseFiltersAndSort(filtersParam);
-
-    // Extract memberId from filters if provided
-    const memberId = filterQuery.memberId;
-    // Remove memberId from filterQuery so it doesn't interfere with data filtering
-    delete filterQuery.memberId;
-
-    // SECURITY: Same authentication as getData
-    const { userToken, userTenant } = await requireUserWithRole({
+// IMPORTANT: getAssignedItems uses the actual data category (not "userTenants") as the
+// requireUserWithRole `category` parameter — unlike write routes. Read routes
+// do not write to userTenants; they read data scoped by tenantId. See CLAUDE.md §3.
+async function resolveAuth(req: Request, params: { category: string; activeTenantId: string }) {
+    const { category, activeTenantId } = params;
+    return requireUserWithRole({
         req,
         action: "read",
         allowedSystemRoles: ["owner", "user", "viewer"],
@@ -41,14 +26,18 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         data: { tenantId: activeTenantId },
         populate: { path: "tenantId" },
     });
+}
 
-    // Get category config
-    const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry
-    );
+function resolveContext(
+    params: { category: string; filtersParam: string | null },
+    userTenant: any,
+    userToken: any,
+) {
+    const { category, filtersParam } = params;
+
+    const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[category];
 
-    // SECURITY: Field-level permissions (same as getData)
     const readAllowed = allowedFieldsForAction(
         cfgForCat,
         "read",
@@ -63,64 +52,8 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         }
     );
 
-    // Early return if no fields allowed
-    if (readAllowed.size === 0) {
-        return {
-            result: {
-                message: `No readable fields for ${category}`,
-                value: [],
-                allowed: false,
-            },
-        };
-    }
-
     const select = [...readAllowed, "_id"].join(" ");
 
-    // Determine target user for membership query
-    let targetUserId = userTenant._id; // Default to authenticated user
-
-    if (memberId && memberId !== userTenant._id.toString()) {
-        // Validate memberId exists in this tenant
-        const targetMember = await checkIfItemExistsOnDb({
-            category: "userTenants",
-            data: {
-                _id: memberId,
-                tenantId: activeTenantId,
-            },
-            models: basicModels,
-        });
-
-        if (!targetMember) {
-            throw new Error("Member not found in this tenant");
-        }
-
-        targetUserId = targetMember._id;
-    }
-
-    // Get user's memberships for this category
-    const memberships = await getUserMemberships(
-        {
-            userId: targetUserId,
-            scope: category,
-            tenantId: activeTenantId,
-        },
-        basicModels
-    );
-
-    // Extract scopeIds (items user has access to)
-    const scopeIds = memberships.map((m) => m.scopeId);
-
-    // If no memberships, return empty array
-    if (scopeIds.length === 0) {
-        return {
-            result: {
-                message: `No assigned ${category} found`,
-                value: [],
-            },
-        };
-    }
-
-    // Prepare visibility filtering (same as getData)
     let visibilityContext: VisibilityContext | undefined;
     let visibilityConfig = undefined;
 
@@ -143,18 +76,107 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
         };
     }
 
-    // Build query with membership IDs and filters
-    let queryFilter: Record<string, any> = {
-        _id: { $in: scopeIds }, // Only items with membership
-        ...filterQuery, // Apply user filters (already transformed to MongoDB queries)
-    };
+    const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam);
 
-    // SECURITY: Data scope enforcement (same as getData)
-    queryFilter = buildDataScopeFilter(
+    // Extract memberId from filters — handled separately as membership scope; must not
+    // interfere with the DB data filter passed to getDataFromDb
+    const memberId = filterQuery.memberId;
+    delete filterQuery.memberId;
+
+    return {
+        activeTenantConfigs,
+        cfgForCat,
+        readAllowed,
+        select,
+        visibilityContext,
+        visibilityConfig,
+        filterQuery,
+        memberId,
+        sortObject,
+    };
+}
+
+async function getAssignedItemsRoute(req: Request): Promise<any> {
+    const { searchParams } = new URL(req.url);
+    const category = searchParams.get("category");
+    const activeTenantId = searchParams.get("activeTenantId");
+    const filtersParam = searchParams.get("filters");
+
+    if (!category || !activeTenantId) {
+        throw new UserFacingError("Missing required parameters: category, activeTenantId");
+    }
+
+    const { userToken, userTenant } = await resolveAuth(req, { category, activeTenantId });
+    const {
+        cfgForCat,
+        readAllowed,
+        select,
+        visibilityContext,
+        visibilityConfig,
+        filterQuery,
+        memberId,
+        sortObject,
+    } = resolveContext({ category, filtersParam }, userTenant, userToken);
+
+    if (readAllowed.size === 0) {
+        return {
+            result: {
+                message: `No readable fields for ${category}`,
+                value: [],
+                allowed: false,
+            },
+        };
+    }
+
+    // Determine target user for membership query
+    let targetUserId = userTenant._id;
+
+    if (memberId && memberId !== userTenant._id.toString()) {
+        const targetMember = await checkIfItemExistsOnDb({
+            category: "userTenants",
+            data: {
+                _id: memberId,
+                tenantId: activeTenantId,
+            },
+            models: basicModels,
+        });
+
+        if (!targetMember) {
+            throw new UserFacingError("Member not found in this tenant", 404);
+        }
+
+        targetUserId = targetMember._id;
+    }
+
+    const memberships = await getUserMemberships(
+        {
+            userTenantId: targetUserId,
+            scope: category,
+            tenantId: activeTenantId,
+        },
+        basicModels
+    );
+
+    const scopeIds = memberships.map((m) => m.scopeId);
+
+    if (scopeIds.length === 0) {
+        return {
+            result: {
+                message: `No assigned ${category} found`,
+                value: [],
+            },
+        };
+    }
+
+    // Apply data-scope enforcement after combining membership filter with user filters
+    const queryFilter = buildDataScopeFilter(
         cfgForCat,
         userTenant,
         userToken,
-        queryFilter
+        {
+            _id: { $in: scopeIds },
+            ...filterQuery,
+        }
     );
 
     const modelKey = cfgForCat?.data?.model;

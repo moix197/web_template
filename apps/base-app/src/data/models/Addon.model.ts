@@ -1,6 +1,7 @@
 import { Schema, model, models, Types } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
 import { basicModels } from "./models";
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
 
 export interface AddonDoc {
     _id: Types.ObjectId;
@@ -15,7 +16,7 @@ export interface AddonDoc {
     currency: string;
     unit: string; // "per hour", "per item", "per day", etc.
     applicableScopes?: string[]; // Optional: ["projects", "products"] for UI filtering
-    status: "active" | "inactive";
+    status: LifecycleStatus;
     createdBy?: Types.ObjectId;
     createdByDisplay?: { name?: string; email?: string };
     createdAt: Date;
@@ -48,7 +49,7 @@ const AddonSchema = new Schema<AddonDoc>(
         applicableScopes: [{ type: String, trim: true }],
         status: {
             type: String,
-            enum: ["active", "inactive"],
+            enum: LifecycleStatusValues,
             default: "active",
             index: true,
         },

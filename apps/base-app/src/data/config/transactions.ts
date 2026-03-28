@@ -20,8 +20,11 @@ const transactions = {
 					validation: "text",
 					options: [
 						{ value: "pending", name: "Pending" },
+						{ value: "paid", name: "Paid" },
+						{ value: "unpaid", name: "Unpaid" },
 						{ value: "failed", name: "Failed" },
-						{ value: "completed", name: "Completed" },
+						{ value: "void", name: "Void" },
+						{ value: "refunded", name: "Refunded" },
 					],
 				},
 				{

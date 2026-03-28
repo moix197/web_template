@@ -1,11 +1,16 @@
 "use client";
 
-import { useContext, useState, use } from "react";
-import { UserSessionDataContext } from "@moix197/auth";
+import { useContext, use } from "react";
 import { useTenantData } from "@moix197/workspaces";
-import { useDashboardData, DashboardWidgets } from "@moix197/dashboard";
+import { DashboardDataContext, DashboardWidgets } from "@moix197/dashboard";
 import { getHomeConfig, getConfigByCategory } from "@/data/config/configs";
-import { TitleLg } from "@moix197/base-ui";
+import {
+    TitleLg,
+    Skeleton,
+    ListSkeleton,
+    CategoryPageHeader,
+} from "@moix197/base-ui";
+import { BsBarChartFill } from "@react-icons/all-files/bs/BsBarChartFill";
 
 export default function Dashboard({
     params,
@@ -14,22 +19,10 @@ export default function Dashboard({
 }) {
     const { tenantSlug } = use(params);
 
-    const { session } = useContext(UserSessionDataContext);
     const { activeTenant } = useTenantData();
-    const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+    const { activeUserTenant } = useContext(DashboardDataContext);
 
-    // Get current user's tenant membership
-    useDashboardData(
-        "userTenants",
-        setCurrentUserTenant,
-        false,
-        null,
-        session?.user?.id && activeTenant?._id
-            ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null
-    );
-
-    const userRole = currentUserTenant?.[0]?.role;
+    const userRole = activeUserTenant?.role;
     const industry = activeTenant?.industry;
 
     // Get home page config for this industry
@@ -39,11 +32,20 @@ export default function Dashboard({
     // Get full config for passing to widgets (needed for QuickMenu)
     const config = getConfigByCategory(industry);
 
-    // Show loading or no config message if needed
-    if (!session?.user?.id || !activeTenant) {
+    // Show loading while session or tenant not ready
+    if (!activeTenant) {
         return (
             <div className="p-6">
                 <TitleLg>Loading...</TitleLg>
+            </div>
+        );
+    }
+
+    // Show skeleton while userTenant is still loading from context
+    if (!activeUserTenant) {
+        return (
+            <div>
+                <ListSkeleton />
             </div>
         );
     }
@@ -60,12 +62,15 @@ export default function Dashboard({
     }
 
     return (
-        <div className="p-1">
-            <TitleLg className="mb-8">Dashboard</TitleLg>
+        <div>
+            <CategoryPageHeader
+                icon={BsBarChartFill}
+                title="Dashboard"
+            ></CategoryPageHeader>
 
             <DashboardWidgets
                 widgets={widgets}
-                userTenantId={currentUserTenant?.[0]?._id}
+                userTenantId={activeUserTenant?._id}
                 tenantSlug={tenantSlug}
                 config={config}
             />

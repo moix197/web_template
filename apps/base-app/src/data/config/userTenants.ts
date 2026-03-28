@@ -10,9 +10,6 @@ const userTenants = {
         values: ["account", "role", "status"],
     },
     forms: {
-        create: {
-            values: [{}],
-        },
         read: {
             values: [
                 { name: "role" },
