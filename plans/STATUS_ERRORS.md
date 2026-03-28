@@ -32,7 +32,7 @@ export class UserFacingError extends Error {
 Backward-compatible — all 19 existing `throw new UserFacingError("...")` calls still work and get 400.
 
 ### Verification
-- [ ] Existing `sanitizeDbError` tests still pass (8 tests)
+- [x] Existing `sanitizeDbError` tests still pass (8 tests)
 
 ---
 
@@ -67,7 +67,7 @@ Pure function that maps error types to HTTP status codes:
 **Note:** Both `sanitizeDbError` and `resolveErrorStatus` contain parallel detection logic. Add a cross-reference comment in each file pointing to the other so new error types are added to both.
 
 ### Verification
-- [ ] All `resolveErrorStatus` tests pass
+- [x] All `resolveErrorStatus` tests pass
 
 ---
 
@@ -97,8 +97,8 @@ import { UserFacingError } from "@moix197/next-ui";
 ```
 
 ### Verification
-- [ ] Dev server starts, trigger errors, check HTTP status codes in network tab
-- [ ] `grep -r "apiHandler.*from.*@moix197/next-ui" apps/base-app/src/app/api/` returns zero results (all routes use `customApiHandler`)
+- [x] Dev server starts, trigger errors, check HTTP status codes in network tab
+- [x] `grep -r "apiHandler.*from.*@moix197/next-ui" apps/base-app/src/app/api/` returns zero results (all routes use `customApiHandler`)
 
 ---
 
@@ -120,7 +120,7 @@ Only throws that need something other than the 400 default:
 Remaining ~11 throws are validation/bad-request and correctly default to 400.
 
 ### Verification
-- [ ] Spot-check 2-3 routes: trigger error paths, confirm correct HTTP status in network tab
+- [x] Spot-check 2-3 routes: trigger error paths, confirm correct HTTP status in network tab
 
 ---
 
@@ -131,7 +131,7 @@ Remaining ~11 throws are validation/bad-request and correctly default to 400.
 Add status code usage to the `UserFacingError` documentation.
 
 ### Verification
-- [ ] README shows status code example
+- [x] README shows status code example
 
 ---
 
