@@ -339,6 +339,9 @@ const videography_projects = {
           itemsTable: {
             displayMode: "list",
             allowDisplayModeToggle: true,
+            groupBy: "status",
+            groupOrder: ["todo", "ready", "in_progress", "qa", "review", "need", "done", "canceled"],
+            allowGroupToggle: true,
             values: [
               { key: "title", value: "title" },
               {
