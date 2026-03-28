@@ -1,6 +1,7 @@
 import mongoose, { Schema, Types } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { PaymentStatusValues } from "@moix197/helpers";
 
 const invoiceSchema = new Schema(
     {
@@ -10,7 +11,7 @@ const invoiceSchema = new Schema(
             required: true,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         // one_time for Book/Wedding etc; recurring for subscription periods
         kind: {
@@ -68,7 +69,7 @@ const invoiceSchema = new Schema(
         // status derived from transactions
         status: {
             type: String,
-            enum: ["pending", "paid", "void"],
+            enum: PaymentStatusValues,
             default: "pending",
             index: true,
         },
@@ -85,7 +86,7 @@ const invoiceSchema = new Schema(
 // Uniqueness: one invoice per tenant+parent for one_time
 invoiceSchema.index(
     { tenantId: 1, kind: 1, parentModel: 1, parent_id: 1 },
-    { partialFilterExpression: { kind: "one_time" } }
+    { unique: true, partialFilterExpression: { kind: "one_time" } }
 );
 
 // Uniqueness: one invoice per subscription per period (start timestamp)
@@ -94,8 +95,8 @@ invoiceSchema.index(
     { unique: true, partialFilterExpression: { kind: "recurring" } }
 );
 
-// Index for seqId
-invoiceSchema.index({ tenantId: 1, seqId: 1 });
+// Per-tenant seqId uniqueness
+invoiceSchema.index({ tenantId: 1, seqId: 1 }, { unique: true });
 
 // Pre-save hook to generate seqId for new documents
 invoiceSchema.pre("validate", async function (next) {

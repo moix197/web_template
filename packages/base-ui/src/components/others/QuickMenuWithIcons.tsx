@@ -4,10 +4,26 @@ import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutlin
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
 import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
+import { FaCheck } from "@react-icons/all-files/fa/FaCheck";
+import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
+import { FaPaperPlane } from "@react-icons/all-files/fa/FaPaperPlane";
+import { FaRedo } from "@react-icons/all-files/fa/FaRedo";
 import { MdEdit } from "@react-icons/all-files/md/MdEdit";
 import { FaEye } from "@react-icons/all-files/fa/FaEye";
 import { FaExternalLinkAlt } from "@react-icons/all-files/fa/FaExternalLinkAlt";
+import { FaUnlink } from "@react-icons/all-files/fa/FaUnlink";
 import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
+
+const iconMap: Record<string, any> = {
+    FaTasks,
+    FaCheck,
+    FaTimes,
+    FaPaperPlane,
+    FaRedo,
+    MdEdit,
+    FaEye,
+    FaUnlink,
+};
 import { useNotificationActions } from "@moix197/notifications";
 import {
     shouldDisableAction,
@@ -16,6 +32,8 @@ import {
     isTouchDevice,
 } from "@moix197/helpers";
 import { DashboardDataContext } from "@moix197/dashboard";
+import { shouldShowAction } from "../../helpers/shouldShowAction";
+import { useCustomActionHandler } from "../../helpers/useCustomActionHandler";
 import {
     DropdownButton,
     type DropdownAction,
@@ -45,6 +63,10 @@ function QuickMenuWithIcons({
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
     const { showNotification } = useNotificationActions();
+    const { handleAction: handleCustomAction, loadingItems: customActionLoadingItems } = useCustomActionHandler({
+        activeTenantId: activeTenantId || "",
+        category: category || "",
+    });
     const { getAllItems } = useContext(DashboardDataContext);
 
     // Detect if device supports touch (mobile/tablet) for prefetch event
@@ -229,6 +251,9 @@ function QuickMenuWithIcons({
     // Custom actions (priority 5+)
     if (customActions?.length > 0) {
         customActions.forEach((action, actionIndex) => {
+            // Skip actions that don't match showWhen condition
+            if (!shouldShowAction(item, action)) return;
+
             const isDisabled = shouldDisableAction(
                 action,
                 item,
@@ -244,22 +269,27 @@ function QuickMenuWithIcons({
             allActions.push({
                 priority: 5 + actionIndex,
                 icon:
-                    action.icon && typeof action.icon === "function"
-                        ? action.icon
-                        : FaTasks,
+                    typeof action.icon === "string"
+                        ? (iconMap[action.icon] ?? FaTasks)
+                        : (typeof action.icon === "function" ? action.icon : FaTasks),
                 label: displayConfig.title || displayConfig.label || "Action",
-                loading: customLoading[actionIndex] || false,
+                loading: (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction")
+                    ? customActionLoadingItems[item._id] || false
+                    : customLoading[actionIndex] || false,
                 disabled: isDisabled,
                 onClick: async (e) => {
                     e.stopPropagation();
                     e.preventDefault();
-                    setCustomLoading((prev) => ({
-                        ...prev,
-                        [actionIndex]: true,
-                    }));
 
                     try {
-                        if (action.hookType) {
+                        if (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction") {
+                            await handleCustomAction(item, action);
+                        } else if (action.hookType) {
+                            setCustomLoading((prev) => ({
+                                ...prev,
+                                [actionIndex]: true,
+                            }));
+
                             const configName =
                                 action.sourceConfig || sourceConfig || category;
                             const hookConfig =
@@ -292,6 +322,11 @@ function QuickMenuWithIcons({
 
                             const result = await response.json();
                             showNotification(result);
+
+                            setCustomLoading((prev) => ({
+                                ...prev,
+                                [actionIndex]: false,
+                            }));
                         } else if (action.onClick) {
                             await action.onClick(item, itemIndex);
                         }
@@ -301,12 +336,11 @@ function QuickMenuWithIcons({
                             err: true,
                             message: `Error: ${error.message}`,
                         });
+                        setCustomLoading((prev) => ({
+                            ...prev,
+                            [actionIndex]: false,
+                        }));
                     }
-
-                    setCustomLoading((prev) => ({
-                        ...prev,
-                        [actionIndex]: false,
-                    }));
                 },
                 confirmModal: !isDisabled
                     ? displayConfig?.confirmModal
@@ -339,9 +373,9 @@ function QuickMenuWithIcons({
         if (action.priority === 1 && itemUrl && useDrawerToUpdate) {
             return (
                 <SolidButton
-                    href={`${itemUrl}${item?._id}`}
+                    href={`${itemUrl}${item?.seqId ?? item?._id}`}
                     popoverText={action.popoverText}
-                    className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
                 >
                     <FaExternalLinkAlt className="h-4 w-4" />
                 </SolidButton>
@@ -374,7 +408,7 @@ function QuickMenuWithIcons({
                           }
                         : undefined
                 }
-                className="py-2 px-2 h-[auto] hover:animate-wiggle"
+                className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
             >
                 {action.icon && <action.icon className="h-4 w-4" />}
             </SolidButton>
@@ -387,13 +421,13 @@ function QuickMenuWithIcons({
             {editItemCb && (
                 <SolidButton
                     href={
-                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item._id}`
+                        !useDrawerToUpdate && itemUrl && `${itemUrl}${item.seqId ?? item._id}`
                     }
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}
                     popoverText={canEdit ? "Edit" : "View"}
-                    className="py-2 px-2 h-[auto] bg-third-dark hover:bg-third hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
                 >
                     {canEdit ? (
                         <MdEdit className="h-4 w-4 " />

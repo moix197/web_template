@@ -33,7 +33,7 @@ const nextConfig = {
         config.plugins.push(
             new wp.IgnorePlugin({
                 resourceRegExp:
-                    /^(aws4|kerberos|snappy|mongodb-client-encryption|@mongodb-js\/zstd|gcp-metadata|socks)$/,
+                    /^(aws4|kerberos|snappy|mongodb-client-encryption|@mongodb-js\/zstd|socks)$/,
             })
         );
 
@@ -42,7 +42,13 @@ const nextConfig = {
             config.externals = [
                 ...(config.externals || []),
                 ({ request }, callback) => {
-                    if (request === 'bullmq' || request === 'ioredis') {
+                    if (
+                        request === 'bullmq' ||
+                        request === 'ioredis' ||
+                        request === 'googleapis' ||
+                        request === 'google-auth-library' ||
+                        request === 'gcp-metadata'
+                    ) {
                         return callback(null, `commonjs ${request}`);
                     }
                     callback();

@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
+import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
+
+export type ContactStatus = LifecycleStatus;
 
 const EmailSchema = new Schema(
     {
@@ -10,7 +13,7 @@ const EmailSchema = new Schema(
         primary: { type: Boolean, default: false },
         verified: { type: Boolean, default: false },
     },
-    { _id: false }
+    { _id: false },
 );
 
 const PhoneSchema = new Schema(
@@ -23,7 +26,7 @@ const PhoneSchema = new Schema(
         },
         primary: { type: Boolean, default: false },
     },
-    { _id: false }
+    { _id: false },
 );
 
 const AddressSchema = new Schema(
@@ -40,7 +43,7 @@ const AddressSchema = new Schema(
         postalCode: String,
         country: String,
     },
-    { _id: false }
+    { _id: false },
 );
 
 const contactSchema = new Schema(
@@ -51,7 +54,7 @@ const contactSchema = new Schema(
             required: true,
             index: true,
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
 
         // Individual or Organization
         kind: {
@@ -144,13 +147,18 @@ const contactSchema = new Schema(
 
         tags: { type: [String], default: [] },
         notes: { type: String, trim: true },
-        isActive: { type: Boolean, default: true, index: true },
+        status: {
+            type: String,
+            enum: LifecycleStatusValues,
+            default: "active",
+            index: true,
+        },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Search indexes
-contactSchema.index({ tenantId: 1, roles: 1, isActive: 1 });
+contactSchema.index({ tenantId: 1, roles: 1, status: 1 });
 contactSchema.index({ tenantId: 1, displayName: 1 });
 contactSchema.index({ tenantId: 1, email: 1 });
 contactSchema.index({ tenantId: 1, "phones.number": 1 });
@@ -179,7 +187,7 @@ contactSchema.pre("validate", async function (next) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
         next(
-            new Error(`Failed to generate seqId for contact: ${errorMessage}`)
+            new Error(`Failed to generate seqId for contact: ${errorMessage}`),
         );
     }
 });

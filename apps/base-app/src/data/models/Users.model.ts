@@ -37,6 +37,9 @@ const userSchema = new mongoose.Schema(
 // Ensure unique constraint for packages by name
 //userSchema.index({ name: 1 }, { unique: true });
 
+userSchema.index({ role: 1 });
+userSchema.index({ lastSelectedTenantId: 1 });
+
 const UserModel = mongoose.models.User || mongoose.model("User", userSchema);
 
 export default UserModel;

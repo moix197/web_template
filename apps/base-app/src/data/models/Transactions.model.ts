@@ -1,4 +1,5 @@
 import { Schema, model, models, Types } from "mongoose";
+import { PaymentStatusValues } from "@moix197/helpers";
 
 const TransactionSchema = new Schema(
     {
@@ -11,7 +12,7 @@ const TransactionSchema = new Schema(
 
         status: {
             type: String,
-            enum: ["pending", "completed", "failed"],
+            enum: PaymentStatusValues,
             default: "pending",
             required: true,
         },
@@ -21,7 +22,6 @@ const TransactionSchema = new Schema(
             type: String,
             required: true,
             default: "",
-            index: true,
         },
 
         amount: { type: Number, required: true, default: 0 },

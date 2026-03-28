@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 export interface MembershipData {
     scope: string;
     scopeId: Types.ObjectId | string;
-    userId: Types.ObjectId | string;
+    userTenantId: Types.ObjectId | string;
     tenantId: Types.ObjectId | string;
     direct?: boolean;
     taskCount?: number;
@@ -12,7 +12,7 @@ export interface MembershipData {
 }
 
 export interface MembershipQuery {
-    userId?: Types.ObjectId | string;
+    userTenantId?: Types.ObjectId | string;
     scope?: string;
     scopeId?: Types.ObjectId | string;
     tenantId: Types.ObjectId | string;
@@ -22,14 +22,14 @@ export interface MembershipQuery {
  * Fetch user display data using existing CRUD helper
  */
 async function fetchUserDisplay(
-    userId: Types.ObjectId | string,
+    userTenantId: Types.ObjectId | string,
     models: any
 ): Promise<{ name?: string; email?: string } | undefined> {
     const { checkIfItemExistsOnDb } = await import("@moix197/db/server");
 
     const userTenant = await checkIfItemExistsOnDb({
         category: "userTenants",
-        data: { _id: userId },
+        data: { _id: userTenantId },
         models,
         skipNotFound: true,
     });
@@ -60,7 +60,7 @@ export async function upsertMembership(
     const query = {
         scope: membershipData.scope,
         scopeId: membershipData.scopeId,
-        userId: membershipData.userId,
+        userTenantId: membershipData.userTenantId,
         tenantId: membershipData.tenantId,
     };
 
@@ -81,7 +81,7 @@ export async function upsertMembership(
         if (membershipData.userDisplay) {
             existingMembership.userDisplay = membershipData.userDisplay;
         } else if (!existingMembership.userDisplay) {
-            existingMembership.userDisplay = await fetchUserDisplay(membershipData.userId, models);
+            existingMembership.userDisplay = await fetchUserDisplay(membershipData.userTenantId, models);
         }
 
         // Update role if provided
@@ -93,13 +93,13 @@ export async function upsertMembership(
         return existingMembership;
     } else {
         // Fetch userDisplay if not provided
-        const userDisplay = membershipData.userDisplay || await fetchUserDisplay(membershipData.userId, models);
+        const userDisplay = membershipData.userDisplay || await fetchUserDisplay(membershipData.userTenantId, models);
 
         // Create new membership
         const newMembership = new MembershipModel({
             scope: membershipData.scope,
             scopeId: membershipData.scopeId,
-            userId: membershipData.userId,
+            userTenantId: membershipData.userTenantId,
             tenantId: membershipData.tenantId,
             direct: membershipData.direct || false,
             taskCount: increment,
@@ -117,7 +117,7 @@ export async function upsertMembership(
                     tenantId: membershipData.tenantId,
                     from: {
                         kind: "userTenants",
-                        id: membershipData.userId
+                        id: membershipData.userTenantId
                     },
                     to: {
                         kind: membershipData.scope,
@@ -151,7 +151,7 @@ export async function removeMembership(
     const query = {
         scope: membershipData.scope,
         scopeId: membershipData.scopeId,
-        userId: membershipData.userId,
+        userTenantId: membershipData.userTenantId,
         tenantId: membershipData.tenantId,
     };
 
@@ -199,8 +199,8 @@ export async function getUserMemberships(
         tenantId: query.tenantId,
     };
 
-    if (query.userId) {
-        searchQuery.userId = query.userId;
+    if (query.userTenantId) {
+        searchQuery.userTenantId = query.userTenantId;
     }
     if (query.scope) {
         searchQuery.scope = query.scope;
@@ -237,7 +237,7 @@ export async function getScopeMemberships(
  * Check if a user has membership (access) to a specific scope
  */
 export async function hasUserMembership(
-    userId: Types.ObjectId | string,
+    userTenantId: Types.ObjectId | string,
     scope: string,
     scopeId: Types.ObjectId | string,
     tenantId: Types.ObjectId | string,
@@ -249,7 +249,7 @@ export async function hasUserMembership(
     }
 
     const membership = await MembershipModel.findOne({
-        userId,
+        userTenantId,
         scope,
         scopeId,
         tenantId,
@@ -279,7 +279,7 @@ export async function getUsersWithScopeAccess(
 
     const memberships = await MembershipModel.find({
         $or: orConditions,
-    }).distinct('userId');
+    }).distinct('userTenantId');
 
     return memberships;
 }
@@ -331,11 +331,11 @@ export async function syncMembershipsForUpdate(
     const removedUserIds = oldIds.filter(oldId => !newIds.includes(oldId));
 
     // Remove memberships for unassigned users
-    for (const userId of removedUserIds) {
+    for (const userTenantId of removedUserIds) {
         await removeMembership({
             scope,
             scopeId,
-            userId,
+            userTenantId,
             tenantId,
             direct: isDirect
         }, models, 1);
@@ -358,13 +358,13 @@ export async function createDirectMemberships(
 
     // Create memberships for each trigger field
     for (const field of triggerFields) {
-        const userIds = extractUserIdsFromField(doc, field);
+        const userTenantIds = extractUserIdsFromField(doc, field);
 
-        for (const userId of userIds) {
+        for (const userTenantId of userTenantIds) {
             await upsertMembership({
                 scope,
                 scopeId: doc._id,
-                userId,
+                userTenantId,
                 tenantId,
                 direct: true, // This is direct access
                 taskCount: 1 // Direct memberships need proper reference counting
@@ -417,15 +417,15 @@ export async function syncDirectMemberships(
 
         // Add memberships for new users
         const oldIds = oldUserIds.map(id => id.toString());
-        const newUsers = newUserIds.filter(userId =>
-            !oldIds.includes(userId.toString())
+        const newUsers = newUserIds.filter(userTenantId =>
+            !oldIds.includes(userTenantId.toString())
         );
 
-        for (const userId of newUsers) {
+        for (const userTenantId of newUsers) {
             await upsertMembership({
                 scope,
                 scopeId: newDoc._id,
-                userId,
+                userTenantId,
                 tenantId,
                 direct: true,
                 taskCount: 1
@@ -515,7 +515,7 @@ export async function createMirroredMembershipsForScope(
                 await upsertMembership({
                     scope: target.category,
                     scopeId: targetScopeId,
-                    userId: membership.userId,
+                    userTenantId: membership.userTenantId,
                     tenantId: membership.tenantId,
                     direct: false, // This is inherited access
                 }, models, 1);
@@ -543,7 +543,7 @@ export async function createMirroredMembershipsForScope(
                     await upsertMembership({
                         scope: target.category,
                         scopeId: matchingDoc._id,
-                        userId: membership.userId,
+                        userTenantId: membership.userTenantId,
                         tenantId: membership.tenantId,
                         direct: false,
                     }, models, 1);
@@ -591,7 +591,7 @@ export async function removeMirroredMembershipsForScope(
                 await removeMembership({
                     scope: target.category,
                     scopeId: targetScopeId,
-                    userId: membership.userId,
+                    userTenantId: membership.userTenantId,
                     tenantId: membership.tenantId,
                     direct: false,
                 }, models, 1);
@@ -612,7 +612,7 @@ export async function removeMirroredMembershipsForScope(
                     await removeMembership({
                         scope: target.category,
                         scopeId: matchingDoc._id,
-                        userId: membership.userId,
+                        userTenantId: membership.userTenantId,
                         tenantId: membership.tenantId,
                         direct: false,
                     }, models, 1);

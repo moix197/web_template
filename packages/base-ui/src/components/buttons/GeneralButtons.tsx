@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Button } from "./Button";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
-import { CustomPopover } from "../popovers/CustomPopover";
+import { HoverTooltip } from "../popovers/HoverTooltip";
 import { LoadingCont } from "@moix197/base-ui";
 import { useNavigationPrefetch, isTouchDevice } from "@moix197/helpers";
 
@@ -73,10 +73,6 @@ const SolidButton = ({
     const [isLocalLoading, setIsLocalLoading] = useState(false);
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
         useState(false);
-    const [showPopover, setShowPopover] = useState(false);
-    const [longPressTimer, setLongPressTimer] = useState<NodeJS.Timeout | null>(
-        null,
-    );
 
     // Automatic route prefetch when href is provided
     const prefetchRoute = useNavigationPrefetch();
@@ -108,30 +104,10 @@ const SolidButton = ({
         }
     };
 
-    const handleTouchStart = (e: React.TouchEvent) => {
-        if (disabled || isLoading || !popoverText) return;
-
-        const timer = setTimeout(() => {
-            setShowPopover(true);
-        }, 1000);
-        setLongPressTimer(timer);
-    };
-
-    const handleTouchEnd = (e: React.TouchEvent) => {
-        if (longPressTimer) {
-            clearTimeout(longPressTimer);
-            setLongPressTimer(null);
-        }
-
-        // Hide popover after a short delay
-        if (showPopover) {
-            setTimeout(() => setShowPopover(false), 2000);
-        }
-    };
-
     const base =
         "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
-    const defaults = "text-white bg-third-dark hover:bg-third text-xs";
+    const defaults =
+        "text-white bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:text-secondary dark:hover:text-primary text-xs min-h-auto min-w-auto";
     const finalClassName = `${base} ${defaults} ${className}`;
 
     const buttonProps = {
@@ -147,47 +123,38 @@ const SolidButton = ({
 
     // Extract button content with all internal functionality
     const content = (
-        <div
-            className="relative group"
-            onTouchStart={(e) => {
-                // Internal handler for long-press popover
-                handleTouchStart(e);
-                // Automatic route prefetch on touch (mobile)
-                if (isTouch && href) {
-                    handleRoutePrefetch();
-                }
-                // Prop handler for custom prefetch logic (if provided)
-                if (onTouchStart) onTouchStart(e);
-            }}
-            onTouchEnd={(e) => {
-                // Internal handler for popover cleanup
-                handleTouchEnd(e);
-                // Prop handler (if provided)
-                if (onTouchEnd) onTouchEnd(e);
-            }}
-        >
-            <Button {...buttonProps}>
-                {isLoading || isLocalLoading ? (
-                    <LoadingCont
-                        isLoading={isLoading || isLocalLoading}
-                        size={spinner?.size || "sm"}
-                        color={(spinner?.color as any) || undefined}
-                        className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-transparent flex justify-center items-center  ${
-                            spinner?.className || ""
-                        }`}
-                    />
-                ) : (
-                    children
-                )}
-            </Button>
-            {popoverText && (
-                <CustomPopover
-                    position={popoverPosition}
-                    content={popoverText}
-                    show={showPopover}
-                />
-            )}
-        </div>
+        <HoverTooltip text={popoverText} position={popoverPosition}>
+            <div
+                className="relative"
+                onTouchStart={(e) => {
+                    // Automatic route prefetch on touch (mobile)
+                    if (isTouch && href) {
+                        handleRoutePrefetch();
+                    }
+                    // Prop handler for custom prefetch logic (if provided)
+                    if (onTouchStart) onTouchStart(e);
+                }}
+                onTouchEnd={(e) => {
+                    // Prop handler (if provided)
+                    if (onTouchEnd) onTouchEnd(e);
+                }}
+            >
+                <Button {...buttonProps}>
+                    {isLoading || isLocalLoading ? (
+                        <LoadingCont
+                            isLoading={isLoading || isLocalLoading}
+                            size={spinner?.size || "sm"}
+                            color={(spinner?.color as any) || undefined}
+                            className={` absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 bg-transparent flex justify-center items-center  ${
+                                spinner?.className || ""
+                            }`}
+                        />
+                    ) : (
+                        children
+                    )}
+                </Button>
+            </div>
+        </HoverTooltip>
     );
 
     return (

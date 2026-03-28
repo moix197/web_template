@@ -1,0 +1,249 @@
+# @moix197/base-ui
+
+Shared UI component library for the platform. Built on shadcn primitives with project-specific components on top.
+
+---
+
+## SideNav
+
+The `SideNav` component renders the dashboard sidebar. It is config-driven: nav items are built from category configs in `apps/base-app/src/data/config/` and passed down through the dashboard layout.
+
+### Props (`SideNavProps`)
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `navItems` | `NavItem[]` | Navigation items to render |
+| `workspaceData` | `object` | Workspace switcher data (items, active item, callback) |
+| `user` | `object` | Current user info (name, email, role, image) |
+| `logo` | `{ src, alt }` | Logo displayed in the header |
+| `title` | `string` | App name displayed above the workspace switcher |
+| `className` | `string` | Additional CSS classes |
+| `activeTenantId` | `string` | Current tenant ID |
+| `isLoading` | `boolean` | Shows skeleton loader when true |
+
+### NavItem
+
+Each nav item in the sidebar:
+
+```typescript
+type NavItem = {
+  href?: string;           // Navigation link
+  label: string;           // Display label
+  icon?: FC<SVGProps>;     // Icon component (react-icons)
+  onClick?: () => void;    // Click handler (for items without href)
+  navParent?: string;      // Parent group key (makes this a child item)
+  navOrder?: number;       // Sort order within its level
+  categoryKey?: string;    // Unique identifier
+  routeCategory?: string;  // Matched against URL params for active state
+  actions?: NavAction[];   // Action buttons on the parent item (see below)
+};
+```
+
+### Nav item types
+
+**Regular items** — Top-level links. Active state is shown with a left border (`border-l-third`) and `bg-sidenav-active` background.
+
+**Collapsible parents** — Items that have children (via `navParent`). Rendered as a `Collapsible` (Radix) with `SidebarMenuSub` children. Auto-opens when a child is active. The parent shows active styling when any child is active.
+
+**Workspace switcher** — Rendered in the `SidebarHeader` as a `DropdownMenu`. Controlled via the `workspaceData` prop, not through `navItems`.
+
+### Collapsible nav parents (navParentDef)
+
+To group nav items under a collapsible parent, use `navParent` and `navParentDef` in your category configs:
+
+```typescript
+// In the config that defines the parent group:
+const incomingEmails = {
+  data: {
+    name: "incomingEmails",
+    pluralName: "Inbox",
+    icon: FaInbox,
+    navParent: "emails",       // This item is a child of "emails"
+    navOrder: 1,
+    navParentDef: {            // Defines the parent group itself
+      key: "emails",
+      label: "Emails",
+      icon: FaEnvelope,
+      navOrder: 10,
+      actions: [               // Optional action buttons on the parent
+        { icon: FaCog, href: "emailIntegrations" }
+      ],
+    },
+  },
+};
+
+// Other configs that belong to the same group only need navParent:
+const discardedEmails = {
+  data: {
+    navParent: "emails",
+    navOrder: 2,
+    // no navParentDef needed — already defined above
+  },
+};
+```
+
+This produces:
+
+```
+Emails          [cog icon on hover]
+  ├── Inbox
+  └── Discarded
+```
+
+- `navParentDef` can be defined in multiple configs with the same `key` — the first one processed creates the parent stub
+- The dashboard layout auto-injects parent stubs into the nav items array
+- `actions[].href` is a category key (e.g., `"emailIntegrations"`), resolved to a full tenant path by `buildCategoryHref` in the layout
+
+### Parent actions (NavAction)
+
+Action buttons rendered alongside the collapsible parent trigger using shadcn's `SidebarMenuAction`:
+
+```typescript
+type NavAction = {
+  icon?: FC<SVGProps>;   // Icon component
+  href?: string;         // Navigation link (full path, resolved by layout)
+  onClick?: () => void;  // Click handler alternative
+};
+```
+
+- Actions use `showOnHover` — hidden by default, appear when hovering the parent item
+- If `href` is provided, renders as a `Link`; otherwise uses `onClick`
+- Use `hideFromNav: true` on configs accessible only via parent actions (e.g., email settings)
+
+### Active state styling
+
+| Element | Active style |
+|---------|-------------|
+| Regular nav item | `bg-sidenav-active` + `border-l-third` + `font-medium` |
+| Collapsible parent | `bg-sidenav-active` + `font-medium` (when any child is active) |
+| Child sub-item | `bg-sidenav-active` + `border-l-third` + `font-medium` |
+| Hover (all items) | `hover:border-l-third/30` (faded green left border) |
+
+### Underlying shadcn components used
+
+- `Sidebar`, `SidebarContent`, `SidebarHeader`, `SidebarFooter` — layout structure
+- `SidebarMenu`, `SidebarMenuItem`, `SidebarMenuButton` — menu items
+- `SidebarMenuSub`, `SidebarMenuSubItem`, `SidebarMenuSubButton` — nested children
+- `SidebarMenuAction` — action buttons alongside menu items (`showOnHover`)
+- `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` — expand/collapse (Radix)
+- `DropdownMenu` — workspace switcher only
+
+---
+
+## TableHover
+
+The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a config-driven data grid. It is the default display mode for `ArrayList`.
+
+### Props (`TableProps`)
+
+Both `TableHover` and `StackedList` share the same `TableProps` interface:
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `data` | `any[]` | Array of items to display |
+| `valuesToUse` | `TableValue[]` | Column definitions with `value`, `label`, `type`, etc. |
+| `initialLimit` | `number` | Max items before "Show all" button appears |
+| `indexOffset` | `number` | Row index offset (default: 0). Used by ArrayList when rendering grouped data so callbacks receive the correct flat-array index |
+| `cb` | `(item, index) => void` | Row click callback |
+| `deleteItemCb` | `(item) => void` | Delete callback |
+| `moveItemCb` | `(item, direction) => void` | Move up/down callback |
+| `arrayListActiveItem` | `any` | Currently active/selected item (highlighted with ring) |
+| `itemUrl` | `string` | Optional URL for row navigation |
+| `quickMenuData` | `string[]` | Quick menu configuration |
+| `customActions` | `Array` | Custom action buttons (icon, label, onClick, hookType) |
+| `sortableFields` | `string[]` | Fields that support column sorting |
+| `currentSortField` | `string` | Currently sorted field |
+| `currentSortOrder` | `string` | Current sort direction |
+| `onSortChange` | `(field, order) => void` | Sort change callback |
+| `useDrawerToUpdate` | `boolean` | Open drawer form on row click |
+| `isLoading` | `boolean` | Shows loading state |
+
+### Key features
+
+- **Status left-border stripe** — 4px colored left border on each row, derived from the first `badge` or `status` type column. Color mapped via `getStatusBorderColor`
+- **Sticky header** — Column headers stick to top when data exceeds 10 items (container gets `max-h-[600px]` with overflow scroll)
+- **Column visual hierarchy** — First non-index column rendered `font-semibold`; secondary columns use `text-muted-foreground`
+- **Show-more truncation** — When `initialLimit` is set, renders a "Show all X items" button below the truncated list
+- **Sortable columns** — Columns listed in `sortableFields` render a `SortToggle` in the header
+- **Responsive** — Auto-calculated grid columns (2–12 based on field count). Column headers hidden on mobile with inline labels instead
+
+---
+
+## StackedList
+
+The `StackedList` component (`src/components/tables/StackedList.tsx`) renders items as two-line cards in a responsive grid. It is the alternative display mode to `TableHover`, activated by setting `displayMode: "list"` in the config.
+
+### Props
+
+Same `TableProps` interface as TableHover (see above).
+
+### Field classification
+
+Fields from `valuesToUse` are automatically classified by type and placed into the card layout:
+
+| Classification | Criteria | Placement |
+|---|---|---|
+| **Primary field** | First field that is not `quickMenu` or `indexValueName` | Top line, left — semibold, uppercase, truncated |
+| **Badge fields** | Fields with `type: "badge"` or `type: "status"` | Top line, right — rendered as colored badges |
+| **Metadata fields** | Text fields (not primary, badge, date, or quickMenu) | Bottom line, left — rendered as `label: value` in dim text |
+| **Date fields** | Fields with `type: "date"` | Bottom line, right — formatted date in dim text |
+| **Quick menu** | Field with `type: "quickMenu"` | Top line, far right — action menu |
+
+### Visual layout
+
+```
+┌──────────────────────────────────────────────────────┐
+│ PRIMARY FIELD                    [Badge] [Badge] [⋮] │
+│ Label: value  ·  Label: value              03/28/26  │
+└──────────────────────────────────────────────────────┘
+```
+
+- Responsive 3-column grid: `sm:grid-cols-2 xl:grid-cols-3`
+- All fields visible on mobile (no hidden fields — the two-line layout fits naturally)
+- Bottom line uses `flex-wrap` for graceful wrapping on small screens
+- Status left-border stripe, show-more truncation, and `indexOffset` all inherited from the shared TableProps behavior
+
+---
+
+## groupItems helper
+
+Utility function for grouping flat data arrays into labeled sections. Used by `ArrayList` to implement config-driven grouping.
+
+**Location**: `src/helpers/groupItems.ts`
+
+### Signature
+
+```typescript
+function groupItems(
+    data: any[],
+    groupByField: string,
+    groupOrder?: string[]
+): GroupedData[];
+
+type GroupedData = {
+    groupKey: string;
+    items: any[];
+    isEmpty: boolean;
+};
+```
+
+### Behavior
+
+- Groups items by field value using `getByPath` from `@moix197/helpers` (supports dot-notation, e.g., `"meta.type"`)
+- Items with `null` or `undefined` group value are placed in an `"Other"` group
+- **Without `groupOrder`**: groups sorted alphabetically, `"Other"` always last
+- **With `groupOrder`**: groups appear in the specified order first, remaining groups appended alphabetically. Groups listed in `groupOrder` that have no matching items are included with `isEmpty: true`
+
+### Example
+
+```typescript
+import { groupItems } from "@moix197/base-ui/helpers/groupItems";
+
+const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
+// → [
+//   { groupKey: "todo", items: [...], isEmpty: false },
+//   { groupKey: "in_progress", items: [...], isEmpty: false },
+//   { groupKey: "done", items: [], isEmpty: true },
+//   { groupKey: "Other", items: [...], isEmpty: false },  // if any null status
+// ]
+```

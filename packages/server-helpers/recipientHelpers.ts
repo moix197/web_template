@@ -65,7 +65,7 @@ export async function resolveRecipients(
 					models
 				);
 
-				recipients.push(...memberships.map((m: any) => m.userId));
+				recipients.push(...memberships.map((m: any) => m.userTenantId));
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching members:",
@@ -194,7 +194,7 @@ export async function resolveRecipients(
 					models
 				);
 
-				recipients.push(...memberships.map((m: any) => m.userId));
+				recipients.push(...memberships.map((m: any) => m.userTenantId));
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching related members:",

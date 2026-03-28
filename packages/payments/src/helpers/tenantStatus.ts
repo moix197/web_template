@@ -1,0 +1,138 @@
+import type { LifecycleStatus } from "@moix197/helpers";
+
+/**
+ * Parameters for updating tenant status based on subscription plan
+ */
+export interface UpdateTenantStatusFromPlanParams {
+    /** The plan ID to compare against default plan */
+    planId: string | null | undefined;
+    /** The tenant ID to update */
+    tenantId: string;
+    /** Database models registry */
+    models: any;
+}
+
+/**
+ * Result of tenant status update operation
+ */
+export interface UpdateTenantStatusFromPlanResult {
+    /** Whether an update was performed */
+    updated: boolean;
+    /** The new status if updated, null if no change */
+    newStatus: LifecycleStatus | null;
+    /** The previous status before update (if available) */
+    previousStatus: LifecycleStatus | null;
+    /** Error message if operation failed */
+    error?: string;
+}
+
+/**
+ * Dependencies for tenant status update (dependency injection)
+ */
+export interface UpdateTenantStatusDeps {
+    getDataFromDb: any;
+    updateItemFromDb: any;
+    secureBroadcast: any;
+}
+
+/**
+ * Update tenant status based on subscription plan
+ *
+ * Business Rules:
+ * - If planId matches SYSTEM_DEFAULT_PLAN_ID (free/trial plan) → tenant should be "paused"
+ * - If planId is a paid plan (not default) → tenant should be "active"
+ * - If planId is null/undefined → treated as default plan (paused)
+ *
+ * Features:
+ * - No-op if tenant is already in correct status (prevents unnecessary DB writes)
+ * - Broadcasts websocket update on status change
+ * - Handles tenant not found gracefully
+ *
+ * @example
+ * // After activating a scheduled subscription
+ * await updateTenantStatusFromPlan(
+ *   { planId: subscription.planId, tenantId: subscription.parent_id, models },
+ *   { getDataFromDb, updateItemFromDb, secureBroadcast }
+ * );
+ *
+ * @example
+ * // After trial expires (no active plan)
+ * await updateTenantStatusFromPlan(
+ *   { planId: null, tenantId: subscription.parent_id._id, models },
+ *   { getDataFromDb, updateItemFromDb, secureBroadcast }
+ * );
+ */
+export async function updateTenantStatusFromPlan(
+    params: UpdateTenantStatusFromPlanParams,
+    deps: UpdateTenantStatusDeps,
+): Promise<UpdateTenantStatusFromPlanResult> {
+    const { planId, tenantId, models } = params;
+    const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
+
+    // 1. Determine target status based on plan
+    const defaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+
+    // If no default plan configured, we can't determine the target status
+    if (!defaultPlanId) {
+        console.warn(
+            "[updateTenantStatusFromPlan] SYSTEM_DEFAULT_PLAN_ID not configured",
+        );
+        return { updated: false, newStatus: null, previousStatus: null };
+    }
+
+    // If no planId provided, treat as default plan (safety - pauses tenant)
+    const isDefaultPlan = !planId || planId.toString() === defaultPlanId;
+    const targetStatus: LifecycleStatus = isDefaultPlan ? "paused" : "active";
+
+    // 2. Get current tenant status
+    const tenants = await getDataFromDb({
+        category: "tenants",
+        data: { _id: tenantId },
+        models,
+    });
+
+    if (!tenants || tenants.length === 0) {
+        console.warn(
+            `[updateTenantStatusFromPlan] Tenant not found: ${tenantId}`,
+        );
+        return {
+            updated: false,
+            newStatus: null,
+            previousStatus: null,
+            error: "Tenant not found",
+        };
+    }
+
+    const tenant = tenants[0];
+    const previousStatus = tenant.status as LifecycleStatus;
+
+    // 3. Check if update is needed (no-op if already correct)
+    if (previousStatus === targetStatus) {
+        console.log(
+            `[updateTenantStatusFromPlan] Tenant ${tenantId} already in ${targetStatus} status, skipping`,
+        );
+        return { updated: false, newStatus: null, previousStatus };
+    }
+
+    // 4. Update tenant status
+    await updateItemFromDb({
+        category: "tenants",
+        id: tenantId.toString(),
+        data: { status: targetStatus },
+        models,
+    });
+
+    // 5. Broadcast status change using standard category event format
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "tenants",
+        itemId: tenantId.toString(),
+        tenantId: tenantId.toString(),
+    });
+
+    console.log(
+        `[updateTenantStatusFromPlan] Updated tenant ${tenantId}: ${previousStatus} → ${targetStatus} (plan: ${planId || "none"}, isDefault: ${isDefaultPlan})`,
+    );
+
+    return { updated: true, newStatus: targetStatus, previousStatus };
+}

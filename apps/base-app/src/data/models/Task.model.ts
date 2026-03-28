@@ -4,11 +4,13 @@ import { getNextSeqId } from "@moix197/db";
 
 export type TaskStatus =
     | "todo"
+    | "ready"
     | "in_progress"
-    | "blocked"
+    | "qa"
     | "review"
     | "done"
-    | "canceled";
+    | "canceled"
+    | "need";
 export type TaskPriority = "low" | "normal" | "high" | "urgent";
 
 export interface DateEntry {
@@ -115,10 +117,10 @@ const TaskSchema = new Schema<TaskDoc>(
             index: true,
             refPath: "scope", // Dynamic reference based on scope field
         },
-        seqId: { type: Number, index: true, unique: true, required: true },
+        seqId: { type: Number, index: true, required: true },
         parentTaskId: { type: Schema.Types.ObjectId, ref: "Task" },
-        kind: { type: String, trim: true, index: true },
-        subkind: { type: String, trim: true, index: true },
+        kind: { type: String, trim: true },
+        subkind: { type: String, trim: true },
         title: { type: String, required: true, trim: true },
         deliverables: { type: String, trim: true },
         description: { type: String, trim: true },
@@ -126,14 +128,15 @@ const TaskSchema = new Schema<TaskDoc>(
             type: String,
             enum: [
                 "todo",
+                "ready",
                 "in_progress",
-                "blocked",
+                "qa",
                 "review",
                 "done",
                 "canceled",
+                "need",
             ],
             default: "todo",
-            index: true,
         },
         priority: {
             type: String,
@@ -142,13 +145,13 @@ const TaskSchema = new Schema<TaskDoc>(
         },
         labels: [{ type: String, trim: true }],
 
-        startAt: { type: Date, index: true },
-        dueAt: { type: Date, index: true },
-        completedAt: { type: Date, index: true },
+        startAt: { type: Date },
+        dueAt: { type: Date },
+        completedAt: { type: Date },
 
         dates: [
             {
-                kind: { type: String, required: true, index: true },
+                kind: { type: String, required: true },
                 label: String,
                 utc: { type: Date, required: true },
                 tz: String,
@@ -178,7 +181,7 @@ const TaskSchema = new Schema<TaskDoc>(
         dataModel: { type: String },
         dataId: { type: Schema.Types.ObjectId, refPath: "dataModel" },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // Indexes for speed
@@ -189,6 +192,9 @@ TaskSchema.index({ tenantId: 1, parentTaskId: 1 });
 TaskSchema.index({ tenantId: 1, seqId: 1 });
 TaskSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 TaskSchema.index({ tenantId: 1, kind: 1, subkind: 1 }); // Filter by kind and subkind
+TaskSchema.index({ tenantId: 1, dueAt: 1 });
+TaskSchema.index({ tenantId: 1, startAt: 1 });
+TaskSchema.index({ tenantId: 1, completedAt: 1, status: 1 });
 
 // Pre-save hook to generate seqId for new documents
 TaskSchema.pre("validate", async function (next) {

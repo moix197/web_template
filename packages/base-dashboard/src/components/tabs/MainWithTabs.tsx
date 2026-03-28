@@ -1,13 +1,5 @@
 import { Tabs, TabItem, type TabsRef } from "@moix197/base-ui";
-import {
-    useEffect,
-    useState,
-    ReactNode,
-    memo,
-    useRef,
-    useContext,
-    useCallback,
-} from "react";
+import { ReactNode, memo, useContext, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ArrayList } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
@@ -83,6 +75,9 @@ const MainWithTabs = memo(function MainWithTabs({
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
 
+    // Use seqId for URLs (canonical), keep itemId (_id) for data operations
+    const urlItemId = existingValues?.seqId || itemId;
+
     // Data prefetch handler for hover
 
     const handleItemPrefetch = (category: string, itemId: string) => {
@@ -150,7 +145,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         getAllItems,
                         tempItem.name,
                         singleItemId,
-                        config
+                        config,
                     );
                 } else {
                     // Case 2: Data not loaded yet - fetch main item first, then related items
@@ -173,7 +168,7 @@ const MainWithTabs = memo(function MainWithTabs({
                             getAllItems,
                             tempItem.name,
                             data[0]._id,
-                            config
+                            config,
                         );
                     }
                 }
@@ -186,7 +181,7 @@ const MainWithTabs = memo(function MainWithTabs({
             itemId,
             getAllItems,
             config,
-        ]
+        ],
     );
 
     const getAdditionalFormValues = () => {
@@ -201,7 +196,7 @@ const MainWithTabs = memo(function MainWithTabs({
 
         // Check if it's a regular tab
         const regularTabIndex = relatedItemsAry?.regular?.findIndex(
-            (item: any) => item.name === activeTab
+            (item: any) => item.name === activeTab,
         );
 
         if (regularTabIndex !== undefined && regularTabIndex >= 0) {
@@ -238,7 +233,7 @@ const MainWithTabs = memo(function MainWithTabs({
         }
 
         // Update URL
-        const newPath = `/dashboard/${tenantSlug}/${category}/${itemId}${
+        const newPath = `/dashboard/${tenantSlug}/${category}/${urlItemId}${
             newTabName === "general" ? "" : `/${newTabName}`
         }`;
 
@@ -263,12 +258,12 @@ const MainWithTabs = memo(function MainWithTabs({
                 title={
                     useUrlNavigation ? (
                         <Link
-                            href={`/dashboard/${tenantSlug}/${category}/${itemId}`}
+                            href={`/dashboard/${tenantSlug}/${category}/${urlItemId}`}
                             scroll={false}
                             onMouseEnter={
                                 !isTouch
                                     ? () => {
-                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
                                           handleItemPrefetch(category, itemId);
                                       }
@@ -277,7 +272,7 @@ const MainWithTabs = memo(function MainWithTabs({
                             onTouchStart={
                                 isTouch
                                     ? () => {
-                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
                                           handleItemPrefetch(category, itemId);
                                       }
@@ -446,7 +441,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         values: regularTabData[tempItem.name] || [],
                     };
 
-                    const tabHref = `/dashboard/${tenantSlug}/${category}/${itemId}/${tempItem.name}`;
+                    const tabHref = `/dashboard/${tenantSlug}/${category}/${urlItemId}/${tempItem.name}`;
 
                     return (
                         <TabItem
@@ -461,7 +456,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                                 ? () =>
                                                       handleTabPrefetch(
                                                           tabHref,
-                                                          tempItem
+                                                          tempItem,
                                                       )
                                                 : undefined
                                         }
@@ -470,7 +465,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                                 ? () =>
                                                       handleTabPrefetch(
                                                           tabHref,
-                                                          tempItem
+                                                          tempItem,
                                                       )
                                                 : undefined
                                         }

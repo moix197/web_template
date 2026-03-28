@@ -46,3 +46,6 @@ next-env.d.ts
 /logs/
 
 .claude/
+
+# POC files (temporary, never commit)
+poc/

@@ -15,13 +15,11 @@ const CheckoutSessionSchema = new Schema(
             type: String,
             required: true,
             enum: ["Invoice", "Subscription"],
-            index: true,
         },
         targetId: {
             type: Types.ObjectId,
             required: true,
             refPath: "targetModel",
-            index: true,
         },
 
         provider: {
@@ -56,18 +54,20 @@ const CheckoutSessionSchema = new Schema(
         billToModel: {
             type: String,
             required: true,
-            index: true,
         },
         billToId: {
             type: Types.ObjectId,
             required: true,
-            index: true,
         },
 
         meta: { type: Schema.Types.Mixed, default: {} },
     },
     { timestamps: true }
 );
+
+CheckoutSessionSchema.index({ tenantId: 1, targetId: 1, status: 1 });
+CheckoutSessionSchema.index({ tenantId: 1, billToId: 1, status: 1 });
+CheckoutSessionSchema.index({ tenantId: 1, status: 1, expiresAt: 1 }); // for cleanup jobs
 
 export default models.CheckoutSession ||
     model("CheckoutSession", CheckoutSessionSchema);

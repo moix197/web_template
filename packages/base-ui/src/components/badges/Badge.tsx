@@ -6,6 +6,7 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
         | "default"
         | "gray"
         | "success"
+        | "completed"
         | "warning"
         | "failure"
         | "info"

@@ -4,7 +4,7 @@
 
 **A data-driven Next.js monorepo that auto-generates CRUD operations, forms, and UI components from simple configuration files.**
 
-## 🚀 Quick Start
+## 🚀 Quick Start_
 
 ```bash
 npm install     # Install dependencies
@@ -721,6 +721,134 @@ Result: Membership + all its relationships deleted atomically. If relationship d
 }
 ```
 
+## 📊 List & Table Display
+
+The `itemsTable` property inside `arrayList` or `related` config entries controls how items render in the dashboard — as a table grid, stacked card list, or grouped into collapsible sections.
+
+### Config Shape
+
+```typescript
+itemsTable: {
+    values: TableValue[],                   // Column/field definitions (required)
+    indexValueName?: string,                // Row numbering label
+    quickMenu?: string[],                   // Legacy action items
+    initialLimit?: number,                  // Show N items, then "Show all" button
+    displayMode?: "table" | "list",         // Default display mode (default: "table")
+    allowDisplayModeToggle?: boolean,       // Let users switch between table/list (default: false)
+    groupBy?: string,                       // Field to group items by (dot-notation supported)
+    groupOrder?: string[],                  // Explicit group ordering (applies only when grouping by the groupBy field)
+    allowGroupToggle?: boolean,             // Dropdown to pick any visible column to group by (default: false)
+}
+```
+
+### Property Reference
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `values` | `TableValue[]` | required | Column/field definitions — each entry has `value`, `label`, `type`, etc. |
+| `indexValueName` | `string` | — | Row numbering label |
+| `initialLimit` | `number` | — | Truncates the list and shows a "Show all X items" button |
+| `displayMode` | `"table" \| "list"` | `"table"` | `"table"` = traditional grid (TableHover), `"list"` = two-line card layout (StackedList) |
+| `allowDisplayModeToggle` | `boolean` | `false` | Shows a toggle icon so users can switch between table and list views. Preference persisted in localStorage |
+| `groupBy` | `string` | — | Groups items into collapsible sections by this field. Supports dot-notation (e.g., `"meta.type"`) |
+| `groupOrder` | `string[]` | — | Explicit ordering of groups. Groups in this array appear first (in order), remaining groups alphabetically. Groups in `groupOrder` with no matching items show as empty collapsed sections. Only applies when the active group field matches `groupBy` |
+| `allowGroupToggle` | `boolean` | `false` | Shows a dropdown so users can pick any visible column to group by. The `groupBy` field becomes the default selection; users can switch to any other column or "None" for flat view. Selection persisted in localStorage |
+
+### Display Modes
+
+**Table mode** (`"table"`, default) — Traditional grid with column headers. Sticky header when >10 items. Sortable columns.
+
+```
+┌──────────────┬──────────┬────────────┬───┐
+│ Title        │ Status   │ Due Date   │ ⋮ │
+├──────────────┼──────────┼────────────┼───┤
+│ Invoice #12  │ Pending  │ 03/28/2026 │ ⋮ │
+│ Invoice #13  │ Paid     │ 04/01/2026 │ ⋮ │
+└──────────────┴──────────┴────────────┴───┘
+```
+
+**List mode** (`"list"`) — Two-line card layout in a responsive grid (up to 3 columns on desktop). Fields auto-classified by type:
+
+```
+┌──────────────────────────────────────────────────────┐
+│ Invoice #1234                       [Pending]    [⋮] │
+│ Client: Acme Corp                       03/28/2026  │
+└──────────────────────────────────────────────────────┘
+```
+
+-   **Top line**: primary field (first non-index column) + badge/status fields + quick menu
+-   **Bottom line**: text metadata as `label: value` pairs + date fields
+
+### Grouping
+
+When `groupBy` is set, items are split into collapsible sections (using `SectionBorder`). Each group shows a badge with its item count. Terminal-status groups (e.g., "done", "canceled") are collapsed by default.
+
+When `allowGroupToggle` is `true`, a dropdown appears next to the section header. Users can group by any visible column or choose "None" for a flat view. The selection is persisted in localStorage.
+
+`groupOrder` only takes effect when grouping by the config's `groupBy` field. For any other field selected via the dropdown, groups sort alphabetically with "Other" last.
+
+### Visual Enhancements
+
+Both display modes include:
+
+-   **Status left-border stripe** — 4px colored left border on each row, keyed to the item's status/badge field
+-   **Column visual hierarchy** — Primary column (first) rendered semibold; secondary columns muted
+-   **Show-more truncation** — When `initialLimit` is set, only N items shown with a "Show all X items" button
+
+Table mode additionally has:
+
+-   **Sticky header** — Column headers pin to the top when scrolling lists with >10 items
+
+### Config Examples
+
+**Simple — truncation only:**
+
+```typescript
+itemsTable: {
+    initialLimit: 10,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "dueAt", label: "Due", type: "date" },
+    ],
+}
+```
+
+**List view with toggle:**
+
+```typescript
+itemsTable: {
+    displayMode: "list",
+    allowDisplayModeToggle: true,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "clientDisplay.name", label: "Client" },
+        { value: "dueAt", label: "Due", type: "date" },
+    ],
+}
+```
+
+**Full-featured — grouping + display toggle + truncation:**
+
+```typescript
+itemsTable: {
+    initialLimit: 15,
+    displayMode: "list",
+    allowDisplayModeToggle: true,
+    groupBy: "status",
+    groupOrder: ["todo", "in_progress", "review", "done", "canceled"],
+    allowGroupToggle: true,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "deliverableName", label: "Deliverable" },
+        { value: "dueAt", label: "Due", type: "date" },
+        { type: "quickMenu" },
+    ],
+}
+```
+
 ## 📅 Flexible Date Tracking System
 
 The system supports **flexible, industry-specific date milestones** through a `dates` array, while maintaining root-level dates for common queries.
@@ -1233,16 +1361,20 @@ const amount = plan.price; // ✅ Use YOUR data
 
 ## 🔄 Queue System (BullMQ + Redis)
 
-Asynchronous job processing for subscription lifecycle management and non-blocking email sending.
+Domain-agnostic background job processing infrastructure. The `@moix197/queue` package is pure BullMQ infrastructure with zero business logic — consumer packages own their queue names, job data types, and worker processors.
 
 ### Overview
 
 The queue system provides reliable background job processing using **BullMQ** and **Redis**. It handles:
 
--   ⏰ **Subscription Lifecycle**: Automated subscription state transitions (cancel expired, activate scheduled, PayPal grace period)
--   📧 **Async Email Sending**: Non-blocking emails with automatic retries and sync fallback
+-   ⏰ **Subscription Lifecycle**: Automated subscription state transitions (cancel expired, activate scheduled, PayPal grace period) — owned by `@moix197/payments`
+-   📧 **Async Email Sending**: Non-blocking emails with automatic retries and sync fallback — owned by `@moix197/mailer`
+-   📨 **Email Ingestion**: Gmail Pub/Sub push notifications and watch renewals — owned by `@moix197/email-integrations`
+-   🤖 **AI Pipeline**: Email classification, context building, draft generation — owned by `@moix197/ai-email`
 -   🔄 **Automatic Retries**: 3 attempts with exponential backoff for failed jobs
--   📊 **Job Scheduling**: Cron-based recurring tasks (every 15 minutes)
+-   📊 **Job Scheduling**: Cron-based recurring tasks
+
+**Architecture:** Each consumer package defines its own queue name as an `as const` local constant (e.g., `SUBSCRIPTION_QUEUE = "subscriptions" as const` in `packages/payments/src/constants.ts`). Workers register themselves via `QueueManager.registerWorker()` with the local constant. The queue package has no knowledge of domain queues — queues are created lazily on first `addJob()` or `registerWorker()` call.
 
 ### Quick Start
 
@@ -1497,7 +1629,7 @@ export async function cleanupExpiredSessions(
 #### Common Cron Patterns
 
 ```typescript
-import { CRON_PATTERNS } from "@moix197/queue";
+import { CRON_PATTERNS } from "@moix197/queue/server";
 
 // Pre-defined patterns:
 CRON_PATTERNS.EVERY_15_MINUTES; // */15 * * * *
@@ -1638,9 +1770,10 @@ export interface ScheduledJob {
 
 ```typescript
 // In your test file or API endpoint
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue";
+import { QueueManager } from "@moix197/queue/server";
+import { SCHEDULED_QUEUE } from "@moix197/mailer/server";
 
-await QueueManager.addJob(QUEUE_NAMES.SCHEDULED, "daily-notification-digest", {
+await QueueManager.addJob(SCHEDULED_QUEUE, "daily-notification-digest", {
     jobType: "notification-digest",
     jobName: "daily-notification-digest",
     tenantId: systemTenantId,
@@ -2611,7 +2744,7 @@ Add monitoring endpoint (optional):
 
 ```typescript
 // GET /api/queue/metrics
-import { getQueueMetrics } from "@moix197/queue";
+import { getQueueMetrics } from "@moix197/queue/server";
 
 const metrics = await getQueueMetrics();
 console.log(metrics);
@@ -2672,7 +2805,7 @@ console.log(metrics);
 
 1. **Check worker status:**
     ```typescript
-    import { getWorkerStatus } from "@moix197/queue";
+    import { getWorkerStatus } from "@moix197/queue/server";
     console.log(getWorkerStatus());
     ```
 2. **Verify job name matches worker processor:**
@@ -2992,6 +3125,86 @@ showWhen: {
     notEquals: "pending",
 }
 ```
+
+**Disable Condition (Frontend):**
+
+Disable custom action buttons based on data existence in related categories. Supports both single object and array (OR logic):
+
+```typescript
+// Single condition (backward compatible)
+disableCondition: {
+    type: "existsInCategory",
+    category: "interests",
+    matchFields: {
+        scope: "tasks",
+        scopeId: "_id", // Matches currentItem._id
+    },
+}
+
+// Multiple conditions (OR logic - disables if ANY condition matches)
+disableCondition: [
+    {
+        type: "existsInCategory",
+        category: "interests",
+        matchFields: { scope: "tasks", scopeId: "_id" },
+    },
+    {
+        type: "existsInCategory",
+        category: "memberships",
+        matchFields: { scope: "tasks", scopeId: "_id" },
+    },
+],
+disabledState: {
+    popoverText: "You've already applied or have access",
+    label: "Already Applied",
+},
+```
+
+**Prevent Duplicate Create (Backend Hook):**
+
+Use the `preventDuplicateCreate` hook type in `beforeNew` to prevent creating duplicate records:
+
+```typescript
+beforeNew: [
+    // FIRST: Inject user context (must run first)
+    {
+        type: "addValue",
+        userValues: {
+            userTenantId: "userTenant._id",
+            tenantId: "userTenant.tenantId._id",
+        },
+    },
+    // Prevent duplicate interest for same user+scope+scopeId
+    {
+        type: "preventDuplicateCreate",
+        category: "interests",
+        matchFields: {
+            userTenantId: "userTenantId", // DB field: value path in resultValues
+            scopeId: "scopeId",
+            scope: "scope",
+        },
+        errorMessage: "You already have an interest for this item",
+    },
+    // Prevent interest if user already has membership
+    {
+        type: "preventDuplicateCreate",
+        category: "memberships",
+        matchFields: {
+            userId: "userTenantId", // memberships uses "userId" for userTenant ID
+            scopeId: "scopeId",
+            scope: "scope",
+        },
+        errorMessage: "You already have access to this item",
+    },
+],
+```
+
+**How `preventDuplicateCreate` works:**
+
+1. Builds a database query from `matchFields` (DB field → value path mapping)
+2. Looks up existing records in the specified category
+3. Throws error with `errorMessage` if a matching record exists
+4. Supports values from `resultValues` (set by prior hooks) or user context (`userTenant.*`)
 
 See `CLAUDE.md` for complete documentation and examples.
 

@@ -191,7 +191,7 @@ async function handleMercadoPagoWebhook(
     // Determine invoice status
     let newInvoiceStatus: "pending" | "paid" | "void";
 
-    if (transactionStatus === "completed") {
+    if (transactionStatus === "paid") {
         newInvoiceStatus = "paid";
 
         // Update checkout sessions
@@ -218,7 +218,7 @@ async function handleMercadoPagoWebhook(
             category: "transactions",
             data: {
                 invoiceId: invoice._id,
-                status: { $in: ["completed", "pending"] },
+                status: { $in: ["paid", "pending"] },
             },
             models: basicModels,
         });

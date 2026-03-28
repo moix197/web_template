@@ -25,11 +25,17 @@ import Membership from "./Membership.model";
 import Interest from "./Interest.model";
 import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
+import AppliedExpense from "./AppliedExpense.model";
 import AppliedPlan from "./AppliedPlan.model";
+import Deliverable from "./Deliverable.model";
+import AppliedDeliverable from "./AppliedDeliverable.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
 import VerificationTokenModel from "./VerificationToken.model";
 import Relationship from "./Relationship.model";
+import EmailIntegration from "./EmailIntegration.model";
+import IncomingEmail from "./IncomingEmail.model";
+import AiEmailDraft from "./AiEmailDraft.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -61,10 +67,16 @@ const basicModels = {
     notifications: Notification,
     addons: Addon,
     applied_addons: AppliedAddon,
+    applied_expenses: AppliedExpense,
     applied_plans: AppliedPlan,
     filterPresets: FilterPreset,
     verificationTokens: VerificationTokenModel,
     relationships: Relationship,
+    deliverables: Deliverable,
+    applied_deliverables: AppliedDeliverable,
+    emailIntegrations: EmailIntegration,
+    incomingEmails: IncomingEmail,
+    aiEmailDrafts: AiEmailDraft,
     //usage: Usage,
 };
 

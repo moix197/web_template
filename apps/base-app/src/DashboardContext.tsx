@@ -49,11 +49,16 @@ import membershipsConfig from "./data/config/memberships";
 import interestsConfig from "./data/config/interests";
 import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
+import deliverablesConfig from "@/data/config/deliverables";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
 import fileSystemConfig from "@/data/config/fileSystem";
 import commentsConfig from "@/data/config/comments";
+import emailIntegrationsConfig from "@/data/config/emailIntegrations";
+import incomingEmailsConfig from "@/data/config/incomingEmails";
+import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
+import discardedEmailsConfig from "@/data/config/discardedEmails";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -77,12 +82,37 @@ const configMetadata: Record<string, any> = {
     weddings: { icon: (weddings.data as any)?.icon },
     interests: { icon: (interestsConfig.data as any)?.icon },
     addons: { icon: (addonsConfig.data as any)?.icon },
+    deliverables: { icon: (deliverablesConfig.data as any)?.icon },
     notifications: { icon: (notificationsConfig.data as any)?.icon },
     filterPresets: { icon: (filterPresetsConfig.data as any)?.icon },
     invoices: { icon: (invoicesConfig.data as any)?.icon },
     fileSystem: { icon: (fileSystemConfig.data as any)?.icon },
     comments: { icon: (commentsConfig.data as any)?.icon },
+    emailIntegrations: { icon: (emailIntegrationsConfig.data as any)?.icon },
+    incomingEmails: { icon: (incomingEmailsConfig.data as any)?.icon },
+    aiEmailDrafts: { icon: (aiEmailDraftsConfig.data as any)?.icon },
+    discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
 };
+
+// Auto-discover navParentDef from all imported configs and merge into configMetadata.
+// This allows any config to define a nav parent group (with icon) without manually
+// registering it here — just set navParentDef in the config's data field.
+const _allImportedConfigs = [
+    videography_projects, wedding_videography_tasks, weddings, usersConfig, plansConfig,
+    paymentsConfig, merchantAccountConfig, tenantsConfig, userTenantsConfig, invitesConfig,
+    subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
+    transactionsConfig, addonsConfig, deliverablesConfig, notificationsConfig, filterPresetsConfig,
+    invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
+    aiEmailDraftsConfig, discardedEmailsConfig,
+];
+_allImportedConfigs.forEach((cfg) => {
+    const parentDef = (cfg.data as any)?.navParentDef;
+    const cfgKey = (cfg.data as any)?.configName || (cfg.data as any)?.name;
+    if (parentDef && cfgKey) {
+        if (!configMetadata[cfgKey]) configMetadata[cfgKey] = {};
+        configMetadata[cfgKey].navParentDef = parentDef;
+    }
+});
 
 // Reserved paths that don't belong to a tenant (global routes)
 const GLOBAL_ROUTE_PREFIXES = [
@@ -279,7 +309,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
 
                 const configs = response?.value?.configs || {};
 
-                // Merge filtered configs with local metadata (icons, customActions)
+                // Merge filtered configs with local metadata (icons, customActions, navParentDef)
                 const enrichedConfigs = Object.entries(configs).reduce(
                     (acc: any, [name, config]: [string, any]) => {
                         acc[name] = {
@@ -287,6 +317,9 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                             data: {
                                 ...config.data,
                                 icon: configMetadata[name]?.icon,
+                                ...(configMetadata[name]?.navParentDef && {
+                                    navParentDef: configMetadata[name].navParentDef,
+                                }),
                             },
                             itemsTable: config.itemsTable
                                 ? {
@@ -317,6 +350,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "contacts",
                                     "plans",
                                     "applied_plans",
+                                    "applied_expenses",
                                     "expenses",
                                     "merchantAccounts",
                                     "subscriptions",
@@ -326,6 +360,10 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "invoices",
                                     "fileSystem",
                                     "comments",
+                                    "emailIntegrations",
+                                    "incomingEmails",
+                                    "aiEmailDrafts",
+                                    "discardedEmails",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
@@ -347,6 +385,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "applied_addons",
                                     "tasks",
                                     "interests",
+                                    "deliverables",
+                                    "applied_deliverables",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),

@@ -4,6 +4,7 @@ import {
     encryptCredentials,
     decryptCredentials,
     isEncrypted,
+    ConnectionStatusValues,
 } from "@moix197/helpers";
 
 const MerchantAccountSchema = new Schema(
@@ -29,7 +30,7 @@ const MerchantAccountSchema = new Schema(
         webhookSecret: { type: String, default: null },
         status: {
             type: String,
-            enum: ["connected", "disconnected"],
+            enum: ConnectionStatusValues,
             default: "disconnected",
         },
 

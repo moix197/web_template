@@ -42,7 +42,7 @@ function validateEnvironment(): void {
     console.log("🔍 Validating environment variables...");
 
     const missing = REQUIRED_ENV_VARS.filter(
-        (varName) => !process.env[varName]
+        (varName) => !process.env[varName],
     );
 
     if (missing.length > 0) {
@@ -72,7 +72,7 @@ async function checkExistingOwner(): Promise<boolean> {
         console.log(`   Email: ${existingOwner.account}`);
         console.log(`   ID: ${existingOwner._id}`);
         console.log(
-            "\n✋ Skipping system initialization - system already set up\n"
+            "\n✋ Skipping system initialization - system already set up\n",
         );
         return true;
     }
@@ -102,7 +102,7 @@ async function checkExistingSystemTenant(): Promise<boolean> {
         console.log(`   Slug: ${existingTenant.slug}`);
         console.log(`   ID: ${existingTenant._id}`);
         console.log(
-            "\n✋ Skipping system initialization - system already set up\n"
+            "\n✋ Skipping system initialization - system already set up\n",
         );
         return true;
     }
@@ -132,7 +132,7 @@ async function createSystemTenant() {
     });
 
     console.log(
-        `✅ System tenant created: ${tenant.slug} (ID: ${tenant._id})\n`
+        `✅ System tenant created: ${tenant.slug} (ID: ${tenant._id})\n`,
     );
     return tenant;
 }

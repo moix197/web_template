@@ -1,0 +1,68 @@
+import { classify } from "@moix197/ai/server";
+import type { LlmClient, IntentDefinition } from "@moix197/ai/server";
+import { AiIntentValues } from "@moix197/helpers";
+import type { AiIntent } from "@moix197/helpers";
+import type { EmailClassificationResult } from "../types";
+
+export interface EmailInput {
+    subject: string;
+    from: string;
+    snippet: string;
+    hints?: string[];
+}
+
+const SUPPORTED_LANGUAGES = [
+    "en", "es", "fr", "de", "it", "pt", "nl", "ru", "zh", "ja",
+    "ko", "ar", "hi", "pl", "sv", "da", "no", "fi", "tr",
+] as const;
+
+const EMAIL_INTENT_DEFINITIONS: IntentDefinition[] = [
+    { name: "inquiry", description: "Potential/existing client asking about services, pricing, availability" },
+    { name: "booking_request", description: "Client wanting to book/reserve/schedule" },
+    { name: "cancellation", description: "Client wanting to cancel existing booking" },
+    { name: "complaint", description: "Client expressing dissatisfaction" },
+    { name: "payment_question", description: "Client asking about invoices/payments/refunds" },
+    { name: "rescheduling", description: "Client wanting to change date/time" },
+    { name: "feedback", description: "Client sharing positive/constructive feedback" },
+    { name: "follow_up", description: "Continuation of existing conversation with a client" },
+    { name: "vendor_outreach", description: "Someone SELLING to the business, not buying" },
+    { name: "calendar_invite", description: "Calendar invitations, meeting requests, event RSVPs" },
+    { name: "newsletter", description: "Newsletters, mailing lists, marketing, automated notifications" },
+    { name: "unrelated", description: "No connection to business clients/projects/operations" },
+    { name: "spam", description: "Unsolicited commercial email, phishing, junk" },
+    { name: "unknown", description: "ONLY when genuinely unclassifiable (should be rare)" },
+];
+
+export async function classifyIntent(
+    email: EmailInput,
+    client: LlmClient,
+    model: string,
+    hints?: string[],
+): Promise<EmailClassificationResult> {
+    const generic = await classify(
+        {
+            text: email.snippet,
+            from: email.from,
+            subject: email.subject,
+            hints: hints ?? email.hints,
+            intents: EMAIL_INTENT_DEFINITIONS,
+        },
+        client,
+        model,
+    );
+
+    const isValidIntent = (AiIntentValues as readonly string[]).includes(generic.intent);
+    const intent: AiIntent = isValidIntent ? (generic.intent as AiIntent) : "unknown";
+    const intentConfidence = isValidIntent ? generic.confidence : 0;
+
+    const language = (SUPPORTED_LANGUAGES as readonly string[]).includes(generic.language)
+        ? generic.language
+        : "en";
+
+    return {
+        intent,
+        intentConfidence,
+        detectedLanguage: language,
+        tokensUsed: generic.tokensUsed,
+    };
+}

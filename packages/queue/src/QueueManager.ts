@@ -1,11 +1,10 @@
 import { Queue, Worker } from "bullmq";
 import { getRedisConnection, closeRedisConnection } from "./connection";
-import { getQueueConfig, QUEUE_NAMES, DEFAULT_JOB_OPTIONS } from "./config";
+import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
 import type {
     QueueConfig,
     QueueRegistry,
     WorkerRegistry,
-    JobData,
     AddJobOptions,
     QueueMetrics,
     AllQueueMetrics,
@@ -40,17 +39,8 @@ class QueueManagerClass {
 
             console.log("[Queue] Initializing queue system...");
 
-            // Get Redis connection
-            const connection = getRedisConnection(this.config.redis);
-
-            // Create queues
-            Object.values(QUEUE_NAMES).forEach((queueName) => {
-                this.queues[queueName] = new Queue(queueName, {
-                    connection,
-                    defaultJobOptions: this.config!.defaultJobOptions,
-                });
-                console.log(`[Queue] Created queue: ${queueName}`);
-            });
+            // Verify Redis connection is available
+            getRedisConnection(this.config.redis);
 
             this.initialized = true;
             console.log("[Queue] Queue system initialized successfully");
@@ -61,11 +51,34 @@ class QueueManagerClass {
     }
 
     /**
+     * Register a queue (without a worker).
+     * Idempotent — if the queue already exists, returns early.
+     * Use this for packages that only enqueue jobs but don't process them.
+     */
+    registerQueue(queueName: string): void {
+        if (this.queues[queueName]) return;
+
+        if (!this.config) {
+            throw new Error("Queue system not initialized");
+        }
+
+        const connection = getRedisConnection(this.config.redis);
+        this.queues[queueName] = new Queue(queueName, {
+            connection,
+            defaultJobOptions: this.config.defaultJobOptions,
+        });
+
+        if (process.env.NODE_ENV !== "production") {
+            console.log(`[Queue] Registered queue: "${queueName}"`);
+        }
+    }
+
+    /**
      * Register a worker for a specific queue
      */
     registerWorker(
         queueName: string,
-        processor: (job: any) => Promise<any>,
+        processor: (job: any, token?: string) => Promise<any>,
         concurrency?: number
     ): void {
         if (!this.config) {
@@ -87,7 +100,8 @@ class QueueManagerClass {
         this.workers[queueName].on("failed", (job, err) => {
             console.error(
                 `[Queue] Job ${job?.id} in ${queueName} failed:`,
-                err.message
+                err.message,
+                `\n  Job data: ${JSON.stringify(job?.data ?? {})}\n  Stack: ${err.stack ?? "no stack"}`,
             );
         });
 
@@ -104,17 +118,15 @@ class QueueManagerClass {
     async addJob(
         queueName: string,
         jobName: string,
-        data: JobData,
+        data: object,
         options?: AddJobOptions
     ): Promise<void> {
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             const jobOptions = {
@@ -136,17 +148,15 @@ class QueueManagerClass {
     async addRecurringJob(
         queueName: string,
         jobName: string,
-        data: JobData,
+        data: object,
         cronPattern: string
     ): Promise<void> {
         if (!this.initialized) {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             await queue.add(jobName, data, {
@@ -181,10 +191,8 @@ class QueueManagerClass {
             throw new Error("Queue system not initialized");
         }
 
+        this.registerQueue(queueName);
         const queue = this.queues[queueName];
-        if (!queue) {
-            throw new Error(`Queue not found: ${queueName}`);
-        }
 
         try {
             const repeatableJobs = await queue.getRepeatableJobs();
@@ -316,5 +324,10 @@ class QueueManagerClass {
     }
 }
 
-// Export singleton instance
-export const QueueManager = new QueueManagerClass();
+// Export singleton instance — stored on global so Next.js API routes and
+// instrumentation share the same instance across webpack bundle contexts.
+const globalForQueue = global as typeof globalThis & { __queueManager?: QueueManagerClass };
+if (!globalForQueue.__queueManager) {
+    globalForQueue.__queueManager = new QueueManagerClass();
+}
+export const QueueManager = globalForQueue.__queueManager;

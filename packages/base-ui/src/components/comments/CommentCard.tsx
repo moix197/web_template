@@ -25,7 +25,7 @@ const MentionTextarea = dynamic(
         loading: () => (
             <div className="h-24 bg-gray-100 dark:bg-gray-700 rounded-lg animate-pulse" />
         ),
-    }
+    },
 );
 
 interface CommentCardProps {
@@ -46,10 +46,10 @@ export function CommentCard({
     const [isEditing, setIsEditing] = useState(false);
     const [editBody, setEditBody] = useState(comment?.body || "");
     const [editMentions, setEditMentions] = useState<MentionData[]>(
-        comment?.mentions || []
+        comment?.mentions || [],
     );
     const [editVisibility, setEditVisibility] = useState(
-        comment?.visibility || "team"
+        comment?.visibility || "team",
     );
     const [isSaving, setIsSaving] = useState(false);
     const { showNotification } = useNotificationActions();
@@ -61,13 +61,13 @@ export function CommentCard({
     // Check if current user is the comment owner (with explicit null checks)
     const isOwner = Boolean(
         currentUserTenant?._id &&
-            comment?.createdBy &&
-            currentUserTenant._id.toString() === comment.createdBy.toString()
+        comment?.createdBy &&
+        currentUserTenant._id.toString() === comment.createdBy.toString(),
     );
 
     const visibilityOptions =
         config?.forms?.update?.values?.find(
-            (field: any) => field.name === "visibility"
+            (field: any) => field.name === "visibility",
         )?.options || [];
 
     // Format timestamp as relative time
@@ -88,7 +88,7 @@ export function CommentCard({
 
     const handleEditorChange = (
         html: string,
-        extractedMentions: MentionData[]
+        extractedMentions: MentionData[],
     ) => {
         setEditBody(html);
         setEditMentions(extractedMentions);
@@ -202,7 +202,7 @@ export function CommentCard({
                                 </span>
                                 <Badge
                                     color={getVisibilityColor(
-                                        comment?.visibility
+                                        comment?.visibility,
                                     )}
                                     size="xs"
                                 >
@@ -266,7 +266,7 @@ export function CommentCard({
                                             (opt: any) => ({
                                                 value: opt.value,
                                                 label: opt.name,
-                                            })
+                                            }),
                                         )}
                                         className="text-sm"
                                     />

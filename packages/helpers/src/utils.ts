@@ -9,6 +9,26 @@ function slugify(input: string): string {
         .replace(/-+/g, "-");
 }
 
+function sanitizeFileName(fileName: string): string {
+    const lastDot = fileName.lastIndexOf(".");
+
+    function sanitizePart(part: string): string {
+        return part
+            .normalize("NFD")                 // decompose é → e + combining mark
+            .replace(/[\u0300-\u036f]/g, "")  // strip accent combining marks
+            .replace(/\s+/g, "_")             // spaces → underscores
+            .replace(/[^a-zA-Z0-9_\-]/g, "") // remove parentheses and other special chars
+            .replace(/_+/g, "_");             // collapse consecutive underscores
+    }
+
+    if (lastDot === -1) {
+        return sanitizePart(fileName);
+    }
+    const name = sanitizePart(fileName.slice(0, lastDot));
+    const ext = fileName.slice(lastDot); // preserve extension as-is (.pdf, .jpg, etc.)
+    return name + ext;
+}
+
 function getByPath(source: any, path: string) {
     if (!source || typeof path !== "string") return undefined;
 
@@ -351,6 +371,7 @@ function interpolateString(
 
 export {
     slugify,
+    sanitizeFileName,
     getByPath,
     getNestedValue,
     setNestedValue,

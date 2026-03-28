@@ -13,3 +13,4 @@ export * from "./addValuesFromConfig";
 export * from "./relationshipHelpers";
 export * from "./recipientHelpers";
 export * from "./notificationHelpers";
+export * from "./src/routeHelpers";

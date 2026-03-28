@@ -90,7 +90,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
             ref: "Tenant",
             required: true,
         },
-        seqId: { type: Number, unique: true, required: true },
+        seqId: { type: Number, required: true, index: true },
 
         industry: { type: String, required: true },
         title: { type: String, required: true, trim: true },
@@ -120,7 +120,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
             type: String,
             enum: ["active", "on_hold", "cancelled", "completed"],
             default: "active",
-            index: true,
         },
 
         startsAt: { type: Date, index: true },
@@ -152,7 +151,6 @@ const ProjectSchema = new Schema<ProjectDoc>(
         owner: {
             type: Schema.Types.ObjectId,
             ref: "UserTenant",
-            index: true,
         },
         ownerDisplay: { name: String, email: String },
 
@@ -176,7 +174,7 @@ const ProjectSchema = new Schema<ProjectDoc>(
         createdBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         createdByDisplay: { name: String, email: String },
     },
-    { timestamps: true }
+    { timestamps: true },
 );
 
 // helpful indexes
@@ -185,6 +183,8 @@ ProjectSchema.index({ tenantId: 1, eventDate: 1 });
 ProjectSchema.index({ tenantId: 1, code: 1 }, { unique: false });
 ProjectSchema.index({ tenantId: 1, seqId: 1 });
 ProjectSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
+ProjectSchema.index({ tenantId: 1, status: 1 });
+ProjectSchema.index({ tenantId: 1, owner: 1 });
 
 ProjectSchema.methods = {
     recomputeFinance(this: ProjectDoc) {
@@ -212,7 +212,7 @@ ProjectSchema.pre("validate", async function (next) {
         const errorMessage =
             error instanceof Error ? error.message : "Unknown error";
         next(
-            new Error(`Failed to generate seqId for project: ${errorMessage}`)
+            new Error(`Failed to generate seqId for project: ${errorMessage}`),
         );
     }
 });

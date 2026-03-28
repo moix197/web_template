@@ -8,4 +8,6 @@ export * from "./src/components/widgets/StatsWidget";
 export * from "./src/components/widgets/UpcomingItemsWidget";
 export * from "./src/providers/DashboardDataContextProvider";
 export * from "./src/hooks/useDashboardData";
+export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
+export * from "./src/components/widgets/WidgetSkeleton";

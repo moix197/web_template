@@ -1,7 +1,8 @@
 // Email Worker for BullMQ
 // Handles async email sending with retries
 
-import { QueueManager, QUEUE_NAMES } from "@moix197/queue/server";
+import { QueueManager } from "@moix197/queue/server";
+import { EMAIL_QUEUE } from "../constants";
 import {
     sendCustomEmail,
     sendWorkspaceInviteEmail,
@@ -115,7 +116,7 @@ export async function initializeEmailWorkers(
     try {
         // Register email worker with BullMQ
         QueueManager.registerWorker(
-            QUEUE_NAMES.EMAIL,
+            EMAIL_QUEUE,
             (job) => emailProcessor(job, config),
             parseInt(process.env.QUEUE_CONCURRENCY_EMAIL || "10")
         );

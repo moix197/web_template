@@ -5,11 +5,75 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
-import { DataFilter, LoadingCont, TitleLg } from "@moix197/base-ui";
+import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { useNotificationActions } from "@moix197/notifications";
+
+function CreateActionButton({
+    createAction,
+    activeTenantId,
+    singularName,
+}: {
+    createAction: {
+        label: string;
+        endpoint: string;
+        responseAction: string;
+        responseField: string;
+    };
+    activeTenantId?: string;
+    singularName?: string;
+}) {
+    const [isLoading, setIsLoading] = useState(false);
+    const { showNotification } = useNotificationActions();
+
+    const handleClick = async () => {
+        setIsLoading(true);
+        try {
+            const params = new URLSearchParams();
+            if (activeTenantId) params.set("tenantId", activeTenantId);
+            const response = await fetch(
+                `${createAction.endpoint}?${params.toString()}`,
+            );
+            const result = await response.json();
+            if (result.err) {
+                showNotification(result);
+            } else if (
+                createAction.responseAction === "openInNewTab" &&
+                result.data?.[createAction.responseField]
+            ) {
+                window.open(
+                    result.data[createAction.responseField],
+                    "_blank",
+                );
+            }
+        } catch {
+            showNotification({
+                err: true,
+                message: "Error performing action",
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <SolidButton
+            className="w-full md:w-auto"
+            onClick={handleClick}
+            isLoading={isLoading}
+        >
+            <span className="flex justify-center items-center">
+                <span className="mr-2">
+                    {createAction.label || `Create new ${singularName}`}
+                </span>
+                <FaPlus className="w-4 h-4" />
+            </span>
+        </SolidButton>
+    );
+}
 
 const CategoryPage = () => {
     const { category } = useParams() as {
@@ -180,7 +244,7 @@ const CategoryPage = () => {
             .map((field: any) => ({
                 name: field.value,
                 label: field.key || field.label || field.value,
-                type: "text",
+                type: field.type || "text",
                 validation: "text",
                 placeholder: `Filter by ${field.key || field.value}...`,
             }));
@@ -195,24 +259,47 @@ const CategoryPage = () => {
             .map((field: any) => field.value);
     }, [categoryConfig]);
 
-    // Merge sorting into filters for API calls
+    // Build field types map for non-text fields (used by backend for type-aware filtering)
+    const fieldTypesMap = useMemo(() => {
+        const types: Record<string, string> = {};
+        filterFields.forEach((field) => {
+            if (field.type && field.type !== "text") {
+                types[field.name] = field.type;
+            }
+        });
+        return Object.keys(types).length > 0 ? types : null;
+    }, [filterFields]);
+
+    // Merge sorting and field type metadata into filters for API calls
     const filtersWithSorting = useMemo(() => {
         const merged = { ...filters };
         if (sortField) {
             merged._sort = sortField;
             merged._order = sortOrder;
         }
+        if (fieldTypesMap) {
+            merged._fieldTypes = fieldTypesMap;
+        }
         return merged;
-    }, [filters, sortField, sortOrder]);
+    }, [filters, sortField, sortOrder, fieldTypesMap]);
 
     // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
+    // Supports both single object and array of disableCondition
     const categoriesToLoad = useMemo(() => {
         if (!categoryConfig?.itemsTable?.customActions) return [];
 
         const categories = new Set<string>();
         categoryConfig.itemsTable.customActions.forEach((action: any) => {
-            if (action.disableCondition?.category) {
-                categories.add(action.disableCondition.category);
+            if (action.disableCondition) {
+                // Support both single object and array of conditions
+                const conditions = Array.isArray(action.disableCondition)
+                    ? action.disableCondition
+                    : [action.disableCondition];
+                conditions.forEach((condition: any) => {
+                    if (condition?.category) {
+                        categories.add(condition.category);
+                    }
+                });
             }
         });
 
@@ -390,6 +477,9 @@ const CategoryPage = () => {
                 filtersWithSort._sort = sortField;
                 filtersWithSort._order = sortOrder;
             }
+            if (fieldTypesMap) {
+                filtersWithSort._fieldTypes = fieldTypesMap;
+            }
             const { data } = await ctx.getAssignedItems(
                 category,
                 filtersWithSort,
@@ -438,44 +528,43 @@ const CategoryPage = () => {
     return (
         <>
             <div>
-                <div className="flex justify-between items-center mb-8">
-                    {config[category]?.data?.singularName && (
-                        <div className="flex items-center uppercase gap-2">
-                            <div className="text-secondary">
-                                {Icon && <Icon size={25} />}
-                            </div>
-                            <TitleLg>
-                                {config[category]?.data?.singularName} - All
-                            </TitleLg>
-                        </div>
-                    )}
-
-                    {category != "usersData" &&
+                <CategoryPageHeader
+                    icon={Icon}
+                    title={
+                        config[category]?.data?.pluralName ||
+                        config[category]?.data?.singularName
+                    }
+                    itemCount={displayData?.length}
+                    action={
+                        config[category]?.createAction ? (
+                            <CreateActionButton
+                                createAction={config[category].createAction}
+                                activeTenantId={activeTenant?._id}
+                                singularName={config[category]?.data?.singularName}
+                            />
+                        ) : category !== "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&
                         config[category]?.perm[category]?.create &&
-                        !config[category]?.preventNewItemFromCategoryPage && (
-                            <div className="text-center flex justify-end">
-                                <SolidButton
-                                    className="w-full md:!w-auto self-end"
-                                    href={`/dashboard/${
-                                        activeTenant?.slug &&
-                                        activeTenant?.slug + "/"
-                                    }${category}/new`}
-                                >
-                                    <span className="flex justify-center items-center">
-                                        <span className="mr-2">
-                                            Create new{" "}
-                                            {
-                                                config[category]?.data
-                                                    ?.singularName
-                                            }
-                                        </span>{" "}
-                                        <FaPlus className="w-4 h-4"></FaPlus>
+                        !config[category]?.preventNewItemFromCategoryPage ? (
+                            <SolidButton
+                                className="w-full md:w-auto"
+                                href={`/dashboard/${
+                                    activeTenant?.slug
+                                        ? activeTenant.slug + "/"
+                                        : ""
+                                }${category}/new`}
+                            >
+                                <span className="flex justify-center items-center">
+                                    <span className="mr-2">
+                                        Create new{" "}
+                                        {config[category]?.data?.singularName}
                                     </span>
-                                </SolidButton>
-                            </div>
-                        )}
-                </div>
+                                    <FaPlus className="w-4 h-4" />
+                                </span>
+                            </SolidButton>
+                        ) : undefined
+                    }
+                />
 
                 {/* View Toggle and Filter Section */}
                 {/* View Toggle Buttons */}
@@ -537,8 +626,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "all"
-                                                    ? "bg-third text-white hover:text-white"
-                                                    : "bg-primary text-secondary hover:text-white"
+                                                    ? "bg-third text-secondary dark:text-primary "
+                                                    : "bg-primary text-secondary "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("all")
@@ -551,8 +640,8 @@ const CategoryPage = () => {
                                             size={"xs"}
                                             className={`${
                                                 currentView == "assigned"
-                                                    ? "bg-third text-white hover:text-white"
-                                                    : "bg-primary text-secondary hover:text-white"
+                                                    ? "bg-third text-secondary dark:text-primary "
+                                                    : "bg-primary text-secondary "
                                             }`}
                                             onClick={() =>
                                                 handleViewChange("assigned")
@@ -585,6 +674,7 @@ const CategoryPage = () => {
                     isLoading={isLoading}
                     isRelated={false}
                     onSortChange={handleSortChange}
+                    initialLimit={config[category]?.itemsTable?.initialLimit}
                 ></TableHover>
             </div>
         </>

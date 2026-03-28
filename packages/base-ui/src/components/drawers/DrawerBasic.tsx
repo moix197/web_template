@@ -1,7 +1,13 @@
 "use client";
 
 import React from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../ui/sheet";
+import {
+    Sheet,
+    SheetClose,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+} from "../ui/sheet";
 import { useEffect, useState } from "react";
 
 interface DrawerBasicProps {
@@ -53,11 +59,15 @@ function DrawerBasic({
                 side={position}
                 className={`bg-primary  overflow-y-auto ${className || ""}`}
             >
-                {title && (
+                {title ? (
                     <SheetHeader>
                         <SheetTitle className="uppercase mb-4">
                             {title}
                         </SheetTitle>
+                    </SheetHeader>
+                ) : (
+                    <SheetHeader className="sr-only">
+                        <SheetTitle>Panel</SheetTitle>
                     </SheetHeader>
                 )}
                 {children}

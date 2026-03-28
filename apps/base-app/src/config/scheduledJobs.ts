@@ -2,6 +2,9 @@
 // Jobs that run on cron schedules independent of item lifecycle events
 
 import { CRON_PATTERNS } from "@moix197/queue/server";
+import { EMAIL_INGEST_QUEUE } from "@moix197/email-integrations/server";
+import { AI_PIPELINE_QUEUE } from "@moix197/ai-email/server";
+import { SCHEDULED_QUEUE } from "@moix197/mailer/server";
 
 /**
  * Global Scheduled Job Definition
@@ -53,6 +56,12 @@ export interface ScheduledJob {
      * Example: "ENABLE_NOTIFICATION_DIGEST"
      */
     enabledEnvVar?: string;
+
+    /**
+     * Optional: Override which queue this job is registered in.
+     * Defaults to SCHEDULED_QUEUE when not specified.
+     */
+    queueName?: string;
 }
 
 /**
@@ -64,6 +73,39 @@ export interface ScheduledJob {
  * Jobs are processed by the scheduled job worker in mailer package.
  */
 export const scheduledJobs: ScheduledJob[] = [
+    // Gmail watch renewal — renews Pub/Sub watches expiring within 24 hours
+    {
+        name: "gmail-watch-renewal",
+        description: "Renew Gmail Pub/Sub watches expiring within the next 24 hours",
+        jobType: "gmail-watch-renewal",
+        schedule: CRON_PATTERNS.HOURLY,
+        enabled: true,
+        queueName: EMAIL_INGEST_QUEUE,
+    },
+
+    // AI discarded email cleanup — deletes old discarded emails and their AI drafts
+    {
+        name: "ai-email-cleanup",
+        description: "Delete old discarded emails and their AI drafts",
+        jobType: "ai-email-cleanup",
+        schedule: "0 3 * * *",                              // Default: 3am daily
+        enabled: true,
+        scheduleEnvVar: "DISCARD_CLEANUP_CRON",              // Override via env
+        enabledEnvVar: "ENABLE_DISCARD_EMAIL_CLEANUP",       // Toggle via env
+        queueName: AI_PIPELINE_QUEUE,
+    },
+
+    // AI stalled pipeline recovery — re-enqueues drafts stuck in intermediate states
+    {
+        name: "ai-stalled-recovery",
+        description: "Recover AI email pipeline drafts stuck in intermediate states for over 10 minutes",
+        jobType: "ai-stalled-recovery",
+        schedule: "*/5 * * * *", // Every 5 minutes
+        enabled: true,
+        enabledEnvVar: "ENABLE_AI_STALLED_RECOVERY",
+        queueName: AI_PIPELINE_QUEUE,
+    },
+
     // Daily notification digest - sends email summary of unread notifications
     {
         name: "daily-notification-digest",

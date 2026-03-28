@@ -2,9 +2,7 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
     darkMode: "class", // Enable class-based dark mode
-    content: [
-        "./packages/**/*.{js,ts,jsx,tsx}",
-    ],
+    content: ["./packages/**/*.{js,ts,jsx,tsx}"],
     theme: {
         extend: {
             height: {
@@ -18,8 +16,9 @@ const config: Config = {
                 secondary: "var(--color-secondary)",
                 third: "var(--color-third)",
                 "third-dark": "var(--color-third-dark)",
+                "third-darker": "var(--color-third-darker)",
                 fourth: "var(--color-fourth)",
-                thirdDark: "#1E3A8A",
+                thirdDark: "var(--color-third-dark)",
                 error: "var(--color-error)",
                 "error-strong": "var(--color-error-strong)",
                 success: "var(--color-success)",
@@ -232,6 +231,16 @@ const config: Config = {
                     "50%": { transform: "rotate(90deg)" },
                     "75%": { transform: "rotate(135deg)" },
                 },
+
+                // === Collapsible (Radix) ===
+                collapsible_down: {
+                    from: { height: "0" },
+                    to: { height: "var(--radix-collapsible-content-height)" },
+                },
+                collapsible_up: {
+                    from: { height: "var(--radix-collapsible-content-height)" },
+                    to: { height: "0" },
+                },
             },
             animation: {
                 fade_in: "fade_in 0.5s ease-in forwards",
@@ -262,7 +271,11 @@ const config: Config = {
                 swing: "swing 1s ease-in-out",
                 zoom_in: "zoom_in 0.4s ease-out forwards",
                 zoom_out: "zoom_out 0.4s ease-out forwards",
-                // NOTE the "s" in 0.5s and the steps()
+
+                collapsible_down:
+                    "collapsible_down 0.2s ease-out",
+                collapsible_up:
+                    "collapsible_up 0.2s ease-out",
             },
         },
     },

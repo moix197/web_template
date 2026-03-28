@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { PaymentStatusValues } from "@moix197/helpers";
 
 const paymentSchema = new mongoose.Schema(
 	{
@@ -35,7 +36,7 @@ const paymentSchema = new mongoose.Schema(
 		},
 		status: {
 			type: String,
-			enum: ["pending", "paid", "unpaid"],
+			enum: PaymentStatusValues,
 			required: true,
 			default: "unpaid",
 		},
@@ -62,6 +63,7 @@ paymentSchema.index(
 	{ tenantId: 1, parentModel: 1, parent_id: 1 },
 	{ unique: true }
 );
+paymentSchema.index({ tenantId: 1, status: 1 });
 
 const PaymentModel =
 	mongoose.models.Payment || mongoose.model("Payment", paymentSchema);

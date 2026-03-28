@@ -87,7 +87,7 @@ function buildErrorMessageFromArray(errResult: any[]) {
 type FieldDef = {
     name: string;
     validation: string;
-    required?: boolean;  // Optional, defaults to true when undefined
+    required?: boolean; // Optional, defaults to true when undefined
 };
 type ArraySection = { name: string; values: FieldDef[] };
 type FieldListSection = { name: string; values: FieldDef[] };
@@ -119,7 +119,7 @@ function pickAllowed(obj: Record<string, any>, allowed: string[]) {
 // Convert string dates back to Date objects for fields with type "date"
 function convertStringDatesToDateObjects(
     values: Record<string, any>,
-    fieldDefs: FieldDef[]
+    fieldDefs: FieldDef[],
 ): Record<string, any> {
     const converted = { ...values };
 
@@ -141,7 +141,7 @@ function convertStringDatesToDateObjects(
                     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
                         const [year, month, day] = value.split("-").map(Number);
                         date = new Date(
-                            Date.UTC(year, month - 1, day, 12, 0, 0)
+                            Date.UTC(year, month - 1, day, 12, 0, 0),
                         );
                     } else {
                         date = new Date(value);
@@ -186,7 +186,7 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
     const allArraySections = [...arrayList, ...fieldList];
 
     const sectionByName = new Map<string, ArraySection>(
-        allArraySections.map((s) => [s.name, s])
+        allArraySections.map((s) => [s.name, s]),
     );
 
     // ------------------------------------------------------------
@@ -240,16 +240,22 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 (acc: Record<string, any>, f) => {
                     acc[f.name] = {
                         validation: f.validation,
-                        required: f.required !== false,  // Default to true if undefined
+                        required: f.required !== false, // Default to true if undefined
                     };
                     return acc;
                 },
-                {} as Record<string, any>
+                {} as Record<string, any>,
             );
 
             // enforce technical fields when present
-            itemValidationMap["_id"] = { validation: "objectId", required: true };
-            itemValidationMap["isActive"] = { validation: "boolean", required: true };
+            itemValidationMap["_id"] = {
+                validation: "objectId",
+                required: true,
+            };
+            itemValidationMap["isActive"] = {
+                validation: "boolean",
+                required: true,
+            };
 
             const allowedItemKeys = new Set(Object.keys(itemValidationMap));
             const cleaned: any[] = [];
@@ -258,12 +264,15 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 const it = raw ?? {};
 
                 // validate only present keys defined in the map
-                const filteredItem = pickAllowed(it, Array.from(allowedItemKeys));
+                const filteredItem = pickAllowed(
+                    it,
+                    Array.from(allowedItemKeys),
+                );
 
                 // Convert string dates to Date objects for array items
                 const convertedItem = convertStringDatesToDateObjects(
                     filteredItem,
-                    section.values || []
+                    section.values || [],
                 );
 
                 const errs =
@@ -273,8 +282,8 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                         errs.map((e: any) =>
                             e?.path
                                 ? { ...e, path: `${key}[${idx}].${e.path}` }
-                                : e
-                        )
+                                : e,
+                        ),
                     );
                     arrayErrors.push(msg);
                 } else {
@@ -303,13 +312,16 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
 
         const validationMap = validFields
             .filter((f) => f.name in providedTop)
-            .reduce((acc, f) => {
-                acc[f.name] = {
-                    validation: f.validation,
-                    required: f.required !== false,  // Default to true if undefined
-                };
-                return acc;
-            }, {} as Record<string, any>);
+            .reduce(
+                (acc, f) => {
+                    acc[f.name] = {
+                        validation: f.validation,
+                        required: f.required !== false, // Default to true if undefined
+                    };
+                    return acc;
+                },
+                {} as Record<string, any>,
+            );
 
         if (allowIsActiveToggle && "isActive" in providedTop) {
             validationMap.isActive = { validation: "boolean", required: true }; // accept { isActive: true/false }
@@ -318,14 +330,14 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
         // Convert string dates to Date objects before validation
         const convertedTop = convertStringDatesToDateObjects(
             providedTop,
-            validFields
+            validFields,
         );
 
         // Apply the same pattern as array validation - use pickAllowed to get unflattened structure
         // This ensures bulkValidate receives properly structured nested data
         const unflattenedData = pickAllowed(
             convertedTop,
-            Object.keys(validationMap)
+            Object.keys(validationMap),
         );
 
         // Use the unflattened data with the validation map (same pattern as array validation)

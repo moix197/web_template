@@ -93,7 +93,7 @@ export default function Home() {
 
                 <Link
                     href="/login"
-                    className="inline-flex items-center justify-center gap-2 w-full px-6 py-3 text-white bg-third hover:bg-third-dark transition-colors rounded-lg font-medium text-sm uppercase tracking-wide"
+                    className="inline-flex items-center justify-center gap-2 w-full px-6 py-3 text-white hover:text-primary bg-third-dark hover:bg-third transition-colors rounded-lg font-medium text-sm uppercase tracking-wide"
                 >
                     Sign In to Get Started
                     <svg

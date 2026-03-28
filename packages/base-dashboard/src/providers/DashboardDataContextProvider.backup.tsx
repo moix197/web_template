@@ -1,0 +1,695 @@
+import {
+    ReactNode,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { createContext } from "react";
+import { getCall, mergeObjects } from "@moix197/base-ui";
+import { hasActiveFilters } from "@moix197/helpers";
+
+const DashboardDataContext = createContext<any>(null);
+
+export type DashboardConfig = {
+    categories: { name: string; config: any }[];
+    apiEndpoints?: { getData?: string };
+};
+
+const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
+const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans", "merchantAccounts"]);
+
+function arraysHaveSameMembers(a: string[], b: string[]) {
+    if (a.length !== b.length) return false;
+    const sa = new Set(a);
+    for (const x of b) if (!sa.has(x)) return false;
+    return true;
+}
+
+type DashboardProps = {
+    children: ReactNode;
+    config: DashboardConfig;
+    scopeKey?: string;
+    preserveCategories?: readonly string[];
+    activeTenantId?: string;
+    userId?: string;
+    onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+    preloadSystemCategories?: readonly string[];
+};
+
+function DashboardDataContainer({
+    children,
+    config,
+    scopeKey,
+    activeTenantId,
+    userId,
+    preserveCategories = DEFAULT_PRESERVE,
+    onTenantsReady,
+    preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
+}: DashboardProps) {
+    const [isLoading, setIsLoading] = useState(false);
+    const [dataByCategory, setDataByCategory] = useState<Record<string, any>>(
+        {},
+    );
+    const [systemDataByCategory, setSystemDataByCategory] = useState<
+        Record<string, any>
+    >({});
+    const [cacheVersion, setCacheVersion] = useState(0);
+    const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
+
+    const inflightRef = useRef<Set<string>>(new Set());
+    const inflightSystemRef = useRef<Set<string>>(new Set());
+    const activeUserTenantFetchedRef = useRef<string | null>(null);
+
+    const dataByCategoryRef = useRef<Record<string, any>>({});
+    /*useEffect(() => {
+        dataByCategoryRef.current = dataByCategory;
+    }, [dataByCategory]);*/
+
+    // Cache for filtered data results
+    const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
+
+    const categoryNames = useMemo(
+        () => config.categories.map((c) => c.name),
+        [config],
+    );
+
+    const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
+    const preserveKey = useMemo(
+        () => [...preserveCategories].sort().join("|"),
+        [preserveCategories],
+    );
+
+    useEffect(() => {
+        setDataByCategory((prev) => {
+            const prevKeys = Object.keys(prev);
+            if (arraysHaveSameMembers(prevKeys, categoryNames)) {
+                return prev;
+            }
+            const next: Record<string, any> = {};
+            for (const name of categoryNames) next[name] = prev[name] ?? null;
+            return next;
+        });
+    }, [catKey]);
+
+    useEffect(() => {
+        if (!scopeKey) return;
+        const preserveSet = new Set(preserveCategories);
+
+        // Clear filtered cache when scope changes
+        filteredDataCacheRef.current.clear();
+
+        // Clear activeUserTenant when tenant switches
+        setActiveUserTenant(null);
+        activeUserTenantFetchedRef.current = null;
+
+        setDataByCategory((prev) => {
+            let changed = false;
+            const next: Record<string, any> = {};
+            for (const name of categoryNames) {
+                const keep = preserveSet.has(name);
+                const desired = keep ? (prev[name] ?? null) : null;
+                if (prev[name] !== desired) changed = true;
+                next[name] = desired;
+            }
+            return changed ? next : prev;
+        });
+        setIsLoading(false);
+    }, [scopeKey, catKey, preserveKey]);
+
+    const setCategoryData = useCallback((category: string, valueOrFn: any) => {
+        setDataByCategory((prev) => {
+            const currentValue = prev[category];
+            const nextValue =
+                typeof valueOrFn === "function"
+                    ? valueOrFn(currentValue)
+                    : valueOrFn;
+            if (currentValue === nextValue) return prev;
+
+            const newState = { ...prev, [category]: nextValue };
+            // Update ref synchronously before state update completes
+            dataByCategoryRef.current = newState;
+
+            return newState;
+        });
+    }, []);
+
+    const incrementCacheVersion = useCallback(() => {
+        setCacheVersion((v) => v + 1);
+    }, []);
+
+    const setSystemCategoryData = useCallback(
+        (category: string, valueOrFn: any) => {
+            setSystemDataByCategory((prev) => {
+                const currentValue = prev[category];
+                const nextValue =
+                    typeof valueOrFn === "function"
+                        ? valueOrFn(currentValue)
+                        : valueOrFn;
+                if (currentValue === nextValue) return prev;
+                return { ...prev, [category]: nextValue };
+            });
+        },
+        [],
+    );
+
+    const lastReqIdRef = useRef<Map<string, number>>(new Map());
+    const lastSystemReqIdRef = useRef(0);
+
+    const getSystemItems = useCallback(
+        async (category: string, filters?: any) => {
+            if (!category) return;
+
+            const key = `system.${category}`;
+            if (inflightSystemRef.current.has(key)) return;
+            if (Array.isArray(systemDataByCategory[category])) return;
+
+            inflightSystemRef.current.add(key);
+            const requestId = ++lastSystemReqIdRef.current;
+
+            const response = await getCall("/api/global/data", {
+                category,
+                filters: filters ? JSON.stringify(filters) : undefined,
+            });
+
+            // Return undefined if this request was superseded (race condition)
+            if (requestId !== lastSystemReqIdRef.current) {
+                inflightSystemRef.current.delete(key);
+                return { data: [], metadata: { allowed: false } };
+            }
+            if (response?.err) {
+                console.error(
+                    "Error fetching system data:",
+                    response.err?.message || response.err,
+                );
+                inflightSystemRef.current.delete(key);
+                return { data: [], metadata: { allowed: false } };
+            }
+
+            const result = response?.result?.value ?? [];
+            setSystemCategoryData(category, result);
+            inflightSystemRef.current.delete(key);
+
+            // System items always allowed (no permission restrictions)
+            return { data: result, metadata: { allowed: true } };
+        },
+        [systemDataByCategory, setSystemCategoryData],
+    );
+
+    const getAllItems = useCallback(
+        async function getAllItems(
+            category: string,
+            data: any = null,
+            filters: any = null,
+            parentContext?: { parentCategory?: string; parentItemId?: string },
+        ) {
+            if (
+                !category ||
+                (!preserveCategories.includes(category) && !activeTenantId)
+            )
+                return { data: [], metadata: { allowed: false } };
+
+            // Merge individualFilter (data) with filters
+            const mergedFilters = { ...data, ...filters };
+
+            // Detect system. prefix and route to getSystemItems
+            if (category.startsWith("system.")) {
+                const systemCategory = category.substring(7); // Remove "system."
+
+                return await getSystemItems(systemCategory, mergedFilters);
+            }
+
+            const hasFilters = hasActiveFilters(mergedFilters);
+
+            // Always include all params (filters + sorting) in cache key
+            const filterKey =
+                mergedFilters && Object.keys(mergedFilters).length > 0
+                    ? JSON.stringify(mergedFilters)
+                    : "none";
+
+            const key = `${category}::${
+                activeTenantId || "none"
+            }::${filterKey}`;
+
+            // Return undefined if request is already inflight (caller handles with optional chaining)
+            if (inflightRef.current.has(key))
+                return { data: [], metadata: { allowed: false } };
+
+            // Check if we have ANY params (filters or sorting)
+            const hasAnyParams = Object.keys(mergedFilters).length > 0;
+
+            // Check filtered data cache first (for ANY params, not just filters)
+            if (hasAnyParams && filteredDataCacheRef.current.has(key)) {
+                const cachedData = filteredDataCacheRef.current.get(key);
+                return { data: cachedData, metadata: { allowed: true } };
+            }
+
+            // Check unfiltered data cache (ONLY if no params at all)
+            const cached = Array.isArray(dataByCategoryRef.current?.[category])
+                ? dataByCategoryRef.current[category]
+                : null;
+
+            if (cached && !hasAnyParams) {
+                return { data: cached, metadata: { allowed: true } };
+            }
+
+            inflightRef.current.add(key);
+            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
+            lastReqIdRef.current.set(category, currentReqId);
+            setIsLoading(true);
+
+            const requestParams: any = {
+                category,
+                activeTenantId: activeTenantId ? activeTenantId : null,
+            };
+
+            // Add parent context if provided (for array filtering)
+            if (parentContext?.parentCategory) {
+                requestParams.parentCategory = parentContext.parentCategory;
+            }
+            if (parentContext?.parentItemId) {
+                requestParams.parentItemId = parentContext.parentItemId;
+            }
+
+            if (Object.keys(mergedFilters).length > 0)
+                requestParams.filters = JSON.stringify(mergedFilters);
+
+            const response = await getCall("/api/getData", requestParams);
+
+            // Return undefined if this request was superseded by a newer one (race condition)
+            if (currentReqId !== lastReqIdRef.current.get(category)) {
+                inflightRef.current.delete(key);
+                return { data: [], metadata: { allowed: false } };
+                //return undefined;
+            }
+            if (response?.err) {
+                console.error(
+                    "Error fetching data:",
+                    response.err?.message || response.err,
+                );
+                setIsLoading(false);
+                inflightRef.current.delete(key);
+                return { data: [], metadata: { allowed: false } };
+            }
+
+            const result = response?.result?.value ?? [];
+            const allowed = response?.result?.allowed ?? true;
+
+            // Cache based on whether we have ANY params (filters or sorting)
+            // IMPORTANT: Keep storing arrays in cache (no breaking change)
+            if (!hasAnyParams) {
+                setCategoryData(category, result);
+            } else {
+                // Cache filtered/sorted results
+                filteredDataCacheRef.current.set(key, result);
+            }
+
+            setIsLoading(false);
+            inflightRef.current.delete(key);
+
+            // Return object with metadata (breaking change for callers only)
+            return { data: result, metadata: { allowed } };
+        },
+        [activeTenantId, preserveCategories, setCategoryData, getSystemItems],
+    );
+
+    const getAssignedItems = useCallback(
+        async function getAssignedItems(category: string, filters: any = null) {
+            if (!category || !activeTenantId) return;
+
+            const hasFilters = hasActiveFilters(filters);
+
+            // Always include all params (filters + sorting) in cache key
+            const filterKey =
+                filters && Object.keys(filters).length > 0
+                    ? JSON.stringify(filters)
+                    : "none";
+
+            const key = `${category}::${activeTenantId}::assigned::${filterKey}`;
+
+            // Check inflight
+            if (inflightRef.current.has(key)) return;
+
+            // Check filtered cache
+            if (filteredDataCacheRef.current.has(key)) {
+                const cachedData = filteredDataCacheRef.current.get(key);
+                return { data: cachedData, metadata: { allowed: true } };
+            }
+
+            inflightRef.current.add(key);
+            const currentReqId = (lastReqIdRef.current.get(category) || 0) + 1;
+            lastReqIdRef.current.set(category, currentReqId);
+            setIsLoading(true);
+
+            const requestParams: any = {
+                category,
+                activeTenantId,
+            };
+            if (filters && Object.keys(filters).length > 0)
+                requestParams.filters = JSON.stringify(filters);
+
+            const response = await getCall(
+                "/api/getAssignedItems",
+                requestParams,
+            );
+
+            // Return undefined if this request was superseded by a newer one (race condition)
+            if (currentReqId !== lastReqIdRef.current.get(category)) {
+                inflightRef.current.delete(key);
+                return undefined;
+            }
+
+            if (response?.err) {
+                console.error("Error fetching assigned items:", response.err);
+                setIsLoading(false);
+                inflightRef.current.delete(key);
+                return { data: [], metadata: { allowed: false } };
+            }
+
+            console.log("response", response);
+
+            const result = response?.result?.value ?? [];
+            const allowed = response?.result?.allowed ?? true;
+
+            // Cache the result (uses same filtered cache system)
+            // IMPORTANT: Keep storing array in cache
+            filteredDataCacheRef.current.set(key, result);
+
+            setIsLoading(false);
+            inflightRef.current.delete(key);
+
+            // Return object with metadata
+            return { data: result, metadata: { allowed } };
+        },
+        [activeTenantId],
+    );
+
+    const updateFilteredCachesForItem = useCallback(
+        (category: string, id: string, data: any) => {
+            console.log(
+                `[Context] Updating filtered caches for ${category}:${id}`,
+            );
+
+            // Iterate through all filtered caches for this category
+            const keysToUpdate: string[] = [];
+            filteredDataCacheRef.current.forEach((cachedArray, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToUpdate.push(key);
+                }
+            });
+
+            // Update the item in each relevant filtered cache
+            keysToUpdate.forEach((key) => {
+                const cachedArray = filteredDataCacheRef.current.get(key);
+                if (!Array.isArray(cachedArray)) return;
+
+                const idx = cachedArray.findIndex(
+                    (item: any) => item._id == id,
+                );
+                if (idx !== -1) {
+                    // Found the item in this filtered cache - update it
+                    const updatedArray = [...cachedArray];
+                    updatedArray[idx] = mergeObjects(updatedArray[idx], data);
+                    filteredDataCacheRef.current.set(key, updatedArray);
+                    console.log(
+                        `[Context] Updated ${category} in filtered cache: ${key}`,
+                    );
+                }
+            });
+        },
+        [],
+    );
+
+    const updateFrontData = useCallback(
+        (category: string, id: string, data: any, isError: boolean) => {
+            if (isError) return;
+
+            console.log(`[Context] updateFrontData(${category}, ${id})`, data);
+
+            // Update filtered caches instead of clearing them
+            updateFilteredCachesForItem(category, id, data);
+
+            // Update main category data
+            setCategoryData(category, (curr: any[] = []) => {
+                const list = curr || [];
+                const idx = list.findIndex((it: any) => it._id == id);
+
+                if (idx === -1) {
+                    // Item not in main array - this is expected for single-item views
+                    // Return new reference to trigger watchers (even though data unchanged)
+                    return [...list];
+                }
+
+                const next = list.slice();
+                next[idx] = mergeObjects(next[idx], data);
+                console.log(`[Context] Updated ${category}[${idx}]`, next[idx]);
+                return next;
+            });
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
+        },
+        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion],
+    );
+
+    const attachItemToFrontData = useCallback(
+        (category: string, id: string, data: any, isError: boolean) => {
+            if (isError) return;
+
+            console.log(
+                `[Context] attatchItemToFrontData(${category}, ${id})`,
+                data,
+            );
+
+            // For new items, we need to clear filtered caches since we don't know which filters match
+            const keysToDelete: string[] = [];
+            filteredDataCacheRef.current.forEach((_, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToDelete.push(key);
+                }
+            });
+            keysToDelete.forEach((key) =>
+                filteredDataCacheRef.current.delete(key),
+            );
+
+            setCategoryData(category, (curr: any[] = []) => [
+                { ...data, _id: id },
+                ...(curr || []),
+            ]);
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
+        },
+        [setCategoryData, incrementCacheVersion],
+    );
+
+    const removeItemFromFrontData = useCallback(
+        (category: string, id: string, isError: boolean) => {
+            console.log("category removing", category);
+            if (isError) return;
+            console.log("filteredDataCacheRef", filteredDataCacheRef);
+
+            console.log(`[Context] Removing ${category}:${id} from all caches`);
+
+            // Remove from all filtered caches
+            const keysToUpdate: string[] = [];
+
+            filteredDataCacheRef.current.forEach((cachedArray, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToUpdate.push(key);
+                }
+            });
+
+            keysToUpdate.forEach((key) => {
+                const cachedArray = filteredDataCacheRef.current.get(key);
+                if (!Array.isArray(cachedArray)) return;
+
+                const filtered = cachedArray.filter(
+                    (item: any) => item._id !== id,
+                );
+                if (filtered.length !== cachedArray.length) {
+                    filteredDataCacheRef.current.set(key, filtered);
+                    console.log(
+                        `[Context] Removed ${category}:${id} from cache: ${key}`,
+                    );
+                }
+            });
+
+            // Remove from main category data
+            setCategoryData(category, (curr: any[] = []) => {
+                const list = curr || [];
+                return list.filter((item: any) => item._id !== id);
+            });
+
+            // Trigger re-render for components watching version
+            incrementCacheVersion();
+        },
+        [setCategoryData, incrementCacheVersion],
+    );
+
+    const clearCategoryCache = useCallback(
+        (category: string) => {
+            console.log(`[Context] Clearing cache for ${category}`);
+
+            // Clear all filtered caches for this category
+            const keysToDelete: string[] = [];
+            filteredDataCacheRef.current.forEach((_, key) => {
+                if (key.startsWith(`${category}::`)) {
+                    keysToDelete.push(key);
+                }
+            });
+            keysToDelete.forEach((key) => {
+                filteredDataCacheRef.current.delete(key);
+                // Clear inflight guard to allow immediate refetch
+                inflightRef.current.delete(key);
+            });
+
+            // Clear main category cache
+            setCategoryData(category, null);
+            incrementCacheVersion();
+        },
+        [setCategoryData, incrementCacheVersion],
+    );
+
+    const emittedTenantsForKeyRef = useRef<string | null>(null);
+    const tenantsData = dataByCategory?.tenants;
+
+    useEffect(() => {
+        if (!onTenantsReady || !scopeKey) return;
+        if (tenantsData == null) return;
+        if (emittedTenantsForKeyRef.current === scopeKey) return;
+        onTenantsReady(tenantsData, scopeKey);
+        emittedTenantsForKeyRef.current = scopeKey;
+    }, [onTenantsReady, scopeKey, tenantsData]);
+
+    useEffect(() => {
+        if (!Array.isArray(preloadSystemCategories)) return;
+        preloadSystemCategories.forEach((categoryName) => {
+            getSystemItems(categoryName);
+        });
+    }, [preloadSystemCategories, getSystemItems]);
+
+    // Fetch activeUserTenant when userId and activeTenantId are available
+    useEffect(() => {
+        if (!userId || !activeTenantId) {
+            setActiveUserTenant(null);
+            activeUserTenantFetchedRef.current = null;
+            return;
+        }
+
+        // Create unique key for this user+tenant combo
+        const fetchKey = `${userId}::${activeTenantId}`;
+
+        // Skip if already fetched for this combo
+        if (activeUserTenantFetchedRef.current === fetchKey) {
+            return;
+        }
+
+        const fetchActiveUserTenant = async () => {
+            try {
+                const response = await getCall("/api/getData", {
+                    category: "userTenants",
+                    activeTenantId,
+                    filters: JSON.stringify({
+                        userId,
+                        tenantId: activeTenantId,
+                    }),
+                });
+
+                if (response?.err) {
+                    console.error(
+                        "Error fetching activeUserTenant:",
+                        response.err,
+                    );
+                    setActiveUserTenant(null);
+                    return;
+                }
+
+                const result = response?.result?.value;
+                if (Array.isArray(result) && result.length > 0) {
+                    setActiveUserTenant(result[0]);
+                    // Mark as fetched ONLY on success
+                    activeUserTenantFetchedRef.current = fetchKey;
+                } else {
+                    setActiveUserTenant(null);
+                }
+            } catch (error) {
+                console.error("Failed to fetch activeUserTenant:", error);
+                setActiveUserTenant(null);
+            }
+        };
+
+        fetchActiveUserTenant();
+    }, [userId, activeTenantId]);
+
+    const configObject = useMemo(
+        () =>
+            config.categories.reduce((acc: Record<string, any>, cat) => {
+                acc[cat.name] = cat.config;
+                return acc;
+            }, {}),
+        [config],
+    );
+
+    const getCachedData = useCallback(
+        (category: string, filter: any = null) => {
+            const hasFilters = filter && Object.keys(filter).length > 0;
+
+            // For unfiltered data, return from main cache
+            if (!hasFilters) {
+                return dataByCategory[category] || null;
+            }
+
+            // For filtered data, read from filtered cache
+            const filterKey = JSON.stringify(filter);
+            const key = `${category}::${
+                activeTenantId || "none"
+            }::${filterKey}`;
+            return filteredDataCacheRef.current.get(key) || null;
+        },
+        [dataByCategory, activeTenantId],
+    );
+
+    const ctxValue = useMemo(() => {
+        return {
+            ...dataByCategory,
+            system: { ...systemDataByCategory },
+            config: configObject,
+            isLoading,
+            cacheVersion,
+            activeUserTenant,
+            getAllItems,
+            getSystemItems,
+            getAssignedItems,
+            getCachedData,
+            updateFrontData,
+            attachItemToFrontData,
+            removeItemFromFrontData,
+            clearCategoryCache,
+        };
+    }, [
+        dataByCategory,
+        systemDataByCategory,
+        configObject,
+        isLoading,
+        cacheVersion,
+        activeUserTenant,
+        getAllItems,
+        getSystemItems,
+        getAssignedItems,
+        getCachedData,
+        updateFrontData,
+        attachItemToFrontData,
+        removeItemFromFrontData,
+        clearCategoryCache,
+    ]);
+
+    return (
+        <DashboardDataContext.Provider value={ctxValue}>
+            {children}
+        </DashboardDataContext.Provider>
+    );
+}
+
+export { DashboardDataContext, DashboardDataContainer };

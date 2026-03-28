@@ -1,287 +1,274 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
 import {
-    addItemToDb,
-    addItemsWithTransaction,
-    updateItemFromDb,
-    checkIfItemExistsOnDb,
-    type GetDataFromDbProps,
+  addItemToDb,
+  addItemsWithTransaction,
+  updateItemFromDb,
+  checkIfItemExistsOnDb,
 } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
-import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import {
+  resolveTenantId,
+  buildUserContext,
+  broadcastItemEvent,
+} from "@moix197/server-helpers";
 
 interface CreateRequestBody {
-    category: string;
-    data: Record<string, unknown>;
-    activeTenant?: { _id?: string };
+  category: string;
+  data: Record<string, unknown>;
+  activeTenant?: { _id?: string };
 }
 
 interface CreateResponse {
-    err?: boolean;
-    message: string;
-    value: {
-        _id?: string;
-        [key: string]: unknown;
-    };
+  err?: boolean;
+  message: string;
+  value: {
+    _id?: string;
+    [key: string]: unknown;
+  };
 }
+
+const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
+
 async function create(req: Request): Promise<CreateResponse> {
-    const body = (await req.json()) as CreateRequestBody;
-    const tenantIdObj: { tenantId?: string } = {};
+  const body = (await req.json()) as CreateRequestBody;
+  const { userToken, userTenant } = await resolveAuth(req, body);
+  assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
+  const { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId } =
+    resolveContext(body, userToken, userTenant);
+  const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
+  const insertedItem = await runCreateLifecycle({
+    body,
+    userToken,
+    userTenant,
+    cfgForCat,
+    activeTenantConfigs,
+    validatedValues,
+    tenantId,
+    broadcastCallback,
+  });
+  await runAccessMirroringHook(
+    "create",
+    insertedItem,
+    body.category,
+    cfgForCat,
+    basicModels,
+    undefined,
+    undefined,
+    activeTenantConfigs,
+  ).catch(err =>
+    console.error(`Failed to run access mirroring hook for ${body.category}:`, err),
+  );
+  await broadcastItemEvent({
+    event: "category:itemCreated",
+    category: body.category,
+    itemId: insertedItem._id?.toString() || "",
+    tenantId: webhookTenantId,
+    cfgForCat,
+    item: insertedItem,
+  });
+  return {
+    message: `New ${body.category} item created successfully`,
+    value: insertedItem,
+  };
+}
 
-    const skippedCategories = ["tenants", "users", "userTenants"];
+async function resolveAuth(req: Request, body: CreateRequestBody) {
+  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+  const tenantIdData: { tenantId?: string } = activeTenantId
+    ? { tenantId: activeTenantId as string }
+    : {};
+  return requireUserWithRole({
+    req,
+    allowedSystemRoles: ["owner", "user", "viewer"],
+    requiredPermissions:
+      body?.category === "tenants" ? [] : [`${body?.category}:create`],
+    models: basicModels,
+    action: "create",
+    category: "userTenants",
+    data: { ...tenantIdData },
+    secret: process.env.NEXTAUTH_SECRET!,
+    populate: { path: "tenantId" },
+  });
+}
 
-    const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
-    if (activeTenantId) {
-        tenantIdObj.tenantId = activeTenantId as string;
-    }
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user", "viewer"],
-        requiredPermissions:
-            body?.category == "tenants" ? [] : [`${body?.category}:create`],
-        models: basicModels,
-        action: "create",
-        category: "userTenants",
-        data: { ...tenantIdObj },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+function resolveContext(body: CreateRequestBody, userToken: any, userTenant: any) {
+  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+  const tenantIdObj: { tenantId?: string } = activeTenantId
+    ? { tenantId: activeTenantId as string }
+    : {};
 
-    const activeTenantConfigs = getConfigByCategory(
-        userTenant?.tenantId?.industry || null
-    );
+  const activeTenantConfigs = getConfigByCategory(
+    userTenant?.tenantId?.industry || null,
+  );
+  const cfgForCat = activeTenantConfigs[body.category];
 
-    const tenantId =
-        body.category !== "tenants" && body.category !== "usertenants"
-            ? tenantIdObj
-            : {};
+  const tenantId =
+    body.category !== "tenants" && body.category !== "usertenants"
+      ? tenantIdObj
+      : {};
 
-    const categoryConfig = activeTenantConfigs[body?.category];
+  const parentCategory = body.data?.scope as string | undefined;
+  const allowed = allowedFieldsForAction(
+    cfgForCat,
+    "create",
+    {
+      tenantRole: userTenant?.role,
+      systemRole: userToken?.role,
+    },
+    {
+      categoryName: body.category,
+      industry: userTenant?.tenantId?.industry,
+      tenantRoleKey: userTenant?.role,
+      parentCategory,
+    },
+  );
 
-    // Extract scope from incoming data (for "related" categories)
-    const parentCategory = body.data?.scope as string | undefined;
+  const allFormFields = cfgForCat?.forms?.["create"]?.values ?? [];
+  const filteredFormFields = allFormFields.filter((f: any) => allowed.has(f.name));
 
-    // Get allowed fields with scope context
-    const allowed = allowedFieldsForAction(
-        categoryConfig,
-        "create",
-        {
-            tenantRole: userTenant?.role,
-            systemRole: userToken?.role,
-        },
-        {
-            categoryName: body.category,
-            industry: userTenant?.tenantId?.industry,
-            tenantRoleKey: userTenant?.role,
-            parentCategory: parentCategory,
-        }
-    );
+  const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
+    configs: activeTenantConfigs,
+    category: body.category,
+    values: body.data,
+    validFields: filteredFormFields,
+  });
 
-    // Filter form fields by allowed fields
-    const allFormFields = categoryConfig?.forms?.["create"]?.values ?? [];
-    const filteredFormFields = allFormFields.filter((f: any) =>
-        allowed.has(f.name)
-    );
+  const webhookTenantId = resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
 
-    // Validation will handle rejecting if no fields are allowed
-    const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
-        configs: activeTenantConfigs,
-        category: body.category,
-        values: body.data,
-        validFields: filteredFormFields,
-    });
+  return { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId };
+}
 
-    // Get tenant ID for webhook broadcasting
-    const webhookTenantId =
-        body?.activeTenant?._id ||
-        userTenant?.tenantId?._id ||
-        userTenant?.tenantId?.toString?.() ||
-        tenantId?.tenantId;
-
-    // Broadcast callback for hook-created items
-    const broadcastCallback = async (args: {
-        category: string;
-        itemId: string;
-        item: any;
-        tenantId: string;
-    }) => {
-        // Use secure broadcast for hook-created items
-        const hookCategoryConfig = activeTenantConfigs[args.category];
-        const scopeField = hookCategoryConfig?.data?.scopeField;
-
-        // If category has scopeField (user-scoped), broadcast to single user
-        if (scopeField && args.item?.[scopeField]) {
-            await broadcastRealtimeEvent({
-                event: "category:itemCreated",
-                category: args.category,
-                itemId: args.itemId,
-                item: args.item,
-                tenantId: args.tenantId || webhookTenantId || "",
-                targetUserTenantId: args.item[scopeField],
-            });
-        } else {
-            // Use secure broadcast for tenant-wide items (notification only)
-            await secureBroadcast({
-                event: "category:itemCreated",
-                category: args.category,
-                itemId: args.itemId,
-                tenantId: args.tenantId || webhookTenantId || "",
-            });
-        }
-    };
-
-    const beforeNewResult = await runConfigActions({
-        config: categoryConfig?.beforeNew,
-        values: { ...validatedValues, ...tenantId },
-        user: {
-            ...userToken,
-            userTenant: { ...((userTenant && userTenant) || {}) },
-        },
-        getCb: checkIfItemExistsOnDb as any,
-        models: basicModels,
-        broadcastCb: broadcastCallback,
-        getConfigByCategoryCb: (category: string, industry?: string) => {
-            const configs = getConfigByCategory(
-                industry || userTenant?.tenantId?.industry
-            );
-            return configs[category];
-        },
-    });
-    const finalValues = beforeNewResult.resultValues;
-    const beforeNewSideEffects = beforeNewResult.sideEffects;
-
-    const modelKey = categoryConfig?.data?.model;
-
-    // Pre-generate the _id for the main operation so related items can reference it
-    const preGeneratedId = new ObjectId();
-    const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
-
-    // Wrapper function to handle both insert and update operations
-    const operationCallback = async (args: any) => {
-        if (args.isUpdate) {
-            // For update operations, use updateItemFromDb
-            const { category, data, models, filter } = args;
-            const modelKey = args.modelKey || category;
-            const itemId = filter._id;
-
-            return await updateItemFromDb({
-                id: itemId.toString(),
-                category,
-                data,
-                models,
-                modelKey,
-            });
-        } else {
-            // For insert operations, use addItemToDb
-            return await addItemToDb(args);
-        }
-    };
-
-    // Execute all operations atomically - main project + afterNew hooks
-
-    const afterNewResult = await runConfigActions({
-        config: categoryConfig?.afterNew,
-        values: finalValuesWithId,
-        user: {
-            ...userToken,
-            userTenant: { ...((userTenant && userTenant) || {}) },
-        },
-        cb: operationCallback,
-        transactionCb: (operations) =>
-            addItemsWithTransaction({ operations, models: basicModels }),
-        getCb: checkIfItemExistsOnDb as any,
-        models: basicModels,
-        mainOperation: {
-            type: "insert",
-            category: body.category,
-            data: finalValuesWithId,
-            modelKey,
-        },
-        broadcastCb: broadcastCallback,
-        getConfigByCategoryCb: (category: string, industry?: string) => {
-            const configs = getConfigByCategory(
-                industry || userTenant?.tenantId?.industry
-            );
-            return configs[category];
-        },
-    });
-
-    const insertedItem = afterNewResult.resultValues;
-    const afterNewSideEffects = afterNewResult.sideEffects;
-
-    // Execute side effects AFTER successful transaction
-    // Combine beforeNew and afterNew side effects
-    const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
-    if (allSideEffects.length > 0) {
-        await executeSideEffects(allSideEffects, {
-            itemData: insertedItem,
-            user: {
-                ...userToken,
-                userTenant: { ...((userTenant && userTenant) || {}) },
-            },
-            models: basicModels,
-            broadcastCb: broadcastCallback,
-        });
-    }
-
-    // Run access mirroring hook after successful creation
-    try {
-        await runAccessMirroringHook(
-            "create",
-            insertedItem,
-            body.category,
-            categoryConfig,
-            basicModels,
-            undefined,
-            undefined,
-            activeTenantConfigs // Pass all configs for membership mirroring
-        );
-    } catch (error) {
-        console.error(
-            `Failed to run access mirroring hook for ${body.category}:`,
-            error
-        );
-        // Don't fail the request if mirroring fails
-    }
-
-    // Broadcast realtime event for main item only
-    // Hook-created items are broadcast automatically via broadcastCallback
-    // Check if category has user-scoped broadcast
-    const scopeField = categoryConfig?.data?.scopeField;
-
-    // If category has scopeField (user-scoped), broadcast to single user
-    if (scopeField && insertedItem?.[scopeField]) {
-        await broadcastRealtimeEvent({
-            event: "category:itemCreated",
-            category: body.category,
-            itemId: insertedItem._id?.toString() || "",
-            item: insertedItem,
-            tenantId: webhookTenantId || "",
-            targetUserTenantId: insertedItem[scopeField],
-        });
+function buildHookBroadcastCallback(activeTenantConfigs: any, webhookTenantId: string) {
+  return async (args: {
+    category: string;
+    itemId: string;
+    item: any;
+    tenantId: string;
+  }) => {
+    const hookCategoryConfig = activeTenantConfigs[args.category];
+    const scopeField = hookCategoryConfig?.data?.scopeField;
+    if (scopeField && args.item?.[scopeField]) {
+      await broadcastRealtimeEvent({
+        event: "category:itemCreated",
+        category: args.category,
+        itemId: args.itemId,
+        item: args.item,
+        tenantId: args.tenantId || webhookTenantId || "",
+        targetUserTenantId: args.item[scopeField],
+      });
     } else {
-        // Use secure broadcast for tenant-wide items (notification only)
-        await secureBroadcast({
-            event: "category:itemCreated",
-            category: body.category,
-            itemId: insertedItem._id?.toString() || "",
-            tenantId: webhookTenantId || "",
-        });
+      await secureBroadcast({
+        event: "category:itemCreated",
+        category: args.category,
+        itemId: args.itemId,
+        tenantId: args.tenantId || webhookTenantId || "",
+      });
     }
+  };
+}
 
-    return {
-        message: `New ${body.category} item created successfully`,
-        value: insertedItem,
-    };
+function buildOperationCallback() {
+  return async (args: any) => {
+    if (args.isUpdate) {
+      const { category, data, models, filter } = args;
+      const modelKey = args.modelKey || category;
+      const itemId = filter._id;
+      return await updateItemFromDb({
+        id: itemId.toString(),
+        category,
+        data,
+        models,
+        modelKey,
+      });
+    } else {
+      return await addItemToDb(args);
+    }
+  };
+}
+
+async function runCreateLifecycle({
+  body,
+  userToken,
+  userTenant,
+  cfgForCat,
+  activeTenantConfigs,
+  validatedValues,
+  tenantId,
+  broadcastCallback,
+}: {
+  body: CreateRequestBody;
+  userToken: any;
+  userTenant: any;
+  cfgForCat: any;
+  activeTenantConfigs: any;
+  validatedValues: any;
+  tenantId: any;
+  broadcastCallback: any;
+}) {
+  const userContext = buildUserContext(userToken, userTenant);
+  const getConfigByCategoryCb = (category: string, industry?: string) => {
+    const configs = getConfigByCategory(industry || userTenant?.tenantId?.industry);
+    return configs[category];
+  };
+
+  const beforeNewResult = await runConfigActions({
+    config: cfgForCat?.beforeNew,
+    values: { ...validatedValues, ...tenantId },
+    user: userContext,
+    getCb: checkIfItemExistsOnDb as any,
+    models: basicModels,
+    broadcastCb: broadcastCallback,
+    getConfigByCategoryCb,
+  });
+  const finalValues = beforeNewResult.resultValues;
+  const beforeNewSideEffects = beforeNewResult.sideEffects;
+
+  const modelKey = cfgForCat?.data?.model;
+  const preGeneratedId = new ObjectId();
+  const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
+  const operationCallback = buildOperationCallback();
+
+  const afterNewResult = await runConfigActions({
+    config: cfgForCat?.afterNew,
+    values: finalValuesWithId,
+    user: userContext,
+    cb: operationCallback,
+    transactionCb: (operations: any) =>
+      addItemsWithTransaction({ operations, models: basicModels }),
+    getCb: checkIfItemExistsOnDb as any,
+    models: basicModels,
+    mainOperation: {
+      type: "insert",
+      category: body.category,
+      data: finalValuesWithId,
+      modelKey,
+    },
+    broadcastCb: broadcastCallback,
+    getConfigByCategoryCb,
+  });
+  const insertedItem = afterNewResult.resultValues;
+  const afterNewSideEffects = afterNewResult.sideEffects;
+
+  const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
+  if (allSideEffects.length > 0) {
+    await executeSideEffects(allSideEffects, {
+      itemData: insertedItem,
+      user: userContext,
+      models: basicModels,
+      broadcastCb: broadcastCallback,
+    });
+  }
+
+  return insertedItem;
 }
 
 export const POST = apiHandler({ POST: create });

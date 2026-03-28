@@ -36,7 +36,7 @@ interface UpgradeSubscriptionResponse {
 }
 
 async function upgradeSubscription(
-    req: Request
+    req: Request,
 ): Promise<UpgradeSubscriptionResponse> {
     const body = (await req.json()) as UpgradeSubscriptionRequest;
 
@@ -92,7 +92,7 @@ async function upgradeSubscription(
     const plan = plans[0];
 
     // 4. SECURITY: Validate plan is for recurring subscriptions
-    if (!["month", "year"].includes(plan.interval)) {
+    if (!["unlimited", "month", "year"].includes(plan.interval)) {
         return {
             err: true,
             message:
@@ -106,7 +106,7 @@ async function upgradeSubscription(
         data: {
             tenantId: systemTenantId,
             parent_id: userTenantId,
-            parentModel: "tenants",
+            parentModel: "Tenant",
             status: "active",
         },
         models: basicModels,
@@ -131,7 +131,7 @@ async function upgradeSubscription(
         data: {
             tenantId: systemTenantId,
             parent_id: userTenantId,
-            parentModel: "tenants",
+            parentModel: "Tenant",
             status: "scheduled",
         },
         models: basicModels,
@@ -159,7 +159,7 @@ async function upgradeSubscription(
             data: {
                 tenantId: systemTenantId,
                 parent_id: userTenantId,
-                parentModel: "tenants",
+                parentModel: "Tenant",
                 status: {
                     $in: ["pending_activation", "payment_session_pending"],
                 },
@@ -225,7 +225,7 @@ async function upgradeSubscription(
             category: "subscriptions",
             data: {
                 tenantId: systemTenantId,
-                parentModel: "tenants",
+                parentModel: "Tenant",
                 parent_id: userTenantId,
                 planId: plan._id,
                 planName: plan.name,
@@ -322,7 +322,7 @@ async function upgradeSubscription(
         },
         {
             updateItemFromDb,
-        }
+        },
     );
 
     if (existingSession && !existingSession.shouldCreateNew) {
@@ -366,7 +366,7 @@ async function upgradeSubscription(
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
-            parentModel: "tenants",
+            parentModel: "Tenant",
             parent_id: userTenantId,
             planId: plan._id,
             planName: plan.name,
@@ -416,7 +416,7 @@ async function upgradeSubscription(
                 {
                     getDataFromDb,
                     updateItemFromDb,
-                }
+                },
             );
 
             // Build base URL
@@ -463,7 +463,7 @@ async function upgradeSubscription(
                                 pricing_scheme: {
                                     fixed_price: {
                                         value: proration.proratedAmount.toFixed(
-                                            2
+                                            2,
                                         ),
                                         currency_code: (
                                             plan.currency || "USD"
@@ -593,7 +593,7 @@ async function upgradeSubscription(
                 models: basicModels,
             });
             console.log(
-                "Rolled back subscription creation due to payment session error"
+                "Rolled back subscription creation due to payment session error",
             );
         } catch (deleteError) {
             console.error("Failed to rollback subscription:", deleteError);

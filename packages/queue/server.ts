@@ -17,7 +17,7 @@
 export { QueueManager } from "./src/QueueManager";
 
 // Configuration
-export { QUEUE_NAMES, CRON_PATTERNS, getQueueConfig } from "./src/config";
+export { CRON_PATTERNS, getQueueConfig } from "./src/config";
 
 // Connection management
 export {
@@ -29,6 +29,14 @@ export {
 
 // Worker initialization
 export { initializeWorkers } from "./src/workers";
+
+// Tenant fairness (per-tenant slot management)
+export {
+    acquireTenantSlot,
+    releaseTenantSlot,
+    getTenantSlotKey,
+} from "./src/tenantFairness";
+export { TENANT_FAIRNESS_DEFAULTS } from "./src/config";
 
 // ============================================================================
 // Convenience Functions
@@ -60,7 +68,7 @@ export const shutdownQueues = async (): Promise<void> => {
 export const addJob = async (
     queueName: string,
     jobName: string,
-    data: import("./src/types").JobData,
+    data: object,
     options?: import("./src/types").AddJobOptions
 ): Promise<void> => {
     const { QueueManager } = await import("./src/QueueManager");
@@ -73,7 +81,7 @@ export const addJob = async (
 export const addRecurringJob = async (
     queueName: string,
     jobName: string,
-    data: import("./src/types").JobData,
+    data: object,
     cronPattern: string
 ): Promise<void> => {
     const { QueueManager } = await import("./src/QueueManager");

@@ -7,12 +7,7 @@ import type { RedisOptions } from "ioredis";
 
 export interface QueueConfig {
     redis: RedisOptions;
-    workers?: {
-        subscription?: WorkerConfig;
-        email?: WorkerConfig;
-        notification?: WorkerConfig;
-        scheduled?: WorkerConfig;
-    };
+    workers?: Record<string, WorkerConfig>;
     defaultJobOptions?: JobsOptions;
 }
 
@@ -34,41 +29,6 @@ export interface BaseJobData {
     metadata?: Record<string, any>;
 }
 
-// Subscription Job Types
-export interface SubscriptionJobData extends BaseJobData {
-    jobType:
-        | "cancel-expired"
-        | "activate-scheduled"
-        | "cancel-paypal"
-        | "expire-trials"
-        | "process-webhook";
-    subscriptionId?: string;
-    planId?: string;
-}
-
-// Email Job Types
-export interface EmailJobData extends BaseJobData {
-    recipientEmail: string;
-    subject: string;
-    body: string;
-    template?: "custom" | "workspaceInvite" | "verification";
-    templateData?: Record<string, any>;
-    itemData?: Record<string, any>;
-}
-
-// Notification Job Types
-export interface NotificationJobData extends BaseJobData {
-    recipientId: string;
-    title: string;
-    message: string;
-    type?: "info" | "success" | "warning" | "error";
-    priority?: "low" | "normal" | "high";
-    relatedItem?: {
-        category: string;
-        itemId: string;
-    };
-}
-
 // Generic Job Data (for config-driven jobs)
 export interface GenericJobData extends BaseJobData {
     category: string;
@@ -78,17 +38,10 @@ export interface GenericJobData extends BaseJobData {
 
 // Scheduled Job Types (for global recurring jobs)
 export interface ScheduledJobData extends BaseJobData {
-    jobType: string; // e.g., "notification-digest", "cleanup-expired", etc.
+    jobType: string;
     jobName: string; // Unique identifier for the job
     data?: Record<string, any>; // Optional job-specific data
 }
-
-export type JobData =
-    | SubscriptionJobData
-    | EmailJobData
-    | NotificationJobData
-    | GenericJobData
-    | ScheduledJobData;
 
 // ============================================================================
 // Job Result Types
@@ -126,6 +79,19 @@ export interface WorkerStatus {
 }
 
 // ============================================================================
+// Tenant Fairness Types
+// ============================================================================
+
+export interface TenantFairnessConfig {
+    /** Max concurrent jobs per tenant (default: 1) */
+    maxConcurrentPerTenant: number;
+    /** Milliseconds to delay a throttled job before retry (default: 30000) */
+    delayWhenThrottled: number;
+    /** Redis key TTL seconds — auto-releases slot on worker crash (default: 600) */
+    ttlSeconds: number;
+}
+
+// ============================================================================
 // Queue Manager Types
 // ============================================================================
 
@@ -159,6 +125,7 @@ export interface ScheduleJobHook {
     type: "scheduleJob";
     queueName: string;
     jobName: string;
+    jobId?: string; // Supports string interpolation e.g. "ai_classify_{_id}" for queue-level dedup
     delay?: number;
     priority?: number;
     data: Record<string, any>;

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useDashboardData } from "../../hooks/useDashboardData";
+import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
+import { WidgetSkeleton } from "./WidgetSkeleton";
 
 interface RecentItemsWidgetProps {
     title: string;
@@ -23,13 +23,7 @@ export function RecentItemsWidget({
     linkPattern,
     config,
 }: RecentItemsWidgetProps) {
-    const [items, setItems] = useState<any>(null);
-
-    // Fetch data using existing hook
-    useDashboardData(category, setItems, false, null, filters);
-
-    const displayItems = items?.slice(0, limit) || [];
-    const isEmpty = displayItems.length === 0;
+    const state = useWidgetData(category, filters);
 
     // Convert displayFields to TableHover's valuesToUse format and add QuickMenu
     const valuesToUse = [
@@ -47,22 +41,46 @@ export function RecentItemsWidget({
         },
     ];
 
-    return (
-        <SectionBorder title={title} collapsible={true} className="h-full">
-            {isEmpty ? (
+    if (state.status === "loading") {
+        return (
+            <SectionBorder title={title} collapsible={true} className="h-full">
+                <WidgetSkeleton variant="list" rows={limit} />
+            </SectionBorder>
+        );
+    }
+
+    if (state.status === "empty") {
+        return (
+            <SectionBorder title={title} collapsible={true} className="h-full">
                 <div className="text-center py-8 text-gray-500">
                     No items found
                 </div>
-            ) : (
-                <TableHover
-                    data={displayItems}
-                    valuesToUse={valuesToUse}
-                    itemUrl={linkPattern}
-                    isRelated={false}
-                    category={category}
-                    config={config}
-                />
-            )}
+            </SectionBorder>
+        );
+    }
+
+    if (state.status === "error") {
+        return (
+            <SectionBorder title={title} collapsible={true} className="h-full">
+                <div className="text-center py-8 text-gray-500">
+                    Failed to load items
+                </div>
+            </SectionBorder>
+        );
+    }
+
+    const displayItems = state.data.slice(0, limit);
+
+    return (
+        <SectionBorder title={title} collapsible={true} className="h-full">
+            <TableHover
+                data={displayItems}
+                valuesToUse={valuesToUse}
+                itemUrl={linkPattern}
+                isRelated={false}
+                category={category}
+                config={config}
+            />
         </SectionBorder>
     );
 }

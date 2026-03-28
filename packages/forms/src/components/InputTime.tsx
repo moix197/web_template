@@ -4,6 +4,7 @@ import {
     LoadingCont,
     SaveStatusIndicator,
     useAutoSave,
+    Input,
 } from "@moix197/base-ui";
 
 interface InputTimeProps {
@@ -45,7 +46,8 @@ function InputTime({
     });
 
     // Only apply pr-10 when status indicator is visible (not idle or saving)
-    const shouldShowStatusIndicator = saveState.status !== "idle" && saveState.status !== "saving";
+    const shouldShowStatusIndicator =
+        saveState.status !== "idle" && saveState.status !== "saving";
 
     // Extract time from datetime value
     useEffect(() => {
@@ -78,7 +80,7 @@ function InputTime({
             hours,
             minutes,
             0,
-            0
+            0,
         );
 
         setValue(newDateTime);
@@ -100,7 +102,7 @@ function InputTime({
                     {/* Loading overlay */}
                     <LoadingCont
                         isLoading={saveState.status === "saving"}
-                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-fourth"
+                        className="absolute top-[2px] left-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-10 flex justify-center items-center bg-primary dark:bg-background"
                     />
 
                     {/* Save status indicator */}
@@ -109,7 +111,7 @@ function InputTime({
                     )}
 
                     {/* Time input - conditionally apply pr-10 */}
-                    <input
+                    <Input
                         type="time"
                         value={timeValue}
                         onChange={handleTimeChange}
@@ -117,7 +119,7 @@ function InputTime({
                         disabled={disable || saveState.status === "saving"}
                         step={step.toString()}
                         placeholder={placeholder}
-                        className={`block w-full rounded-lg border-1 border-gray-600 px-4 py-2.5 text-sm text-secondary focus:ring-cyan-500 bg-primary dark:bg-fourth placeholder-gray-400 disabled:cursor-not-allowed disabled:opacity-50 uppercase outline-none ${
+                        className={`block w-full rounded-lg border-1 border-third-darker px-4 py-2.5 text-sm text-secondary focus:ring-cyan-500 bg-primary dark:bg-background placeholder-gray-400 disabled:cursor-not-allowed disabled:opacity-50 uppercase outline-none !text-secondary ${
                             shouldShowStatusIndicator ? "pr-10" : ""
                         }`}
                     />

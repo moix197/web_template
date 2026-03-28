@@ -1,10 +1,12 @@
 export * from "./src/utils/helpers";
+export { getStatusBadgeColor, getStatusBorderColor } from "./src/utils/statusColorMap";
 export { DrawerBasic } from "./src/components/drawers/DrawerBasic";
 export { Button } from "./src/components/buttons/Button";
 export * from "./src/components/buttons/GeneralButtons";
 export * from "./src/components/titles/Titles";
 export { SectionBorder } from "./src/components/borders/SectionBorder";
 export { TableHover } from "./src/components/tables/TableHover";
+export { StackedList } from "./src/components/tables/StackedList";
 export { TrueFalseWithIcons } from "./src/components/others/TrueFalseWithIcons";
 export { SaveStatusIndicator } from "./src/components/indicators/SaveStatusIndicator";
 export { LoadingCont } from "./src/components/loaders/LoadingCont";
@@ -22,9 +24,9 @@ export type {
 } from "./src/components/forms/Combobox";
 export { Textarea } from "./src/components/ui/textarea";
 export { Calendar } from "./src/components/ui/calendar";
-export type { CalendarProps } from "./src/components/ui/calendar";
 export { DatePicker } from "./src/components/forms/DatePicker";
 export { Separator } from "./src/components/ui/separator";
+export { ScrollArea, ScrollBar } from "./src/components/ui/scroll-area";
 export { Spinner } from "./src/components/ui/spinner";
 export { Skeleton } from "./src/components/ui/skeleton";
 export { Switch } from "./src/components/ui/switch";
@@ -71,11 +73,16 @@ export {
     TooltipTrigger,
     TooltipContent,
     TooltipProvider,
+    TooltipArrow,
 } from "./src/components/ui/tooltip";
+export { HoverTooltip } from "./src/components/popovers/HoverTooltip";
+export type { HoverTooltipProps } from "./src/components/popovers/HoverTooltip";
 export { Blockquote } from "./src/components/ui/blockquote";
 export { Rating, RatingStar } from "./src/components/ui/rating";
 export { Alert, AlertTitle, AlertDescription } from "./src/components/ui/alert";
 export { Tabs, TabItem } from "./src/components/ui/tabs-compat";
+export { ScrollableContainer } from "./src/components/ui/scrollable-container";
+export type { ScrollableContainerProps } from "./src/components/ui/scrollable-container";
 export type { TabsRef } from "./src/components/ui/tabs-compat";
 export {
     Sheet,
@@ -116,6 +123,11 @@ export {
     useSidebar,
 } from "./src/components/ui/sidebar";
 export {
+    Collapsible,
+    CollapsibleTrigger,
+    CollapsibleContent,
+} from "./src/components/ui/collapsible";
+export {
     DropdownMenu,
     DropdownMenuTrigger,
     DropdownMenuContent,
@@ -132,11 +144,14 @@ export {
     DropdownMenuSubTrigger,
     DropdownMenuRadioGroup,
 } from "./src/components/ui/dropdown-menu";
+export { CategoryPageHeader } from "./src/components/headers/CategoryPageHeader";
+export type { CategoryPageHeaderProps } from "./src/components/headers/CategoryPageHeader";
 export { DashboardSkeleton } from "./src/components/skeletons/DashboardSkeleton";
 export { SideNavSkeleton } from "./src/components/skeletons/SideNavSkeleton";
 export { ContentAreaSkeleton } from "./src/components/skeletons/ContentAreaSkeleton";
 export { SideNav } from "./src/components/nav/SideNav";
 export { TopBar } from "./src/components/nav/TopBar";
+export { UserMenu } from "./src/components/nav/UserMenu";
 export { SectionNavigator } from "./src/components/nav/SectionNavigator";
 export type {
     SectionNavigatorProps,
@@ -196,6 +211,10 @@ export type { ScheduledItemAlertProps } from "./src/components/alerts/ScheduledI
 export { PendingPaymentAlert } from "./src/components/alerts/PendingPaymentAlert";
 export type { PendingPaymentAlertProps } from "./src/components/alerts/PendingPaymentAlert";
 export type { PostCreationBehavior } from "./src/types/postCreation";
+export { shouldShowAction } from "./src/helpers/shouldShowAction";
+export { groupItems } from "./src/helpers/groupItems";
+export type { GroupedData } from "./src/helpers/groupItems";
+export { useCustomActionHandler } from "./src/helpers/useCustomActionHandler";
 export { ThemeProvider, useTheme } from "./src/providers/ThemeProvider";
 export { ThemeToggle } from "./src/components/buttons/ThemeToggle";
 export { default as FileListDisplay } from "./src/components/files/FileListDisplay";

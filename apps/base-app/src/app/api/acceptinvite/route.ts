@@ -1,12 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemToDb, checkIfItemExistsOnDb, updateItemFromDb } from "@moix197/db/server";
 import { checkDateIsAfterToday } from "@moix197/validation";
 import { hashToken } from "@moix197/helpers/src/utils";
-
-const REALTIME_URL = process.env.REALTIME_URL!;
-const WS_SECRET = process.env.WS_SECRET!;
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 interface CreateRequestBody {
     category: string;
@@ -53,7 +52,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     });
 
     if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
-        throw new Error("The invitation is expired");
+        throw new UserFacingError("The invitation is expired", 410);
     }
 
     const userTenantResult = await addItemToDb({
@@ -69,38 +68,27 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     });
     //TODO ADD OPTION TO REJECT THE WORKSPACE INVITATION
 
-    // Broadcast userTenant creation to realtime server
-    const webhookTenantId = inviteItem?.tenantId?._id?.toString();
+    const webhookTenantId = inviteItem?.tenantId?._id?.toString() || "";
 
-    const resp = await fetch(`${REALTIME_URL}/broadcast`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-ws-secret": WS_SECRET,
-        },
-        body: JSON.stringify({
-            tenantId: webhookTenantId,
-            event: "category:itemCreated",
-            payload: {
-                tenantId: webhookTenantId,
-                category: "tenants",
-                id: userTenantResult._id?.toString(),
-                item: userTenantResult,
-                createdAt: new Date().toISOString(),
-            },
-        }),
+    await secureBroadcast({
+        event: "category:itemCreated",
+        category: "userTenants",
+        itemId: userTenantResult._id?.toString() || "",
+        tenantId: webhookTenantId,
     });
-
-    if (!resp.ok) {
-        const text = await resp.text().catch(() => "");
-        console.error("[RT] broadcast failed:", resp.status, text);
-    }
 
     await updateItemFromDb({
         id: inviteItem?._id,
         category: "invites",
-        data: { status: "used" },
+        data: { status: "accepted" },
         models: basicModels,
+    });
+
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "invites",
+        itemId: inviteItem._id?.toString() || "",
+        tenantId: webhookTenantId,
     });
 
     return {

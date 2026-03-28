@@ -6,6 +6,7 @@ import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
 import { Card } from "../ui/card";
 import InputText from "@moix197/forms/src/components/InputText";
+import InputDate from "@moix197/forms/src/components/InputDate";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
 
@@ -195,23 +196,47 @@ function DataFilter({
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-gray-600">
                             {fields.map((field) => (
                                 <div key={field.name}>
-                                    <InputText
-                                        name={field.name}
-                                        label={field.label}
-                                        placeholder={
-                                            field.placeholder ||
-                                            `Filter by ${field.label.toLowerCase()}...`
-                                        }
-                                        value={filters[field.name] || ""}
-                                        setValue={(value: any) =>
-                                            handleFilterChange(
-                                                field.name,
-                                                value
-                                            )
-                                        }
-                                        validation={"textAllowEmptyString"}
-                                        type={field.type || "text"}
-                                    />
+                                    {field.type === "date" ? (
+                                        <InputDate
+                                            name={field.name}
+                                            label={field.label}
+                                            placeholder={
+                                                field.placeholder ||
+                                                `Filter by ${field.label.toLowerCase()}...`
+                                            }
+                                            value={
+                                                filters[field.name] || null
+                                            }
+                                            setValue={(value: any) =>
+                                                handleFilterChange(
+                                                    field.name,
+                                                    value
+                                                )
+                                            }
+                                        />
+                                    ) : (
+                                        <InputText
+                                            name={field.name}
+                                            label={field.label}
+                                            placeholder={
+                                                field.placeholder ||
+                                                `Filter by ${field.label.toLowerCase()}...`
+                                            }
+                                            value={
+                                                filters[field.name] || ""
+                                            }
+                                            setValue={(value: any) =>
+                                                handleFilterChange(
+                                                    field.name,
+                                                    value
+                                                )
+                                            }
+                                            validation={
+                                                "textAllowEmptyString"
+                                            }
+                                            type={field.type || "text"}
+                                        />
+                                    )}
                                 </div>
                             ))}
 
