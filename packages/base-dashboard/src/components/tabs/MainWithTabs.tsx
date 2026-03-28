@@ -75,6 +75,9 @@ const MainWithTabs = memo(function MainWithTabs({
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
 
+    // Use seqId for URLs (canonical), keep itemId (_id) for data operations
+    const urlItemId = existingValues?.seqId || itemId;
+
     // Data prefetch handler for hover
 
     const handleItemPrefetch = (category: string, itemId: string) => {
@@ -230,7 +233,7 @@ const MainWithTabs = memo(function MainWithTabs({
         }
 
         // Update URL
-        const newPath = `/dashboard/${tenantSlug}/${category}/${itemId}${
+        const newPath = `/dashboard/${tenantSlug}/${category}/${urlItemId}${
             newTabName === "general" ? "" : `/${newTabName}`
         }`;
 
@@ -255,12 +258,12 @@ const MainWithTabs = memo(function MainWithTabs({
                 title={
                     useUrlNavigation ? (
                         <Link
-                            href={`/dashboard/${tenantSlug}/${category}/${itemId}`}
+                            href={`/dashboard/${tenantSlug}/${category}/${urlItemId}`}
                             scroll={false}
                             onMouseEnter={
                                 !isTouch
                                     ? () => {
-                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
                                           handleItemPrefetch(category, itemId);
                                       }
@@ -269,7 +272,7 @@ const MainWithTabs = memo(function MainWithTabs({
                             onTouchStart={
                                 isTouch
                                     ? () => {
-                                          const href = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+                                          const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
                                           handleItemPrefetch(category, itemId);
                                       }
@@ -438,7 +441,7 @@ const MainWithTabs = memo(function MainWithTabs({
                         values: regularTabData[tempItem.name] || [],
                     };
 
-                    const tabHref = `/dashboard/${tenantSlug}/${category}/${itemId}/${tempItem.name}`;
+                    const tabHref = `/dashboard/${tenantSlug}/${category}/${urlItemId}/${tempItem.name}`;
 
                     return (
                         <TabItem

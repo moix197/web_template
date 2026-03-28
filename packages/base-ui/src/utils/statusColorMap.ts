@@ -5,7 +5,7 @@ import {
   isInactiveStatus,
 } from "@moix197/helpers";
 
-type BadgeColor = "success" | "warning" | "failure" | "info" | "gray";
+type BadgeColor = "success" | "completed" | "warning" | "failure" | "info" | "gray";
 
 const inProgressStatuses = new Set([
   "draft",
@@ -18,8 +18,11 @@ const inProgressStatuses = new Set([
   "revision",
 ]);
 
+const completedStatuses = new Set(["done", "completed"]);
+
 export function getStatusBadgeColor(status: string): BadgeColor {
   if (!status) return "gray";
+  if (completedStatuses.has(status)) return "completed";
   if (isActiveStatus(status)) return "success";
   if (isPendingStatus(status)) return "warning";
   if (isTerminalStatus(status)) return "failure";
@@ -30,6 +33,7 @@ export function getStatusBadgeColor(status: string): BadgeColor {
 
 const borderColorMap: Record<BadgeColor, string> = {
   success: "border-l-green-500",
+  completed: "border-l-emerald-600",
   warning: "border-l-yellow-500",
   failure: "border-l-red-500",
   info: "border-l-blue-500",
