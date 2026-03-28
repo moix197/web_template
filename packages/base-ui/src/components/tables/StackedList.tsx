@@ -99,26 +99,31 @@ const StackedList = ({
     return badgeCol ? badgeCol.value : null;
   }, [valuesToUse]);
 
-  // Separate fields into primary, secondary, and quickMenu
-  const { primaryField, secondaryFields, quickMenuField } = useMemo(() => {
-    if (!valuesToUse) return { primaryField: null, secondaryFields: [], quickMenuField: null };
+  // Separate fields into primary, badges (top line), metadata/dates (bottom line), and quickMenu
+  const { primaryField, badgeFields, metadataFields, dateFields, quickMenuField } = useMemo(() => {
+    if (!valuesToUse) return { primaryField: null, badgeFields: [], metadataFields: [], dateFields: [], quickMenuField: null };
 
-    const fields = [...valuesToUse];
     let primary: TableValue | null = null;
     let quickMenu: TableValue | null = null;
-    const secondary: TableValue[] = [];
+    const badges: TableValue[] = [];
+    const metadata: TableValue[] = [];
+    const dates: TableValue[] = [];
 
-    for (const field of fields) {
+    for (const field of valuesToUse) {
       if (field.type === "quickMenu") {
         quickMenu = field;
       } else if (!primary && field.type !== "indexValueName") {
         primary = field;
+      } else if (field.type === "badge" || field.type === "status") {
+        badges.push(field);
+      } else if (field.type === "date") {
+        dates.push(field);
       } else {
-        secondary.push(field);
+        metadata.push(field);
       }
     }
 
-    return { primaryField: primary, secondaryFields: secondary, quickMenuField: quickMenu };
+    return { primaryField: primary, badgeFields: badges, metadataFields: metadata, dateFields: dates, quickMenuField: quickMenu };
   }, [valuesToUse]);
 
   // Truncation
@@ -200,7 +205,7 @@ const StackedList = ({
 
   return (
     <>
-      <div className="w-full flex flex-col gap-2">
+      <div className="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
         {displayedData.map((item: any, index: number) => {
           const originalIndex = indexOffset + index;
           const rowStatusColor =
@@ -209,74 +214,83 @@ const StackedList = ({
               : "";
 
           const isActive = activeItemIndex === originalIndex;
+          const hasBottomLine = metadataFields.length > 0 || dateFields.length > 0;
 
           return (
             <div
               key={`stacked_item_${index}`}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-700 bg-primary transition-colors
+              className={`flex flex-col ${hasBottomLine ? "gap-1 py-3" : "py-2"} px-4 rounded-lg border border-gray-700 bg-primary transition-colors
                 ${rowStatusColor ? `border-l-4 ${rowStatusColor}` : ""}
                 ${isActive ? "ring-1 ring-blue-500/50" : "hover:bg-gray-800/50"}
               `}
               onClick={() => handleRowClick(item, originalIndex)}
             >
-              {/* Primary field - left */}
-              {primaryField && (
-                <div className="flex-1 min-w-0">
-                  <span className="font-semibold text-sm text-secondary uppercase truncate block">
-                    {renderCellValue(primaryField, item)}
-                  </span>
-                </div>
-              )}
-
-              {/* Secondary fields - center/right as inline badges/text */}
-              <div className="flex items-center gap-3 flex-shrink-0">
-                {secondaryFields.map((field, i) => (
-                  <div
-                    key={`stacked_secondary_${index}_${i}`}
-                    className="hidden sm:flex items-center text-xs text-secondary opacity-70 uppercase"
-                  >
-                    {field.type === "badge" ? (
-                      renderCellValue(field, item)
-                    ) : (
-                      <div className="flex flex-col items-center">
-                        <span className="text-[10px] opacity-50">{field.label || field.key}</span>
-                        {renderCellValue(field, item)}
-                      </div>
-                    )}
+              {/* Top line: title + badges + actions */}
+              <div className="flex items-center gap-2">
+                {primaryField && (
+                  <div className="flex-1 min-w-0">
+                    <span className="font-semibold text-sm text-secondary uppercase truncate block">
+                      {renderCellValue(primaryField, item)}
+                    </span>
                   </div>
-                ))}
+                )}
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {badgeFields.map((field, i) => (
+                    <div key={`stacked_badge_${index}_${i}`}>
+                      {renderCellValue(field, item)}
+                    </div>
+                  ))}
+                  {quickMenuField && (
+                    <QuickMenuWithIcons
+                      item={{ ...item, index: originalIndex, itemName }}
+                      editItemCb={() => handleRowClick(item, originalIndex)}
+                      deleteItemCb={deleteItemCb || null}
+                      moveItemCb={moveItemCb || null}
+                      itemIndex={originalIndex}
+                      itemsLength={data.length}
+                      customActions={customActions}
+                      sourceConfig={sourceConfig}
+                      sourceField={sourceField}
+                      category={category}
+                      config={config}
+                      activeTenantId={activeTenantId}
+                      existingValues={existingValues}
+                      relatedDataByCategory={relatedDataByCategory}
+                      display={null}
+                      useDrawerToUpdate={useDrawerToUpdate}
+                      itemUrl={itemUrl}
+                    />
+                  )}
+                </div>
               </div>
 
-              {/* QuickMenu - far right */}
-              {quickMenuField && (
-                <div className="flex-shrink-0">
-                  <QuickMenuWithIcons
-                    item={{ ...item, index: originalIndex, itemName }}
-                    editItemCb={() => handleRowClick(item, originalIndex)}
-                    deleteItemCb={deleteItemCb || null}
-                    moveItemCb={moveItemCb || null}
-                    itemIndex={originalIndex}
-                    itemsLength={data.length}
-                    customActions={customActions}
-                    sourceConfig={sourceConfig}
-                    sourceField={sourceField}
-                    category={category}
-                    config={config}
-                    activeTenantId={activeTenantId}
-                    existingValues={existingValues}
-                    relatedDataByCategory={relatedDataByCategory}
-                    display={null}
-                    useDrawerToUpdate={useDrawerToUpdate}
-                    itemUrl={itemUrl}
-                  />
+              {/* Bottom line: metadata left, dates right */}
+              {(metadataFields.length > 0 || dateFields.length > 0) && (
+                <div className="flex items-center gap-3 flex-wrap min-w-0">
+                  {metadataFields.map((field, i) => (
+                    <span
+                      key={`stacked_meta_${index}_${i}`}
+                      className="text-xs text-secondary/60 truncate"
+                    >
+                      <span className="opacity-60">{field.label || field.key}:</span>{" "}
+                      {getNestedValue(item, field.value)}
+                    </span>
+                  ))}
+                  {dateFields.map((field, i) => (
+                    <span
+                      key={`stacked_date_${index}_${i}`}
+                      className="text-xs text-secondary/50"
+                    >
+                      <span className="opacity-60">{field.label || field.key}:</span>{" "}
+                      {renderCellValue(field, item)}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
           );
         })}
       </div>
-
-      {/* Mobile: show secondary fields below each card (handled via responsive classes above) */}
 
       {isTruncated && (
         <div className="flex justify-center py-3">

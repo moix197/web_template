@@ -286,27 +286,52 @@ function SectionBorder({
             )}
           </div>
 
-          {/* Mobile: Stacked rows */}
-          <div className="flex sm:hidden flex-col gap-2">
-            {/* Row 1: Title + Collapse Button */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 flex-1">
-                <h3 className="text-lg font-semibold text-gray-100">{title}</h3>
+          {/* Mobile: Single row */}
+          <div className="flex sm:hidden items-center gap-2">
+            {/* Left: Title + Badge */}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <h3 className="text-lg font-semibold text-gray-100 truncate">{title}</h3>
 
-                {required && (
-                  <span className="text-red-500 text-sm" aria-label="required">
-                    *
-                  </span>
-                )}
+              {required && (
+                <span className="text-red-500 text-sm" aria-label="required">
+                  *
+                </span>
+              )}
 
-                {badge && (
-                  <span className={getBadgeClasses()}>
-                    {badge.count !== undefined
-                      ? `${badge.count}`
-                      : badge.status}
-                  </span>
-                )}
-              </div>
+              {badge && (
+                <span className={getBadgeClasses()}>
+                  {badge.count !== undefined
+                    ? `${badge.count}`
+                    : badge.status}
+                </span>
+              )}
+            </div>
+
+            {/* Right: Actions + Header Content + Collapse */}
+            <div className="flex items-center gap-1 shrink-0">
+              {headerActions.map((action, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!action.disabled) {
+                      action.onClick();
+                    }
+                  }}
+                  disabled={action.disabled}
+                  className={getActionButtonClasses(
+                    action.variant,
+                    action.disabled,
+                  )}
+                  aria-label={action.label}
+                >
+                  {action.icon && <action.icon className="w-4 h-4" />}
+                  <span className="sr-only">{action.label}</span>
+                </button>
+              ))}
+
+              {headerContent}
 
               {!required && (
                 <CollapsibleTrigger asChild>
@@ -328,38 +353,6 @@ function SectionBorder({
                 </CollapsibleTrigger>
               )}
             </div>
-
-            {/* Row 2: Actions (Icon only on mobile) */}
-            {(headerActions.length > 0 || headerContent) && (
-              <div className="flex items-center gap-2">
-                {headerActions.map((action, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!action.disabled) {
-                        action.onClick();
-                      }
-                    }}
-                    disabled={action.disabled}
-                    className={getActionButtonClasses(
-                      action.variant,
-                      action.disabled,
-                    )}
-                    aria-label={action.label}
-                  >
-                    {action.icon && <action.icon className="w-4 h-4" />}
-                    <span className="sr-only sm:not-sr-only">
-                      {action.label}
-                    </span>
-                  </button>
-                ))}
-
-                {/* Custom Header Content */}
-                {headerContent}
-              </div>
-            )}
           </div>
         </div>
 
