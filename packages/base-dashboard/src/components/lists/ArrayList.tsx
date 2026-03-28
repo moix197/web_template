@@ -1,12 +1,15 @@
-import { useContext, useEffect, useState } from "react";
-import { LoadingCont, SectionBorder, SolidButton } from "@moix197/base-ui";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { LoadingCont, SectionBorder, SolidButton, DropdownButton, HoverTooltip } from "@moix197/base-ui";
+import type { DropdownAction } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
 import { FaTable } from "@react-icons/all-files/fa/FaTable";
+import { FaLayerGroup } from "@react-icons/all-files/fa/FaLayerGroup";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
-import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { groupItems } from "@moix197/base-ui";
+import { setLocalStorage, getLocalStorage, isTerminalStatus } from "@moix197/helpers";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
@@ -31,6 +34,9 @@ interface ArrayListProps {
     isParentLoading?: boolean;
     displayMode?: "table" | "list";
     allowDisplayModeToggle?: boolean;
+    groupBy?: string;
+    groupOrder?: string[];
+    allowGroupToggle?: boolean;
 }
 
 function ArrayList({
@@ -52,6 +58,9 @@ function ArrayList({
     isParentLoading,
     displayMode: configDisplayMode,
     allowDisplayModeToggle = false,
+    groupBy,
+    groupOrder,
+    allowGroupToggle = false,
 }: ArrayListProps) {
     const { showNotification } = useNotificationActions();
     const [componentValues, setComponentValues] = useState(existingValues);
@@ -66,6 +75,48 @@ function ArrayList({
         const stored = getLocalStorage<"table" | "list">(displayModeKey);
         return stored || configDisplayMode || "table";
     });
+
+    // Group field state with localStorage persistence
+    const groupFieldKey = `groupField_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
+    const [activeGroupField, setActiveGroupField] = useState<string | null>(() => {
+        if (allowGroupToggle) {
+            const stored = getLocalStorage<string | null>(groupFieldKey);
+            if (stored !== undefined && stored !== null) return stored || null;
+        }
+        return groupBy || null;
+    });
+
+    function selectGroupField(field: string | null) {
+        setActiveGroupField(field);
+        setLocalStorage(groupFieldKey, field ?? "");
+    }
+
+    // Build groupable field options from valuesToUse
+    const groupableFields = useMemo(() => {
+        const values = arrayListItem?.itemsTable?.values ?? [];
+        return values
+            .filter((v: any) => v.type !== "quickMenu" && v.type !== "indexValueName")
+            .map((v: any) => ({ label: v.label || v.key || v.value, value: v.value }));
+    }, [arrayListItem?.itemsTable?.values]);
+
+    // Compute grouped data when activeGroupField is set
+    const dataSource = componentValues[arrayListItem.name]
+        ? componentValues[arrayListItem.name]
+        : componentValues;
+
+    const groupedData = useMemo(() => {
+        if (!activeGroupField) return null;
+        const items = Array.isArray(dataSource) ? dataSource : [];
+        // Only apply groupOrder when grouping by the config's default groupBy field
+        const order = activeGroupField === groupBy ? groupOrder : undefined;
+        const groups = groupItems(items, activeGroupField, order);
+        let offset = 0;
+        return groups.map((group) => {
+            const result = { ...group, startIndex: offset };
+            offset += group.items.length;
+            return result;
+        });
+    }, [dataSource, activeGroupField, groupBy, groupOrder]);
 
     function toggleDisplayMode() {
         const next = activeDisplayMode === "table" ? "list" : "table";
@@ -158,21 +209,48 @@ function ArrayList({
         setDrawerValues(tempItem);
     }
 
+    const groupDropdownItems: DropdownAction[] = useMemo(() => {
+        const noneOption: DropdownAction = {
+            label: `None${!activeGroupField ? " ✓" : ""}`,
+            onClick: () => selectGroupField(null),
+        };
+        const fieldOptions: DropdownAction[] = groupableFields.map((f: { label: string; value: string }) => ({
+            label: `${f.label}${activeGroupField === f.value ? " ✓" : ""}`,
+            onClick: () => selectGroupField(f.value),
+        }));
+        return [noneOption, ...fieldOptions];
+    }, [groupableFields, activeGroupField]);
+
     const formAndButton = (
         <div className="w-full flex justify-between items-center gap-2">
-            {allowDisplayModeToggle && (
-                <SolidButton
-                    size="sm"
-                    className="!bg-transparent text-secondary hover:!bg-gray-700/50 p-2"
-                    onClick={toggleDisplayMode}
-                    aria-label={`Switch to ${activeDisplayMode === "table" ? "list" : "table"} view`}
-                >
-                    {activeDisplayMode === "table" ? (
-                        <FaThList className="w-4 h-4" />
-                    ) : (
-                        <FaTable className="w-4 h-4" />
+            {(allowDisplayModeToggle || allowGroupToggle) && (
+                <div className="flex items-center gap-1">
+                    {allowGroupToggle && (
+                        <HoverTooltip text="Group by">
+                            <div>
+                                <DropdownButton
+                                    items={groupDropdownItems}
+                                    triggerIcon={<FaLayerGroup className="w-5 h-5" />}
+                                    triggerLabel={activeGroupField ? groupableFields.find((f: { value: string }) => f.value === activeGroupField)?.label : undefined}
+                                    className="!bg-transparent !text-secondary hover:!bg-gray-700/50"
+                                />
+                            </div>
+                        </HoverTooltip>
                     )}
-                </SolidButton>
+                    {allowDisplayModeToggle && (
+                        <SolidButton
+                            className="!bg-transparent !text-secondary hover:!bg-gray-700/50 p-2"
+                            onClick={toggleDisplayMode}
+                            popoverText={`Layout: ${activeDisplayMode === "table" ? "Table" : "List"}`}
+                        >
+                            {activeDisplayMode === "table" ? (
+                                <FaThList className="w-5 h-5" />
+                            ) : (
+                                <FaTable className="w-5 h-5" />
+                            )}
+                        </SolidButton>
+                    )}
+                </div>
             )}
             {config[category]?.perm[category].create &&
                 arrayListItem?.allowAddNew !== false &&
@@ -230,13 +308,78 @@ function ArrayList({
                     "_",
                 )}`}
             >
-                {activeDisplayMode === "list" ? (
+                {groupedData ? (
+                    <div className="flex flex-col gap-1">
+                        {groupedData.filter((g) => !g.isEmpty).map((group) => (
+                            <SectionBorder
+                                key={group.groupKey}
+                                title={group.groupKey}
+                                collapsible={true}
+                                defaultExpanded={!isTerminalStatus(group.groupKey)}
+                                pageKey={`${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`}
+                                sectionId={group.groupKey}
+                                badge={{ count: group.items.length }}
+                                className="!mb-0 !border-gray-800 !bg-transparent"
+                            >
+                                {activeDisplayMode === "list" ? (
+                                    <StackedList
+                                        data={group.items}
+                                        deleteItemCb={deleteItem}
+                                        isRelated={isRelated}
+                                        moveItemCb={moveItem}
+                                        itemUrl={itemUrl}
+                                        arrayListActiveItem={
+                                            drawerValues[arrayListItem.name]?.activeItemValues
+                                        }
+                                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                                        valuesToUse={arrayListItem?.itemsTable?.values}
+                                        itemName={arrayListItem?.name}
+                                        cb={setActiveItemCb}
+                                        customActions={arrayListItem?.customActions || []}
+                                        sourceConfig={sourceConfig || category}
+                                        sourceField={arrayListItem?.name}
+                                        category={category}
+                                        config={config}
+                                        existingValues={existingValues}
+                                        activeTenantId={activeTenantId}
+                                        useDrawerToUpdate={useDrawerToUpdate}
+                                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                                        indexOffset={group.startIndex}
+                                    />
+                                ) : (
+                                    <TableHover
+                                        data={group.items}
+                                        deleteItemCb={deleteItem}
+                                        isRelated={isRelated}
+                                        moveItemCb={moveItem}
+                                        itemUrl={itemUrl}
+                                        arrayListActiveItem={
+                                            drawerValues[arrayListItem.name]?.activeItemValues
+                                        }
+                                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                                        valuesToUse={arrayListItem?.itemsTable?.values}
+                                        itemName={arrayListItem?.name}
+                                        cb={setActiveItemCb}
+                                        customActions={arrayListItem?.customActions || []}
+                                        sourceConfig={sourceConfig || category}
+                                        sourceField={arrayListItem?.name}
+                                        category={category}
+                                        config={config}
+                                        existingValues={existingValues}
+                                        activeTenantId={activeTenantId}
+                                        useDrawerToUpdate={useDrawerToUpdate}
+                                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                                        indexOffset={group.startIndex}
+                                    />
+                                )}
+                            </SectionBorder>
+                        ))}
+                    </div>
+                ) : activeDisplayMode === "list" ? (
                     <StackedList
-                        data={
-                            componentValues[arrayListItem.name]
-                                ? componentValues[arrayListItem.name]
-                                : componentValues
-                        }
+                        data={dataSource}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}
@@ -261,11 +404,7 @@ function ArrayList({
                     />
                 ) : (
                     <TableHover
-                        data={
-                            componentValues[arrayListItem.name]
-                                ? componentValues[arrayListItem.name]
-                                : componentValues
-                        }
+                        data={dataSource}
                         deleteItemCb={deleteItem}
                         isRelated={isRelated}
                         moveItemCb={moveItem}

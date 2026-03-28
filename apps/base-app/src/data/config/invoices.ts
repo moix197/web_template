@@ -107,6 +107,8 @@ const invoices = {
                             { key: "Status", value: "status", type: "badge" },
                             { key: "Date", value: "createdAt" },
                         ],
+                        groupBy: "status",
+                        groupOrder: ["pending", "paid", "failed", "refunded"],
                     },
                 },
             ],

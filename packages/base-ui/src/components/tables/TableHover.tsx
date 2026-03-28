@@ -59,6 +59,7 @@ interface TableProps {
   currentSortOrder?: "asc" | "desc";
   onSortChange?: (field: string, order: "asc" | "desc") => void;
   initialLimit?: number;
+  indexOffset?: number;
 }
 
 const TableHover = ({
@@ -88,6 +89,7 @@ const TableHover = ({
   isLoading = false,
   onSortChange,
   initialLimit,
+  indexOffset = 0,
 }: TableProps) => {
   const router = useRouter();
   const [headKeys, setHeadKeys] = useState(valuesToUse);
@@ -217,6 +219,7 @@ const TableHover = ({
           <div className="flex flex-col  ">
             {displayedData?.length > 0 &&
               displayedData.map((item: any, index: number) => {
+                const originalIndex = indexOffset + index;
                 const rowStatusColor =
                   statusField && getNestedValue(item, statusField)
                     ? getStatusBorderColor(
@@ -228,7 +231,7 @@ const TableHover = ({
                     key={`table_items_${index}`}
                     className={`p-3 sm:p-0 sm:grid ${gridColumns} color-black border-b last:border-b-0 border-gray-700 ${rowStatusColor ? `border-l-4 ${rowStatusColor} last:rounded-bl-lg` : ""}`}
                     onClick={() => {
-                      //handleRowClick(item, index);
+                      //handleRowClick(item, originalIndex);
                     }}
                   >
                     {headKeys.map((value, i) => {
@@ -271,7 +274,7 @@ const TableHover = ({
                             </div>
                           )}
                           {val?.type == "indexValueName"
-                            ? `${val?.value || ""} ${index + 1}`
+                            ? `${val?.value || ""} ${originalIndex + 1}`
                             : item[val]}
                           {val.type == "date" && (
                             <div>
@@ -290,15 +293,15 @@ const TableHover = ({
                             <QuickMenuWithIcons
                               item={{
                                 ...item,
-                                index,
+                                index: originalIndex,
                                 itemName,
                               }}
                               editItemCb={() => {
-                                handleRowClick(item, index);
+                                handleRowClick(item, originalIndex);
                               }}
                               deleteItemCb={deleteItemCb || null}
                               moveItemCb={moveItemCb || null}
-                              itemIndex={index}
+                              itemIndex={originalIndex}
                               itemsLength={data.length}
                               customActions={customActions}
                               sourceConfig={sourceConfig}

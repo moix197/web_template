@@ -54,6 +54,7 @@ interface TableProps {
   currentSortOrder?: "asc" | "desc";
   onSortChange?: (field: string, order: "asc" | "desc") => void;
   initialLimit?: number;
+  indexOffset?: number;
 }
 
 function getNestedValue(obj: any, path: string) {
@@ -84,6 +85,7 @@ const StackedList = ({
   isLoading = false,
   useDrawerToUpdate = false,
   initialLimit,
+  indexOffset = 0,
 }: TableProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
@@ -200,12 +202,13 @@ const StackedList = ({
     <>
       <div className="w-full flex flex-col gap-2">
         {displayedData.map((item: any, index: number) => {
+          const originalIndex = indexOffset + index;
           const rowStatusColor =
             statusField && getNestedValue(item, statusField)
               ? getStatusBorderColor(String(getNestedValue(item, statusField)))
               : "";
 
-          const isActive = activeItemIndex === index;
+          const isActive = activeItemIndex === originalIndex;
 
           return (
             <div
@@ -214,7 +217,7 @@ const StackedList = ({
                 ${rowStatusColor ? `border-l-4 ${rowStatusColor}` : ""}
                 ${isActive ? "ring-1 ring-blue-500/50" : "hover:bg-gray-800/50"}
               `}
-              onClick={() => handleRowClick(item, index)}
+              onClick={() => handleRowClick(item, originalIndex)}
             >
               {/* Primary field - left */}
               {primaryField && (
@@ -248,11 +251,11 @@ const StackedList = ({
               {quickMenuField && (
                 <div className="flex-shrink-0">
                   <QuickMenuWithIcons
-                    item={{ ...item, index, itemName }}
-                    editItemCb={() => handleRowClick(item, index)}
+                    item={{ ...item, index: originalIndex, itemName }}
+                    editItemCb={() => handleRowClick(item, originalIndex)}
                     deleteItemCb={deleteItemCb || null}
                     moveItemCb={moveItemCb || null}
-                    itemIndex={index}
+                    itemIndex={originalIndex}
                     itemsLength={data.length}
                     customActions={customActions}
                     sourceConfig={sourceConfig}

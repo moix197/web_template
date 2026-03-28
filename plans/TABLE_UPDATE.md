@@ -58,7 +58,7 @@ Add a 4px colored left border to each table row, keyed to the item's status fiel
 
 ---
 
-## Phase 2 — Stacked List Display Mode
+## Phase 2 — Stacked List Display Mode [DONE]
 
 *New presentational component + displayMode plumbing.*
 
@@ -103,42 +103,166 @@ Add a 4px colored left border to each table row, keyed to the item's status fiel
 
 ---
 
-## Phase 3 — Grouped/Sectioned Views
+## Phase 3 — Grouped/Sectioned Views [DONE]
 
-*Highest UX impact for overwhelm, but more complex.*
+*Highest UX impact for overwhelm. Config-driven only — no user-facing toggle.*
 
-### 3.1 Add `groupBy` config property
-- New config property: `itemsTable.groupBy?: string` — field name to group by (e.g., `"status"`, `"kind"`)
-- Optional: `itemsTable.groupOrder?: string[]` — explicit ordering of group keys (e.g., `["pending", "inProgress", "completed"]`)
-- Without `groupOrder`, groups are sorted alphabetically
+**Key decisions:**
+- Grouping is config-driven: `groupBy` present = always grouped, absent = flat. No user toggle.
+- Grouping lives in ArrayList (parent), not in TableHover/StackedList — preserves correct CRUD indices.
+- Each group renders its own TableHover/StackedList instance inside a reused `SectionBorder`.
+- No new components created for group headers — SectionBorder already has collapsible, persistence, badge, ARIA.
+- No existing helpers moved or relocated.
 
-### 3.2 Grouping logic (shared utility)
-**File**: `packages/base-ui/src/utils/groupItems.ts`
+### 3.1 `groupItems` utility + tests
+**File**: `packages/base-ui/src/helpers/groupItems.ts`
 
-- `groupItems(data: any[], groupByField: string, groupOrder?: string[]): GroupedData[]`
-- Returns `{ groupKey: string, items: any[] }[]`
-- Handles nested paths (dot notation) since `getNestedValue` already exists in TableHover
-- Used by both `TableHover` and `StackedList`
+```typescript
+import { getByPath } from "@moix197/helpers";
 
-### 3.3 Render grouped sections
-- Both `TableHover` and `StackedList` accept `groupBy` and `groupOrder` props
-- When `groupBy` is set, render items under collapsible group headers with item count badges
-- Each group header: `groupKey` label + `(N items)` badge + collapse/expand chevron
-- Completed/terminal status groups collapse by default; others expand by default
-- Phase 1's `initialLimit` applies per-group, not globally
+type GroupedData = { groupKey: string; items: any[]; isEmpty: boolean };
 
-### 3.4 Add `"grouped-list"` display mode
-- Extend `displayMode` to `"table" | "list" | "grouped-list"`
-- `"grouped-list"` = stacked list layout + grouping enabled
-- Toggle cycles through available modes (or just shows the modes that make sense based on config)
+function groupItems(data: any[], groupByField: string, groupOrder?: string[]): GroupedData[]
+```
 
-**Verify Phase 3:**
-- Set `groupBy: "status"` on a tasks config → items grouped by status with collapsible headers
-- Set `groupOrder: ["pending", "inProgress", "completed"]` → groups appear in that order
-- Collapse a group → persists on refresh
-- "Completed" group auto-collapsed by default
-- All CRUD operations work within grouped views
-- Toggle cycles between table / list / grouped-list
+**Logic:**
+1. Iterate `data`, call `getByPath(item, groupByField)` per item to get group key
+2. Collect into `Map<string, any[]>` keyed by group value
+3. Items with `null`/`undefined` group value → `"Other"` group
+4. If `groupOrder` provided: create groups in that order (including empty groups with `isEmpty: true`), append remaining keys alphabetically
+5. If no `groupOrder`: sort alphabetically, `"Other"` last
+
+**Tests**: `packages/base-ui/src/__tests__/groupItems.test.ts`
+- Groups by simple field, nested dot-notation field
+- Handles null/undefined → "Other"
+- Respects groupOrder, shows empty groups when groupOrder specifies non-existent keys
+- No groupOrder → alphabetical sort
+- Empty data → empty array
+
+**Verify:** `pnpm test` passes all groupItems tests
+
+### 3.2 `indexOffset` in TableHover + StackedList
+Add `indexOffset?: number` prop to both components' `TableProps` interface.
+
+In the row render loop:
+```typescript
+const originalIndex = (indexOffset ?? 0) + index;
+// Pass originalIndex to QuickMenuWithIcons, cb, deleteItemCb
+```
+
+~5-line change per file. Defaults to 0, so existing usage has zero regression.
+
+**Verify:** Existing categories render identically. Callbacks receive correct indices when offset is applied.
+
+### 3.3 SectionBorder styling for inner groups
+- Pass a slimmer `className` to nested SectionBorders so they look subordinate to the outer section
+- Each group uses `pageKey={parentPageKey}` + `sectionId={groupKey}` for independent collapse persistence
+- `defaultExpanded={!isTerminalStatus(groupKey)}` — terminal groups collapsed by default
+- Empty groups: badge shows 0, `defaultExpanded={false}`, "No items" message inside
+
+**Verify:** Nested SectionBorder renders with less visual weight than outer section.
+
+### 3.4 ArrayList grouping orchestration
+ArrayList becomes the grouping orchestrator. No new state for toggling — `groupBy` in config = always grouped.
+
+**New imports:**
+```typescript
+import { groupItems } from "@moix197/base-ui/helpers/groupItems";
+// SectionBorder already imported
+import { isTerminalStatus } from "@moix197/helpers";
+```
+
+**New props:** `groupBy?: string`, `groupOrder?: string[]`
+
+**Compute groups:**
+```typescript
+const groupedData = useMemo(() => {
+  if (!groupBy) return null;
+  const groups = groupItems(items ?? [], groupBy, groupOrder);
+  let offset = 0;
+  return groups.map(group => {
+    const result = { ...group, startIndex: offset };
+    offset += group.items.length;
+    return result;
+  });
+}, [items, groupBy, groupOrder]);
+```
+
+**Render:** When `groupedData` exists, map each group to a `SectionBorder` wrapping a TableHover/StackedList instance with `indexOffset={group.startIndex}`. When null, render flat (existing code unchanged).
+
+**Move buttons:** Each group instance receives only its items. Existing guards (`itemsLength > 1`) naturally work within groups. Cross-group moves don't apply.
+
+**initialLimit:** Works per-instance since each group gets its own component. "Show all" text changes to "Show all N in [groupKey]".
+
+**Verify:**
+- `groupBy: "status"` → items grouped with collapsible headers
+- CRUD (add, delete, edit via drawer) works correctly in grouped mode
+- Table/list displayMode toggle works while grouped
+- Group collapse preferences persisted on refresh
+- Config without `groupBy` → renders flat as before (no regression)
+
+### 3.5 Config consumers pass-through
+**`packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx`** — pass `groupBy`, `groupOrder` from config to ArrayList.
+
+**`packages/forms/src/components/RelatedItemWithList.tsx`** — same pass-through.
+
+**Verify:** End-to-end with a real config category.
+
+### 3.6 Apply to a test config
+- Add `groupBy: "status"` and `groupOrder` to one config (e.g., tasks or invoices)
+- **Verify:** Full end-to-end test with real data
+
+---
+
+## Phase 4 — Dynamic Group-By Dropdown [DONE]
+
+*Replace the hardcoded group toggle with a user-facing dropdown that lets users pick which field to group by.*
+
+**Key decisions:**
+- `allowGroupToggle: true` renders a dropdown button instead of the current simple toggle
+- Dropdown options are derived from `valuesToUse` (excluding `quickMenu` and `indexValueName` types)
+- Each option groups data by that field; a "None" option flattens the list
+- Config `groupBy` becomes the **default selection**, not a hardcoded lock — users can group by any visible column
+- `groupOrder` only applies when the active group field matches the config's `groupBy` — for any other field, groups are sorted alphabetically with "Other" last
+- Selected field persisted in localStorage per section
+
+### 4.1 Replace toggle button with dropdown
+
+**File**: `packages/base-dashboard/src/components/lists/ArrayList.tsx`
+
+- Replace the `FaLayerGroup` / `FaList` toggle button with a `DropdownButton` (already exported from `@moix197/base-ui`)
+- Dropdown label: the grouping icon (`FaLayerGroup`); active state shows the selected field name
+- Build options from `arrayListItem.itemsTable.values`:
+  ```typescript
+  const groupableFields = valuesToUse
+      .filter(v => v.type !== "quickMenu" && v.type !== "indexValueName")
+      .map(v => ({ label: v.label || v.key, value: v.value }));
+  ```
+- Add a "None" option at the top that sets grouping to `null` (flat view)
+- On select: update `activeGroupField` state + persist to localStorage
+
+### 4.2 Refactor group state
+
+**File**: `packages/base-dashboard/src/components/lists/ArrayList.tsx`
+
+- Replace `isGrouped: boolean` state with `activeGroupField: string | null`
+- Initialize from localStorage → fall back to config `groupBy` → fall back to `null`
+- `groupedData` useMemo uses `activeGroupField` instead of `groupBy` directly
+- `groupOrder` only passed to `groupItems` when `activeGroupField === groupBy` (the config default); otherwise `undefined`
+
+### 4.3 Update config shape
+
+- `groupBy` remains as the **default** group field (optional) — no config changes needed
+- `allowGroupToggle` now controls dropdown visibility (already wired)
+- No new config properties required
+
+**Verify Phase 4:**
+- `allowGroupToggle: true` + `groupBy: "status"` → dropdown appears, "status" pre-selected, items grouped by status
+- Select a different field (e.g., "deliverableName") → items regroup by that field, no `groupOrder` applied
+- Select "None" → flat list
+- Refresh → selection persisted
+- `allowGroupToggle: false` or absent → no dropdown, behaves as Phase 3 (static `groupBy`)
+- Config without `groupBy` + `allowGroupToggle: true` → dropdown appears with "None" selected by default
 
 ---
 
@@ -151,10 +275,11 @@ itemsTable: {
     indexValueName?: string,                // existing — row numbering
     quickMenu?: string[],                   // existing — legacy action items
     initialLimit?: number,                  // Phase 1 — show-more truncation
-    displayMode?: "table" | "list" | "grouped-list",  // Phase 2/3 — default mode
+    displayMode?: "table" | "list",         // Phase 2 — default mode
     allowDisplayModeToggle?: boolean,       // Phase 2 — user toggle visibility
-    groupBy?: string,                       // Phase 3 — field to group by
-    groupOrder?: string[],                  // Phase 3 — explicit group ordering
+    groupBy?: string,                       // Phase 3 — default field to group by
+    groupOrder?: string[],                  // Phase 3 — explicit group ordering (only applies when grouping by the groupBy field)
+    allowGroupToggle?: boolean,             // Phase 3 — show group toggle (Phase 4 upgrades to dropdown)
 }
 ```
 
@@ -163,7 +288,10 @@ itemsTable: {
 ## What NOT to Change
 
 - ArrayList's CRUD logic (add, delete, move, drawer) — stays as-is
-- TableHover's existing API — only additive changes
+- TableHover's existing rendering — only add indexOffset prop
+- StackedList's existing rendering — only add indexOffset prop
+- QuickMenuWithIcons — unchanged
+- SectionBorder — reused as-is for group headers (no modifications)
+- FormDrawer — unchanged
 - Config files that don't opt in — zero regression
-- QuickMenuWithIcons — reused as-is in both display modes
-- SectionBorder — used as-is, just more content in `headerContent`
+- No existing helpers moved or relocated
