@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
@@ -22,7 +23,7 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
 
         // Validate required fields
         if (!itemId || !category) {
-            throw new Error("Missing required fields: itemId and category");
+            throw new UserFacingError("Missing required fields: itemId and category");
         }
 
         // STEP 1: Authenticate user with granular permissions

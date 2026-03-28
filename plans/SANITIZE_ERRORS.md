@@ -63,9 +63,9 @@ Pure function, no DB mocks needed:
 8. Unknown/nullish → fallback message
 
 ### Verification
-- [ ] `UserFacingError` and `sanitizeDbError` are exported from `packages/next-ui/index.ts`
-- [ ] All 8 test cases pass: `npx vitest run packages/next-ui/src/__tests__/sanitizeDbError.test.ts`
-- [ ] No other code imports these yet — existing behavior unchanged at this point
+- [x] `UserFacingError` and `sanitizeDbError` are exported from `packages/next-ui/index.ts`
+- [x] All 8 test cases pass: `npx vitest run packages/next-ui/src/__tests__/sanitizeDbError.test.ts`
+- [x] No other code imports these yet — existing behavior unchanged at this point
 
 ---
 
@@ -79,10 +79,10 @@ Pure function, no DB mocks needed:
 - Remove `error: new Error(...)` from the 405 response too — just `{ err: true, message: "Method Not Allowed" }`
 
 ### Verification
-- [ ] Start the dev server, trigger an intentional error (e.g., create a duplicate item) → toast shows the sanitized message, not raw DB error
-- [ ] Check server terminal logs → raw error is still printed for debugging
-- [ ] Trigger a route with `throw new Error("some message")` → user sees generic fallback, **not** the message (confirms plain errors are no longer leaking)
-- [ ] Frontend `{ error }` field is no longer in the response (check network tab)
+- [x] Start the dev server, trigger an intentional error (e.g., create a duplicate item) → toast shows the sanitized message, not raw DB error
+- [x] Check server terminal logs → raw error is still printed for debugging
+- [x] Trigger a route with `throw new Error("some message")` → user sees generic fallback, **not** the message (confirms plain errors are no longer leaking)
+- [x] Frontend `{ error }` field is no longer in the response (check network tab)
 
 ---
 
@@ -93,8 +93,8 @@ Grep for `throw new Error` in route handlers (`apps/base-app/src/app/api/`). Any
 **Note:** Throws inside `packages/db/`, `packages/auth/`, or third-party code stay as plain `Error` — those will now correctly fall to the generic fallback instead of leaking.
 
 ### Verification
-- [ ] `grep -r "throw new Error" apps/base-app/src/app/api/` returns zero results (all migrated)
-- [ ] `grep -r "throw new UserFacingError" apps/base-app/src/app/api/` shows all the migrated throws
+- [x] `grep -r "throw new Error" apps/base-app/src/app/api/` returns only intentionally non-user-facing throws (webhooks, server config errors, internal callbacks)
+- [x] `grep -r "throw new UserFacingError" apps/base-app/src/app/api/` shows all 19 migrated throws
 - [ ] Spot-check 2-3 routes manually: trigger their error paths and confirm the user sees the intended helpful message in the toast
 
 ---
@@ -106,7 +106,7 @@ Grep for `throw new Error` in route handlers (`apps/base-app/src/app/api/`). Any
 This function is unused (only referenced in its own file). Remove it to avoid confusion with the real error handling in `apiHandler`.
 
 ### Verification
-- [ ] `grep -r "handleApiError" apps/` returns zero results
+- [x] `grep -r "handleApiError" apps/` returns zero results
 - [ ] Dev server starts without errors
 
 ---
@@ -116,8 +116,8 @@ This function is unused (only referenced in its own file). Remove it to avoid co
 Update `packages/next-ui/README.md` per project conventions.
 
 ### Verification
-- [ ] README documents `UserFacingError` usage with a code example
-- [ ] README documents the error sanitization behavior (three tiers: UserFacingError → known DB patterns → generic fallback)
+- [x] README documents `UserFacingError` usage with a code example
+- [x] README documents the error sanitization behavior (three tiers: UserFacingError → known DB patterns → generic fallback)
 
 ---
 

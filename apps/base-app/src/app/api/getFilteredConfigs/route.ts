@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole, filterConfigsForUser } from "@moix197/web_auth";
@@ -16,7 +17,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     const tenantSlug = searchParams.get("tenantSlug");
 
     if (!tenantSlug) {
-        throw new Error("Tenant slug is required");
+        throw new UserFacingError("Tenant slug is required");
     }
 
     // Look up tenant by slug
@@ -27,7 +28,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     });
 
     if (!tenant) {
-        throw new Error("Tenant not found");
+        throw new UserFacingError("Tenant not found");
     }
 
     // Authenticate user - same pattern as update/create routes
@@ -44,7 +45,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     });
 
     if (!userTenant) {
-        throw new Error(
+        throw new UserFacingError(
             "User tenant membership not found - you may not have access to this workspace"
         );
     }
@@ -53,7 +54,7 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     const userRole = userTenant.role;
 
     if (!industry || !userRole) {
-        throw new Error("Invalid user tenant data - missing industry or role");
+        throw new UserFacingError("Invalid user tenant data - missing industry or role");
     }
 
     // Get base configs for user's industry
