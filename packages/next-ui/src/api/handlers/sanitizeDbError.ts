@@ -1,5 +1,8 @@
 import { UserFacingError } from "./UserFacingError";
 
+// Parallel detection logic exists in resolveErrorStatus.ts (maps errors → HTTP status codes).
+// When adding a new error type here, update resolveErrorStatus.ts as well.
+
 const CONNECTION_PATTERNS = /ECONNREFUSED|ETIMEDOUT|topology/i;
 
 function cleanValidationErrors(error: { errors?: Record<string, unknown> }): string {

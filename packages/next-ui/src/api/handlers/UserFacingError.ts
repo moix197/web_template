@@ -1,6 +1,8 @@
 export class UserFacingError extends Error {
-  constructor(message: string) {
+  statusCode: number;
+  constructor(message: string, statusCode: number = 400) {
     super(message);
     this.name = "UserFacingError";
+    this.statusCode = statusCode;
   }
 }

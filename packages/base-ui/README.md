@@ -127,3 +127,123 @@ type NavAction = {
 - `SidebarMenuAction` — action buttons alongside menu items (`showOnHover`)
 - `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` — expand/collapse (Radix)
 - `DropdownMenu` — workspace switcher only
+
+---
+
+## TableHover
+
+The `TableHover` component (`src/components/tables/TableHover.tsx`) renders a config-driven data grid. It is the default display mode for `ArrayList`.
+
+### Props (`TableProps`)
+
+Both `TableHover` and `StackedList` share the same `TableProps` interface:
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `data` | `any[]` | Array of items to display |
+| `valuesToUse` | `TableValue[]` | Column definitions with `value`, `label`, `type`, etc. |
+| `initialLimit` | `number` | Max items before "Show all" button appears |
+| `indexOffset` | `number` | Row index offset (default: 0). Used by ArrayList when rendering grouped data so callbacks receive the correct flat-array index |
+| `cb` | `(item, index) => void` | Row click callback |
+| `deleteItemCb` | `(item) => void` | Delete callback |
+| `moveItemCb` | `(item, direction) => void` | Move up/down callback |
+| `arrayListActiveItem` | `any` | Currently active/selected item (highlighted with ring) |
+| `itemUrl` | `string` | Optional URL for row navigation |
+| `quickMenuData` | `string[]` | Quick menu configuration |
+| `customActions` | `Array` | Custom action buttons (icon, label, onClick, hookType) |
+| `sortableFields` | `string[]` | Fields that support column sorting |
+| `currentSortField` | `string` | Currently sorted field |
+| `currentSortOrder` | `string` | Current sort direction |
+| `onSortChange` | `(field, order) => void` | Sort change callback |
+| `useDrawerToUpdate` | `boolean` | Open drawer form on row click |
+| `isLoading` | `boolean` | Shows loading state |
+
+### Key features
+
+- **Status left-border stripe** — 4px colored left border on each row, derived from the first `badge` or `status` type column. Color mapped via `getStatusBorderColor`
+- **Sticky header** — Column headers stick to top when data exceeds 10 items (container gets `max-h-[600px]` with overflow scroll)
+- **Column visual hierarchy** — First non-index column rendered `font-semibold`; secondary columns use `text-muted-foreground`
+- **Show-more truncation** — When `initialLimit` is set, renders a "Show all X items" button below the truncated list
+- **Sortable columns** — Columns listed in `sortableFields` render a `SortToggle` in the header
+- **Responsive** — Auto-calculated grid columns (2–12 based on field count). Column headers hidden on mobile with inline labels instead
+
+---
+
+## StackedList
+
+The `StackedList` component (`src/components/tables/StackedList.tsx`) renders items as two-line cards in a responsive grid. It is the alternative display mode to `TableHover`, activated by setting `displayMode: "list"` in the config.
+
+### Props
+
+Same `TableProps` interface as TableHover (see above).
+
+### Field classification
+
+Fields from `valuesToUse` are automatically classified by type and placed into the card layout:
+
+| Classification | Criteria | Placement |
+|---|---|---|
+| **Primary field** | First field that is not `quickMenu` or `indexValueName` | Top line, left — semibold, uppercase, truncated |
+| **Badge fields** | Fields with `type: "badge"` or `type: "status"` | Top line, right — rendered as colored badges |
+| **Metadata fields** | Text fields (not primary, badge, date, or quickMenu) | Bottom line, left — rendered as `label: value` in dim text |
+| **Date fields** | Fields with `type: "date"` | Bottom line, right — formatted date in dim text |
+| **Quick menu** | Field with `type: "quickMenu"` | Top line, far right — action menu |
+
+### Visual layout
+
+```
+┌──────────────────────────────────────────────────────┐
+│ PRIMARY FIELD                    [Badge] [Badge] [⋮] │
+│ Label: value  ·  Label: value              03/28/26  │
+└──────────────────────────────────────────────────────┘
+```
+
+- Responsive 3-column grid: `sm:grid-cols-2 xl:grid-cols-3`
+- All fields visible on mobile (no hidden fields — the two-line layout fits naturally)
+- Bottom line uses `flex-wrap` for graceful wrapping on small screens
+- Status left-border stripe, show-more truncation, and `indexOffset` all inherited from the shared TableProps behavior
+
+---
+
+## groupItems helper
+
+Utility function for grouping flat data arrays into labeled sections. Used by `ArrayList` to implement config-driven grouping.
+
+**Location**: `src/helpers/groupItems.ts`
+
+### Signature
+
+```typescript
+function groupItems(
+    data: any[],
+    groupByField: string,
+    groupOrder?: string[]
+): GroupedData[];
+
+type GroupedData = {
+    groupKey: string;
+    items: any[];
+    isEmpty: boolean;
+};
+```
+
+### Behavior
+
+- Groups items by field value using `getByPath` from `@moix197/helpers` (supports dot-notation, e.g., `"meta.type"`)
+- Items with `null` or `undefined` group value are placed in an `"Other"` group
+- **Without `groupOrder`**: groups sorted alphabetically, `"Other"` always last
+- **With `groupOrder`**: groups appear in the specified order first, remaining groups appended alphabetically. Groups listed in `groupOrder` that have no matching items are included with `isEmpty: true`
+
+### Example
+
+```typescript
+import { groupItems } from "@moix197/base-ui/helpers/groupItems";
+
+const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
+// → [
+//   { groupKey: "todo", items: [...], isEmpty: false },
+//   { groupKey: "in_progress", items: [...], isEmpty: false },
+//   { groupKey: "done", items: [], isEmpty: true },
+//   { groupKey: "Other", items: [...], isEmpty: false },  // if any null status
+// ]
+```

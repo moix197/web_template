@@ -721,6 +721,134 @@ Result: Membership + all its relationships deleted atomically. If relationship d
 }
 ```
 
+## 📊 List & Table Display
+
+The `itemsTable` property inside `arrayList` or `related` config entries controls how items render in the dashboard — as a table grid, stacked card list, or grouped into collapsible sections.
+
+### Config Shape
+
+```typescript
+itemsTable: {
+    values: TableValue[],                   // Column/field definitions (required)
+    indexValueName?: string,                // Row numbering label
+    quickMenu?: string[],                   // Legacy action items
+    initialLimit?: number,                  // Show N items, then "Show all" button
+    displayMode?: "table" | "list",         // Default display mode (default: "table")
+    allowDisplayModeToggle?: boolean,       // Let users switch between table/list (default: false)
+    groupBy?: string,                       // Field to group items by (dot-notation supported)
+    groupOrder?: string[],                  // Explicit group ordering (applies only when grouping by the groupBy field)
+    allowGroupToggle?: boolean,             // Dropdown to pick any visible column to group by (default: false)
+}
+```
+
+### Property Reference
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `values` | `TableValue[]` | required | Column/field definitions — each entry has `value`, `label`, `type`, etc. |
+| `indexValueName` | `string` | — | Row numbering label |
+| `initialLimit` | `number` | — | Truncates the list and shows a "Show all X items" button |
+| `displayMode` | `"table" \| "list"` | `"table"` | `"table"` = traditional grid (TableHover), `"list"` = two-line card layout (StackedList) |
+| `allowDisplayModeToggle` | `boolean` | `false` | Shows a toggle icon so users can switch between table and list views. Preference persisted in localStorage |
+| `groupBy` | `string` | — | Groups items into collapsible sections by this field. Supports dot-notation (e.g., `"meta.type"`) |
+| `groupOrder` | `string[]` | — | Explicit ordering of groups. Groups in this array appear first (in order), remaining groups alphabetically. Groups in `groupOrder` with no matching items show as empty collapsed sections. Only applies when the active group field matches `groupBy` |
+| `allowGroupToggle` | `boolean` | `false` | Shows a dropdown so users can pick any visible column to group by. The `groupBy` field becomes the default selection; users can switch to any other column or "None" for flat view. Selection persisted in localStorage |
+
+### Display Modes
+
+**Table mode** (`"table"`, default) — Traditional grid with column headers. Sticky header when >10 items. Sortable columns.
+
+```
+┌──────────────┬──────────┬────────────┬───┐
+│ Title        │ Status   │ Due Date   │ ⋮ │
+├──────────────┼──────────┼────────────┼───┤
+│ Invoice #12  │ Pending  │ 03/28/2026 │ ⋮ │
+│ Invoice #13  │ Paid     │ 04/01/2026 │ ⋮ │
+└──────────────┴──────────┴────────────┴───┘
+```
+
+**List mode** (`"list"`) — Two-line card layout in a responsive grid (up to 3 columns on desktop). Fields auto-classified by type:
+
+```
+┌──────────────────────────────────────────────────────┐
+│ Invoice #1234                       [Pending]    [⋮] │
+│ Client: Acme Corp                       03/28/2026  │
+└──────────────────────────────────────────────────────┘
+```
+
+-   **Top line**: primary field (first non-index column) + badge/status fields + quick menu
+-   **Bottom line**: text metadata as `label: value` pairs + date fields
+
+### Grouping
+
+When `groupBy` is set, items are split into collapsible sections (using `SectionBorder`). Each group shows a badge with its item count. Terminal-status groups (e.g., "done", "canceled") are collapsed by default.
+
+When `allowGroupToggle` is `true`, a dropdown appears next to the section header. Users can group by any visible column or choose "None" for a flat view. The selection is persisted in localStorage.
+
+`groupOrder` only takes effect when grouping by the config's `groupBy` field. For any other field selected via the dropdown, groups sort alphabetically with "Other" last.
+
+### Visual Enhancements
+
+Both display modes include:
+
+-   **Status left-border stripe** — 4px colored left border on each row, keyed to the item's status/badge field
+-   **Column visual hierarchy** — Primary column (first) rendered semibold; secondary columns muted
+-   **Show-more truncation** — When `initialLimit` is set, only N items shown with a "Show all X items" button
+
+Table mode additionally has:
+
+-   **Sticky header** — Column headers pin to the top when scrolling lists with >10 items
+
+### Config Examples
+
+**Simple — truncation only:**
+
+```typescript
+itemsTable: {
+    initialLimit: 10,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "dueAt", label: "Due", type: "date" },
+    ],
+}
+```
+
+**List view with toggle:**
+
+```typescript
+itemsTable: {
+    displayMode: "list",
+    allowDisplayModeToggle: true,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "clientDisplay.name", label: "Client" },
+        { value: "dueAt", label: "Due", type: "date" },
+    ],
+}
+```
+
+**Full-featured — grouping + display toggle + truncation:**
+
+```typescript
+itemsTable: {
+    initialLimit: 15,
+    displayMode: "list",
+    allowDisplayModeToggle: true,
+    groupBy: "status",
+    groupOrder: ["todo", "in_progress", "review", "done", "canceled"],
+    allowGroupToggle: true,
+    values: [
+        { value: "title", label: "Title" },
+        { value: "status", label: "Status", type: "badge" },
+        { value: "deliverableName", label: "Deliverable" },
+        { value: "dueAt", label: "Due", type: "date" },
+        { type: "quickMenu" },
+    ],
+}
+```
+
 ## 📅 Flexible Date Tracking System
 
 The system supports **flexible, industry-specific date milestones** through a `dates` array, while maintaining root-level dates for common queries.
