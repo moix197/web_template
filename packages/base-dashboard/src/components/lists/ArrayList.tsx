@@ -1,8 +1,12 @@
 import { useContext, useEffect, useState } from "react";
 import { LoadingCont, SectionBorder, SolidButton } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
+import { FaThList } from "@react-icons/all-files/fa/FaThList";
+import { FaTable } from "@react-icons/all-files/fa/FaTable";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
+import { StackedList } from "@moix197/base-ui";
+import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
@@ -25,6 +29,8 @@ interface ArrayListProps {
     useDrawerToUpdate?: boolean;
     sourceConfig?: string;
     isParentLoading?: boolean;
+    displayMode?: "table" | "list";
+    allowDisplayModeToggle?: boolean;
 }
 
 function ArrayList({
@@ -44,6 +50,8 @@ function ArrayList({
     sourceConfig,
     useDrawerToUpdate = false,
     isParentLoading,
+    displayMode: configDisplayMode,
+    allowDisplayModeToggle = false,
 }: ArrayListProps) {
     const { showNotification } = useNotificationActions();
     const [componentValues, setComponentValues] = useState(existingValues);
@@ -51,6 +59,19 @@ function ArrayList({
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
     const { config } = useContext(DashboardDataContext);
+
+    // Display mode state with localStorage persistence
+    const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
+    const [activeDisplayMode, setActiveDisplayMode] = useState<"table" | "list">(() => {
+        const stored = getLocalStorage<"table" | "list">(displayModeKey);
+        return stored || configDisplayMode || "table";
+    });
+
+    function toggleDisplayMode() {
+        const next = activeDisplayMode === "table" ? "list" : "table";
+        setActiveDisplayMode(next);
+        setLocalStorage(displayModeKey, next);
+    }
 
     useEffect(() => {
         setComponentValues(existingValues);
@@ -138,7 +159,21 @@ function ArrayList({
     }
 
     const formAndButton = (
-        <div className="w-full flex justify-between items-center">
+        <div className="w-full flex justify-between items-center gap-2">
+            {allowDisplayModeToggle && (
+                <SolidButton
+                    size="sm"
+                    className="!bg-transparent text-secondary hover:!bg-gray-700/50 p-2"
+                    onClick={toggleDisplayMode}
+                    aria-label={`Switch to ${activeDisplayMode === "table" ? "list" : "table"} view`}
+                >
+                    {activeDisplayMode === "table" ? (
+                        <FaThList className="w-4 h-4" />
+                    ) : (
+                        <FaTable className="w-4 h-4" />
+                    )}
+                </SolidButton>
+            )}
             {config[category]?.perm[category].create &&
                 arrayListItem?.allowAddNew !== false &&
                 (!arrayListItem?.newItem ? (
@@ -195,37 +230,65 @@ function ArrayList({
                     "_",
                 )}`}
             >
-                <TableHover
-                    data={
-                        componentValues[arrayListItem.name]
-                            ? componentValues[arrayListItem.name]
-                            : componentValues
-                    }
-                    deleteItemCb={deleteItem}
-                    isRelated={isRelated}
-                    moveItemCb={moveItem}
-                    //TODO UPDATE itemUrl so items open in it's own page
-                    itemUrl={
-                        itemUrl &&
-                        itemUrl /*useDrawerToUpdate ? null : `dashboard/`*/
-                    }
-                    arrayListActiveItem={
-                        drawerValues[arrayListItem.name]?.activeItemValues
-                    }
-                    indexValueName={arrayListItem?.itemsTable?.indexValueName}
-                    quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                    valuesToUse={arrayListItem?.itemsTable?.values}
-                    itemName={arrayListItem?.name}
-                    cb={setActiveItemCb}
-                    customActions={arrayListItem?.customActions || []}
-                    sourceConfig={sourceConfig || category}
-                    sourceField={arrayListItem?.name}
-                    category={category}
-                    config={config}
-                    existingValues={existingValues}
-                    activeTenantId={activeTenantId}
-                    useDrawerToUpdate={useDrawerToUpdate}
-                ></TableHover>
+                {activeDisplayMode === "list" ? (
+                    <StackedList
+                        data={
+                            componentValues[arrayListItem.name]
+                                ? componentValues[arrayListItem.name]
+                                : componentValues
+                        }
+                        deleteItemCb={deleteItem}
+                        isRelated={isRelated}
+                        moveItemCb={moveItem}
+                        itemUrl={itemUrl}
+                        arrayListActiveItem={
+                            drawerValues[arrayListItem.name]?.activeItemValues
+                        }
+                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        itemName={arrayListItem?.name}
+                        cb={setActiveItemCb}
+                        customActions={arrayListItem?.customActions || []}
+                        sourceConfig={sourceConfig || category}
+                        sourceField={arrayListItem?.name}
+                        category={category}
+                        config={config}
+                        existingValues={existingValues}
+                        activeTenantId={activeTenantId}
+                        useDrawerToUpdate={useDrawerToUpdate}
+                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                    />
+                ) : (
+                    <TableHover
+                        data={
+                            componentValues[arrayListItem.name]
+                                ? componentValues[arrayListItem.name]
+                                : componentValues
+                        }
+                        deleteItemCb={deleteItem}
+                        isRelated={isRelated}
+                        moveItemCb={moveItem}
+                        itemUrl={itemUrl}
+                        arrayListActiveItem={
+                            drawerValues[arrayListItem.name]?.activeItemValues
+                        }
+                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        itemName={arrayListItem?.name}
+                        cb={setActiveItemCb}
+                        customActions={arrayListItem?.customActions || []}
+                        sourceConfig={sourceConfig || category}
+                        sourceField={arrayListItem?.name}
+                        category={category}
+                        config={config}
+                        existingValues={existingValues}
+                        activeTenantId={activeTenantId}
+                        useDrawerToUpdate={useDrawerToUpdate}
+                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                    />
+                )}
 
                 {useDrawerToUpdate && (
                     <FormDrawer

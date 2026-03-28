@@ -59,11 +59,15 @@ function DrawerBasic({
                 side={position}
                 className={`bg-primary  overflow-y-auto ${className || ""}`}
             >
-                {title && (
+                {title ? (
                     <SheetHeader>
                         <SheetTitle className="uppercase mb-4">
                             {title}
                         </SheetTitle>
+                    </SheetHeader>
+                ) : (
+                    <SheetHeader className="sr-only">
+                        <SheetTitle>Panel</SheetTitle>
                     </SheetHeader>
                 )}
                 {children}

@@ -24,7 +24,7 @@ The `ArrayList` component (`packages/base-dashboard/src/components/lists/ArrayLi
 
 ---
 
-## Phase 1 — Table Scannability Quick Wins
+## Phase 1 — Table Scannability Quick Wins ✅ DONE
 
 *No new components. Improve the existing TableHover.*
 
