@@ -192,7 +192,7 @@ function CategoryTabs() {
                         existingValues={existingValues}
                         category={category}
                         parentCategory=""
-                        itemId={existingValues?.seqId || existingValues?._id}
+                        itemId={existingValues?._id}
                         tenantSlug={tenantSlug}
                         updateCb={update}
                         config={config}

@@ -93,7 +93,8 @@ function InputTextArea({
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Textarea
-                        className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 min-h-[150px] text-secondary"
+                        className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
+                        collapsible
                         disabled={disable}
                         onBlur={(e) => {
                             triggerSave();

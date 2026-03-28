@@ -870,6 +870,7 @@ const wedding_videography_tasks = {
             { value: "social", name: "Social media edit" },
             { value: "love_story", name: "Love Story" },
             { value: "proposal", name: "Proposal Video" },
+            { value: "raw", name: "Raw footage" },
             { value: "other", name: "Other" },
             { value: "ceremony", name: "Ceremony" },
             { value: "full", name: "Full" },
@@ -908,14 +909,15 @@ const wedding_videography_tasks = {
           validation: "date",
         },
         {
-          name: "description",
-          label: "Description",
+          name: "deliverables",
+          label: "Deliverables",
           type: "textarea",
           validation: "textAllowEmptyString",
         },
+
         {
-          name: "deliverables",
-          label: "Deliverables",
+          name: "description",
+          label: "Description",
           type: "textarea",
           validation: "textAllowEmptyString",
         },
