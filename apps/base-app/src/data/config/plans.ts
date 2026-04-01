@@ -209,7 +209,7 @@ const plans = {
     update: {
       //hasSepareteActivationToggle: true,
       //activationLists: ["paymentMethods"],
-      arrayList: [
+      fieldList: [
         {
           name: "features",
           sectionTitle: "Features",
@@ -217,6 +217,8 @@ const plans = {
           hasSepareteActivationToggle: true,
           useDrawerToUpdate: true,
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "description", value: "description" },
               { key: "status", value: "status" },
@@ -224,11 +226,6 @@ const plans = {
               { key: "menu", value: "quickMenu" },
             ],
           },
-          /*newItem: {
-						isActive: false,
-						description: "My description",
-						status: "Regular",
-					},*/
           values: [
             {
               name: "description",
@@ -256,6 +253,8 @@ const plans = {
           sectionTitleSingular: "Deliverable",
           useDrawerToUpdate: true,
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Name", value: "name" },
               { key: "menu", value: "quickMenu" },
@@ -286,6 +285,8 @@ const plans = {
           sectionTitleSingular: "Shoot Session",
           useDrawerToUpdate: true,
           itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
             values: [
               { key: "Label", value: "label" },
               { key: "Kind", value: "kind" },
