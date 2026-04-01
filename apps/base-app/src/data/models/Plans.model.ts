@@ -75,6 +75,21 @@ const planSchema = new Schema(
             },
         ],
 
+        // What the plan includes (template for auto-generation)
+        includedSessions: [
+            {
+                label: { type: String },
+                kind: { type: String, required: true },
+                count: { type: Number, default: 1 },
+            },
+        ],
+        includedDeliverables: [
+            {
+                deliverableId: { type: Types.ObjectId, ref: "Deliverable" },
+                name: { type: String },
+            },
+        ],
+
         // System-plan entitlements (limits/flags your app enforces)
         entitlements: [{ type: String }],
         limits: { type: Schema.Types.Mixed, default: () => ({}) },

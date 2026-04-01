@@ -14,7 +14,7 @@ The `@moix197/validation` package has three issues:
 
 ## Plan
 
-### Phase 1: Add `validateBoolean` in `formTyping.ts` ✅
+### Phase 1: Add `validateBoolean` in `formTyping.ts` ✅ DONE
 ```typescript
 export function validateBoolean(value: any) {
     if (value === true || value === false) return { err: false };
@@ -32,7 +32,7 @@ export function validateBoolean(value: any) {
 
 ---
 
-### Phase 2: Add `createSelectValidator` and `createMultiSelectValidator` in `formTyping.ts` ✅
+### Phase 2: Add `createSelectValidator` and `createMultiSelectValidator` in `formTyping.ts` ✅ DONE
 
 **2A) `createSelectValidator`** — for `select` and `searchableSelect` (single value)
 Use **strict type checking** — no `String(value)` coercion. Use `Set` for O(1) lookup:
@@ -99,7 +99,7 @@ export function createMultiSelectValidator(options: Array<{ value: string; name:
 
 ---
 
-### Phase 3: Fix `boolean` entry and add dynamic `select` handling in `formSubmission.ts` ✅
+### Phase 3: Fix `boolean` entry and add dynamic `select` handling in `formSubmission.ts` ✅ DONE
 
 **3A) Fix `boolean` entry in `validationsPerField`**
 Change from:
@@ -164,7 +164,7 @@ end: [validateEmptyString, validateDate, validateDateIsAfterToday],
 
 ---
 
-### Phase 4: Update types and thread `options`/`type` through `validations.ts` ✅
+### Phase 4: Update types and thread `options`/`type` through `validations.ts` ✅ DONE
 
 **4A) Update `FieldDef` type**
 ```typescript
@@ -209,7 +209,7 @@ acc[f.name] = {
 
 ---
 
-### Phase 5: Thread `options`/`type` in `BasicForm.tsx` ✅
+### Phase 5: Thread `options`/`type` in `BasicForm.tsx` ✅ DONE
 In the frontend validation map construction (~line 153):
 ```typescript
 newTempObj[item.name] = {
