@@ -195,6 +195,8 @@ TaskSchema.index({ tenantId: 1, kind: 1, subkind: 1 }); // Filter by kind and su
 TaskSchema.index({ tenantId: 1, dueAt: 1 });
 TaskSchema.index({ tenantId: 1, startAt: 1 });
 TaskSchema.index({ tenantId: 1, completedAt: 1, status: 1 });
+TaskSchema.index({ tenantId: 1, "meta.shootSessionId": 1 }, { sparse: true }); // Linked filming task lookup — sparse: only indexes docs with this field
+TaskSchema.index({ tenantId: 1, "meta.deliverableId": 1 }, { sparse: true }); // Linked edit task lookup — sparse: only indexes docs with this field
 
 // Pre-save hook to generate seqId for new documents
 TaskSchema.pre("validate", async function (next) {

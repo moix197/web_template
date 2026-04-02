@@ -15,6 +15,7 @@ interface FormDrawerProps {
     resetValues?: () => void;
     title?: string;
     operationType?: "create" | "update";
+    activeTenantId?: string;
 }
 
 function FormDrawer({
@@ -26,10 +27,12 @@ function FormDrawer({
     resetValues,
     title = "",
     operationType = "update",
+    activeTenantId = "",
 }: FormDrawerProps) {
     const [openDrawer, setOpenDrawer] = useState(false);
     const [drawerItem, setDrawerItem] = useState<any>(null);
     const { config } = useContext(DashboardDataContext);
+    const isEmbeddedArrayItem = !config[updateValues?.name];
 
     useEffect(() => {
         if (!item || triggerBtnText) return;
@@ -68,6 +71,9 @@ function FormDrawer({
                 <GeneralTab
                     btnText={operationType === "create" ? "Create" : "Save"}
                     formValues={formValues}
+                    fieldList={operationType === "update" && !isEmbeddedArrayItem ? config[category]?.forms?.update?.fieldList : []}
+                    category={category}
+                    activeTenantId={activeTenantId}
                     activationToggle={updateValues?.hasSepareteActivationToggle}
                     activationList={updateValues?.activationList}
                     existingValues={drawerItem}

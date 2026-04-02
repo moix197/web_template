@@ -91,8 +91,8 @@ type FieldDef = {
     type?: string;
     options?: Array<{ value: string; name: string }> | string;
 };
-type ArraySection = { name: string; values: FieldDef[] };
-type FieldListSection = { name: string; values: FieldDef[] };
+type ArraySection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
+type FieldListSection = { name: string; values: FieldDef[]; hasSepareteActivationToggle?: boolean };
 type FormsDef = {
     values?: FieldDef[];
     arrayList?: ArraySection[];
@@ -256,10 +256,12 @@ function validateValuesFromDataModelAndReturnOnlyValidOnes({
                 validation: "objectId",
                 required: true,
             };
-            itemValidationMap["isActive"] = {
-                validation: "boolean",
-                required: true,
-            };
+            if (section.hasSepareteActivationToggle) {
+                itemValidationMap["isActive"] = {
+                    validation: "boolean",
+                    required: true,
+                };
+            }
 
             const allowedItemKeys = new Set(Object.keys(itemValidationMap));
             const cleaned: any[] = [];

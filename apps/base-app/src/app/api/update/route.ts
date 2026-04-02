@@ -290,7 +290,7 @@ async function runUpdateLifecycle({
 
   const beforeUpdateResult = await runConfigActions({
     config: cfgForCat?.forms?.update?.beforeUpdate,
-    values: { ...validatedValues, tenantId: userTenant?.tenantId?._id },
+    values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
     changedFields,
     user: userContext,
     getCb: checkIfItemExistsOnDb as any,

@@ -59,6 +59,7 @@ import emailIntegrationsConfig from "@/data/config/emailIntegrations";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
 import discardedEmailsConfig from "@/data/config/discardedEmails";
+import shootSessionsConfig from "@/data/config/shoot_sessions";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -92,6 +93,7 @@ const configMetadata: Record<string, any> = {
     incomingEmails: { icon: (incomingEmailsConfig.data as any)?.icon },
     aiEmailDrafts: { icon: (aiEmailDraftsConfig.data as any)?.icon },
     discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
+    shoot_sessions: { icon: (shootSessionsConfig.data as any)?.icon },
 };
 
 // Auto-discover navParentDef from all imported configs and merge into configMetadata.
@@ -103,7 +105,7 @@ const _allImportedConfigs = [
     subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
     transactionsConfig, addonsConfig, deliverablesConfig, notificationsConfig, filterPresetsConfig,
     invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
-    aiEmailDraftsConfig, discardedEmailsConfig,
+    aiEmailDraftsConfig, discardedEmailsConfig, shootSessionsConfig,
 ];
 _allImportedConfigs.forEach((cfg) => {
     const parentDef = (cfg.data as any)?.navParentDef;
@@ -387,6 +389,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "interests",
                                     "deliverables",
                                     "applied_deliverables",
+                                    "shoot_sessions",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),

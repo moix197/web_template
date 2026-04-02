@@ -6,6 +6,7 @@ import {
     setNestedValue,
     slugify,
     interpolateString,
+    isTransitionAllowed,
 } from "@moix197/helpers";
 
 // ---------- types ----------
@@ -216,6 +217,7 @@ async function buildValuesFromConfig(
             name: string;
             rule: string;
             valueToUse?: string;
+            fallbackValueToUse?: string;
             params?: Record<string, unknown>;
         }>;
     },
@@ -276,12 +278,20 @@ async function buildValuesFromConfig(
         for (const modified of ruleConfig.modifiedValues) {
             const run = ruleFunctions[modified.rule];
             if (!run) continue;
-            const computed = run({
+            let computed = run({
                 workingValues,
                 valueToUse: modified.valueToUse,
                 params: modified.params,
                 user,
             });
+            if (computed === undefined && modified.fallbackValueToUse) {
+                computed = run({
+                    workingValues,
+                    valueToUse: modified.fallbackValueToUse,
+                    params: modified.params,
+                    user,
+                });
+            }
             if (computed !== undefined) {
                 output[modified.name] = computed;
             }
@@ -642,6 +652,12 @@ async function runConfigActions(options: {
                                 if (resultValues[fieldName] !== undefined) {
                                     finalData[key] = resultValues[fieldName];
                                 }
+                            } else if (typeof value === "string") {
+                                // Direct lookup from resultValues (supports dot paths)
+                                const resolved = getByPath(resultValues, value);
+                                if (resolved !== undefined) {
+                                    finalData[key] = resolved;
+                                }
                             }
                         },
                     );
@@ -689,6 +705,12 @@ async function runConfigActions(options: {
                         ) {
                             // This will be resolved later from transaction results
                             updateData[key] = { _placeholder: value };
+                        } else if (typeof value === "string") {
+                            // Direct lookup from resultValues (supports dot paths)
+                            const resolved = getByPath(resultValues, value);
+                            if (resolved !== undefined) {
+                                updateData[key] = resolved;
+                            }
                         }
                     },
                 );
@@ -1019,6 +1041,131 @@ async function runConfigActions(options: {
                 );
                 throw new Error("Failed to check for duplicates");
             }
+            continue;
+        }
+
+        if (modType?.type === "validateStatusTransition") {
+            if (!getCb || !models) {
+                console.warn(
+                    "[runConfigActions] 'validateStatusTransition' skipped: getCb/models not provided.",
+                );
+                continue;
+            }
+
+            const newStatus = resultValues[modType.field || "status"];
+            if (!newStatus) continue;
+
+            // Build filter to fetch current document
+            const lookupFilter: Record<string, any> = {};
+            if (modType.lookupFilter) {
+                for (const [key, valuePath] of Object.entries(
+                    modType.lookupFilter,
+                )) {
+                    if (typeof valuePath === "string") {
+                        lookupFilter[key] =
+                            getByPath(resultValues, valuePath) ?? valuePath;
+                    } else {
+                        lookupFilter[key] = valuePath;
+                    }
+                }
+            } else {
+                lookupFilter._id = resultValues._id;
+            }
+
+            const currentDoc = await getCb({
+                category: modType.category,
+                data: lookupFilter,
+                models,
+                skipNotFound: true,
+            });
+
+            if (!currentDoc) {
+                throw new Error("Document not found for status transition validation.");
+            }
+
+            const currentStatus = currentDoc[modType.field || "status"];
+
+            if (!isTransitionAllowed(modType.allowedTransitions || {}, currentStatus as string, newStatus as string)) {
+                const errorMessage =
+                    modType.errorMessage ||
+                    `Status transition from "${currentStatus}" to "${newStatus}" is not allowed.`;
+                throw new Error(errorMessage);
+            }
+
+            continue;
+        }
+
+        if (modType?.type === "atomicVersionCreate") {
+            if (!models) {
+                console.warn(
+                    "[runConfigActions] 'atomicVersionCreate' skipped: models not provided.",
+                );
+                continue;
+            }
+
+            const maxVersions = modType.maxVersions || 20;
+            const currentVersion = resultValues.currentVersion;
+
+            if (
+                typeof currentVersion === "number" &&
+                currentVersion >= maxVersions
+            ) {
+                throw new Error(
+                    `Maximum of ${maxVersions} versions reached. Cannot create more revisions.`,
+                );
+            }
+
+            // Collect as a db operation — the aggregation pipeline update
+            // will be executed using the model directly
+            const modelKey = modType.modelKey || modType.category;
+            const model = models[modelKey];
+
+            if (!model) {
+                console.warn(
+                    `[runConfigActions] 'atomicVersionCreate' skipped: model not found for ${modelKey}`,
+                );
+                continue;
+            }
+
+            const docId = resultValues._id;
+
+            await model.findOneAndUpdate(
+                { _id: docId },
+                [
+                    {
+                        $set: {
+                            currentVersion: { $add: ["$currentVersion", 1] },
+                        },
+                    },
+                    {
+                        $set: {
+                            versions: {
+                                $concatArrays: [
+                                    "$versions",
+                                    [
+                                        {
+                                            version: {
+                                                $add: [
+                                                    "$currentVersion",
+                                                    1,
+                                                ],
+                                            },
+                                            status: "draft",
+                                            createdAt: "$$NOW",
+                                        },
+                                    ],
+                                ],
+                            },
+                        },
+                    },
+                ],
+            );
+
+            // Update resultValues to reflect the new version
+            const newVersion =
+                typeof currentVersion === "number" ? currentVersion + 1 : 2;
+            resultValues.currentVersion = newVersion;
+
             continue;
         }
 

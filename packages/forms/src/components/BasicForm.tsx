@@ -325,6 +325,7 @@ function BasicForm({
                     calculatedFieldDependencies[item.name]
                   }
                   getCalculatedFieldValue={getCalculatedFieldValue}
+                  allowedTransitions={item?.allowedTransitions}
                 ></InputSelect>
               </SingleInputParent>
             );
@@ -353,6 +354,7 @@ function BasicForm({
                     calculatedFieldDependencies[item.name]
                   }
                   getCalculatedFieldValue={getCalculatedFieldValue}
+                  allowedTransitions={item?.allowedTransitions}
                 ></InputSelectSearchable>
               </SingleInputParent>
             );
@@ -374,6 +376,7 @@ function BasicForm({
                   setExtraValueFromOptions={item?.setExtraValueFromOptions}
                   setters={setters}
                   validation={item?.validation}
+                  allowedTransitions={item?.allowedTransitions}
                 ></InputMultiSelectSearchable>
               </SingleInputParent>
             );

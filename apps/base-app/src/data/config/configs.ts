@@ -38,6 +38,7 @@ import emailIntegrations from "./emailIntegrations";
 import incomingEmails from "./incomingEmails";
 import aiEmailDrafts from "./aiEmailDrafts";
 import discardedEmails from "./discardedEmails";
+import shoot_sessions from "./shoot_sessions";
 
 const basicConfigs = {
     books,
@@ -77,6 +78,7 @@ const basicConfigs = {
     incomingEmails,
     aiEmailDrafts,
     discardedEmails,
+    shoot_sessions,
 };
 
 const dashboardConfig = {
@@ -119,6 +121,7 @@ const dashboardConfig = {
         interests,
         deliverables,
         applied_deliverables,
+        shoot_sessions,
     },
     system: { books },
     gyms: { transactions },

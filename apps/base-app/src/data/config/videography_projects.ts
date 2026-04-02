@@ -330,6 +330,51 @@ const videography_projects = {
                     },*/
         },
         {
+          name: "shoot_sessions",
+          sectionTitle: "Shoot Sessions",
+          sectionTitleSingular: "Shoot Session",
+          relatedValue: "scopeId",
+          passedValue: "_id",
+          showAtMain: true,
+          showAsArrayList: true,
+          useDrawerToUpdate: true,
+          itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
+            values: [
+              { key: "Label", value: "label" },
+              {
+                key: "Kind",
+                value: "kind",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Date",
+                value: "date",
+                type: "date",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Hours",
+                value: "totalHours",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Status",
+                value: "status",
+                type: "badge",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+              },
+            ],
+          },
+        },
+        {
           name: "tasks",
           sectionTitle: "Tasks",
           relatedValue: "scopeId",
@@ -340,7 +385,16 @@ const videography_projects = {
             displayMode: "list",
             allowDisplayModeToggle: true,
             groupBy: "status",
-            groupOrder: ["todo", "ready", "in_progress", "qa", "review", "need", "done", "canceled"],
+            groupOrder: [
+              "todo",
+              "ready",
+              "in_progress",
+              "qa",
+              "review",
+              "need",
+              "done",
+              "canceled",
+            ],
             allowGroupToggle: true,
             values: [
               { key: "title", value: "title" },
@@ -534,7 +588,13 @@ const videography_projects = {
             displayMode: "list",
             allowDisplayModeToggle: true,
             groupBy: "status",
-            groupOrder: ["draft", "in_progress", "sent", "revision", "approved"],
+            groupOrder: [
+              "draft",
+              "in_progress",
+              "sent",
+              "revision",
+              "approved",
+            ],
             allowGroupToggle: true,
             values: [
               { key: "Deliverable", value: "deliverableName" },
