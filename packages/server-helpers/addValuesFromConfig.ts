@@ -684,9 +684,6 @@ async function runConfigActions(options: {
 
             // Pre-resolve update data and insertedItemValues
             let updateData = { ...computed };
-            console.log("//////////////////////////////////");
-            console.log("updateData", updateData);
-            console.log("//////////////////////////////////");
 
             // Add static values
             if (modType.staticValues) {
@@ -1545,9 +1542,73 @@ async function runConfigActions(options: {
     return { resultValues, sideEffects };
 }
 
+/**
+ * Runs hooks declared on fieldList/arrayList sections inside a form config.
+ * Wraps runConfigActions — no changes to the hook engine itself.
+ *
+ * Must be called BEFORE convertArraysToDotNotation so items are still arrays.
+ * Mutates `values` in-place via Object.assign on each array item.
+ */
+async function runFieldListHooks(options: {
+    values: Record<string, any>;
+    cfgForCat: any;
+    formName: string;
+    hookName: string;
+    tenantId: string;
+    getCb: (args: any) => Promise<any>;
+    models: any;
+}): Promise<void> {
+    const { values, cfgForCat, formName, hookName, tenantId, getCb, models } =
+        options;
+
+    const form = cfgForCat?.forms?.[formName];
+    if (!form) return;
+
+    // Collect sections from both fieldList and arrayList
+    const sections = [
+        ...(form.fieldList || []),
+        ...(form.arrayList || []),
+    ];
+
+    for (const section of sections) {
+        const hooks = section[hookName];
+        if (!hooks || !Array.isArray(hooks) || hooks.length === 0) continue;
+
+        const items = values[section.name];
+        if (!Array.isArray(items) || items.length === 0) continue;
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+
+            // Skip items with no field changes (only _id)
+            const fieldKeys = Object.keys(item).filter((k) => k !== "_id");
+            if (fieldKeys.length === 0) continue;
+
+            // Inject tenantId for fromDbValues lookups
+            item.tenantId = tenantId;
+
+            const { resultValues } = await runConfigActions({
+                config: hooks,
+                values: item,
+                changedFields: fieldKeys,
+                getCb,
+                models,
+            });
+
+            // Merge back, removing the injected tenantId
+            const { tenantId: _removed, ...enriched } = resultValues as Record<
+                string,
+                any
+            >;
+            Object.assign(items[i], enriched);
+        }
+    }
+}
+
 export {
     buildValuesFromConfig,
     runConfigActions,
+    runFieldListHooks,
     executeSideEffects,
     interpolateString,
 };

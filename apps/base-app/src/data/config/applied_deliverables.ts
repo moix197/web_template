@@ -371,6 +371,42 @@ const applied_deliverables = {
               optionsFilter: { key: "roles", value: "vendor" },
             },
           ],
+          beforeUpdate: [
+            {
+              type: "addValue",
+              triggerFields: ["assignedTo"],
+              condition: { path: "assignedTo", exists: true },
+              fromDbValues: [
+                {
+                  name: "contacts",
+                  skipNotFound: true,
+                  dynamicData: [
+                    { key: "_id", value: "assignedTo" },
+                    { key: "tenantId", value: "tenantId" },
+                  ],
+                  valuesToUse: [
+                    { key: "assignedToDisplay.name", value: "displayName" },
+                    { key: "assignedToDisplay.email", value: "email" },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "addValue",
+              triggerFields: ["assignedTo"],
+              condition: { path: "assignedTo", exists: false },
+              staticValues: {
+                "assignedToDisplay.name": null,
+                "assignedToDisplay.email": null,
+              },
+            },
+            {
+              type: "addValue",
+              triggerFields: ["status"],
+              condition: { path: "status", equals: "sent" },
+              modifiedValues: [{ name: "sentAt", rule: "now" }],
+            },
+          ],
         },
       ],
     },

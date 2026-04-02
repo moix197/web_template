@@ -11,7 +11,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
+import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
@@ -43,7 +43,7 @@ async function create(req: Request): Promise<CreateResponse> {
   const { userToken, userTenant } = await resolveAuth(req, body);
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
   const { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId } =
-    resolveContext(body, userToken, userTenant);
+    await resolveContext(body, userToken, userTenant);
   const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
   const insertedItem = await runCreateLifecycle({
     body,
@@ -100,7 +100,7 @@ async function resolveAuth(req: Request, body: CreateRequestBody) {
   });
 }
 
-function resolveContext(body: CreateRequestBody, userToken: any, userTenant: any) {
+async function resolveContext(body: CreateRequestBody, userToken: any, userTenant: any) {
   const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
   const tenantIdObj: { tenantId?: string } = activeTenantId
     ? { tenantId: activeTenantId as string }
@@ -140,6 +140,16 @@ function resolveContext(body: CreateRequestBody, userToken: any, userTenant: any
     category: body.category,
     values: body.data,
     validFields: filteredFormFields,
+  });
+
+  await runFieldListHooks({
+    values: validatedValues,
+    cfgForCat,
+    formName: "create",
+    hookName: "beforeNew",
+    tenantId: tenantIdObj?.tenantId || userTenant?.tenantId?._id,
+    getCb: checkIfItemExistsOnDb as any,
+    models: basicModels,
   });
 
   const webhookTenantId = resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
