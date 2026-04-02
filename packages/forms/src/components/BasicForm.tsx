@@ -326,6 +326,7 @@ function BasicForm({
                   }
                   getCalculatedFieldValue={getCalculatedFieldValue}
                   allowedTransitions={item?.allowedTransitions}
+                  hasReceivedData={hasReceivedData}
                 ></InputSelect>
               </SingleInputParent>
             );

@@ -1,5 +1,11 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import { LoadingCont, SectionBorder, SolidButton, DropdownButton, HoverTooltip } from "@moix197/base-ui";
+import {
+    LoadingCont,
+    SectionBorder,
+    SolidButton,
+    DropdownButton,
+    HoverTooltip,
+} from "@moix197/base-ui";
 import type { DropdownAction } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
@@ -9,11 +15,16 @@ import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
 import { groupItems } from "@moix197/base-ui";
-import { setLocalStorage, getLocalStorage, isTerminalStatus } from "@moix197/helpers";
+import {
+    setLocalStorage,
+    getLocalStorage,
+    isTerminalStatus,
+} from "@moix197/helpers";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import FormModal from "@moix197/forms/src/components/FormModal";
 import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
 import { useNotificationActions } from "@moix197/notifications";
+import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 
 interface ArrayListProps {
     items?: any[];
@@ -26,7 +37,7 @@ interface ArrayListProps {
     className?: string;
     isRelated?: boolean;
     newItemCb?: (item: any, category: string) => void;
-    updateCb: any;
+    updateCb: UpdateCbFn;
     itemUrl?: string;
     activeTenantId: string;
     useDrawerToUpdate?: boolean;
@@ -71,20 +82,25 @@ function ArrayList({
 
     // Display mode state with localStorage persistence
     const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
-    const [activeDisplayMode, setActiveDisplayMode] = useState<"table" | "list">(() => {
+    const [activeDisplayMode, setActiveDisplayMode] = useState<
+        "table" | "list"
+    >(() => {
         const stored = getLocalStorage<"table" | "list">(displayModeKey);
         return stored || configDisplayMode || "table";
     });
 
     // Group field state with localStorage persistence
     const groupFieldKey = `groupField_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
-    const [activeGroupField, setActiveGroupField] = useState<string | null>(() => {
-        if (allowGroupToggle) {
-            const stored = getLocalStorage<string | null>(groupFieldKey);
-            if (stored !== undefined && stored !== null) return stored || null;
-        }
-        return groupBy || null;
-    });
+    const [activeGroupField, setActiveGroupField] = useState<string | null>(
+        () => {
+            if (allowGroupToggle) {
+                const stored = getLocalStorage<string | null>(groupFieldKey);
+                if (stored !== undefined && stored !== null)
+                    return stored || null;
+            }
+            return groupBy || null;
+        },
+    );
 
     function selectGroupField(field: string | null) {
         setActiveGroupField(field);
@@ -95,8 +111,14 @@ function ArrayList({
     const groupableFields = useMemo(() => {
         const values = arrayListItem?.itemsTable?.values ?? [];
         return values
-            .filter((v: any) => v.type !== "quickMenu" && v.type !== "indexValueName")
-            .map((v: any) => ({ label: v.label || v.key || v.value, value: v.value }));
+            .filter(
+                (v: any) =>
+                    v.type !== "quickMenu" && v.type !== "indexValueName",
+            )
+            .map((v: any) => ({
+                label: v.label || v.key || v.value,
+                value: v.value,
+            }));
     }, [arrayListItem?.itemsTable?.values]);
 
     // Compute grouped data when activeGroupField is set
@@ -170,7 +192,11 @@ function ArrayList({
             updatedItem[item.itemName] = updatedItem[item.itemName].filter(
                 (_, index) => index !== item.index,
             );
-            await updateCb(updatedItem, category, updatedItem._id);
+            await updateCb({
+                data: updatedItem,
+                category,
+                itemId: updatedItem._id,
+            });
         }
     }
 
@@ -194,7 +220,11 @@ function ArrayList({
         updatedItem[item.itemName] = arr;
 
         // Update DB
-        await updateCb(updatedItem, category, updatedItem._id);
+        await updateCb({
+            data: updatedItem,
+            category,
+            itemId: updatedItem._id,
+        });
     }
 
     function setActiveItemCb(item: any, index: number) {
@@ -214,10 +244,12 @@ function ArrayList({
             label: `None${!activeGroupField ? " ✓" : ""}`,
             onClick: () => selectGroupField(null),
         };
-        const fieldOptions: DropdownAction[] = groupableFields.map((f: { label: string; value: string }) => ({
-            label: `${f.label}${activeGroupField === f.value ? " ✓" : ""}`,
-            onClick: () => selectGroupField(f.value),
-        }));
+        const fieldOptions: DropdownAction[] = groupableFields.map(
+            (f: { label: string; value: string }) => ({
+                label: `${f.label}${activeGroupField === f.value ? " ✓" : ""}`,
+                onClick: () => selectGroupField(f.value),
+            }),
+        );
         return [noneOption, ...fieldOptions];
     }, [groupableFields, activeGroupField]);
 
@@ -230,8 +262,18 @@ function ArrayList({
                             <div>
                                 <DropdownButton
                                     items={groupDropdownItems}
-                                    triggerIcon={<FaLayerGroup className="w-5 h-5" />}
-                                    triggerLabel={activeGroupField ? groupableFields.find((f: { value: string }) => f.value === activeGroupField)?.label : undefined}
+                                    triggerIcon={
+                                        <FaLayerGroup className="w-5 h-5" />
+                                    }
+                                    triggerLabel={
+                                        activeGroupField
+                                            ? groupableFields.find(
+                                                  (f: { value: string }) =>
+                                                      f.value ===
+                                                      activeGroupField,
+                                              )?.label
+                                            : undefined
+                                    }
                                     className="!bg-transparent !text-secondary hover:!bg-gray-700/50"
                                 />
                             </div>
@@ -310,72 +352,116 @@ function ArrayList({
             >
                 {groupedData ? (
                     <div className="flex flex-col gap-1">
-                        {groupedData.filter((g) => !g.isEmpty).map((group) => (
-                            <SectionBorder
-                                key={group.groupKey}
-                                title={group.groupKey}
-                                collapsible={true}
-                                defaultExpanded={!isTerminalStatus(group.groupKey)}
-                                pageKey={`${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`}
-                                sectionId={group.groupKey}
-                                badge={{ count: group.items.length }}
-                                className="!mb-0 !border-gray-800 !bg-transparent"
-                            >
-                                {activeDisplayMode === "list" ? (
-                                    <StackedList
-                                        data={group.items}
-                                        deleteItemCb={deleteItem}
-                                        isRelated={isRelated}
-                                        moveItemCb={moveItem}
-                                        itemUrl={itemUrl}
-                                        arrayListActiveItem={
-                                            drawerValues[arrayListItem.name]?.activeItemValues
-                                        }
-                                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
-                                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                                        valuesToUse={arrayListItem?.itemsTable?.values}
-                                        itemName={arrayListItem?.name}
-                                        cb={setActiveItemCb}
-                                        customActions={arrayListItem?.customActions || []}
-                                        sourceConfig={sourceConfig || category}
-                                        sourceField={arrayListItem?.name}
-                                        category={category}
-                                        config={config}
-                                        existingValues={existingValues}
-                                        activeTenantId={activeTenantId}
-                                        useDrawerToUpdate={useDrawerToUpdate}
-                                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
-                                        indexOffset={group.startIndex}
-                                    />
-                                ) : (
-                                    <TableHover
-                                        data={group.items}
-                                        deleteItemCb={deleteItem}
-                                        isRelated={isRelated}
-                                        moveItemCb={moveItem}
-                                        itemUrl={itemUrl}
-                                        arrayListActiveItem={
-                                            drawerValues[arrayListItem.name]?.activeItemValues
-                                        }
-                                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
-                                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
-                                        valuesToUse={arrayListItem?.itemsTable?.values}
-                                        itemName={arrayListItem?.name}
-                                        cb={setActiveItemCb}
-                                        customActions={arrayListItem?.customActions || []}
-                                        sourceConfig={sourceConfig || category}
-                                        sourceField={arrayListItem?.name}
-                                        category={category}
-                                        config={config}
-                                        existingValues={existingValues}
-                                        activeTenantId={activeTenantId}
-                                        useDrawerToUpdate={useDrawerToUpdate}
-                                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
-                                        indexOffset={group.startIndex}
-                                    />
-                                )}
-                            </SectionBorder>
-                        ))}
+                        {groupedData
+                            .filter((g) => !g.isEmpty)
+                            .map((group) => (
+                                <SectionBorder
+                                    key={group.groupKey}
+                                    title={group.groupKey}
+                                    collapsible={true}
+                                    defaultExpanded={
+                                        !isTerminalStatus(group.groupKey)
+                                    }
+                                    pageKey={`${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`}
+                                    sectionId={group.groupKey}
+                                    badge={{ count: group.items.length }}
+                                    className="!mb-0 !border-gray-800 !bg-transparent"
+                                >
+                                    {activeDisplayMode === "list" ? (
+                                        <StackedList
+                                            data={group.items}
+                                            deleteItemCb={deleteItem}
+                                            isRelated={isRelated}
+                                            moveItemCb={moveItem}
+                                            itemUrl={itemUrl}
+                                            arrayListActiveItem={
+                                                drawerValues[arrayListItem.name]
+                                                    ?.activeItemValues
+                                            }
+                                            indexValueName={
+                                                arrayListItem?.itemsTable
+                                                    ?.indexValueName
+                                            }
+                                            quickMenuData={
+                                                arrayListItem?.itemsTable
+                                                    ?.quickMenu
+                                            }
+                                            valuesToUse={
+                                                arrayListItem?.itemsTable
+                                                    ?.values
+                                            }
+                                            itemName={arrayListItem?.name}
+                                            cb={setActiveItemCb}
+                                            customActions={
+                                                arrayListItem?.customActions ||
+                                                []
+                                            }
+                                            sourceConfig={
+                                                sourceConfig || category
+                                            }
+                                            sourceField={arrayListItem?.name}
+                                            category={category}
+                                            config={config}
+                                            existingValues={existingValues}
+                                            activeTenantId={activeTenantId}
+                                            useDrawerToUpdate={
+                                                useDrawerToUpdate
+                                            }
+                                            initialLimit={
+                                                arrayListItem?.itemsTable
+                                                    ?.initialLimit
+                                            }
+                                            indexOffset={group.startIndex}
+                                        />
+                                    ) : (
+                                        <TableHover
+                                            data={group.items}
+                                            deleteItemCb={deleteItem}
+                                            isRelated={isRelated}
+                                            moveItemCb={moveItem}
+                                            itemUrl={itemUrl}
+                                            arrayListActiveItem={
+                                                drawerValues[arrayListItem.name]
+                                                    ?.activeItemValues
+                                            }
+                                            indexValueName={
+                                                arrayListItem?.itemsTable
+                                                    ?.indexValueName
+                                            }
+                                            quickMenuData={
+                                                arrayListItem?.itemsTable
+                                                    ?.quickMenu
+                                            }
+                                            valuesToUse={
+                                                arrayListItem?.itemsTable
+                                                    ?.values
+                                            }
+                                            itemName={arrayListItem?.name}
+                                            cb={setActiveItemCb}
+                                            customActions={
+                                                arrayListItem?.customActions ||
+                                                []
+                                            }
+                                            sourceConfig={
+                                                sourceConfig || category
+                                            }
+                                            sourceField={arrayListItem?.name}
+                                            category={category}
+                                            config={config}
+                                            existingValues={existingValues}
+                                            activeTenantId={activeTenantId}
+                                            useDrawerToUpdate={
+                                                useDrawerToUpdate
+                                            }
+                                            initialLimit={
+                                                arrayListItem?.itemsTable
+                                                    ?.initialLimit
+                                            }
+                                            indexOffset={group.startIndex}
+                                        />
+                                    )}
+                                </SectionBorder>
+                            ))}
                     </div>
                 ) : activeDisplayMode === "list" ? (
                     <StackedList
@@ -387,7 +473,9 @@ function ArrayList({
                         arrayListActiveItem={
                             drawerValues[arrayListItem.name]?.activeItemValues
                         }
-                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                        indexValueName={
+                            arrayListItem?.itemsTable?.indexValueName
+                        }
                         quickMenuData={arrayListItem?.itemsTable?.quickMenu}
                         valuesToUse={arrayListItem?.itemsTable?.values}
                         itemName={arrayListItem?.name}
@@ -412,7 +500,9 @@ function ArrayList({
                         arrayListActiveItem={
                             drawerValues[arrayListItem.name]?.activeItemValues
                         }
-                        indexValueName={arrayListItem?.itemsTable?.indexValueName}
+                        indexValueName={
+                            arrayListItem?.itemsTable?.indexValueName
+                        }
                         quickMenuData={arrayListItem?.itemsTable?.quickMenu}
                         valuesToUse={arrayListItem?.itemsTable?.values}
                         itemName={arrayListItem?.name}
@@ -438,25 +528,19 @@ function ArrayList({
                             drawerValues[arrayListItem.name]?.activeItemValues
                         }
                         resetValues={() => setDrawerValues({})}
-                        cb={async (newItem: any) => {
-                            //TODO REMOVE THIS LOGIC FROM HERE AND PASS IT TO THE COMPONENT ROOT IF NEEDED
-                            //OR AS A CONFIG, WHAEVER ES BETTER
-
+                        cb={async (options: UpdateCbOptions) => {
                             const activeIndex =
                                 drawerValues[arrayListItem.name]
                                     .activeItemIndex;
 
-                            // Use the passed updateCb with array index context
-                            const result = await updateCb(
-                                newItem,
+                            return await updateCb({
+                                ...options,
                                 category,
-                                isRelated
+                                itemId: isRelated
                                     ? componentValues[activeIndex]?._id
                                     : componentValues?._id,
-                                activeIndex, // Pass the array index as the 4th parameter
-                            );
-
-                            return result;
+                                activeIndex,
+                            });
                         }}
                     ></FormDrawer>
                 )}

@@ -81,66 +81,67 @@ function CategoryTabs() {
         const seqId = existingValues?.seqId;
         if (seqId && String(itemId) !== String(seqId)) {
             const tabSuffix = activeTab !== "general" ? `/${activeTab}` : "";
-            router.replace(`/dashboard/${tenantSlug}/${category}/${seqId}${tabSuffix}`);
+            router.replace(
+                `/dashboard/${tenantSlug}/${category}/${seqId}${tabSuffix}`,
+            );
         }
     }, [existingValues?._id, existingValues?.seqId]);
 
     const update = useCallback(
-        async (
-            formItem: object,
-            cat: string,
-            item_id: string,
-            arrayContext?: { arrayName: string; index: number },
-            finalValues?: any,
-        ) => {
-            let processedFormItem = formItem;
-            // Handle fieldList array updates
+        async ({
+            data,
+            category: cat,
+            itemId: item_id,
+            arrayContext,
+            parentValues,
+        }: {
+            data: any;
+            category: string;
+            itemId: string;
+            arrayContext?: { arrayName: string; index: number };
+            parentValues?: any;
+        }) => {
+            let processedData = data;
 
-            if (arrayContext && finalValues) {
-                // Get the existing array
-                const existingArray = finalValues[arrayContext.arrayName];
-                if (existingArray && existingArray[arrayContext.index]) {
-                    // Merge the partial update with the existing array item
-                    const existingItem = existingArray[arrayContext.index];
-                    const updatedItem = { ...existingItem, ...formItem };
+            if (arrayContext && parentValues) {
+                const { arrayName, index } = arrayContext;
+                const existingArray = parentValues[arrayName] || [];
+                const existingItem = existingArray[index] || {};
+                const updatedItem = { ...existingItem, ...data };
 
-                    // Handle nested object merging (like location.name)
-                    for (const [key, value] of Object.entries(
-                        formItem as Record<string, any>,
-                    )) {
-                        if (
-                            typeof value === "object" &&
-                            value !== null &&
-                            !Array.isArray(value)
-                        ) {
-                            updatedItem[key] = {
-                                ...existingItem[key],
-                                ...value,
-                            };
-                        }
+                for (const [key, value] of Object.entries(
+                    data as Record<string, any>,
+                )) {
+                    if (
+                        typeof value === "object" &&
+                        value !== null &&
+                        !Array.isArray(value)
+                    ) {
+                        updatedItem[key] = {
+                            ...existingItem[key],
+                            ...value,
+                        };
                     }
-
-                    // Create new array with updated item
-                    const newArray = [...existingArray];
-                    newArray[arrayContext.index] = updatedItem;
-
-                    // Set the processed form item to update the entire array
-                    processedFormItem = { [arrayContext.arrayName]: newArray };
                 }
+
+                const newArray = [...existingArray];
+                newArray[index] = updatedItem;
+                processedData = { [arrayName]: newArray };
             }
+
+            console.log("processedData", processedData);
+
             const postItem = {
-                data: processedFormItem,
+                data: processedData,
                 category: cat,
                 activeTenant: activeTenant || null,
-                id: item_id ? item_id : itemId,
+                id: item_id || itemId,
             };
             const result = await postCall("/api/update", postItem);
-            // Don't call updateFrontData here - let websocket handle it for consistency
-            // This prevents race conditions between local and websocket updates
             showNotification(result);
             return result;
         },
-        [activeTenant, category, itemId, showNotification],
+        [activeTenant, itemId, showNotification],
     );
 
     const Icon = useMemo(

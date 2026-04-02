@@ -33,7 +33,6 @@ const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 async function updateDataRoute(req: Request): Promise<any> {
   const body = (await req.json()) as UpdateRequestBody;
-  console.log("body", body);
   const { userToken, userTenant } = await resolveAuth(req, body);
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
   const {
