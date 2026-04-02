@@ -10,6 +10,13 @@ const brand = {
 	alt: "Brand Logo",
 };
 
+const landingNavItems = [
+	{ name: "Features", href: "#features" },
+	{ name: "Workflow", href: "#workflow" },
+	{ name: "Team", href: "#team" },
+	{ name: "FAQ", href: "#faq" },
+];
+
 const navItems = [
 	{ name: "home", href: "/" },
 	{ name: "prices", href: "/prices" },
@@ -18,4 +25,4 @@ const navItems = [
 	{ name: "contact", href: "/contact" },
 ];
 
-export { brand, styles, navItems };
+export { brand, styles, navItems, landingNavItems };
