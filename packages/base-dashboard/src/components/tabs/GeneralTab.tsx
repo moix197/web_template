@@ -3,6 +3,7 @@ import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
 import { ArrayList } from "../lists/ArrayList";
+import type { UpdateCbOptions, UpdateCbFn } from "../types/updateCb";
 
 interface GeneralTabProps {
     existingValues?: any;
@@ -10,7 +11,7 @@ interface GeneralTabProps {
     category?: string;
     parentCategory?: string;
     config?: any;
-    updateCb: any;
+    updateCb: UpdateCbFn;
     resetFormOnSubmit?: boolean;
     formValues: any;
     activationList: any[];
@@ -49,12 +50,11 @@ function GeneralTab({
                         value={existingValues?.isActive}
                         keyToToggle={"isActive"}
                         cb={async (item) => {
-                            const result = await updateCb(
-                                item,
+                            return await updateCb({
+                                data: item,
                                 category,
-                                existingValues?._id && existingValues?._id,
-                            );
-                            return result;
+                                itemId: existingValues?._id,
+                            });
                         }}
                     ></SimpleToggle>
                 </SectionBorder>
@@ -95,13 +95,11 @@ function GeneralTab({
                                 config={config}
                                 activeTenant={{ _id: activeTenantId }}
                                 cb={async (item: any) => {
-                                    const result = await updateCb(
-                                        item,
+                                    return await updateCb({
+                                        data: item,
                                         category,
-                                        existingValues?._id &&
-                                            existingValues?._id,
-                                    );
-                                    return result;
+                                        itemId: existingValues?._id,
+                                    });
                                 }}
                             ></BasicForm>
                         }
@@ -111,30 +109,15 @@ function GeneralTab({
             {/* Render fieldList ArrayList components inline */}
             {fieldList?.length > 0 &&
                 fieldList.map((item, index) => {
-                    // Create a wrapper callback that includes array context for fieldList updates
-                    const fieldListUpdateCb = async (
-                        formItem: any,
-                        cat: string,
-                        item_id: string,
-                        arrayIndex?: number,
-                    ) => {
-                        // If we have an arrayIndex, this is a fieldList array item update
-                        if (arrayIndex !== undefined) {
-                            const arrayContext = {
-                                arrayName: item.name,
-                                index: arrayIndex,
-                            };
-                            return await updateCb(
-                                formItem,
-                                cat,
-                                item_id,
-                                arrayContext,
-                                existingValues,
-                            );
-                        } else {
-                            // Regular update without array context
-                            return await updateCb(formItem, cat, item_id);
+                    const fieldListUpdateCb = async (options: UpdateCbOptions) => {
+                        if (options.arrayContext) {
+                            return await updateCb({ ...options, parentValues: existingValues });
                         }
+                        if (options.activeIndex !== undefined) {
+                            const arrayContext = { arrayName: item.name, index: options.activeIndex };
+                            return await updateCb({ ...options, arrayContext, parentValues: existingValues });
+                        }
+                        return await updateCb(options);
                     };
 
                     return (
@@ -152,7 +135,9 @@ function GeneralTab({
                             activeTenantId={activeTenantId}
                             sourceConfig={sourceConfig}
                             displayMode={item?.itemsTable?.displayMode}
-                            allowDisplayModeToggle={item?.itemsTable?.allowDisplayModeToggle}
+                            allowDisplayModeToggle={
+                                item?.itemsTable?.allowDisplayModeToggle
+                            }
                         />
                     );
                 })}
@@ -165,12 +150,11 @@ function GeneralTab({
                             categoryName={item}
                             className="flex-1"
                             cb={async (item: any) => {
-                                const result = await updateCb(
-                                    item,
+                                return await updateCb({
+                                    data: item,
                                     category,
-                                    existingValues?._id && existingValues?._id,
-                                );
-                                return result;
+                                    itemId: existingValues?._id,
+                                });
                             }}
                             title={`Update ${config[item]?.data?.pluralName} for  ${existingValues.name} ${config[category]?.data?.singularName}`}
                             existingValues={

@@ -5,12 +5,13 @@ import { DrawerBasic } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
+import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
 
 interface FormDrawerProps {
     triggerBtnText?: string;
     item?: any;
     category?: string;
-    cb?: (newItem: any) => Promise<void>;
+    cb?: UpdateCbFn;
     updateValues?: any;
     resetValues?: () => void;
     title?: string;
@@ -71,7 +72,11 @@ function FormDrawer({
                 <GeneralTab
                     btnText={operationType === "create" ? "Create" : "Save"}
                     formValues={formValues}
-                    fieldList={operationType === "update" && !isEmbeddedArrayItem ? config[category]?.forms?.update?.fieldList : []}
+                    fieldList={
+                        operationType === "update" && !isEmbeddedArrayItem
+                            ? config[category]?.forms?.update?.fieldList
+                            : []
+                    }
                     category={category}
                     activeTenantId={activeTenantId}
                     activationToggle={updateValues?.hasSepareteActivationToggle}
@@ -79,10 +84,9 @@ function FormDrawer({
                     existingValues={drawerItem}
                     operationType={operationType}
                     isCollapsible={false}
-                    updateCb={async (newItem: any) => {
+                    updateCb={async (options: UpdateCbOptions) => {
                         if (cb) {
-                            const result = await cb(newItem);
-                            return result;
+                            return await cb(options);
                         }
                     }}
                 ></GeneralTab>

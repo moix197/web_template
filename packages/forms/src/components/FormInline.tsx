@@ -3,11 +3,12 @@
 import { useContext } from "react";
 import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
+import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
 
 interface FormInlineProps {
     item?: any;
     category?: string;
-    cb?: (newItem: any) => Promise<void>;
+    cb?: UpdateCbFn;
     updateValues?: any;
     resetValues?: () => void;
     show?: boolean;
@@ -43,9 +44,9 @@ function FormInline({
                 activationList={updateValues?.activationList}
                 existingValues={item}
                 operationType={operationType}
-                updateCb={async (newItem: any) => {
+                updateCb={async (options: UpdateCbOptions) => {
                     if (cb) {
-                        const result = await cb(newItem);
+                        const result = await cb(options);
                         resetValues?.();
                         return result;
                     }
