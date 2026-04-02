@@ -189,7 +189,7 @@ Minimal — no custom code to unit test here, just model + config additions. Ver
 
 ---
 
-## Phase 2: Create `shoot_sessions` as Standalone Collection
+## Phase 2: Create `shoot_sessions` as Standalone Collection ✅ DONE
 
 Extract shooting sessions from `weddings.segments[]` into their own category. Named `shoot_sessions` for reuse across videography and photography industries.
 
@@ -423,7 +423,7 @@ Since the system isn't running yet, we can remove `segments[]` from the Wedding 
 
 ---
 
-## Phase 3: Add `assignedTo` to Applied Deliverables + Auto-Create Edit Tasks
+## Phase 3: Add `assignedTo` to Applied Deliverables + Auto-Create Edit Tasks ✅ DONE
 
 ### 3A. Model: `AppliedDeliverable.model.ts`
 
@@ -501,7 +501,7 @@ Add to `applied_deliverables.ts` `afterNew` (alongside the existing relationship
 
 ---
 
-## Phase 4: Deliverable Versioning
+## Phase 4: Deliverable Versioning ✅ DONE
 
 ### 4A. Model changes on `AppliedDeliverable.model.ts`
 

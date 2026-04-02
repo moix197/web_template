@@ -104,10 +104,11 @@ const plans = {
       ],
     },
     defaultValues: {
-      isActive: false,
       discount: 0,
       paymentMethods: [],
       features: [],
+      includedSessions: [],
+      includedDeliverables: [],
     },
     create: {
       values: [
@@ -257,7 +258,7 @@ const plans = {
             allowDisplayModeToggle: true,
             values: [
               { key: "Name", value: "name" },
-              { key: "menu", value: "quickMenu" },
+              { key: "Actions", value: "actions", type: "quickMenu" },
             ],
           },
           values: [
@@ -273,9 +274,9 @@ const plans = {
             },
             {
               name: "name",
-              label: "Display Name (override)",
+              label: "Deliverable Name",
               type: "text",
-              validation: "textAllowEmptyString",
+              validation: "text",
             },
           ],
         },
@@ -291,7 +292,7 @@ const plans = {
               { key: "Label", value: "label" },
               { key: "Kind", value: "kind" },
               { key: "Count", value: "count" },
-              { key: "menu", value: "quickMenu" },
+              { key: "Actions", value: "actions", type: "quickMenu" },
             ],
           },
           values: [

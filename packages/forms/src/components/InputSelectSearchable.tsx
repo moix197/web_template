@@ -10,7 +10,7 @@ import {
 } from "@moix197/base-ui";
 import type { ComboboxOption } from "@moix197/base-ui";
 import { HiCheck } from "react-icons/hi2";
-import { getNestedValue, setNestedValue } from "@moix197/helpers";
+import { getNestedValue, setNestedValue, filterOptionsByAllowedTransitions } from "@moix197/helpers";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import FormModal from "./FormModal";
 
@@ -40,6 +40,7 @@ interface InputSelectSearchableProps {
     activeTenant?: any;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
+    allowedTransitions?: Record<string, string[]>;
 }
 
 function InputSelectSearchable({
@@ -67,6 +68,7 @@ function InputSelectSearchable({
     activeTenant,
     calculatedFieldDependencies,
     getCalculatedFieldValue,
+    allowedTransitions,
 }: InputSelectSearchableProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
@@ -111,10 +113,11 @@ function InputSelectSearchable({
 
     useEffect(() => {
         if (Object.prototype.toString.call(options) === "[object Array]") {
-            setOptionsToUse(options);
-            setFilteredOptions(options);
+            const filtered = filterOptionsByAllowedTransitions(options, allowedTransitions, value);
+            setOptionsToUse(filtered);
+            setFilteredOptions(filtered);
         }
-    }, [options]);
+    }, [options, allowedTransitions, value]);
 
     useEffect(() => {
         // Filter options based on optionsFilter prop only
@@ -125,7 +128,7 @@ function InputSelectSearchable({
                 filter &&
                 typeof filter === "object" &&
                 filter?.key &&
-                !option[filter?.key].includes(filter?.value)
+                !option[filter?.key]?.includes(filter?.value)
             ) {
                 return false;
             }

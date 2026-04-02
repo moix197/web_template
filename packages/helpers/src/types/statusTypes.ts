@@ -223,3 +223,30 @@ export type IntegrationSyncStatus = (typeof IntegrationSyncStatusValues)[number]
 export const isMailboxRead = (s: MailboxStatus): boolean => s !== "unread";
 export const isEmailIngested = (s: EmailIngestionStatus): boolean => s === "ingested";
 export const isEmailFailed = (s: EmailIngestionStatus): boolean => s === "error";
+
+// =============================================
+// STATUS TRANSITION HELPERS
+// Shared by frontend (select filtering) and backend (validation)
+// =============================================
+
+export function isTransitionAllowed(
+    allowedTransitions: Record<string, string[]>,
+    currentStatus: string,
+    newStatus: string,
+): boolean {
+    const allowed = allowedTransitions[currentStatus] ?? [];
+    return allowed.includes(newStatus);
+}
+
+export function filterOptionsByAllowedTransitions(
+    options: any[],
+    allowedTransitions: Record<string, string[]> | undefined,
+    currentValue: string | undefined,
+): any[] {
+    if (!allowedTransitions || !currentValue) return options;
+    const allowed = allowedTransitions[currentValue] ?? [];
+    return options.filter((opt: any) => {
+        const val = opt.value ?? opt;
+        return val === currentValue || allowed.includes(val);
+    });
+}

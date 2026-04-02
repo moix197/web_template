@@ -3,6 +3,20 @@ import { getNextSeqId } from "@moix197/db";
 import { DeliverableStatus, DeliverableStatusValues } from "@moix197/helpers";
 import Counter from "./Counter.model";
 
+export interface DeliverableVersionDoc {
+    version: number;
+    content?: string;
+    sentAt?: Date;
+    sentBy?: Types.ObjectId;
+    sentByDisplay?: { name?: string; email?: string };
+    assignedTo?: Types.ObjectId;
+    assignedToDisplay?: { name?: string; email?: string };
+    status: DeliverableStatus;
+    feedback?: string;
+    taskId?: Types.ObjectId;
+    createdAt: Date;
+}
+
 export interface AppliedDeliverableDoc {
     _id: Types.ObjectId;
     tenantId: Types.ObjectId;
@@ -13,9 +27,16 @@ export interface AppliedDeliverableDoc {
 
     deliverableId: Types.ObjectId;
     deliverableName: string; // snapshot — frozen at creation
+    projectTitle?: string;
 
     content?: string; // long text filled by PM
     status: DeliverableStatus;
+
+    currentVersion: number;
+    versions: DeliverableVersionDoc[];
+
+    assignedTo?: Types.ObjectId;
+    assignedToDisplay?: { name?: string; email?: string };
 
     appliedBy?: Types.ObjectId;
     appliedByDisplay?: { name?: string; email?: string };
@@ -49,6 +70,7 @@ const AppliedDeliverableSchema = new Schema<AppliedDeliverableDoc>(
             index: true,
         },
         deliverableName: { type: String, required: true, trim: true },
+        projectTitle: { type: String },
 
         content: { type: String },
 
@@ -58,6 +80,30 @@ const AppliedDeliverableSchema = new Schema<AppliedDeliverableDoc>(
             default: "draft",
             index: true,
         },
+
+        currentVersion: { type: Number, default: 1 },
+        versions: [
+            {
+                version: { type: Number, required: true },
+                content: { type: String },
+                sentAt: { type: Date },
+                sentBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
+                sentByDisplay: { name: String, email: String },
+                assignedTo: { type: Schema.Types.ObjectId, ref: "Contact" },
+                assignedToDisplay: { name: String, email: String },
+                status: {
+                    type: String,
+                    enum: DeliverableStatusValues,
+                    default: "draft",
+                },
+                feedback: { type: String },
+                taskId: { type: Schema.Types.ObjectId, ref: "Task" },
+                createdAt: { type: Date, default: Date.now },
+            },
+        ],
+
+        assignedTo: { type: Schema.Types.ObjectId, ref: "Contact" },
+        assignedToDisplay: { name: String, email: String },
 
         appliedBy: { type: Schema.Types.ObjectId, ref: "UserTenant" },
         appliedByDisplay: { name: String, email: String },
@@ -72,6 +118,7 @@ const AppliedDeliverableSchema = new Schema<AppliedDeliverableDoc>(
 AppliedDeliverableSchema.index({ tenantId: 1, scope: 1, scopeId: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, deliverableId: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 });
+AppliedDeliverableSchema.index({ tenantId: 1, assignedTo: 1 });
 
 AppliedDeliverableSchema.pre("validate", async function (next) {
     try {

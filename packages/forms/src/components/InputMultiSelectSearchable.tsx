@@ -29,6 +29,7 @@ interface InputMultiSelectSearchableProps {
     setters?: any;
     cb?: any;
     validation?: string;
+    allowedTransitions?: Record<string, string[]>;
 }
 
 function InputMultiSelectSearchable({
@@ -48,6 +49,7 @@ function InputMultiSelectSearchable({
     setters,
     keyToDisplay = "name",
     validation,
+    allowedTransitions,
 }: InputMultiSelectSearchableProps) {
     const [selectedOptions, setSelectedOptions] = useState<any[]>([]);
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
@@ -188,6 +190,7 @@ function InputMultiSelectSearchable({
                 operationType="create" // Always use create mode to prevent duplicate updates
                 setExtraValueFromOptions={setExtraValueFromOptions}
                 setters={setters}
+                allowedTransitions={allowedTransitions}
             />
             {/* Selected Options Display */}
             {selectedOptions.length > 0 && (

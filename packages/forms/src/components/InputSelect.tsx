@@ -11,7 +11,7 @@ import {
     SelectContent,
     SelectItem,
 } from "@moix197/base-ui";
-import { getNestedValue, setNestedValue } from "@moix197/helpers";
+import { getNestedValue, setNestedValue, filterOptionsByAllowedTransitions } from "@moix197/helpers";
 
 interface InputSelectProps {
     value: any;
@@ -34,6 +34,7 @@ interface InputSelectProps {
     cb?: any;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
+    allowedTransitions?: Record<string, string[]>;
 }
 function InputSelect({
     value,
@@ -56,6 +57,7 @@ function InputSelect({
     keyToDisplay = "name",
     calculatedFieldDependencies,
     getCalculatedFieldValue,
+    allowedTransitions,
 }: InputSelectProps) {
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
 
@@ -100,9 +102,11 @@ function InputSelect({
 
     useEffect(() => {
         if (Array.isArray(options)) {
-            setOptionsToUse(options);
+            setOptionsToUse(
+                filterOptionsByAllowedTransitions(options, allowedTransitions, value)
+            );
         }
-    }, [options]);
+    }, [options, allowedTransitions, value]);
 
     function setValueForExtraOptions(selectedOption) {
         for (const item of setExtraValueFromOptions) {

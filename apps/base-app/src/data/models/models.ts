@@ -36,6 +36,7 @@ import Relationship from "./Relationship.model";
 import EmailIntegration from "./EmailIntegration.model";
 import IncomingEmail from "./IncomingEmail.model";
 import AiEmailDraft from "./AiEmailDraft.model";
+import ShootSession from "./ShootSession.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -77,6 +78,7 @@ const basicModels = {
     emailIntegrations: EmailIntegration,
     incomingEmails: IncomingEmail,
     aiEmailDrafts: AiEmailDraft,
+    shoot_sessions: ShootSession,
     //usage: Usage,
 };
 

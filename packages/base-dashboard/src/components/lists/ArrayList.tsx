@@ -133,7 +133,7 @@ function ArrayList({
 
         const newValue = {
             ...componentValues,
-            [parentName]: [...componentValues[parentName], newItem],
+            [parentName]: [...(componentValues[parentName] || []), newItem],
         };
 
         const postItem = {
@@ -433,6 +433,7 @@ function ArrayList({
                     <FormDrawer
                         updateValues={arrayListItem}
                         category={category}
+                        activeTenantId={activeTenantId}
                         item={
                             drawerValues[arrayListItem.name]?.activeItemValues
                         }

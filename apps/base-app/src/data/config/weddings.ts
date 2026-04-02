@@ -1,5 +1,4 @@
 import { FaRing } from "@react-icons/all-files/fa/FaRing";
-import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
 import { VisibilityConfig } from "@moix197/helpers/src/visibilitySystem";
 import { AccessMirroringConfig } from "@moix197/helpers/src/accessMirroring";
 
@@ -36,7 +35,7 @@ const weddings = {
       { key: "title", value: "title" },
       { key: "event date", value: "eventDate", type: "date" },
       { key: "coverage hours", value: "coverageHours" },
-      { key: "segments", value: "segments.length" },
+      { key: "city", value: "city" },
       {
         key: "Actions",
         value: "actions",
@@ -106,7 +105,6 @@ const weddings = {
         { name: "shotList" },
         { name: "vendors" },
         { name: "notes" },
-        { name: "segments" },
         { name: "tenantId" },
         { name: "documentReferences" },
         { name: "seqId" },
@@ -280,127 +278,6 @@ const weddings = {
           allowDelete: true,
         },
       ],
-      fieldList: [
-        {
-          name: "segments",
-          sectionTitle: "shooting sessions",
-          sectionTitleSingular: "shooting session",
-          useDrawerToUpdate: true,
-          itemsTable: {
-            displayMode: "list",
-            allowDisplayModeToggle: true,
-            values: [
-              {
-                key: "kind",
-                value: "kind",
-              },
-              {
-                key: "Location",
-                value: "location.name",
-                className: "sm:justify-center !col-span-1",
-              },
-
-              {
-                key: "Event date",
-                value: "startAt",
-                type: "date",
-                className: "sm:justify-center",
-              },
-              {
-                key: "actions",
-                value: "actions",
-                type: "quickMenu",
-                className: "!col-span-3 sm:justify-center",
-              },
-            ],
-          },
-          customActions: [
-            {
-              label: "Create Tasks",
-              title: "Create tasks for this segment",
-              popoverText: "Create session task",
-              icon: FaTasks,
-              hookType: "segmentTaskSync",
-              confirmModal: {
-                active: true,
-                titleText:
-                  "Are you sure you want to create a task using this session data?",
-                confirmText: "Yes, I'm sure",
-                closeText: "Cancel",
-              },
-            },
-          ],
-          values: [
-            {
-              name: "kind",
-              label: "kind",
-              placeHolder: "rehearsal, ceremony...",
-              type: "select",
-              validation: "text",
-              defaultValue: "prep",
-              options: [
-                { name: "preparation", value: "prep" },
-                { name: "rehearsal", value: "rehearsal" },
-                { name: "ceremony", value: "ceremony" },
-                { name: "reception", value: "reception" },
-                { name: "party", value: "party" },
-                { name: "photoshoot", value: "photoshoot" },
-                { name: "full wedding", value: "full" },
-                { name: "other", value: "other" },
-              ],
-            },
-            {
-              name: "startAt",
-              label: "start date/time",
-              type: "date",
-              includeTime: true,
-              validation: "date",
-            },
-            {
-              name: "endAt",
-              label: "end date/time",
-              type: "date",
-              includeTime: true,
-              validation: "date",
-            },
-            /*{
-                            name: "hours",
-                            label: "duration (in hours)",
-                            placeHolder: "e.g., 10",
-                            type: "text",
-                            validation: "number",
-                        },*/
-            {
-              name: "location.name",
-              label: "Location Name",
-              placeHolder: "e.g., Big Mountain Venue",
-              type: "text",
-              validation: "textAllowEmptyString",
-            },
-            {
-              name: "location.address",
-              label: "Location Address",
-              placeHolder: "e.g., 1255 Big road Avenue 14758",
-              type: "text",
-              validation: "textAllowEmptyString",
-            },
-            {
-              name: "location.room",
-              label: "Location Room",
-              placeHolder: "e.g., 258 B",
-              type: "text",
-              validation: "textAllowEmptyString",
-            },
-            {
-              name: "notes",
-              label: "Notes",
-              placeHolder: "Enter your notes here",
-              type: "textarea",
-              validation: "textAllowEmptyString",
-            },
-          ],
-        },
-      ],
       values: [
         {
           name: "city",
@@ -508,78 +385,6 @@ const weddings = {
     ],
     defaultVisibility: "private",
   } as VisibilityConfig,
-
-  // Custom action hooks - can be used by any field list in this config
-  customActionHooks: {
-    segmentTaskSync: {
-      type: "customActionNewItem",
-      targetCategory: "tasks",
-      appliesTo: ["segments"],
-      // Configurable field mapping from segment data to task data structure
-      valuesFromParentData: [],
-      valuesToUseForNewItem: [
-        {
-          keyForNewItem: "scope",
-          staticValue: "projects",
-        },
-        {
-          keyForNewItem: "scopeId",
-          keyToGetValueFrom: "scopeId",
-          useDataFromParent: true,
-        },
-        {
-          keyForNewItem: "dueAt",
-          keyToGetValueFrom: "startAt",
-        },
-        {
-          keyForNewItem: "event.startAt",
-          keyToGetValueFrom: "startAt",
-        },
-        {
-          keyForNewItem: "event.endAt",
-          keyToGetValueFrom: "endAt",
-        },
-        {
-          keyForNewItem: "event.location",
-          keyToGetValueFrom: "location",
-        },
-        {
-          keyForNewItem: "event.contacts",
-          keyToGetValueFrom: "contacts",
-        },
-        { keyForNewItem: "status", staticValue: "todo" },
-        {
-          keyForNewItem: "kind",
-          staticValue: "shoot",
-        },
-        {
-          keyForNewItem: "priority",
-          staticValue: "normal",
-        },
-        {
-          keyForNewItem: "estimateMin",
-          staticValue: "480",
-        },
-        {
-          keyForNewItem: "meta.segmentId",
-          keyToGetValueFrom: "_id",
-        },
-        {
-          keyForNewItem: "title",
-          dynamicVariablesValue:
-            "{couple.partnerA} and {couple.partnerB} filming {kind} session",
-        },
-        {
-          keyForNewItem: "description",
-          dynamicVariablesValue:
-            "{couple.partnerA} and {couple.partnerB} filming {kind} session. \nAddress: {location.address} \n{notes}",
-        },
-      ],
-
-      // Legacy field - keeping for backward compatibility
-      //syncFields: ["startAt", "endAt", "location", "contacts"],
-    },
-  },
 
   // Access mirroring configuration - mirrors wedding memberships to parent projects
   accessMirroring: {
