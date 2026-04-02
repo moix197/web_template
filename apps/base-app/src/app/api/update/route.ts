@@ -14,7 +14,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions, executeSideEffects } from "@moix197/helpers/server";
+import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import {
   resolveTenantId,
@@ -128,16 +128,25 @@ async function resolveContext(
   const allDefs = cfgForCat?.forms?.update?.values ?? [];
   const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
-  const validatedValues = convertArraysToDotNotation(
-    validateValuesFromDataModelAndReturnOnlyValidOnes({
-      configs: activeTenantConfigs,
-      category: body.category,
-      values: body.data,
-      validFields: filteredDefs,
-      valueType: "update",
-    }),
+  const validated = validateValuesFromDataModelAndReturnOnlyValidOnes({
+    configs: activeTenantConfigs,
+    category: body.category,
+    values: body.data,
+    validFields: filteredDefs,
+    valueType: "update",
+  });
+
+  await runFieldListHooks({
+    values: validated,
     cfgForCat,
-  );
+    formName: "update",
+    hookName: "beforeUpdate",
+    tenantId: userTenant?.tenantId?._id,
+    getCb: checkIfItemExistsOnDb as any,
+    models: basicModels,
+  });
+
+  const validatedValues = convertArraysToDotNotation(validated, cfgForCat);
 
   const changedFields = Object.keys(body.data);
   const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);

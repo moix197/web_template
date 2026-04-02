@@ -7,7 +7,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { generateInviteToken } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions } from "@moix197/helpers/server";
+import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
 import { sendWorkspaceInviteEmail } from "@moix197/mailer";
 
 interface CreateRequestBody {
@@ -60,6 +60,16 @@ async function create(req: Request): Promise<CreateResponse> {
         category: body.category,
         values: body.data,
         validFields: categoryConfig?.forms?.create.values,
+    });
+
+    await runFieldListHooks({
+        values: validatedValues,
+        cfgForCat: categoryConfig,
+        formName: "create",
+        hookName: "beforeNew",
+        tenantId: userTenant?.tenantId?._id,
+        getCb: checkIfItemExistsOnDb as any,
+        models: basicModels,
     });
 
     const result = await runConfigActions({
