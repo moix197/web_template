@@ -129,8 +129,6 @@ function CategoryTabs() {
                 processedData = { [arrayName]: newArray };
             }
 
-            console.log("processedData", processedData);
-
             const postItem = {
                 data: processedData,
                 category: cat,

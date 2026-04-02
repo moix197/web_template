@@ -128,13 +128,16 @@ async function resolveContext(
   const allDefs = cfgForCat?.forms?.update?.values ?? [];
   const filteredDefs = allDefs.filter((f: any) => allowed.has(f.name));
 
-  const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
-    configs: activeTenantConfigs,
-    category: body.category,
-    values: body.data,
-    validFields: filteredDefs,
-    valueType: "update",
-  });
+  const validatedValues = convertArraysToDotNotation(
+    validateValuesFromDataModelAndReturnOnlyValidOnes({
+      configs: activeTenantConfigs,
+      category: body.category,
+      values: body.data,
+      validFields: filteredDefs,
+      valueType: "update",
+    }),
+    cfgForCat,
+  );
 
   const changedFields = Object.keys(body.data);
   const webhookTenantId = resolveTenantId(body.activeTenant, userTenant);
@@ -452,6 +455,29 @@ async function runTriggerParentHooks({
       broadcastCb: broadcastCallback,
     });
   }
+}
+
+function convertArraysToDotNotation(
+  values: Record<string, any>,
+  cfgForCat: any,
+): Record<string, any> {
+  const formDef = cfgForCat?.forms?.update;
+  const arraySectionNames = new Set([
+    ...(formDef?.arrayList || []).map((s: any) => s.name),
+    ...(formDef?.fieldList || []).map((s: any) => s.name),
+  ]);
+
+  const result = { ...values };
+  for (const key of Object.keys(result)) {
+    if (!arraySectionNames.has(key) || !Array.isArray(result[key])) continue;
+    result[key].forEach((item: any, i: number) => {
+      Object.entries(item).forEach(([field, val]) => {
+        if (field !== "_id") result[`${key}.${i}.${field}`] = val;
+      });
+    });
+    delete result[key];
+  }
+  return result;
 }
 
 export const POST = apiHandler({ POST: updateDataRoute });
