@@ -4,7 +4,7 @@ const styles = {
 };
 
 const brand = {
-	name: "Brand Name",
+	name: "TIMIOO",
 	href: "/",
 	src: "asdas",
 	alt: "Brand Logo",
