@@ -576,8 +576,11 @@ async function runConfigActions(options: {
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
 
-    // Wrap getCb to pass session for read-your-writes consistency within a transaction
-    const sessionAwareGetCb = session
+    // Two-tier read strategy:
+    // committedReadCb — reads existing committed data (fromDbValues, notifications, etc.)
+    // constraintReadCb — constraint guards that must see in-flight writes (duplicate check, status transition)
+    const committedReadCb = getCb;
+    const constraintReadCb = session
         ? (args: any) => getCb({ ...args, session })
         : getCb;
 
@@ -659,7 +662,7 @@ async function runConfigActions(options: {
             modType,
             resultValues,
             user,
-            sessionAwareGetCb,
+            committedReadCb,
             models,
         );
 
@@ -834,7 +837,7 @@ async function runConfigActions(options: {
                 },
                 resultValues,
                 user,
-                sessionAwareGetCb,
+                committedReadCb,
                 models,
             );
 
@@ -868,7 +871,7 @@ async function runConfigActions(options: {
                     resultValues,
                     user,
                     models,
-                    sessionAwareGetCb,
+                    committedReadCb,
                 );
 
                 if (recipientIds.length === 0) {
@@ -1068,7 +1071,7 @@ async function runConfigActions(options: {
             }
 
             try {
-                const existing = await sessionAwareGetCb({
+                const existing = await constraintReadCb({
                     category,
                     data: checkFilter,
                     models,
@@ -1119,7 +1122,7 @@ async function runConfigActions(options: {
                 lookupFilter._id = resultValues._id;
             }
 
-            const currentDoc = await sessionAwareGetCb({
+            const currentDoc = await constraintReadCb({
                 category: modType.category,
                 data: lookupFilter,
                 models,
@@ -1294,7 +1297,7 @@ async function runConfigActions(options: {
                 modType.data || {},
                 resultValues,
                 user,
-                sessionAwareGetCb,
+                committedReadCb,
                 models,
             );
 
