@@ -7,7 +7,7 @@ function FAQSection() {
 			<FAQ
 				title="Frequently Asked Questions"
 				items={faqItems}
-				className="bg-fourth/30"
+				className="!bg-fourth"
 			/>
 		</div>
 	);

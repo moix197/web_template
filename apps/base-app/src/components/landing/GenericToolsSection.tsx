@@ -1,37 +1,45 @@
-import { SectionLayout, TitleSection, SolidButton } from "@moix197/base-ui";
-import { genericToolsData } from "@/data/landing";
+import { SectionLayout, SolidButton } from "@moix197/base-ui";
+import { problemData } from "@/data/landing";
 
-function GenericToolsSection() {
+function ProblemSection() {
 	return (
-		<SectionLayout className="bg-fourth/30" dividers={null}>
-			<div className="w-full max-w-screen-md" id="features">
-				<div className="text-center mb-8">
-					<TitleSection>{genericToolsData.title}</TitleSection>
+		<SectionLayout className="!bg-fourth" dividers={null}>
+			<div className="w-full max-w-screen-lg" id="features">
+				<div className="text-center mb-10">
+					<p className="text-third text-xs font-semibold uppercase tracking-widest mb-3">
+						The Problem
+					</p>
+					<h2 className="text-3xl md:text-4xl uppercase font-bold text-secondary">
+						{problemData.title}
+					</h2>
+					<p className="text-secondary/70 text-lg mt-4 max-w-2xl mx-auto">
+						{problemData.intro}
+					</p>
 				</div>
-				<p className="text-secondary/70 text-lg mb-4">
-					{genericToolsData.intro}
-				</p>
-				<ul className="space-y-2 mb-6 pl-4">
-					{genericToolsData.bullets.map((item, i) => (
-						<li
+
+				<div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-10">
+					{problemData.stats.map((stat, i) => (
+						<div
 							key={i}
-							className="text-secondary/70 flex items-start gap-2"
+							className="bg-primary rounded-lg p-6 text-center border border-fourth/60"
 						>
-							<span className="text-third mt-1.5 text-xs">&#9679;</span>
-							<span>{item}</span>
-						</li>
-					))}
-				</ul>
-				<div className="space-y-3 mb-8">
-					{genericToolsData.paragraphs.map((p, i) => (
-						<p key={i} className="text-secondary/70">
-							{p}
-						</p>
+							<stat.icon className="text-third text-2xl mx-auto mb-3" />
+							<p className="text-3xl font-bold text-secondary mb-1">
+								{stat.number}
+							</p>
+							<p className="text-secondary/60 text-sm">
+								{stat.label}
+							</p>
+						</div>
 					))}
 				</div>
-				<div className="flex justify-center">
-					<SolidButton href={genericToolsData.cta.href}>
-						{genericToolsData.cta.text}
+
+				<div className="text-center">
+					<p className="text-secondary/80 font-medium mb-6 max-w-2xl mx-auto">
+						{problemData.closer}
+					</p>
+					<SolidButton href={problemData.cta.href}>
+						{problemData.cta.text}
 					</SolidButton>
 				</div>
 			</div>
@@ -39,4 +47,4 @@ function GenericToolsSection() {
 	);
 }
 
-export { GenericToolsSection };
+export { ProblemSection };

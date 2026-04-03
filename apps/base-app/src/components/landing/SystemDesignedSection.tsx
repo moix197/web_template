@@ -4,30 +4,39 @@ import { systemDesignedData } from "@/data/landing";
 function SystemDesignedSection() {
 	return (
 		<SectionLayout dividers={null}>
-			<div className="w-full max-w-screen-md">
-				<div className="text-center mb-8">
-					<TitleSection>{systemDesignedData.title}</TitleSection>
+			<div className="w-full max-w-screen-lg">
+				<p className="text-third text-xs font-semibold uppercase tracking-widest mb-3">
+					The Platform
+				</p>
+				<TitleSection>{systemDesignedData.title}</TitleSection>
+				<div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-start mt-8">
+					<div>
+						<p className="text-secondary text-lg mb-6">
+							{systemDesignedData.intro}
+						</p>
+						<p className="border-l-2 border-third pl-4 py-1 text-secondary/80 font-medium">
+							{systemDesignedData.outro}
+						</p>
+					</div>
+					<div className="bg-fourth/30 rounded-lg p-6 border border-fourth/60">
+						<p className="text-secondary/60 text-sm font-semibold uppercase tracking-widest mb-4">
+							{systemDesignedData.bulletIntro}
+						</p>
+						<ul className="space-y-3 pl-4">
+							{systemDesignedData.bullets.map((item, i) => (
+								<li
+									key={i}
+									className="text-secondary/70 flex items-start gap-2"
+								>
+									<span className="text-third mt-1.5 text-xs">
+										&#9679;
+									</span>
+									<span>{item}</span>
+								</li>
+							))}
+						</ul>
+					</div>
 				</div>
-				<p className="text-secondary/70 text-lg mb-4">
-					{systemDesignedData.intro}
-				</p>
-				<p className="text-secondary/70 mb-4 font-medium">
-					{systemDesignedData.bulletIntro}
-				</p>
-				<ul className="space-y-2 mb-6 pl-4">
-					{systemDesignedData.bullets.map((item, i) => (
-						<li
-							key={i}
-							className="text-secondary/70 flex items-start gap-2"
-						>
-							<span className="text-third mt-1.5 text-xs">&#9679;</span>
-							<span>{item}</span>
-						</li>
-					))}
-				</ul>
-				<p className="text-secondary/70 font-medium">
-					{systemDesignedData.outro}
-				</p>
 			</div>
 		</SectionLayout>
 	);

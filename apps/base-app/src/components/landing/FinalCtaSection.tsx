@@ -1,16 +1,13 @@
-import { SectionLayout, TitleSection, SolidButton } from "@moix197/base-ui";
+import { SectionLayout, SolidButton } from "@moix197/base-ui";
 import { finalCtaData } from "@/data/landing";
 
 function FinalCtaSection() {
 	return (
-		<SectionLayout className="bg-third/5" dividers={null}>
+		<SectionLayout dividers={null}>
 			<div className="w-full max-w-screen-md text-center">
-				<div className="mb-4">
-					<TitleSection>{finalCtaData.title}</TitleSection>
-				</div>
-				<p className="text-secondary/70 text-xl mb-2">
-					{finalCtaData.subtitle}
-				</p>
+				<h2 className="text-3xl md:text-4xl uppercase font-bold text-secondary mb-4">
+					{finalCtaData.title}
+				</h2>
 				<p className="text-secondary/70 text-lg mb-8">
 					{finalCtaData.description}
 				</p>
