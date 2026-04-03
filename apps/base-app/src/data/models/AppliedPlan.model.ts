@@ -15,6 +15,7 @@ export interface AppliedPlanDoc {
     planId: Types.ObjectId;
 
     // Denormalized snapshot data (avoid joins for 95% of queries)
+    projectTitle?: string;
     planName: string;
     planDescription?: string;
     basePrice: number;
@@ -67,6 +68,7 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
         },
 
         // Denormalized data
+        projectTitle: { type: String, trim: true },
         planName: { type: String, required: true, trim: true },
         planDescription: { type: String, trim: true },
         basePrice: { type: Number, required: true, min: 0 },

@@ -725,6 +725,124 @@ async function runConfigActions(options: {
             continue;
         }
 
+        if (modType?.type === "newItemsFromArray") {
+            if (!getCb || !cb || !models) {
+                console.warn(
+                    "[runConfigActions] 'newItemsFromArray' skipped: getCb/cb/models not provided.",
+                );
+                continue;
+            }
+
+            // 1. Resolve sourceFromDb — fetch the source document and extract the array
+            const src = modType.sourceFromDb;
+            if (!src?.name || !src?.arrayField) {
+                console.warn(
+                    "[runConfigActions] 'newItemsFromArray' skipped: sourceFromDb.name or arrayField missing.",
+                );
+                continue;
+            }
+
+            const fetchFilter: Record<string, unknown> = {};
+            if (src.dynamicData) {
+                for (const dd of src.dynamicData) {
+                    fetchFilter[dd.key] =
+                        resultValues[dd.value] ?? values[dd.value];
+                }
+            }
+
+            const sourceDoc = await committedReadCb({
+                category: src.name,
+                data: fetchFilter,
+                models,
+                skipNotFound: true,
+            });
+
+            if (!sourceDoc) {
+                console.warn(
+                    `[runConfigActions] 'newItemsFromArray' skipped: source document not found in '${src.name}'.`,
+                );
+                continue;
+            }
+
+            const sourceArray = sourceDoc[src.arrayField];
+            if (!Array.isArray(sourceArray) || sourceArray.length === 0) {
+                // Empty array — nothing to create, not an error
+                continue;
+            }
+
+            // 2. Iterate array entries, respecting repeatByField
+            for (const entry of sourceArray) {
+                const repeatCount =
+                    modType.repeatByField && typeof entry[modType.repeatByField] === "number"
+                        ? entry[modType.repeatByField]
+                        : 1;
+
+                for (let i = 0; i < repeatCount; i++) {
+                    // 3. Build values: staticValues + insertedItemValues + arrayEntryValues + modifiedValues
+                    const itemData: Record<string, unknown> = {};
+
+                    // staticValues — literal values
+                    if (modType.staticValues) {
+                        Object.assign(itemData, modType.staticValues);
+                    }
+
+                    // insertedItemValues — resolved from parent resultValues
+                    if (modType.insertedItemValues) {
+                        for (const [fieldName, mapping] of Object.entries(
+                            modType.insertedItemValues,
+                        )) {
+                            if (typeof mapping === "string") {
+                                const resolved = getByPath(resultValues, mapping);
+                                if (resolved !== undefined) {
+                                    setNestedValue(itemData, fieldName, resolved);
+                                }
+                            }
+                        }
+                    }
+
+                    // arrayEntryValues — resolved from the current array entry
+                    if (modType.arrayEntryValues) {
+                        for (const [fieldName, mapping] of Object.entries(
+                            modType.arrayEntryValues,
+                        )) {
+                            if (typeof mapping === "string") {
+                                const resolved = getByPath(entry, mapping);
+                                if (resolved !== undefined) {
+                                    setNestedValue(itemData, fieldName, resolved);
+                                }
+                            }
+                        }
+                    }
+
+                    // modifiedValues — computed via ruleFunctions (e.g., "now")
+                    if (modType.modifiedValues?.length) {
+                        for (const modified of modType.modifiedValues) {
+                            const run = ruleFunctions[modified.rule];
+                            if (!run) continue;
+                            const computed = run({
+                                workingValues: itemData,
+                                valueToUse: modified.valueToUse,
+                                params: modified.params,
+                                user,
+                            });
+                            if (computed !== undefined) {
+                                itemData[modified.name] = computed;
+                            }
+                        }
+                    }
+
+                    dbOperations.push({
+                        type: "insert",
+                        category: modType.category,
+                        data: itemData,
+                        modelKey: modType.modelKey,
+                        originalConfig: modType,
+                    });
+                }
+            }
+            continue;
+        }
+
         if (modType?.type === "updateItem") {
             if (!cb || !models) {
                 console.warn(
