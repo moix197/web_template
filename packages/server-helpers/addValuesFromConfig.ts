@@ -336,13 +336,13 @@ async function buildValuesFromConfig(
                 if (item?.dynamicData) {
                     for (const dataitem of item.dynamicData) {
                         tempData[dataitem?.key] =
-                            workingValues[dataitem?.value];
+                            output[dataitem?.value] ?? workingValues[dataitem?.value];
                     }
                 }
 
                 // Support dynamic category names like "{scope}" using interpolateString
                 const categoryName = item.name.includes("{")
-                    ? interpolateString(item.name, workingValues)
+                    ? interpolateString(item.name, { ...workingValues, ...output })
                     : item.name;
 
                 const result = await getCb({
