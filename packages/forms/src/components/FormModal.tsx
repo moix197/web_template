@@ -79,6 +79,9 @@ function FormModal({
     };
 
     async function handleFormSubmit(formData: any) {
+        // GeneralTab wraps form fields in UpdateCbOptions { data, category, itemId } — unwrap here
+        const rawData = formData?.data ?? formData;
+
         // If autoCreate enabled, call /api/create
         if (autoCreate && category && activeTenant) {
             setIsCreating(true);
@@ -86,7 +89,7 @@ function FormModal({
             const result = await postCall("/api/create", {
                 category,
                 activeTenant,
-                data: formData,
+                data: rawData,
             });
 
             showNotification(result);
@@ -105,7 +108,7 @@ function FormModal({
 
         // Fallback: use custom callback (existing behavior)
         if (cb) {
-            const result = await cb(formData);
+            const result = await cb(rawData);
             return result;
         }
     }

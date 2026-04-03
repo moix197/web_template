@@ -12,7 +12,11 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { runConfigActions, executeSideEffects, runFieldListHooks } from "@moix197/helpers/server";
+import {
+  runConfigActions,
+  executeSideEffects,
+  runFieldListHooks,
+} from "@moix197/helpers/server";
 import { ObjectId } from "mongodb";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
@@ -43,9 +47,17 @@ async function create(req: Request): Promise<CreateResponse> {
   const body = (await req.json()) as CreateRequestBody;
   const { userToken, userTenant } = await resolveAuth(req, body);
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
-  const { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId } =
-    await resolveContext(body, userToken, userTenant);
-  const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
+  const {
+    activeTenantConfigs,
+    cfgForCat,
+    validatedValues,
+    tenantId,
+    webhookTenantId,
+  } = await resolveContext(body, userToken, userTenant);
+  const broadcastCallback = buildHookBroadcastCallback(
+    activeTenantConfigs,
+    webhookTenantId,
+  );
   const insertedItem = await runCreateLifecycle({
     body,
     userToken,
@@ -65,8 +77,11 @@ async function create(req: Request): Promise<CreateResponse> {
     undefined,
     undefined,
     activeTenantConfigs,
-  ).catch(err =>
-    console.error(`Failed to run access mirroring hook for ${body.category}:`, err),
+  ).catch((err) =>
+    console.error(
+      `Failed to run access mirroring hook for ${body.category}:`,
+      err,
+    ),
   );
   await broadcastItemEvent({
     event: "category:itemCreated",
@@ -101,7 +116,11 @@ async function resolveAuth(req: Request, body: CreateRequestBody) {
   });
 }
 
-async function resolveContext(body: CreateRequestBody, userToken: any, userTenant: any) {
+async function resolveContext(
+  body: CreateRequestBody,
+  userToken: any,
+  userTenant: any,
+) {
   const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
   const tenantIdObj: { tenantId?: string } = activeTenantId
     ? { tenantId: activeTenantId as string }
@@ -134,7 +153,9 @@ async function resolveContext(body: CreateRequestBody, userToken: any, userTenan
   );
 
   const allFormFields = cfgForCat?.forms?.["create"]?.values ?? [];
-  const filteredFormFields = allFormFields.filter((f: any) => allowed.has(f.name));
+  const filteredFormFields = allFormFields.filter((f: any) =>
+    allowed.has(f.name),
+  );
 
   const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
     configs: activeTenantConfigs,
@@ -153,12 +174,25 @@ async function resolveContext(body: CreateRequestBody, userToken: any, userTenan
     models: basicModels,
   });
 
-  const webhookTenantId = resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
+  const webhookTenantId = resolveTenantId(
+    body.activeTenant,
+    userTenant,
+    tenantIdObj.tenantId,
+  );
 
-  return { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId };
+  return {
+    activeTenantConfigs,
+    cfgForCat,
+    validatedValues,
+    tenantId,
+    webhookTenantId,
+  };
 }
 
-function buildHookBroadcastCallback(activeTenantConfigs: any, webhookTenantId: string) {
+function buildHookBroadcastCallback(
+  activeTenantConfigs: any,
+  webhookTenantId: string,
+) {
   return async (args: {
     category: string;
     itemId: string;
@@ -229,12 +263,14 @@ async function runCreateLifecycle({
 }) {
   const userContext = buildUserContext(userToken, userTenant);
   const getConfigByCategoryCb = (category: string, industry?: string) => {
-    const configs = getConfigByCategory(industry || userTenant?.tenantId?.industry);
+    const configs = getConfigByCategory(
+      industry || userTenant?.tenantId?.industry,
+    );
     return configs[category];
   };
 
   // Create a single session for the entire lifecycle (atomic transaction)
-  const { client } = await connectToDatabase() as any;
+  const { client } = (await connectToDatabase()) as any;
   const session = client.startSession();
 
   try {
@@ -267,7 +303,11 @@ async function runCreateLifecycle({
       user: userContext,
       cb: operationCallback,
       transactionCb: (operations: any, sess?: any) =>
-        addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
+        addItemsWithTransaction({
+          operations,
+          models: basicModels,
+          session: sess ?? session,
+        }),
       getCb: checkIfItemExistsOnDb as any,
       models: basicModels,
       mainOperation: {

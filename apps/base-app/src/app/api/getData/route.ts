@@ -368,6 +368,10 @@ async function getDataRoute(req: Request): Promise<any> {
     const paramsObject = Object.fromEntries(searchParams.entries());
     const { category, data, activeTenantId, filters, parentItemId, parentCategory } = paramsObject;
 
+    if (!category) {
+        return { result: { message: "Category is required", value: [], allowed: false } };
+    }
+
     const { userToken, userTenant } = await resolveAuth(req, paramsObject);
     const ctx = resolveContext(paramsObject, userTenant, userToken);
 
