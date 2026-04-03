@@ -139,6 +139,7 @@ interface UpdateItemFromDbProps {
     filterValues?: any | undefined;
     modelKey?: string;
     customUpdateField?: any; // Optional: custom MongoDB update operators (e.g., $unset, $inc)
+    session?: any;
 }
 async function updateItemFromDb({
     id,
@@ -148,6 +149,7 @@ async function updateItemFromDb({
     filterValues = {},
     modelKey,
     customUpdateField,
+    session,
 }: UpdateItemFromDbProps) {
     const actualModelKey = modelKey || category;
     const updatedItem = await updateDocument(
@@ -155,6 +157,7 @@ async function updateItemFromDb({
         { _id: new ObjectId(id), ...filterValues },
         data,
         customUpdateField, // Pass through custom update field
+        session,
     );
 
     if (!updatedItem) {
@@ -170,15 +173,17 @@ interface AddItemToDbProps {
     models: any;
     populate?: any;
     modelKey?: string;
+    session?: any;
 }
 async function addItemToDb({
     category,
     data,
     models,
     modelKey,
+    session,
 }: AddItemToDbProps) {
     const actualModelKey = modelKey || category;
-    const insertItem = await insertDocument(models[actualModelKey], data);
+    const insertItem = await insertDocument(models[actualModelKey], data, undefined, session);
 
     if (!insertItem) {
         throw new Error("Failed to create the item.");
@@ -197,11 +202,13 @@ interface AddItemsWithTransactionProps {
         modelKey?: string;
     }>;
     models: any;
+    session?: any;
 }
 
 async function addItemsWithTransaction({
     operations,
     models,
+    session,
 }: AddItemsWithTransactionProps) {
     // Prepare operations for the transaction function
     const preparedOperations = operations.map((operation) => {
@@ -235,7 +242,7 @@ async function addItemsWithTransaction({
     });
 
     const result =
-        await insertMultipleDocumentsWithTransaction(preparedOperations);
+        await insertMultipleDocumentsWithTransaction(preparedOperations, session);
 
     if (!result.err) {
         return (result as { err: false; results: any[] }).results;
@@ -277,7 +284,8 @@ async function checkIfItemExistsOnDb({
     populate,
     skipNotFound = false,
     modelKey,
-}: GetDataFromDbProps) {
+    session,
+}: GetDataFromDbProps & { session?: any }) {
     let filter = {};
     if (data) {
         filter = typeof data === "string" ? JSON.parse(data) : data;
@@ -290,6 +298,7 @@ async function checkIfItemExistsOnDb({
         filter,
         {},
         populate,
+        session,
     );
 
     if (!dataFromDb && !skipNotFound) {

@@ -456,6 +456,45 @@ async function executeSideEffects(
                         "[executeSideEffects] 'broadcastRefetch' skipped: neither (scope + userId) nor category found",
                     );
                 }
+            } else if (sideEffect.type === "broadcast") {
+                // Deferred broadcast for hook-created items (fires after transaction commits)
+                if (broadcastCb) {
+                    await broadcastCb({
+                        category: sideEffect.category,
+                        itemId: sideEffect.itemId,
+                        item: sideEffect.item,
+                        tenantId: sideEffect.tenantId,
+                    });
+                }
+            } else if (sideEffect.type === "broadcastUpdate") {
+                // Deferred broadcast for hook-updated items (fires after transaction commits)
+                if (broadcastCb) {
+                    // Fetch the updated document to broadcast current state
+                    const { checkIfItemExistsOnDb } =
+                        await import("@moix197/db/server");
+                    const updatedDoc = await checkIfItemExistsOnDb({
+                        category: sideEffect.category,
+                        data: sideEffect.filter,
+                        models,
+                        modelKey: sideEffect.modelKey,
+                    });
+
+                    if (updatedDoc) {
+                        const tenantId =
+                            updatedDoc.tenantId?.toString?.() ||
+                            updatedDoc.tenantId ||
+                            itemData.tenantId?.toString?.() ||
+                            itemData.tenantId ||
+                            "";
+
+                        await broadcastCb({
+                            category: sideEffect.category,
+                            itemId: updatedDoc._id?.toString() || "",
+                            item: updatedDoc,
+                            tenantId: tenantId as string,
+                        });
+                    }
+                }
             } else if (sideEffect.type === "scheduleJob") {
                 const { QueueManager } = await import("@moix197/queue/server");
 
@@ -496,8 +535,10 @@ async function runConfigActions(options: {
         category: string;
         data: Record<string, unknown>;
         models: any;
+        session?: any;
+        [key: string]: any;
     }) => Promise<any>;
-    transactionCb?: (operations: any[]) => Promise<any>;
+    transactionCb?: (operations: any[], session?: any) => Promise<any>;
     getCb: (args: any) => Promise<any>;
     models?: any;
     mainOperation?: {
@@ -514,6 +555,7 @@ async function runConfigActions(options: {
     }) => Promise<void>;
     executionDepth?: number; // Track recursion depth for nested hooks
     getConfigByCategoryCb?: (category: string, industry?: string) => any; // Get config for recursive hooks
+    session?: any; // External MongoDB session for atomic transactions
 }) {
     const {
         config,
@@ -528,10 +570,16 @@ async function runConfigActions(options: {
         broadcastCb,
         executionDepth,
         getConfigByCategoryCb,
+        session,
     } = options;
 
     const resultValues: Record<string, unknown> =
         checkIfMongooseObjAndReturnIt(values);
+
+    // Wrap getCb to pass session for read-your-writes consistency within a transaction
+    const sessionAwareGetCb = session
+        ? (args: any) => getCb({ ...args, session })
+        : getCb;
 
     // Safety check: prevent infinite recursion
     const depth = executionDepth || 0;
@@ -611,7 +659,7 @@ async function runConfigActions(options: {
             modType,
             resultValues,
             user,
-            getCb,
+            sessionAwareGetCb,
             models,
         );
 
@@ -786,7 +834,7 @@ async function runConfigActions(options: {
                 },
                 resultValues,
                 user,
-                getCb,
+                sessionAwareGetCb,
                 models,
             );
 
@@ -820,7 +868,7 @@ async function runConfigActions(options: {
                     resultValues,
                     user,
                     models,
-                    getCb,
+                    sessionAwareGetCb,
                 );
 
                 if (recipientIds.length === 0) {
@@ -960,7 +1008,9 @@ async function runConfigActions(options: {
                     continue;
                 }
 
-                const count = await model.countDocuments(countFilter);
+                let countQuery = model.countDocuments(countFilter);
+                if (session) countQuery = countQuery.session(session);
+                const count = await countQuery;
 
                 if (count >= maxItems) {
                     throw new Error(
@@ -1018,7 +1068,7 @@ async function runConfigActions(options: {
             }
 
             try {
-                const existing = await getCb({
+                const existing = await sessionAwareGetCb({
                     category,
                     data: checkFilter,
                     models,
@@ -1069,7 +1119,7 @@ async function runConfigActions(options: {
                 lookupFilter._id = resultValues._id;
             }
 
-            const currentDoc = await getCb({
+            const currentDoc = await sessionAwareGetCb({
                 category: modType.category,
                 data: lookupFilter,
                 models,
@@ -1156,6 +1206,7 @@ async function runConfigActions(options: {
                         },
                     },
                 ],
+                session ? { session } : undefined,
             );
 
             // Update resultValues to reflect the new version
@@ -1202,7 +1253,11 @@ async function runConfigActions(options: {
                 }
 
                 // Unset existing default
-                await model.updateMany(defaultFilter, { isDefault: false });
+                await model.updateMany(
+                    defaultFilter,
+                    { isDefault: false },
+                    session ? { session } : undefined,
+                );
 
                 console.log(
                     `[runConfigActions] Unset existing default for ${category} with filter:`,
@@ -1239,7 +1294,7 @@ async function runConfigActions(options: {
                 modType.data || {},
                 resultValues,
                 user,
-                getCb,
+                sessionAwareGetCb,
                 models,
             );
 
@@ -1271,10 +1326,10 @@ async function runConfigActions(options: {
         const insertOps = dbOperations.filter((op) => op.type === "insert");
         const updateOps = dbOperations.filter((op) => op.type === "update");
 
-        // Execute insert operations first to get IDs
+        // Execute insert operations first to get IDs (touch-point 1: pass session)
         let insertResults = [];
         if (insertOps.length > 0) {
-            insertResults = await transactionCb(insertOps);
+            insertResults = await transactionCb(insertOps, session);
         }
 
         // Create a map of results for reference resolution
@@ -1293,40 +1348,31 @@ async function runConfigActions(options: {
             }
         });
 
-        // Broadcast websocket events for all inserted items (except main operation)
-        if (broadcastCb) {
-            for (let index = 0; index < insertResults.length; index++) {
-                const result = insertResults[index];
-                const operation = insertOps[index];
+        // Defer broadcast side-effects for inserted items (fires after transaction commits)
+        for (let index = 0; index < insertResults.length; index++) {
+            const result = insertResults[index];
+            const operation = insertOps[index];
 
-                // Skip main operation - it's broadcast separately in the route
-                if (operation.isMainOperation) continue;
+            // Skip main operation - it's broadcast separately in the route
+            if (operation.isMainOperation) continue;
 
-                try {
-                    const tenantId =
-                        result.data?.tenantId?.toString?.() ||
-                        result.data?.tenantId ||
-                        values.tenantId?.toString?.() ||
-                        values.tenantId ||
-                        "";
+            const tenantId =
+                result.data?.tenantId?.toString?.() ||
+                result.data?.tenantId ||
+                values.tenantId?.toString?.() ||
+                values.tenantId ||
+                "";
 
-                    await broadcastCb({
-                        category: operation.category,
-                        itemId:
-                            result.id?.toString() ||
-                            result.data?._id?.toString() ||
-                            "",
-                        item: result.data,
-                        tenantId: tenantId as string,
-                    });
-                } catch (error) {
-                    console.error(
-                        `[runConfigActions] Failed to broadcast ${operation.category}:`,
-                        error,
-                    );
-                    // Don't fail the transaction if broadcast fails
-                }
-            }
+            sideEffects.push({
+                type: "broadcast",
+                category: operation.category,
+                itemId:
+                    result.id?.toString() ||
+                    result.data?._id?.toString() ||
+                    "",
+                item: result.data,
+                tenantId: tenantId as string,
+            });
         }
 
         // Trigger afterNew hooks recursively for items with triggerAfterHooks flag
@@ -1348,7 +1394,8 @@ async function runConfigActions(options: {
 
                         if (targetConfig?.afterNew) {
                             // Recursively execute the target item's afterNew hooks
-                            await runConfigActions({
+                            // Thread session + capture return to bubble side-effects
+                            const recursiveResult = await runConfigActions({
                                 config: targetConfig.afterNew,
                                 values: result.data,
                                 user,
@@ -1359,7 +1406,9 @@ async function runConfigActions(options: {
                                 models,
                                 executionDepth: depth + 1,
                                 getConfigByCategoryCb,
+                                session,
                             });
+                            sideEffects.push(...(recursiveResult.sideEffects || []));
                         }
                     } catch (error) {
                         console.error(
@@ -1397,56 +1446,30 @@ async function runConfigActions(options: {
                 }
             });
 
-            // Execute the update
+            // Execute the update (touch-point 2: pass session)
             await (cb as any)({
                 category: operation.category,
                 data: updateData,
                 models,
                 isUpdate: true,
                 filter: operation.filter,
+                session,
             });
         }
 
-        // Broadcast websocket events for all updated items (except main operation)
-        if (broadcastCb) {
-            for (let index = 0; index < updateOps.length; index++) {
-                const operation = updateOps[index];
+        // Defer broadcast side-effects for updated items (fires after transaction commits)
+        for (let index = 0; index < updateOps.length; index++) {
+            const operation = updateOps[index];
 
-                // Skip main operation - it's broadcast separately in the route
-                if (operation.isMainOperation) continue;
+            // Skip main operation - it's broadcast separately in the route
+            if (operation.isMainOperation) continue;
 
-                try {
-                    // Fetch the updated document
-                    const updatedDoc = await getCb({
-                        category: operation.category,
-                        data: operation.filter,
-                        models,
-                        modelKey: operation.modelKey || operation.category,
-                    });
-
-                    if (updatedDoc) {
-                        const tenantId =
-                            updatedDoc.tenantId?.toString?.() ||
-                            updatedDoc.tenantId ||
-                            values.tenantId?.toString?.() ||
-                            values.tenantId ||
-                            "";
-
-                        await broadcastCb({
-                            category: operation.category,
-                            itemId: updatedDoc._id?.toString() || "",
-                            item: updatedDoc,
-                            tenantId: tenantId as string,
-                        });
-                    }
-                } catch (error) {
-                    console.error(
-                        `[runConfigActions] Failed to broadcast ${operation.category} update:`,
-                        error,
-                    );
-                    // Don't fail the transaction if broadcast fails
-                }
-            }
+            sideEffects.push({
+                type: "broadcastUpdate",
+                category: operation.category,
+                filter: operation.filter,
+                modelKey: operation.modelKey || operation.category,
+            });
         }
     } else {
         // Single operation or no transaction support - use existing approach
@@ -1459,34 +1482,30 @@ async function runConfigActions(options: {
             }
 
             if (operation.type === "insert") {
+                // Touch-point 4: pass session to single-op cb
                 const result = await cb({
                     category: operation.category,
                     data: operation.data,
                     models,
+                    session,
                 });
 
-                // Broadcast if callback provided and not main operation
-                if (broadcastCb && !operation.isMainOperation) {
-                    try {
-                        const tenantId =
-                            result?.tenantId?.toString?.() ||
-                            result?.tenantId ||
-                            values.tenantId?.toString?.() ||
-                            values.tenantId ||
-                            "";
+                // Defer broadcast side-effect for insert
+                if (!operation.isMainOperation) {
+                    const tenantId =
+                        result?.tenantId?.toString?.() ||
+                        result?.tenantId ||
+                        values.tenantId?.toString?.() ||
+                        values.tenantId ||
+                        "";
 
-                        await broadcastCb({
-                            category: operation.category,
-                            itemId: result?._id?.toString() || "",
-                            item: result,
-                            tenantId: tenantId as string,
-                        });
-                    } catch (error) {
-                        console.error(
-                            `[runConfigActions] Failed to broadcast ${operation.category} insert:`,
-                            error,
-                        );
-                    }
+                    sideEffects.push({
+                        type: "broadcast",
+                        category: operation.category,
+                        itemId: result?._id?.toString() || "",
+                        item: result,
+                        tenantId: tenantId as string,
+                    });
                 }
             } else if (operation.type === "update") {
                 const updateData = { ...operation.update };
@@ -1494,46 +1513,24 @@ async function runConfigActions(options: {
                     Object.assign(updateData, operation.staticValues);
                 }
 
+                // Touch-point 4: pass session to single-op cb
                 await (cb as any)({
                     category: operation.category,
                     data: updateData,
                     models,
                     isUpdate: true,
                     filter: operation.filter,
+                    session,
                 });
 
-                // Broadcast if callback provided and not main operation
-                if (broadcastCb && !operation.isMainOperation) {
-                    try {
-                        // Fetch the updated document
-                        const updatedDoc = await getCb({
-                            category: operation.category,
-                            data: operation.filter,
-                            models,
-                            modelKey: operation.modelKey || operation.category,
-                        });
-
-                        if (updatedDoc) {
-                            const tenantId =
-                                updatedDoc.tenantId?.toString?.() ||
-                                updatedDoc.tenantId ||
-                                values.tenantId?.toString?.() ||
-                                values.tenantId ||
-                                "";
-
-                            await broadcastCb({
-                                category: operation.category,
-                                itemId: updatedDoc._id?.toString() || "",
-                                item: updatedDoc,
-                                tenantId: tenantId as string,
-                            });
-                        }
-                    } catch (error) {
-                        console.error(
-                            `[runConfigActions] Failed to broadcast ${operation.category} update:`,
-                            error,
-                        );
-                    }
+                // Defer broadcast side-effect for update
+                if (!operation.isMainOperation) {
+                    sideEffects.push({
+                        type: "broadcastUpdate",
+                        category: operation.category,
+                        filter: operation.filter,
+                        modelKey: operation.modelKey || operation.category,
+                    });
                 }
             }
         }

@@ -5,6 +5,7 @@ import {
   addItemsWithTransaction,
   updateItemFromDb,
   checkIfItemExistsOnDb,
+  connectToDatabase,
 } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -186,8 +187,9 @@ function buildHookBroadcastCallback(activeTenantConfigs: any, webhookTenantId: s
   };
 }
 
-function buildOperationCallback() {
+function buildOperationCallback(routeSession?: any) {
   return async (args: any) => {
+    const session = args.session ?? routeSession;
     if (args.isUpdate) {
       const { category, data, models, filter } = args;
       const modelKey = args.modelKey || category;
@@ -198,9 +200,10 @@ function buildOperationCallback() {
         data,
         models,
         modelKey,
+        session,
       });
     } else {
-      return await addItemToDb(args);
+      return await addItemToDb({ ...args, session });
     }
   };
 }
@@ -230,55 +233,76 @@ async function runCreateLifecycle({
     return configs[category];
   };
 
-  const beforeNewResult = await runConfigActions({
-    config: cfgForCat?.beforeNew,
-    values: { ...validatedValues, ...tenantId },
-    user: userContext,
-    getCb: checkIfItemExistsOnDb as any,
-    models: basicModels,
-    broadcastCb: broadcastCallback,
-    getConfigByCategoryCb,
-  });
-  const finalValues = beforeNewResult.resultValues;
-  const beforeNewSideEffects = beforeNewResult.sideEffects;
+  // Create a single session for the entire lifecycle (atomic transaction)
+  const { client } = await connectToDatabase() as any;
+  const session = client.startSession();
 
-  const modelKey = cfgForCat?.data?.model;
-  const preGeneratedId = new ObjectId();
-  const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
-  const operationCallback = buildOperationCallback();
+  try {
+    session.startTransaction({
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
 
-  const afterNewResult = await runConfigActions({
-    config: cfgForCat?.afterNew,
-    values: finalValuesWithId,
-    user: userContext,
-    cb: operationCallback,
-    transactionCb: (operations: any) =>
-      addItemsWithTransaction({ operations, models: basicModels }),
-    getCb: checkIfItemExistsOnDb as any,
-    models: basicModels,
-    mainOperation: {
-      type: "insert",
-      category: body.category,
-      data: finalValuesWithId,
-      modelKey,
-    },
-    broadcastCb: broadcastCallback,
-    getConfigByCategoryCb,
-  });
-  const insertedItem = afterNewResult.resultValues;
-  const afterNewSideEffects = afterNewResult.sideEffects;
-
-  const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
-  if (allSideEffects.length > 0) {
-    await executeSideEffects(allSideEffects, {
-      itemData: insertedItem,
+    const beforeNewResult = await runConfigActions({
+      config: cfgForCat?.beforeNew,
+      values: { ...validatedValues, ...tenantId },
       user: userContext,
+      getCb: checkIfItemExistsOnDb as any,
       models: basicModels,
       broadcastCb: broadcastCallback,
+      getConfigByCategoryCb,
+      session,
     });
-  }
+    const finalValues = beforeNewResult.resultValues;
+    const beforeNewSideEffects = beforeNewResult.sideEffects;
 
-  return insertedItem;
+    const modelKey = cfgForCat?.data?.model;
+    const preGeneratedId = new ObjectId();
+    const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
+    const operationCallback = buildOperationCallback(session);
+
+    const afterNewResult = await runConfigActions({
+      config: cfgForCat?.afterNew,
+      values: finalValuesWithId,
+      user: userContext,
+      cb: operationCallback,
+      transactionCb: (operations: any, sess?: any) =>
+        addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
+      getCb: checkIfItemExistsOnDb as any,
+      models: basicModels,
+      mainOperation: {
+        type: "insert",
+        category: body.category,
+        data: finalValuesWithId,
+        modelKey,
+      },
+      broadcastCb: broadcastCallback,
+      getConfigByCategoryCb,
+      session,
+    });
+    const insertedItem = afterNewResult.resultValues;
+    const afterNewSideEffects = afterNewResult.sideEffects;
+
+    await session.commitTransaction();
+
+    // Side-effects execute AFTER commit (broadcasts, emails, jobs)
+    const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
+    if (allSideEffects.length > 0) {
+      await executeSideEffects(allSideEffects, {
+        itemData: insertedItem,
+        user: userContext,
+        models: basicModels,
+        broadcastCb: broadcastCallback,
+      });
+    }
+
+    return insertedItem;
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
 }
 
 export const POST = apiHandler({ POST: create });

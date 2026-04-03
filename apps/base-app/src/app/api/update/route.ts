@@ -6,6 +6,7 @@ import {
   addItemToDb,
   addItemsWithTransaction,
   checkIfItemExistsOnDb,
+  connectToDatabase,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -220,8 +221,9 @@ function buildHookBroadcastCallback(
 }
 
 // Handles insert/update dispatch for afterUpdate hooks
-function buildUpdateOperationCallback() {
+function buildUpdateOperationCallback(routeSession?: any) {
   return async (args: any) => {
+    const session = args.session ?? routeSession;
     if (args.isUpdate) {
       const { category, data, models, filter } = args;
       const modelKey = args.modelKey || category;
@@ -232,16 +234,18 @@ function buildUpdateOperationCallback() {
         data,
         models,
         modelKey,
+        session,
       });
     } else {
-      return await addItemToDb(args);
+      return await addItemToDb({ ...args, session });
     }
   };
 }
 
 // Handles insert/update dispatch for triggerParentHooks — also runs access mirroring for created items
-function buildParentHookOperationCallback(activeTenantConfigs: any) {
+function buildParentHookOperationCallback(activeTenantConfigs: any, routeSession?: any) {
   return async (args: any) => {
+    const session = args.session ?? routeSession;
     if (args.isUpdate) {
       const { category, data, models, filter } = args;
       const modelKey = args.modelKey || category;
@@ -252,9 +256,10 @@ function buildParentHookOperationCallback(activeTenantConfigs: any) {
         data,
         models,
         modelKey,
+        session,
       });
     } else {
-      const inserted = await addItemToDb(args);
+      const inserted = await addItemToDb({ ...args, session });
       const hookCategoryConfig = activeTenantConfigs[args.category];
       await runAccessMirroringHook(
         "create",
@@ -299,113 +304,144 @@ async function runUpdateLifecycle({
 }): Promise<any> {
   const userContext = buildUserContext(userToken, userTenant);
 
-  const beforeUpdateResult = await runConfigActions({
-    config: cfgForCat?.forms?.update?.beforeUpdate,
-    values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
-    changedFields,
-    user: userContext,
-    getCb: checkIfItemExistsOnDb as any,
-    models: basicModels,
-    broadcastCb: broadcastCallback,
-  });
-  const finalValues = beforeUpdateResult.resultValues;
-  const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
+  // Create a single session for the entire update lifecycle (atomic transaction)
+  const { client } = await connectToDatabase() as any;
+  const session = client.startSession();
 
-  const oldDoc = await checkIfItemExistsOnDb({
-    category: body.category,
-    data: { _id: body.id },
-    models: basicModels,
-    modelKey,
-  });
+  try {
+    session.startTransaction({
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
 
-  await updateItemFromDb({
-    id: body.id,
-    category: body.category,
-    data: finalValues,
-    models: basicModels,
-    modelKey,
-  });
+    const beforeUpdateResult = await runConfigActions({
+      config: cfgForCat?.forms?.update?.beforeUpdate,
+      values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
+      changedFields,
+      user: userContext,
+      getCb: checkIfItemExistsOnDb as any,
+      models: basicModels,
+      broadcastCb: broadcastCallback,
+      session,
+    });
+    const finalValues = beforeUpdateResult.resultValues;
+    const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
 
-  let updatedDoc: any = null;
-
-  if (cfgForCat?.forms?.update?.afterUpdate) {
-    updatedDoc = await checkIfItemExistsOnDb({
+    const oldDoc = await checkIfItemExistsOnDb({
       category: body.category,
       data: { _id: body.id },
       models: basicModels,
       modelKey,
+      session,
     });
 
-    if (updatedDoc) {
-      const operationCallback = buildUpdateOperationCallback();
-      const afterUpdateResult = await runConfigActions({
-        config: cfgForCat.forms.update.afterUpdate,
-        values: updatedDoc,
+    await updateItemFromDb({
+      id: body.id,
+      category: body.category,
+      data: finalValues,
+      models: basicModels,
+      modelKey,
+      session,
+    });
+
+    let updatedDoc: any = null;
+    let allSideEffects = [...beforeUpdateSideEffects];
+
+    if (cfgForCat?.forms?.update?.afterUpdate) {
+      updatedDoc = await checkIfItemExistsOnDb({
+        category: body.category,
+        data: { _id: body.id },
+        models: basicModels,
+        modelKey,
+        session,
+      });
+
+      if (updatedDoc) {
+        const operationCallback = buildUpdateOperationCallback(session);
+        const afterUpdateResult = await runConfigActions({
+          config: cfgForCat.forms.update.afterUpdate,
+          values: updatedDoc,
+          changedFields,
+          user: userContext,
+          cb: operationCallback,
+          transactionCb: (operations: any, sess?: any) =>
+            addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
+          getCb: checkIfItemExistsOnDb as any,
+          models: basicModels,
+          broadcastCb: broadcastCallback,
+          session,
+        });
+        allSideEffects.push(...afterUpdateResult.sideEffects);
+      }
+    }
+
+    await session.commitTransaction();
+
+    // Side-effects execute AFTER commit
+    if (allSideEffects.length > 0) {
+      if (!updatedDoc) {
+        updatedDoc = await checkIfItemExistsOnDb({
+          category: body.category,
+          data: { _id: body.id },
+          models: basicModels,
+          modelKey,
+        });
+      }
+      await executeSideEffects(allSideEffects, {
+        itemData: updatedDoc,
         changedFields,
         user: userContext,
-        cb: operationCallback,
-        transactionCb: (operations: any) =>
-          addItemsWithTransaction({ operations, models: basicModels }),
-        getCb: checkIfItemExistsOnDb as any,
         models: basicModels,
         broadcastCb: broadcastCallback,
       });
-      const allSideEffects = [
-        ...beforeUpdateSideEffects,
-        ...afterUpdateResult.sideEffects,
-      ];
-      if (allSideEffects.length > 0) {
-        await executeSideEffects(allSideEffects, {
-          itemData: updatedDoc,
-          changedFields,
-          user: userContext,
-          models: basicModels,
-          broadcastCb: broadcastCallback,
-        });
-      }
     }
-  }
 
-  if (!updatedDoc) {
-    updatedDoc = await checkIfItemExistsOnDb({
-      category: body.category,
-      data: { _id: body.id },
-      models: basicModels,
-      modelKey,
-    });
-  }
+    if (!updatedDoc) {
+      updatedDoc = await checkIfItemExistsOnDb({
+        category: body.category,
+        data: { _id: body.id },
+        models: basicModels,
+        modelKey,
+      });
+    }
 
-  if (updatedDoc) {
-    await runAccessMirroringHook(
-      "update",
-      updatedDoc,
-      body.category,
+    if (updatedDoc) {
+      await runAccessMirroringHook(
+        "update",
+        updatedDoc,
+        body.category,
+        cfgForCat,
+        basicModels,
+        Object.keys(validatedValues),
+        oldDoc,
+        activeTenantConfigs,
+      ).catch((err) =>
+        console.error(
+          `Failed to run access mirroring hook for ${body.category}:`,
+          err,
+        ),
+      );
+    }
+
+    await runTriggerParentHooks({
+      body,
+      userContext,
       cfgForCat,
-      basicModels,
-      Object.keys(validatedValues),
-      oldDoc,
       activeTenantConfigs,
-    ).catch((err) =>
-      console.error(
-        `Failed to run access mirroring hook for ${body.category}:`,
-        err,
-      ),
+      changedFields,
+      updatedDoc,
+      broadcastCallback,
+    }).catch((err) =>
+      console.error(`Failed to run parent hooks for ${body.category}:`, err),
     );
+
+    return updatedDoc;
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
   }
-
-  await runTriggerParentHooks({
-    body,
-    userContext,
-    cfgForCat,
-    activeTenantConfigs,
-    changedFields,
-    updatedDoc,
-    broadcastCallback,
-  }).catch((err) =>
-    console.error(`Failed to run parent hooks for ${body.category}:`, err),
-  );
-
-  return updatedDoc;
 }
 
 async function runTriggerParentHooks({
