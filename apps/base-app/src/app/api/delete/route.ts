@@ -1,7 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-ui";
 import { basicModels } from "@/data/models/models";
-import { checkIfItemExistsOnDb, addItemsWithTransaction } from "@moix197/db/server";
+import { checkIfItemExistsOnDb, addItemsWithTransaction, connectToDatabase } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
@@ -170,8 +170,27 @@ async function runDeleteLifecycle({
         }
     }
 
-    await addItemsWithTransaction({ operations: dbOperations, models: basicModels });
+    // Create a session for atomic delete operations
+    const { client } = await connectToDatabase() as any;
+    const session = client.startSession();
 
+    try {
+        session.startTransaction({
+            readConcern: { level: "snapshot" },
+            writeConcern: { w: "majority" },
+        });
+
+        await addItemsWithTransaction({ operations: dbOperations, models: basicModels, session });
+
+        await session.commitTransaction();
+    } catch (error) {
+        await session.abortTransaction();
+        throw error;
+    } finally {
+        session.endSession();
+    }
+
+    // Side-effects execute AFTER commit
     await broadcastItemEvent({
         event: "category:itemDeleted",
         category: body.category,

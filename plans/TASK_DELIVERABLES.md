@@ -581,7 +581,7 @@ Add `versions` as embedded `fieldList` with: version number, status badge, assig
 
 ---
 
-## Phase 5: Auto-Create Everything When Plan Is Applied
+## Phase 5: Auto-Create Everything When Plan Is Applied ✅ DONE
 
 The core automation. Plan application triggers all auto-creation. This can happen two ways:
 1. **During project creation** — if user selects a plan in the create form
@@ -605,7 +605,7 @@ Phase 5 is split into five sub-phases. Each is independently testable and verifi
 
 ---
 
-### Phase 5.1: Atomic Transaction Threading
+### Phase 5.1: Atomic Transaction Threading ✅ DONE
 
 Thread a single MongoDB `ClientSession` from the route entry point through all recursive `runConfigActions` calls. All inserts, updates, and reads within the chain use the same session. One commit after everything succeeds, one abort on any failure. This makes the entire hook chain truly atomic — no partial state, no recovery tracking needed.
 

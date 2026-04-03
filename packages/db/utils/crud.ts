@@ -6,11 +6,12 @@ import { flattenUpdateObject } from "@moix197/helpers";
 async function insertDocument(
     model: any,
     values: any,
-    errorMessage = "We couldn't create the new entry on the DB, please try again later"
+    errorMessage = "We couldn't create the new entry on the DB, please try again later",
+    session?: any
 ) {
     await connectToDatabase();
-    const newDocument = await new model(values);
-    const result = await newDocument.save();
+    const newDocument = new model(values);
+    const result = await newDocument.save(session ? { session } : undefined);
 
     if (!result) {
         throw new Error(errorMessage);
@@ -45,13 +46,15 @@ async function findSingleDocument(
     model: any,
     query = {},
     sort = {},
-    populate?: any
+    populate?: any,
+    session?: any
 ) {
     await connectToDatabase();
 
     let q = model.findOne(query);
     if (sort && Object.keys(sort).length) q = q.sort(sort);
     if (populate) q = q.populate(populate);
+    if (session) q = q.session(session);
 
     // ← plain JSON-ish object, no Mongoose internals
     const doc = await q.lean();
@@ -172,15 +175,20 @@ type TransactionResult =
 	| { err: true; error: Error };
 
 async function insertMultipleDocumentsWithTransaction(
-	operations: any[]
+	operations: any[],
+	externalSession?: any
 ): Promise<TransactionResult> {
-    const { client, db } = (await connectToDatabase()) as any;
-    const session = client.startSession();
+    const ownsSession = !externalSession;
+    const { client } = (await connectToDatabase()) as any;
+    const session = externalSession ?? client.startSession();
+
     try {
-        session.startTransaction({
-            readConcern: { level: "snapshot" },
-            writeConcern: { w: "majority" },
-        });
+        if (ownsSession) {
+            session.startTransaction({
+                readConcern: { level: "snapshot" },
+                writeConcern: { w: "majority" },
+            });
+        }
 
         let results = [];
         for (const operation of operations) {
@@ -242,15 +250,19 @@ async function insertMultipleDocumentsWithTransaction(
             }
         }
 
-        await session.commitTransaction();
-        session.endSession();
+        if (ownsSession) {
+            await session.commitTransaction();
+            session.endSession();
+        }
         return {
             err: false,
             results,
         };
     } catch (error) {
-        await session.abortTransaction();
-        session.endSession();
+        if (ownsSession) {
+            await session.abortTransaction();
+            session.endSession();
+        }
         return {
             err: true,
             error: error as Error,
