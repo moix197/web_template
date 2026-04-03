@@ -791,7 +791,7 @@ All 8 tests pass. Manual verification:
 
 ---
 
-### Phase 5.2: `newItemsFromArray` Hook Type (Pure Backend)
+### Phase 5.2: `newItemsFromArray` Hook Type (Pure Backend) ✅ DONE
 
 **No config or model changes.** This sub-phase implements the new hook type in isolation, testable entirely with unit tests. **Depends on Phase 5.1** — the new hook type inherits full atomicity from the session threading.
 
@@ -840,28 +840,49 @@ All 8 tests pass. No UI or config to verify — this is purely backend logic.
 
 ---
 
-### Phase 5.3: Model + Guard + Project Title Propagation
+### Phase 5.3: Model + First-Plan Guard + Project Title Propagation
 
-Model changes, idempotency guard, and project title propagation. All use existing hook types — no dependency on Phase 5.1.
+Model changes, first-plan guard, and project title propagation. All use existing hook types — no new code in `addValuesFromConfig.ts`, pure config. No dependency on Phase 5.1.
 
-#### 5.3A. `preventDuplicateCreate` guard
+#### 5.3A. First-plan guard in `afterNew`
 
-Add to `applied_plans.ts` `beforeNew`:
+**Business rule:** Tasks, shoot sessions, and deliverables are scaffolding — created once when the first plan is applied, then they live independently. Multiple plans per project are allowed, but only the first one triggers cascading creation. Changing, cancelling, or deleting a plan does NOT affect the scaffolding. There is no "reset" mechanism.
+
+Add an `addValue` hook at **index 0** of `applied_plans.ts` `afterNew` (before the existing relationship hook):
+
 ```typescript
+// GUARD: Must remain at index 0. Checks if any plan (any status) was ever
+// applied to this project. committedReadCb won't see the just-created plan
+// (uncommitted), so this only finds previously committed plans.
+// If found → _guard_existingPlanId is set → newItemsFromArray hooks are skipped.
+// If not found → first plan ever → cascading creation proceeds.
 {
-    type: "preventDuplicateCreate",
-    category: "applied_plans",
-    matchFields: {
-        tenantId: "tenantId",
-        scopeId: "scopeId",
-        planId: "planId",
-        status: "active",
-    },
-    errorMessage: "This plan is already applied to this project.",
+    type: "addValue",
+    fromDbValues: [
+        {
+            name: "applied_plans",
+            dynamicData: [{ key: "scopeId", value: "scopeId" }],
+            skipNotFound: true,
+            valuesToUse: [
+                { key: "_guard_existingPlanId", value: "_id" },
+            ],
+        },
+    ],
 },
 ```
 
-> The `category` field is required — the handler (line 991 of `addValuesFromConfig.ts`) reads `modType.category` to know which collection to query.
+> **Why this works:** `afterNew` runs after the applied_plan is already inserted but before the transaction commits. The `fromDbValues` lookup uses `committedReadCb` (plain `getCb` without session), which only sees committed data — NOT the just-created plan. So it answers "has any plan ever been committed to this project before?"
+
+> **No status filter:** The query has no `data: { status: "active" }` filter. ANY prior plan (active, cancelled, etc.) blocks re-creation. Scaffolding is created once and lives independently.
+
+> **Multiple plans still allowed:** This guard lives in `afterNew`, not `beforeNew`. The plan itself is already inserted by the time the guard runs. It only controls whether the `newItemsFromArray` hooks (Phase 5.4) fire. Every plan gets created and linked via its relationship — the guard only skips cascading creation.
+
+> **`_guard_existingPlanId` never reaches the DB:** It lives only in `resultValues` for conditional branching during `afterNew` execution. The applied_plan document was already inserted before `afterNew` runs.
+
+The `newItemsFromArray` hooks (wired in Phase 5.4) will use:
+```typescript
+condition: { path: "_guard_existingPlanId", exists: false },
+```
 
 #### 5.3B. Propagate project title for downstream task titles
 
@@ -894,7 +915,7 @@ insertedItemValues: {
 Also add `projectTitle` to `applied_plans` `forms.read.values` so it's available in `resultValues` for downstream hooks.
 
 **Files:**
-- `apps/base-app/src/data/config/applied_plans.ts` — `preventDuplicateCreate` in `beforeNew`, project title fetch in `fromDbValues`, `projectTitle` in `forms.read.values`
+- `apps/base-app/src/data/config/applied_plans.ts` — first-plan guard in `afterNew`, project title fetch in `fromDbValues`, `projectTitle` in `forms.read.values`
 - `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `projectTitle` field (String, optional)
 
 #### Phase 5.3 Tests
@@ -903,8 +924,8 @@ Also add `projectTitle` to `applied_plans` `forms.read.values` so it's available
 
 9. **`condition` check — present:** Hook with `condition: { path: "planId", exists: true }`, input has `planId` → hook fires
 10. **`condition` check — absent:** Same hook, input has no `planId` → hook skipped, no items created
-11. **Duplicate blocked:** Mock `getDataFromDb` returning an existing active applied_plan for same `scopeId` + `planId` → assert error thrown with `"This plan is already applied to this project."`
-12. **Category field required:** Assert that the `preventDuplicateCreate` hook config includes `category: "applied_plans"` — mock `getCb` and verify it receives the correct category
+11. **First-plan guard — skips when existing plan found:** Config with `addValue` guard at index 0 + `newItemsFromArray` with `condition: { path: "_guard_existingPlanId", exists: false }`. Mock `getCb` returns an existing plan for the `applied_plans` lookup → assert `newItemsFromArray` is skipped (transactionCb not called for sessions)
+12. **First-plan guard — fires when no existing plan:** Same config, mock `getCb` returns null for `applied_plans` lookup → assert `newItemsFromArray` fires, sessions created
 
 #### Phase 5.3 Verification
 
@@ -913,8 +934,10 @@ npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
 ```
 
 All 12 tests pass. Manual verification:
-- Create an applied_plan from the project detail page → `projectTitle` is populated from the project
-- Attempt to apply the same plan again → "This plan is already applied to this project." error
+- Apply first plan to a project → `projectTitle` populated, sessions/deliverables/tasks auto-created
+- Apply second plan → plan created + relationship linked, but no new sessions/deliverables/tasks
+- Cancel first plan, apply third → still no new scaffolding creation (cancelled plan still blocks)
+- Create project with plan selected → everything auto-created (first plan path)
 
 ---
 
@@ -926,14 +949,33 @@ This is where the automation comes alive. Wire the two `newItemsFromArray` hooks
 
 ```typescript
 afterNew: [
-    // Existing: relationship applied_plan → project (keep as-is)
+    // GUARD: Must remain at index 0. See Phase 5.3A for full explanation.
+    // Checks if any plan was ever applied to this project (any status).
+    // committedReadCb won't see the just-created plan (uncommitted).
+    {
+        type: "addValue",
+        fromDbValues: [
+            {
+                name: "applied_plans",
+                dynamicData: [{ key: "scopeId", value: "scopeId" }],
+                skipNotFound: true,
+                valuesToUse: [
+                    { key: "_guard_existingPlanId", value: "_id" },
+                ],
+            },
+        ],
+    },
+
+    // Existing: relationship applied_plan → project (keep as-is, no condition — always runs)
 
     // STEP 1: Create shoot_sessions from plan.includedSessions
+    // Only fires for the first plan ever applied (guard condition).
     // Each shoot_session's afterNew auto-creates a linked filming task
     // NOTE: shoot_sessions.beforeNew does NOT run — all required values are inlined here.
     //       If shoot_sessions.beforeNew is extended, update this hook in parallel.
     {
         type: "newItemsFromArray",
+        condition: { path: "_guard_existingPlanId", exists: false },
         category: "shoot_sessions",
         modelKey: "shoot_sessions",
         sourceFromDb: {
@@ -959,11 +1001,13 @@ afterNew: [
     },
 
     // STEP 2: Create applied_deliverables from plan.includedDeliverables
+    // Only fires for the first plan ever applied (guard condition).
     // Each deliverable's afterNew auto-creates a linked edit task
     // NOTE: applied_deliverables.beforeNew does NOT run — all required values are inlined here.
     //       If applied_deliverables.beforeNew is extended, update this hook in parallel.
     {
         type: "newItemsFromArray",
+        condition: { path: "_guard_existingPlanId", exists: false },
         category: "applied_deliverables",
         modelKey: "applied_deliverables",
         sourceFromDb: {
@@ -1014,7 +1058,7 @@ afterNew: [
 > **`_id` correctness in recursive `afterNew`:** When `triggerAfterHooks` fires for each auto-created deliverable, `result.data` (the inserted document) is passed as `values` to the recursive `runConfigActions` call. The `_id` in that data is the MongoDB `_id` of the inserted deliverable — not the parent applied_plan's `_id`. The `updateItem` hook in `applied_deliverables.afterNew` that pushes `{ version: 1, status: "draft" }` uses `filter: { _id: "_id" }`, which resolves to `resultValues._id` — the correct deliverable `_id`.
 
 **Files:**
-- `apps/base-app/src/data/config/applied_plans.ts` — two `newItemsFromArray` hooks in `afterNew`
+- `apps/base-app/src/data/config/applied_plans.ts` — first-plan guard (addValue at index 0) + two `newItemsFromArray` hooks with `condition` in `afterNew`
 
 #### Phase 5.4 Tests
 
@@ -1052,7 +1096,7 @@ All 19 tests pass. Manual verification:
 - Verify edit task titles contain the deliverable name (e.g., "Smith Wedding - Highlight Film")
 - Verify `appliedAt` is set on auto-created deliverables (visible in UI)
 - Verify each deliverable has `versions: [{ version: 1, status: "draft" }]`
-- Idempotency: apply the same plan again → "This plan is already applied to this project." error
+- Second plan: apply another plan → plan created + relationship linked, but NO new sessions/deliverables/tasks (guard skips cascading creation)
 - System plan (name-only entries, no `deliverableId`) → everything created correctly
 
 ---

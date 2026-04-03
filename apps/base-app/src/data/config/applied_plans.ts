@@ -58,7 +58,7 @@ const applied_plans = {
                 depositReceived: false,
             },
             fromDbValues: [
-                // Validate project exists
+                // Validate project exists + fetch title for downstream hooks
                 {
                     name: "projects",
                     dynamicData: [
@@ -68,7 +68,9 @@ const applied_plans = {
                         },
                     ],
                     skipNotFound: false,
-                    valuesToUse: [],
+                    valuesToUse: [
+                        { key: "projectTitle", value: "title" },
+                    ],
                 },
                 // Validate plan exists + enrich with snapshot data
                 {
@@ -115,6 +117,24 @@ const applied_plans = {
     ],
 
     afterNew: [
+        // GUARD: Must remain at index 0. Checks if any plan (any status) was ever
+        // applied to this project. committedReadCb won't see the just-created plan
+        // (uncommitted), so this only finds previously committed plans.
+        // If found → _guard_existingPlanId is set → newItemsFromArray hooks are skipped.
+        // If not found → first plan ever → cascading creation proceeds.
+        {
+            type: "addValue",
+            fromDbValues: [
+                {
+                    name: "applied_plans",
+                    dynamicData: [{ key: "scopeId", value: "scopeId" }],
+                    skipNotFound: true,
+                    valuesToUse: [
+                        { key: "_guard_existingPlanId", value: "_id" },
+                    ],
+                },
+            ],
+        },
         {
             type: "newItem",
             category: "relationships",
@@ -173,6 +193,7 @@ const applied_plans = {
                 { name: "appliedByDisplay" },
                 { name: "appliedAt" },
                 { name: "notes" },
+                { name: "projectTitle" },
             ],
         },
         create: {
