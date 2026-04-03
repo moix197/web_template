@@ -243,8 +243,8 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
         expect(updateCall![0].session).toBe(fakeSession);
     });
 
-    // Test 5: Reads use session (getCb wrapped with session)
-    it("passes session to getCb for fromDbValues lookups", async () => {
+    // Test 5: Committed reads do NOT use session (fromDbValues lookups)
+    it("does NOT pass session to getCb for fromDbValues lookups", async () => {
         const fakeSession = { id: "session_read" };
         const getCb = vi.fn().mockResolvedValue({
             _id: "project_1",
@@ -273,7 +273,36 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
             session: fakeSession,
         });
 
-        // getCb should have been called with session injected
+        // getCb should be called WITHOUT session (committed data reads)
+        expect(getCb).toHaveBeenCalled();
+        const callArgs = getCb.mock.calls[0][0];
+        expect(callArgs.session).toBeUndefined();
+    });
+
+    // Test 5b: Constraint guards DO use session (preventDuplicateCreate)
+    it("passes session to getCb for preventDuplicateCreate checks", async () => {
+        const fakeSession = { id: "session_constraint" };
+        const getCb = vi.fn().mockResolvedValue(null); // No duplicate found
+
+        const config = [
+            {
+                type: "preventDuplicateCreate",
+                category: "tasks",
+                matchFields: { tenantId: "tenantId", title: "title" },
+                errorMessage: "Duplicate task",
+            },
+        ];
+
+        await runConfigActions({
+            config,
+            values: { tenantId: "tenant_abc", title: "Test Task" },
+            user: fakeUser,
+            getCb,
+            models: fakeModels,
+            session: fakeSession,
+        });
+
+        // getCb should be called WITH session for constraint guards
         expect(getCb).toHaveBeenCalled();
         const callArgs = getCb.mock.calls[0][0];
         expect(callArgs.session).toBe(fakeSession);

@@ -322,7 +322,7 @@ async function runUpdateLifecycle({
       getCb: checkIfItemExistsOnDb as any,
       models: basicModels,
       broadcastCb: broadcastCallback,
-      session,
+      // No session — beforeUpdate is read-only (validation + value enrichment)
     });
     const finalValues = beforeUpdateResult.resultValues;
     const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;

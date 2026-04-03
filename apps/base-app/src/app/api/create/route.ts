@@ -251,7 +251,7 @@ async function runCreateLifecycle({
       models: basicModels,
       broadcastCb: broadcastCallback,
       getConfigByCategoryCb,
-      session,
+      // No session — beforeNew is read-only (validation + value enrichment)
     });
     const finalValues = beforeNewResult.resultValues;
     const beforeNewSideEffects = beforeNewResult.sideEffects;
