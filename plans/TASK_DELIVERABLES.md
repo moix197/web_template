@@ -601,13 +601,199 @@ Both paths create an `applied_plan`, which triggers the same `afterNew` hooks.
 >
 > **Sync obligation:** If `shoot_sessions.beforeNew` or `applied_deliverables.beforeNew` are ever extended with new required field logic, the `newItemsFromArray` hook configs in `applied_plans.ts` must be updated in parallel. Add a comment in the config noting this.
 
-Phase 5 is split into four sub-phases. Each is independently testable and verifiable before moving to the next.
+Phase 5 is split into five sub-phases. Each is independently testable and verifiable before moving to the next.
 
 ---
 
-### Phase 5.1: `newItemsFromArray` Hook Type (Pure Backend)
+### Phase 5.1: Atomic Transaction Threading
 
-**No config or model changes.** This sub-phase implements the new hook type in isolation, testable entirely with unit tests.
+Thread a single MongoDB `ClientSession` from the route entry point through all recursive `runConfigActions` calls. All inserts, updates, and reads within the chain use the same session. One commit after everything succeeds, one abort on any failure. This makes the entire hook chain truly atomic — no partial state, no recovery tracking needed.
+
+> **Why now:** The current mechanism creates a new MongoDB session per recursive `transactionCb` call. Each level commits independently. If shoot_sessions are created (level 1 commits) but a filming task fails (level 2), we get orphaned records. Making this atomic before building `newItemsFromArray` means the new hook type inherits full atomicity automatically.
+>
+> **Bonus fixes:** This also resolves two pre-existing bugs:
+> - Broadcasts fire inside `runConfigActions` before the transaction commits — subscribers who re-fetch immediately see nothing. Fixed by deferring broadcasts to side-effects.
+> - Recursive `runConfigActions` calls discard their return value (line 1351), silently dropping `scheduleJob` and `broadcastRefetch` side-effects from depth > 1. Fixed by capturing and bubbling the return.
+
+#### 5.1A. `packages/db/utils/crud.ts` — Accept external session
+
+`insertMultipleDocumentsWithTransaction` gains an optional `externalSession` parameter. An `ownsSession` flag controls lifecycle:
+
+```typescript
+async function insertMultipleDocumentsWithTransaction(
+    operations: any[],
+    externalSession?: ClientSession
+): Promise<TransactionResult> {
+    const ownsSession = !externalSession;
+    const { client } = (await connectToDatabase()) as any;
+    const session = externalSession ?? client.startSession();
+
+    try {
+        if (ownsSession) {
+            session.startTransaction({
+                readConcern: { level: "snapshot" },
+                writeConcern: { w: "majority" },
+            });
+        }
+
+        // ... existing operation execution (unchanged, already uses session) ...
+
+        if (ownsSession) {
+            await session.commitTransaction();
+            session.endSession();
+        }
+        return { err: false, results };
+    } catch (error) {
+        if (ownsSession) {
+            await session.abortTransaction();
+            session.endSession();
+        }
+        return { err: true, error: error as Error };
+    }
+}
+```
+
+When `externalSession` is provided, the function executes operations but never commits, aborts, or ends the session. Existing callers pass nothing → `ownsSession = true` → identical to today.
+
+Also add `session` to `findSingleDocument` for read-your-writes consistency (a `fromDbValues` lookup at depth 2 can see documents inserted at depth 1):
+```typescript
+async function findSingleDocument(model, filter, populate?, session?) {
+    let query = model.findOne(filter);
+    if (populate) query = query.populate(populate);
+    if (session) query = query.session(session);
+    return query.lean();
+}
+```
+
+Also add `session` to `insertDocument` — this is the final write point for `addItemToDb`. Mongoose's `.save({ session })` is how you enlist a single-document save in a transaction:
+```typescript
+async function insertDocument(model, values, errorMessage?, session?) {
+    await connectToDatabase();
+    const newDocument = new model(values);
+    const result = await newDocument.save({ session });
+    ...
+}
+```
+
+#### 5.1B. `packages/db/server/crud.ts` — Pass session through
+
+Add optional `session` parameter to `addItemsWithTransaction`, `updateItemFromDb`, `checkIfItemExistsOnDb`, and `addItemToDb`. Each passes it to the underlying function. `updateDocument` already accepts `session` — just connecting the wire. `addItemToDb` needs it because `buildOperationCallback` in the routes calls it for non-update ops.
+
+#### 5.1C. `packages/server-helpers/addValuesFromConfig.ts` — Thread session
+
+Add `session?: ClientSession` to the `runConfigActions` options interface. 8 touch-points:
+
+1. **Insert batch** (~line 1277): `transactionCb(insertOps)` → `transactionCb(insertOps, session)`
+2. **Update ops** (~line 1401): `cb({..., isUpdate: true})` → `cb({..., isUpdate: true, session})`
+3. **Recursive `afterNew` calls** (~line 1351): add `session` to recursive options + capture return value to bubble side-effects:
+   ```typescript
+   const recursiveResult = await runConfigActions({
+       ..., session, executionDepth: depth + 1,
+   });
+   sideEffects.push(...(recursiveResult.sideEffects || []));
+   ```
+4. **Single-op fallback path** (~line 1461): pass `session` to `cb()` calls
+5. **`getCb` calls** (used for `fromDbValues` lookups, `preventDuplicateCreate` queries, and `newItemsFromArray` `sourceFromDb` fetches): pass `session` so reads see uncommitted inserts from earlier in the same transaction (read-your-writes consistency) and use the transaction's snapshot isolation
+6. **`atomicVersionCreate`** (~line 1129): calls `model.findOneAndUpdate(...)` directly — must pass `{ session }` as an option. This is a raw DB write that currently commits independently and would escape the transaction.
+7. **`ensureSingleDefault`** (~line 1205): calls `model.updateMany(...)` directly — must pass `{ session }`. Without this, clearing the previous default commits even if the main insert fails and the transaction aborts.
+8. **`validateItemsLimit`** (~line 963): calls `model.countDocuments(...)` without session — must chain `.session(session)` for snapshot-isolated reads within the transaction.
+
+**Broadcast deferral:** Convert all `await broadcastCb(...)` calls inside `runConfigActions` to `sideEffects.push({ type: "broadcast", ... })`. There are **4 call sites** that must be converted:
+- ~line 1313: broadcasts for inserted items (transactionCb path)
+- ~line 1420: broadcasts for updated items (transactionCb path)
+- ~line 1469: broadcasts for inserted items (single-op fallback path)
+- ~line 1506: broadcasts for updated items (single-op fallback path)
+
+Add a `"broadcast"` case to `executeSideEffects` that calls the `broadcastCb` from context. Broadcasts fire after the transaction commits.
+
+#### 5.1D. Route files — Create session at entry point
+
+**`apps/base-app/src/app/api/create/route.ts`:**
+```typescript
+const { client } = await connectToDatabase();
+const session = client.startSession();
+
+try {
+    session.startTransaction({
+        readConcern: { level: "snapshot" },
+        writeConcern: { w: "majority" },
+    });
+
+    const beforeNewResult = await runConfigActions({ ..., session });
+    const operationCallback = buildOperationCallback(session);
+
+    const afterNewResult = await runConfigActions({
+        ...,
+        cb: operationCallback,
+        transactionCb: (operations, sess) =>
+            addItemsWithTransaction({ operations, models: basicModels, session: sess }),
+        session,
+    });
+
+    await session.commitTransaction();
+
+    // Side-effects and broadcasts execute AFTER commit
+    await executeSideEffects([...beforeNewSideEffects, ...afterNewSideEffects], ...);
+
+    return insertedItem;
+} catch (error) {
+    await session.abortTransaction();
+    throw error;
+} finally {
+    session.endSession();
+}
+```
+
+`buildOperationCallback` gains a `session` closure:
+```typescript
+function buildOperationCallback(session?: ClientSession) {
+    return async (args: any) => {
+        if (args.isUpdate) {
+            return await updateItemFromDb({ ..., session: args.session ?? session });
+        }
+        return await addItemToDb({ ...args, session: args.session ?? session });
+    };
+}
+```
+
+Apply the same pattern to **`update/route.ts`** and **`delete/route.ts`**.
+
+**Files:**
+- `packages/db/utils/crud.ts` — `insertMultipleDocumentsWithTransaction` accepts optional `externalSession`, `findSingleDocument` accepts optional `session`, `insertDocument` accepts optional `session` (passes to `.save({ session })`)
+- `packages/db/server/crud.ts` — `addItemsWithTransaction`, `updateItemFromDb`, `checkIfItemExistsOnDb`, `addItemToDb` gain optional `session`
+- `packages/server-helpers/addValuesFromConfig.ts` — `runConfigActions` gains `session`, threads to all callbacks/recursive calls, bubbles side-effects, defers broadcasts
+- `apps/base-app/src/app/api/create/route.ts` — session lifecycle (try/commit/catch/abort/finally), `buildOperationCallback` forwards session
+- `apps/base-app/src/app/api/update/route.ts` — same session pattern
+- `apps/base-app/src/app/api/delete/route.ts` — same session pattern
+
+#### Phase 5.1 Tests
+
+**File:** `packages/server-helpers/src/__tests__/atomicTransactions.test.ts` (NEW)
+
+1. **Session passed to `insertMultipleDocumentsWithTransaction`:** External session provided → no new session created, no commit/abort called by the function
+2. **Session NOT passed (backward compat):** No session → function creates own session, commits on success, aborts on failure (existing behavior)
+3. **Session threaded through recursive `runConfigActions`:** Mock `transactionCb`, verify it receives the same session at depth 0, 1, and 2
+4. **Updates use session:** Mock `cb`, verify `session` is present in the args when `isUpdate: true`
+5. **Reads use session:** Mock `getCb`, verify `session` is passed for `fromDbValues` lookups
+6. **All-or-nothing on failure:** Simulate failure at depth 2 → assert session `abortTransaction` called, no documents persisted at any depth
+7. **Side-effects bubble from recursive calls:** Recursive `runConfigActions` returns side-effects → parent merges them → route receives all side-effects from all depths
+8. **Broadcasts deferred to after commit:** No `broadcastCb` called during `runConfigActions` execution → all broadcast side-effects collected and executed after `session.commitTransaction()`
+
+#### Phase 5.1 Verification
+
+```bash
+npx vitest run packages/server-helpers/src/__tests__/atomicTransactions.test.ts
+```
+
+All 8 tests pass. Manual verification:
+- Create a project with existing hook chain (wedding + membership) → works identically to before
+- Existing tests pass: `npx vitest run packages/server-helpers/`
+
+---
+
+### Phase 5.2: `newItemsFromArray` Hook Type (Pure Backend)
+
+**No config or model changes.** This sub-phase implements the new hook type in isolation, testable entirely with unit tests. **Depends on Phase 5.1** — the new hook type inherits full atomicity from the session threading.
 
 **File:** `packages/server-helpers/addValuesFromConfig.ts`
 
@@ -620,22 +806,7 @@ This is the largest net-new backend implementation in the plan. It is a new hook
 4. **User context forwarding** — must pass `user`/`userTenant` into every sub-hook for tenant isolation.
 5. **`triggerAfterHooks` support** — after each item is created, trigger its `afterNew` hooks (which create linked tasks, relationships, etc.).
 
-**Transaction behavior — per-level atomic, NOT full-tree atomic:**
-
-> **Important:** The current `runConfigActions` implementation commits each recursive level in an independent transaction. Each `triggerAfterHooks` call starts a new transaction after the parent level has already committed. This means:
-> ```
-> applied_plan inserted (transaction A commits)
->   → shoot_sessions inserted (transaction B commits)
->     → filming tasks inserted (transaction C commits)
->   → applied_deliverables inserted (transaction D commits)
->     → edit tasks inserted (transaction E commits)
-> ```
-> If transaction D commits but E fails, you get a deliverable with no linked edit task. The error propagates upward but does NOT roll back already-committed parent transactions.
-
-**Design decision: accept eventual consistency.**
-- The `newItemsFromArray` hook creates all sessions (or all deliverables) atomically within ONE transaction at its level. This is the meaningful guarantee.
-- If a downstream `triggerAfterHooks` fails (e.g., a task fails to create), the session/deliverable exists but the linked task does not. This is a recoverable state — the user can create the missing task manually from the UI, or trigger a "re-apply plan" action.
-- The `generationStatus` field on `applied_plan` (added in Phase 5.2) tracks whether all child items were created successfully.
+**Full-tree atomic:** Thanks to Phase 5.1, the entire recursive chain — `newItemsFromArray` creating shoot_sessions, their `afterNew` creating filming tasks, etc. — runs within a single MongoDB session. If any item fails at any depth, the entire chain aborts and nothing persists.
 
 **Where it lives in `runConfigActions`:** Add as a new case in the operation-type switch, after `newItem`. The handler:
 1. Resolves `sourceFromDb` → fetches plan, extracts array
@@ -646,7 +817,7 @@ This is the largest net-new backend implementation in the plan. It is a new hook
 
 **`modifiedValues` support:** The `newItemsFromArray` hook must support `modifiedValues` (same as `addValue` hooks). This is needed for computed values like `appliedAt` (using rule `"now"`). The existing `ruleFunctions` map already has `now: () => new Date()` (line 99). Apply `modifiedValues` after merging static/inserted/array values, before pushing to `dbOperations`.
 
-#### Phase 5.1 Tests
+#### Phase 5.2 Tests
 
 **File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (NEW)
 
@@ -657,9 +828,9 @@ This is the largest net-new backend implementation in the plan. It is a new hook
 5. **Empty array:** Source array is `[]` → no items created, no errors, no calls to `addItemToDb`
 6. **`sourceFromDb` resolution:** Mock `getDataFromDb` returning a plan with `includedSessions: [{kind:"full", label:"Wedding Day", count:1}]`, assert correct array extracted and iterated
 7. **User context forwarding:** Assert `userTenant` object passed through to every sub-hook call for tenant isolation
-8. **Error in sub-item:** One `addItemToDb` call throws → error propagates, previously created items in batch are NOT rolled back (per-level atomic behavior)
+8. **Error in sub-item:** One `addItemToDb` call throws → entire chain aborts, no documents persisted at any depth (full atomic via Phase 5.1)
 
-#### Phase 5.1 Verification
+#### Phase 5.2 Verification
 
 ```bash
 npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
@@ -669,11 +840,11 @@ All 8 tests pass. No UI or config to verify — this is purely backend logic.
 
 ---
 
-### Phase 5.2: Model + Guard + Project Title Propagation
+### Phase 5.3: Model + Guard + Project Title Propagation
 
 Model changes, idempotency guard, and project title propagation. All use existing hook types — no dependency on Phase 5.1.
 
-#### 5.2A. `preventDuplicateCreate` guard
+#### 5.3A. `preventDuplicateCreate` guard
 
 Add to `applied_plans.ts` `beforeNew`:
 ```typescript
@@ -692,22 +863,7 @@ Add to `applied_plans.ts` `beforeNew`:
 
 > The `category` field is required — the handler (line 991 of `addValuesFromConfig.ts`) reads `modType.category` to know which collection to query.
 
-#### 5.2B. `generationStatus` field on `AppliedPlan` model
-
-```typescript
-generationStatus: {
-    type: String,
-    enum: ["pending", "complete", "partial_failure"],
-    default: "pending",
-},
-```
-
-**How it gets updated:**
-- Set to `"pending"` on creation (model default).
-- Set to `"complete"` by a **terminal `updateItem` hook** at the end of `applied_plans.afterNew` (wired in Phase 5.3). This hook only executes if all preceding hooks succeed — any error in prior hooks aborts the remaining hooks and propagates upward.
-- Set to `"partial_failure"` by the **create route's error handler** (wired in Phase 5.4).
-
-#### 5.2C. Propagate project title for downstream task titles
+#### 5.3B. Propagate project title for downstream task titles
 
 When `newItemsFromArray` creates shoot_sessions and applied_deliverables, those items' `afterNew` hooks build task titles using `{projectTitle}` (e.g., `"Smith Wedding - Wedding Day - shoot session"`). Since `beforeNew` doesn't run for hook-created items, `projectTitle` must flow from the applied_plan's own `resultValues`.
 
@@ -725,7 +881,7 @@ When `newItemsFromArray` creates shoot_sessions and applied_deliverables, those 
 },
 ```
 
-**Path B — From project creation:** `applied_plans.beforeNew` does NOT run. The `videography_projects.afterNew` hook must pass the title through (wired in Phase 5.4):
+**Path B — From project creation:** `applied_plans.beforeNew` does NOT run. The `videography_projects.afterNew` hook must pass the title through (wired in Phase 5.5):
 ```typescript
 // In videography_projects.ts afterNew, the applied_plans newItem hook:
 insertedItemValues: {
@@ -739,9 +895,9 @@ Also add `projectTitle` to `applied_plans` `forms.read.values` so it's available
 
 **Files:**
 - `apps/base-app/src/data/config/applied_plans.ts` — `preventDuplicateCreate` in `beforeNew`, project title fetch in `fromDbValues`, `projectTitle` in `forms.read.values`
-- `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `generationStatus` field + `projectTitle` field (String, optional)
+- `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `projectTitle` field (String, optional)
 
-#### Phase 5.2 Tests
+#### Phase 5.3 Tests
 
 **File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
 
@@ -750,21 +906,21 @@ Also add `projectTitle` to `applied_plans` `forms.read.values` so it's available
 11. **Duplicate blocked:** Mock `getDataFromDb` returning an existing active applied_plan for same `scopeId` + `planId` → assert error thrown with `"This plan is already applied to this project."`
 12. **Category field required:** Assert that the `preventDuplicateCreate` hook config includes `category: "applied_plans"` — mock `getCb` and verify it receives the correct category
 
-#### Phase 5.2 Verification
+#### Phase 5.3 Verification
 
 ```bash
 npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
 ```
 
 All 12 tests pass. Manual verification:
-- Create an applied_plan from the project detail page → `generationStatus` defaults to `"pending"`, `projectTitle` is populated from the project
+- Create an applied_plan from the project detail page → `projectTitle` is populated from the project
 - Attempt to apply the same plan again → "This plan is already applied to this project." error
 
 ---
 
-### Phase 5.3: Wire Up the `afterNew` Hook Chain
+### Phase 5.4: Wire Up the `afterNew` Hook Chain
 
-This is where the automation comes alive. Wire the two `newItemsFromArray` hooks + the terminal `generationStatus` update into `applied_plans.afterNew`. **Depends on Phase 5.1 + 5.2.**
+This is where the automation comes alive. Wire the two `newItemsFromArray` hooks into `applied_plans.afterNew`. **Depends on Phase 5.1 + 5.2 + 5.3.**
 
 #### Hook config in `applied_plans.ts` afterNew
 
@@ -837,14 +993,6 @@ afterNew: [
             { name: "appliedAt", rule: "now" },
         ],
     },
-
-    // STEP 3: Mark generation as complete (only runs if all above succeeded)
-    {
-        type: "updateItem",
-        category: "applied_plans",
-        filter: { _id: "_id" },
-        staticValues: { generationStatus: "complete" },
-    },
 ],
 ```
 
@@ -857,18 +1005,18 @@ afterNew: [
 
 > **Hook chaining depth:** Plan afterNew → creates shoot_session → shoot_session afterNew → creates task → task afterNew → creates relationships. The depth guard in `runConfigActions` is `depth > 3` (4 levels: 0, 1, 2, 3). This chain uses at most 3 levels (0: applied_plan, 1: shoot_session, 2: task/relationship). Within limits.
 
-> **Per-level atomicity:** Each level commits independently. If shoot_sessions are created (level 1 commits) but a filming task fails (level 2), the shoot_sessions exist without tasks. The `generationStatus` field on the applied_plan tracks this state — it stays `"pending"` (the terminal `updateItem` to `"complete"` never ran).
+> **Full-tree atomicity:** Thanks to Phase 5.1, the entire recursive chain runs within a single MongoDB session. If any item fails at any depth, the entire chain aborts and nothing persists. No partial state is possible, so no recovery tracking is needed.
 
-> **`projectTitle` flow:** The title is fetched by `applied_plans.beforeNew` (direct-from-UI path) or passed via `insertedItemValues` from `videography_projects.afterNew` (project-creation path, wired in Phase 5.4). Either way, it's available in `resultValues` when the `newItemsFromArray` hooks run, and forwarded to child items via `insertedItemValues: { projectTitle: "projectTitle" }`. The child items' `afterNew` hooks then use it for task title interpolation.
+> **`projectTitle` flow:** The title is fetched by `applied_plans.beforeNew` (direct-from-UI path) or passed via `insertedItemValues` from `videography_projects.afterNew` (project-creation path, wired in Phase 5.5). Either way, it's available in `resultValues` when the `newItemsFromArray` hooks run, and forwarded to child items via `insertedItemValues: { projectTitle: "projectTitle" }`. The child items' `afterNew` hooks then use it for task title interpolation.
 
 > **`appliedAt` on deliverables:** Set via `modifiedValues: [{ name: "appliedAt", rule: "now" }]` using the existing `ruleFunctions.now` (line 99 of `addValuesFromConfig.ts`). This produces a fresh `new Date()` at execution time, avoiding the module-load-time bug that `staticValues: { appliedAt: new Date() }` would cause.
 
 > **`_id` correctness in recursive `afterNew`:** When `triggerAfterHooks` fires for each auto-created deliverable, `result.data` (the inserted document) is passed as `values` to the recursive `runConfigActions` call. The `_id` in that data is the MongoDB `_id` of the inserted deliverable — not the parent applied_plan's `_id`. The `updateItem` hook in `applied_deliverables.afterNew` that pushes `{ version: 1, status: "draft" }` uses `filter: { _id: "_id" }`, which resolves to `resultValues._id` — the correct deliverable `_id`.
 
 **Files:**
-- `apps/base-app/src/data/config/applied_plans.ts` — two `newItemsFromArray` hooks + `generationStatus` terminal update in `afterNew`
+- `apps/base-app/src/data/config/applied_plans.ts` — two `newItemsFromArray` hooks in `afterNew`
 
-#### Phase 5.3 Tests
+#### Phase 5.4 Tests
 
 **File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
 
@@ -877,8 +1025,7 @@ afterNew: [
     - 2 `addItemToDb` calls for filming tasks (triggered by shoot_sessions `afterNew`, with `title` containing `projectTitle`)
     - 2 `addItemToDb` calls for applied_deliverables (with `status: "draft"`, `currentVersion: 1`, `appliedAt` as Date, `tenantId`, `scopeId`, `deliverableName`, `projectTitle`)
     - 2 `addItemToDb` calls for edit tasks (triggered by applied_deliverables `afterNew`, with `title` containing `projectTitle` and `deliverableName`)
-    - 1 `updateItemFromDb` call for `generationStatus: "complete"` on the applied_plan
-    - Total: 8 inserts + 1 update + relationship inserts
+    - Total: 8 inserts + relationship inserts
 
 14. **`_id` correctness in recursive context:** Auto-create a deliverable via `newItemsFromArray` → its `afterNew` runs `updateItem` with `filter: { _id: "_id" }` → assert the filter resolves to the **deliverable's** `_id`, not the applied_plan's `_id`
 
@@ -888,11 +1035,11 @@ afterNew: [
 
 17. **Versions push on auto-created deliverables:** Create deliverable via `newItemsFromArray` → its `afterNew` pushes `{ version: 1, status: "draft" }` to `versions` array → assert `updateItem` called with correct `$push` and correct deliverable `_id`
 
-18. **`generationStatus` stays pending on partial failure:** Simulate deliverable `afterNew` throwing mid-chain → assert `generationStatus` terminal `updateItem` to `"complete"` was NOT called (error aborted remaining hooks)
+18. **All-or-nothing on failure:** Simulate deliverable `afterNew` throwing mid-chain → assert session `abortTransaction` called, no documents persisted at any depth (full atomic via Phase 5.1)
 
 19. **System plan (no `deliverableId`):** Plan entry with `{ name: "Highlight Film" }` (no `deliverableId`) → deliverable created with `deliverableName: "Highlight Film"` and `deliverableId: undefined` → no error (field is optional on model)
 
-#### Phase 5.3 Verification
+#### Phase 5.4 Verification
 
 ```bash
 npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
@@ -905,17 +1052,18 @@ All 19 tests pass. Manual verification:
 - Verify edit task titles contain the deliverable name (e.g., "Smith Wedding - Highlight Film")
 - Verify `appliedAt` is set on auto-created deliverables (visible in UI)
 - Verify each deliverable has `versions: [{ version: 1, status: "draft" }]`
-- Verify `generationStatus` is `"complete"` on the applied_plan
 - Idempotency: apply the same plan again → "This plan is already applied to this project." error
 - System plan (name-only entries, no `deliverableId`) → everything created correctly
 
 ---
 
-### Phase 5.4: Project Creation Path + Route Error Handler
+### Phase 5.5: Project Creation Path
 
-Add the optional plan selector to the project create form and the route-level partial failure handler. **Depends on Phase 5.3** (the `afterNew` chain must be wired for the project-creation path to trigger it).
+Add the optional plan selector to the project create form. **Depends on Phase 5.4** (the `afterNew` chain must be wired for the project-creation path to trigger it).
 
-#### 5.4A. Add optional plan selector to project create form
+> **Hard blocker: Phase 5.1D must be in place.** The all-or-nothing rollback described below (project + applied_plan + sessions + deliverables + tasks) only works if the `create/route.ts` already wraps the entire lifecycle in a single session (5.1D). Without it, the project's own insert commits via a separate internal session before the applied_plan chain fires — a failure mid-chain would leave an orphaned project.
+
+#### 5.5A. Add optional plan selector to project create form
 
 In `videography_projects.ts`, add to `forms.create.values`:
 ```typescript
@@ -932,7 +1080,7 @@ In `videography_projects.ts`, add to `forms.create.values`:
 },
 ```
 
-#### 5.4B. Conditional `afterNew` hook on project creation
+#### 5.5B. Conditional `afterNew` hook on project creation
 
 In `videography_projects.ts` `afterNew`, add a **conditional** hook that creates an `applied_plan` if `planId` is present:
 ```typescript
@@ -961,41 +1109,20 @@ In `videography_projects.ts` `afterNew`, add a **conditional** hook that creates
 
 > **Conditional hook:** The `condition: { path: "planId", exists: true }` check is already implemented in `addValuesFromConfig.ts` (lines 576–597). No new code needed.
 
-> **Hook chain:** Project afterNew → creates applied_plan (with `triggerAfterHooks`) → applied_plan afterNew runs → creates shoot_sessions + deliverables → each creates its linked task.
+> **Hook chain:** Project afterNew → creates applied_plan (with `triggerAfterHooks`) → applied_plan afterNew runs → creates shoot_sessions + deliverables → each creates its linked task. The entire chain is fully atomic via Phase 5.1 — if any item fails at any depth, the entire chain (including the project itself) aborts and nothing persists.
 
 > **`beforeNew` does NOT run for the applied_plan in this path.** When `videography_projects.afterNew` creates an applied_plan via `newItem`, the data goes through `addItemToDb` directly. The `newItem` hook config must include all values that `applied_plans.beforeNew` would set (status, appliedBy, etc.), which it does via `staticValues` and `userValues` above. The pricing snapshot (`basePrice`, `planName`, etc.) that `applied_plans.beforeNew` fetches from the `plans` collection via `fromDbValues` is **not replicated** in this hook — it only applies when the user creates an applied_plan directly from the UI. For the project-creation path, pricing is not needed at insert time since the user can configure it later from the applied_plan detail page.
 
-#### 5.4C. Route-level partial failure handler
-
-In `apps/base-app/src/app/api/create/route.ts`, after the `afterNew` hooks throw, catch the error and update the applied_plan's `generationStatus`:
-
-```typescript
-// Targeted catch — only for applied_plans category.
-// If afterNew throws, the applied_plan was already inserted (committed).
-// Mark it as partial_failure so the user can see and retry.
-if (category === "applied_plans" && insertedItemId) {
-    await updateItemFromDb({
-        category: "applied_plans",
-        data: { generationStatus: "partial_failure" },
-        filter: { _id: insertedItemId },
-        models,
-    });
-}
-```
-
-> **Why route-level?** The hook processor doesn't know the concept of a "parent" document that should be marked on failure. The route knows the category and has the inserted `_id`, making it the natural place for this targeted recovery logic.
-
 **Files:**
 - `apps/base-app/src/data/config/videography_projects.ts` — `planId` in create form + conditional `newItem` hook in `afterNew`
-- `apps/base-app/src/app/api/create/route.ts` — partial failure handler for `generationStatus`
 
-#### Phase 5.4 Tests
+#### Phase 5.5 Tests
 
 **File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
 
-20. **Partial failure sets `generationStatus`:** Mock `afterNew` hooks throwing after applied_plan is inserted → assert the route updates the applied_plan's `generationStatus` to `"partial_failure"` before returning the error
+20. **All-or-nothing on project creation with plan:** Mock a hook failure during the applied_plan's `afterNew` chain → assert session `abortTransaction` called, no project, no applied_plan, no sessions, no deliverables, no tasks persisted — everything rolls back
 
-#### Phase 5.4 Verification
+#### Phase 5.5 Verification
 
 ```bash
 npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
@@ -1045,7 +1172,7 @@ Document:
 - **`shoot_sessions` category:** Purpose (standalone calendar containers extracted from `weddings.segments[]`), relationship to projects, `stops[]` data model, auto-filming-task creation behavior
 - **`applied_deliverables` updates:** `assignedTo` field with display snapshot, versioning workflow (`draft → sent → revision → approved`), auto-edit-task creation via `afterNew`
 - **`plans` updates:** `includedSessions` and `includedDeliverables` arrays, how plan templates define what gets auto-generated
-- **`applied_plans` updates:** `newItemsFromArray` hook chain, `generationStatus` field for recovery tracking, `preventDuplicateCreate` idempotency guard
+- **`applied_plans` updates:** `newItemsFromArray` hook chain, `preventDuplicateCreate` idempotency guard, fully atomic hook chain via session threading
 - **Full auto-generation flow diagram:**
   ```
   Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → Tasks
@@ -1063,9 +1190,10 @@ Document:
   - `newItem` — create a single related item in another category
   - `updateItem` — update a related item matching a filter
   - `scheduleJob` — enqueue a background job via BullMQ
-  - `newItemsFromArray` **(NEW)** — iterate an array from a source document, create one item per entry (or N per entry via `repeatByField`). Config shape: `sourceFromDb`, `arrayEntryValues`, `repeatByField`, `triggerAfterHooks`. Per-level atomic behavior (each recursive level commits independently). Error handling: partial failures tracked via parent's `generationStatus`
+  - `newItemsFromArray` **(NEW)** — iterate an array from a source document, create one item per entry (or N per entry via `repeatByField`). Config shape: `sourceFromDb`, `arrayEntryValues`, `repeatByField`, `triggerAfterHooks`. Full-tree atomic behavior via session threading (Phase 5.1) — if any item fails at any depth, the entire chain aborts
   - `preventDuplicateCreate` **(NEW)** — idempotency guard that checks for existing records before insert. Config shape: `matchFields`, `errorMessage`
-  - `condition` check **(NEW, if added)** — `{ path, exists }` syntax to conditionally skip a hook when a field is absent
+  - `condition` check **(EXISTING)** — `{ path, exists }` and `{ path, equals }` syntax to conditionally skip a hook when a field is absent or doesn't match
+  - **Atomic transaction threading** **(NEW)** — `runConfigActions` accepts optional `session` parameter. When provided, all inserts, updates, and reads use the same MongoDB session. Routes create the session, start a transaction, and commit/abort at the boundary. Broadcasts deferred to side-effects (fire after commit). Recursive calls bubble side-effects to the parent.
 
 ---
 
@@ -1075,14 +1203,15 @@ Document:
 2. **Phase 2** (standalone) — Create `shoot_sessions` collection, model, config, hooks + clean up Wedding model + 2E tests
 3. **Phase 3** (standalone) — Add `assignedTo` to Applied Deliverables + auto-create edit tasks + 3D tests
 4. **Phase 4** (depends on Phase 3) — Deliverable versioning + 4F tests
-5. **Phase 5.1** (standalone) — `newItemsFromArray` hook type in `addValuesFromConfig.ts` + unit tests 1–8
-6. **Phase 5.2** (standalone) — Model changes (`generationStatus`, `projectTitle`) + `preventDuplicateCreate` guard + project title in `beforeNew` + tests 9–12
-7. **Phase 5.3** (depends on 1 + 2 + 3 + 5.1 + 5.2) — Wire `newItemsFromArray` hooks in `applied_plans.afterNew` + integration tests 13–19
-8. **Phase 5.4** (depends on 5.3) — Plan selector on project create form + route-level partial failure handler + test 20
-9. **Phase 6** (depends on 2 + 3 + 5.3) — Cross-linking UI + 6D manual verification
-10. **Phase 7** (depends on all) — Documentation (root README + packages/server-helpers/README.md)
+5. **Phase 5.1** (standalone) — Atomic transaction threading: session through all recursive `runConfigActions` + tests 1–8
+6. **Phase 5.2** (depends on 5.1) — `newItemsFromArray` hook type in `addValuesFromConfig.ts` + unit tests 1–8
+7. **Phase 5.3** (standalone) — Model changes (`projectTitle`) + `preventDuplicateCreate` guard + project title in `beforeNew` + tests 9–12
+8. **Phase 5.4** (depends on 1 + 2 + 3 + 5.1 + 5.2 + 5.3) — Wire `newItemsFromArray` hooks in `applied_plans.afterNew` + integration tests 13–19
+9. **Phase 5.5** (depends on 5.4) — Plan selector on project create form + conditional `afterNew` hook + test 20
+10. **Phase 6** (depends on 2 + 3 + 5.4) — Cross-linking UI + 6D manual verification
+11. **Phase 7** (depends on all) — Documentation (root README + packages/server-helpers/README.md)
 
-Phases 1, 2, 3, 5.1, and 5.2 can all be done in parallel.
+Phases 1, 2, 3, 5.1, and 5.3 can all be done in parallel.
 
 ---
 
@@ -1100,10 +1229,14 @@ Phases 1, 2, 3, 5.1, and 5.2 can all be done in parallel.
 | `apps/base-app/src/data/config/configs.ts` | Register `shoot_sessions` in basicConfigs + dashboardConfig |
 | `apps/base-app/src/data/models/AppliedDeliverable.model.ts` | Add `assignedTo`, `versions`, `currentVersion` (no Mongoose middleware — versioning via aggregation pipeline update) |
 | `apps/base-app/src/data/config/applied_deliverables.ts` | Add assignedTo, afterNew edit task creation, versions UI, revision hooks, filtering |
-| `apps/base-app/src/data/models/AppliedPlan.model.ts` | Add `generationStatus` field + `projectTitle` snapshot field |
-| `apps/base-app/src/data/config/applied_plans.ts` | Two `newItemsFromArray` hooks + `preventDuplicateCreate` (with `category`) + `generationStatus` terminal update + `projectTitle` fetch in `beforeNew` |
-| `apps/base-app/src/app/api/create/route.ts` | Partial failure handler: set `generationStatus: "partial_failure"` when `afterNew` throws for `applied_plans` |
-| `packages/server-helpers/addValuesFromConfig.ts` | `newItemsFromArray` hook type (per-level atomic, with `modifiedValues` support) |
+| `apps/base-app/src/data/models/AppliedPlan.model.ts` | Add `projectTitle` snapshot field |
+| `apps/base-app/src/data/config/applied_plans.ts` | Two `newItemsFromArray` hooks + `preventDuplicateCreate` (with `category`) + `projectTitle` fetch in `beforeNew` |
+| `packages/db/utils/crud.ts` | `insertMultipleDocumentsWithTransaction` accepts optional `externalSession`, `findSingleDocument` accepts optional `session`, `insertDocument` accepts optional `session` |
+| `packages/db/server/crud.ts` | `addItemsWithTransaction`, `updateItemFromDb`, `checkIfItemExistsOnDb`, `addItemToDb` gain optional `session` parameter |
+| `packages/server-helpers/addValuesFromConfig.ts` | `newItemsFromArray` hook type + `session` threading (8 touch-points incl. `atomicVersionCreate`, `ensureSingleDefault`, `validateItemsLimit`) + side-effect bubbling + broadcast deferral (4 call sites) |
+| `apps/base-app/src/app/api/create/route.ts` | Session lifecycle (try/commit/catch/abort/finally), `buildOperationCallback` forwards session |
+| `apps/base-app/src/app/api/update/route.ts` | Same session pattern as create route |
+| `apps/base-app/src/app/api/delete/route.ts` | Same session pattern as create route |
 | `packages/helpers/src/types/statusTypes.ts` | Verify/add `"revision"` status |
 | `apps/base-app/src/data/models/Task.model.ts` (or equivalent) | Add index `{ tenantId: 1, "meta.shootSessionId": 1 }` and `{ tenantId: 1, "meta.deliverableId": 1 }` |
 | `apps/base-app/src/data/config/wedding_videography_tasks.ts` | Add deliverable + shoot_session related sections |
@@ -1111,6 +1244,7 @@ Phases 1, 2, 3, 5.1, and 5.2 can all be done in parallel.
 | `packages/server-helpers/src/__tests__/shootSessionHooks.test.ts` | **NEW** — shoot session hook + computed fields tests |
 | `packages/server-helpers/src/__tests__/appliedDeliverableHooks.test.ts` | **NEW** — deliverable hook tests (afterNew, assignedTo snapshot, cross-tenant guard) |
 | `packages/server-helpers/src/__tests__/deliverableVersioning.test.ts` | **NEW** — versioning logic tests (status transitions, pipeline shape, version cap) |
+| `packages/server-helpers/src/__tests__/atomicTransactions.test.ts` | **NEW** — session threading tests (8 tests: external session, backward compat, recursive threading, all-or-nothing, side-effect bubbling, broadcast deferral) |
 | `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` | **NEW** — core auto-generation hook tests (array iteration, repeatByField, full chain) |
 | `README.md` (root) | **NEW** — config & architecture docs for new categories and auto-generation flow |
 | `packages/server-helpers/README.md` | **NEW** — package API docs including all hook types and newItemsFromArray |
@@ -1124,6 +1258,7 @@ Run all new tests before manual verification:
 npx vitest run packages/server-helpers/src/__tests__/shootSessionHooks.test.ts
 npx vitest run packages/server-helpers/src/__tests__/appliedDeliverableHooks.test.ts
 npx vitest run packages/server-helpers/src/__tests__/deliverableVersioning.test.ts
+npx vitest run packages/server-helpers/src/__tests__/atomicTransactions.test.ts
 npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
 ```
 
@@ -1146,18 +1281,29 @@ All tests should pass before proceeding to manual verification.
    - Status `sent → revision` → verify v2 atomic, currentVersion incremented
    - Race test: two concurrent revision requests → only one version created
    - Invalid transition test: `draft → revision` → rejected
-5. **Phase 5 (core automation):**
+5. **Phase 5.1 (atomic transactions):** Unit tests 1–8 pass — session threaded through recursive `runConfigActions`, broadcasts deferred, side-effects bubbled, all-or-nothing on failure. Existing hook chains (wedding + membership) work identically.
+6. **Phase 5.2 (hook type):** Unit tests 1–8 pass — `newItemsFromArray` correctly iterates arrays, applies `repeatByField`, runs `modifiedValues`, forwards user context, and handles errors.
+7. **Phase 5.3 (model + guards):**
+   - Create an applied_plan from project detail → `projectTitle` is populated
+   - Attempt to apply the same plan again → "already applied" error
+   - Tests 9–12 pass
+8. **Phase 5.4 (hook chain wiring):**
    - Apply plan with: 2 sessions (1x full, 1x rehearsal) + 2 deliverables (Highlight Film, Documentary)
-   - Verify: 2 shoot sessions created + 2 filming tasks (auto from sessions) + 2 deliverables + 2 edit tasks (auto from deliverables) = **8 items total** (+ relationships)
+   - Verify: 2 shoot sessions + 2 filming tasks + 2 deliverables + 2 edit tasks = **8 items total** (+ relationships)
    - Verify filming task titles contain project title (e.g., "Smith Wedding - Wedding Day - shoot session", NOT " - Wedding Day - shoot session")
    - Verify edit task titles contain project title (e.g., "Smith Wedding - Highlight Film", NOT " - Highlight Film")
    - Verify `appliedAt` is set on auto-created deliverables (not empty in UI)
-   - Verify `generationStatus` is `"complete"` on the applied_plan after successful generation
-   - Idempotency: double-submit → "already applied" error
-   - Partial failure: simulate mid-batch task creation failure → `generationStatus` set to `"partial_failure"`, sessions/deliverables still exist (per-level atomic), missing tasks can be recovered via "Re-apply plan" action
-   - System plan: name-only entries (no `deliverableId`) → everything created correctly, deliverable name from plan used
-   - Create a manual task (audio mix) from project detail → verify it works alongside auto-created tasks
    - Verify versions push: each auto-created deliverable has `versions: [{ version: 1, status: "draft" }]`
-6. **Phase 5-pre (plan at creation):** Create project with Gold Plan selected → verify everything auto-generated on project detail page. Verify project title flows into all task titles.
-7. **Phase 6:** Task detail shows linked deliverable. Task detail shows linked shoot session. Project shows shoot sessions list.
-8. **End-to-end:** Create project with Gold Plan → 2 shoot sessions + 2 deliverables + 4 tasks auto-appear → fill in session stops → filming tasks update → assign editors → send deliverable v1 → revision → v2 auto-created → send v2 → approved
+   - Idempotency: double-submit → "already applied" error
+   - System plan: name-only entries (no `deliverableId`) → everything created correctly
+   - Failure at any depth → entire chain rolls back, nothing persisted
+   - Tests 13–19 pass
+9. **Phase 5.5 (project creation path):**
+   - Create project **without** plan → normal creation (wedding + membership only)
+   - Create project **with** plan selected → everything auto-generated on project detail page
+   - Verify project title flows into all task titles
+   - Create a manual task (audio mix) from project detail → works alongside auto-created tasks
+   - Failure during plan auto-generation → entire project creation rolls back (all-or-nothing)
+   - Test 20 passes
+10. **Phase 6:** Task detail shows linked deliverable. Task detail shows linked shoot session. Project shows shoot sessions list.
+11. **End-to-end:** Create project with Gold Plan → 2 shoot sessions + 2 deliverables + 4 tasks auto-appear → fill in session stops → filming tasks update → assign editors → send deliverable v1 → revision → v2 auto-created → send v2 → approved
