@@ -21,7 +21,7 @@ function HeroSection() {
 					))}
 				</div>
 				<div className="mt-4 flex flex-col items-center gap-2">
-					<SolidButton href={heroData.cta.href}>
+					<SolidButton href={heroData.cta.href} className="!text-base !px-8 !py-3 !bg-third-dark hover:!bg-third-darker rounded-lg font-semibold tracking-wide shadow-md hover:shadow-lg transition-all">
 						{heroData.cta.text}
 					</SolidButton>
 					<span className="text-xs text-secondary/50">

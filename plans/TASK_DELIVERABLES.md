@@ -601,147 +601,13 @@ Both paths create an `applied_plan`, which triggers the same `afterNew` hooks.
 >
 > **Sync obligation:** If `shoot_sessions.beforeNew` or `applied_deliverables.beforeNew` are ever extended with new required field logic, the `newItemsFromArray` hook configs in `applied_plans.ts` must be updated in parallel. Add a comment in the config noting this.
 
-### 5-pre. Add optional plan selector to project create form
+Phase 5 is split into four sub-phases. Each is independently testable and verifiable before moving to the next.
 
-In `videography_projects.ts`, add to `forms.create.values`:
-```typescript
-{
-    name: "planId",
-    label: "Plan (optional)",
-    type: "searchableSelect",
-    validation: "textAllowEmptyString",
-    keyToUseAsValue: "_id",
-    keyToDisplay: "name",
-    options: "plans",
-    optionsFilter: { key: "status", value: "active" },
-    required: false,
-},
-```
+---
 
-In `videography_projects.ts` `afterNew`, add a **conditional** hook that creates an `applied_plan` if `planId` is present:
-```typescript
-{
-    type: "newItem",
-    category: "applied_plans",
-    condition: { path: "planId", exists: true },
-    triggerAfterHooks: true,  // triggers applied_plans afterNew → auto-creates everything
-    staticValues: {
-        scope: "projects",
-        status: "active",
-    },
-    insertedItemValues: {
-        scopeId: "_id",      // the just-created project's _id
-        planId: "planId",
-    },
-    userValues: {
-        tenantId: "userTenant.tenantId._id",
-        appliedBy: "userTenant._id",
-        "appliedByDisplay.name": "userTenant.display.name",
-        "appliedByDisplay.email": "userTenant.display.email",
-    },
-},
-```
+### Phase 5.1: `newItemsFromArray` Hook Type (Pure Backend)
 
-> **Conditional hook:** The `condition: { path: "planId", exists: true }` check is already implemented in `addValuesFromConfig.ts` (lines 576–597). No new code needed.
-
-> **Hook chain:** Project afterNew → creates applied_plan (with `triggerAfterHooks`) → applied_plan afterNew runs → creates shoot_sessions + deliverables → each creates its linked task.
-
-> **`beforeNew` does NOT run for the applied_plan in this path.** When `videography_projects.afterNew` creates an applied_plan via `newItem`, the data goes through `addItemToDb` directly. The `newItem` hook config must include all values that `applied_plans.beforeNew` would set (status, appliedBy, etc.), which it does via `staticValues` and `userValues` above. The pricing snapshot (`basePrice`, `planName`, etc.) that `applied_plans.beforeNew` fetches from the `plans` collection via `fromDbValues` is **not replicated** in this hook — it only applies when the user creates an applied_plan directly from the UI. For the project-creation path, pricing is not needed at insert time since the user can configure it later from the applied_plan detail page.
-
-**File:** `apps/base-app/src/data/config/videography_projects.ts`
-
-### 5A. Idempotency guard + generation tracking + project title propagation
-
-#### 5A-1. `preventDuplicateCreate` guard
-
-Add to `applied_plans.ts` `beforeNew`:
-```typescript
-{
-    type: "preventDuplicateCreate",
-    category: "applied_plans",
-    matchFields: {
-        tenantId: "tenantId",
-        scopeId: "scopeId",
-        planId: "planId",
-        status: "active",
-    },
-    errorMessage: "This plan is already applied to this project.",
-},
-```
-
-> The `category` field is required — the handler (line 991 of `addValuesFromConfig.ts`) reads `modType.category` to know which collection to query.
-
-#### 5A-2. `generationStatus` field on `AppliedPlan` model
-
-```typescript
-generationStatus: {
-    type: String,
-    enum: ["pending", "complete", "partial_failure"],
-    default: "pending",
-},
-```
-
-**How it gets updated:**
-- Set to `"pending"` on creation (model default).
-- Set to `"complete"` by a **terminal `updateItem` hook** at the end of `applied_plans.afterNew` (see 5C). This hook only executes if all preceding hooks succeed — any error in prior hooks aborts the remaining hooks and propagates upward.
-- Set to `"partial_failure"` by the **create route's error handler**. When `afterNew` hooks throw, `apiHandler` catches the error. The applied_plan itself was already inserted (per-level atomic), so the route can update its `generationStatus` to `"partial_failure"` before returning the error. This requires a small addition to the create route — see 5A-3.
-
-#### 5A-3. Route-level partial failure handler
-
-In `apps/base-app/src/app/api/create/route.ts`, after the `afterNew` hooks throw, catch the error and update the applied_plan's `generationStatus`:
-
-```typescript
-// In the create route, after afterNew hooks fail for applied_plans:
-// This is a targeted catch — only for applied_plans category
-// If afterNew throws, the applied_plan was already inserted (committed).
-// Mark it as partial_failure so the user can see and retry.
-if (category === "applied_plans" && insertedItemId) {
-    await updateItemFromDb({
-        category: "applied_plans",
-        data: { generationStatus: "partial_failure" },
-        filter: { _id: insertedItemId },
-        models,
-    });
-}
-```
-
-> **Why route-level?** The hook processor doesn't know the concept of a "parent" document that should be marked on failure. The route knows the category and has the inserted `_id`, making it the natural place for this targeted recovery logic.
-
-#### 5A-4. Propagate project title for downstream task titles
-
-When `newItemsFromArray` creates shoot_sessions and applied_deliverables, those items' `afterNew` hooks build task titles using `{projectTitle}` (e.g., `"Smith Wedding - Wedding Day - shoot session"`). Since `beforeNew` doesn't run for hook-created items, `projectTitle` must flow from the applied_plan's own `resultValues`.
-
-**Two paths to cover:**
-
-**Path A — Direct from UI:** `applied_plans.beforeNew` runs. Update its `fromDbValues` for `projects` to fetch the title:
-```typescript
-{
-    name: "projects",
-    dynamicData: [{ key: "_id", value: "scopeId" }],
-    skipNotFound: false,
-    valuesToUse: [
-        { key: "projectTitle", value: "title" },
-    ],
-},
-```
-
-**Path B — From project creation:** `applied_plans.beforeNew` does NOT run. The `videography_projects.afterNew` hook must pass the title through:
-```typescript
-// In videography_projects.ts afterNew, the applied_plans newItem hook:
-insertedItemValues: {
-    scopeId: "_id",
-    planId: "planId",
-    projectTitle: "title",
-},
-```
-
-**Files:**
-- `apps/base-app/src/data/config/applied_plans.ts` — `preventDuplicateCreate`, `generationStatus` in `beforeNew` staticValues, project title fetch
-- `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `generationStatus` field
-- `apps/base-app/src/app/api/create/route.ts` — partial failure handler for `generationStatus`
-- `apps/base-app/src/data/config/videography_projects.ts` — pass `projectTitle` through to applied_plan
-
-### 5B. New hook type: `newItemsFromArray`
+**No config or model changes.** This sub-phase implements the new hook type in isolation, testable entirely with unit tests.
 
 **File:** `packages/server-helpers/addValuesFromConfig.ts`
 
@@ -769,7 +635,7 @@ This is the largest net-new backend implementation in the plan. It is a new hook
 **Design decision: accept eventual consistency.**
 - The `newItemsFromArray` hook creates all sessions (or all deliverables) atomically within ONE transaction at its level. This is the meaningful guarantee.
 - If a downstream `triggerAfterHooks` fails (e.g., a task fails to create), the session/deliverable exists but the linked task does not. This is a recoverable state — the user can create the missing task manually from the UI, or trigger a "re-apply plan" action.
-- The `generationStatus` field on `applied_plan` (see 5A) tracks whether all child items were created successfully. Route-level handler sets `"partial_failure"` on error.
+- The `generationStatus` field on `applied_plan` (added in Phase 5.2) tracks whether all child items were created successfully.
 
 **Where it lives in `runConfigActions`:** Add as a new case in the operation-type switch, after `newItem`. The handler:
 1. Resolves `sourceFromDb` → fetches plan, extracts array
@@ -780,7 +646,127 @@ This is the largest net-new backend implementation in the plan. It is a new hook
 
 **`modifiedValues` support:** The `newItemsFromArray` hook must support `modifiedValues` (same as `addValue` hooks). This is needed for computed values like `appliedAt` (using rule `"now"`). The existing `ruleFunctions` map already has `now: () => new Date()` (line 99). Apply `modifiedValues` after merging static/inserted/array values, before pushing to `dbOperations`.
 
-### 5C. Hook config in `applied_plans.ts` afterNew
+#### Phase 5.1 Tests
+
+**File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (NEW)
+
+1. **Basic array iteration:** Source array with 2 entries → `addItemToDb` called 2x with correct merged values (`staticValues` + `insertedItemValues` + `arrayEntryValues`)
+2. **`repeatByField`:** Entry with `count: 3` → `addItemToDb` called 3x for that entry, each with identical values
+3. **`modifiedValues` applied:** Hook with `modifiedValues: [{ name: "appliedAt", rule: "now" }]` → each created item has a `Date` in `appliedAt`
+4. **`triggerAfterHooks`:** After each item created, `runConfigActions` called recursively with the created item's result values and `depth + 1`
+5. **Empty array:** Source array is `[]` → no items created, no errors, no calls to `addItemToDb`
+6. **`sourceFromDb` resolution:** Mock `getDataFromDb` returning a plan with `includedSessions: [{kind:"full", label:"Wedding Day", count:1}]`, assert correct array extracted and iterated
+7. **User context forwarding:** Assert `userTenant` object passed through to every sub-hook call for tenant isolation
+8. **Error in sub-item:** One `addItemToDb` call throws → error propagates, previously created items in batch are NOT rolled back (per-level atomic behavior)
+
+#### Phase 5.1 Verification
+
+```bash
+npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
+```
+
+All 8 tests pass. No UI or config to verify — this is purely backend logic.
+
+---
+
+### Phase 5.2: Model + Guard + Project Title Propagation
+
+Model changes, idempotency guard, and project title propagation. All use existing hook types — no dependency on Phase 5.1.
+
+#### 5.2A. `preventDuplicateCreate` guard
+
+Add to `applied_plans.ts` `beforeNew`:
+```typescript
+{
+    type: "preventDuplicateCreate",
+    category: "applied_plans",
+    matchFields: {
+        tenantId: "tenantId",
+        scopeId: "scopeId",
+        planId: "planId",
+        status: "active",
+    },
+    errorMessage: "This plan is already applied to this project.",
+},
+```
+
+> The `category` field is required — the handler (line 991 of `addValuesFromConfig.ts`) reads `modType.category` to know which collection to query.
+
+#### 5.2B. `generationStatus` field on `AppliedPlan` model
+
+```typescript
+generationStatus: {
+    type: String,
+    enum: ["pending", "complete", "partial_failure"],
+    default: "pending",
+},
+```
+
+**How it gets updated:**
+- Set to `"pending"` on creation (model default).
+- Set to `"complete"` by a **terminal `updateItem` hook** at the end of `applied_plans.afterNew` (wired in Phase 5.3). This hook only executes if all preceding hooks succeed — any error in prior hooks aborts the remaining hooks and propagates upward.
+- Set to `"partial_failure"` by the **create route's error handler** (wired in Phase 5.4).
+
+#### 5.2C. Propagate project title for downstream task titles
+
+When `newItemsFromArray` creates shoot_sessions and applied_deliverables, those items' `afterNew` hooks build task titles using `{projectTitle}` (e.g., `"Smith Wedding - Wedding Day - shoot session"`). Since `beforeNew` doesn't run for hook-created items, `projectTitle` must flow from the applied_plan's own `resultValues`.
+
+**Two paths to cover:**
+
+**Path A — Direct from UI:** `applied_plans.beforeNew` runs. Update its `fromDbValues` for `projects` to fetch the title:
+```typescript
+{
+    name: "projects",
+    dynamicData: [{ key: "_id", value: "scopeId" }],
+    skipNotFound: false,
+    valuesToUse: [
+        { key: "projectTitle", value: "title" },
+    ],
+},
+```
+
+**Path B — From project creation:** `applied_plans.beforeNew` does NOT run. The `videography_projects.afterNew` hook must pass the title through (wired in Phase 5.4):
+```typescript
+// In videography_projects.ts afterNew, the applied_plans newItem hook:
+insertedItemValues: {
+    scopeId: "_id",
+    planId: "planId",
+    projectTitle: "title",
+},
+```
+
+Also add `projectTitle` to `applied_plans` `forms.read.values` so it's available in `resultValues` for downstream hooks.
+
+**Files:**
+- `apps/base-app/src/data/config/applied_plans.ts` — `preventDuplicateCreate` in `beforeNew`, project title fetch in `fromDbValues`, `projectTitle` in `forms.read.values`
+- `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `generationStatus` field + `projectTitle` field (String, optional)
+
+#### Phase 5.2 Tests
+
+**File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
+
+9. **`condition` check — present:** Hook with `condition: { path: "planId", exists: true }`, input has `planId` → hook fires
+10. **`condition` check — absent:** Same hook, input has no `planId` → hook skipped, no items created
+11. **Duplicate blocked:** Mock `getDataFromDb` returning an existing active applied_plan for same `scopeId` + `planId` → assert error thrown with `"This plan is already applied to this project."`
+12. **Category field required:** Assert that the `preventDuplicateCreate` hook config includes `category: "applied_plans"` — mock `getCb` and verify it receives the correct category
+
+#### Phase 5.2 Verification
+
+```bash
+npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
+```
+
+All 12 tests pass. Manual verification:
+- Create an applied_plan from the project detail page → `generationStatus` defaults to `"pending"`, `projectTitle` is populated from the project
+- Attempt to apply the same plan again → "This plan is already applied to this project." error
+
+---
+
+### Phase 5.3: Wire Up the `afterNew` Hook Chain
+
+This is where the automation comes alive. Wire the two `newItemsFromArray` hooks + the terminal `generationStatus` update into `applied_plans.afterNew`. **Depends on Phase 5.1 + 5.2.**
+
+#### Hook config in `applied_plans.ts` afterNew
 
 ```typescript
 afterNew: [
@@ -871,49 +857,20 @@ afterNew: [
 
 > **Hook chaining depth:** Plan afterNew → creates shoot_session → shoot_session afterNew → creates task → task afterNew → creates relationships. The depth guard in `runConfigActions` is `depth > 3` (4 levels: 0, 1, 2, 3). This chain uses at most 3 levels (0: applied_plan, 1: shoot_session, 2: task/relationship). Within limits.
 
-> **Per-level atomicity reminder:** Each level commits independently. If shoot_sessions are created (level 1 commits) but a filming task fails (level 2), the shoot_sessions exist without tasks. The `generationStatus` field on the applied_plan tracks this state — it stays `"pending"` (the terminal `updateItem` to `"complete"` never ran), and the route-level handler sets it to `"partial_failure"`.
+> **Per-level atomicity:** Each level commits independently. If shoot_sessions are created (level 1 commits) but a filming task fails (level 2), the shoot_sessions exist without tasks. The `generationStatus` field on the applied_plan tracks this state — it stays `"pending"` (the terminal `updateItem` to `"complete"` never ran).
 
-> **`projectTitle` flow:** The title is fetched by `applied_plans.beforeNew` (direct-from-UI path) or passed via `insertedItemValues` from `videography_projects.afterNew` (project-creation path). Either way, it's available in `resultValues` when the `newItemsFromArray` hooks run, and forwarded to child items via `insertedItemValues: { projectTitle: "projectTitle" }`. The child items' `afterNew` hooks then use it for task title interpolation.
+> **`projectTitle` flow:** The title is fetched by `applied_plans.beforeNew` (direct-from-UI path) or passed via `insertedItemValues` from `videography_projects.afterNew` (project-creation path, wired in Phase 5.4). Either way, it's available in `resultValues` when the `newItemsFromArray` hooks run, and forwarded to child items via `insertedItemValues: { projectTitle: "projectTitle" }`. The child items' `afterNew` hooks then use it for task title interpolation.
 
 > **`appliedAt` on deliverables:** Set via `modifiedValues: [{ name: "appliedAt", rule: "now" }]` using the existing `ruleFunctions.now` (line 99 of `addValuesFromConfig.ts`). This produces a fresh `new Date()` at execution time, avoiding the module-load-time bug that `staticValues: { appliedAt: new Date() }` would cause.
 
 > **`_id` correctness in recursive `afterNew`:** When `triggerAfterHooks` fires for each auto-created deliverable, `result.data` (the inserted document) is passed as `values` to the recursive `runConfigActions` call. The `_id` in that data is the MongoDB `_id` of the inserted deliverable — not the parent applied_plan's `_id`. The `updateItem` hook in `applied_deliverables.afterNew` that pushes `{ version: 1, status: "draft" }` uses `filter: { _id: "_id" }`, which resolves to `resultValues._id` — the correct deliverable `_id`.
 
 **Files:**
-- `packages/server-helpers/addValuesFromConfig.ts` — `newItemsFromArray` implementation (new hook type)
-- `apps/base-app/src/data/config/applied_plans.ts` — two `newItemsFromArray` hooks + `preventDuplicateCreate` + `generationStatus` terminal update + project title fetch in beforeNew
-- `apps/base-app/src/data/models/AppliedPlan.model.ts` — add `generationStatus` field + add `projectTitle` field (String, optional — snapshot for downstream hooks)
-- `apps/base-app/src/app/api/create/route.ts` — partial failure handler for `generationStatus`
-- `apps/base-app/src/data/config/videography_projects.ts` — pass `projectTitle` in applied_plan `newItem` hook
+- `apps/base-app/src/data/config/applied_plans.ts` — two `newItemsFromArray` hooks + `generationStatus` terminal update in `afterNew`
 
-### 5D. Tests
+#### Phase 5.3 Tests
 
-This is the most critical test phase since `newItemsFromArray` is net-new backend code.
-
-**File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (NEW)
-
-#### Unit tests — `newItemsFromArray` hook type
-
-1. **Basic array iteration:** Source array with 2 entries → `addItemToDb` called 2x with correct merged values (`staticValues` + `insertedItemValues` + `arrayEntryValues`)
-2. **`repeatByField`:** Entry with `count: 3` → `addItemToDb` called 3x for that entry, each with identical values
-3. **`modifiedValues` applied:** Hook with `modifiedValues: [{ name: "appliedAt", rule: "now" }]` → each created item has a `Date` in `appliedAt`
-4. **`triggerAfterHooks`:** After each item created, `runConfigActions` called recursively with the created item's result values and `depth + 1`
-5. **Empty array:** Source array is `[]` → no items created, no errors, no calls to `addItemToDb`
-6. **`sourceFromDb` resolution:** Mock `getDataFromDb` returning a plan with `includedSessions: [{kind:"full", label:"Wedding Day", count:1}]`, assert correct array extracted and iterated
-7. **User context forwarding:** Assert `userTenant` object passed through to every sub-hook call for tenant isolation
-8. **Error in sub-item:** One `addItemToDb` call throws → error propagates, previously created items in batch are NOT rolled back (per-level atomic behavior)
-
-#### Unit tests — condition checks (existing feature, new usage)
-
-9. **`condition` check — present:** Hook with `condition: { path: "planId", exists: true }`, input has `planId` → hook fires
-10. **`condition` check — absent:** Same hook, input has no `planId` → hook skipped, no items created
-
-#### Unit tests — `preventDuplicateCreate` (existing feature, new usage)
-
-11. **Duplicate blocked:** Mock `getDataFromDb` returning an existing active applied_plan for same `scopeId` + `planId` → assert error thrown with `"This plan is already applied to this project."`
-12. **Category field required:** Assert that the `preventDuplicateCreate` hook config includes `category: "applied_plans"` — mock `getCb` and verify it receives the correct category
-
-#### Integration tests (DI mocked) — full hook chain
+**File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
 
 13. **Full chain — plan with sessions + deliverables:** applied_plan `afterNew` with plan containing 2 sessions (1x full count:1, 1x rehearsal count:1) + 2 deliverables → assert:
     - 2 `addItemToDb` calls for shoot_sessions (with `status: "pending"`, `tenantId`, `scopeId`, `kind`, `label`, `projectTitle`)
@@ -935,26 +892,120 @@ This is the most critical test phase since `newItemsFromArray` is net-new backen
 
 19. **System plan (no `deliverableId`):** Plan entry with `{ name: "Highlight Film" }` (no `deliverableId`) → deliverable created with `deliverableName: "Highlight Film"` and `deliverableId: undefined` → no error (field is optional on model)
 
-#### Route-level tests
+#### Phase 5.3 Verification
+
+```bash
+npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
+```
+
+All 19 tests pass. Manual verification:
+- Apply a plan (with 2 sessions + 2 deliverables) from the project detail page
+- Verify: 2 shoot sessions + 2 filming tasks + 2 deliverables + 2 edit tasks auto-created
+- Verify task titles contain the project title (e.g., "Smith Wedding - Wedding Day - shoot session")
+- Verify edit task titles contain the deliverable name (e.g., "Smith Wedding - Highlight Film")
+- Verify `appliedAt` is set on auto-created deliverables (visible in UI)
+- Verify each deliverable has `versions: [{ version: 1, status: "draft" }]`
+- Verify `generationStatus` is `"complete"` on the applied_plan
+- Idempotency: apply the same plan again → "This plan is already applied to this project." error
+- System plan (name-only entries, no `deliverableId`) → everything created correctly
+
+---
+
+### Phase 5.4: Project Creation Path + Route Error Handler
+
+Add the optional plan selector to the project create form and the route-level partial failure handler. **Depends on Phase 5.3** (the `afterNew` chain must be wired for the project-creation path to trigger it).
+
+#### 5.4A. Add optional plan selector to project create form
+
+In `videography_projects.ts`, add to `forms.create.values`:
+```typescript
+{
+    name: "planId",
+    label: "Plan (optional)",
+    type: "searchableSelect",
+    validation: "textAllowEmptyString",
+    keyToUseAsValue: "_id",
+    keyToDisplay: "name",
+    options: "plans",
+    optionsFilter: { key: "status", value: "active" },
+    required: false,
+},
+```
+
+#### 5.4B. Conditional `afterNew` hook on project creation
+
+In `videography_projects.ts` `afterNew`, add a **conditional** hook that creates an `applied_plan` if `planId` is present:
+```typescript
+{
+    type: "newItem",
+    category: "applied_plans",
+    condition: { path: "planId", exists: true },
+    triggerAfterHooks: true,  // triggers applied_plans afterNew → auto-creates everything
+    staticValues: {
+        scope: "projects",
+        status: "active",
+    },
+    insertedItemValues: {
+        scopeId: "_id",      // the just-created project's _id
+        planId: "planId",
+        projectTitle: "title",   // pass project title for downstream task titles
+    },
+    userValues: {
+        tenantId: "userTenant.tenantId._id",
+        appliedBy: "userTenant._id",
+        "appliedByDisplay.name": "userTenant.display.name",
+        "appliedByDisplay.email": "userTenant.display.email",
+    },
+},
+```
+
+> **Conditional hook:** The `condition: { path: "planId", exists: true }` check is already implemented in `addValuesFromConfig.ts` (lines 576–597). No new code needed.
+
+> **Hook chain:** Project afterNew → creates applied_plan (with `triggerAfterHooks`) → applied_plan afterNew runs → creates shoot_sessions + deliverables → each creates its linked task.
+
+> **`beforeNew` does NOT run for the applied_plan in this path.** When `videography_projects.afterNew` creates an applied_plan via `newItem`, the data goes through `addItemToDb` directly. The `newItem` hook config must include all values that `applied_plans.beforeNew` would set (status, appliedBy, etc.), which it does via `staticValues` and `userValues` above. The pricing snapshot (`basePrice`, `planName`, etc.) that `applied_plans.beforeNew` fetches from the `plans` collection via `fromDbValues` is **not replicated** in this hook — it only applies when the user creates an applied_plan directly from the UI. For the project-creation path, pricing is not needed at insert time since the user can configure it later from the applied_plan detail page.
+
+#### 5.4C. Route-level partial failure handler
+
+In `apps/base-app/src/app/api/create/route.ts`, after the `afterNew` hooks throw, catch the error and update the applied_plan's `generationStatus`:
+
+```typescript
+// Targeted catch — only for applied_plans category.
+// If afterNew throws, the applied_plan was already inserted (committed).
+// Mark it as partial_failure so the user can see and retry.
+if (category === "applied_plans" && insertedItemId) {
+    await updateItemFromDb({
+        category: "applied_plans",
+        data: { generationStatus: "partial_failure" },
+        filter: { _id: insertedItemId },
+        models,
+    });
+}
+```
+
+> **Why route-level?** The hook processor doesn't know the concept of a "parent" document that should be marked on failure. The route knows the category and has the inserted `_id`, making it the natural place for this targeted recovery logic.
+
+**Files:**
+- `apps/base-app/src/data/config/videography_projects.ts` — `planId` in create form + conditional `newItem` hook in `afterNew`
+- `apps/base-app/src/app/api/create/route.ts` — partial failure handler for `generationStatus`
+
+#### Phase 5.4 Tests
+
+**File:** `packages/server-helpers/src/__tests__/newItemsFromArray.test.ts` (append to existing)
 
 20. **Partial failure sets `generationStatus`:** Mock `afterNew` hooks throwing after applied_plan is inserted → assert the route updates the applied_plan's `generationStatus` to `"partial_failure"` before returning the error
 
-### 5E. Implementation checklist
+#### Phase 5.4 Verification
 
-| Step | File | Change | Depends on |
-|------|------|--------|------------|
-| 5-pre.1 | `videography_projects.ts` | Add `planId` to `forms.create.values` | — |
-| 5-pre.2 | `videography_projects.ts` | Add conditional `newItem` hook in `afterNew` (with `projectTitle` in `insertedItemValues`) | — |
-| 5A-1 | `applied_plans.ts` | Add `preventDuplicateCreate` to `beforeNew` (with `category: "applied_plans"`) | — |
-| 5A-2 | `AppliedPlan.model.ts` | Add `generationStatus` field | — |
-| 5A-3 | `create/route.ts` | Add partial failure handler for `applied_plans` `generationStatus` | 5A-2 |
-| 5A-4a | `applied_plans.ts` | Add `projectTitle` to `fromDbValues` for `projects` in `beforeNew` | — |
-| 5A-4b | `applied_plans.ts` | Add `projectTitle` to `forms.read.values` | — |
-| 5B | `addValuesFromConfig.ts` | Implement `newItemsFromArray` hook type (with `modifiedValues` support) | — |
-| 5C | `applied_plans.ts` | Replace `afterNew` with full hook chain (2x `newItemsFromArray` + terminal `updateItem`) | 5B |
-| 5D | `newItemsFromArray.test.ts` | All test cases (1–20) | 5B, 5C |
+```bash
+npx vitest run packages/server-helpers/src/__tests__/newItemsFromArray.test.ts
+```
 
-**Parallelizable:** Steps 5-pre, 5A-1, 5A-2, 5A-4 can all be done in parallel. Step 5B is the critical path — everything else in 5C and 5D depends on it.
+All 20 tests pass. Manual verification:
+- Create a new project **without** selecting a plan → project created normally (just wedding + membership), no applied_plan created
+- Create a new project **with** a plan selected → everything auto-generated on the project detail page (shoot sessions, deliverables, tasks)
+- Verify project title flows into all task titles
+- Create a manual task (audio mix) from project detail → works alongside auto-created tasks
 
 ---
 
@@ -1024,11 +1075,14 @@ Document:
 2. **Phase 2** (standalone) — Create `shoot_sessions` collection, model, config, hooks + clean up Wedding model + 2E tests
 3. **Phase 3** (standalone) — Add `assignedTo` to Applied Deliverables + auto-create edit tasks + 3D tests
 4. **Phase 4** (depends on Phase 3) — Deliverable versioning + 4F tests
-5. **Phase 5** (depends on 1 + 2 + 3) — `newItemsFromArray` hook type + wire up in applied_plans afterNew + optional plan in project create form + 5D tests
-6. **Phase 6** (depends on 2 + 3 + 5) — Cross-linking UI + 6D manual verification
-7. **Phase 7** (depends on all) — Documentation (root README + packages/server-helpers/README.md)
+5. **Phase 5.1** (standalone) — `newItemsFromArray` hook type in `addValuesFromConfig.ts` + unit tests 1–8
+6. **Phase 5.2** (standalone) — Model changes (`generationStatus`, `projectTitle`) + `preventDuplicateCreate` guard + project title in `beforeNew` + tests 9–12
+7. **Phase 5.3** (depends on 1 + 2 + 3 + 5.1 + 5.2) — Wire `newItemsFromArray` hooks in `applied_plans.afterNew` + integration tests 13–19
+8. **Phase 5.4** (depends on 5.3) — Plan selector on project create form + route-level partial failure handler + test 20
+9. **Phase 6** (depends on 2 + 3 + 5.3) — Cross-linking UI + 6D manual verification
+10. **Phase 7** (depends on all) — Documentation (root README + packages/server-helpers/README.md)
 
-Phases 1, 2, and 3 can all be done in parallel.
+Phases 1, 2, 3, 5.1, and 5.2 can all be done in parallel.
 
 ---
 

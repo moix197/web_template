@@ -38,7 +38,7 @@ function PublicNavbar({
 
 	return (
 		<nav
-			className={`fixed top-0 left-0 right-0 z-50 bg-primary border-b border-fourth h-[45px] md:h-[52px] flex items-center px-5 md:px-10 ${className}`}
+			className={`fixed top-0 left-0 right-0 z-50 bg-primary border-b border-fourth flex items-center px-5 md:px-10 py-2.5 md:py-3 ${className}`}
 		>
 			<div className="w-full max-w-screen-2xl mx-auto flex items-center justify-between">
 				<a href={brand.href} className="text-third font-bold text-lg">
@@ -52,13 +52,13 @@ function PublicNavbar({
 							key={item.name}
 							href={item.href}
 							onClick={(e) => handleAnchorClick(e, item.href)}
-							className="text-secondary/70 hover:text-third text-sm transition-colors"
+							className="text-secondary/70 hover:text-third text-sm transition-colors py-1.5 px-2"
 						>
 							{item.name}
 						</a>
 					))}
 					{ctaButton && (
-						<SolidButton href={ctaButton.href}>
+						<SolidButton href={ctaButton.href} className="!py-2 !px-4">
 							{ctaButton.text}
 						</SolidButton>
 					)}
@@ -104,7 +104,7 @@ function PublicNavbar({
 
 			{/* Mobile menu */}
 			{isMenuOpen && (
-				<div className="absolute top-[45px] left-0 right-0 bg-primary border-b border-fourth md:hidden flex flex-col py-4 px-5 gap-3">
+				<div className="absolute top-full left-0 right-0 bg-primary border-b border-fourth md:hidden flex flex-col py-4 px-5 gap-3">
 					{navItems.map((item) => (
 						<a
 							key={item.name}

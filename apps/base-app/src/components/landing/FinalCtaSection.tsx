@@ -12,7 +12,7 @@ function FinalCtaSection() {
 					{finalCtaData.description}
 				</p>
 				<div className="flex flex-col items-center gap-2">
-					<SolidButton href={finalCtaData.cta.href}>
+					<SolidButton href={finalCtaData.cta.href} className="!text-base !px-8 !py-3 !bg-third-dark hover:!bg-third-darker rounded-lg font-semibold tracking-wide shadow-md hover:shadow-lg transition-all">
 						{finalCtaData.cta.text}
 					</SolidButton>
 					<span className="text-xs text-secondary/50">
