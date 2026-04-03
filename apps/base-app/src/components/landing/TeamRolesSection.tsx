@@ -3,8 +3,8 @@ import { teamRolesData } from "@/data/landing";
 
 function TeamRolesSection() {
 	return (
-		<SectionLayout dividers={null}>
-			<div className="w-full max-w-screen-lg" id="team">
+		<SectionLayout className="!bg-fourth" dividers={null}>
+			<div className="w-full max-w-screen-lg scroll-mt-16" id="team">
 				<div className="text-center mb-10">
 					<p className="text-third text-xs font-semibold uppercase tracking-widest mb-3">
 						Your Team
@@ -21,7 +21,7 @@ function TeamRolesSection() {
 					{teamRolesData.roles.map((role, i) => (
 						<div
 							key={i}
-							className="bg-fourth/30 rounded-lg p-6 text-center border border-fourth/60"
+							className="bg-primary rounded-lg p-6 text-center border border-fourth/60"
 						>
 							<role.icon className="text-third text-3xl mx-auto mb-3" />
 							<h3 className="text-secondary font-bold text-lg mb-2">
@@ -33,6 +33,9 @@ function TeamRolesSection() {
 						</div>
 					))}
 				</div>
+				<p className="text-secondary/50 text-sm text-center mt-6">
+					+ other additional roles
+				</p>
 			</div>
 		</SectionLayout>
 	);

@@ -3,11 +3,11 @@ import { faqItems } from "@/data/landing";
 
 function FAQSection() {
 	return (
-		<div id="faq">
+		<div id="faq" className="scroll-mt-16">
 			<FAQ
 				title="Frequently Asked Questions"
 				items={faqItems}
-				className="!bg-fourth"
+				className="!bg-fourth/80"
 			/>
 		</div>
 	);

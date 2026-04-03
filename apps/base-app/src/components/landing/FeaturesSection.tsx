@@ -3,8 +3,8 @@ import { featuresData } from "@/data/landing";
 
 function FeaturesSection() {
 	return (
-		<SectionLayout className="!bg-fourth" dividers={null}>
-			<div className="w-full max-w-screen-lg">
+		<SectionLayout dividers={null}>
+			<div className="w-full max-w-screen-lg scroll-mt-16" id="features">
 				<div className="text-center mb-10">
 					<p className="text-third text-xs font-semibold uppercase tracking-widest mb-3">
 						Everything You Need
@@ -21,7 +21,7 @@ function FeaturesSection() {
 					{featuresData.features.map((feature, i) => (
 						<div
 							key={i}
-							className="bg-primary rounded-lg p-6 border border-fourth/60 text-center"
+							className="bg-fourth/30 rounded-lg p-6 border border-fourth/60 text-center"
 						>
 							<feature.icon className="text-third text-2xl mb-3 mx-auto" />
 							<h3 className="text-secondary font-bold text-lg mb-2">
@@ -35,7 +35,7 @@ function FeaturesSection() {
 				</div>
 
 				<div className="flex justify-center">
-					<SolidButton href={featuresData.cta.href}>
+					<SolidButton href={featuresData.cta.href} className="!text-base !px-8 !py-3 !bg-third-dark hover:!bg-third-darker rounded-lg font-semibold tracking-wide shadow-md hover:shadow-lg transition-all">
 						{featuresData.cta.text}
 					</SolidButton>
 				</div>

@@ -11,8 +11,8 @@ const brand = {
 };
 
 const landingNavItems = [
+	{ name: "How It Works", href: "#workflow" },
 	{ name: "Features", href: "#features" },
-	{ name: "Workflow", href: "#workflow" },
 	{ name: "Team", href: "#team" },
 	{ name: "FAQ", href: "#faq" },
 ];

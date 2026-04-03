@@ -4,7 +4,7 @@ import { problemData } from "@/data/landing";
 function ProblemSection() {
 	return (
 		<SectionLayout className="!bg-fourth" dividers={null}>
-			<div className="w-full max-w-screen-lg" id="features">
+			<div className="w-full max-w-screen-lg">
 				<div className="text-center mb-10">
 					<p className="text-third text-xs font-semibold uppercase tracking-widest mb-3">
 						The Problem
@@ -38,7 +38,7 @@ function ProblemSection() {
 					<p className="text-secondary/80 font-medium mb-6 max-w-2xl mx-auto">
 						{problemData.closer}
 					</p>
-					<SolidButton href={problemData.cta.href}>
+					<SolidButton href={problemData.cta.href} className="!text-base !px-8 !py-3 !bg-third-dark hover:!bg-third-darker rounded-lg font-semibold tracking-wide shadow-md hover:shadow-lg transition-all">
 						{problemData.cta.text}
 					</SolidButton>
 				</div>

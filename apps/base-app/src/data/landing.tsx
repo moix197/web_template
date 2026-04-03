@@ -19,8 +19,8 @@ const heroData = {
 	subtitle:
 		"One structured workflow for your clients, filming sessions, tasks, and deliverables.",
 	stats: [
-		{ icon: FaStream, label: "7-step workflow" },
-		{ icon: FaUsers, label: "3 team roles" },
+		{ icon: FaStream, label: "6-step workflow" },
+		{ icon: FaUsers, label: "Multiple team roles" },
 		{ icon: FaBolt, label: "0 setup time" },
 	],
 	cta: { text: "Start Your Free 30-Day Trial", href: "/login" },
@@ -54,15 +54,25 @@ const problemData = {
 const workflowData = {
 	title: "A Workflow Already Built for You",
 	intro: "No templates to configure. Your projects are automatically organized from day one.",
-	steps: [
-		"Contact",
-		"Project",
-		"Wedding / Event",
-		"Filming Sessions",
-		"Production Tasks",
-		"Post-Production Tasks",
-		"Delivery",
-	],
+	setup: {
+		label: "One-Time Setup",
+		steps: [
+			"Register your account",
+			"Set up your studio — plans, vendors, team",
+			"Import your clients",
+		],
+	},
+	project: {
+		label: "Per-Project Workflow",
+		steps: [
+			"Create Project",
+			"Plan Deliverables",
+			"Schedule Sessions",
+			"Manage Production",
+			"Manage Editing",
+			"Deliver & Review",
+		],
+	},
 	cta: { text: "See the Workflow in Action", href: "/login" },
 };
 
@@ -129,7 +139,7 @@ const teamRolesData = {
 const statsData = {
 	tagline: "Built specifically for wedding video production",
 	stats: [
-		{ number: "7 steps", label: "Built-in production workflow" },
+		{ number: "6 steps", label: "Built-in production workflow" },
 		{ number: "100%", label: "Ready to use, zero configuration" },
 		{
 			number: "1 platform",
