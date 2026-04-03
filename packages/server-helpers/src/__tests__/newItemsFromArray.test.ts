@@ -653,3 +653,680 @@ describe("Phase 5.2: newItemsFromArray Hook Type", () => {
         );
     });
 });
+
+// ─────────────────────────────────────────────────
+// Phase 5.4: Full afterNew Hook Chain Tests (13–19)
+// ─────────────────────────────────────────────────
+
+// Configs that mirror real shoot_sessions.afterNew and applied_deliverables.afterNew
+const shootSessionsAfterNew = [
+    {
+        type: "newItem",
+        category: "wedding_videography_tasks",
+        modelKey: "tasks",
+        triggerAfterHooks: false,
+        staticValues: {
+            scope: "projects",
+            kind: "filming",
+            status: "todo",
+            priority: "normal",
+            visibility: "private",
+        },
+        insertedItemValues: {
+            scopeId: "scopeId",
+            "meta.shootSessionId": "_id",
+            title: "{projectTitle} - {label} - shoot session",
+            dueAt: "date",
+        },
+        userValues: {
+            tenantId: "userTenant.tenantId._id",
+        },
+    },
+    {
+        type: "newItem",
+        category: "relationships",
+        staticValues: {
+            rel: "child_of",
+            "from.kind": "shoot_sessions",
+        },
+        insertedItemValues: {
+            "from.id": "_id",
+            "to.id": "scopeId",
+            "to.kind": "scope",
+        },
+        userValues: {
+            tenantId: "userTenant.tenantId",
+        },
+    },
+];
+
+const appliedDeliverablesAfterNew = [
+    {
+        type: "updateItem",
+        category: "applied_deliverables",
+        filter: { _id: "_id" },
+        staticValues: {
+            $push: { versions: { version: 1, status: "draft" } },
+        },
+    },
+    {
+        type: "newItem",
+        category: "wedding_videography_tasks",
+        modelKey: "tasks",
+        triggerAfterHooks: false,
+        staticValues: {
+            scope: "projects",
+            kind: "edit",
+            status: "todo",
+            priority: "normal",
+            visibility: "private",
+        },
+        insertedItemValues: {
+            scopeId: "scopeId",
+            "meta.deliverableId": "_id",
+            title: "{projectTitle} - {deliverableName}",
+        },
+        userValues: {
+            tenantId: "userTenant.tenantId._id",
+        },
+    },
+    {
+        type: "newItem",
+        category: "relationships",
+        staticValues: {
+            rel: "applied_to",
+            "from.kind": "applied_deliverables",
+        },
+        insertedItemValues: {
+            "from.id": "_id",
+            "to.id": "scopeId",
+            "to.kind": "scope",
+        },
+        userValues: {
+            tenantId: "userTenant.tenantId",
+        },
+    },
+];
+
+// Full applied_plans.afterNew config (guard + relationship + 2 newItemsFromArray)
+function makeFullAfterNewConfig() {
+    return [
+        // Index 0: guard
+        {
+            type: "addValue",
+            fromDbValues: [
+                {
+                    name: "applied_plans",
+                    dynamicData: [{ key: "scopeId", value: "scopeId" }],
+                    skipNotFound: true,
+                    valuesToUse: [
+                        { key: "_guard_existingPlanId", value: "_id" },
+                    ],
+                },
+            ],
+        },
+        // Index 1: relationship
+        {
+            type: "newItem",
+            category: "relationships",
+            staticValues: {
+                rel: "applied_to",
+                "from.kind": "applied_plans",
+            },
+            insertedItemValues: {
+                "from.id": "_id",
+                "to.id": "scopeId",
+                "to.kind": "scope",
+            },
+            userValues: {
+                tenantId: "userTenant.tenantId",
+            },
+        },
+        // Index 2: shoot_sessions from plan.includedSessions
+        {
+            type: "newItemsFromArray",
+            condition: { path: "_guard_existingPlanId", exists: false },
+            category: "shoot_sessions",
+            modelKey: "shoot_sessions",
+            sourceFromDb: {
+                name: "plans",
+                dynamicData: [{ key: "_id", value: "planId" }],
+                arrayField: "includedSessions",
+            },
+            triggerAfterHooks: true,
+            repeatByField: "count",
+            staticValues: {
+                scope: "projects",
+                status: "pending",
+            },
+            insertedItemValues: {
+                scopeId: "scopeId",
+                tenantId: "tenantId",
+                projectTitle: "projectTitle",
+            },
+            arrayEntryValues: {
+                kind: "kind",
+                label: "label",
+            },
+        },
+        // Index 3: applied_deliverables from plan.includedDeliverables
+        {
+            type: "newItemsFromArray",
+            condition: { path: "_guard_existingPlanId", exists: false },
+            category: "applied_deliverables",
+            modelKey: "applied_deliverables",
+            sourceFromDb: {
+                name: "plans",
+                dynamicData: [{ key: "_id", value: "planId" }],
+                arrayField: "includedDeliverables",
+            },
+            triggerAfterHooks: true,
+            staticValues: {
+                status: "draft",
+                scope: "projects",
+                currentVersion: 1,
+            },
+            insertedItemValues: {
+                scopeId: "scopeId",
+                tenantId: "tenantId",
+                projectTitle: "projectTitle",
+                appliedBy: "appliedBy",
+                "appliedByDisplay.name": "appliedByDisplay.name",
+                "appliedByDisplay.email": "appliedByDisplay.email",
+            },
+            arrayEntryValues: {
+                deliverableId: "deliverableId",
+                deliverableName: "name",
+            },
+            modifiedValues: [
+                { name: "appliedAt", rule: "now" },
+            ],
+        },
+    ];
+}
+
+// Values simulating an applied_plan that has been through beforeNew
+function makeAppliedPlanValues(overrides?: Record<string, unknown>) {
+    return {
+        _id: "ap_001",
+        planId: "plan_001",
+        scopeId: "proj_001",
+        tenantId: "tenant_abc",
+        projectTitle: "Smith Wedding",
+        appliedBy: "ut_001",
+        "appliedByDisplay.name": "Test User",
+        "appliedByDisplay.email": "test@example.com",
+        ...overrides,
+    };
+}
+
+function makeFullPlan(overrides?: Record<string, unknown>) {
+    return {
+        _id: "plan_001",
+        tenantId: "tenant_abc",
+        name: "Wedding Premium",
+        includedSessions: [
+            { kind: "full", label: "Wedding Day", count: 1 },
+            { kind: "rehearsal", label: "Rehearsal Dinner", count: 1 },
+        ],
+        includedDeliverables: [
+            { deliverableId: "del_001", name: "Full Video" },
+            { deliverableId: "del_002", name: "Highlight Reel" },
+        ],
+        ...overrides,
+    };
+}
+
+describe("Phase 5.4: Full afterNew Hook Chain", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    // Test 13: Full chain — plan with sessions + deliverables
+    it("creates shoot_sessions, filming tasks, applied_deliverables, and edit tasks from a full plan", async () => {
+        const plan = makeFullPlan();
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null; // no existing plan (first-plan guard)
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        // Track all transactionCb calls across the recursion tree
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_ins_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_ins_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const cb = vi.fn().mockImplementation(({ category, data }) => ({
+            _id: `${category}_update_1`,
+            ...data,
+        }));
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "shoot_sessions") return { afterNew: shootSessionsAfterNew };
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues(),
+            user: fakeUser,
+            getCb,
+            cb,
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        // Flatten all insert operations across all transactionCb calls
+        const allInserts = allTransactionCalls.flatMap((ops) =>
+            ops.filter((op: any) => op.type === "insert"),
+        );
+
+        // 2 shoot_sessions
+        const sessionInserts = allInserts.filter((op: any) => op.category === "shoot_sessions");
+        expect(sessionInserts).toHaveLength(2);
+        expect(sessionInserts[0].data).toEqual(
+            expect.objectContaining({
+                status: "pending",
+                scopeId: "proj_001",
+                kind: "full",
+                label: "Wedding Day",
+                projectTitle: "Smith Wedding",
+            }),
+        );
+        // tenantId comes from insertedItemValues resolving resultValues.tenantId
+        // (after the relationship newItem merges userValues, tenantId becomes the full object)
+        expect(sessionInserts[0].data.tenantId).toBeDefined();
+
+        // 2 filming tasks (from shoot_sessions afterNew)
+        const taskInserts = allInserts.filter(
+            (op: any) => op.category === "wedding_videography_tasks",
+        );
+        const filmingTasks = taskInserts.filter((op: any) => op.data.kind === "filming");
+        expect(filmingTasks).toHaveLength(2);
+
+        // 2 applied_deliverables
+        const deliverableInserts = allInserts.filter(
+            (op: any) => op.category === "applied_deliverables",
+        );
+        expect(deliverableInserts).toHaveLength(2);
+        expect(deliverableInserts[0].data).toEqual(
+            expect.objectContaining({
+                status: "draft",
+                currentVersion: 1,
+                scopeId: "proj_001",
+                deliverableName: "Full Video",
+                projectTitle: "Smith Wedding",
+            }),
+        );
+        expect(deliverableInserts[0].data.tenantId).toBeDefined();
+
+        // 2 edit tasks (from applied_deliverables afterNew)
+        const editTasks = taskInserts.filter((op: any) => op.data.kind === "edit");
+        expect(editTasks).toHaveLength(2);
+    });
+
+    // Test 14: _id correctness in recursive context
+    it("resolves _id to the deliverable's own _id in recursive afterNew, not the applied_plan's", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [],
+            includedDeliverables: [
+                { deliverableId: "del_001", name: "Full Video" },
+            ],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const updateCalls: any[] = [];
+        const cb = vi.fn().mockImplementation(({ category, data }) => {
+            updateCalls.push({ category, data });
+            return { _id: data._id || "updated_1", ...data };
+        });
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues(),
+            user: fakeUser,
+            getCb,
+            cb,
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        // The updateItem in applied_deliverables.afterNew uses filter: { _id: "_id" }
+        // which should resolve to the deliverable's _id, not the applied_plan's
+        // Find the update call for applied_deliverables (the $push versions call)
+        expect(cb).toHaveBeenCalled();
+        const versionPush = cb.mock.calls.find(
+            (call) => call[0].category === "applied_deliverables" && call[0].data?.$push,
+        );
+        expect(versionPush).toBeDefined();
+
+        // The filter _id should be the deliverable's _id (starts with "applied_deliverables_"),
+        // NOT "ap_001" (the parent applied_plan)
+        const filterIdUsed = versionPush[0].data._id || versionPush[0].filter?._id;
+        expect(filterIdUsed).not.toBe("ap_001");
+        expect(String(filterIdUsed)).toContain("applied_deliverables");
+    });
+
+    // Test 15: projectTitle flows through to task titles
+    it("passes projectTitle through to filming task title interpolation", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [
+                { kind: "full", label: "Wedding Day", count: 1 },
+            ],
+            includedDeliverables: [],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "shoot_sessions") return { afterNew: shootSessionsAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues({ projectTitle: "Smith Wedding" }),
+            user: fakeUser,
+            getCb,
+            cb: vi.fn(),
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        // Find the filming task insert
+        const allInserts = allTransactionCalls.flatMap((ops) =>
+            ops.filter((op: any) => op.type === "insert"),
+        );
+        const filmingTask = allInserts.find(
+            (op: any) => op.category === "wedding_videography_tasks" && op.data.kind === "filming",
+        );
+
+        expect(filmingTask).toBeDefined();
+        expect(filmingTask.data.title).toBe("Smith Wedding - Wedding Day - shoot session");
+    });
+
+    // Test 16: appliedAt set on auto-created deliverables
+    it("sets appliedAt as a Date on auto-created deliverables via modifiedValues", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [],
+            includedDeliverables: [
+                { deliverableId: "del_001", name: "Full Video" },
+            ],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues(),
+            user: fakeUser,
+            getCb,
+            cb: vi.fn(),
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        const allInserts = allTransactionCalls.flatMap((ops) =>
+            ops.filter((op: any) => op.type === "insert"),
+        );
+        const deliverableInsert = allInserts.find(
+            (op: any) => op.category === "applied_deliverables",
+        );
+
+        expect(deliverableInsert).toBeDefined();
+        expect(deliverableInsert.data.appliedAt).toBeInstanceOf(Date);
+    });
+
+    // Test 17: Versions push on auto-created deliverables
+    it("pushes version entry via updateItem in deliverable afterNew", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [],
+            includedDeliverables: [
+                { deliverableId: "del_001", name: "Full Video" },
+            ],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const cb = vi.fn().mockImplementation(({ category, data }) => ({
+            _id: `${category}_updated`,
+            ...data,
+        }));
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues(),
+            user: fakeUser,
+            getCb,
+            cb,
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        // cb is called for the updateItem (versions $push)
+        const versionPush = cb.mock.calls.find(
+            (call) => call[0].data?.$push?.versions,
+        );
+        expect(versionPush).toBeDefined();
+        expect(versionPush[0].data.$push.versions).toEqual(
+            expect.objectContaining({ version: 1, status: "draft" }),
+        );
+        expect(versionPush[0].category).toBe("applied_deliverables");
+    });
+
+    // Test 18: All-or-nothing on failure — mid-chain throw aborts everything
+    it("aborts entire chain when a recursive afterNew throws mid-chain", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [],
+            includedDeliverables: [
+                { deliverableId: "del_001", name: "Full Video" },
+            ],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        let transactionCallCount = 0;
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            transactionCallCount++;
+            // First call succeeds (creates the applied_plan relationship + deliverable batch)
+            // Second call (recursive afterNew for the deliverable) throws
+            if (transactionCallCount > 1) {
+                throw new Error("Simulated DB failure in deliverable afterNew");
+            }
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${transactionCallCount}_${i}`,
+                data: {
+                    _id: `${op.category}_${transactionCallCount}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await expect(
+            runConfigActions({
+                config: makeFullAfterNewConfig(),
+                values: makeAppliedPlanValues(),
+                user: fakeUser,
+                getCb,
+                cb: vi.fn(),
+                transactionCb,
+                models: fakeModels,
+                getConfigByCategoryCb,
+            }),
+        ).rejects.toThrow("Simulated DB failure in deliverable afterNew");
+    });
+
+    // Test 19: System plan — no deliverableId, just a name
+    it("creates deliverable with deliverableName but no deliverableId when plan entry has no deliverableId", async () => {
+        const plan = makeFullPlan({
+            includedSessions: [],
+            includedDeliverables: [
+                { name: "Highlight Film" }, // no deliverableId
+            ],
+        });
+
+        const getCb = vi.fn().mockImplementation(({ category }) => {
+            if (category === "applied_plans") return null;
+            if (category === "plans") return plan;
+            return null;
+        });
+
+        const allTransactionCalls: any[] = [];
+        const transactionCb = vi.fn().mockImplementation((ops) => {
+            allTransactionCalls.push(ops);
+            return ops.map((op: any, i: number) => ({
+                category: op.category,
+                id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                data: {
+                    _id: `${op.category}_${allTransactionCalls.length}_${i}`,
+                    ...op.data,
+                    tenantId: "tenant_abc",
+                },
+            }));
+        });
+
+        const getConfigByCategoryCb = vi.fn().mockImplementation((cat) => {
+            if (cat === "applied_deliverables") return { afterNew: appliedDeliverablesAfterNew };
+            return {};
+        });
+
+        await runConfigActions({
+            config: makeFullAfterNewConfig(),
+            values: makeAppliedPlanValues(),
+            user: fakeUser,
+            getCb,
+            cb: vi.fn(),
+            transactionCb,
+            models: fakeModels,
+            getConfigByCategoryCb,
+        });
+
+        const allInserts = allTransactionCalls.flatMap((ops) =>
+            ops.filter((op: any) => op.type === "insert"),
+        );
+        const deliverableInsert = allInserts.find(
+            (op: any) => op.category === "applied_deliverables",
+        );
+
+        expect(deliverableInsert).toBeDefined();
+        expect(deliverableInsert.data.deliverableName).toBe("Highlight Film");
+        // deliverableId should be undefined (not present in array entry, so arrayEntryValues won't set it)
+        expect(deliverableInsert.data.deliverableId).toBeUndefined();
+    });
+});
