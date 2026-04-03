@@ -13,6 +13,8 @@ import { FaFolderOpen } from "@react-icons/all-files/fa/FaFolderOpen";
 import { FaUserTie } from "@react-icons/all-files/fa/FaUserTie";
 import { FaCamera } from "@react-icons/all-files/fa/FaCamera";
 import { FaCut } from "@react-icons/all-files/fa/FaCut";
+import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
+import { FaRobot } from "@react-icons/all-files/fa/FaRobot";
 
 const heroData = {
 	title: "Project Management Built for Wedding Videographers",
@@ -55,11 +57,11 @@ const workflowData = {
 	title: "A Workflow Already Built for You",
 	intro: "No templates to configure. Your projects are automatically organized from day one.",
 	setup: {
-		label: "One-Time Setup",
+		label: "One-Time Setup — We Can Do It for You",
 		steps: [
-			"Register your account",
-			"Set up your studio — plans, vendors, team",
-			"Import your clients",
+			"Create your account",
+			"Name your workspace",
+			"Import your data via CSV",
 		],
 	},
 	project: {
@@ -109,6 +111,16 @@ const featuresData = {
 			icon: FaFolderOpen,
 			title: "File Management",
 			description: "Keep files and links organized per project",
+		},
+		{
+			icon: FaEnvelope,
+			title: "Email Integration",
+			description: "Send and receive client emails directly from your projects",
+		},
+		{
+			icon: FaRobot,
+			title: "AI Email Drafts",
+			description: "Generate context-aware replies using your project data",
 		},
 	],
 	cta: { text: "Try Timioo Free for 30 Days", href: "/login" },

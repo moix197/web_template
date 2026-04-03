@@ -58,13 +58,13 @@ function TimelineSection() {
 				</div>
 
 				{/* ── MOBILE LAYOUT ─────────────────────────────────────────── */}
-				<div className="flex flex-col md:hidden">
+				<div className="flex flex-col items-center md:hidden">
 					{/* Phase 1 — compact vertical list */}
 					<div className="mb-8">
-						<p className="text-secondary/50 text-xs font-semibold uppercase tracking-widest mb-3 pl-1">
+						<p className="text-secondary/50 text-xs font-semibold uppercase tracking-widest mb-3">
 							{setup.label}
 						</p>
-						<div className="flex flex-col pl-2">
+						<div className="flex flex-col w-fit mx-auto">
 							{setup.steps.map((step, i) => (
 								<div key={i} className="flex items-stretch gap-3">
 									<div className="flex flex-col items-center flex-shrink-0">
@@ -88,7 +88,7 @@ function TimelineSection() {
 					</div>
 
 					{/* Mobile separator */}
-					<div className="flex items-center gap-3 my-8 pl-2">
+					<div className="flex items-center gap-3 my-8 w-full">
 						<div className="flex-1 border-t border-dashed border-third/30" />
 						<span className="text-third/60 text-xs font-semibold uppercase tracking-wider whitespace-nowrap">
 							Then for every project
@@ -98,7 +98,7 @@ function TimelineSection() {
 
 					{/* Phase 2 — prominent vertical timeline */}
 					<div className="mb-2">
-						<div className="flex flex-col pl-2">
+						<div className="flex flex-col w-fit mx-auto">
 							{project.steps.map((step, i) => (
 								<div key={i} className="flex items-stretch gap-4">
 									<div className="flex flex-col items-center flex-shrink-0">
