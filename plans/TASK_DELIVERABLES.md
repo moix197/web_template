@@ -840,7 +840,7 @@ All 8 tests pass. No UI or config to verify — this is purely backend logic.
 
 ---
 
-### Phase 5.3: Model + First-Plan Guard + Project Title Propagation
+### Phase 5.3: Model + First-Plan Guard + Project Title Propagation ✅ DONE
 
 Model changes, first-plan guard, and project title propagation. All use existing hook types — no new code in `addValuesFromConfig.ts`, pure config. No dependency on Phase 5.1.
 

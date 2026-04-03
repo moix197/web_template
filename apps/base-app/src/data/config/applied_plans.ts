@@ -151,6 +151,76 @@ const applied_plans = {
                 tenantId: "userTenant.tenantId",
             },
         },
+
+        // STEP 1: Create shoot_sessions from plan.includedSessions
+        // Only fires for the first plan ever applied (guard condition).
+        // Each shoot_session's afterNew auto-creates a linked filming task.
+        // NOTE: shoot_sessions.beforeNew does NOT run — all required values are inlined here.
+        //       If shoot_sessions.beforeNew is extended, update this hook in parallel.
+        {
+            type: "newItemsFromArray",
+            condition: { path: "_guard_existingPlanId", exists: false },
+            category: "shoot_sessions",
+            modelKey: "shoot_sessions",
+            sourceFromDb: {
+                name: "plans",
+                dynamicData: [{ key: "_id", value: "planId" }],
+                arrayField: "includedSessions",
+            },
+            triggerAfterHooks: true,
+            repeatByField: "count",
+            staticValues: {
+                scope: "projects",
+                status: "pending",
+            },
+            insertedItemValues: {
+                scopeId: "scopeId",
+                tenantId: "tenantId",
+                projectTitle: "projectTitle",
+            },
+            arrayEntryValues: {
+                kind: "kind",
+                label: "label",
+            },
+        },
+
+        // STEP 2: Create applied_deliverables from plan.includedDeliverables
+        // Only fires for the first plan ever applied (guard condition).
+        // Each deliverable's afterNew auto-creates a linked edit task.
+        // NOTE: applied_deliverables.beforeNew does NOT run — all required values are inlined here.
+        //       If applied_deliverables.beforeNew is extended, update this hook in parallel.
+        {
+            type: "newItemsFromArray",
+            condition: { path: "_guard_existingPlanId", exists: false },
+            category: "applied_deliverables",
+            modelKey: "applied_deliverables",
+            sourceFromDb: {
+                name: "plans",
+                dynamicData: [{ key: "_id", value: "planId" }],
+                arrayField: "includedDeliverables",
+            },
+            triggerAfterHooks: true,
+            staticValues: {
+                status: "draft",
+                scope: "projects",
+                currentVersion: 1,
+            },
+            insertedItemValues: {
+                scopeId: "scopeId",
+                tenantId: "tenantId",
+                projectTitle: "projectTitle",
+                appliedBy: "appliedBy",
+                "appliedByDisplay.name": "appliedByDisplay.name",
+                "appliedByDisplay.email": "appliedByDisplay.email",
+            },
+            arrayEntryValues: {
+                deliverableId: "deliverableId",
+                deliverableName: "name",
+            },
+            modifiedValues: [
+                { name: "appliedAt", rule: "now" },
+            ],
+        },
     ],
 
     afterDelete: [
