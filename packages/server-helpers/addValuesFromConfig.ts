@@ -514,6 +514,55 @@ async function executeSideEffects(
                 console.log(
                     `[executeSideEffects] Scheduled job ${sideEffect.jobName} on queue ${queueNameResolved}${sideEffect.jobId ? ` (jobId: ${sideEffect.jobId})` : ""}`,
                 );
+            } else if (sideEffect.type === "sendNotification") {
+                // Queue notification job for async processing (data is committed by now)
+                const { QueueManager } = await import("@moix197/queue/server");
+
+                const jobPayload = {
+                    itemData: { ...itemData },
+                    hookConfig: {
+                        recipients: sideEffect.recipients,
+                        notification: sideEffect.notification,
+                        fromDbValues: sideEffect.fromDbValues,
+                    },
+                    userContext: {
+                        senderId: user?.userTenant?._id?.toString(),
+                        senderDisplay: user?.userTenant?.display
+                            ? {
+                                  name: user.userTenant.display.name,
+                                  email: user.userTenant.display.email,
+                              }
+                            : null,
+                        tenantId: (
+                            user?.userTenant?.tenantId?._id ??
+                            user?.userTenant?.tenantId
+                        )?.toString(),
+                    },
+                };
+
+                if (QueueManager.isInitialized()) {
+                    await QueueManager.addJob(
+                        "notifications",
+                        "SEND_NOTIFICATION",
+                        jobPayload,
+                    );
+                    console.log(
+                        "[executeSideEffects] Notification job queued",
+                    );
+                } else {
+                    // Fallback: run inline when Redis/workers unavailable (dev without Redis)
+                    const { processNotificationJob } = await import(
+                        "./src/workers/notificationWorker"
+                    );
+                    const { checkIfItemExistsOnDb, addItemToDb } =
+                        await import("@moix197/db/server");
+
+                    await processNotificationJob(jobPayload, {
+                        models,
+                        addItemToDb,
+                        checkIfItemExistsOnDb,
+                    });
+                }
             }
         } catch (error) {
             console.error(
@@ -655,6 +704,19 @@ async function runConfigActions(options: {
             );
 
             if (!shouldRun) continue; // Skip this hook
+        }
+
+        // sendNotification is deferred to post-commit side-effects.
+        // Skip buildValuesFromConfig entirely — fromDbValues lookups
+        // can't see uncommitted data inside a transaction.
+        if (modType?.type === "sendNotification") {
+            sideEffects.push({
+                type: "sendNotification",
+                recipients: modType.recipients,
+                notification: modType.notification,
+                fromDbValues: modType.fromDbValues,
+            });
+            continue;
         }
 
         // Build the values this config wants to apply/create
@@ -970,112 +1032,6 @@ async function runConfigActions(options: {
             continue;
         }
 
-        if (modType?.type === "sendNotification") {
-            if (!cb || !models) {
-                console.warn(
-                    "[runConfigActions] 'sendNotification' skipped: cb/models not provided.",
-                );
-                continue;
-            }
-
-            // Import notification helpers
-            const { resolveNotificationRecipients, getUserDisplay } =
-                await import("./notificationHelpers");
-
-            try {
-                // Resolve recipients based on configuration
-                const recipientIds = await resolveNotificationRecipients(
-                    modType.recipients,
-                    resultValues,
-                    user,
-                    models,
-                    committedReadCb,
-                );
-
-                if (recipientIds.length === 0) {
-                    console.warn(
-                        "[runConfigActions] No recipients found for notification",
-                    );
-                    continue;
-                }
-
-                // Get sender display info
-                const senderDisplay = user?.userTenant?.display
-                    ? {
-                          name: user.userTenant.display.name,
-                          email: user.userTenant.display.email,
-                      }
-                    : await getUserDisplay(user?.userTenant?._id, models);
-
-                // Interpolate notification content
-                const title = interpolateString(
-                    modType.notification.title,
-                    resultValues,
-                );
-                const message = interpolateString(
-                    modType.notification.message,
-                    resultValues,
-                );
-
-                // Resolve link category (supports dynamic values like "{scope}")
-                const linkCategory = interpolateString(
-                    modType.notification.linkTo.category,
-                    resultValues,
-                );
-                const linkItemId = getByPath(
-                    resultValues,
-                    modType.notification.linkTo.itemId,
-                );
-
-                // Create notification for each recipient
-                for (const recipientId of recipientIds) {
-                    const recipientDisplay = await getUserDisplay(
-                        recipientId,
-                        models,
-                    );
-
-                    const notificationData = {
-                        tenantId:
-                            resultValues.tenantId ||
-                            user?.userTenant?.tenantId?._id ||
-                            user?.userTenant?.tenantId,
-                        recipientId,
-                        recipientDisplay,
-                        senderId: user?.userTenant?._id,
-                        senderDisplay,
-                        title,
-                        message,
-                        type: modType.notification.type || "info",
-                        priority: modType.notification.priority || "normal",
-                        relatedItem: {
-                            category: linkCategory,
-                            itemId: linkItemId,
-                            itemTitle:
-                                getByPath(resultValues, "title") ||
-                                getByPath(resultValues, "name") ||
-                                "",
-                        },
-                        read: false,
-                        createdAt: new Date(),
-                    };
-
-                    // Add notification to database operations
-                    dbOperations.push({
-                        type: "insert",
-                        category: "notifications",
-                        data: notificationData,
-                        modelKey: "notifications",
-                    });
-                }
-            } catch (error) {
-                console.error(
-                    "[runConfigActions] Error creating notifications:",
-                    error,
-                );
-                // Don't fail the main operation if notifications fail
-            }
-            continue;
-        }
 
         if (modType?.type === "sendEmail") {
             if (!models) {

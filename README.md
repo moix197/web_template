@@ -630,6 +630,55 @@ afterUpdate: [
 
 See `CLAUDE.md` for complete email hooks documentation and examples.
 
+### sendNotification Hook Type
+
+Send in-app notifications from lifecycle hooks. Notifications are **queued via BullMQ** and processed by a dedicated worker after the transaction commits. This ensures `fromDbValues` lookups see committed data and notifications are never sent if the transaction rolls back.
+
+```typescript
+afterNew: [
+    {
+        type: "sendNotification",
+        recipients: {
+            type: "relatedMembers", // Same 5 types as email hooks
+            relationField: "scopeId",
+            scope: "scope",
+        },
+        notification: {
+            title: "New comment on {projectTitle}",
+            message: "{senderDisplay.name} left a comment",
+            type: "info", // info | success | warning | error
+            priority: "normal", // low | normal | high
+            linkTo: {
+                category: "projects",
+                itemId: "scopeId",
+            },
+        },
+        fromDbValues: [
+            {
+                name: "projects",
+                dynamicData: [{ key: "_id", value: "scopeId" }],
+                valuesToUse: [{ key: "projectTitle", value: "title" }],
+            },
+        ],
+    },
+];
+```
+
+**Features:**
+
+-   **Queue-based processing** - Uses `@moix197/queue` (BullMQ) for async delivery via the `notifications` queue
+-   **Inline fallback** - When Redis/workers are unavailable (local dev without Redis), notifications process synchronously
+-   **Transaction-safe** - Runs after commit via `executeSideEffects`, so `fromDbValues` lookups always see committed data
+-   **Same recipient types as email hooks** - `members`, `roles`, `specificUsers`, `relatedMembers`, `self`
+-   **String interpolation** - Use `{field}` syntax in title and message
+-   **Error isolation** - Notification failures never break the main operation
+
+**Worker registration** (`apps/base-app/src/config/setupWorkers.ts`):
+
+The notification worker is initialized at app startup alongside other workers, using the DI pattern (models and DB functions injected via closure, not serialized in job payload).
+
+**Recipient Types:** `members`, `roles`, `specificUsers`, `relatedMembers`, `self`
+
 ### deleteItem Hook Type
 
 Automatically delete related items when a record is deleted:
