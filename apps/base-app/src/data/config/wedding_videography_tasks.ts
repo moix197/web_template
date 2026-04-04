@@ -364,6 +364,8 @@ const wedding_videography_tasks = {
         { name: "attachments" },
         { name: "visibility" },
         { name: "meta.segmentId" },
+        { name: "meta.deliverableId" },
+        { name: "meta.shootSessionId" },
         { name: "_id" },
         { name: "seqId" },
       ],
@@ -560,6 +562,83 @@ const wedding_videography_tasks = {
             strategy: "field",
             sourceField: "meta.segmentId",
             fallbackBehavior: "show_all", // Show all segments for old tasks without segmentId
+          },
+        },
+        {
+          name: "applied_deliverables",
+          sectionTitle: "Linked Deliverable",
+          relatedValue: "_id",
+          passedValue: "meta.deliverableId",
+          showAtMain: true,
+          showAsArrayList: true,
+          useDrawerToUpdate: true,
+          allowAddNew: false,
+          itemsTable: {
+            displayMode: "list",
+            values: [
+              { key: "Deliverable", value: "deliverableName" },
+              {
+                key: "Version",
+                value: "currentVersion",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Status",
+                value: "status",
+                type: "badge",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "sm:justify-center",
+              },
+            ],
+          },
+        },
+        {
+          name: "shoot_sessions",
+          sectionTitle: "Linked Shoot Session",
+          relatedValue: "_id",
+          passedValue: "meta.shootSessionId",
+          showAtMain: true,
+          showAsArrayList: true,
+          useDrawerToUpdate: true,
+          allowAddNew: false,
+          itemsTable: {
+            displayMode: "list",
+            values: [
+              { key: "Label", value: "label" },
+              {
+                key: "Kind",
+                value: "kind",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Date",
+                value: "date",
+                type: "date",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Hours",
+                value: "totalHours",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Status",
+                value: "status",
+                type: "badge",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "sm:justify-center",
+              },
+            ],
           },
         },
         {

@@ -5,8 +5,9 @@ import {
 import { initializeSubscriptionWorkers } from "@moix197/payments/server";
 import { initializeEmailIngestWorker } from "@moix197/email-integrations/server";
 import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
+import { initializeNotificationWorker } from "@moix197/server-helpers/src/workers/notificationWorker";
 import { basicModels } from "@/data/models/models";
-import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb } from "@moix197/db/server";
+import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
@@ -176,6 +177,15 @@ function setupWorkers() {
                 });
 
                 console.log("[Setup] AI pipeline worker initialized");
+
+                // Initialize notification worker
+                initializeNotificationWorker({
+                    models: basicModels,
+                    addItemToDb,
+                    checkIfItemExistsOnDb,
+                });
+
+                console.log("[Setup] Notification worker initialized");
 
                 // Initialize scheduled job workers
                 /*await initializeScheduledJobWorkers({

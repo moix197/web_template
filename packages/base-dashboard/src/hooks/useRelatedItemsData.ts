@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useContext } from "react";
+import { getByPath } from "@moix197/helpers";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 
 export interface UseRelatedItemsDataParams {
@@ -105,7 +106,7 @@ export function useRelatedItemsData({
                 showAtMainItems.map(async (item: any) => {
                     const filter = {
                         [item.relatedValue]:
-                            parentItemData[item?.passedValue] || parentItemId,
+                            getByPath(parentItemData, item?.passedValue) || parentItemId,
                         ...(item?.aditionalDataForFetching
                             ? item?.aditionalDataForFetching
                             : {}),

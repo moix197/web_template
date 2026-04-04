@@ -941,7 +941,7 @@ All 12 tests pass. Manual verification:
 
 ---
 
-### Phase 5.4: Wire Up the `afterNew` Hook Chain
+### Phase 5.4: Wire Up the `afterNew` Hook Chain ✅ DONE
 
 This is where the automation comes alive. Wire the two `newItemsFromArray` hooks into `applied_plans.afterNew`. **Depends on Phase 5.1 + 5.2 + 5.3.**
 
@@ -1101,7 +1101,9 @@ All 19 tests pass. Manual verification:
 
 ---
 
-### Phase 5.5: Project Creation Path
+### Phase 5.5: Project Creation Path ⏸️ DEFERRED
+
+> **Deferred:** AppliedPlan model requires `totalPrice`, `basePrice`, and `planName` (all `required: true`). The `newItem` hook type cannot fetch these from the plans collection (no `fromDbValues` support). Properly fixing this requires either making model fields optional, adding `fromDbValues` to `newItem`, or an `addValue` pre-fetch step. For now, users add plans after project creation via the applied_plans related section on the project detail page.
 
 Add the optional plan selector to the project create form. **Depends on Phase 5.4** (the `afterNew` chain must be wired for the project-creation path to trigger it).
 

@@ -45,6 +45,7 @@ const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 async function create(req: Request): Promise<CreateResponse> {
   const body = (await req.json()) as CreateRequestBody;
+  console.log("body", body);
   const { userToken, userTenant } = await resolveAuth(req, body);
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
   const {
