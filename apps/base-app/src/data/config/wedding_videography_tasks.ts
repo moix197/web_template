@@ -570,32 +570,6 @@ const wedding_videography_tasks = {
           relatedValue: "_id",
           passedValue: "meta.deliverableId",
           showAtMain: true,
-          showAsArrayList: true,
-          useDrawerToUpdate: true,
-          allowAddNew: false,
-          itemsTable: {
-            displayMode: "list",
-            values: [
-              { key: "Deliverable", value: "deliverableName" },
-              {
-                key: "Version",
-                value: "currentVersion",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Status",
-                value: "status",
-                type: "badge",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Actions",
-                value: "actions",
-                type: "quickMenu",
-                className: "sm:justify-center",
-              },
-            ],
-          },
         },
         {
           name: "shoot_sessions",
@@ -603,43 +577,6 @@ const wedding_videography_tasks = {
           relatedValue: "_id",
           passedValue: "meta.shootSessionId",
           showAtMain: true,
-          showAsArrayList: true,
-          useDrawerToUpdate: true,
-          allowAddNew: false,
-          itemsTable: {
-            displayMode: "list",
-            values: [
-              { key: "Label", value: "label" },
-              {
-                key: "Kind",
-                value: "kind",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Date",
-                value: "date",
-                type: "date",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Hours",
-                value: "totalHours",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Status",
-                value: "status",
-                type: "badge",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Actions",
-                value: "actions",
-                type: "quickMenu",
-                className: "sm:justify-center",
-              },
-            ],
-          },
         },
         {
           name: "memberships",

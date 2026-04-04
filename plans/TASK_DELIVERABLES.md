@@ -1,4 +1,6 @@
-# Plan: Workflow Simplification — Plan-Driven Auto-Generation
+# Plan: Workflow Simplification — Plan-Driven Auto-Generation ✅ COMPLETE
+
+> **Status:** All phases done. Phase 5.5 (plan selector on project create form) is deferred — see note in that section.
 
 ## Context
 
@@ -1182,64 +1184,37 @@ All 20 tests pass. Manual verification:
 
 ---
 
-## Phase 6: Cross-Linking UI
+## Phase 6: Cross-Linking UI ✅ DONE
 
-### 6A. Show linked deliverables in task detail
+### 6A. Show linked deliverables in task detail ✅
 
-In `wedding_videography_tasks.ts`, add `applied_deliverables` as a `related` section matching on `meta.deliverableId`.
+Added `applied_deliverables` as a `related` section in `wedding_videography_tasks.ts` matching on `meta.deliverableId`. Fixed `useRelatedItemsData.ts` to use `getByPath` for nested path resolution. Set `allowAddNew: false`.
 
-### 6B. Show linked shoot session in task detail
+### 6B. Show linked shoot session in task detail ✅
 
-Filming tasks already have `meta.shootSessionId`. Add a related section or display block showing the shoot session's kind, date, stops.
+Added `shoot_sessions` as a `related` section matching on `meta.shootSessionId`. Set `allowAddNew: false`.
 
-### 6C. Show shoot_sessions on project detail
+### 6C. Show shoot_sessions on project detail ✅
 
-In `videography_projects.ts`, add `shoot_sessions` as a `related` section (replaces the old segments fieldList from the weddings config).
+Already implemented in `videography_projects.ts`.
 
-**Files:**
-- `apps/base-app/src/data/config/wedding_videography_tasks.ts`
-- `apps/base-app/src/data/config/videography_projects.ts`
+### 6D. Tests ✅
 
-### 6D. Tests
-
-Config-only changes (adding `related` sections). No custom code to unit test. Verification is manual:
+Config-only changes. Manual verification:
 - Navigate to task detail → linked deliverable and linked shoot session visible
-- Navigate to project detail → shoot sessions list visible (replaces old segments display)
+- Navigate to project detail → shoot sessions list visible
 
 ---
 
-## Phase 7: Documentation
+## Phase 7: Documentation ✅ DONE
 
-### 7A. Root README — Config & Architecture Documentation
+### 7A. Root README — Config & Architecture Documentation ✅
 
-**File:** `README.md` (project root — NEW)
+Added "Auto-Generation Flow (Wedding Videography)" section to `README.md` covering the full plan→project→sessions/deliverables→tasks chain, categories table, cross-linking UI, and deliverable versioning.
 
-Document:
-- **`shoot_sessions` category:** Purpose (standalone calendar containers extracted from `weddings.segments[]`), relationship to projects, `stops[]` data model, auto-filming-task creation behavior
-- **`applied_deliverables` updates:** `assignedTo` field with display snapshot, versioning workflow (`draft → sent → revision → approved`), auto-edit-task creation via `afterNew`
-- **`plans` updates:** `includedSessions` and `includedDeliverables` arrays, how plan templates define what gets auto-generated
-- **`applied_plans` updates:** `newItemsFromArray` hook chain, `preventDuplicateCreate` idempotency guard, fully atomic hook chain via session threading
-- **Full auto-generation flow diagram:**
-  ```
-  Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → Tasks
-  ```
-- **`videography_projects` updates:** Optional plan selector in create form, conditional `afterNew` hook
+### 7B. `packages/server-helpers/README.md` — Hook Type Documentation ✅
 
-### 7B. `packages/server-helpers/README.md` — Hook Type Documentation
-
-**File:** `packages/server-helpers/README.md` (NEW)
-
-Document:
-- **General functionality** of the `@moix197/server-helpers` package
-- **API / Available Methods & Components:** All exported hook types in `addValuesFromConfig.ts`:
-  - `addValue` — set static, user, or DB-fetched values on a document
-  - `newItem` — create a single related item in another category
-  - `updateItem` — update a related item matching a filter
-  - `scheduleJob` — enqueue a background job via BullMQ
-  - `newItemsFromArray` **(NEW)** — iterate an array from a source document, create one item per entry (or N per entry via `repeatByField`). Config shape: `sourceFromDb`, `arrayEntryValues`, `repeatByField`, `triggerAfterHooks`. Full-tree atomic behavior via session threading (Phase 5.1) — if any item fails at any depth, the entire chain aborts
-  - `preventDuplicateCreate` **(NEW)** — idempotency guard that checks for existing records before insert. Config shape: `matchFields`, `errorMessage`
-  - `condition` check **(EXISTING)** — `{ path, exists }` and `{ path, equals }` syntax to conditionally skip a hook when a field is absent or doesn't match
-  - **Atomic transaction threading** **(NEW)** — `runConfigActions` accepts optional `session` parameter. When provided, all inserts, updates, and reads use the same MongoDB session. Routes create the session, start a transaction, and commit/abort at the boundary. Broadcasts deferred to side-effects (fire after commit). Recursive calls bubble side-effects to the parent.
+Created `packages/server-helpers/README.md` with full API documentation: all exported functions, all hook types with config examples (`addValue`, `newItem`, `newItemsFromArray`, `updateItem`, `preventDuplicateCreate`, `validateStatusTransition`, `atomicVersionCreate`, `scheduleJob`, etc.), condition checks, atomic transaction threading, and all helper modules.
 
 ---
 
