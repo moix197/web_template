@@ -3,10 +3,9 @@
 import { useMemo, useState, useEffect } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
-import { Badge } from "../badges/Badge";
 import { SolidButton } from "../buttons/GeneralButtons";
+import { StatusBadge } from "../badges/StatusBadge";
 import {
-  getStatusBadgeColor,
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 
@@ -162,12 +161,10 @@ const StackedList = ({
     }
     if (field.type === "badge") {
       return (
-        <Badge
+        <StatusBadge
           size="xs"
-          color={getStatusBadgeColor(String(getNestedValue(item, field.value) || ""))}
-        >
-          {getNestedValue(item, field.value)}
-        </Badge>
+          status={String(getNestedValue(item, field.value) || "")}
+        />
       );
     }
     if (field.type === "date") {
