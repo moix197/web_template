@@ -65,6 +65,7 @@ export interface ContextData {
     contactInfo: Record<string, any> | null;
     categories: ContextCategory[];
     snapshotGeneratedAt: Date;
+    aiContextContent?: string | null;
 }
 
 // ============================================================================

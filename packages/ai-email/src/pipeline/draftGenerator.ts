@@ -15,6 +15,7 @@ export interface DraftGeneratorParams {
     tone: string;
     businessName: string;
     language: string;
+    userContext?: string | null;
 }
 
 /**
@@ -61,7 +62,7 @@ export async function generateDraft(
     client: LlmClient,
     model: string,
 ): Promise<DraftResult> {
-    const { email, contextData, tone, businessName, language } = params;
+    const { email, contextData, tone, businessName, language, userContext } = params;
 
     const contextBlocks: ContextBlock[] = [
         {
@@ -96,6 +97,7 @@ export async function generateDraft(
                 businessName,
                 language,
                 attachmentNote,
+                userContext: userContext ?? undefined,
             },
             client,
             model,

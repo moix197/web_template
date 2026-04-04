@@ -110,13 +110,13 @@ const aiContexts = {
 **1f. Add `maxAiContextChars`** to `AiEmailConfigShape` in `apps/base-app/src/data/config/aiEmailConfig.ts` (default: `600`).
 
 ### Verification for Phase 1
-- [ ] Model compiles without errors (`npx tsc --noEmit` or app starts)
-- [ ] Config is picked up by the platform (check via MCP `get_config { category: "aiContexts" }`)
-- [ ] RBAC: `aiContexts` permissions appear for owner/admin roles
-- [ ] CRUD works via API: create an aiContext with `scope: "emailIntegrations"`, `scopeId: <valid integration id>`, `content: "test"` → returns 201
-- [ ] Idempotency: creating a second aiContext for the same scope+scopeId → returns error "An AI context already exists for this item"
-- [ ] Validation: creating with a non-existent `scopeId` → returns error (fromDbValues skipNotFound: false)
-- [ ] `maxlength: 600` enforced — submitting >600 chars fails validation
+- [x] Model compiles without errors (`npx tsc --noEmit` or app starts)
+- [x] Config is picked up by the platform (check via MCP `get_config { category: "aiContexts" }`)
+- [x] RBAC: `aiContexts` permissions appear for owner/admin roles
+- [x] CRUD works via API: create an aiContext with `scope: "emailIntegrations"`, `scopeId: <valid integration id>`, `content: "test"` → returns 201
+- [x] Idempotency: creating a second aiContext for the same scope+scopeId → returns error "An AI context already exists for this item"
+- [x] Validation: creating with a non-existent `scopeId` → returns error (fromDbValues skipNotFound: false)
+- [x] `maxlength: 600` enforced — submitting >600 chars fails validation
 
 ### Files Changed in Phase 1
 | File | Action |
@@ -155,17 +155,19 @@ related: [
 The `scope` hidden field in the create form needs to receive `"emailIntegrations"` as its value. Need to verify exactly how the related section framework passes this — it may need to be set in the related config or auto-derived from the parent category name.
 
 ### Verification for Phase 2
-- [ ] Navigate to `/dashboard/[tenantSlug]/emailIntegrations/[itemId]` → "AI Context" section appears
-- [ ] Click "Add" → create form shows textarea (scope/scopeId are hidden fields)
-- [ ] Submit → aiContext created with correct `scope: "emailIntegrations"` and `scopeId` matching the integration's `_id`
-- [ ] After creation, the AI context text displays in the related section
-- [ ] Editing the AI context (content + status toggle) works from the detail page
-- [ ] Adding a second context for the same integration → blocked by `preventDuplicateCreate`
+- [x] Navigate to `/dashboard/[tenantSlug]/emailIntegrations/[itemId]` → "AI Context" section appears
+- [x] Click "Add" → create form shows textarea (scope/scopeId are hidden fields)
+- [x] Submit → aiContext created with correct `scope: "emailIntegrations"` and `scopeId` matching the integration's `_id`
+- [x] After creation, the AI context text displays in the related section
+- [x] Editing the AI context (content + status toggle) works from the detail page
+- [x] Adding a second context for the same integration → blocked by `preventDuplicateCreate`
 
 ### Files Changed in Phase 2
 | File | Action |
 |---|---|
-| `apps/base-app/src/data/config/emailIntegrations.ts` | **Modify** — add `related` array to `forms.update` |
+| `apps/base-app/src/data/config/emailIntegrations.ts` | **Modify** — add `related` array to `forms.update` with itemsTable, quickMenu, displayMode |
+| `apps/base-app/src/data/config/aiContexts.ts` | **Modify** — change hidden fields validation to `textAllowEmptyString` |
+| `apps/base-app/src/DashboardContext.tsx` | **Modify** — add `aiContexts` to common categories filter |
 
 ---
 
@@ -198,8 +200,8 @@ if (input.userContext?.trim()) {
 ```
 
 ### Verification for Phase 3
-- [ ] Run existing tests: `vitest run packages/ai` — all pass (no regression, `userContext` is optional)
-- [ ] Add new tests to `packages/ai/src/__tests__/generationPrompt.test.ts`:
+- [x] Run existing tests: `vitest run packages/ai` — all pass (265 passed, no regression)
+- [x] Add new tests to `packages/ai/src/__tests__/generationPrompt.test.ts`:
   - `userContext` present → system prompt contains `[BEGIN ACCOUNT OWNER CONTEXT]` and `[END ACCOUNT OWNER CONTEXT]` markers with the content inside
   - `userContext` absent/undefined → no `ACCOUNT OWNER CONTEXT` block in system prompt
   - `userContext` is empty string / whitespace only → no `ACCOUNT OWNER CONTEXT` block
@@ -277,15 +279,15 @@ const draftResult = await generateDraft(
 ```
 
 ### Verification for Phase 4
-- [ ] Run existing tests: `vitest run packages/ai-email` — all pass (no regression)
-- [ ] Add/update tests in `pipelineOrchestrator.test.ts`:
+- [x] Run existing tests: `vitest run packages/ai-email` — all pass (no regression)
+- [x] Add/update tests in `pipelineOrchestrator.test.ts`:
   - `runContextBuild`: active AI context found → `aiContextContent` stored in snapshot
   - `runContextBuild`: no AI context found → `aiContextContent` is null in snapshot
   - `runContextBuild`: `getDataFromDb` for aiContexts throws → fallback to null, pipeline continues
   - `runDraftGeneration`: snapshot has `aiContextContent` → passed as `userContext` to `generateDraft`
   - `runDraftGeneration`: snapshot has null `aiContextContent` → `userContext` is null/undefined
   - Existing tests still pass (no AI context = current behavior preserved)
-- [ ] Add/update tests in `draftGenerator.test.ts`:
+- [x] Add/update tests in `draftGenerator.test.ts`:
   - `userContext` param is passed through to `generateResponse`
   - `userContext` is null → not passed to `generateResponse` (or passed as undefined)
 
@@ -309,9 +311,9 @@ const draftResult = await generateDraft(
 - Update `packages/email-integrations/README.md` — mention the related AI context section on integration detail pages
 
 ### Verification for Phase 5
-- [ ] READMEs accurately reflect the changes made in phases 1-4
-- [ ] `GenerateInput` type table in `packages/ai/README.md` includes `userContext`
-- [ ] Pipeline flow diagram in `packages/ai-email/README.md` mentions AI context loading in context-build stage
+- [x] READMEs accurately reflect the changes made in phases 1-4
+- [x] `GenerateInput` type table in `packages/ai/README.md` includes `userContext`
+- [x] Pipeline flow diagram in `packages/ai-email/README.md` mentions AI context loading in context-build stage
 
 ### Files Changed in Phase 5
 | File | Action |
@@ -332,7 +334,123 @@ const draftResult = await generateDraft(
 
 ---
 
-## Known TODOs (Low Priority, Not in This Implementation)
+## Phase 6: Orphan Cleanup on Email Integration Delete
 
-1. **Orphan cleanup**: When an email integration is hard-deleted, the associated `aiContexts` record becomes orphaned. Add an `afterDelete` hook on `emailIntegrations` to clean up. Not urgent at current scale.
-2. **Character counter**: Add `X / 600` counter in the textarea UI (nice-to-have).
+**Backend architect review confirmed**: The platform's `afterDelete` hook runs inside a MongoDB multi-document transaction (atomic with the parent delete). This is the correct approach.
+
+### Steps
+
+**6a. Add `afterDelete` hook to `emailIntegrations.ts`**
+
+File: `apps/base-app/src/data/config/emailIntegrations.ts`
+
+Add as a sibling of `beforeUpdate` (same level as `forms`, not nested inside it — verify placement matches the pattern in `comments.ts` and `applied_expenses.ts`):
+
+```typescript
+afterDelete: [
+  {
+    type: "deleteItem",
+    category: "aiContexts",
+    filter: {
+      scope: "emailIntegrations",
+      scopeId: "_id",
+      tenantId: "tenantId",
+    },
+  },
+],
+```
+
+- `scopeId: "_id"` resolves to the deleted integration's `_id`
+- `tenantId: "tenantId"` resolves to the deleted integration's `tenantId` — defense-in-depth against cross-tenant deletion
+- Hits the existing unique compound index `{ tenantId, scope, scopeId }` exactly
+
+### Verification for Phase 6
+- [ ] Create an email integration + an AI context linked to it
+- [ ] Delete the email integration via the dashboard
+- [ ] Confirm the `aiContexts` record no longer exists in DB
+- [ ] Confirm deleting an integration with NO aiContext doesn't throw errors
+- [ ] Run existing tests: `vitest run packages/ai-email` — no regression
+
+### Files Changed in Phase 6
+| File | Action |
+|---|---|
+| `apps/base-app/src/data/config/emailIntegrations.ts` | **Modify** — add `afterDelete` hook |
+
+---
+
+## Phase 7: Character Counter on AI Context Textarea
+
+### Steps
+
+**7a. Add `maxLength` prop support to `InputTextArea`**
+
+File: `packages/forms/src/components/InputTextArea.tsx`
+
+- Add `maxLength?: number` to the component's props interface
+- Below the textarea (after the error message area), render a counter when `maxLength` is provided:
+  ```tsx
+  {maxLength && (
+    <span className="text-xs text-gray-400 text-right block mt-1">
+      {(value?.length || 0)} / {maxLength}
+    </span>
+  )}
+  ```
+- Apply color logic: gray when under 80%, orange at 80-99%, red at 100%
+- Pass native `maxLength` to the HTML textarea to hard-cap input
+
+**7b. Thread `maxLength` from config through `BasicForm`**
+
+File: `packages/forms/src/components/BasicForm.tsx`
+
+In the textarea rendering block (~line 424-443), pass `item.maxLength` to `InputTextArea`:
+```typescript
+maxLength={item.maxLength}
+```
+
+**7c. Add `maxLength` to the aiContexts config**
+
+File: `apps/base-app/src/data/config/aiContexts.ts`
+
+Update both the create and update textarea fields:
+```typescript
+{
+  name: "content",
+  type: "textarea",
+  validation: "text",
+  label: "AI Instructions",
+  maxLength: 600,
+}
+```
+
+### Verification for Phase 7
+- [ ] Navigate to an email integration detail page → add/edit AI context
+- [ ] Counter displays `0 / 600` on empty textarea
+- [ ] Counter updates in real-time as user types
+- [ ] Counter turns orange at ~480 chars, red at 600
+- [ ] Cannot type past 600 characters (native HTML maxLength)
+- [ ] Other textareas in the system (without `maxLength`) are unaffected
+- [ ] App compiles without type errors
+
+### Files Changed in Phase 7
+| File | Action |
+|---|---|
+| `packages/forms/src/components/InputTextArea.tsx` | **Modify** — add `maxLength` prop + counter display |
+| `packages/forms/src/components/BasicForm.tsx` | **Modify** — thread `maxLength` from config to component |
+| `apps/base-app/src/data/config/aiContexts.ts` | **Modify** — add `maxLength: 600` to textarea fields |
+
+---
+
+## Phase 8: README Updates (Phases 6-7)
+
+- Update `packages/email-integrations/README.md` — document the `afterDelete` cascade cleanup hook
+
+### Files Changed in Phase 8
+| File | Action |
+|---|---|
+| `packages/email-integrations/README.md` | **Modify** — document afterDelete cascade |
+
+---
+
+## Post-Implementation Note
+
+The backend architect recommended a **periodic orphan cleanup cron** as a safety net for edge cases (bulk deletes, direct Mongoose calls that bypass hooks). This is a platform-wide concern, not specific to aiContexts. Defer to a separate plan if/when needed.

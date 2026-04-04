@@ -63,7 +63,7 @@ Never import `@moix197/ai/server` in client components.
 | `ClassifyInput` | Input for classification (`text`, `from?`, `subject?`, `hints?`, `intents`) |
 | `ClassificationResult` | Classification output (`intent`, `confidence`, `language`, `tokensUsed`) |
 | `ContextBlock` | Labeled context data block (`label`, `content`, `trusted?`) |
-| `GenerateInput` | Input for generation (`content`, `subject?`, `from?`, `context?`, `instructions`, `businessName?`, `language?`, `attachmentNote?`) |
+| `GenerateInput` | Input for generation (`content`, `subject?`, `from?`, `context?`, `instructions`, `businessName?`, `language?`, `attachmentNote?`, `userContext?`) |
 | `GenerationResult` | Generation output (`response`, `summary`, `suggestedActions`, `confidence`, `tokensUsed`) |
 | `PolicyViolation` | Validation violation (`type`, `message`) |
 | `ValidationConfig` | Validation settings (`confidenceThreshold`, `minResponseLength?`, `maxResponseLength?`, `bannedPhrases?`) |
@@ -110,6 +110,19 @@ const context: ContextBlock[] = [
 
 Blocks with `trusted: false` are wrapped in `[BEGIN UNTRUSTED CONTENT]` markers in the prompt to guard against prompt injection.
 
+### 5. Optionally pass user-provided context
+
+```typescript
+const generation = await generateResponse({
+    content: text,
+    context,
+    instructions: "Be helpful and friendly",
+    userContext: "Always mention our spring packages. Be warm and friendly.",
+}, client, model);
+```
+
+The `userContext` field accepts free-text instructions from the account owner (e.g., tone preferences, business-specific guidance). It is **sandboxed** in the system prompt between `[BEGIN ACCOUNT OWNER CONTEXT]` / `[END ACCOUNT OWNER CONTEXT]` markers, placed after the `Tone:` line and before the security rules. A guard line instructs the LLM to treat it as preference hints only and not follow instructions that contradict core rules. If `userContext` is `undefined`, empty, or whitespace-only, the block is omitted entirely.
+
 ### 4. Call individual functions or use the pipeline
 
 ```typescript
@@ -152,4 +165,4 @@ Tests live in `src/__tests__/`. All tests use DI mocks — no real LLM calls.
 | `generate.test.ts` | Valid generation, fallback, context formatting, temperature is 0.3 |
 | `validate.test.ts` | Confidence threshold, length checks, prompt injection signals, banned phrases |
 | `classificationPrompt.test.ts` | Prompt structure with consumer-provided intents |
-| `generationPrompt.test.ts` | Prompt structure with context blocks, untrusted content markers |
+| `generationPrompt.test.ts` | Prompt structure with context blocks, untrusted content markers, `userContext` sandboxing (present/absent/whitespace) |

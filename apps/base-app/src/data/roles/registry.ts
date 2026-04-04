@@ -108,6 +108,7 @@ export const industryRoleRegistry: Record<
         "discardedEmails:read",
         // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:*",
+        "aiContexts:*",
       ],
       globalVisibility: ["projects", "tasks"], // Owner sees all items in all categories
       fieldPermissions: {
@@ -161,6 +162,8 @@ export const industryRoleRegistry: Record<
         // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:read",
         "aiEmailDrafts:update",
+        "aiContexts:read",
+        "aiContexts:update",
       ],
     },
     projectDirector: {
@@ -442,6 +445,7 @@ export const industryRoleRegistry: Record<
         "discardedEmails:read",
         // aiEmailDrafts:* exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:*",
+        "aiContexts:*",
       ],
       fieldPermissions: {
         incomingEmails: {
@@ -462,6 +466,8 @@ export const industryRoleRegistry: Record<
         // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
         "aiEmailDrafts:read",
         "aiEmailDrafts:update",
+        "aiContexts:read",
+        "aiContexts:update",
       ],
     },
     trainer: {
