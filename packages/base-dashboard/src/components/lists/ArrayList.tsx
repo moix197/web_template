@@ -11,9 +11,11 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
 import { FaTable } from "@react-icons/all-files/fa/FaTable";
 import { FaLayerGroup } from "@react-icons/all-files/fa/FaLayerGroup";
+import { FaStream } from "@react-icons/all-files/fa/FaStream";
 import { postCall, mergeObjects } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
+import { TimelineList } from "@moix197/base-ui";
 import { groupItems } from "@moix197/base-ui";
 import {
     setLocalStorage,
@@ -43,7 +45,7 @@ interface ArrayListProps {
     useDrawerToUpdate?: boolean;
     sourceConfig?: string;
     isParentLoading?: boolean;
-    displayMode?: "table" | "list";
+    displayMode?: "table" | "list" | "timeline";
     allowDisplayModeToggle?: boolean;
     groupBy?: string;
     groupOrder?: string[];
@@ -83,9 +85,9 @@ function ArrayList({
     // Display mode state with localStorage persistence
     const displayModeKey = `displayMode_${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`;
     const [activeDisplayMode, setActiveDisplayMode] = useState<
-        "table" | "list"
+        "table" | "list" | "timeline"
     >(() => {
-        const stored = getLocalStorage<"table" | "list">(displayModeKey);
+        const stored = getLocalStorage<"table" | "list" | "timeline">(displayModeKey);
         return stored || configDisplayMode || "table";
     });
 
@@ -140,8 +142,10 @@ function ArrayList({
         });
     }, [dataSource, activeGroupField, groupBy, groupOrder]);
 
+    const DISPLAY_MODES = ["list", "table", "timeline"] as const;
     function toggleDisplayMode() {
-        const next = activeDisplayMode === "table" ? "list" : "table";
+        const currentIndex = DISPLAY_MODES.indexOf(activeDisplayMode);
+        const next = DISPLAY_MODES[(currentIndex + 1) % DISPLAY_MODES.length];
         setActiveDisplayMode(next);
         setLocalStorage(displayModeKey, next);
     }
@@ -283,10 +287,12 @@ function ArrayList({
                         <SolidButton
                             className="!bg-transparent !text-secondary hover:!bg-gray-700/50 p-2"
                             onClick={toggleDisplayMode}
-                            popoverText={`Layout: ${activeDisplayMode === "table" ? "Table" : "List"}`}
+                            popoverText={`Layout: ${activeDisplayMode === "table" ? "Table" : activeDisplayMode === "list" ? "List" : "Timeline"}`}
                         >
                             {activeDisplayMode === "table" ? (
                                 <FaThList className="w-5 h-5" />
+                            ) : activeDisplayMode === "list" ? (
+                                <FaStream className="w-5 h-5" />
                             ) : (
                                 <FaTable className="w-5 h-5" />
                             )}
@@ -413,6 +419,56 @@ function ArrayList({
                                             }
                                             indexOffset={group.startIndex}
                                         />
+                                    ) : activeDisplayMode === "timeline" ? (
+                                        <TimelineList
+                                            data={group.items}
+                                            deleteItemCb={deleteItem}
+                                            isRelated={isRelated}
+                                            moveItemCb={moveItem}
+                                            itemUrl={itemUrl}
+                                            arrayListActiveItem={
+                                                drawerValues[arrayListItem.name]
+                                                    ?.activeItemValues
+                                            }
+                                            indexValueName={
+                                                arrayListItem?.itemsTable
+                                                    ?.indexValueName
+                                            }
+                                            quickMenuData={
+                                                arrayListItem?.itemsTable
+                                                    ?.quickMenu
+                                            }
+                                            valuesToUse={
+                                                arrayListItem?.itemsTable
+                                                    ?.values
+                                            }
+                                            itemName={arrayListItem?.name}
+                                            cb={setActiveItemCb}
+                                            customActions={
+                                                arrayListItem?.customActions ||
+                                                []
+                                            }
+                                            sourceConfig={
+                                                sourceConfig || category
+                                            }
+                                            sourceField={arrayListItem?.name}
+                                            category={category}
+                                            config={config}
+                                            existingValues={existingValues}
+                                            activeTenantId={activeTenantId}
+                                            useDrawerToUpdate={
+                                                useDrawerToUpdate
+                                            }
+                                            initialLimit={
+                                                arrayListItem?.itemsTable
+                                                    ?.initialLimit
+                                            }
+                                            indexOffset={group.startIndex}
+                                            highlight={
+                                                arrayListItem?.itemsTable
+                                                    ?.highlight
+                                            }
+                                        />
                                     ) : (
                                         <TableHover
                                             data={group.items}
@@ -489,6 +545,36 @@ function ArrayList({
                         activeTenantId={activeTenantId}
                         useDrawerToUpdate={useDrawerToUpdate}
                         initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                    />
+                ) : activeDisplayMode === "timeline" ? (
+                    <TimelineList
+                        data={dataSource}
+                        deleteItemCb={deleteItem}
+                        isRelated={isRelated}
+                        moveItemCb={moveItem}
+                        itemUrl={itemUrl}
+                        arrayListActiveItem={
+                            drawerValues[arrayListItem.name]?.activeItemValues
+                        }
+                        indexValueName={
+                            arrayListItem?.itemsTable?.indexValueName
+                        }
+                        quickMenuData={arrayListItem?.itemsTable?.quickMenu}
+                        valuesToUse={arrayListItem?.itemsTable?.values}
+                        itemName={arrayListItem?.name}
+                        cb={setActiveItemCb}
+                        customActions={arrayListItem?.customActions || []}
+                        sourceConfig={sourceConfig || category}
+                        sourceField={arrayListItem?.name}
+                        category={category}
+                        config={config}
+                        existingValues={existingValues}
+                        activeTenantId={activeTenantId}
+                        useDrawerToUpdate={useDrawerToUpdate}
+                        initialLimit={arrayListItem?.itemsTable?.initialLimit}
+                        highlight={
+                            arrayListItem?.itemsTable?.highlight
+                        }
                     />
                 ) : (
                     <TableHover

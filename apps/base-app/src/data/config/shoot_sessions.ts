@@ -260,26 +260,14 @@ const shoot_sessions = {
           sectionTitleSingular: "Stop",
           useDrawerToUpdate: true,
           itemsTable: {
-            displayMode: "list",
+            displayMode: "timeline",
             allowDisplayModeToggle: true,
             values: [
-              { key: "Kind", value: "kind" },
-              {
-                key: "Location",
-                value: "location.name",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Start",
-                value: "startAt",
-                type: "date",
-                className: "sm:justify-center",
-              },
-              {
-                key: "Hours",
-                value: "hours",
-                className: "sm:justify-center",
-              },
+              { key: "Location", value: "location.name" },
+              { key: "Kind", value: "kind", type: "badge" },
+              { key: "Start", value: "startAt", type: "date" },
+              { key: "End", value: "endAt", type: "date" },
+              { key: "Hours", value: "hours", label: "Hours" },
               {
                 key: "Actions",
                 value: "actions",

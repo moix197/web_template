@@ -199,3 +199,12 @@ beforeNew: [{
 
 - **Integration tests** — as the codebase grows, prefer integration tests over DI mocks for config/hook execution paths. These should hit a real test DB (`MONGODB_URI_TEST` env var) rather than mocking the DB layer. Target location when implemented: `tests/integration/` at repo root with its own Vitest config. Until then, continue the DI mock pattern.
 - **E2E tests (Playwright): deferred** — the config-driven architecture means integration tests against a real MongoDB cover the meaningful contract surface (CRUD generation, lifecycle hooks, tenant isolation, webhook processing) without browser overhead. E2E would not add proportionate value at current scale and introduces significant flakiness risk in multi-tenant seed/teardown cycles. Revisit if the system adds complex browser-side auth flows (OAuth2 PKCE, SSO) that cannot be exercised at the HTTP layer. If added, scope to `tests/e2e/` using Playwright, targeting only auth flows and critical payment confirmation paths — never generated CRUD screens.
+
+---
+
+## 9. git-wt (Worktree Manager)
+
+- **New feature/branch**: ask the user if they want to create a worktree.
+- **Work complete and tests pass**: ask the user if they want to merge the worktree back.
+- Never create or merge worktrees silently — always confirm first.
+- See `customInstructions` in `~/.claude/settings.json` for command syntax and required flags.

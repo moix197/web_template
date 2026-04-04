@@ -304,13 +304,15 @@ const applied_deliverables = {
           sectionTitleSingular: "Version",
           useDrawerToUpdate: true,
           itemsTable: {
-            displayMode: "list",
+            displayMode: "timeline",
             allowDisplayModeToggle: true,
+            highlight: ["latest"],
             values: [
-              { key: "Version", value: "version" },
+              { key: "Version", value: "version", prefix: "V" },
               {
                 key: "Status",
                 value: "status",
+                type: "badge",
                 className: "sm:justify-center",
               },
               {

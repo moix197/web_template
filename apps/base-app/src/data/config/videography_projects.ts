@@ -599,6 +599,12 @@ const videography_projects = {
             values: [
               { key: "Deliverable", value: "deliverableName" },
               {
+                key: "Version",
+                value: "currentVersion",
+                prefix: "V",
+                className: "sm:justify-center",
+              },
+              {
                 key: "Status",
                 value: "status",
                 type: "badge",
