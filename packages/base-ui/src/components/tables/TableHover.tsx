@@ -4,13 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
-import { Badge } from "../badges/Badge";
 import { SortToggle } from "./SortToggle";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { SectionBorder } from "../borders/SectionBorder";
 import { SolidButton } from "../buttons/GeneralButtons";
+import { StatusBadge } from "../badges/StatusBadge";
 import {
-  getStatusBadgeColor,
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 
@@ -263,14 +262,10 @@ const TableHover = ({
                           )}
                           {val?.type == "badge" && (
                             <div className="w-full flex justify-center">
-                              <Badge
+                              <StatusBadge
                                 size="xs"
-                                color={getStatusBadgeColor(
-                                  String(getNestedValue(item, val.value) || ""),
-                                )}
-                              >
-                                {getNestedValue(item, val.value)}
-                              </Badge>
+                                status={String(getNestedValue(item, val.value) || "")}
+                              />
                             </div>
                           )}
                           {val?.type == "indexValueName"
