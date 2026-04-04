@@ -337,8 +337,22 @@ export async function runContextBuild(
         return;
     }
 
+    // Load per-integration AI context
+    let aiContextContent: string | null = null;
+    try {
+        const aiContextResult = await getDataFromDb({
+            category: "aiContexts",
+            data: { tenantId, scope: "emailIntegrations", scopeId: integrationId, status: "active" },
+            models,
+        });
+        const aiContext = Array.isArray(aiContextResult) ? aiContextResult[0] : aiContextResult;
+        aiContextContent = aiContext?.content ?? null;
+    } catch (err: any) {
+        console.warn(`[PipelineOrchestrator] Failed to load AI context for integration ${integrationId}: ${err?.message}`);
+    }
+
     const snapshotFields = {
-        contextSnapshot: contextResult,
+        contextSnapshot: { ...contextResult, aiContextContent },
         snapshotGeneratedAt: contextResult.snapshotGeneratedAt,
     };
 
@@ -435,6 +449,7 @@ export async function runDraftGeneration(
         const emailBody = (email.body ?? email.snippet ?? "").slice(0, config.maxBodyChars);
         const attachments = email.rawMetadata?.payload?.parts?.filter((p: any) => p.filename) ?? [];
         const contextSnapshot = draft.contextSnapshot as ContextData;
+        const aiContextContent = contextSnapshot.aiContextContent ?? null;
 
         const draftResult = await generateDraft(
             {
@@ -448,6 +463,7 @@ export async function runDraftGeneration(
                 tone,
                 businessName,
                 language: draft.detectedLanguage ?? "en",
+                userContext: aiContextContent,
             },
             llmClient,
             config.draftModel,

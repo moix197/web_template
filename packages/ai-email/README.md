@@ -27,11 +27,27 @@ Ingest → [classify] → [build-context] → [generate-draft] → [validate]
 
 1. **Pre-classify** (deterministic, no LLM) — checks content type, list headers, and sender pattern. If matched and intent is in `skipIntents`, the draft is written as `skipped`, the email is moved to the Discarded mailbox (`mailboxFolder: "discarded"`), and no further jobs are enqueued.
 2. **Classify** — calls `classify()` from `@moix197/ai/server` with email-specific `EMAIL_INTENT_DEFINITIONS`. Maps generic `ClassificationResult` to `EmailClassificationResult` (preserving MongoDB field names). If intent is in `skipIntents`, the email is moved to Discarded and stops here.
-3. **Build context** — assembles tenant-scoped data snapshot (thread history, contact info, config categories).
-4. **Generate draft** — calls `generateResponse()` from `@moix197/ai/server` with email context converted to generic `ContextBlock[]`. Maps generic `GenerationResult` to `DraftResult` (preserving MongoDB field names).
+3. **Build context** — assembles tenant-scoped data snapshot (thread history, contact info, config categories). Also loads the per-integration AI context from `aiContexts` (if one exists with `status: "active"`) and stores it as `aiContextContent` on the snapshot.
+4. **Generate draft** — calls `generateResponse()` from `@moix197/ai/server` with email context converted to generic `ContextBlock[]` and `aiContextContent` passed as `userContext`. Maps generic `GenerationResult` to `DraftResult` (preserving MongoDB field names).
 5. **Validate** — calls `validateResponse()` from `@moix197/ai/server` with explicit field mapping from MongoDB document to generic type. Checks draft against tenant policy rules before marking it `ready`.
 
 LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
+
+---
+
+## Per-Integration AI Context
+
+Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our wedding packages", "Respond formally").
+
+**How it flows through the pipeline:**
+
+1. **Context-build stage** (`runContextBuild`) — queries `aiContexts` for `{ tenantId, scope: "emailIntegrations", scopeId: integrationId, status: "active" }`. Stores the result as `aiContextContent` (string or null) on the `contextSnapshot`.
+2. **Draft generation stage** (`runDraftGeneration`) — reads `aiContextContent` from the snapshot and passes it as `userContext` to `generateDraft()` → `generateResponse()` in `@moix197/ai`.
+3. **In the prompt** — `userContext` is sandboxed between `[BEGIN ACCOUNT OWNER CONTEXT]` / `[END ACCOUNT OWNER CONTEXT]` markers, after the `Tone:` line and before security rules. The LLM treats it as preference hints only.
+
+**Failure handling:** If the `aiContexts` query fails, the pipeline falls back to `aiContextContent: null` and logs a warning. The pipeline never fails because of a missing or broken AI context — drafts are generated with industry tone only.
+
+**Character limit:** AI context content is capped at 600 characters (~120-150 tokens), configurable via `maxAiContextChars` in `AiEmailConfigShape`.
 
 ---
 
@@ -238,9 +254,9 @@ Key test files:
 | File | Covers |
 |---|---|
 | `preClassifier.test.ts` | All pre-classifier rules, edge cases, priority |
-| `pipelineOrchestrator.test.ts` | Pre-classified skip path, LLM path, idempotency, discarded mailbox routing, `validateResponse` called with generic field shape |
+| `pipelineOrchestrator.test.ts` | Pre-classified skip path, LLM path, idempotency, discarded mailbox routing, `validateResponse` called with generic field shape, AI context loading (active/missing/error fallback), `userContext` threading to draft generator |
 | `intentClassifier.test.ts` | LLM classification via `@moix197/ai`, `EMAIL_INTENT_DEFINITIONS` passed with descriptions, adapter mapping to `EmailClassificationResult` |
-| `draftGenerator.test.ts` | Draft generation via `@moix197/ai`, email context converted to `ContextBlock[]`, `formatContactInfo` strips `_id`/`__v`/`createdAt`/`updatedAt`/`tenantId` |
+| `draftGenerator.test.ts` | Draft generation via `@moix197/ai`, email context converted to `ContextBlock[]`, `formatContactInfo` strips `_id`/`__v`/`createdAt`/`updatedAt`/`tenantId`, `userContext` threading to `generateResponse` |
 | `contextBuilder.test.ts` | Context assembly from DB |
 | `discardedEmailCleanup.test.ts` | Cleanup: no-op when empty, deletes drafts+emails, draft failure skips parent, env var overrides, sort order, terminal status guard |
 | `queueAdapter.test.ts` | BullMQ job enqueue |

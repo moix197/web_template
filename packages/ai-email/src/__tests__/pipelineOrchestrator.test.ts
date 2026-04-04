@@ -520,7 +520,8 @@ describe("runContextBuild", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([draft]) // draft load
             .mockResolvedValueOnce(makeEmail()) // email
-            .mockResolvedValueOnce([makeTenant()]); // tenant
+            .mockResolvedValueOnce([makeTenant()]) // tenant
+            .mockResolvedValueOnce([]); // aiContexts — none found
 
         vi.mocked(buildContext).mockResolvedValue(contextData as any);
 
@@ -538,7 +539,7 @@ describe("runContextBuild", () => {
             expect.objectContaining({
                 customUpdateField: expect.objectContaining({
                     $set: expect.objectContaining({
-                        contextSnapshot: contextData,
+                        contextSnapshot: expect.objectContaining({ ...contextData, aiContextContent: null }),
                     }),
                 }),
             }),
@@ -585,7 +586,8 @@ describe("runContextBuild", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
-            .mockResolvedValueOnce([makeTenant()]);
+            .mockResolvedValueOnce([makeTenant()])
+            .mockResolvedValueOnce([]); // aiContexts
 
         vi.mocked(buildContext).mockResolvedValue(contextData as any);
 
@@ -605,7 +607,8 @@ describe("runContextBuild", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
-            .mockResolvedValueOnce([makeTenant()]);
+            .mockResolvedValueOnce([makeTenant()])
+            .mockResolvedValueOnce([]); // aiContexts — none found
 
         vi.mocked(buildContext).mockResolvedValue(contextData as any);
 
@@ -616,7 +619,10 @@ describe("runContextBuild", () => {
         expect(deps.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 customUpdateField: expect.objectContaining({
-                    $set: expect.objectContaining({ status: "classified", contextSnapshot: contextData }),
+                    $set: expect.objectContaining({
+                        status: "classified",
+                        contextSnapshot: expect.objectContaining({ ...contextData, aiContextContent: null }),
+                    }),
                 }),
             }),
         );
@@ -651,6 +657,123 @@ describe("runContextBuild", () => {
 
         expect(buildContext).not.toHaveBeenCalled();
         expect(enqueueAiGenerateDraft).not.toHaveBeenCalled();
+    });
+
+    // ── AI Context loading ──────────────────────────────────────────────────
+
+    it("stores active AI context content in contextSnapshot.aiContextContent", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "classified", intent: "inquiry" });
+        const contextData = makeContextData();
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()])
+            .mockResolvedValueOnce([{ content: "Always mention our wedding packages", status: "active" }]); // aiContexts
+
+        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        contextSnapshot: expect.objectContaining({
+                            aiContextContent: "Always mention our wedding packages",
+                        }),
+                    }),
+                }),
+            }),
+        );
+    });
+
+    it("sets aiContextContent to null when no AI context found", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "classified", intent: "inquiry" });
+        const contextData = makeContextData();
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()])
+            .mockResolvedValueOnce([]); // aiContexts — empty
+
+        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        contextSnapshot: expect.objectContaining({
+                            aiContextContent: null,
+                        }),
+                    }),
+                }),
+            }),
+        );
+    });
+
+    it("falls back to aiContextContent null when aiContexts query throws", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "classified", intent: "inquiry" });
+        const contextData = makeContextData();
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()])
+            .mockRejectedValueOnce(new Error("DB connection lost")); // aiContexts throws
+
+        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        // Pipeline should continue — not fail
+        expect(vi.mocked(enqueueAiGenerateDraft)).toHaveBeenCalled();
+        expect(deps.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        contextSnapshot: expect.objectContaining({
+                            aiContextContent: null,
+                        }),
+                    }),
+                }),
+            }),
+        );
+    });
+
+    it("queries aiContexts with correct scope and integrationId", async () => {
+        const deps = makeDeps();
+        const draft = makeDraft({ status: "classified", intent: "inquiry" });
+        const contextData = makeContextData();
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()])
+            .mockResolvedValueOnce([]); // aiContexts
+
+        vi.mocked(buildContext).mockResolvedValue(contextData as any);
+
+        await runContextBuild(makeJobData({ type: "AI_BUILD_CONTEXT", draftId: DRAFT_ID }), deps);
+
+        // 4th getDataFromDb call should be the aiContexts query
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "aiContexts",
+                data: expect.objectContaining({
+                    tenantId: TENANT_ID,
+                    scope: "emailIntegrations",
+                    scopeId: INTEGRATION_ID,
+                    status: "active",
+                }),
+            }),
+        );
     });
 });
 
@@ -925,6 +1048,60 @@ describe("runDraftGeneration", () => {
                     }),
                 }),
             }),
+        );
+    });
+
+    // ── AI context userContext threading ─────────────────────────────────────
+
+    it("passes aiContextContent from snapshot as userContext to generateDraft", async () => {
+        const deps = makeDeps();
+        const contextSnapshot = { ...makeContextData(), aiContextContent: "Always mention our packages" };
+        const draft = makeDraft({ status: "building_context", contextSnapshot, detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Reply",
+            summary: "Summary",
+            suggestedActions: [],
+            confidenceScore: 0.85,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).toHaveBeenCalledWith(
+            expect.objectContaining({ userContext: "Always mention our packages" }),
+            expect.anything(),
+            expect.anything(),
+        );
+    });
+
+    it("passes null userContext when snapshot has no aiContextContent", async () => {
+        const deps = makeDeps();
+        const contextSnapshot = { ...makeContextData(), aiContextContent: null };
+        const draft = makeDraft({ status: "building_context", contextSnapshot, detectedLanguage: "en" });
+
+        vi.mocked(deps.getDataFromDb)
+            .mockResolvedValueOnce([draft])
+            .mockResolvedValueOnce(makeEmail())
+            .mockResolvedValueOnce([makeTenant()]);
+
+        vi.mocked(generateDraft).mockResolvedValue({
+            draftReply: "Reply",
+            summary: "Summary",
+            suggestedActions: [],
+            confidenceScore: 0.85,
+        });
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        expect(generateDraft).toHaveBeenCalledWith(
+            expect.objectContaining({ userContext: null }),
+            expect.anything(),
+            expect.anything(),
         );
     });
 });

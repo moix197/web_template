@@ -57,6 +57,7 @@ export interface GenerateInput {
     businessName?: string;
     language?: string;
     attachmentNote?: string;
+    userContext?: string;
 }
 
 /** Output from response generation */

@@ -106,6 +106,41 @@ const emailIntegrations = {
           validation: "textAllowEmptyString",
         },
       ],
+      related: [
+        {
+          name: "aiContexts",
+          showAtMain: true,
+          showAsArrayList: true,
+          relatedValue: "scopeId",
+          passedValue: "_id",
+          sectionTitle: "AI Context",
+          sectionTitleSingular: "AI Context",
+          allowAddNew: true,
+          useDrawerToUpdate: true,
+          itemsTable: {
+            displayMode: "list",
+            allowDisplayModeToggle: true,
+            values: [
+              { key: "Instructions", value: "content" },
+              {
+                key: "Status",
+                value: "status",
+                type: "badge",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "!col-span-2 sm:justify-center",
+              },
+            ],
+          },
+          additionalDataValues: {
+            scope: "emailIntegrations",
+          },
+        },
+      ],
       beforeUpdate: [
         {
           type: "addValue",

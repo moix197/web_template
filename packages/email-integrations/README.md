@@ -461,6 +461,14 @@ Works the same as `createAction` but on individual items in the table (via the q
 - `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx` — routes `backendAction` through the handler
 - `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — renders `createAction` button in header
 
+### Related: AI Context Section
+
+The `emailIntegrations` config includes a `related` array on `forms.update` that displays an **AI Context** section on each integration's detail page. This allows tenants to attach custom AI instructions (up to 600 characters) per email integration. The related section uses the `aiContexts` category with `scope: "emailIntegrations"` and `scopeId` matching the integration's `_id`.
+
+- One AI context per integration (enforced by `preventDuplicateCreate` hook on `aiContexts`)
+- Content is used by the AI email pipeline to customize draft generation tone/style (see `@moix197/ai-email` README)
+- Status toggle (`active`/`inactive`) controls whether the context is included in draft generation
+
 ### `customActions` with `actionType: "updateField"` (disconnect)
 
 Standard platform pattern. The "Disconnect" button sets `status: "disconnected"` via the generic `/api/update` endpoint. A `beforeUpdate` lifecycle hook automatically sets `disconnectReason: "manual"`.

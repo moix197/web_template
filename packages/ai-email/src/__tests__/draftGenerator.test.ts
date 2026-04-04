@@ -219,6 +219,39 @@ describe("generateDraft", () => {
         );
     });
 
+    // ── userContext pass-through ────────────────────────────────────────────────
+
+    it("passes userContext to generateResponse when provided", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+
+        await generateDraft(
+            makeParams({ userContext: "Always mention our wedding packages" }),
+            STUB_CLIENT,
+            STUB_MODEL,
+        );
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.userContext).toBe("Always mention our wedding packages");
+    });
+
+    it("passes undefined userContext to generateResponse when userContext is null", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+
+        await generateDraft(makeParams({ userContext: null }), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.userContext).toBeUndefined();
+    });
+
+    it("does not include userContext when not provided in params", async () => {
+        mockGenerateResponse.mockResolvedValue(makeGenericResponse());
+
+        await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
+
+        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        expect(callArgs.userContext).toBeUndefined();
+    });
+
     // ── Error / fallback ──────────────────────────────────────────────────────
 
     it("returns empty fallback draft when generateResponse throws", async () => {

@@ -22,6 +22,7 @@ export interface AiEmailConfigShape {
     maxBodyChars: number;
     maxItemsPerCategory: number;
     maxCharsPerItem: number;
+    maxAiContextChars: number;
 }
 
 const aiEmailConfig: AiEmailConfigShape = {
@@ -84,6 +85,9 @@ const aiEmailConfig: AiEmailConfigShape = {
 
     // Max characters per context item (truncated if longer)
     maxCharsPerItem: 500,
+
+    // Max characters for user-provided AI context instructions
+    maxAiContextChars: 600,
 };
 
 export default aiEmailConfig;

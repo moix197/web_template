@@ -37,6 +37,7 @@ import homeSystem from "./home_system";
 import emailIntegrations from "./emailIntegrations";
 import incomingEmails from "./incomingEmails";
 import aiEmailDrafts from "./aiEmailDrafts";
+import aiContexts from "./aiContexts";
 import discardedEmails from "./discardedEmails";
 import shoot_sessions from "./shoot_sessions";
 
@@ -77,6 +78,7 @@ const basicConfigs = {
     emailIntegrations,
     incomingEmails,
     aiEmailDrafts,
+    aiContexts,
     discardedEmails,
     shoot_sessions,
 };
@@ -112,6 +114,7 @@ const dashboardConfig = {
         emailIntegrations,
         incomingEmails,
         aiEmailDrafts,
+        aiContexts,
         discardedEmails,
     },
     weddings: {

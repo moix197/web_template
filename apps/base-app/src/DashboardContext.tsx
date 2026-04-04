@@ -365,6 +365,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "emailIntegrations",
                                     "incomingEmails",
                                     "aiEmailDrafts",
+                                    "aiContexts",
                                     "discardedEmails",
                                 ].includes(name),
                             )
