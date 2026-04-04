@@ -208,10 +208,9 @@ const StackedList = ({
       <div className="w-full grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
         {displayedData.map((item: any, index: number) => {
           const originalIndex = indexOffset + index;
-          const rowStatusColor =
-            statusField && getNestedValue(item, statusField)
-              ? getStatusBorderColor(String(getNestedValue(item, statusField)))
-              : "";
+          const rowStatusColor = statusField
+            ? getStatusBorderColor(String(getNestedValue(item, statusField) || ""))
+            : "";
 
           const isActive = activeItemIndex === originalIndex;
           const hasBottomLine = metadataFields.length > 0 || dateFields.length > 0;

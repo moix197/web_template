@@ -7,6 +7,7 @@ export * from "./src/components/titles/Titles";
 export { SectionBorder } from "./src/components/borders/SectionBorder";
 export { TableHover } from "./src/components/tables/TableHover";
 export { StackedList } from "./src/components/tables/StackedList";
+export { TimelineList } from "./src/components/tables/TimelineList";
 export { TrueFalseWithIcons } from "./src/components/others/TrueFalseWithIcons";
 export { SaveStatusIndicator } from "./src/components/indicators/SaveStatusIndicator";
 export { LoadingCont } from "./src/components/loaders/LoadingCont";

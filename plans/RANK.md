@@ -1,16 +1,26 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-03-28
+> Last updated: 2026-04-04
 
 ## Already Done / Not Actionable
 
 | Plan | Status |
 |------|--------|
-| DECOUPLING_QUEUE_PACKAGE_PLAN | Sessions 1-6 done, only docs cleanup left |
-| table_update.md | Phases 1-5 done |
+| DECOUPLING_QUEUE_PACKAGE_PLAN | All 6 sessions done |
 | SANITIZE_ERRORS.md | Finished (ea98f9b) |
-| GENERAL_STATUS_UPDATE.md | Status tracking doc |
-| roadmap.md | Strategic doc |
+| STATUS_ERRORS.md | All 3 phases done (UserFacingError + statusCode + resolveErrorStatus) |
+| FORMS_VALIDATION_FIX.md | All 5 phases done (select/boolean/date validation fixed) |
+| TASK_DELIVERABLES.md | Complete (plan-driven auto-generation for shoot sessions + deliverables) |
+| table_update.md | Phase 1 (scannability) + Phase 2 (StackedList) done |
+| roadmap.md | Strategic doc (not actionable) |
+
+## Partially Done
+
+| Plan | Status | Remaining |
+|------|--------|-----------|
+| GENERAL_STATUS_UPDATE.md | Phases 1-4, 6-8 done | **Phase 5** (Payment models: Invoice, Transaction, Payments → PaymentStatus) — HIGH RISK, requires full payment flow testing. **Phase 9** (Cleanup: remove Books.isActive duplicate, final verification) |
+| MCP_PLAN.md | v1 shipped (core tools working) | v1.5+ improvements (live MongoDB, additional synthesis tools) |
+| implementing_testing_plan.md | Infra exists, validation tests written | Helpers + payments packages still untested |
 
 ---
 
@@ -18,56 +28,58 @@
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 1 | **FORMS_VALIDATION_FIX** | Internal (security) | ~2-3h | Critical | Select field bypass is a **security vulnerability**. Boolean and date validation also broken. Tiny scope, massive risk reduction. |
-| 2 | **STATUS_ERRORS** | Internal | ~2-3h | High | Builds on completed SANITIZE_ERRORS. Add statusCode to UserFacingError + update ~8 routes. Proper HTTP codes improve debugging and API consumer experience. |
-| 3 | **EMAIL_NOTIFICATIONS** | User-facing | ~4-6h | High | Users have no way to know when emails arrive or AI drafts finish without manually checking. Leverages existing notification infra. |
-| 4 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven = works across all categories once built. Common SaaS expectation. |
+| 1 | **FIELDLIST_HOOKS** | Internal (bug fix) | ~4-6h | High | Active bug: deliverable version list shows blank `assignedToDisplay` and `sentAt` because fieldList items bypass `beforeUpdate` hooks. Generic `runFieldListHooks` fix enables hooks on any fieldList/arrayList — not deliverable-specific. Directly affects user-visible data today. |
+| 2 | **EMAIL_NOTIFICATIONS** | User-facing | ~4-6h | High | Users have no way to know when emails arrive or AI drafts finish without manually checking. Extracts reusable `buildNotifications` helper, fixes recipient active filter bug, adds deduplication key support. Leverages existing notification infra. |
+| 3 | **AI_CONTEXTS** | User-facing | ~6-8h | High | Users can't customize AI tone per email integration. Uses proven scope/scopeId pattern, config-driven CRUD, sandboxed prompt injection with `[ACCOUNT OWNER CONTEXT]` markers. 5 clean phases. Enhances core AI email product. |
+| 4 | **GENERAL_STATUS_UPDATE (Phase 5 + 9)** | Internal | ~4-6h | Medium-High | Payment models still use non-standard status enums. Phase 5 requires extreme caution — PayPal webhooks, checkout/capture routes all check status strings. Phase 9 is trivial cleanup. Completing this finishes a long-running standardization effort. |
 
 ## Tier 2 — Good ROI (Medium effort, High impact)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 5 | **implementing_testing_plan** | Internal | ~1-2 days | High (long-term) | No tests = every change is risky. Testing helpers, validation, and payments provides a safety net for everything else. |
-| 6 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | 732-line monolith with known concurrent request bug. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. |
-| 7 | **NEXT_AUTH_UPDATE** | Internal | ~2-3 days | High (blocking) | **Blocks** Next.js 16 migration. next-auth v4 is EOL. Decoupling layer makes future auth changes trivial. |
+| 5 | **implementing_testing_plan** | Internal | ~1-2 days | High (long-term) | Validation tests exist now, but helpers (getByPath, encryption, visibility queries) and payments (subscription lifecycle, PayPal capture) remain untested. Safety net before dashboard refactor and auth migration. |
+| 6 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. |
+| 7 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | 732-line monolith with known concurrent request bug (single `isLoading` boolean). Per-category status state machine, bulk fetch API, thin provider composition. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. |
+| 8 | **NEXT_AUTH_UPDATE** | Internal | ~2-3 days | High (blocking) | **Blocks** Next.js 16 migration. next-auth v4 is EOL. Creates decoupling layer so no file outside `packages/web_auth/` ever imports `next-auth/*` directly. One-time session invalidation on deploy. |
 
 ## Tier 3 — Moderate ROI (High effort, High impact)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 8 | **OBSERVABILITY_PLAN** | Internal (ops) | ~2-3 days (Phase 1) | High | No structured logging or request tracing today. Phase 1 alone (logger + requestId) delivers 80% of the value. |
-| 9 | **LIMITS_IMPLEMENTATION_PLAN** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. Essential for SaaS revenue. Very complex. |
-| 10 | **UPDATE_NEXT_REACT** | Internal | ~1-2 days | Medium | 400% faster dev startup. Blocked by NEXT_AUTH_UPDATE (#7). |
+| 9 | **OBSERVABILITY_PLAN** | Internal (ops) | ~2-3 days (Phase 1) | High | Zero structured logging or request tracing today. Phase 1 alone (logger + requestId + circuit breaker + health check) delivers 80% of the value. Essential before launch. |
+| 10 | **LIMITS_IMPLEMENTATION_PLAN** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. New `@moix197/limits` package, PlanLimits + LimitOverrides models, enforcement middleware. Essential for SaaS revenue. Very complex. |
+| 11 | **UPDATE_NEXT_REACT** | Internal | ~1-2 days | Medium | ~400% faster dev startup (Turbopack). Blocked by NEXT_AUTH_UPDATE (#8). Webpack config migration, ESLint changes, middleware → proxy rename. |
 
 ## Tier 4 — Lower ROI (Very high effort or niche impact)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 11 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks | Medium | Important for GDPR/compliance but only critical with enterprise/regulated clients. |
-| 12 | **MCP_PLAN** | Internal (DX) | ~1 week | Medium | Improves Claude Code effectiveness. Partially already realized. |
-| 13 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Very complex (OAuth, 6-state machine, BullMQ). Depends on AI email pipeline maturity. |
+| 12 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks | Medium | GDPR audit trail, user activity feed, retention policies. 8 phases. Important for compliance/enterprise clients but only critical with regulated clients. |
+| 13 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness. |
+| 14 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Very complex: provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity. |
 
 ---
 
 ## Recommended Sprint Order
 
-**Sprint 1 — Quick wins (~1 week)**
-1. FORMS_VALIDATION_FIX — close security hole
-2. STATUS_ERRORS — incremental improvement on completed work
-3. EMAIL_NOTIFICATIONS — high user impact
+**Sprint 1 — Quick wins + active bugs (~1 week)**
+1. FIELDLIST_HOOKS — fix blank display fields in deliverable versions
+2. EMAIL_NOTIFICATIONS — high user impact, reusable notification helper
+3. AI_CONTEXTS — enhance core AI email product
 
 **Sprint 2 — Foundation (~1-2 weeks)**
 4. implementing_testing_plan — safety net before bigger refactors
-5. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf
+5. GENERAL_STATUS_UPDATE (Phase 5+9) — complete status standardization (careful with payments)
+6. BULK_IMPORT — high user value, config-driven
 
 **Sprint 3 — Infrastructure (~1-2 weeks)**
-6. NEXT_AUTH_UPDATE — unblock Next.js 16
-7. UPDATE_NEXT_REACT — modernize stack
+7. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf
+8. NEXT_AUTH_UPDATE — unblock Next.js 16
+9. UPDATE_NEXT_REACT — modernize stack
 
-**Sprint 4 — Features (~2-3 weeks)**
-8. BULK_IMPORT — high user value
-9. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing
-10. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
+**Sprint 4 — Growth (~3-4 weeks)**
+10. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing (pre-launch)
+11. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
 
 **Backlog**
-11-13. Audit logs, MCP enhancements, Calendar integration
+12-14. Audit logs, MCP enhancements, Calendar integration

@@ -570,6 +570,29 @@ const wedding_videography_tasks = {
           relatedValue: "_id",
           passedValue: "meta.deliverableId",
           showAtMain: true,
+          itemsTable: {
+            values: [
+              { key: "Deliverable", value: "deliverableName" },
+              {
+                key: "Version",
+                value: "currentVersion",
+                prefix: "V",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Status",
+                value: "status",
+                type: "badge",
+                className: "sm:justify-center",
+              },
+              {
+                key: "Actions",
+                value: "actions",
+                type: "quickMenu",
+                className: "sm:justify-center",
+              },
+            ],
+          },
         },
         {
           name: "shoot_sessions",
