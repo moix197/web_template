@@ -86,7 +86,7 @@ export type DeliverableStatus = (typeof DeliverableStatusValues)[number];
  * @example isActiveStatus("pending") // false
  */
 export function isActiveStatus(status: string): boolean {
-    return ["active", "connected", "paid", "accepted"].includes(status);
+    return ["active", "connected", "paid", "accepted", "approved"].includes(status);
 }
 
 /**
