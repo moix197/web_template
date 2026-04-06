@@ -12,6 +12,7 @@ export { TrueFalseWithIcons } from "./src/components/others/TrueFalseWithIcons";
 export { SaveStatusIndicator } from "./src/components/indicators/SaveStatusIndicator";
 export { LoadingCont } from "./src/components/loaders/LoadingCont";
 export { Badge } from "./src/components/badges/Badge";
+export { StatusBadge } from "./src/components/badges/StatusBadge";
 export { Avatar } from "./src/components/avatars/Avatar";
 export { Label } from "./src/components/forms/Label";
 export { Input } from "./src/components/forms/Input";
