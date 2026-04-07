@@ -104,9 +104,30 @@ export async function resolveRecipients(
 					break;
 				}
 
+				// Cast tenantId to ObjectId: worker/pipeline contexts often pass
+				// the string form, and Mongoose's implicit cast silently
+				// zero-matches when the schema field is ObjectId. Also filter
+				// to active memberships so inactive/suspended/invited users
+				// don't receive notifications.
+				let tenantObjectId: Types.ObjectId;
+				try {
+					tenantObjectId =
+						tenantId instanceof Types.ObjectId
+							? tenantId
+							: new Types.ObjectId(String(tenantId));
+				} catch (castErr) {
+					console.error(
+						"[resolveRecipients] Invalid tenantId for roles query:",
+						tenantId,
+						castErr
+					);
+					break;
+				}
+
 				const userTenants = await UserTenantModel.find({
-					tenantId: tenantId,
+					tenantId: tenantObjectId,
 					role: { $in: recipientsConfig.roles },
+					status: "active",
 				});
 
 				recipients.push(...userTenants.map((ut: any) => ut._id));

@@ -5,7 +5,7 @@ import {
     setNestedValue,
 } from "@moix197/helpers";
 import {
-    resolveNotificationRecipients,
+    buildNotifications,
     getUserDisplay,
 } from "../../notificationHelpers";
 
@@ -45,12 +45,78 @@ export interface NotificationWorkerConfig {
 }
 
 /**
+ * Enrich itemData with values fetched from referenced collections.
+ * Specific to the config hook path — `fromDbValues` lets a hook pull in
+ * denormalized fields (e.g. project title) before interpolation.
+ */
+async function enrichItemDataFromDb(
+    itemData: Record<string, any>,
+    fromDbValues: NonNullable<NotificationJobData["hookConfig"]["fromDbValues"]>,
+    checkIfItemExistsOnDb: NotificationWorkerConfig["checkIfItemExistsOnDb"],
+    models: any,
+): Promise<Record<string, any>> {
+    const enriched: Record<string, any> = { ...itemData };
+
+    for (const item of fromDbValues) {
+        const filter: Record<string, any> = {};
+        if (item.dynamicData) {
+            for (const dd of item.dynamicData) {
+                filter[dd.key] = enriched[dd.value];
+            }
+        }
+        const categoryName = item.name.includes("{")
+            ? interpolateString(item.name, enriched)
+            : item.name;
+
+        const result = await checkIfItemExistsOnDb({
+            category: categoryName,
+            data: filter,
+            models,
+            skipNotFound: true,
+        });
+        if (!result) continue;
+
+        for (const v of item.valuesToUse) {
+            const resolved = getByPath(result, v.value);
+            if (resolved !== undefined) {
+                setNestedValue(enriched, v.key, resolved);
+            }
+        }
+    }
+
+    return enriched;
+}
+
+/**
+ * Resolve the effective sender for a notification job. Prefers the sender
+ * display already attached to the job payload (set when the job was enqueued
+ * from a request with a live user context). Falls back to a DB lookup only
+ * when the payload carries a senderId with no display.
+ */
+async function resolveJobSender(
+    userContext: NotificationJobData["userContext"],
+    models: any,
+): Promise<{
+    id: string | null;
+    display: { name?: string; email?: string } | null;
+}> {
+    if (!userContext.senderId) {
+        return { id: null, display: null };
+    }
+    const display =
+        userContext.senderDisplay ??
+        (await getUserDisplay(userContext.senderId, models));
+    return { id: userContext.senderId, display };
+}
+
+/**
  * Process a notification job — shared by worker AND inline fallback.
  *
  * 1. Enrich itemData with fromDbValues lookups (data is committed by now)
- * 2. Resolve recipients
- * 3. Interpolate title/message
- * 4. Insert one notification per recipient
+ * 2. Resolve sender context
+ * 3. Delegate recipient resolution + interpolation + record building to
+ *    `buildNotifications`
+ * 4. Insert one notification per built record
  */
 export async function processNotificationJob(
     data: NotificationJobData,
@@ -60,38 +126,27 @@ export async function processNotificationJob(
     const { models, addItemToDb, checkIfItemExistsOnDb } = config;
 
     // 1. Enrich itemData with fromDbValues
-    const enrichedData: Record<string, any> = { ...itemData };
-
+    let enrichedData: Record<string, any> = { ...itemData };
     if (hookConfig.fromDbValues?.length) {
-        for (const item of hookConfig.fromDbValues) {
-            const tempData: Record<string, any> = {};
-            if (item.dynamicData) {
-                for (const dd of item.dynamicData) {
-                    tempData[dd.key] = enrichedData[dd.value];
-                }
-            }
-            const categoryName = item.name.includes("{")
-                ? interpolateString(item.name, enrichedData)
-                : item.name;
-
-            const result = await checkIfItemExistsOnDb({
-                category: categoryName,
-                data: tempData,
-                models,
-                skipNotFound: true,
-            });
-            if (result) {
-                for (const v of item.valuesToUse) {
-                    const resolved = getByPath(result, v.value);
-                    if (resolved !== undefined) {
-                        setNestedValue(enrichedData, v.key, resolved);
-                    }
-                }
-            }
-        }
+        enrichedData = await enrichItemDataFromDb(
+            enrichedData,
+            hookConfig.fromDbValues,
+            checkIfItemExistsOnDb,
+            models,
+        );
     }
 
-    // 2. Resolve recipients
+    // Preserve legacy fallback: if the enriched item has no tenantId (can
+    // happen with loosely-shaped payloads), borrow it from userContext so
+    // the notification still lands on the right tenant.
+    if (!enrichedData.tenantId && userContext.tenantId) {
+        enrichedData.tenantId = userContext.tenantId;
+    }
+
+    // 2. Resolve sender
+    const sender = await resolveJobSender(userContext, models);
+
+    // 3. Build notification records via the shared helper
     const getCb = (args: any) =>
         checkIfItemExistsOnDb({
             category: args.category,
@@ -100,74 +155,48 @@ export async function processNotificationJob(
             skipNotFound: args.skipNotFound ?? true,
         });
 
-    // Build a minimal user object for resolveNotificationRecipients
-    const userProxy = userContext.senderId
-        ? { userTenant: { _id: userContext.senderId, tenantId: userContext.tenantId } }
-        : undefined;
-
-    const recipientIds = await resolveNotificationRecipients(
-        hookConfig.recipients,
-        enrichedData,
-        userProxy,
+    const notifConfig = hookConfig.notification;
+    const records = await buildNotifications({
+        recipients: hookConfig.recipients,
+        notification: {
+            title: notifConfig.title,
+            message: notifConfig.message,
+            type: (notifConfig.type as any) || "info",
+            priority: (notifConfig.priority as any) || "normal",
+            linkTo: notifConfig.linkTo,
+        },
+        itemValues: enrichedData,
+        sender,
         models,
-        getCb,
-    );
+        getDataFromDb: getCb,
+    });
 
-    if (recipientIds.length === 0) {
+    if (records.length === 0) {
         console.warn(
             "[NotificationWorker] No recipients found for notification",
         );
         return;
     }
 
-    // 3. Resolve sender display
-    const senderDisplay = userContext.senderDisplay
-        ?? await getUserDisplay(userContext.senderId!, models);
-
-    // 4. Interpolate notification content
-    const notifConfig = hookConfig.notification;
-    const title = interpolateString(notifConfig.title, enrichedData);
-    const message = interpolateString(notifConfig.message, enrichedData);
-    const linkCategory = interpolateString(
-        notifConfig.linkTo.category,
-        enrichedData,
-    );
-    const linkItemId = getByPath(enrichedData, notifConfig.linkTo.itemId);
-
-    // 5. Insert one notification per recipient
-    for (const recipientId of recipientIds) {
-        const recipientDisplay = await getUserDisplay(recipientId, models);
-
-        await addItemToDb({
-            category: "notifications",
-            data: {
-                tenantId:
-                    enrichedData.tenantId || userContext.tenantId,
-                recipientId,
-                recipientDisplay,
-                senderId: userContext.senderId,
-                senderDisplay,
-                title,
-                message,
-                type: notifConfig.type || "info",
-                priority: notifConfig.priority || "normal",
-                relatedItem: {
-                    category: linkCategory,
-                    itemId: linkItemId,
-                    itemTitle:
-                        getByPath(enrichedData, "title") ||
-                        getByPath(enrichedData, "name") ||
-                        "",
-                },
-                read: false,
-                createdAt: new Date(),
-            },
-            models,
-        });
+    // 4. Insert one notification per record. Individual failures log but do
+    //    not block other inserts — matches prior best-effort semantics.
+    for (const record of records) {
+        try {
+            await addItemToDb({
+                category: "notifications",
+                data: record,
+                models,
+            });
+        } catch (err) {
+            console.error(
+                `[NotificationWorker] Failed to insert notification for recipient ${record.recipientId}:`,
+                err,
+            );
+        }
     }
 
     console.log(
-        `[NotificationWorker] Notification sent to ${recipientIds.length} recipient(s)`,
+        `[NotificationWorker] Notification sent to ${records.length} recipient(s)`,
     );
 }
 
