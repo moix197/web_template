@@ -13,12 +13,13 @@ export interface NotificationDoc {
         email?: string;
     };
 
-    // Sender info (denormalized)
-    senderId: Types.ObjectId;
+    // Sender info (denormalized). Null for system-generated notifications
+    // (e.g. AI pipeline, background workers) — UI renders these as "System".
+    senderId: Types.ObjectId | null;
     senderDisplay: {
         name?: string;
         email?: string;
-    };
+    } | null;
 
     // Notification content
     title: string;
@@ -32,6 +33,13 @@ export interface NotificationDoc {
         itemId: Types.ObjectId;
         itemTitle?: string;
     };
+
+    /**
+     * Optional idempotency key. When set, pair with the sparse unique
+     * compound index on `(recipientId, deduplicationKey)` to prevent duplicate
+     * notifications from worker retries or stalled-job recovery.
+     */
+    deduplicationKey?: string;
 
     read: boolean;
     readAt?: Date;
@@ -59,12 +67,16 @@ const NotificationSchema = new Schema<NotificationDoc>(
         },
         senderId: {
             type: Schema.Types.ObjectId,
-            required: true,
+            required: false,
+            default: null,
             ref: "UserTenant",
         },
         senderDisplay: {
-            name: String,
-            email: String,
+            type: {
+                name: String,
+                email: String,
+            },
+            default: null,
         },
         title: {
             type: String,
@@ -94,6 +106,7 @@ const NotificationSchema = new Schema<NotificationDoc>(
             default: false,
         },
         readAt: Date,
+        deduplicationKey: { type: String },
         seqId: { type: Number, required: true, index: true },
     },
     { timestamps: true }
@@ -103,6 +116,15 @@ const NotificationSchema = new Schema<NotificationDoc>(
 NotificationSchema.index({ recipientId: 1, tenantId: 1, createdAt: -1 });
 NotificationSchema.index({ recipientId: 1, tenantId: 1, read: 1 });
 NotificationSchema.index({ tenantId: 1, type: 1, createdAt: -1 });
+
+// Idempotency guard: a recipient may only have one notification per
+// deduplicationKey. Sparse so notifications without a key are unaffected.
+// Inserts that violate this hit MongoDB error code 11000, which callers
+// must treat as "already sent" rather than a failure.
+NotificationSchema.index(
+    { recipientId: 1, deduplicationKey: 1 },
+    { unique: true, sparse: true }
+);
 
 // Auto-generate seqId
 NotificationSchema.pre("validate", async function (next) {

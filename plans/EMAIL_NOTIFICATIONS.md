@@ -28,7 +28,7 @@ Extract the core "build + insert notifications" logic from the `sendNotification
 
 ---
 
-## Phase 1: Extract `buildNotifications` helper + fix active filter + unit tests
+## Phase 1: Extract `buildNotifications` helper + fix active filter + unit tests ✅ COMPLETED
 
 **Goal**: Create the reusable core and prove it works in isolation — no integration yet.
 
@@ -141,7 +141,7 @@ All tests pass. No other test files break: `npx vitest run`.
 
 ---
 
-## Phase 2: Refactor `sendNotification` hook to use `buildNotifications` + regression tests
+## Phase 2: Refactor `sendNotification` hook to use `buildNotifications` + regression tests ✅ COMPLETED
 
 **Goal**: Replace inline logic with the new helper — zero behavior change.
 
