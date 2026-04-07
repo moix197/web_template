@@ -16,7 +16,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
-      className="toaster group"
+      className="toaster group pointer-events-auto [&_[data-sonner-toast]]:pointer-events-auto"
+      closeButton
       icons={{
         success: <CircleCheck className="h-4 w-4" />,
         info: <Info className="h-4 w-4" />,
@@ -27,12 +28,18 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
-          description: "group-[.toast]:text-muted-foreground",
+            "group toast group-[.toaster]:bg-primary group-[.toaster]:text-secondary group-[.toaster]:border-fourth group-[.toaster]:shadow-lg",
+          description: "group-[.toast]:opacity-80",
           actionButton:
-            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
+            "group-[.toast]:bg-third group-[.toast]:text-secondary",
           cancelButton:
-            "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+            "group-[.toast]:bg-fourth group-[.toast]:text-secondary",
+          success:
+            "group-[.toaster]:bg-success group-[.toaster]:text-white group-[.toaster]:border-success-strong [&>svg]:text-white",
+          error:
+            "group-[.toaster]:bg-error group-[.toaster]:text-white group-[.toaster]:border-error-strong [&>svg]:text-white",
+          closeButton:
+            "!left-auto !right-0 !translate-x-1/3 !-translate-y-1/3 group-[.toast]:bg-primary group-[.toast]:border-fourth group-[.toast]:text-secondary hover:group-[.toast]:bg-fourth",
         },
       }}
       {...props}

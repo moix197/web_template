@@ -27,6 +27,7 @@
 have been called first and returned insufficient information.**
 - Skipping MCP tools to read files directly is always wrong, even for 
 analysis or planning tasks.
+- always use git-wt when starting to work in a new feature.
 
 ## 1. Architecture Overview
 
@@ -204,7 +205,9 @@ beforeNew: [{
 
 ## 9. git-wt (Worktree Manager)
 
-- **New feature/branch**: ask the user if they want to create a worktree.
-- **Work complete and tests pass**: ask the user if they want to merge the worktree back.
-- Never create or merge worktrees silently — always confirm first.
-- See `customInstructions` in `~/.claude/settings.json` for command syntax and required flags.
+- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create`. If `.git-wt.json` defines `env.unique` (e.g. `COMPOSE_PROJECT_NAME`), it's written automatically — no extra steps needed.
+- **Work complete and tests pass**: ask the user if they want to merge back via `git-wt merge <branch>`. Use `--pull` if the target branch may be behind origin.
+- **After a successful merge**: ask if they want to remove the worktree. Use `git-wt merge <branch> --remove` to merge + remove + delete the branch in one step, or `git-wt remove <branch> --delete-branch` standalone.
+- If the merge has conflicts, `git-wt` resolves them inside the worktree — fix files there, commit, then re-run the same `git-wt merge` command.
+- Never create, merge, or remove worktrees silently — always confirm first.
+- See `customInstructions` in `~/.claude/settings.json` for full command syntax and required flags.
