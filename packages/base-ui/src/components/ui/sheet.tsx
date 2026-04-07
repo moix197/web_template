@@ -3,7 +3,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 
-import { cn } from "../../lib/utils";
+import { cn, isEventInsideToaster } from "../../lib/utils";
 
 const Sheet = SheetPrimitive.Root;
 
@@ -53,12 +53,34 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
     React.ElementRef<typeof SheetPrimitive.Content>,
     SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
+>((
+    {
+        side = "right",
+        className,
+        children,
+        onPointerDownOutside,
+        onInteractOutside,
+        ...props
+    },
+    ref,
+) => (
     <SheetPortal>
         <SheetOverlay />
         <SheetPrimitive.Content
             ref={ref}
             className={cn(sheetVariants({ side }), className)}
+            onPointerDownOutside={(event) => {
+                if (isEventInsideToaster(event.detail.originalEvent)) {
+                    event.preventDefault();
+                }
+                onPointerDownOutside?.(event);
+            }}
+            onInteractOutside={(event) => {
+                if (isEventInsideToaster(event.detail.originalEvent)) {
+                    event.preventDefault();
+                }
+                onInteractOutside?.(event);
+            }}
             {...props}
         >
             <div className="flex justify-end w-full py-2">
