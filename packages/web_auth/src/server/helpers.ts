@@ -1,10 +1,4 @@
 import { getAuthConfig } from "../../config";
-import { getSession, signIn } from "next-auth/react";
-
-async function updateSigningCredentials() {
-    return await getSession();
-    //await signIn("credentials", { redirect: false });
-}
 
 // access.ts
 type Action = "create" | "read" | "update" | "delete";
@@ -285,7 +279,6 @@ function getFieldWhitelist(
 }
 
 export {
-    updateSigningCredentials,
     pickAllowedRoles,
     resolveAllowedRolesFromConfig,
     roleAllowed,

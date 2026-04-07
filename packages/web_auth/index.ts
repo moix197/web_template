@@ -8,5 +8,12 @@ export {
 } from "./src/providers/UserSessionContext";
 export { createAuth } from "./src/server/createAuth";
 export { requireUserWithRole } from "./src/server/guard";
-export { updateSigningCredentials } from "./src/server/helpers";
 export { filterConfigsForUser } from "./src/server/configFilter";
+
+// v5 decoupling wrappers — consumers must use these instead of importing from next-auth/* directly
+export { getAuthToken } from "./src/server/token";
+export {
+    credentialSignIn,
+    googleSignIn,
+    authSignOut,
+} from "./src/client/auth";

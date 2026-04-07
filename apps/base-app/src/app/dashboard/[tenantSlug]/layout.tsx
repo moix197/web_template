@@ -8,8 +8,7 @@ import {
     AlertBanner,
     SolidButton,
 } from "@moix197/base-ui";
-import { UserSessionDataContext } from "@moix197/auth";
-import { signOut } from "next-auth/react";
+import { UserSessionDataContext, authSignOut } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
 import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
@@ -95,7 +94,7 @@ export default function TenantLayout({
                             router.push(`/dashboard/${activeTenant.slug}/userTenants/${userTenantId}`);
                         }
                     }}
-                    onLogout={() => signOut()}
+                    onLogout={() => authSignOut()}
                 />
 
                 {/* Frozen Workspace Alert */}

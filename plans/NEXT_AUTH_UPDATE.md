@@ -42,7 +42,7 @@
 
 ---
 
-## Phase 1: Install v5
+## Phase 1: Install v5 ✅ DONE
 
 **Files:**
 - `packages/web_auth/package.json` — peerDep → `"next-auth": "5.0.0-beta.25"`
@@ -52,7 +52,7 @@
 
 ---
 
-## Phase 2: Build the Decoupling Layer
+## Phase 2: Build the Decoupling Layer ✅ DONE
 
 **Goal**: Create wrapper functions/components in `@moix197/auth` that hide all `next-auth/*` imports. After this phase, consumers import from `@moix197/auth` or `@moix197/web_auth` — never from `next-auth/*` directly.
 
