@@ -1294,3 +1294,7 @@ Exit criteria: get_queue_info returns correct queue structure
 **Context to paste:** mongoClient section + query_tasks spec
 Exit criteria: query_tasks works with MCP_MONGO_ENABLED=true, 
 returns DB_DISABLED without it
+
+
+MISSING:
+MCP get_lifecycle_hooks missed afterDelete — worth flagging as a future MCP improvement. 

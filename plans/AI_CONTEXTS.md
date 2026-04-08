@@ -19,7 +19,7 @@ Currently, AI email draft generation uses static per-industry tone instructions 
 
 ---
 
-## Phase 1: Model + Config (`aiContexts`)
+## Phase 1: Model + Config (`aiContexts`) — **DONE**
 
 ### Steps
 
@@ -129,7 +129,7 @@ const aiContexts = {
 
 ---
 
-## Phase 2: Wire Related Section on Email Integrations
+## Phase 2: Wire Related Section on Email Integrations — **DONE**
 
 ### Steps
 
@@ -171,7 +171,7 @@ The `scope` hidden field in the create form needs to receive `"emailIntegrations
 
 ---
 
-## Phase 3: Prompt Sandboxing (`userContext` in `@moix197/ai`)
+## Phase 3: Prompt Sandboxing (`userContext` in `@moix197/ai`) — **DONE**
 
 ### Steps
 
@@ -216,7 +216,7 @@ if (input.userContext?.trim()) {
 
 ---
 
-## Phase 4: Pipeline Integration (load + thread through)
+## Phase 4: Pipeline Integration (load + thread through) — **DONE**
 
 ### Steps
 
@@ -302,7 +302,7 @@ const draftResult = await generateDraft(
 
 ---
 
-## Phase 5: README Updates
+## Phase 5: README Updates — **DONE**
 
 ### Steps
 
@@ -334,9 +334,9 @@ const draftResult = await generateDraft(
 
 ---
 
-## Phase 6: Orphan Cleanup on Email Integration Delete
+## Phase 6: Orphan Cleanup on Email Integration Delete — **PENDING**
 
-**Backend architect review confirmed**: The platform's `afterDelete` hook runs inside a MongoDB multi-document transaction (atomic with the parent delete). This is the correct approach.
+**Backend architect review confirmed**: The platform's `afterDelete` hook runs inside a MongoDB multi-document transaction (atomic with the parent delete). This is the correct approach — confirmed by reading `apps/base-app/src/app/api/delete/route.ts` directly.
 
 ### Steps
 
@@ -344,7 +344,7 @@ const draftResult = await generateDraft(
 
 File: `apps/base-app/src/data/config/emailIntegrations.ts`
 
-Add as a sibling of `beforeUpdate` (same level as `forms`, not nested inside it — verify placement matches the pattern in `comments.ts` and `applied_expenses.ts`):
+Add `afterDelete` at the **top level** of the config object (same level as `forms`, `itemsTable`, etc.) — NOT nested inside `forms`. Note: `emailIntegrations.ts` already has a `beforeUpdate` hook but it is nested inside `forms.update`; that is a different pattern specific to update hooks. The `afterDelete` top-level placement matches `comments.ts` and `applied_expenses.ts`:
 
 ```typescript
 afterDelete: [
@@ -354,31 +354,39 @@ afterDelete: [
     filter: {
       scope: "emailIntegrations",
       scopeId: "_id",
-      tenantId: "tenantId",
     },
   },
 ],
 ```
 
-- `scopeId: "_id"` resolves to the deleted integration's `_id`
-- `tenantId: "tenantId"` resolves to the deleted integration's `tenantId` — defense-in-depth against cross-tenant deletion
-- Hits the existing unique compound index `{ tenantId, scope, scopeId }` exactly
+- `scopeId: "_id"` resolves to the deleted integration's `_id`: the hook runner checks `deletedItemData[value] !== undefined` and calls `getByPath(deletedItemData, value)` when true. `"_id"` is always present on the fetched doc, so this resolves correctly.
+- `scope: "emailIntegrations"` is a static string value — `deletedItemData["emailIntegrations"]` is `undefined`, so the runner falls through and passes the literal string as-is. Correct.
+- `tenantId` is intentionally **omitted** from the filter. The hook runner does NOT auto-inject `tenantId` — the filter goes to MongoDB exactly as resolved. Omitting it is safe here because `scopeId` is a globally unique ObjectId across all tenants (so no cross-tenant collision is possible), and it matches the established pattern in `comments.ts` and `applied_expenses.ts` (neither uses `tenantId` in their `deleteItem` filters). If defense-in-depth is ever preferred, `tenantId: "tenantId"` would resolve correctly via the same mechanism since `deletedItemData["tenantId"]` is always defined.
+
+**Soft-delete / re-entrancy safety notes (confirmed via code review):**
+- The `Disconnect` custom action on email integrations uses `actionType: "updateField"` (status change only) — it does NOT trigger `afterDelete`. Zero cascade risk from soft-deletes.
+- `aiContexts` has no `afterDelete` hook of its own, so no re-entrancy or infinite cascade is possible.
+- The unique compound index on `aiContexts` means at most one record can exist per integration, so the `deleteMany`-style filter will never delete more than one document.
+- Hard deletes are the only path that runs `afterDelete` hooks — confirmed in `apps/base-app/src/app/api/delete/route.ts` line 146 (`if (cfgForCat?.afterDelete)`).
+- Both the parent delete and the cascade `deleteItem` operations are batched into the same `dbOperations` array and executed inside a single MongoDB session/transaction via `addItemsWithTransaction` (route lines 137-191). If the cascade delete fails, the parent delete is also rolled back. This is the correct atomicity guarantee.
 
 ### Verification for Phase 6
 - [ ] Create an email integration + an AI context linked to it
 - [ ] Delete the email integration via the dashboard
 - [ ] Confirm the `aiContexts` record no longer exists in DB
-- [ ] Confirm deleting an integration with NO aiContext doesn't throw errors
+- [ ] Confirm the delete is atomic: if DB is temporarily unavailable mid-operation, neither the integration nor the aiContext should be partially deleted
+- [ ] Confirm deleting an integration with NO `aiContext` does not throw errors (empty filter result is safe — `deleteMany` with 0 matches is a no-op)
+- [ ] Confirm the `Disconnect` action (status → "disconnected") does NOT delete the `aiContexts` record
 - [ ] Run existing tests: `vitest run packages/ai-email` — no regression
 
 ### Files Changed in Phase 6
 | File | Action |
 |---|---|
-| `apps/base-app/src/data/config/emailIntegrations.ts` | **Modify** — add `afterDelete` hook |
+| `apps/base-app/src/data/config/emailIntegrations.ts` | **Modify** — add top-level `afterDelete` hook |
 
 ---
 
-## Phase 7: Character Counter on AI Context Textarea
+## Phase 7: Character Counter on AI Context Textarea — **PENDING**
 
 ### Steps
 
@@ -440,14 +448,23 @@ Update both the create and update textarea fields:
 
 ---
 
-## Phase 8: README Updates (Phases 6-7)
+## Phase 8: README Updates (Phases 6-7) — **PENDING**
 
-- Update `packages/email-integrations/README.md` — document the `afterDelete` cascade cleanup hook
+### Steps
+
+**8a. Update `packages/email-integrations/README.md`**
+
+Add a **Cascade Behavior** section (or append to an existing Lifecycle Hooks section if one exists) covering:
+- When an email integration is hard-deleted, the platform automatically removes the linked `aiContexts` record (where `scope: "emailIntegrations"` and `scopeId` matches the deleted integration's `_id`).
+- This cascade is atomic: both deletes run inside a single MongoDB transaction. If either fails, both are rolled back.
+- The cascade does NOT fire on soft-deletes (e.g., the `Disconnect` action sets `status: "disconnected"` via `updateField` — no `afterDelete` hook runs).
+- At most one `aiContexts` record exists per integration (enforced by the unique compound index `{ tenantId, scope, scopeId }`), so the cascade always removes 0 or 1 records.
+- If `aiContexts` ever gains its own `afterDelete` hook in the future, verify there is no re-entrancy risk before adding it (currently safe).
 
 ### Files Changed in Phase 8
 | File | Action |
 |---|---|
-| `packages/email-integrations/README.md` | **Modify** — document afterDelete cascade |
+| `packages/email-integrations/README.md` | **Modify** — add Cascade Behavior section documenting afterDelete atomicity, soft-delete safety, and at-most-one guarantee |
 
 ---
 
