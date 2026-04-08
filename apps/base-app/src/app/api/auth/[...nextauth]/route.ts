@@ -2,7 +2,7 @@ import { basicModels } from "@/data/models/models";
 import { createAuth } from "@moix197/auth";
 import { findOrCreateDocument } from "@moix197/db/server";
 
-const { authHandler } = createAuth({
+const { handlers } = createAuth({
     basicModels,
     findOrCreateDocument,
     env: {
@@ -12,4 +12,4 @@ const { authHandler } = createAuth({
     },
 });
 
-export { authHandler as GET, authHandler as POST };
+export const { GET, POST } = handlers;

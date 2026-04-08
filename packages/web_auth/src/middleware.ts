@@ -1,3 +1,6 @@
-export { default } from "next-auth/middleware";
+import NextAuth from "next-auth";
+import { authConfig } from "./server/auth.config";
 
-//export const config = { matcher: ["/dashboard/:path*"] };
+const { auth } = NextAuth(authConfig);
+
+export default auth;

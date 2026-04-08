@@ -19,7 +19,13 @@ export function createAuth({
         findOrCreateDocument,
         env,
     });
-    const handler = NextAuth(authOptions);
+    const nextAuth = NextAuth(authOptions);
 
-    return { authHandler: handler, authOptions };
+    return {
+        handlers: nextAuth.handlers, // { GET, POST }
+        auth: nextAuth.auth, // server-side session getter
+        signIn: nextAuth.signIn, // server-side signIn
+        signOut: nextAuth.signOut, // server-side signOut
+        authOptions,
+    };
 }

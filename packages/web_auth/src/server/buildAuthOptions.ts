@@ -1,6 +1,6 @@
-import { NextAuthOptions } from "next-auth";
-import GoogleProvider from "next-auth/providers/google";
-import CredentialsProvider from "next-auth/providers/credentials";
+import type { NextAuthConfig } from "next-auth";
+import Google from "next-auth/providers/google";
+import Credentials from "next-auth/providers/credentials";
 
 export function buildAuthOptions({
     basicModels,
@@ -14,10 +14,11 @@ export function buildAuthOptions({
         GOOGLE_CLIENT_SECRET: string;
         SYSTEM_TENANT_NAME?: string;
     };
-}): NextAuthOptions {
+}): NextAuthConfig {
     return {
+        session: { strategy: "jwt" },
         providers: [
-            CredentialsProvider({
+            Credentials({
                 id: "email-login",
                 name: "Email",
                 credentials: {
@@ -25,7 +26,17 @@ export function buildAuthOptions({
                     token: { label: "Token", type: "text" },
                 },
                 async authorize(credentials) {
-                    if (!credentials?.email || !credentials?.token) {
+                    // v5 types credentials values as `unknown` — narrow to strings
+                    const email =
+                        typeof credentials?.email === "string"
+                            ? credentials.email
+                            : null;
+                    const token =
+                        typeof credentials?.token === "string"
+                            ? credentials.token
+                            : null;
+
+                    if (!email || !token) {
                         return null;
                     }
 
@@ -33,8 +44,8 @@ export function buildAuthOptions({
                     const tokenRecord = await basicModels[
                         "verificationTokens"
                     ].findOne({
-                        identifier: credentials.email,
-                        token: credentials.token,
+                        identifier: email,
+                        token: token,
                     });
 
                     if (!tokenRecord) return null;
@@ -57,12 +68,12 @@ export function buildAuthOptions({
                     });
 
                     return {
-                        id: credentials.email,
-                        email: credentials.email,
+                        id: email,
+                        email: email,
                     };
                 },
             }),
-            GoogleProvider({
+            Google({
                 clientId: env.GOOGLE_CLIENT_ID,
                 clientSecret: env.GOOGLE_CLIENT_SECRET,
                 authorization: {
