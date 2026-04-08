@@ -11,6 +11,9 @@ import type { NextAuthConfig } from "next-auth";
  * (buildAuthOptions) used by the route handler.
  */
 export const authConfig: NextAuthConfig = {
+    // Required on non-Vercel hosts in Auth.js v5 — the edge middleware runs the
+    // same host check as the route handler, so both configs need this.
+    trustHost: true,
     providers: [], // providers live in buildAuthOptions (route handler only)
     pages: {
         signIn: "/login",

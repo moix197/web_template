@@ -7,9 +7,12 @@ import { getToken as nextAuthGetToken } from "next-auth/jwt";
  *
  * Handles two v5 requirements automatically:
  * 1. `secret` — falls back to AUTH_SECRET / NEXTAUTH_SECRET if not provided
- * 2. `salt` — must match the cookie name, which differs between HTTP and HTTPS:
- *    - HTTP  (dev):  "authjs.session-token"
- *    - HTTPS (prod): "__Secure-authjs.session-token"
+ * 2. `salt` — must match the cookie name. v5 uses two possible names:
+ *    - HTTP:  "authjs.session-token"
+ *    - HTTPS: "__Secure-authjs.session-token"
+ *    We detect which one the browser actually sent by inspecting the Cookie
+ *    header — no reliance on NODE_ENV or any other env-based guess, so this
+ *    works identically in dev, staging, preview, and production.
  */
 export async function getAuthToken({
     req,
@@ -20,10 +23,8 @@ export async function getAuthToken({
 }): Promise<any> {
     const resolvedSecret =
         secret ?? process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
-    const isSecure =
-        req.headers.get("x-forwarded-proto") === "https" ||
-        process.env.NODE_ENV === "production";
-    const cookieName = isSecure
+    const cookieHeader = req.headers.get("cookie") ?? "";
+    const cookieName = cookieHeader.includes("__Secure-authjs.session-token")
         ? "__Secure-authjs.session-token"
         : "authjs.session-token";
 
