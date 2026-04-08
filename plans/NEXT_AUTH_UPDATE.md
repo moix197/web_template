@@ -286,7 +286,7 @@ Both work, but 23+ files use `@moix197/web_auth` and several use **deep imports*
 
 ---
 
-## Phase 3: Rewrite Core Auth Config for v5
+## Phase 3: Rewrite Core Auth Config for v5 ✅ DONE
 
 Now that imports are decoupled, we update the internal `next-auth` usage within `packages/web_auth/`.
 
@@ -383,17 +383,9 @@ export default auth;
 
 The dynamic salt logic is already set in the wrapper from Phase 2 (auto-detects HTTP vs HTTPS). No further changes needed.
 
-### Step 3g: Add environment variables
+### Step 3g: Add environment variables — SKIPPED
 
-**Files:** `.env`, `.env.example`
-
-Add alongside existing:
-```
-AUTH_SECRET=<same value as NEXTAUTH_SECRET>
-AUTH_URL=<same value as NEXTAUTH_URL>
-```
-
-Keep `NEXTAUTH_SECRET`/`NEXTAUTH_URL` — v5 reads them as fallback.
+**Decision:** Keep only the existing `NEXTAUTH_SECRET` / `NEXTAUTH_URL`. next-auth v5 reads `AUTH_SECRET` / `AUTH_URL` by convention but falls back to `NEXTAUTH_*` automatically, so adding duplicate `AUTH_*` vars would just be confusing. If a future v5 release drops the fallback, revisit this step.
 
 **Verify after Phase 3:**
 - `npm run dev` starts
@@ -435,7 +427,7 @@ const sessionToken =
 
 ---
 
-## Phase 4: Client Components (lowest risk)
+## Phase 4: Client Components (lowest risk) ✅ DONE
 
 These `next-auth/react` imports inside `packages/web_auth/` are **unchanged in v5**:
 - `SessionProvider` — same import, same API → `AuthProvider.tsx` unchanged
