@@ -18,6 +18,16 @@ const emailIntegrations = {
     },
   },
   preventNewItemFromCategoryPage: true,
+  afterDelete: [
+    {
+      type: "deleteItem",
+      category: "aiContexts",
+      filter: {
+        scope: "emailIntegrations",
+        scopeId: "_id",
+      },
+    },
+  ],
   createAction: {
     label: "Connect Gmail",
     icon: "FaEnvelope",
