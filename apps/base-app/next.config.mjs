@@ -21,7 +21,12 @@ const nextConfig = {
         "@moix197/workspaces",
     ],
     images: {
-        domains: ["rojdgmekxxsgaheyuzhz.supabase.co"],
+        remotePatterns: [
+            {
+                protocol: "https",
+                hostname: "rojdgmekxxsgaheyuzhz.supabase.co",
+            },
+        ],
     },
     //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
