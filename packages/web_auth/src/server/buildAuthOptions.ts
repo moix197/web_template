@@ -16,6 +16,11 @@ export function buildAuthOptions({
     };
 }): NextAuthConfig {
     return {
+        // Required on non-Vercel hosts in Auth.js v5. Without this, any request
+        // whose Host header doesn't match a hardcoded allowlist is rejected with
+        // an UntrustedHost error, which the user sees as the generic
+        // "Server error — There is a problem with the server configuration" page.
+        trustHost: true,
         session: { strategy: "jwt" },
         providers: [
             Credentials({
