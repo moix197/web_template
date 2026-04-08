@@ -28,9 +28,17 @@ export async function getAuthToken({
         ? "__Secure-authjs.session-token"
         : "authjs.session-token";
 
+    // Pass BOTH `cookieName` (so v5 reads the right cookie) and `salt` (so it
+    // decrypts with the matching value). Omitting `cookieName` lets v5 fall back
+    // to its own secureCookie heuristic, which can diverge from our sniff and
+    // cause silent decryption failures on HTTPS deployments.
+    const secureCookie = cookieName.startsWith("__Secure-");
+
     return nextAuthGetToken({
         req: req as any,
         secret: resolvedSecret,
+        cookieName,
+        secureCookie,
         salt: cookieName,
     } as any);
 }
