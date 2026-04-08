@@ -3,7 +3,7 @@ import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
 import { ArrayList } from "../lists/ArrayList";
-import type { UpdateCbOptions, UpdateCbFn } from "../types/updateCb";
+import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 
 interface GeneralTabProps {
     existingValues?: any;
