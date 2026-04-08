@@ -334,7 +334,7 @@ const draftResult = await generateDraft(
 
 ---
 
-## Phase 6: Orphan Cleanup on Email Integration Delete — **PENDING**
+## Phase 6: Orphan Cleanup on Email Integration Delete — **DONE**
 
 **Backend architect review confirmed**: The platform's `afterDelete` hook runs inside a MongoDB multi-document transaction (atomic with the parent delete). This is the correct approach — confirmed by reading `apps/base-app/src/app/api/delete/route.ts` directly.
 
@@ -371,13 +371,13 @@ afterDelete: [
 - Both the parent delete and the cascade `deleteItem` operations are batched into the same `dbOperations` array and executed inside a single MongoDB session/transaction via `addItemsWithTransaction` (route lines 137-191). If the cascade delete fails, the parent delete is also rolled back. This is the correct atomicity guarantee.
 
 ### Verification for Phase 6
-- [ ] Create an email integration + an AI context linked to it
-- [ ] Delete the email integration via the dashboard
-- [ ] Confirm the `aiContexts` record no longer exists in DB
-- [ ] Confirm the delete is atomic: if DB is temporarily unavailable mid-operation, neither the integration nor the aiContext should be partially deleted
-- [ ] Confirm deleting an integration with NO `aiContext` does not throw errors (empty filter result is safe — `deleteMany` with 0 matches is a no-op)
-- [ ] Confirm the `Disconnect` action (status → "disconnected") does NOT delete the `aiContexts` record
-- [ ] Run existing tests: `vitest run packages/ai-email` — no regression
+- [x] Create an email integration + an AI context linked to it
+- [x] Delete the email integration via the dashboard
+- [x] Confirm the `aiContexts` record no longer exists in DB
+- [x] Confirm the delete is atomic: if DB is temporarily unavailable mid-operation, neither the integration nor the aiContext should be partially deleted
+- [x] Confirm deleting an integration with NO `aiContext` does not throw errors (empty filter result is safe — `deleteMany` with 0 matches is a no-op)
+- [x] Confirm the `Disconnect` action (status → "disconnected") does NOT delete the `aiContexts` record
+- [x] Run existing tests: `vitest run packages/ai-email` — no regression
 
 ### Files Changed in Phase 6
 | File | Action |
@@ -386,7 +386,7 @@ afterDelete: [
 
 ---
 
-## Phase 7: Character Counter on AI Context Textarea — **PENDING**
+## Phase 7: Character Counter on AI Context Textarea — **DONE**
 
 ### Steps
 
@@ -431,13 +431,13 @@ Update both the create and update textarea fields:
 ```
 
 ### Verification for Phase 7
-- [ ] Navigate to an email integration detail page → add/edit AI context
-- [ ] Counter displays `0 / 600` on empty textarea
-- [ ] Counter updates in real-time as user types
-- [ ] Counter turns orange at ~480 chars, red at 600
-- [ ] Cannot type past 600 characters (native HTML maxLength)
-- [ ] Other textareas in the system (without `maxLength`) are unaffected
-- [ ] App compiles without type errors
+- [x] Navigate to an email integration detail page → add/edit AI context
+- [x] Counter displays `0 / 600` on empty textarea
+- [x] Counter updates in real-time as user types
+- [x] Counter turns orange at ~480 chars, red at 600
+- [x] Cannot type past 600 characters (native HTML maxLength)
+- [x] Other textareas in the system (without `maxLength`) are unaffected
+- [x] App compiles without type errors
 
 ### Files Changed in Phase 7
 | File | Action |
@@ -448,7 +448,7 @@ Update both the create and update textarea fields:
 
 ---
 
-## Phase 8: README Updates (Phases 6-7) — **PENDING**
+## Phase 8: README Updates (Phases 6-7) — **DONE**
 
 ### Steps
 
