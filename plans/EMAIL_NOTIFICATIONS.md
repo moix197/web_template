@@ -171,7 +171,36 @@ All existing tests pass + new regression tests pass. The refactor is behavior-id
 
 ---
 
-## Phase 3: Fix `emailIngestWorker` + add `sendNotification` to `incomingEmails` config + tests
+## Phase 3: Fix `emailIngestWorker` + add `sendNotification` to `incomingEmails` config + tests ✅ COMPLETED
+
+**Implementation note (deviation from original plan):** Phase 2 migrated the
+notification path to a BullMQ queue. In the new architecture, `runConfigActions`
+sees `type: "sendNotification"` and pushes it to the `sideEffects` array
+without touching `cb` / `transactionCb` / `broadcastCb`. `executeSideEffects`
+then enqueues a `SEND_NOTIFICATION` job via `QueueManager.addJob` directly.
+The worker therefore does NOT need the callback fix Step 3.1 described — the
+existing call (`runConfigActions` + `executeSideEffects`) already routes the
+hook correctly.
+
+Phase 3 in current architecture is a one-line config addition:
+- `apps/base-app/src/data/config/incomingEmails.ts` — added the
+  `sendNotification` block to `afterNew` (after the existing `AI_CLASSIFY`
+  scheduleJob). Recipients: roles `["owner", "admin"]`. Message:
+  `"New email from {from.email}: {subject}"`. `linkTo`: `incomingEmails/_id`.
+
+No worker changes, no test changes — the existing 19 emailIngestWorker tests
+still pass. Sender resolves to system (`null`) because the worker doesn't pass
+a `user` context to `executeSideEffects`, which is the correct behavior for an
+automated background ingest.
+
+**Known cosmetic issue:** if an email has no subject, the interpolated message
+ends with a trailing colon (`"New email from x@y.com: "`). The
+`buildNotifications` helper uses an empty-string fallback for unresolved
+template vars, not `"(no subject)"`. Phase 4's pipeline path supplies the
+fallback explicitly via `itemValues`; doing the same here would require either
+normalizing the email document before insert or adding a default-value feature
+to the hook. Left as-is for v1.
+
 
 **Goal**: Incoming emails now produce notifications.
 
@@ -408,6 +437,83 @@ npx vitest run --reporter=verbose   # from each modified package
 - [ ] Gym tenant with only owner role → only owner gets notifications, no errors for missing admin role
 - [ ] Email with no subject → notification message shows "(no subject)" fallback
 - [ ] Notification insert succeeds but realtime server is down → notification exists in DB, visible on next page load
+
+---
+
+## Phase 6: Documentation updates ✅ COMPLETED
+
+**Goal**: Bring the affected package READMEs in sync with the notification
+changes from Phases 1–4. Required by the CLAUDE.md rule: "after executing a
+plan, update the relevant README with documentation covering general
+functionality and an API / Available Methods & Components section listing the
+public interface."
+
+### Step 6.1 — Update `packages/server-helpers/README.md`
+
+Reflect the Phase 1–2 changes. The existing README already mentions
+notifications but predates the `buildNotifications` extraction, the queue
+migration, and the active-filter/dedup fixes.
+
+Updates needed:
+- **`notificationHelpers.ts` section**: add `buildNotifications(args)` to the
+  method table with a one-line description of its role as the shared
+  recipient-resolve + interpolate + build pipeline used by both the config
+  hook and the AI pipeline. Remove or mark deprecated the
+  `resolveNotificationRecipients(...)` wrapper entry — Phase 1 removed it.
+- **`recipientHelpers.ts` section**: note that `resolveRecipients` for
+  `type: "roles"` now filters by `status: "active"` and casts `tenantId` to
+  `ObjectId` (relevant for anyone depending on the helper to return every
+  tenant member).
+- **`src/workers/notificationWorker.ts` section**: document the new
+  `deduplicationKey` field on `NotificationJobData` and the sparse unique
+  compound index `(recipientId, deduplicationKey)` it pairs with. Note that
+  duplicate-key errors (code 11000) are silently skipped — this is the
+  idempotency contract callers rely on.
+- **`addValuesFromConfig.ts` section**: keep the existing `sendNotification`
+  hook description but add a cross-reference note that the hook is now
+  deferred through the queue and processed by `processNotificationJob`, so
+  the hook itself does not touch `cb` / `transactionCb` / `broadcastCb`.
+- **Notifications model**: briefly mention the new sparse unique compound
+  index in the models section (if the README has one) so future contributors
+  know why `deduplicationKey` is indexed.
+
+### Step 6.2 — Update `packages/ai-email/README.md`
+
+The AI pipeline README currently has no mention of the draft-ready
+notification added in Phase 4. Add:
+
+- A short "Notifications" subsection under the pipeline overview explaining
+  that `runValidation` enqueues a `SEND_NOTIFICATION` job on the
+  `notifications` queue when a draft reaches `"ready"`.
+- Recipients: active `owner` / `admin` roles. Sender: system (`null`).
+- Idempotency: `deduplicationKey = aiDraft:ready:<draftId>` — stall recovery
+  re-entering `runValidation` does not double-notify.
+- Failure mode: fire-and-forget. A queue failure logs an error but does not
+  block the pipeline or change the draft status.
+- Cross-reference to `packages/server-helpers` for the shared
+  `buildNotifications` / `processNotificationJob` implementation.
+
+### Step 6.3 — Sanity sweep
+
+- `grep -rn "resolveNotificationRecipients" packages/` — must return zero
+  matches (Phase 1 removed the deprecated wrapper).
+- `grep -rn "buildNotifications" packages/server-helpers/README.md
+  packages/ai-email/README.md` — must return at least one match per file so
+  the shared helper is discoverable from both packages' docs.
+- Skim `packages/email-integrations/README.md` for any stale claims about
+  notifications being config-driven only — if any exist, add a one-line note
+  that `incomingEmails.afterNew` now includes a `sendNotification` hook.
+- Skip the root `README.md` — it's architectural and does not document
+  package-level APIs.
+
+### Phase 6 Verification
+
+- Both READMEs now name `buildNotifications` as a public export
+- Neither README references the removed `resolveNotificationRecipients`
+  wrapper
+- The AI pipeline README lists draft-ready notifications under its pipeline
+  flow documentation
+- No test or code changes — documentation-only phase
 
 ---
 

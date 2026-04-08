@@ -35,6 +35,36 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 
 ---
 
+## Notifications
+
+### "AI Draft Ready" notification
+
+When `runValidation` transitions a draft to `"ready"`, the orchestrator enqueues a `SEND_NOTIFICATION` job on the `notifications` BullMQ queue so tenant owners/admins know a draft is ready for review.
+
+| Property | Value |
+|---|---|
+| **Recipients** | Active `owner` and `admin` roles on the tenant (filtered by `status: "active"` in `resolveRecipients`) |
+| **Sender** | System — `senderId: null`, `senderDisplay: null`. UIs should render gracefully (e.g., "System"). |
+| **Title** | `"AI Draft Ready"` |
+| **Message** | `"AI draft ready for: {subject}"` (falls back to `"(no subject)"` when the email has no subject) |
+| **linkTo** | `incomingEmails` / `incomingEmailId` — clicking the notification opens the originating email |
+| **Dedup key** | `aiDraft:ready:<draftId>` — paired with the sparse unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection |
+| **Failure mode** | Fire-and-forget. Wrapped in `try/catch`; a queue or DB failure logs an error but does **not** block the pipeline or change the draft status. |
+
+**Idempotency**: because the dedup key is per-`draftId`, stall recovery re-entering `runValidation` for the same draft does **not** double-notify — the duplicate insert hits the unique index and is silently skipped inside the notification worker (MongoDB error code `11000`). See [`@moix197/server-helpers` → notification worker](../server-helpers/README.md#srcworkersnotificationworkerts--notification-background-worker) for the full idempotency contract.
+
+> **Known limitation**: draft regeneration reuses the same `draftId`, so the dedup key is unchanged and regeneration does not fire a fresh notification. Documented in `plans/email_notifications.md` — left as-is for v1.
+
+### New email notification
+
+Incoming emails also trigger notifications, but that path is config-driven rather than code-driven: `apps/base-app/src/data/config/incomingEmails.ts` declares a `sendNotification` hook in `afterNew` that fires on every successful insert. The hook uses the same queue + worker path (`NOTIFICATION_QUEUE` → `processNotificationJob` → `buildNotifications`), so both notification sources share one execution pipeline.
+
+### Shared infrastructure
+
+Both notification paths rely on `buildNotifications` from `@moix197/server-helpers` for recipient resolution, display lookup, and record shape. The AI pipeline package does not depend on `@moix197/server-helpers` directly — it enqueues via `QueueManager.addJob("notifications", "SEND_NOTIFICATION", payload)` and the worker (which lives in `server-helpers`) owns the build + insert logic.
+
+---
+
 ## Per-Integration AI Context
 
 Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our wedding packages", "Respond formally").
