@@ -23,6 +23,7 @@
         "react-quill-new": "^3.4.6",
         "@tiptap/react": "^2.1.0",
         "@tiptap/starter-kit": "^2.1.0",
-        "@tiptap/extension-mention": "^2.1.0"
+        "@tiptap/extension-mention": "^2.1.0",
+        "@tiptap/suggestion": "^2.7.0"
     }
 }
