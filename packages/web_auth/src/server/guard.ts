@@ -1,5 +1,5 @@
 import { config, getAuthConfig } from "../../config";
-import { getToken } from "next-auth/jwt";
+import { getAuthToken } from "./token";
 import {
   Action,
   canDoCategory,
@@ -47,7 +47,7 @@ async function requireUserWithRole({
   populate,
   checkIfItemExistsOnDb = config?.checkIfItemExistsOnDb, // pass your config.checkIfItemExistsOnDb here
 }: RequireParams) {
-  const token: any = await getToken({ req: req as any, secret });
+  const token: any = await getAuthToken({ req, secret });
   const systemRole = token?.role ?? null;
 
   // Decide allow-lists (explicit wins; else config; else empty)

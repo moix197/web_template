@@ -42,7 +42,7 @@
 
 ---
 
-## Phase 1: Install v5
+## Phase 1: Install v5 ✅ DONE
 
 **Files:**
 - `packages/web_auth/package.json` — peerDep → `"next-auth": "5.0.0-beta.25"`
@@ -52,7 +52,7 @@
 
 ---
 
-## Phase 2: Build the Decoupling Layer
+## Phase 2: Build the Decoupling Layer ✅ DONE
 
 **Goal**: Create wrapper functions/components in `@moix197/auth` that hide all `next-auth/*` imports. After this phase, consumers import from `@moix197/auth` or `@moix197/web_auth` — never from `next-auth/*` directly.
 
@@ -286,7 +286,7 @@ Both work, but 23+ files use `@moix197/web_auth` and several use **deep imports*
 
 ---
 
-## Phase 3: Rewrite Core Auth Config for v5
+## Phase 3: Rewrite Core Auth Config for v5 ✅ DONE
 
 Now that imports are decoupled, we update the internal `next-auth` usage within `packages/web_auth/`.
 
@@ -383,17 +383,9 @@ export default auth;
 
 The dynamic salt logic is already set in the wrapper from Phase 2 (auto-detects HTTP vs HTTPS). No further changes needed.
 
-### Step 3g: Add environment variables
+### Step 3g: Add environment variables — SKIPPED
 
-**Files:** `.env`, `.env.example`
-
-Add alongside existing:
-```
-AUTH_SECRET=<same value as NEXTAUTH_SECRET>
-AUTH_URL=<same value as NEXTAUTH_URL>
-```
-
-Keep `NEXTAUTH_SECRET`/`NEXTAUTH_URL` — v5 reads them as fallback.
+**Decision:** Keep only the existing `NEXTAUTH_SECRET` / `NEXTAUTH_URL`. next-auth v5 reads `AUTH_SECRET` / `AUTH_URL` by convention but falls back to `NEXTAUTH_*` automatically, so adding duplicate `AUTH_*` vars would just be confusing. If a future v5 release drops the fallback, revisit this step.
 
 **Verify after Phase 3:**
 - `npm run dev` starts
@@ -405,7 +397,7 @@ Keep `NEXTAUTH_SECRET`/`NEXTAUTH_URL` — v5 reads them as fallback.
 
 ---
 
-## Phase 3.5: Update Socket.io Server Cookie Names
+## Phase 3.5: Update Socket.io Server Cookie Names ✅ DONE
 
 **File:** `packages/realtime-server/src/index.ts`
 
@@ -435,7 +427,7 @@ const sessionToken =
 
 ---
 
-## Phase 4: Client Components (lowest risk)
+## Phase 4: Client Components (lowest risk) ✅ DONE
 
 These `next-auth/react` imports inside `packages/web_auth/` are **unchanged in v5**:
 - `SessionProvider` — same import, same API → `AuthProvider.tsx` unchanged
@@ -449,7 +441,7 @@ The `signIn`/`signOut` from `next-auth/react` are now wrapped in `src/client/aut
 
 ---
 
-## Phase 5: Cleanup + Final Exports
+## Phase 5: Cleanup + Final Exports ✅ DONE
 
 **File:** `packages/web_auth/index.ts` — ensure all new wrappers are exported (done in Phase 2f).
 
@@ -490,29 +482,29 @@ Remove any dead imports across changed files.
 
 ## Verification Checklist
 
-1. `npm install` — no errors, no peer dep warnings
-2. `npm run dev` — starts without errors
-3. `grep -r "from ['\"]next-auth" apps/` — **zero results** (decoupling verified)
+1. ✅ `npm install` — no errors, no peer dep warnings
+2. ✅ `npm run dev` — starts without errors
+3. ✅ `grep -r "from ['\"]next-auth" apps/` — **zero results** (decoupling verified)
 4. **Auth flows:**
-   - [ ] Google OAuth: login → dashboard → correct session data → logout
-   - [ ] Magic link: request → email → verify page → dashboard → correct session data
-   - [ ] Visit `/dashboard` logged out → redirect to `/login`
+   - [x] Google OAuth: login → dashboard → correct session data → logout
+   - [x] Magic link: request → email → verify page → dashboard → correct session data
+   - [x] Visit `/dashboard` logged out → redirect to `/login`
 5. **API routes:**
-   - [ ] Authenticated request to `/api/getData` → returns data
-   - [ ] Unauthenticated request to `/api/getData` → returns error
-   - [ ] Create/update/delete operations work with correct permissions
+   - [x] Authenticated request to `/api/getData` → returns data
+   - [x] Unauthenticated request to `/api/getData` → returns error
+   - [x] Create/update/delete operations work with correct permissions
 6. **Session data shape:**
-   - [ ] `session.user.id`, `session.user.role`, `session.user.account`, `session.user.email` all populated
-7. **Socket auth (HTTP endpoint):** `/api/getUserTenantForSocket` returns correct data when authenticated
+   - [x] `session.user.id`, `session.user.role`, `session.user.account`, `session.user.email` all populated
+7. ✅ **Socket auth (HTTP endpoint):** `/api/getUserTenantForSocket` returns correct data when authenticated
 8. **Socket auth (WebSocket handshake):**
-   - [ ] Open browser network tab → confirm WebSocket handshake succeeds (101 Upgrade, not connection error)
-   - [ ] Trigger a real-time event → confirm it appears in the UI without page refresh
-   - [ ] This verifies the cookie name update in `realtime-server/src/index.ts` actually works
-9. **Staging/preview deploy verification:**
+   - [x] Open browser network tab → confirm WebSocket handshake succeeds (101 Upgrade, not connection error)
+   - [x] Trigger a real-time event → confirm it appears in the UI without page refresh
+   - [x] This verifies the cookie name update in `realtime-server/src/index.ts` actually works
+9. **Staging/preview deploy verification:** ⏳ PENDING
    - [ ] Visit `/dashboard` logged out on staging → redirect to `/login` (not 500, not 200)
    - [ ] This catches edge runtime env var issues that don't surface in local dev
-10. `npm run build` — succeeds
-11. `npx turbo run test` — all tests pass
+10. ✅ `npm run build` — succeeds
+11. ✅ `npx turbo run test` — all tests pass
 
 ---
 

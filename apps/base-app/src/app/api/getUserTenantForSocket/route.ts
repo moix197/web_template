@@ -1,10 +1,9 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getToken } from "next-auth/jwt";
+import { requireUserWithRole, getAuthToken } from "@moix197/auth";
 
 async function getUserTenantRoute(req: Request): Promise<any> {
-    const token = await getToken({ req: req as any });
+    const token = await getAuthToken({ req });
     const { searchParams } = new URL(req.url);
     const tenantId = searchParams.get("tenantId");
 
