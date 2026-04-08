@@ -438,6 +438,7 @@ function BasicForm({
                   }
                   getCalculatedFieldValue={getCalculatedFieldValue}
                   hasReceivedData={hasReceivedData}
+                  maxLength={item.maxLength}
                 ></InputTextArea>
               </SingleInputParent>
             );

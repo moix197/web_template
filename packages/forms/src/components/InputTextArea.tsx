@@ -22,6 +22,7 @@ interface InputTextAreaProps {
     hasReceivedData?: boolean;
     calculatedFieldDependencies?: string[];
     getCalculatedFieldValue?: (fieldName: string) => any;
+    maxLength?: number;
 }
 
 function InputTextArea({
@@ -37,7 +38,16 @@ function InputTextArea({
     hasReceivedData = false,
     calculatedFieldDependencies,
     getCalculatedFieldValue,
+    maxLength,
 }: InputTextAreaProps) {
+    const currentLength = value?.length || 0;
+    const counterColor = maxLength
+        ? currentLength >= maxLength
+            ? "text-red-500"
+            : currentLength >= maxLength * 0.8
+            ? "text-orange-400"
+            : "text-gray-400"
+        : "";
     // Validation error state (separate from save errors)
     const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -109,8 +119,16 @@ function InputTextArea({
                         }}
                         value={value}
                         placeholder={placeholder}
+                        maxLength={maxLength}
                     />
                 </div>
+                {maxLength && (
+                    <span
+                        className={`text-xs text-right block mt-1 ${counterColor}`}
+                    >
+                        {currentLength} / {maxLength}
+                    </span>
+                )}
                 {error && (
                     <div className="absolute top-[calc(100%-5px)] left-1/2 -translate-x-1/2 w-full bg-red-900 p-2 z-40 rounded-b-lg pointer-events-none">
                         <p className="text-xs uppercase text-black">{error}</p>
