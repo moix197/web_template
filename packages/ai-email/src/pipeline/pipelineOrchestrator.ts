@@ -1,3 +1,4 @@
+import { QueueManager } from "@moix197/queue/server";
 import { createLlmClient, validateResponse } from "@moix197/ai/server";
 import { getAiEmailConfig } from "../config";
 import { classifyIntent } from "./intentClassifier";
@@ -561,6 +562,58 @@ export async function runValidation(
     await syncEmailAiStatus(incomingEmailId, "ready", { updateItemFromDb, models });
 
     console.log(`[PipelineOrchestrator] Draft ${draftId} ready (violations: ${violations.length})`);
+
+    // Notify tenant owners/admins that the AI draft is ready for review.
+    // Fire-and-forget: failures must not block the pipeline.
+    // Idempotent via `deduplicationKey` — if stall recovery re-enters
+    // runValidation, the unique index on (recipientId, deduplicationKey)
+    // silently skips the duplicate.
+    try {
+        const email = await loadEmail(incomingEmailId, tenantId, { getDataFromDb, models });
+        if (!email) {
+            console.warn(
+                `[PipelineOrchestrator] Draft ${draftId} ready but incoming email not found for notification`,
+            );
+        } else {
+            const notificationJobPayload = {
+                itemData: {
+                    _id: incomingEmailId,
+                    tenantId,
+                    incomingEmailId,
+                    draftId,
+                    subject: email.subject || "(no subject)",
+                    title: email.subject || "Email Draft",
+                },
+                hookConfig: {
+                    recipients: { type: "roles", roles: ["owner", "admin"] },
+                    notification: {
+                        title: "AI Draft Ready",
+                        message: "AI draft ready for: {subject}",
+                        type: "info",
+                        priority: "normal",
+                        linkTo: { category: "incomingEmails", itemId: "incomingEmailId" },
+                    },
+                },
+                userContext: {
+                    // System-generated notification — no sender.
+                    tenantId,
+                },
+                deduplicationKey: `aiDraft:ready:${draftId}`,
+            };
+
+            await QueueManager.addJob(
+                "notifications",
+                "SEND_NOTIFICATION",
+                notificationJobPayload,
+                { jobId: `ai_draft_ready_notify_${draftId}` },
+            );
+        }
+    } catch (err: any) {
+        console.error(
+            `[PipelineOrchestrator] Failed to enqueue draft-ready notification for draft ${draftId}:`,
+            err?.message ?? err,
+        );
+    }
 }
 
 // ─── Send Reply ───────────────────────────────────────────────────────────────

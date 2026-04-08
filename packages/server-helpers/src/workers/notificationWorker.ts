@@ -36,6 +36,14 @@ export interface NotificationJobData {
         senderDisplay?: { name?: string; email?: string } | null;
         tenantId?: string;
     };
+    /**
+     * Optional idempotency key. When provided, included on each built
+     * notification and paired with the sparse unique compound index
+     * `(recipientId, deduplicationKey)` on the notifications collection.
+     * Use for notifications that may be re-enqueued (e.g. after stall recovery
+     * or worker retries).
+     */
+    deduplicationKey?: string;
 }
 
 export interface NotificationWorkerConfig {
@@ -122,7 +130,7 @@ export async function processNotificationJob(
     data: NotificationJobData,
     config: NotificationWorkerConfig,
 ): Promise<void> {
-    const { itemData, hookConfig, userContext } = data;
+    const { itemData, hookConfig, userContext, deduplicationKey } = data;
     const { models, addItemToDb, checkIfItemExistsOnDb } = config;
 
     // 1. Enrich itemData with fromDbValues
@@ -167,6 +175,7 @@ export async function processNotificationJob(
         },
         itemValues: enrichedData,
         sender,
+        deduplicationKey,
         models,
         getDataFromDb: getCb,
     });
@@ -187,7 +196,16 @@ export async function processNotificationJob(
                 data: record,
                 models,
             });
-        } catch (err) {
+        } catch (err: any) {
+            // Duplicate key on (recipientId, deduplicationKey) sparse unique
+            // index means the notification has already been delivered — silently
+            // skip. Matches the idempotency guarantee described in the plan.
+            if (err?.code === 11000) {
+                console.log(
+                    `[NotificationWorker] Duplicate notification skipped for recipient ${record.recipientId} (deduplicationKey: ${record.deduplicationKey})`,
+                );
+                continue;
+            }
             console.error(
                 `[NotificationWorker] Failed to insert notification for recipient ${record.recipientId}:`,
                 err,

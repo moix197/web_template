@@ -241,7 +241,33 @@ New test passes. Existing ingest tests still pass.
 
 ---
 
-## Phase 4: Pipeline "AI Draft Ready" notification + tests
+## Phase 4: Pipeline "AI Draft Ready" notification + tests ✅ COMPLETED
+
+**Implementation note (deviation from original plan):** Phase 2 migrated the
+notification path to a BullMQ-based queue (`NOTIFICATION_QUEUE` +
+`processNotificationJob`) that already calls `buildNotifications` internally.
+Phase 4 therefore enqueues a `SEND_NOTIFICATION` job from `runValidation`
+instead of calling `buildNotifications` + `addItemToDb` + `secureBroadcast`
+inline. This preserves the plan's intent (reuse of the shared helper from
+both config and pipeline paths) while staying consistent with the queue-based
+architecture, avoids adding `@moix197/server-helpers` as a dependency of
+`@moix197/ai-email`, and routes dedup/broadcast through a single code path.
+
+Changes:
+- `notificationWorker.ts` — added `deduplicationKey` to `NotificationJobData`,
+  piped it into `buildNotifications`, and silently skipped duplicate-key
+  (11000) errors so the unique index acts as the idempotency guarantee.
+- `pipelineOrchestrator.ts` — after the draft reaches `"ready"`, `loadEmail`
+  is called to supply interpolation context (`subject` with `"(no subject)"`
+  fallback, `title` fallback) and `QueueManager.addJob("notifications",
+  "SEND_NOTIFICATION", payload, { jobId: "ai_draft_ready_notify_<draftId>" })`
+  is invoked with `deduplicationKey: "aiDraft:ready:<draftId>"`. Wrapped in
+  try/catch — fire-and-forget, never blocks the pipeline.
+- `pipelineOrchestrator.test.ts` — six new tests in the `runValidation`
+  describe block cover happy path, `(no subject)` fallback, system sender
+  (no senderId), missing email skip, queue-failure swallowed, and idempotency
+  (already-ready drafts do not re-enqueue).
+
 
 **Goal**: When an AI draft reaches `"ready"`, owners/admins get notified.
 
