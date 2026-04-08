@@ -468,6 +468,32 @@ The `emailIntegrations` config includes a `related` array on `forms.update` that
 - One AI context per integration (enforced by `preventDuplicateCreate` hook on `aiContexts`)
 - Content is used by the AI email pipeline to customize draft generation tone/style (see `@moix197/ai-email` README)
 - Status toggle (`active`/`inactive`) controls whether the context is included in draft generation
+- Content is hard-capped at 600 characters by both the config field (`maxLength: 600`) and the Mongoose model. The textarea renders a live counter (gray → orange at 80% → red at 100%).
+
+#### Cascade Behavior
+
+When an `emailIntegrations` document is **hard-deleted**, the platform automatically removes the linked `aiContexts` record via an `afterDelete` hook on the config:
+
+```typescript
+afterDelete: [
+  {
+    type: "deleteItem",
+    category: "aiContexts",
+    filter: {
+      scope: "emailIntegrations",
+      scopeId: "_id",   // resolves to the deleted integration's _id
+    },
+  },
+],
+```
+
+**Atomicity:** Both the parent delete and the cascade delete run inside a single MongoDB session/transaction (`addItemsWithTransaction` in `apps/base-app/src/app/api/delete/route.ts`). If either operation fails, both are rolled back — no orphaned records, no half-deleted parents.
+
+**Soft-delete safety:** The `Disconnect` custom action uses `actionType: "updateField"` (status change only) — it does NOT trigger `afterDelete`, so disconnecting an integration leaves its AI context intact. Reconnecting later picks up the same context.
+
+**At-most-one guarantee:** The unique compound index `{ tenantId, scope, scopeId }` on `aiContexts` ensures the cascade always removes 0 or 1 records — never more.
+
+**Re-entrancy:** `aiContexts` has no `afterDelete` hook of its own, so there is no risk of cascade loops. If `aiContexts` ever gains its own `afterDelete` hook in the future, verify there is no re-entrancy risk before adding it.
 
 ### `customActions` with `actionType: "updateField"` (disconnect)
 
