@@ -52,6 +52,12 @@ vi.mock("@moix197/email-integrations/server", () => ({
     refreshAccessToken: vi.fn(),
 }));
 
+vi.mock("@moix197/queue/server", () => ({
+    QueueManager: {
+        addJob: vi.fn().mockResolvedValue(undefined),
+    },
+}));
+
 import { classifyIntent } from "../pipeline/intentClassifier";
 import { buildContext } from "../pipeline/contextBuilder";
 import { generateDraft } from "../pipeline/draftGenerator";
@@ -66,6 +72,7 @@ import {
     releaseAiPipelineTenantSlot,
 } from "../queueAdapter";
 import { sendGmailReply, needsRefresh, refreshAccessToken } from "@moix197/email-integrations/server";
+import { QueueManager } from "@moix197/queue/server";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -1171,6 +1178,140 @@ describe("runValidation", () => {
                 data: { aiDraftStatus: "ready" },
             }),
         );
+    });
+
+    // ─── Phase 4: AI Draft Ready notification ────────────────────────────
+    describe("draft-ready notification", () => {
+        it("enqueues SEND_NOTIFICATION job on the notifications queue when draft reaches ready", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb)
+                .mockResolvedValueOnce([
+                    makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.9 }),
+                ])
+                .mockResolvedValueOnce([makeEmail({ subject: "Question about booking" })]);
+            vi.mocked(validateResponse).mockReturnValue([]);
+
+            await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+            expect(QueueManager.addJob).toHaveBeenCalledWith(
+                "notifications",
+                "SEND_NOTIFICATION",
+                expect.objectContaining({
+                    itemData: expect.objectContaining({
+                        incomingEmailId: INCOMING_EMAIL_ID,
+                        draftId: DRAFT_ID,
+                        tenantId: TENANT_ID,
+                        subject: "Question about booking",
+                    }),
+                    hookConfig: expect.objectContaining({
+                        recipients: { type: "roles", roles: ["owner", "admin"] },
+                        notification: expect.objectContaining({
+                            title: "AI Draft Ready",
+                            message: "AI draft ready for: {subject}",
+                            linkTo: { category: "incomingEmails", itemId: "incomingEmailId" },
+                        }),
+                    }),
+                    deduplicationKey: `aiDraft:ready:${DRAFT_ID}`,
+                }),
+                expect.objectContaining({ jobId: `ai_draft_ready_notify_${DRAFT_ID}` }),
+            );
+        });
+
+        it("falls back to '(no subject)' when the email has no subject", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb)
+                .mockResolvedValueOnce([
+                    makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.9 }),
+                ])
+                .mockResolvedValueOnce([makeEmail({ subject: "" })]);
+            vi.mocked(validateResponse).mockReturnValue([]);
+
+            await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+            expect(QueueManager.addJob).toHaveBeenCalledWith(
+                "notifications",
+                "SEND_NOTIFICATION",
+                expect.objectContaining({
+                    itemData: expect.objectContaining({
+                        subject: "(no subject)",
+                        title: "Email Draft",
+                    }),
+                }),
+                expect.any(Object),
+            );
+        });
+
+        it("uses system sender (no senderId) for pipeline-generated notifications", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb)
+                .mockResolvedValueOnce([
+                    makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.9 }),
+                ])
+                .mockResolvedValueOnce([makeEmail()]);
+            vi.mocked(validateResponse).mockReturnValue([]);
+
+            await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+            const payload = vi.mocked(QueueManager.addJob).mock.calls[0][2] as any;
+            expect(payload.userContext.senderId).toBeUndefined();
+            expect(payload.userContext.tenantId).toBe(TENANT_ID);
+        });
+
+        it("skips notification when the incoming email cannot be loaded, without throwing", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb)
+                .mockResolvedValueOnce([
+                    makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.9 }),
+                ])
+                .mockResolvedValueOnce([]); // email lookup returns empty
+            vi.mocked(validateResponse).mockReturnValue([]);
+
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+            await expect(
+                runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps),
+            ).resolves.not.toThrow();
+
+            expect(QueueManager.addJob).not.toHaveBeenCalled();
+            expect(warnSpy).toHaveBeenCalledWith(
+                expect.stringContaining("incoming email not found for notification"),
+            );
+            warnSpy.mockRestore();
+        });
+
+        it("queue failure is swallowed — fire-and-forget semantics", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb)
+                .mockResolvedValueOnce([
+                    makeDraft({ status: "generating", draftReply: "Reply", confidenceScore: 0.9 }),
+                ])
+                .mockResolvedValueOnce([makeEmail()]);
+            vi.mocked(validateResponse).mockReturnValue([]);
+            vi.mocked(QueueManager.addJob).mockRejectedValueOnce(
+                new Error("Redis unreachable"),
+            );
+
+            const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+            await expect(
+                runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps),
+            ).resolves.not.toThrow();
+
+            expect(errorSpy).toHaveBeenCalledWith(
+                expect.stringContaining("Failed to enqueue draft-ready notification"),
+                expect.anything(),
+            );
+            errorSpy.mockRestore();
+        });
+
+        it("does not enqueue notification when the draft is already past validation (idempotency)", async () => {
+            const deps = makeDeps();
+            vi.mocked(deps.getDataFromDb).mockResolvedValueOnce([makeDraft({ status: "ready" })]);
+
+            await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
+
+            expect(QueueManager.addJob).not.toHaveBeenCalled();
+        });
     });
 });
 
