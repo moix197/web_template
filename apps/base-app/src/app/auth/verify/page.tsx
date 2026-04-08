@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { credentialSignIn } from "@moix197/auth";
 import { LoadingCont } from "@moix197/base-ui";
 
 function VerifyEmailContent() {
@@ -25,7 +25,7 @@ function VerifyEmailContent() {
 
         if (!email || !token || !callbackUrl) return;
 
-        signIn("email-login", {
+        credentialSignIn({
             email,
             token,
             callbackUrl,

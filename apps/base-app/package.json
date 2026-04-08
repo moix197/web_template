@@ -29,6 +29,7 @@
         "@moix197/validation": "*",
         "autoprefixer": "^10.4.19",
         "next": "15.5.7",
+        "next-auth": "5.0.0-beta.25",
         "react": "*",
         "react-dom": "*",
         "@react-icons/all-files": "^4.1.0",

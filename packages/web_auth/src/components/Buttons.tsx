@@ -1,5 +1,5 @@
 // LogInButton.tsx
-import { signIn, signOut } from "next-auth/react";
+import { googleSignIn, authSignOut } from "../client/auth";
 import React from "react";
 import { delay, SolidButton } from "@moix197/base-ui";
 import { FcGoogle } from "@react-icons/all-files/fc/FcGoogle";
@@ -12,7 +12,7 @@ function LogInButton({
     return (
         <SolidButton
             onClick={async () => {
-                await signIn("google", { callbackUrl });
+                await googleSignIn(callbackUrl);
                 await delay(1000);
             }}
             className="!bg-white !text-gray-700 border border-gray-300 hover:!bg-gray-50 !normal-case font-medium"
@@ -25,7 +25,7 @@ function LogInButton({
 
 function LogOutButton() {
     return (
-        <SolidButton onClick={async () => await signOut()}>Log out</SolidButton>
+        <SolidButton onClick={async () => await authSignOut()}>Log out</SolidButton>
     );
 }
 
