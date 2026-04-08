@@ -1,0 +1,106 @@
+# @moix197/auth
+
+Authentication package for the web_template monorepo. Wraps [next-auth v5 (Auth.js)](https://authjs.dev) and exposes a small, app-facing API so that the rest of the codebase never imports from `next-auth/*` directly. This decoupling means future auth-library changes only touch this package.
+
+## Overview
+
+- **JWT session strategy** (no database adapter).
+- **Providers**: Google OAuth + Credentials-based magic link (`email-login`).
+- **Multi-tenant RBAC**: `requireUserWithRole` enforces system-role, tenant-role, and permission-level checks driven by the industry role registry in `config.ts`.
+- **Edge-safe middleware**: a separate `auth.config.ts` (no providers) is used by the Next.js middleware so Edge Runtime never touches mongoose or provider env vars.
+- **Scope-based field permissions**: `allowedFieldsForAction` / `getFieldWhitelist` support both array and scope-based `fieldPermissions` from the role registry.
+
+### Architecture boundary
+
+After the v5 migration, `next-auth/*` imports are confined to these files only:
+
+- `src/server/token.ts` — wraps `next-auth/jwt.getToken`
+- `src/server/createAuth.ts` — `NextAuth()` call
+- `src/server/buildAuthOptions.ts` — provider + callback definitions
+- `src/server/auth.config.ts` — edge-safe middleware config
+- `src/middleware.ts` — `NextAuth(authConfig).auth` export
+- `src/providers/AuthProvider.tsx` — `SessionProvider`
+- `src/providers/UserSessionContext.tsx` — `useSession`
+- `src/client/auth.ts` — wraps `next-auth/react.signIn` / `signOut`
+
+Everything else in the monorepo must import from `@moix197/auth` (never from `next-auth/*`).
+
+## Environment variables
+
+- `NEXTAUTH_SECRET` — required. JWT signing secret. Auth.js v5 reads this as fallback for its native `AUTH_SECRET`, so no rename needed.
+- `NEXTAUTH_URL` — required in production. Auth.js v5 reads this as fallback for `AUTH_URL`.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — required for Google OAuth.
+
+## Cookie names
+
+Auth.js v5 uses **`authjs.session-token`** (dev, HTTP) and **`__Secure-authjs.session-token`** (prod, HTTPS). Any code that reads the cookie header directly (e.g. the Socket.io server in `@moix197/realtime-server`) must use these names.
+
+---
+
+## API / Available Methods & Components
+
+### Server-side
+
+#### `createAuth({ basicModels, findOrCreateDocument, env })`
+Builds the full Auth.js handler set. Consumed by `apps/base-app/src/app/api/auth/[...nextauth]/route.ts`.
+
+Returns:
+```ts
+{
+  handlers: { GET, POST },   // Next.js route handlers
+  auth,                      // server-side session getter
+  signIn,                    // server-side signIn
+  signOut,                   // server-side signOut
+  authOptions,               // the NextAuthConfig object
+}
+```
+
+#### `requireUserWithRole(params)`
+Canonical auth guard used by API routes. Validates the JWT, resolves system + tenant roles, checks `requiredPermissions`, and returns `{ userToken, userTenant, roles, enforced }`. Throws on any failure.
+
+Key params:
+- `req: Request`
+- `allowedSystemRoles?`, `allowedTenantRoles?`, `requiredPermissions?`
+- `category: string` — **always `"userTenants"`**
+- `data?: { tenantId?: string }`
+- `models`, `populate`, `checkIfItemExistsOnDb`
+- `secret?` — defaults to `config.secret`
+
+#### `getAuthToken({ req, secret? })`
+Internal wrapper around `next-auth/jwt.getToken`. Automatically:
+- falls back to `AUTH_SECRET` / `NEXTAUTH_SECRET`
+- picks the correct cookie-name salt based on HTTP vs HTTPS
+
+Use this anywhere you would have called `getToken` from `next-auth/jwt` directly.
+
+#### `filterConfigsForUser(configs, { userTenant, industry })`
+Filters the tenant config tree down to the categories the user's role is allowed to see.
+
+#### `setAuthConfig(config)` / `getAuthConfig()`
+Set/read the process-wide auth config (industry role registry, `basicConfigs`, `basicModels`, `checkIfItemExistsOnDb`, `secret`). Must be called once during app bootstrap before any guard runs.
+
+### Client-side
+
+#### `<AuthProvider>`
+Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`).
+
+#### `<UserSessionDataContainer>` + `UserSessionDataContext`
+Exposes `{ session, isLoading, update }` to the component tree via React context.
+
+#### `<LogInButton callbackUrl?>` / `<LogOutButton>`
+Pre-styled Google sign-in and sign-out buttons built on `SolidButton`.
+
+#### `credentialSignIn({ email, token, callbackUrl, redirect? })`
+Magic-link sign-in wrapper. Calls `signIn("email-login", …)` under the hood. Returns Auth.js's `{ ok, error, status, url }` shape.
+
+#### `googleSignIn(callbackUrl?)`
+Google OAuth sign-in wrapper.
+
+#### `authSignOut()`
+Sign-out wrapper.
+
+### Middleware
+
+`packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from the edge-safe `authConfig`. `apps/base-app/src/middleware.ts` re-exports it and sets the matcher (`/dashboard/:path*`).
+
+The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`.
