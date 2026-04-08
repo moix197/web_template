@@ -163,10 +163,14 @@ io.use(async (socket, next) => {
         // Parse cookies
         const cookies = cookie.parse(cookieHeader);
 
-        // NextAuth session token (try both production and development names)
+        // Auth.js v5 session token (HTTP + HTTPS names).
+        // v4 names kept as fallback so in-flight sessions from before the
+        // v5 migration don't get disconnected; remove after one deploy cycle.
         const sessionToken =
-            cookies["next-auth.session-token"] ||
-            cookies["__Secure-next-auth.session-token"];
+            cookies["authjs.session-token"] ||                 // v5 HTTP (dev)
+            cookies["__Secure-authjs.session-token"] ||        // v5 HTTPS (prod)
+            cookies["next-auth.session-token"] ||              // v4 fallback
+            cookies["__Secure-next-auth.session-token"];       // v4 HTTPS fallback
 
         if (!sessionToken) {
             return next(new Error("No session token found"));
