@@ -1,5 +1,13 @@
 # TESTING IMPLEMENTATION PLAN
 
+## Status: ✅ COMPLETE (as of 2026-04-08)
+
+All phases implemented. Vitest is installed, per-package configs exist, scripts wired up, and tests are written for helpers, validation, and payments packages. Several tests beyond the original scope were also added (see notes per phase).
+
+The only item from the original plan not implemented is the root `vitest.config.ts` — turned out to be unnecessary since each package has its own config and `turbo run test` orchestrates them.
+
+---
+
 ## Context
 The codebase has **zero test infrastructure** - no test runner, no test files, no testing dependencies. However, Turborepo already defines a `test` pipeline in `turbo.json` (with `coverage/**` output), and CI has a test step (currently `continue-on-error: true`). The system is full of pure, testable functions across helpers, validation, and payments packages - ideal starting points that need no mocking.
 
@@ -9,28 +17,26 @@ The codebase has **zero test infrastructure** - no test runner, no test files, n
 
 ---
 
-## Phase 1: Infrastructure Setup
+## Phase 1: Infrastructure Setup ✅ DONE (except 1.2)
 
-### 1.1 Install dependencies (root level)
+### 1.1 ✅ Install dependencies (root level)
 ```
 npm install -D vitest @vitest/coverage-v8
 ```
 
-### 1.2 Create root `vitest.config.ts`
-- Workspace-aware configuration pointing to packages
-- TypeScript path resolution matching `tsconfig.base.json`
-- Coverage config outputting to `coverage/` (matches turbo.json)
+### 1.2 ⏭️ SKIPPED — root `vitest.config.ts`
+Not needed: each package has its own config, Turborepo orchestrates the runs.
 
-### 1.3 Create per-package vitest configs
+### 1.3 ✅ Create per-package vitest configs
 - `packages/helpers/vitest.config.ts`
 - `packages/validation/vitest.config.ts`
 - `packages/payments/vitest.config.ts`
 
-### 1.4 Update package.json test scripts
-- Root: `"test": "vitest run"`, `"test:watch": "vitest"`
+### 1.4 ✅ Update package.json test scripts
+- Root: `"test": "vitest run"`
 - Each testable package: `"test": "vitest run"`
 
-### 1.5 Verify turbo pipeline
+### 1.5 ✅ Verify turbo pipeline
 - `turbo run test` discovers and runs all package tests
 
 **Files to create:**
@@ -47,11 +53,13 @@ npm install -D vitest @vitest/coverage-v8
 
 ---
 
-## Phase 2: Helpers Package Tests (Pure Functions - No Mocking)
+## Phase 2: Helpers Package Tests ✅ DONE (+ extras)
+
+Bonus: `aiEmailTypes.test.ts` added beyond the original plan.
 
 **Source:** `packages/helpers/src/utils.ts`
 
-### 2.1 `packages/helpers/src/__tests__/utils.test.ts`
+### 2.1 ✅ `packages/helpers/src/__tests__/utils.test.ts`
 
 **`getByPath`** - Critical for config-driven field access:
 - Simple paths: `"user.email"` → correct value
@@ -78,7 +86,7 @@ npm install -D vitest @vitest/coverage-v8
 - `"Hello World"` → `"hello-world"`
 - Special characters, multiple spaces, leading/trailing dashes
 
-### 2.2 `packages/helpers/src/__tests__/encryption.test.ts`
+### 2.2 ✅ `packages/helpers/src/__tests__/encryption.test.ts`
 
 **`encryptCredentials` / `decryptCredentials`** - Security critical:
 - Round-trip: encrypt → decrypt → original
@@ -91,7 +99,7 @@ npm install -D vitest @vitest/coverage-v8
 - Deterministic hashing
 - Timing-safe comparison (equal/unequal/different lengths)
 
-### 2.3 `packages/helpers/src/__tests__/visibilityQueries.test.ts`
+### 2.3 ✅ `packages/helpers/src/__tests__/visibilityQueries.test.ts`
 
 **`buildVisibilityRulesQuery`** (pure query builder, no DB):
 - Tenant owner → empty query `{}` (sees everything)
@@ -105,11 +113,13 @@ npm install -D vitest @vitest/coverage-v8
 
 ---
 
-## Phase 3: Validation Package Tests (Security Critical)
+## Phase 3: Validation Package Tests ✅ DONE (+ extras)
+
+Bonus: `createSelectValidator.test.ts` and `validateBoolean.test.ts` added beyond the original plan.
 
 **Source:** `packages/validation/src/utils/formTyping.ts`, `formSubmission.ts`
 
-### 3.1 `packages/validation/src/__tests__/validators.test.ts`
+### 3.1 ✅ `packages/validation/src/__tests__/validators.test.ts`
 
 **`validateSafeObject`** - HIGHEST SECURITY PRIORITY:
 - MongoDB `$` operators: `{$ne: 1}` → `{err: true}`
@@ -123,7 +133,7 @@ npm install -D vitest @vitest/coverage-v8
 **`validateDate`**: Date objects, date strings, invalid strings
 **`validateObjectId`**: valid 24-char hex, invalid length/chars
 
-### 3.2 `packages/validation/src/__tests__/formSubmission.test.ts`
+### 3.2 ✅ `packages/validation/src/__tests__/formSubmission.test.ts`
 
 **`validateValuesFromDataModelAndReturnOnlyValidOnes`**:
 - Valid data → returns validated subset
@@ -135,11 +145,13 @@ npm install -D vitest @vitest/coverage-v8
 
 ---
 
-## Phase 4: Payments Package Tests (Financial Accuracy)
+## Phase 4: Payments Package Tests ✅ DONE (+ extras)
+
+Bonus: `subscription.test.ts` and `webhook.test.ts` added beyond the original plan.
 
 **Source:** `packages/payments/src/helpers/periods.ts`, `proration.ts`
 
-### 4.1 `packages/payments/src/__tests__/periods.test.ts`
+### 4.1 ✅ `packages/payments/src/__tests__/periods.test.ts`
 
 **`calculatePeriodEnd`**:
 - Monthly: Jan 15 + 1 month → Feb 15
@@ -150,7 +162,7 @@ npm install -D vitest @vitest/coverage-v8
 **`calculateDaysBetween`**:
 - Normal ranges, same day = 0, cross-month
 
-### 4.2 `packages/payments/src/__tests__/proration.test.ts`
+### 4.2 ✅ `packages/payments/src/__tests__/proration.test.ts`
 
 **`calculateProratedCharge`**:
 - Upgrade: $10→$50, 25/30 days → ~$33.33
@@ -165,7 +177,7 @@ npm install -D vitest @vitest/coverage-v8
 
 ---
 
-## Phase 5: Verify End-to-End
+## Phase 5: Verify End-to-End ✅ DONE
 
 1. `npm install` from root
 2. `turbo run test` - all tests pass across 3 packages
