@@ -14,6 +14,7 @@ import {
 } from "@moix197/base-ui";
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
+import { heroData, featuresData } from "@/data/landing";
 
 function LoginContent() {
     const searchParams = useSearchParams();
@@ -55,80 +56,117 @@ function LoginContent() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
-            <Card className="max-w-md w-full">
-                <CardHeader className="text-center space-y-2">
-                    <CardTitle className="text-2xl font-bold">
-                        Welcome back
-                    </CardTitle>
-                    <CardDescription>
-                        Sign in to your account to continue
-                    </CardDescription>
-                </CardHeader>
+        <div className="min-h-screen grid md:grid-cols-2 bg-fourth">
+            <div className="flex items-center justify-center px-4 py-10">
+                <Card className="max-w-md w-full">
+                    <CardHeader className="text-center space-y-1">
+                        <CardTitle className="text-2xl font-bold leading-tight">
+                            Welcome back to
+                            <span className="block text-third text-3xl font-bold tracking-wide uppercase">
+                                TIMIOO
+                            </span>
+                        </CardTitle>
+                        <CardDescription>
+                            Sign in to your account to continue
+                        </CardDescription>
+                    </CardHeader>
 
-                <CardContent>
-                    {emailSent ? (
-                        <div className="text-center py-4">
-                            <div className="flex justify-center mb-4">
-                                <HiCheckCircle className="h-16 w-16 text-green-500" />
-                            </div>
-                            <h3 className="text-lg font-semibold mb-2">
-                                Check your email!
-                            </h3>
-                            <p className="text-sm text-muted-foreground mb-1">
-                                We sent a magic link to
-                            </p>
-                            <p className="font-medium">{email}</p>
-                            <p className="text-xs text-muted-foreground mt-3">
-                                The link expires in 24 hours
-                            </p>
-                            <button
-                                onClick={() => setEmailSent(false)}
-                                className="text-blue-500 text-sm mt-6 hover:underline cursor-pointer"
-                            >
-                                Try a different email
-                            </button>
-                        </div>
-                    ) : (
-                        <div className="space-y-6">
-                            <div className="space-y-4">
-                                <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                                    <HiOutlineMail className="h-4 w-4" />
-                                    <span>Sign in with email</span>
+                    <CardContent>
+                        {emailSent ? (
+                            <div className="text-center py-4">
+                                <div className="flex justify-center mb-4">
+                                    <HiCheckCircle className="h-16 w-16 text-green-500" />
                                 </div>
-                                <InputText
-                                    value={email}
-                                    setValue={setEmail}
-                                    name="email"
-                                    label="Email"
-                                    placeholder="you@example.com"
-                                    validation="email"
-                                />
-                                <SolidButton
-                                    onClick={handleEmailLogin}
-                                    className="w-full"
-                                    isLoading={isLoading}
+                                <h3 className="text-lg font-semibold mb-2">
+                                    Check your email!
+                                </h3>
+                                <p className="text-sm text-muted-foreground mb-1">
+                                    We sent a magic link to
+                                </p>
+                                <p className="font-medium">{email}</p>
+                                <p className="text-xs text-muted-foreground mt-3">
+                                    The link expires in 24 hours
+                                </p>
+                                <button
+                                    onClick={() => setEmailSent(false)}
+                                    className="text-blue-500 text-sm mt-6 hover:underline cursor-pointer"
                                 >
-                                    Send magic link
-                                </SolidButton>
+                                    Try a different email
+                                </button>
                             </div>
+                        ) : (
+                            <div className="space-y-6">
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                        <HiOutlineMail className="h-4 w-4" />
+                                        <span>Sign in with email</span>
+                                    </div>
+                                    <InputText
+                                        value={email}
+                                        setValue={setEmail}
+                                        name="email"
+                                        label="Email"
+                                        placeholder="you@example.com"
+                                        validation="email"
+                                    />
+                                    <SolidButton
+                                        onClick={handleEmailLogin}
+                                        className="w-full"
+                                        isLoading={isLoading}
+                                    >
+                                        Send magic link
+                                    </SolidButton>
+                                </div>
 
-                            <div className="relative">
-                                <div className="absolute inset-0 flex items-center">
-                                    <span className="w-full border-t" />
+                                <div className="relative">
+                                    <div className="absolute inset-0 flex items-center">
+                                        <span className="w-full border-t" />
+                                    </div>
+                                    <div className="relative flex justify-center text-xs uppercase">
+                                        <span className="bg-card px-2 text-muted-foreground">
+                                            or continue with
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="relative flex justify-center text-xs uppercase">
-                                    <span className="bg-card px-2 text-muted-foreground">
-                                        or continue with
-                                    </span>
-                                </div>
+
+                                <LogInButton callbackUrl={callbackUrl} />
                             </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
 
-                            <LogInButton callbackUrl={callbackUrl} />
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+            <div className="hidden md:flex items-center justify-center bg-primary px-8 py-12">
+                <div className="max-w-xl mx-auto w-full">
+                    <h2 className="text-3xl lg:text-4xl font-bold text-secondary mb-4">
+                        {heroData.title}
+                    </h2>
+                    <p className="text-secondary/60 text-base mb-8">
+                        {heroData.subtitle}
+                    </p>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        {featuresData.features.map((feature, i) => {
+                            const Icon = feature.icon;
+                            return (
+                                <div
+                                    key={i}
+                                    className="rounded-lg border border-fourth/60 bg-fourth/10 p-4 flex items-start gap-3"
+                                >
+                                    <Icon className="h-5 w-5 text-third shrink-0 mt-0.5" />
+                                    <div>
+                                        <p className="font-bold text-third text-sm">
+                                            {feature.title}
+                                        </p>
+                                        <p className="text-xs text-secondary/60">
+                                            {feature.description}
+                                        </p>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
         </div>
     );
 }
