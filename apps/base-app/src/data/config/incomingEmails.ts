@@ -339,6 +339,23 @@ const incomingEmails = {
         },
       },
     },
+    {
+      type: "sendNotification",
+      recipients: {
+        type: "roles",
+        roles: ["owner", "admin"],
+      },
+      notification: {
+        title: "New Email Received",
+        message: "New email from {from.email}: {subject}",
+        type: "info",
+        priority: "normal",
+        linkTo: {
+          category: "incomingEmails",
+          itemId: "_id",
+        },
+      },
+    },
   ],
 };
 

@@ -139,7 +139,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 
 **`sendEmail`** — Send an email via the mailer queue.
 
-**`sendNotification`** — Create an in-app notification for specified recipients.
+**`sendNotification`** — Create in-app notifications for specified recipients. The hook is collected during `runConfigActions` and deferred as a post-commit side effect; `executeSideEffects` enqueues a `SEND_NOTIFICATION` job onto the `notifications` BullMQ queue, where `processNotificationJob` resolves recipients, builds records via `buildNotifications`, and inserts them. See the `notificationWorker` section below for the idempotency contract via `deduplicationKey`.
 
 **`broadcastRefetch`** — Emit a WebSocket event to trigger client-side data refresh.
 
@@ -194,17 +194,30 @@ Routes create the session, start a transaction, and commit/abort at the boundary
 
 | Function | Purpose |
 |---|---|
-| `resolveRecipients(config, context)` | Resolve notification/email recipients from config. Supports types: `"roles"`, `"relatedMembers"`, `"members"`, `"specific"`. |
-| `getUserDisplay(userTenantId, models)` | Get display name/email for a userTenant. |
+| `resolveRecipients(config, itemValues, user?, models, getDataFromDb?)` | Resolve notification/email recipients from config. Supports types: `"roles"`, `"relatedMembers"`, `"members"`, `"specific"`, `"self"`. |
+| `getUserDisplay(userTenantId, models)` | Get display name/email for a userTenant. Returns `{}` on miss — never throws. |
 | `getUserEmail(userTenantId, models)` | Get email address for a userTenant. |
+
+**`"roles"` filter semantics**: the query filters by `status: "active"` and casts `tenantId` to `ObjectId` before hitting `userTenants`. Inactive / suspended / invited members are excluded, and passing `tenantId` as a string (the common worker/pipeline shape) does not silently return zero matches.
 
 ---
 
-### `notificationHelpers.ts` — Notification Creation
+### `notificationHelpers.ts` — Notification Building
 
-| Function | Purpose |
+The shared "build notification records" pipeline. Both the `sendNotification` config hook (via `processNotificationJob`) and the AI pipeline (`runValidation` in `@moix197/ai-email`) call this helper — it is the single source of truth for recipient resolution + display lookup + string interpolation + record shape.
+
+| Export | Purpose |
 |---|---|
-| `resolveNotificationRecipients(recipientsConfig, context)` | Resolve who should receive a notification based on config rules. |
+| `buildNotifications(args)` | Resolve recipients via `resolveRecipients`, fetch each recipient's display in parallel via `getUserDisplay`, interpolate `title` / `message` / `linkTo.category` against `itemValues`, and return a typed `NotificationRecord[]`. Pure w.r.t. persistence — callers decide whether to insert via `addItemToDb`, push to `dbOperations`, or enqueue. |
+| `NotificationRecord` | Typed shape of a built notification (tenantId, recipientId, recipientDisplay, senderId, senderDisplay, title, message, type, priority, relatedItem, deduplicationKey?, read, createdAt). |
+| `BuildNotificationsArgs` | Input interface: `{ recipients, notification, itemValues, sender?, deduplicationKey?, models, getDataFromDb? }`. |
+| `NotificationConfig` | Notification template shape: `{ title, message, type?, priority?, linkTo: { category, itemId } }`. |
+
+**Key behaviors:**
+- **System vs user senders**: when `sender` is omitted, `senderId` and `senderDisplay` are explicitly set to `null` (not `undefined`). This distinguishes system-generated notifications (pipeline / background jobs) from buggy missing values — UIs should handle the null case gracefully (e.g., render "System").
+- **Interpolation fallback**: unresolved `{placeholder}` values are replaced with empty strings, not left literal. Callers that need a hard fallback (e.g., `"(no subject)"`) should pre-populate `itemValues` before calling.
+- **Parallel display fetch**: `getUserDisplay` is called via `Promise.all` across all recipients — avoids N sequential DB round-trips for large recipient sets.
+- **`deduplicationKey`**: when provided, it is attached to every built record. Pair with the sparse unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection for idempotency (see the notification worker section below).
 
 ---
 
@@ -228,8 +241,19 @@ Routes create the session, start a transaction, and commit/abort at the boundary
 
 ### `src/workers/notificationWorker.ts` — Notification Background Worker
 
+BullMQ-based worker that processes `SEND_NOTIFICATION` jobs. The `sendNotification` config hook and the AI pipeline both enqueue jobs onto this queue — the worker is the single execution point for every notification insert in the system.
+
 | Export | Purpose |
 |---|---|
-| `processNotificationJob(job, config)` | Process a single notification job from the BullMQ queue. |
-| `initializeNotificationWorker(config)` | Start the notification worker with Redis connection and models. |
+| `processNotificationJob(data, config)` | Enrich `itemData` with `fromDbValues`, resolve sender, call `buildNotifications`, and insert one `notifications` record per built recipient. Shared between the worker and the inline dev fallback (when Redis is unavailable). |
+| `initializeNotificationWorker(config)` | Register the worker on `NOTIFICATION_QUEUE` via `QueueManager.registerWorker`. Call once at app startup. |
+| `NotificationJobData` | Job payload type: `{ itemData, hookConfig: { recipients, notification, fromDbValues? }, userContext: { senderId?, senderDisplay?, tenantId? }, deduplicationKey? }`. |
 | `NOTIFICATION_QUEUE` | Queue name constant: `"notifications"`. |
+
+**Idempotency contract:**
+- The `notifications` collection has a sparse unique compound index on `(recipientId, deduplicationKey)`. Sparse means records without a key are unaffected.
+- When a job carries `deduplicationKey`, the worker passes it through to `buildNotifications`, which attaches it to every built record.
+- On insert, a duplicate-key error (MongoDB code `11000`) is silently logged and skipped — this is the idempotency guarantee. Callers that re-enqueue the same logical event (stall recovery, job retry, worker crash) will not double-deliver.
+- Non-11000 errors are logged per-recipient without blocking subsequent inserts.
+
+**Cross-reference:** the `sendNotification` hook in `addValuesFromConfig.ts` is deferred as a post-commit side effect; `executeSideEffects` enqueues the `SEND_NOTIFICATION` job via `QueueManager.addJob` directly. No `cb` / `transactionCb` / `broadcastCb` are touched on the notification path — workers that only use `sendNotification` hooks do not need to pass those callbacks to `runConfigActions`.
