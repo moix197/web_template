@@ -16,6 +16,7 @@ const aiContexts = {
                     type: "textarea",
                     validation: "text",
                     label: "AI Instructions",
+                    maxLength: 600,
                 },
             ],
         },
@@ -26,6 +27,7 @@ const aiContexts = {
                     type: "textarea",
                     validation: "text",
                     label: "AI Instructions",
+                    maxLength: 600,
                 },
                 {
                     name: "status",
