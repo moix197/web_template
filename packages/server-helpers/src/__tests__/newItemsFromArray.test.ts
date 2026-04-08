@@ -1040,7 +1040,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         // The filter _id should be the deliverable's _id (starts with "applied_deliverables_"),
         // NOT "ap_001" (the parent applied_plan)
-        const filterIdUsed = versionPush[0].data._id || versionPush[0].filter?._id;
+        const filterIdUsed = versionPush![0].data._id || versionPush![0].filter?._id;
         expect(filterIdUsed).not.toBe("ap_001");
         expect(String(filterIdUsed)).toContain("applied_deliverables");
     });
@@ -1213,10 +1213,10 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             (call) => call[0].data?.$push?.versions,
         );
         expect(versionPush).toBeDefined();
-        expect(versionPush[0].data.$push.versions).toEqual(
+        expect(versionPush![0].data.$push.versions).toEqual(
             expect.objectContaining({ version: 1, status: "draft" }),
         );
-        expect(versionPush[0].category).toBe("applied_deliverables");
+        expect(versionPush![0].category).toBe("applied_deliverables");
     });
 
     // Test 18: All-or-nothing on failure — mid-chain throw aborts everything
