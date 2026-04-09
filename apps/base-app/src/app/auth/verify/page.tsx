@@ -29,7 +29,6 @@ function VerifyEmailContent() {
             email,
             token,
             callbackUrl,
-            redirect: false,
         }).then((result) => {
             if (result?.error) {
                 setStatus("error");
