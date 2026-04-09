@@ -13,8 +13,10 @@ Add real-DB integration tests for payment flows using `mongodb-memory-server`. T
 
 **Prerequisites:**
 
-- `TEST_UTILS_PACKAGE_BOOTSTRAP.md` Phases 1–4 complete (DB harness + fixture factories + scenario builders)
-- `TEST_PAYMENT_WEBHOOK_FIXTURES.md` complete (so handler behavior is frozen before integration tests encode it)
+- `TEST_UTILS_PACKAGE_BOOTSTRAP.md` Phases 1–5 complete — scaffold + DB harness (including `verifyCompoundIndex`) + core tenant/userTenant factories + DI mocks + generic scenario primitives (`seedTwoIsolatedTenants`, `seedInTwoTenants`)
+- `TEST_PAYMENT_WEBHOOK_FIXTURES.md` complete — including its Phase 0 which created `@moix197/payments/testing` and the PayPal fixture loader (so handler behavior is frozen before integration tests encode it)
+
+**Note on scope shift:** Test-utils is strictly domain-agnostic. It does **not** contain payment-domain factories (`makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription`) or payment scenario builders (`seedTenantWithActivePlan`, `seedTenantWithPendingInvoice`). **This plan owns building those in `@moix197/payments/testing`** — see Phase 1 tasks below.
 
 ---
 
@@ -62,32 +64,51 @@ Every integration test must assert that operations on Tenant A never produce wri
 
 Use the pattern:
 
-1. Seed two tenants via `seedActiveTenantWithOwner()`
+1. Seed two tenants via `seedTwoIsolatedTenants()` from `@moix197/test-utils/fixtures` (returns `{ tenantA, tenantB, userTenantA, userTenantB }`)
 2. Run the operation on tenant A
 3. Assert tenant A's collection state is correct
 4. **Assert tenant B's collection state is unchanged** — this is the critical line most test suites forget
 
 ---
 
-## Phase 1: Harness Scaffolding
+## Phase 1: Harness Scaffolding + Payment Factories in @moix197/payments/testing
 
 **Status:** NOT STARTED
 
-**Tasks:**
+*This phase has two parts. The first builds the payment-domain test infrastructure that test-utils does NOT own (factories + scenario builders for invoices/transactions/subscriptions/plans). The second wires up the repo-root integration harness that uses both test-utils and `@moix197/payments/testing`.*
+
+**Part 1 — Payment factories in `@moix197/payments/testing`:**
+
+- [ ] Ensure `@moix197/payments/testing` subpath export exists (may already be created by `TEST_PAYMENT_WEBHOOK_FIXTURES.md` Phase 0). If not, add `"./testing": "./testing.ts"` to `packages/payments/package.json`.
+- [ ] Add payment-domain factories to `packages/payments/testing.ts`:
+  - [ ] `makePlan(overrides?)` — returns a valid plan scoped to a tenant
+  - [ ] `makeInvoice(overrides?)` — returns a valid invoice with `status` from `PaymentStatus` enum (`@moix197/helpers`), never a hardcoded string. Default: `"pending"`.
+  - [ ] `makeTransaction(overrides?)` — returns a valid transaction with status from the enum
+  - [ ] `makeSubscription(overrides?)` — returns a valid subscription with status from the enum
+  - Each factory defines its own **minimal** local interface — IDs + `tenantId` + status only. Do NOT mirror the full Mongoose shape (drift risk per test-utils Phase 3 rule).
+- [ ] Add payment scenario builders to the same module:
+  - [ ] `seedTenantWithActivePlan()` — composes `makeTenant`/`makeUserTenant` from `@moix197/test-utils/fixtures` with local `makePlan` + `makeSubscription` (active)
+  - [ ] `seedTenantWithPendingInvoice()` — composes `makeTenant`/`makeUserTenant` with local `makeInvoice` (pending, ready for capture)
+- [ ] Add smoke tests in `packages/payments/src/__tests__/testing.test.ts` asserting each factory produces a valid default and each scenario builder wires up the composition correctly
+- [ ] Ensure `@moix197/test-utils` is already in `packages/payments/package.json` devDependencies (may have been added by WEBHOOK_FIXTURES Phase 0)
+
+**Part 2 — Repo-root integration harness:**
 
 - [ ] Create `tests/integration/` at repo root
-- [ ] Create `tests/integration/package.json` with `vitest` + `@moix197/test-utils` as devDeps
+- [ ] Create `tests/integration/package.json` with `vitest`, `@moix197/test-utils`, **and `@moix197/payments`** as devDeps (the latter is new — required for payment factories; the `./testing` subpath used in this plan is exported by `packages/payments/package.json` under the same `@moix197/payments` workspace name, so installing the package makes the subpath reachable)
 - [ ] Create `tests/integration/vitest.config.ts` with `globalSetup` pointing at a setup file
 - [ ] Create `tests/integration/setup/globalSetup.ts` that calls `setupTestDb` from `@moix197/test-utils/db`
-- [ ] Create `tests/integration/setup/globalTeardown.ts` that calls `teardownTestDb`
+- [ ] Create `tests/integration/setup/globalTeardown.ts` that calls `teardownTestDb`. Document the timer-cleanup order: any test using `vi.useFakeTimers()` MUST call `vi.useRealTimers()` before teardown or MMS will hang.
 - [ ] Add `test:integration` script to root `package.json` (or Turbo pipeline) that runs only this folder
-- [ ] Add a smoke test (`tests/integration/smoke.test.ts`) that writes and reads a tenant and verifies the harness works end-to-end
+- [ ] Add a smoke test (`tests/integration/smoke.test.ts`) that writes and reads a tenant via `makeTenant` from test-utils and verifies the harness works end-to-end
 
 **Verification:**
 
-- [ ] `pnpm test:integration` runs and passes the smoke test
+- [ ] `npm run test:integration` runs and passes the smoke test (repo uses **npm@10.2.4**, not pnpm; note `npm run` — only `npm test`/`npm start` are special-cased to omit `run`, any other script name requires `npm run <name>`)
 - [ ] Running twice in a row works (no leftover state)
 - [ ] Test run is acceptably fast (single-digit seconds for smoke)
+- [ ] `import { makePlan, seedTenantWithActivePlan } from "@moix197/payments/testing"` resolves from `tests/integration/`
+- [ ] Payment factory smoke tests pass in `packages/payments/src/__tests__/testing.test.ts`
 
 ---
 
@@ -98,15 +119,15 @@ Use the pattern:
 **Tasks:**
 
 - [ ] `tests/integration/payments/checkout-capture.test.ts`
-- [ ] Test: seed tenant with active plan → create checkout session → receive `PAYMENT.CAPTURE.COMPLETED` webhook → assert invoice, transaction, subscription all in correct final states
+- [ ] Test: seed tenant via `seedTenantWithActivePlan()` from `@moix197/payments/testing` → create checkout session → receive `PAYMENT.CAPTURE.COMPLETED` webhook → assert invoice, transaction, subscription all in correct final states
 - [ ] Test: capture failure path (`PAYMENT.CAPTURE.DENIED`) → assert invoice marked appropriately, no subscription activation, tenant not unfrozen
-- [ ] Test: duplicate capture webhook → assert idempotency (no duplicate transaction record)
-- [ ] Test: tenant isolation — run the flow for Tenant A, assert Tenant B's collections are untouched
+- [ ] Test: duplicate capture webhook → assert idempotency (no duplicate transaction record). Use `expectIdempotent` from `@moix197/test-utils/mocks` where applicable.
+- [ ] Test: tenant isolation — seed two tenants via `seedTwoIsolatedTenants()` from `@moix197/test-utils/fixtures`, run the flow for Tenant A, assert Tenant B's collections are untouched
 
 **Verification:**
 
 - [ ] All tests pass
-- [ ] Compound indexes on `tenantId + invoiceId` / `tenantId + transactionId` prevent cross-tenant leaks
+- [ ] Compound indexes on `tenantId + invoiceId` / `tenantId + transactionId` prevent cross-tenant leaks — verified with `verifyCompoundIndex(Invoice, ['tenantId', 'invoiceId'])` and `verifyCompoundIndex(Transaction, ['tenantId', 'transactionId'])` from `@moix197/test-utils/db`
 
 ---
 
@@ -219,7 +240,7 @@ Use the pattern:
 
 ## After This Plan — What Phase 5 Looks Like
 
-With Plans 0, A, and B complete, Phase 5 of `GENERAL_STATUS_UPDATE.md` becomes:
+With `TEST_UTILS_PACKAGE_BOOTSTRAP`, `TEST_PAYMENT_WEBHOOK_FIXTURES`, and `TEST_PAYMENT_INTEGRATION` complete, Phase 5 of `GENERAL_STATUS_UPDATE.md` becomes:
 
 1. Run full suite on `develop` — green baseline
 2. Rename `"completed"` → `"paid"` in `Transaction.model.ts` and sweep codebase
