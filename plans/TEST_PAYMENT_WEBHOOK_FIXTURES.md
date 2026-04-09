@@ -6,7 +6,9 @@ Add fixture-driven unit tests for every PayPal webhook event the app handles. Ea
 
 **Purpose:** freeze current webhook handler behavior so that Phase 5 of `GENERAL_STATUS_UPDATE.md` (payment status rename) becomes a verifiable refactor. Every assertion that flips after the rename is a checkpoint to confirm the change is intentional.
 
-**Prerequisite:** `TEST_UTILS_PACKAGE_BOOTSTRAP.md` Phases 1, 5, 6 complete (`@moix197/test-utils/mocks` and `@moix197/test-utils/paypal` must exist).
+**Prerequisite:** `TEST_UTILS_PACKAGE_BOOTSTRAP.md` Phases 1, 2, 4, 5 complete — scaffold + DB harness + DI mocks (`@moix197/test-utils/mocks`) + generic IO primitives including `loadJsonFixture` (`@moix197/test-utils/io`).
+
+**Note on scope shift:** Test-utils is strictly domain-agnostic. It does **not** export a `./paypal` subpath and does **not** contain `loadPaypalFixture`. The PayPal fixture loader and the recorded payloads live inside the payments package at `@moix197/payments/testing` — owned by this plan. See Phase 0 below.
 
 ---
 
@@ -16,7 +18,10 @@ The whole point of this plan is to lock in current behavior. If these tests are 
 
 **Sequence is non-negotiable:**
 
-1. Plan 0 (test-utils scaffold) → 2. This plan → 3. TEST_PAYMENT_INTEGRATION.md → 4. Phase 5 of GENERAL_STATUS_UPDATE.md
+1. `TEST_UTILS_PACKAGE_BOOTSTRAP.md` (domain-agnostic scaffold: DB harness, DI mocks, tenant factories, `loadJsonFixture`)
+2. This plan — includes Phase 0 (PayPal loader in `@moix197/payments/testing`) + Phases 1–6 (fixture capture + handler tests)
+3. `TEST_PAYMENT_INTEGRATION.md`
+4. Phase 5 of `GENERAL_STATUS_UPDATE.md`
 
 ---
 
@@ -28,7 +33,7 @@ Do **not** hand-write fixture JSON. Hand-written payloads miss fields, use wrong
 
 1. Run through each flow in the PayPal sandbox end-to-end
 2. Log the incoming webhook payload before signature verification (temporary debug log, remove after capture)
-3. Copy the payload to `packages/test-utils/src/paypal/fixtures/<event-name>.json`
+3. Copy the payload to `packages/payments/src/__tests__/paypal-fixtures/<event-name>.json`
 4. Commit the fixture; remove the debug log
 
 ---
@@ -38,6 +43,31 @@ Do **not** hand-write fixture JSON. Hand-written payloads miss fields, use wrong
 Every webhook event must be safe to replay. PayPal retries on non-2xx responses, so the same event may arrive multiple times. Every test in this plan runs its fixture **twice in the same test case** and asserts no duplicate writes occur.
 
 If a handler fails the double-replay test, the handler has a production bug that must be fixed before Phase 5 — not deferred.
+
+---
+
+## Phase 0: Create the PayPal Fixture Loader in @moix197/payments/testing
+
+**Status:** NOT STARTED
+
+*Test-utils owns only the generic `loadJsonFixture(dir, name)` primitive. The PayPal-specific wrapper lives in the payments package so test-utils never learns a provider name.*
+
+**Tasks:**
+
+- [ ] Add a `"./testing": "./testing.ts"` subpath export to `packages/payments/package.json` (mirrors the existing `./server` pattern used by `@moix197/db`, `@moix197/email-integrations`, etc.)
+- [ ] Create `packages/payments/testing.ts` with:
+  - [ ] `loadPaypalFixture(name: string): unknown` — wraps `loadJsonFixture` from `@moix197/test-utils/io`, pointing at `packages/payments/src/__tests__/paypal-fixtures/`
+  - [ ] `listPaypalFixtures(): string[]` — returns available fixture names for "test every fixture" loops
+  - [ ] Document the expected fixture shape in a short JSDoc header
+- [ ] Add `@moix197/test-utils` to `packages/payments/package.json` `devDependencies`
+- [ ] Smoke test in `packages/payments/src/__tests__/testing.test.ts` that verifies both helpers work against at least one placeholder fixture
+
+**Verification:**
+
+- [ ] `import { loadPaypalFixture } from "@moix197/payments/testing"` resolves from any test file
+- [ ] Loader throws a clear error when a fixture name doesn't exist
+- [ ] Loader returns `unknown` (use a narrowing helper at the call site, don't lie about the type)
+- [ ] `listPaypalFixtures()` returns an empty array on first run (fixtures arrive in Phase 1) without throwing
 
 ---
 
@@ -63,7 +93,7 @@ If a handler fails the double-replay test, the handler has a production bug that
 - [ ] Review `apps/base-app/src/app/api/webhooks/paypal/route.ts` to identify every event type the handler branches on
 - [ ] Add a temporary debug log at the top of the handler that writes the raw payload to a file
 - [ ] Run each flow in sandbox, collect payloads
-- [ ] Save to `packages/test-utils/src/paypal/fixtures/<event-name>.json` (use lowercase kebab-case for filenames, e.g. `payment-capture-completed.json`)
+- [ ] Save to `packages/payments/src/__tests__/paypal-fixtures/<event-name>.json` (use lowercase kebab-case for filenames, e.g. `payment-capture-completed.json`)
 - [ ] Scrub any real sandbox account identifiers that shouldn't be committed (replace with stable test constants)
 - [ ] Remove the debug log before committing
 
@@ -83,10 +113,10 @@ If a handler fails the double-replay test, the handler has a production bug that
 
 - [ ] Create `apps/base-app/src/app/api/webhooks/paypal/__tests__/route.test.ts` (or the nearest testable location — may need to extract the handler from the route wrapper if it's not currently testable)
 - [ ] Build a `runWebhookHandler(fixture)` test helper that:
-  - Loads the fixture via `loadPaypalFixture`
-  - Builds DB mocks via `makeDbMocks`
+  - Loads the fixture via `loadPaypalFixture` **from `@moix197/payments/testing`** (NOT from `@moix197/test-utils/paypal` — that subpath does not exist)
+  - Builds DB mocks via `makeDbMocks` from `@moix197/test-utils/mocks` (covers all 4 DB functions: get/add/update/delete)
   - Invokes the handler with the fixture as input
-  - Returns the mock call history for assertions
+  - Returns the mock call history for assertions (use `getLastCallArg` / `expectCalledWith` from `@moix197/test-utils/mocks` for clearer semantics)
 - [ ] Bypass signature verification in tests (the handler must expose a way to skip it in test mode, OR the test must mock the verifier)
 
 **Note:** if extracting the handler from the route wrapper is required, that extraction is in scope for this plan — but keep it minimal. No business logic changes, only move the pure handler into a testable function.
@@ -144,8 +174,9 @@ Use `expect.objectContaining()` for all mock call assertions. Do not assert full
 
 **Tasks:**
 
-- [ ] For each fixture, add a dedicated "replay 5 times" test that asserts the final DB state is identical to a single-run state
+- [ ] For each fixture, add a dedicated "replay 5 times" test that asserts the final DB state is identical to a single-run state. Consider using `expectIdempotent(fn, input, 5)` from `@moix197/test-utils/mocks` for the replay assertion.
 - [ ] For each fixture, add an "out-of-order" test where a later event arrives before an earlier one (e.g. `CANCELLED` arrives before `ACTIVATED`) and assert the handler either ignores or queues safely
+- [ ] **If any test uses `vi.useFakeTimers()`** (e.g. to simulate dunning grace periods during replay), call `vi.useRealTimers()` in `afterEach` **before** any test-utils DB teardown runs — `mongodb-memory-server` teardown uses real timers internally and will hang otherwise. See `@moix197/test-utils` README's timer-cleanup section.
 
 **Note:** the out-of-order tests may surface real handler bugs. If they do, those bugs are in scope — fix them before Phase 5, since Phase 5 is not supposed to change behavior and bugs would hide behind the renames.
 
@@ -168,7 +199,7 @@ Use `expect.objectContaining()` for all mock call assertions. Do not assert full
 
 **Verification:**
 
-- [ ] `pnpm test` passes cleanly
+- [ ] `npm test` passes cleanly (repo uses **npm@10.2.4**, not pnpm)
 - [ ] No `.skip` or `.only` left in test files
 - [ ] No console output pollution from the handler during tests
 
