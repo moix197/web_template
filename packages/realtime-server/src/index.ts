@@ -5,7 +5,7 @@ import http from "http";
 import express from "express";
 import cors from "cors";
 import { Server as IOServer } from "socket.io";
-import cookie from "cookie";
+import * as cookie from "cookie";
 
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url);
