@@ -1,6 +1,6 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-04-08
+> Last updated: 2026-04-09
 
 ## Already Done / Not Actionable
 
@@ -29,12 +29,6 @@
 | LINT_CLEANUP_NEXT16.md | Phase 1 ignores block + scaffolding committed | 332 real source-file lint problems (295 errors, 37 warnings) surfaced by `eslint-config-next@16`'s stricter defaults. Non-blocking for build — fails `npm run lint` only. |
 
 ---
-
-## Tier 0 — URGENT (Security)
-
-| # | Plan | Type | Effort | Impact | Why |
-|---|------|------|--------|--------|-----|
-| 0 | **Broader dependency audit sweep** (new — `SECURITY_PATCHES.md` TBD) | Security | ~2-4h | High | `npm audit` reports **58 vulnerabilities** (2 critical, 41 high) across webpack (SSRF), AWS SDK, node-tar, and others. Most have `fix available`. Run `npm audit fix`, verify build + tests, commit. Next.js CVEs from the original list are now handled by the completed Next 16 upgrade — this sweep covers everything else. |
 
 ## Tier 1 — Highest ROI (Low effort, High impact)
 
@@ -72,9 +66,6 @@
 
 ## Recommended Sprint Order
 
-**Sprint 0 — Security (TODAY, ~half a day)**
-0. `npm audit fix` sweep for the remaining 58 vulns (webpack SSRF, AWS SDK, node-tar, etc.)
-
 **Sprint 1 — Test infra → payment status refactor (~1 week)**
 1. TEST_UTILS_PACKAGE_BOOTSTRAP — scaffolds `@moix197/test-utils`
 2. TEST_PAYMENT_WEBHOOK_FIXTURES — freezes current webhook behavior (must precede Phase 5)
@@ -95,10 +86,13 @@
 
 ---
 
-## Changes in this update (2026-04-08)
+## Changes in this update (2026-04-09)
+
+- **Tier 0 (npm audit sweep) removed** — completed on the `fix/npm-audit-sweep` branch. Starting baseline was 48 vulns (2 critical, 34 high, 9 moderate, 3 low); ending baseline is 6 vulns (1 high, 5 moderate, 0 critical, 0 low). Work included `npm audit fix --legacy-peer-deps`, deletion of unused `cubone_explorer` package, purge of dead quill code in `text_editor`, conversion of `next-ui`'s hard pin on `next@15.5.7` to a `peerDependencies: "*"` entry, bumping `next-auth` beta.25 → beta.30, and bumping `cookie` 0.6 → 1.1 in `realtime-server`. Remaining residuals are `nodemailer` (high, direct — deferred to its own PR), `vitest`/`vite`/`vite-node`/`esbuild` (moderate ×4, dev-only), and `qs` (moderate, transitive under Express/googleapis, not reachable from our code paths).
+
+## Previous update (2026-04-08)
 
 - **UPDATE_NEXT_REACT completed** — all phases done (Phase 1 safe upgrade, Phase 2a server externals, Phase 2b Turbopack flip + webpack block removal). Renamed to `DONE_UPDATE_NEXT_REACT.md` and moved from Tier 1 to Already Done.
-- **Tier 0 Next.js CVE item removed** — the Next 16 upgrade supersedes the 15.5.7 → 15.5.14 patch bump; those CVEs are now resolved. The broader `npm audit fix` sweep (Tier 0b → Tier 0) remains.
 - **Test infrastructure plans added to ranking** — TEST_UTILS_PACKAGE_BOOTSTRAP, TEST_PAYMENT_WEBHOOK_FIXTURES, TEST_PAYMENT_INTEGRATION now occupy Tier 1 slots 1–3. These form a strict dependency chain that must precede GENERAL_STATUS_UPDATE Phase 5 (payment status rename). Sprint 1 reordered to reflect this chain.
 - **LINT_CLEANUP_NEXT16 added** — new plan surfaced by the Next 16 upgrade (332 lint problems from stricter `eslint-config-next@16` defaults). Added to Partially Done (Phase 1 ignores block shipped) and Tier 2 (DX cleanup).
 - **Sprint 1 refocused** — previously "close out in-flight work (UPDATE_NEXT_REACT + Phase 5)". With UPDATE_NEXT_REACT done, Sprint 1 is now the test-infra → Phase 5 chain, giving payments work the verification harness it needs.
