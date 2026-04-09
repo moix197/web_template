@@ -98,7 +98,7 @@ Already completed — `apps/base-app` is on `next-auth@5.0.0-beta.25` and `apps/
 
 ---
 
-### Phase 1: Safe Next.js 16 upgrade with minimal changes
+### Phase 1: Safe Next.js 16 upgrade with minimal changes ✅ DONE
 
 #### Step 1.0 — Prep work on Next 15.5.7 (do this BEFORE any version bump)
 All changes in this step run on the current Next 15.5.7 codebase. Each is independently zero-runtime-risk and serves to establish a clean baseline before the Next 16 cliff. Commit each substep individually so they can be reverted in isolation if needed.
@@ -225,7 +225,7 @@ If a staging regression surfaces, revert the worktree branch entirely — do not
 
 ---
 
-### Phase 2a: Migrate server externals to bundler-agnostic config (separate PR, still on `--webpack`)
+### Phase 2a: Migrate server externals to bundler-agnostic config (separate PR, still on `--webpack`) ✅ DONE
 
 **Goal:** Replace the manual webpack externals function with Next.js-native `serverExternalPackages`. This change is bundler-agnostic — it works under webpack today and will continue to work under Turbopack in Phase 2b. Doing it in isolation lets us verify the bullmq ESM landmine and the standalone-build externals shape **before** adding bundler change as a confounding variable.
 
@@ -283,11 +283,11 @@ Only the `if (isServer) { config.externals = ... }` block is removed in Phase 2a
 
 ---
 
-### Phase 2b: Turbopack flip (separate PR)
+### Phase 2b: Turbopack flip (separate PR) ✅ DONE
 
 **Goal:** drop the `--webpack` flags from Step 1.2 and let dev/build use Turbopack natively. By this point Phase 2a has already proven that `serverExternalPackages` works for our externals — the only new variables here are the bundler change and the mongo optional-dep handling.
 
-#### Step 2b.1 — Replace `IgnorePlugin` for MongoDB optional deps with Turbopack `resolveAlias`
+#### Step 2b.1 — Replace `IgnorePlugin` for MongoDB optional deps with Turbopack `resolveAlias` ✅ DONE
 **Preferred approach (Option B):** Use `turbopack.resolveAlias` in `next.config.mjs` to alias each optional dep to a no-op stub. Create an empty file at `apps/base-app/src/stubs/empty.js` containing `module.exports = {};` and reference it in the alias map.
 
 ```js
@@ -308,12 +308,12 @@ turbopack: {
 
 **Affected packages:** `aws4`, `kerberos`, `snappy`, `mongodb-client-encryption`, `@mongodb-js/zstd`, `socks`
 
-#### Step 2b.2 — Drop `--webpack` flags
+#### Step 2b.2 — Drop `--webpack` flags ✅ DONE
 **File:** `apps/base-app/package.json`
 - `"dev": "next dev --webpack"` → `"dev": "next dev"`
 - `"build": "next build --webpack"` → `"build": "next build"`
 
-#### Step 2b.3 — Remove the old `webpack` block from `next.config.mjs`
+#### Step 2b.3 — Remove the old `webpack` block from `next.config.mjs` ✅ DONE
 Delete the entire `webpack: (config, { isServer, webpack: wp }) => { ... }` function (the `IgnorePlugin` is now handled by Turbopack `resolveAlias`, and the externals function was already removed in Phase 2a). Keep `path` / `fileURLToPath` imports if `outputFileTracingRoot` still uses them.
 
 #### Step 2b.4 — Verify (Phase 2b exit criteria)

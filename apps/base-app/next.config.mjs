@@ -39,19 +39,20 @@ const nextConfig = {
         "gcp-metadata",
     ],
 
-    webpack: (config, { webpack: wp }) => {
-        // Ignore MongoDB optional dependencies that cause warnings
-        // These are optional native dependencies that MongoDB uses for performance
-        // but aren't required for basic functionality
-        // (Replaced by turbopack.resolveAlias stubs in Phase 2b.)
-        config.plugins.push(
-            new wp.IgnorePlugin({
-                resourceRegExp:
-                    /^(aws4|kerberos|snappy|mongodb-client-encryption|@mongodb-js\/zstd|socks)$/,
-            })
-        );
-
-        return config;
+    // Stub out MongoDB optional native deps at resolve time.
+    // These are optional native modules (not installed in our containers);
+    // aliasing them to an empty module is the Turbopack-equivalent of
+    // webpack's IgnorePlugin — the require resolves to {} at compile time
+    // and never touches the missing package at runtime.
+    turbopack: {
+        resolveAlias: {
+            aws4: "./src/stubs/empty.js",
+            kerberos: "./src/stubs/empty.js",
+            snappy: "./src/stubs/empty.js",
+            "mongodb-client-encryption": "./src/stubs/empty.js",
+            "@mongodb-js/zstd": "./src/stubs/empty.js",
+            socks: "./src/stubs/empty.js",
+        },
     },
 };
 
