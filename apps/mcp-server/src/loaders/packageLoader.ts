@@ -18,7 +18,7 @@ import { cacheManager } from "../cache/cacheManager.js";
 // Packages that intentionally have no barrel — return stub immediately.
 // ---------------------------------------------------------------------------
 
-const NO_BARREL_SHORT_NAMES = new Set(["cubone_explorer", "filex_explorer", "text_editor"]);
+const NO_BARREL_SHORT_NAMES = new Set(["filex_explorer", "text_editor"]);
 
 // ---------------------------------------------------------------------------
 // Types
