@@ -2,8 +2,8 @@
     "name": "web_template",
     "version": "0.1.0",
     "scripts": {
-        "dev": "next dev --webpack",
-        "build": "next build --webpack",
+        "dev": "next dev",
+        "build": "next build",
         "start": "next start",
         "lint": "eslint .",
         "seed:system": "tsx scripts/seed-system.ts"
