@@ -129,7 +129,7 @@ function LoginContent() {
                                     </div>
                                 </div>
 
-                                <LogInButton callbackUrl={callbackUrl} />
+                                <LogInButton callbackUrl={callbackUrl || "/dashboard"} />
                             </div>
                         )}
                     </CardContent>
