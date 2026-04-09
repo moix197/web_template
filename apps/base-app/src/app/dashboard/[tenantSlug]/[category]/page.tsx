@@ -12,6 +12,22 @@ import { useTenantData } from "@moix197/workspaces";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 
+// Shallow-equal for plain string-keyed objects. Used to short-circuit
+// state writes when the URL-derived value is identical to current state,
+// preventing a render/URL-sync feedback loop with DataFilter.
+function shallowEqualRecord(
+    a: Record<string, any>,
+    b: Record<string, any>,
+): boolean {
+    const ak = Object.keys(a);
+    const bk = Object.keys(b);
+    if (ak.length !== bk.length) return false;
+    for (const k of ak) {
+        if (a[k] !== b[k]) return false;
+    }
+    return true;
+}
+
 function CreateActionButton({
     createAction,
     activeTenantId,
@@ -215,13 +231,23 @@ const CategoryPage = () => {
             }
         });
 
-        // Always sync state from URL
-        setFilters(urlFilters);
-        setSortField(urlSortField);
-        setSortOrder(urlSortOrder);
+        // Sync state from URL — only when values actually changed.
+        // Unconditional setState would create new object identities every
+        // time `searchParams` changes, which feeds DataFilter's prop->state
+        // mirror effect and loops back into router.push.
+        let didChange = false;
+        setFilters((prev) => {
+            if (shallowEqualRecord(prev, urlFilters)) return prev;
+            didChange = true;
+            return urlFilters;
+        });
+        setSortField((prev) => (prev === urlSortField ? prev : urlSortField));
+        setSortOrder((prev) => (prev === urlSortOrder ? prev : urlSortOrder));
 
-        // Persist to localStorage for page reloads
-        setLocalStorage(filtersStorageKey, urlFilters);
+        // Persist to localStorage only when something changed
+        if (didChange) {
+            setLocalStorage(filtersStorageKey, urlFilters);
+        }
         if (urlSortField) {
             setLocalStorage(sortingStorageKey, {
                 field: urlSortField,
@@ -349,6 +375,19 @@ const CategoryPage = () => {
         setData(newData);
     }, []);
 
+    // Navigate to a new query string only when it actually differs from
+    // the current URL. Uses replace (not push) so filter/sort/view changes
+    // don't pollute browser history. Both behaviors together also break
+    // any residual router.push -> RSC refetch -> URL-sync feedback cycles.
+    const replaceIfChanged = useCallback(
+        (params: URLSearchParams) => {
+            const next = params.toString();
+            if (next === searchParams.toString()) return;
+            router.replace(next ? `?${next}` : "?", { scroll: false });
+        },
+        [router, searchParams],
+    );
+
     // All useCallback hooks must be before conditional returns
     const handleFiltersChange = useCallback(
         (newFilters: Record<string, any>) => {
@@ -378,9 +417,9 @@ const CategoryPage = () => {
                 }
             });
 
-            router.push(`?${params.toString()}`, { scroll: false });
+            replaceIfChanged(params);
         },
-        [searchParams, router],
+        [searchParams, replaceIfChanged],
     );
 
     const handleClearFilters = useCallback(() => {
@@ -392,8 +431,8 @@ const CategoryPage = () => {
             if (key !== "view") params.delete(key);
         });
 
-        router.push(`?${params.toString()}`, { scroll: false });
-    }, [searchParams, router]);
+        replaceIfChanged(params);
+    }, [searchParams, replaceIfChanged]);
 
     // Handle sort changes
     const handleSortChange = useCallback(
@@ -402,9 +441,9 @@ const CategoryPage = () => {
             const params = new URLSearchParams(searchParams.toString());
             params.set("_sort", field);
             params.set("_order", order);
-            router.push(`?${params.toString()}`, { scroll: false });
+            replaceIfChanged(params);
         },
-        [searchParams, router],
+        [searchParams, replaceIfChanged],
     );
 
     // Handle preset loading
@@ -438,9 +477,9 @@ const CategoryPage = () => {
                 params.set("_order", preset.sortOrder || "asc");
             }
 
-            router.push(`?${params.toString()}`, { scroll: false });
+            replaceIfChanged(params);
         },
-        [defaultPresetKey, searchParams, router],
+        [defaultPresetKey, searchParams, replaceIfChanged],
     );
 
     // Handle view changes with localStorage persistence
@@ -453,9 +492,9 @@ const CategoryPage = () => {
             const params = new URLSearchParams(searchParams.toString());
             params.set("view", view);
 
-            router.push(`?${params.toString()}`, { scroll: false });
+            replaceIfChanged(params);
         },
-        [router, viewStorageKey, searchParams],
+        [viewStorageKey, searchParams, replaceIfChanged],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
