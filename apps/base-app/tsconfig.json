@@ -38,7 +38,6 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     "apps/src/db/schemas",
-    "../../packages/text_editor/src/components/AnimateContentOnScroll.tsx",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [

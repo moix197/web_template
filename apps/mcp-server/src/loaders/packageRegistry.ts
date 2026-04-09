@@ -206,13 +206,6 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Data import UI components — CSV and bulk import flows.",
     },
     {
-        name: "@moix197/cubone-explorer",
-        shortName: "cubone_explorer",
-        barrelPath: barrel("cubone_explorer"),
-        category: "ui",
-        description: "File explorer UI component (cubone). No barrel — use via direct import.",
-    },
-    {
         name: "@moix197/filex-explorer",
         shortName: "filex_explorer",
         barrelPath: barrel("filex_explorer"),
