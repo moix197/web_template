@@ -31,35 +31,25 @@ const nextConfig = {
     //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
 
-    webpack: (config, { isServer, webpack: wp }) => {
+    serverExternalPackages: [
+        "bullmq",
+        "ioredis",
+        "googleapis",
+        "google-auth-library",
+        "gcp-metadata",
+    ],
+
+    webpack: (config, { webpack: wp }) => {
         // Ignore MongoDB optional dependencies that cause warnings
         // These are optional native dependencies that MongoDB uses for performance
         // but aren't required for basic functionality
+        // (Replaced by turbopack.resolveAlias stubs in Phase 2b.)
         config.plugins.push(
             new wp.IgnorePlugin({
                 resourceRegExp:
                     /^(aws4|kerberos|snappy|mongodb-client-encryption|@mongodb-js\/zstd|socks)$/,
             })
         );
-
-        // Externalize BullMQ and ioredis on server side to prevent webpack bundling warnings
-        if (isServer) {
-            config.externals = [
-                ...(config.externals || []),
-                ({ request }, callback) => {
-                    if (
-                        request === 'bullmq' ||
-                        request === 'ioredis' ||
-                        request === 'googleapis' ||
-                        request === 'google-auth-library' ||
-                        request === 'gcp-metadata'
-                    ) {
-                        return callback(null, `commonjs ${request}`);
-                    }
-                    callback();
-                },
-            ];
-        }
 
         return config;
     },
