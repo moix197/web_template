@@ -49,3 +49,6 @@ next-env.d.ts
 
 # POC files (temporary, never commit)
 poc/
+
+# npm audit snapshots (temporary, never commit)
+audit-*.json
