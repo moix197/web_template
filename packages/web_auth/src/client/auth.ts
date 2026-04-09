@@ -13,13 +13,12 @@ export async function credentialSignIn(params: {
     email: string;
     token: string;
     callbackUrl: string;
-    redirect?: boolean;
 }) {
     return nextAuthSignIn("email-login", {
         email: params.email,
         token: params.token,
         callbackUrl: params.callbackUrl,
-        redirect: params.redirect ?? false,
+        redirect: false,
     });
 }
 
