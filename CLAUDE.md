@@ -205,9 +205,11 @@ beforeNew: [{
 
 ## 9. git-wt (Worktree Manager)
 
-- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create`. If `.git-wt.json` defines `env.unique` (e.g. `COMPOSE_PROJECT_NAME`), it's written automatically — no extra steps needed.
-- **Work complete and tests pass**: ask the user if they want to merge back via `git-wt merge <branch>`. Use `--pull` if the target branch may be behind origin.
-- **After a successful merge**: ask if they want to remove the worktree. Use `git-wt merge <branch> --remove` to merge + remove + delete the branch in one step, or `git-wt remove <branch> --delete-branch` standalone.
-- If the merge has conflicts, `git-wt` resolves them inside the worktree — fix files there, commit, then re-run the same `git-wt merge` command.
+**Always invoke the `git-wt` skill (`.claude/skills/git-wt/SKILL.md`) for any worktree work** — creating, switching, merging, resolving conflicts, or cleaning up. The skill is the source of truth for the canonical commands and pitfalls.
+
+Quick rules (the skill has the full version):
+- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create <branch> --from <ref> --remote`. Both `--from` and `--local`/`--remote` are required.
+- **Merging back**: always use `git-wt merge <branch> --into <target>` with the target passed explicitly. **Do NOT pass `--remove` and do NOT delete the branch** unless the user explicitly asks to clean up.
+- **Removing a worktree**: only when the user explicitly asks. Use `git-wt remove <branch>` (keeps the branch by default).
+- **Conflicts**: resolve inside the worktree directory, commit, re-run the same `git-wt merge` command. Never `git checkout` the target branch manually.
 - Never create, merge, or remove worktrees silently — always confirm first.
-- See `customInstructions` in `~/.claude/settings.json` for full command syntax and required flags.
