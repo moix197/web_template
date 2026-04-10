@@ -177,21 +177,21 @@ This keeps imports self-documenting and prevents accidental pulls of test-only c
 
 ## Phase 5: Generic Scenario + IO Primitives
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 **Tasks:**
 
-- [ ] `src/fixtures/seedTwoIsolatedTenants.ts` — exports `seedTwoIsolatedTenants(overridesA?, overridesB?)` that creates two independent tenants + their owner memberships, returns `{ tenantA, tenantB, userTenantA, userTenantB }`. Required for the tenant-isolation assertion pattern that `TEST_PAYMENT_INTEGRATION.md` mandates.
-- [ ] `src/fixtures/seedInTwoTenants.ts` — exports higher-order `seedInTwoTenants(makeFn, overridesA?, overridesB?)` that takes ANY factory and produces two tenant-isolated copies. Enables tenant-isolation tests for any domain without test-utils knowing what the domain is.
-- [ ] `src/io/loadJsonFixture.ts` — exports `loadJsonFixture(dir: string, name: string): unknown` that reads a JSON file from the given directory and returns the parsed payload. Throws a clear error when the file doesn't exist. Consumer packages wrap this with their own provider-specific loaders in their own `testing.ts` subpath — test-utils never knows about providers.
-- [ ] Smoke tests for all three
+- [x] `src/fixtures/seedTwoIsolatedTenants.ts` — exports `seedTwoIsolatedTenants(overridesA?, overridesB?)` that creates two independent tenants + their owner memberships, returns `{ tenantA, tenantB, userTenantA, userTenantB }`. Required for the tenant-isolation assertion pattern that `TEST_PAYMENT_INTEGRATION.md` mandates.
+- [x] `src/fixtures/seedInTwoTenants.ts` — exports higher-order `seedInTwoTenants(makeFn, overridesA?, overridesB?)` that takes ANY factory and produces two tenant-isolated copies. Enables tenant-isolation tests for any domain without test-utils knowing what the domain is.
+- [x] `src/io/loadJsonFixture.ts` — exports `loadJsonFixture(dir: string, name: string): unknown` that reads a JSON file from the given directory and returns the parsed payload. Throws a clear error when the file doesn't exist. Consumer packages wrap this with their own provider-specific loaders in their own `testing.ts` subpath — test-utils never knows about providers.
+- [x] Smoke tests for all three
 
 **Verification:**
 
-- [ ] `seedTwoIsolatedTenants` produces two tenants with different `_id` values and both survive a round-trip through the real DB harness
-- [ ] `seedInTwoTenants(makeTenant)` correctly produces two tenant objects via the higher-order composition
-- [ ] `loadJsonFixture` throws a clear error when a file doesn't exist
-- [ ] `loadJsonFixture` returns `unknown` (not a fake-typed payload) — consumers narrow at the call site
+- [x] `seedTwoIsolatedTenants` produces two tenants with different `_id` values and both survive a round-trip through the real DB harness
+- [x] `seedInTwoTenants(makeTenant)` correctly produces two tenant objects via the higher-order composition
+- [x] `loadJsonFixture` throws a clear error when a file doesn't exist
+- [x] `loadJsonFixture` returns `unknown` (not a fake-typed payload) — consumers narrow at the call site
 
 ---
 
