@@ -1,5 +1,7 @@
 # @moix197/test-utils Package Bootstrap - Implementation Tracker
 
+## Status: DONE (as of 2026-04-09)
+
 ## Overview
 
 Create a shared `@moix197/test-utils` package to house **domain-agnostic** testing infrastructure — DB harness, cross-cutting fixture factories (tenant/userTenant only), DI mock builders, generic scenario + IO primitives. This is the foundation that `TEST_PAYMENT_WEBHOOK_FIXTURES.md` and `TEST_PAYMENT_INTEGRATION.md` both depend on, and it must be reusable by ai-email, email-integrations, queue, server-helpers, and every future package without modification.
