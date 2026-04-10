@@ -1,3 +1,15 @@
 // Fixture factories + generic scenario primitives.
-// Populated in Phase 3 (factories) and Phase 5 (scenario primitives).
-export {};
+//
+// Phase 3: factories (makeTenant, makeUserTenant)
+// Phase 5: generic scenario primitives (seedTwoIsolatedTenants, seedInTwoTenants)
+export {
+    makeTenant,
+    __resetTenantCounter,
+    type TestTenant,
+} from "./makeTenant";
+export {
+    makeUserTenant,
+    __resetUserTenantCounter,
+    type TestUserTenant,
+} from "./makeUserTenant";
+export { deepMerge } from "./deepMerge";
