@@ -4,12 +4,34 @@ import {
 	processNotificationJob,
 	type NotificationJobData,
 } from "../workers/notificationWorker";
+import {
+	makeDbMocks,
+	resetDbMocks,
+	getLastCallArg,
+	type DbMocks,
+} from "@moix197/test-utils/mocks";
+import { makeTenant } from "@moix197/test-utils/fixtures";
 
 // -----------------------------------------------------------------------------
 // Fixtures
 // -----------------------------------------------------------------------------
+//
+// PoC migration to @moix197/test-utils:
+//   - DI mocks for `addItemToDb` are sourced from `makeDbMocks()` so the
+//     signature is type-checked against the real `@moix197/db/server` export.
+//   - The brittle `(config.addItemToDb as any).mock.calls[0][0]` pattern is
+//     replaced with `getLastCallArg<...>()`.
+//   - The hand-rolled `new Types.ObjectId()` tenant id is replaced with
+//     `makeTenant()` so future test fixtures gain the rest of the tenant
+//     shape (status, industry, slug) without further changes.
+//   - `checkIfItemExistsOnDb` stays hand-rolled — it's not in the four
+//     functions covered by `makeDbMocks` and per the agnosticism rule we
+//     don't extend test-utils for a single consumer.
+//
+// Behavior of the test file is unchanged. All 9 cases continue to pass.
 
-const TENANT_ID = new Types.ObjectId();
+const tenant = makeTenant();
+const TENANT_ID = new Types.ObjectId(tenant._id);
 
 function makeUserTenantsModel(
 	findResults: Array<{ _id: Types.ObjectId; display?: any; role?: string }>
@@ -57,13 +79,25 @@ function makeJobData(
 	};
 }
 
+interface NotificationConfig {
+	models: { userTenants: ReturnType<typeof makeUserTenantsModel> };
+	addItemToDb: DbMocks["addItemToDb"];
+	checkIfItemExistsOnDb: (args: any) => Promise<any>;
+}
+
 function makeConfig(
 	recipients: Array<{ _id: Types.ObjectId; display: any }>,
-	overrides: { addItemToDb?: any; checkIfItemExistsOnDb?: any } = {}
-) {
+	overrides: {
+		addItemToDb?: DbMocks["addItemToDb"];
+		checkIfItemExistsOnDb?: any;
+	} = {}
+): NotificationConfig {
+	// Default: a fresh DbMocks bundle. Each call yields a clean
+	// addItemToDb that resolves to {} — matching the original behavior.
+	const dbMocks = makeDbMocks({ addItemToDb: {} });
 	return {
 		models: { userTenants: makeUserTenantsModel(recipients) },
-		addItemToDb: overrides.addItemToDb ?? vi.fn().mockResolvedValue({}),
+		addItemToDb: overrides.addItemToDb ?? dbMocks.addItemToDb,
 		checkIfItemExistsOnDb:
 			overrides.checkIfItemExistsOnDb ?? vi.fn().mockResolvedValue(null),
 	};
@@ -139,8 +173,10 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(makeJobData(), config);
 
-		const insertedData = (config.addItemToDb as any).mock.calls[0][0].data;
-		expect(insertedData.message).toBe(
+		const insertedArg = getLastCallArg<{ data: { message: string } }>(
+			config.addItemToDb
+		);
+		expect(insertedArg.data.message).toBe(
 			"From sender@example.com: Test subject"
 		);
 	});
@@ -197,8 +233,10 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 			})
 		);
 
-		const insertedData = (config.addItemToDb as any).mock.calls[0][0].data;
-		expect(insertedData.title).toBe("New task in Q4 Launch");
+		const insertedArg = getLastCallArg<{ data: { title: string } }>(
+			config.addItemToDb
+		);
+		expect(insertedArg.data.title).toBe("New task in Q4 Launch");
 	});
 
 	it("sender context: senderId and senderDisplay flow through from userContext", async () => {
@@ -224,9 +262,11 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 			config
 		);
 
-		const insertedData = (config.addItemToDb as any).mock.calls[0][0].data;
-		expect(insertedData.senderId).toBe(senderId);
-		expect(insertedData.senderDisplay).toEqual({
+		const insertedArg = getLastCallArg<{
+			data: { senderId: string; senderDisplay: { name: string; email: string } };
+		}>(config.addItemToDb);
+		expect(insertedArg.data.senderId).toBe(senderId);
+		expect(insertedArg.data.senderDisplay).toEqual({
 			name: "Carol",
 			email: "carol@x.com",
 		});
@@ -250,9 +290,11 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 			config
 		);
 
-		const insertedData = (config.addItemToDb as any).mock.calls[0][0].data;
-		expect(insertedData.senderId).toBeNull();
-		expect(insertedData.senderDisplay).toBeNull();
+		const insertedArg = getLastCallArg<{
+			data: { senderId: string | null; senderDisplay: unknown };
+		}>(config.addItemToDb);
+		expect(insertedArg.data.senderId).toBeNull();
+		expect(insertedArg.data.senderDisplay).toBeNull();
 	});
 
 	it("empty recipients: does not insert any notifications", async () => {
@@ -267,17 +309,20 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 		const alice = new Types.ObjectId();
 		const bob = new Types.ObjectId();
 
-		const addItemToDb = vi
-			.fn()
+		// Per-test override using the same DbMocks bundle. Demonstrates
+		// that mocks from makeDbMocks() compose with mockRejectedValueOnce
+		// just like a hand-rolled vi.fn().
+		const overrideMocks = makeDbMocks();
+		overrideMocks.addItemToDb
 			.mockRejectedValueOnce(new Error("DB write failed"))
-			.mockResolvedValueOnce({});
+			.mockResolvedValueOnce({} as never);
 
 		const config = makeConfig(
 			[
 				{ _id: alice, display: { name: "A", email: "a@x.com" } },
 				{ _id: bob, display: { name: "B", email: "b@x.com" } },
 			],
-			{ addItemToDb }
+			{ addItemToDb: overrideMocks.addItemToDb }
 		);
 
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -285,11 +330,15 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 		await processNotificationJob(makeJobData(), config);
 
 		// Both recipients attempted, despite first failure
-		expect(addItemToDb).toHaveBeenCalledTimes(2);
+		expect(overrideMocks.addItemToDb).toHaveBeenCalledTimes(2);
 		expect(errorSpy).toHaveBeenCalledWith(
 			expect.stringContaining("Failed to insert notification"),
 			expect.any(Error)
 		);
+
+		// Show resetDbMocks works on the bundle for cleanup
+		resetDbMocks(overrideMocks);
+		expect(overrideMocks.addItemToDb).not.toHaveBeenCalled();
 
 		errorSpy.mockRestore();
 	});
@@ -320,7 +369,9 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 		const findCall = (config.models.userTenants.find as any).mock.calls[0][0];
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
 
-		const insertedData = (config.addItemToDb as any).mock.calls[0][0].data;
-		expect(String(insertedData.tenantId)).toBe(TENANT_ID.toString());
+		const insertedArg = getLastCallArg<{ data: { tenantId: unknown } }>(
+			config.addItemToDb
+		);
+		expect(String(insertedArg.data.tenantId)).toBe(TENANT_ID.toString());
 	});
 });
