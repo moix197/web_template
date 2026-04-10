@@ -80,60 +80,60 @@ This keeps imports self-documenting and prevents accidental pulls of test-only c
 
 ## Phase 1: Package Scaffolding
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 **Tasks:**
 
-- [ ] Create `packages/test-utils/` with `package.json` and `src/index.ts`
-- [ ] **Do NOT create a per-package `tsconfig.json`** — no other package in this monorepo has one; all inherit from the root. Adding one creates inconsistency and risks rootDir conflicts.
-- [ ] Set `"private": true`, `"type": "module"`, `"version": "0.0.1"` — match the existing `@moix197/helpers` / `@moix197/db` layout
-- [ ] Add to the workspace: confirm `packages/*` glob in root `package.json` picks it up (it should)
-- [ ] **Register in root `vitest.workspace.ts`** — if omitted, this package's smoke tests silently never run in `npm test`
-- [ ] Configure subpath exports in `package.json` (`./db`, `./fixtures`, `./mocks`, `./io`)
-- [ ] Add `mongodb-memory-server` as a regular dependency (consumers get it transitively; safe because package is `"private": true`)
-- [ ] Add `vitest`, `mongoose`, `@moix197/helpers` as dependencies
-- [ ] Match existing package conventions (check `@moix197/helpers` and `@moix197/db` for reference structure)
+- [x] Create `packages/test-utils/` with `package.json` and `src/index.ts`
+- [x] **Do NOT create a per-package `tsconfig.json`** — no other package in this monorepo has one; all inherit from the root. Adding one creates inconsistency and risks rootDir conflicts.
+- [x] Set `"private": true`, `"type": "module"`, `"version": "0.0.1"` — match the existing `@moix197/helpers` / `@moix197/db` layout
+- [x] Add to the workspace: confirm `packages/*` glob in root `package.json` picks it up (it should)
+- [x] **Register in root `vitest.workspace.ts`** — if omitted, this package's smoke tests silently never run in `npm test`
+- [x] Configure subpath exports in `package.json` (`./db`, `./fixtures`, `./mocks`, `./io`)
+- [x] Add `mongodb-memory-server` as a regular dependency (consumers get it transitively; safe because package is `"private": true`)
+- [x] Add `vitest`, `mongoose`, `@moix197/helpers` as dependencies
+- [x] Match existing package conventions (check `@moix197/helpers` and `@moix197/db` for reference structure)
 
 **Verification:**
 
-- [ ] `npm install` at repo root succeeds (the repo uses **npm@10.2.4**, not pnpm)
-- [ ] Package is resolvable via `@moix197/test-utils` from another package
-- [ ] Subpath imports work from a scratch consumer (e.g., `import { setupTestDb } from "@moix197/test-utils/db"`)
-- [ ] `npm test` at root picks up any smoke tests in `packages/test-utils/`
+- [x] `npm install` at repo root succeeds (the repo uses **npm@10.2.4**, not pnpm)
+- [x] Package is resolvable via `@moix197/test-utils` from another package
+- [x] Subpath imports work from a scratch consumer (e.g., `import { setupTestDb } from "@moix197/test-utils/db"`)
+- [x] `npm test` at root picks up any smoke tests in `packages/test-utils/`
 
 ---
 
 ## Phase 2: DB Harness + Generic DB Helpers
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 **Tasks:**
 
-- [ ] `src/db/setupTestDb.ts` — exports `setupTestDb()` that boots `MongoMemoryServer`, connects mongoose, returns a handle
-- [ ] `src/db/teardownTestDb.ts` — exports `teardownTestDb(handle)` that disconnects mongoose and stops the server
-- [ ] `src/db/clearCollections.ts` — exports `clearCollections()` helper for between-test cleanup
-- [ ] `src/db/verifyCompoundIndex.ts` — exports `verifyCompoundIndex(model, fields: string[])` that reads `collection.indexInformation()` and asserts a compound index exists on the given field list. Required because CLAUDE.md mandates every new model has a `tenantId` + primary query compound index, and integration tests must prove those indexes exist.
-- [ ] Document the timer-cleanup order in a JSDoc on `teardownTestDb`: **if a test uses `vi.useFakeTimers()`, it MUST call `vi.useRealTimers()` BEFORE `teardownTestDb()`** — `mongodb-memory-server` teardown uses real timers internally and will hang otherwise. Also document in the README.
-- [ ] Handle Windows Defender first-run slowness gracefully (document in README, not code)
-- [ ] Smoke test that boots the harness, writes a doc, reads it back, tears down
+- [x] `src/db/setupTestDb.ts` — exports `setupTestDb()` that boots `MongoMemoryServer`, connects mongoose, returns a handle
+- [x] `src/db/teardownTestDb.ts` — exports `teardownTestDb(handle)` that disconnects mongoose and stops the server
+- [x] `src/db/clearCollections.ts` — exports `clearCollections()` helper for between-test cleanup
+- [x] `src/db/verifyCompoundIndex.ts` — exports `verifyCompoundIndex(model, fields: string[])` that reads `collection.indexInformation()` and asserts a compound index exists on the given field list. Required because CLAUDE.md mandates every new model has a `tenantId` + primary query compound index, and integration tests must prove those indexes exist.
+- [x] Document the timer-cleanup order in a JSDoc on `teardownTestDb`: **if a test uses `vi.useFakeTimers()`, it MUST call `vi.useRealTimers()` BEFORE `teardownTestDb()`** — `mongodb-memory-server` teardown uses real timers internally and will hang otherwise. Also document in the README.
+- [x] Handle Windows Defender first-run slowness gracefully (document in README, not code) — documented in `setupTestDb` JSDoc; README entry to land in Phase 6
+- [x] Smoke test that boots the harness, writes a doc, reads it back, tears down
 
 **Verification:**
 
-- [ ] Harness works on Windows without Docker or a local Mongo install
-- [ ] Startup time is acceptable after first-run binary download (~1s)
-- [ ] Teardown leaks zero processes
-- [ ] `verifyCompoundIndex` correctly identifies an existing compound index and correctly throws when the index is missing
+- [x] Harness works on Windows without Docker or a local Mongo install
+- [x] Startup time is acceptable after first-run binary download (~1s)
+- [x] Teardown leaks zero processes
+- [x] `verifyCompoundIndex` correctly identifies an existing compound index and correctly throws when the index is missing
 
 ---
 
 ## Phase 3: Core Platform Factories
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 **Target entities (MINIMAL cross-cutting set — ONLY these two):**
 
-- [ ] `makeTenant(overrides?)` — returns a valid tenant with `status: "active"` (from `LifecycleStatus` enum), industry, slug
-- [ ] `makeUserTenant(overrides?)` — requires `tenantId`, returns a valid membership with owner role by default
+- [x] `makeTenant(overrides?)` — returns a valid tenant with `status: "active"` (from `LifecycleStatus` enum), industry, slug
+- [x] `makeUserTenant(overrides?)` — requires `tenantId`, returns a valid membership with owner role by default
 
 **No other factories in this phase.** `makeUser`, `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription` are all intentionally excluded — they are domain-specific or premature. See §IMPORTANT: The Agnosticism Test.
 
@@ -147,31 +147,31 @@ This keeps imports self-documenting and prevents accidental pulls of test-only c
 
 **Verification:**
 
-- [ ] Both factories produce a non-throwing, tenant-scoped default object
-- [ ] Overrides correctly replace default values
-- [ ] No factory hardcodes a status string — all come from `@moix197/helpers`
+- [x] Both factories produce a non-throwing, tenant-scoped default object
+- [x] Overrides correctly replace default values
+- [x] No factory hardcodes a status string — all come from `@moix197/helpers`
 
 ---
 
 ## Phase 4: DI Mock Builders + Assertion Helpers
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 *This phase delivers immediate value to every existing test file in the repo (49 test files currently hand-roll `vi.fn()` mocks for DB functions).*
 
 **Tasks:**
 
-- [ ] `src/mocks/makeDbMocks.ts` — exports `makeDbMocks()` returning typed `vi.fn()` wrappers for **all four** DB functions: `getDataFromDb`, `addItemToDb`, `updateItemFromDb`, `deleteItemFromDb`. Signatures must match `packages/db/server/crud.ts` exactly.
-- [ ] Each mock should accept an optional default return value
-- [ ] `resetDbMocks(mocks)` helper for `beforeEach`
-- [ ] `src/mocks/callInspection.ts` — exports `getLastCallArg(mock, index = 0)` and `expectCalledWith(mock, matcher)` helpers. These wrap Vitest's `mock.calls` array with clearer semantics, preventing brittle `mocks.addItemToDb.mock.calls[0][0].data` patterns from proliferating.
-- [ ] `src/mocks/expectIdempotent.ts` — exports `expectIdempotent(fn, input, times = 2)` which runs `fn(input)` N times and asserts the resulting mock call history equals a single invocation (i.e., no duplicate writes). Generic by design — applies to webhook replays, queue retries, email retries, or any at-least-once delivery pattern.
+- [x] `src/mocks/makeDbMocks.ts` — exports `makeDbMocks()` returning typed `vi.fn()` wrappers for **all four** DB functions: `getDataFromDb`, `addItemToDb`, `updateItemFromDb`, `deleteItemFromDb`. Signatures must match `packages/db/server/crud.ts` exactly. *(Implemented via `import type { ... } from "@moix197/db/server"` so signature drift is a TypeScript error.)*
+- [x] Each mock should accept an optional default return value
+- [x] `resetDbMocks(mocks)` helper for `beforeEach`
+- [x] `src/mocks/callInspection.ts` — exports `getLastCallArg(mock, index = 0)` and `expectCalledWith(mock, matcher)` helpers. These wrap Vitest's `mock.calls` array with clearer semantics, preventing brittle `mocks.addItemToDb.mock.calls[0][0].data` patterns from proliferating.
+- [x] `src/mocks/expectIdempotent.ts` — exports `expectIdempotent(fn, input, times = 2)` which runs `fn(input)` N times and asserts the resulting mock call history equals a single invocation (i.e., no duplicate writes). Generic by design — applies to webhook replays, queue retries, email retries, or any at-least-once delivery pattern. *(Signature extended with an optional `{ writeMocks, times }` options bag — `writeMocks` is what makes the assertion concrete; without it the helper is a smoke check.)*
 
 **Verification:**
 
 - [ ] An existing test file from any consumer package can be migrated to use `makeDbMocks()` without behavior change (the actual migration proof-of-concept lives in Phase 7 and intentionally targets a non-payment package)
-- [ ] `expectIdempotent` correctly distinguishes between idempotent and non-idempotent functions
-- [ ] Call-inspection helpers work with both `expect.objectContaining()` matchers and raw values
+- [x] `expectIdempotent` correctly distinguishes between idempotent and non-idempotent functions
+- [x] Call-inspection helpers work with both `expect.objectContaining()` matchers and raw values
 
 ---
 
