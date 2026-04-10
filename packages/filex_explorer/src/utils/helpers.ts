@@ -71,9 +71,11 @@ async function getOrCreateParentFolder(
 	parentFolderId: string,
 	tenantId?: string
 ) {
+	const rootPath = tenantId ? `${tenantId}/${parentCategory}` : parentCategory;
+
 	let rootParent = await getParentObjFromDb(
 		parentCategory,
-		parentCategory,
+		rootPath,
 		null,
 		null,
 		tenantId
@@ -82,7 +84,7 @@ async function getOrCreateParentFolder(
 	if (parentFolderId) {
 		const parentUsingId = await getParentObjFromDb(
 			parentFolderId,
-			`${parentCategory}/${parentFolderId}`,
+			`${rootParent.path}/${parentFolderId}`,
 			rootParent?._id ? rootParent?._id : null,
 			parentCategory,
 			tenantId
