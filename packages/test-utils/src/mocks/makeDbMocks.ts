@@ -47,7 +47,7 @@ export interface MakeDbMocksDefaults {
  * and makes the link to the real signatures explicit via `import type`.
  *
  * @example
- *   const mocks = makeDbMocks({ getDataFromDb: existingInvoice });
+ *   const mocks = makeDbMocks({ getDataFromDb: existingRecord });
  *   await myHandler({ db: mocks, ...args });
  *   expect(mocks.addItemToDb).not.toHaveBeenCalled();
  */

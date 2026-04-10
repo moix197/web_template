@@ -12,7 +12,7 @@ export function deepMerge<T extends object>(
 ): T {
     if (!override) return { ...base };
 
-    const result: Record<string, unknown> = { ...base };
+    const result: Record<string, unknown> = { ...(base as Record<string, unknown>) };
 
     for (const key of Object.keys(override)) {
         const ov = (override as Record<string, unknown>)[key];
