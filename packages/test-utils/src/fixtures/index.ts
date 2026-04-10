@@ -13,3 +13,12 @@ export {
     type TestUserTenant,
 } from "./makeUserTenant";
 export { deepMerge } from "./deepMerge";
+export {
+    seedTwoIsolatedTenants,
+    type TwoIsolatedTenants,
+} from "./seedTwoIsolatedTenants";
+export {
+    seedInTwoTenants,
+    type SeedInTwoTenantsResult,
+    type TenantScopedFactory,
+} from "./seedInTwoTenants";

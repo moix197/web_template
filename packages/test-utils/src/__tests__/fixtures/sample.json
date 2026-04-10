@@ -1,0 +1,8 @@
+{
+    "id": "evt_test_123",
+    "type": "sample.event",
+    "payload": {
+        "amount": 4200,
+        "currency": "USD"
+    }
+}
