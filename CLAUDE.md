@@ -27,6 +27,9 @@
 have been called first and returned insufficient information.**
 - Skipping MCP tools to read files directly is always wrong, even for 
 analysis or planning tasks.
+- **Always invoke the `new-config-category` skill when creating a new config category.** Do not create config files, models, or registration edits by hand.
+- **Always call `get_config_api` before writing any new config or touching an existing one's top-level shape.** This is the authoritative contract — the TypeScript type is intentionally loose and is not the source of truth.
+- **Always call `validate_config` after editing a config file or any of its registration touchpoints** (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Resolve errors before considering the task complete.
 - always use git-wt when starting to work in a new feature.
 
 ## 1. Architecture Overview
@@ -117,11 +120,15 @@ The timioo MCP server (v1) is built and available. Use `mcp://guide` as the auth
 | Check if a helper already exists before writing one | `search_helpers { query }` |
 | Get props for a UI component | `get_component_api { component }` |
 | List all available packages | `list_packages` |
+| Review the CategoryConfig contract before writing/editing a config | `get_config_api { key?, tier? }` |
+| Validate a config category (shape, sub-keys, registrations) | `validate_config { category }` |
 
 **Mandatory call rules:**
 - Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
 - Before writing any utility function, call `search_helpers` to check if it already exists in `@moix197/helpers`
 - Before reading a config file directly, try `get_config` first — it returns the sanitized summary faster
+- Before writing any new config or editing an existing one's top-level shape, call `get_config_api` to review the contract
+- After editing any config file or registration touchpoint, call `validate_config` to verify correctness
 - Use `mcp://guide` as the authoritative reference if unsure which tool to use
 
 shadcn MCP is available now: use `mcp__shadcn__search_items_in_registries` before building any new UI component from scratch.
