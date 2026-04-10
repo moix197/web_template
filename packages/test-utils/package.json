@@ -1,0 +1,33 @@
+{
+    "name": "@moix197/test-utils",
+    "type": "module",
+    "version": "0.0.1",
+    "private": true,
+    "description": "Domain-agnostic test infrastructure (DB harness, fixture factories, DI mocks, IO primitives) shared across packages",
+    "main": "src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./db": "./src/db/index.ts",
+        "./fixtures": "./src/fixtures/index.ts",
+        "./mocks": "./src/mocks/index.ts",
+        "./io": "./src/io/index.ts"
+    },
+    "scripts": {
+        "test": "vitest run"
+    },
+    "author": "",
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "dependencies": {
+        "@moix197/db": "*",
+        "@moix197/helpers": "*",
+        "mongodb-memory-server": "^10.1.4",
+        "mongoose": "^8.10.1",
+        "vitest": "^4.0.18"
+    }
+}
