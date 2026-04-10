@@ -28,7 +28,7 @@ export interface TwoIsolatedTenants {
  *   const { tenantA, tenantB, userTenantA } = seedTwoIsolatedTenants();
  *   await addItemToDb({ category: "tenants", data: tenantA, models });
  *   await addItemToDb({ category: "tenants", data: tenantB, models });
- *   const visible = await listInvoices({ tenantId: tenantA._id });
+ *   const visible = await listWidgets({ tenantId: tenantA._id });
  *   expect(visible.every(i => i.tenantId === tenantA._id)).toBe(true);
  */
 export function seedTwoIsolatedTenants(

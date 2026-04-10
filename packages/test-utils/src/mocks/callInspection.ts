@@ -10,7 +10,7 @@ import { expect, type Mock } from "vitest";
  *
  * @example
  *   const payload = getLastCallArg<{ category: string }>(mocks.addItemToDb);
- *   expect(payload.category).toBe("invoices");
+ *   expect(payload.category).toBe("widgets");
  */
 export function getLastCallArg<T = unknown>(
     mock: Mock,
@@ -37,7 +37,7 @@ export function getLastCallArg<T = unknown>(
  * @example
  *   expectCalledWith(
  *       mocks.addItemToDb,
- *       expect.objectContaining({ category: "invoices" }),
+ *       expect.objectContaining({ category: "widgets" }),
  *   );
  */
 export function expectCalledWith(mock: Mock, ...matchers: unknown[]): void {

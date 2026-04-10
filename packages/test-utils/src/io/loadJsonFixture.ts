@@ -10,9 +10,10 @@ import { join } from "node:path";
  *
  * `name` may include or omit the `.json` extension; both work.
  *
- * Provider-specific wrappers (e.g. `loadPaypalFixture`) belong in each
- * domain package's own `testing.ts` subpath, not here. `test-utils`
- * never knows about providers.
+ * Provider-specific wrappers (e.g. a `loadProviderFixture` for an external
+ * service's payload format) belong in each domain package's own
+ * `testing.ts` subpath, not here. `test-utils` never knows about
+ * providers.
  *
  * @param dir  Absolute directory containing the fixture (e.g.
  *             `path.join(__dirname, "fixtures")`).

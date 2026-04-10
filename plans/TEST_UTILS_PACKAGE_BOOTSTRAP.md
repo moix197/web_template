@@ -169,7 +169,7 @@ This keeps imports self-documenting and prevents accidental pulls of test-only c
 
 **Verification:**
 
-- [ ] An existing test file from any consumer package can be migrated to use `makeDbMocks()` without behavior change (the actual migration proof-of-concept lives in Phase 7 and intentionally targets a non-payment package)
+- [x] An existing test file from any consumer package can be migrated to use `makeDbMocks()` without behavior change (proven by Phase 7 PoC on `processNotificationJob.test.ts`)
 - [x] `expectIdempotent` correctly distinguishes between idempotent and non-idempotent functions
 - [x] Call-inspection helpers work with both `expect.objectContaining()` matchers and raw values
 
@@ -197,48 +197,48 @@ This keeps imports self-documenting and prevents accidental pulls of test-only c
 
 ## Phase 6: README
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 **Tasks:**
 
-- [ ] Write `packages/test-utils/README.md` covering:
-  - Purpose and scope — domain-agnostic test infrastructure only
-  - **The Agnosticism Test** as the contribution rule (copy from this plan's §IMPORTANT section)
-  - When to add things here vs keep them in a domain package's `testing.ts`
-  - Dependency direction rules (devDependency only, no imports from apps)
-  - Export subpaths and what each contains (`./db`, `./fixtures`, `./mocks`, `./io`)
-  - Quickstart: "how to write a unit test using test-utils"
-  - Quickstart: "how to write an integration test using test-utils"
-  - **Timer cleanup order** — `vi.useRealTimers()` MUST be called before `teardownTestDb()`
-  - **Drift risk warning** — local interfaces are intentionally minimal; if you need the full Mongoose shape, cast at the call site
-  - **MMS CI cache note** — `mongodb-memory-server` downloads a binary on cold install; document the cache path so CI doesn't redownload every run
-  - **Enforcement note** — the devDependency-only rule is convention; grep check in verification plan is the backstop
-  - Contribution rule: promote to test-utils only on the second duplication AND only if it passes the agnosticism test
+- [x] Write `packages/test-utils/README.md` covering:
+  - [x] Purpose and scope — domain-agnostic test infrastructure only
+  - [x] **The Agnosticism Test** as the contribution rule (copy from this plan's §IMPORTANT section)
+  - [x] When to add things here vs keep them in a domain package's `testing.ts`
+  - [x] Dependency direction rules (devDependency only, no imports from apps)
+  - [x] Export subpaths and what each contains (`./db`, `./fixtures`, `./mocks`, `./io`)
+  - [x] Quickstart: "how to write a unit test using test-utils"
+  - [x] Quickstart: "how to write an integration test using test-utils"
+  - [x] **Timer cleanup order** — `vi.useRealTimers()` MUST be called before `teardownTestDb()`
+  - [x] **Drift risk warning** — local interfaces are intentionally minimal; if you need the full Mongoose shape, cast at the call site
+  - [x] **MMS CI cache note** — `mongodb-memory-server` downloads a binary on cold install; document the cache path so CI doesn't redownload every run
+  - [x] **Enforcement note** — the devDependency-only rule is convention; grep check in verification plan is the backstop
+  - [x] Contribution rule: promote to test-utils only on the second duplication AND only if it passes the agnosticism test
 
 **Verification:**
 
-- [ ] Another developer could onboard to the testing stack from the README alone
-- [ ] Agnosticism test is prominently documented
+- [x] Another developer could onboard to the testing stack from the README alone
+- [x] Agnosticism test is prominently documented
 
 ---
 
 ## Phase 7: Consumer Migration Proof-of-Concept
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 
 *Intentionally NOT a payments test — proves the package is domain-agnostic by demonstrating it on a non-payment consumer first.*
 
 **Tasks:**
 
-- [ ] Migrate one existing test file in `packages/ai-email/src/__tests__/` OR `packages/server-helpers/src/__tests__/` to use `makeDbMocks()` + `makeTenant()` from test-utils
-- [ ] Document any friction points in the README
-- [ ] Use this migration as the canonical example in the README quickstart
+- [x] Migrate one existing test file in `packages/ai-email/src/__tests__/` OR `packages/server-helpers/src/__tests__/` to use `makeDbMocks()` + `makeTenant()` from test-utils — migrated `packages/server-helpers/src/__tests__/processNotificationJob.test.ts`
+- [x] Document any friction points in the README — see README §"Migration PoC — processNotificationJob.test.ts"
+- [x] Use this migration as the canonical example in the README quickstart
 
 **Verification:**
 
-- [ ] Migrated test passes with identical behavior
-- [ ] Migration reduced code duplication
-- [ ] Choosing a non-payment consumer for the PoC confirms the package has no hidden payment dependencies
+- [x] Migrated test passes with identical behavior (all 9 cases green)
+- [x] Migration reduced code duplication (~15 lines of ad-hoc `vi.fn()` + `mock.calls[0][0]` removed)
+- [x] Choosing a non-payment consumer for the PoC confirms the package has no hidden payment dependencies
 
 ---
 
@@ -271,9 +271,9 @@ grep -ri "invoice\|transaction\|subscription\|paypal\|stripe\|draft\|email\|oaut
 
 ## Done When
 
-- [ ] All phases 1–7 complete
-- [ ] Package is importable via subpaths from another package
-- [ ] Agnosticism grep check returns zero hits
-- [ ] Non-payment migration PoC passes with identical behavior
-- [ ] `TEST_PAYMENT_WEBHOOK_FIXTURES.md` and `TEST_PAYMENT_INTEGRATION.md` can proceed without further test-utils scaffolding
-- [ ] README documents the agnosticism test as the contribution rule
+- [x] All phases 1–7 complete
+- [x] Package is importable via subpaths from another package
+- [x] Agnosticism grep check returns zero hits
+- [x] Non-payment migration PoC passes with identical behavior
+- [x] `TEST_PAYMENT_WEBHOOK_FIXTURES.md` and `TEST_PAYMENT_INTEGRATION.md` can proceed without further test-utils scaffolding
+- [x] README documents the agnosticism test as the contribution rule

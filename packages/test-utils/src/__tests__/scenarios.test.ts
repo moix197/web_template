@@ -87,7 +87,7 @@ describe("fixtures/seedInTwoTenants", () => {
         // makeTenant produces objects without a tenantId field of its own,
         // so for a sanity-check composition we use a tiny bespoke factory
         // that DOES carry a tenantId — this mirrors how real domain
-        // factories (invoice, draft, job) will plug in.
+        // factories from consumer packages will plug in.
         type Item = { id: string; tenantId?: string; label: string };
         const makeItem = (overrides?: Partial<Item>): Item => ({
             id: "item-id",

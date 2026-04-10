@@ -23,18 +23,18 @@ export interface SeedInTwoTenantsResult<T> {
 /**
  * Higher-order helper that takes any tenant-scoped factory and produces
  * one item per tenant in two isolated tenants. The point is composition
- * — `test-utils` knows nothing about invoices, drafts, jobs, etc., but
- * any future domain factory can plug straight in here.
+ * — `test-utils` knows nothing about any specific domain entity, but any
+ * future domain factory can plug straight in here.
  *
  * `itemA.tenantId === tenantA._id` and `itemB.tenantId === tenantB._id`
  * by construction. Domain-specific overrides can be passed via
  * `overridesA` / `overridesB`; the helper always wins on `tenantId`.
  *
  * @example
- *   // In packages/payments/src/__tests__/listInvoices.test.ts
- *   import { makeInvoice } from "../testing"; // domain factory
- *   const { tenantA, itemA, itemB } = seedInTwoTenants(makeInvoice);
- *   const visible = await listInvoices({ tenantId: tenantA._id });
+ *   // In a domain package's own __tests__ directory
+ *   import { makeWidget } from "../testing"; // package-local factory
+ *   const { tenantA, itemA, itemB } = seedInTwoTenants(makeWidget);
+ *   const visible = await listWidgets({ tenantId: tenantA._id });
  *   expect(visible).toContainEqual(itemA);
  *   expect(visible).not.toContainEqual(itemB);
  */

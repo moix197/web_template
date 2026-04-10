@@ -27,9 +27,9 @@ export interface ExpectIdempotentOptions {
  *
  * Generic by design — the helper doesn't know what domain `fn` belongs
  * to. It applies equally well to:
- *   - webhook replay tests (duplicate PayPal/Stripe delivery)
- *   - queue retry tests (BullMQ re-enqueues the same job)
- *   - email retry tests (mailer dedupe)
+ *   - webhook replay tests (duplicate external-provider delivery)
+ *   - queue retry tests (background job re-enqueues)
+ *   - notification retry tests (delivery dedupe)
  *   - any at-least-once delivery path
  *
  * ### Why the first call establishes baseline
@@ -42,11 +42,11 @@ export interface ExpectIdempotentOptions {
  *   const mocks = makeDbMocks();
  *   mocks.getDataFromDb
  *       .mockResolvedValueOnce(null)                    // first run: not found
- *       .mockResolvedValue({ _id: "x", status: "paid" }); // replays: found
+ *       .mockResolvedValue({ _id: "x", status: "done" }); // replays: found
  *
  *   await expectIdempotent(
- *       (evt) => handleWebhook(evt, { db: mocks }),
- *       webhookEvent,
+ *       (evt) => handleEvent(evt, { db: mocks }),
+ *       eventPayload,
  *       { writeMocks: [mocks.addItemToDb] },
  *   );
  */

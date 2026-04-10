@@ -76,22 +76,22 @@ describe("mocks/callInspection", () => {
     describe("expectCalledWith", () => {
         it("passes when the mock was called with matching args", () => {
             const mock = vi.fn();
-            mock({ category: "invoices", amount: 100 });
+            mock({ category: "widgets", amount: 100 });
             expect(() =>
                 expectCalledWith(
                     mock,
-                    expect.objectContaining({ category: "invoices" }),
+                    expect.objectContaining({ category: "widgets" }),
                 ),
             ).not.toThrow();
         });
 
         it("throws an assertion error when the args don't match", () => {
             const mock = vi.fn();
-            mock({ category: "invoices" });
+            mock({ category: "widgets" });
             expect(() =>
                 expectCalledWith(
                     mock,
-                    expect.objectContaining({ category: "transactions" }),
+                    expect.objectContaining({ category: "gadgets" }),
                 ),
             ).toThrow();
         });
