@@ -1,0 +1,48 @@
+{
+  "id": "WH-9U7722928K864884J-7B7571215S5312428",
+  "event_version": "1.0",
+  "create_time": "2026-04-11T01:14:38.055Z",
+  "resource_type": "subscription",
+  "resource_version": "2.0",
+  "event_type": "BILLING.SUBSCRIPTION.CREATED",
+  "summary": "Subscription created",
+  "resource": {
+    "start_time": "2026-04-11T01:14:37Z",
+    "quantity": "1",
+    "create_time": "2026-04-11T01:14:37Z",
+    "custom_id": "697c1e5fd8397dab11aac602:69d9a0786ebe41e59f1aae2c",
+    "links": [
+      {
+        "href": "https://www.sandbox.paypal.com/webapps/billing/subscriptions?ba_token=BA-9K310105MA7315315",
+        "rel": "approve",
+        "method": "GET"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01",
+        "rel": "edit",
+        "method": "PATCH"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01",
+        "rel": "self",
+        "method": "GET"
+      }
+    ],
+    "id": "I-399GFYB3AB01",
+    "plan_overridden": false,
+    "plan_id": "P-3145990372424781JNF6O4QQ",
+    "status": "APPROVAL_PENDING"
+  },
+  "links": [
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-9U7722928K864884J-7B7571215S5312428",
+      "rel": "self",
+      "method": "GET"
+    },
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-9U7722928K864884J-7B7571215S5312428/resend",
+      "rel": "resend",
+      "method": "POST"
+    }
+  ]
+}

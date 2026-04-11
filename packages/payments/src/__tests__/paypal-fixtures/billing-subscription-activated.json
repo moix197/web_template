@@ -1,0 +1,103 @@
+{
+  "id": "WH-19P40114F5230154D-3CM303816H196374G",
+  "event_version": "1.0",
+  "create_time": "2026-04-11T01:15:13.257Z",
+  "resource_type": "subscription",
+  "resource_version": "2.0",
+  "event_type": "BILLING.SUBSCRIPTION.ACTIVATED",
+  "summary": "Subscription activated",
+  "resource": {
+    "quantity": "1",
+    "subscriber": {
+      "email_address": "sb-mza3p47063007@personal.example.com",
+      "payer_id": "8HBYSJWV37AHG",
+      "name": {
+        "given_name": "John",
+        "surname": "Doe"
+      },
+      "tenant": "PAYPAL"
+    },
+    "create_time": "2026-04-11T01:15:07Z",
+    "custom_id": "697c1e5fd8397dab11aac602:69d9a0786ebe41e59f1aae2c",
+    "plan_overridden": false,
+    "shipping_amount": {
+      "currency_code": "USD",
+      "value": "0.0"
+    },
+    "start_time": "2026-04-11T01:14:37Z",
+    "update_time": "2026-04-11T01:15:08Z",
+    "billing_info": {
+      "outstanding_balance": {
+        "currency_code": "USD",
+        "value": "0.0"
+      },
+      "cycle_executions": [
+        {
+          "tenure_type": "REGULAR",
+          "sequence": 1,
+          "cycles_completed": 1,
+          "cycles_remaining": 0,
+          "current_pricing_scheme_version": 1,
+          "total_cycles": 0
+        }
+      ],
+      "last_payment": {
+        "amount": {
+          "currency_code": "USD",
+          "value": "250.0"
+        },
+        "time": "2026-04-11T01:15:08Z"
+      },
+      "next_billing_time": "2026-05-10T10:00:00Z",
+      "failed_payments_count": 0
+    },
+    "links": [
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01/cancel",
+        "rel": "cancel",
+        "method": "POST",
+        "encType": "application/json"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01",
+        "rel": "edit",
+        "method": "PATCH",
+        "encType": "application/json"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01",
+        "rel": "self",
+        "method": "GET",
+        "encType": "application/json"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01/suspend",
+        "rel": "suspend",
+        "method": "POST",
+        "encType": "application/json"
+      },
+      {
+        "href": "https://api.sandbox.paypal.com/v1/billing/subscriptions/I-399GFYB3AB01/capture",
+        "rel": "capture",
+        "method": "POST",
+        "encType": "application/json"
+      }
+    ],
+    "id": "I-399GFYB3AB01",
+    "plan_id": "P-3145990372424781JNF6O4QQ",
+    "status": "ACTIVE",
+    "status_update_time": "2026-04-11T01:15:08Z"
+  },
+  "links": [
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-19P40114F5230154D-3CM303816H196374G",
+      "rel": "self",
+      "method": "GET"
+    },
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-19P40114F5230154D-3CM303816H196374G/resend",
+      "rel": "resend",
+      "method": "POST"
+    }
+  ]
+}

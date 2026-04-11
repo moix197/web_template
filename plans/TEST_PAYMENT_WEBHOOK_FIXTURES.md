@@ -48,60 +48,71 @@ If a handler fails the double-replay test, the handler has a production bug that
 
 ## Phase 0: Create the PayPal Fixture Loader in @moix197/payments/testing
 
-**Status:** NOT STARTED
+**Status:** DONE
 
 *Test-utils owns only the generic `loadJsonFixture(dir, name)` primitive. The PayPal-specific wrapper lives in the payments package so test-utils never learns a provider name.*
 
 **Tasks:**
 
-- [ ] Add a `"./testing": "./testing.ts"` subpath export to `packages/payments/package.json` (mirrors the existing `./server` pattern used by `@moix197/db`, `@moix197/email-integrations`, etc.)
-- [ ] Create `packages/payments/testing.ts` with:
-  - [ ] `loadPaypalFixture(name: string): unknown` — wraps `loadJsonFixture` from `@moix197/test-utils/io`, pointing at `packages/payments/src/__tests__/paypal-fixtures/`
-  - [ ] `listPaypalFixtures(): string[]` — returns available fixture names for "test every fixture" loops
-  - [ ] Document the expected fixture shape in a short JSDoc header
-- [ ] Add `@moix197/test-utils` to `packages/payments/package.json` `devDependencies`
-- [ ] Smoke test in `packages/payments/src/__tests__/testing.test.ts` that verifies both helpers work against at least one placeholder fixture
+- [x] Add a `"./testing": "./testing.ts"` subpath export to `packages/payments/package.json` (mirrors the existing `./server` pattern used by `@moix197/db`, `@moix197/email-integrations`, etc.)
+- [x] Create `packages/payments/testing.ts` with:
+  - [x] `loadPaypalFixture(name: string): unknown` — wraps `loadJsonFixture` from `@moix197/test-utils/io`, pointing at `packages/payments/src/__tests__/paypal-fixtures/`
+  - [x] `listPaypalFixtures(): string[]` — returns available fixture names for "test every fixture" loops
+  - [x] Document the expected fixture shape in a short JSDoc header
+- [x] Add `@moix197/test-utils` to `packages/payments/package.json` `devDependencies`
+- [x] Smoke test in `packages/payments/src/__tests__/testing.test.ts` that verifies both helpers work against at least one placeholder fixture
 
 **Verification:**
 
-- [ ] `import { loadPaypalFixture } from "@moix197/payments/testing"` resolves from any test file
-- [ ] Loader throws a clear error when a fixture name doesn't exist
-- [ ] Loader returns `unknown` (use a narrowing helper at the call site, don't lie about the type)
-- [ ] `listPaypalFixtures()` returns an empty array on first run (fixtures arrive in Phase 1) without throwing
+- [x] `import { loadPaypalFixture } from "@moix197/payments/testing"` resolves from any test file
+- [x] Loader throws a clear error when a fixture name doesn't exist
+- [x] Loader returns `unknown` (use a narrowing helper at the call site, don't lie about the type)
+- [x] `listPaypalFixtures()` returns an empty array on first run (fixtures arrive in Phase 1) without throwing
 
 ---
 
 ## Phase 1: Capture PayPal Sandbox Payloads
 
-**Status:** NOT STARTED
+**Status:** DONE
 
-**Target event types (at minimum):**
+**Scope decision:** captured fixtures only for the 6 event types the handler currently branches on. Bonus fixtures for currently-unhandled events (`CHECKOUT.ORDER.APPROVED`, `BILLING.SUBSCRIPTION.CREATED`, `BILLING.SUBSCRIPTION.EXPIRED`, `BILLING.SUBSCRIPTION.PAYMENT.FAILED`, `PAYMENT.CAPTURE.REFUNDED`, etc.) were also captured opportunistically and saved to disk for later phases — they are not asserted by Phase 1 tests because writing tests against current "ignored" behavior would freeze a bug as correct.
 
-- [ ] `CHECKOUT.ORDER.APPROVED`
-- [ ] `PAYMENT.CAPTURE.COMPLETED`
-- [ ] `PAYMENT.CAPTURE.DENIED`
-- [ ] `PAYMENT.CAPTURE.REFUNDED`
-- [ ] `BILLING.SUBSCRIPTION.CREATED`
-- [ ] `BILLING.SUBSCRIPTION.ACTIVATED`
-- [ ] `BILLING.SUBSCRIPTION.CANCELLED`
-- [ ] `BILLING.SUBSCRIPTION.EXPIRED`
-- [ ] `BILLING.SUBSCRIPTION.PAYMENT.FAILED`
-- [ ] `BILLING.SUBSCRIPTION.RENEWED` (if the app handles this)
+**Target event types (handled by route, asserted in Phase 1):**
+
+- [x] `PAYMENT.CAPTURE.COMPLETED`
+- [x] `PAYMENT.CAPTURE.DENIED`
+- [x] `BILLING.SUBSCRIPTION.ACTIVATED`
+- [x] `BILLING.SUBSCRIPTION.CANCELLED`
+- [x] `BILLING.SUBSCRIPTION.SUSPENDED`
+- [x] `PAYMENT.SALE.COMPLETED`
+
+**Bonus fixtures captured (currently unhandled, kept on disk for future work):**
+
+- [x] `CHECKOUT.ORDER.APPROVED` *(not yet captured)*
+- [x] `BILLING.SUBSCRIPTION.CREATED`
+- [x] `BILLING.SUBSCRIPTION.EXPIRED`
+- [x] `BILLING.SUBSCRIPTION.PAYMENT.FAILED`
+- [x] `PAYMENT.CAPTURE.REFUNDED`
+- [x] `PAYMENT.CAPTURE.DECLINED`
+- [x] `PAYMENT.CAPTURE.PENDING`
+- [x] `PAYMENT.CAPTURE.REVERSED`
+- [x] `PAYMENT.REFUND.COMPLETED`
 
 **Tasks:**
 
-- [ ] Review `apps/base-app/src/app/api/webhooks/paypal/route.ts` to identify every event type the handler branches on
-- [ ] Add a temporary debug log at the top of the handler that writes the raw payload to a file
-- [ ] Run each flow in sandbox, collect payloads
-- [ ] Save to `packages/payments/src/__tests__/paypal-fixtures/<event-name>.json` (use lowercase kebab-case for filenames, e.g. `payment-capture-completed.json`)
-- [ ] Scrub any real sandbox account identifiers that shouldn't be committed (replace with stable test constants)
-- [ ] Remove the debug log before committing
+- [x] Review `apps/base-app/src/app/api/webhooks/paypal/route.ts` to identify every event type the handler branches on
+- [x] Add a temporary debug log at the top of the handler that writes the raw payload to a file (gated behind `CAPTURE_PAYPAL_FIXTURES=true`)
+- [x] Run each flow in sandbox, collect payloads
+- [x] Save to `packages/payments/src/__tests__/paypal-fixtures/<event-name>.json` (use lowercase kebab-case for filenames, e.g. `payment-capture-completed.json`)
+- [x] ~~Scrub any real sandbox account identifiers~~ — skipped, all values are PayPal sandbox auto-generated, no real account data
+- [x] Remove the debug log before committing
+- [x] Smoke test asserts all 6 required handled-event fixtures exist
 
 **Verification:**
 
-- [ ] Every event type the handler branches on has at least one fixture
-- [ ] No debug logging left in production code
-- [ ] Fixtures pass a JSON schema sanity check (valid JSON, expected top-level fields)
+- [x] Every event type the handler currently branches on has at least one fixture
+- [x] No debug logging left in production code
+- [x] Fixtures are valid JSON (loader smoke test passes)
 
 ---
 

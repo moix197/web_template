@@ -1,0 +1,56 @@
+{
+  "id": "WH-4CM88477TW801163L-5MJ70064MR345645H",
+  "event_version": "1.0",
+  "create_time": "2026-04-11T01:15:12.079Z",
+  "resource_type": "sale",
+  "event_type": "PAYMENT.SALE.COMPLETED",
+  "summary": "Payment completed for $ 250.0 USD",
+  "resource": {
+    "amount": {
+      "total": "250.00",
+      "currency": "USD",
+      "details": {
+        "subtotal": "250.00"
+      }
+    },
+    "payment_mode": "INSTANT_TRANSFER",
+    "create_time": "2026-04-11T01:15:08Z",
+    "custom": "697c1e5fd8397dab11aac602:69d9a0786ebe41e59f1aae2c",
+    "transaction_fee": {
+      "currency": "USD",
+      "value": "13.80"
+    },
+    "billing_agreement_id": "I-399GFYB3AB01",
+    "update_time": "2026-04-11T01:15:08Z",
+    "soft_descriptor": "PAYPAL *TEST STORE",
+    "protection_eligibility_type": "ITEM_NOT_RECEIVED_ELIGIBLE,UNAUTHORIZED_PAYMENT_ELIGIBLE",
+    "protection_eligibility": "ELIGIBLE",
+    "links": [
+      {
+        "method": "GET",
+        "rel": "self",
+        "href": "https://api.sandbox.paypal.com/v1/payments/sale/6MG62750M0483321B"
+      },
+      {
+        "method": "POST",
+        "rel": "refund",
+        "href": "https://api.sandbox.paypal.com/v1/payments/sale/6MG62750M0483321B/refund"
+      }
+    ],
+    "id": "6MG62750M0483321B",
+    "state": "completed",
+    "invoice_number": ""
+  },
+  "links": [
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-4CM88477TW801163L-5MJ70064MR345645H",
+      "rel": "self",
+      "method": "GET"
+    },
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-4CM88477TW801163L-5MJ70064MR345645H/resend",
+      "rel": "resend",
+      "method": "POST"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "id": "WH-8EC1893723847125A-16S312708U638341X",
+  "event_version": "1.0",
+  "create_time": "2019-12-17T17:05:21.878Z",
+  "resource_type": "refund",
+  "resource_version": "2.0",
+  "event_type": "PAYMENT.REFUND.COMPLETED",
+  "summary": "Non-Referenced Credit payment was completed.",
+  "resource": {
+    "id": "82V6065912230035R",
+    "amount": {
+      "currency_code": "USD",
+      "value": "1.00"
+    },
+    "seller_payable_breakdown": {
+      "gross_amount": {
+        "currency_code": "USD",
+        "value": "1.00"
+      },
+      "paypal_fee": {
+        "currency_code": "USD",
+        "value": "0.00"
+      },
+      "net_amount": {
+        "currency_code": "USD",
+        "value": "1.00"
+      },
+      "net_amount_breakdown": [
+        {
+          "payable_amount": {
+            "currency_code": "GBP",
+            "value": "0.53"
+          },
+          "converted_amount": {
+            "currency_code": "USD",
+            "value": "1.00"
+          },
+          "exchange_rate": {
+            "source_currency": "GBP",
+            "target_currency": "USD",
+            "value": "1.895987383122639"
+          }
+        }
+      ],
+      "total_refunded_amount": {
+        "currency_code": "USD",
+        "value": "1.00"
+      }
+    },
+    "status": "COMPLETED",
+    "create_time": "2019-12-17T09:05:16-08:00",
+    "update_time": "2019-12-17T09:05:16-08:00",
+    "links": [
+      {
+        "href": "https://api.paypal.com/v2/payments/refunds/82V6065912230035R",
+        "rel": "self",
+        "method": "GET"
+      }
+    ]
+  },
+  "links": [
+    {
+      "href": "https://api.paypal.com/v1/notifications/webhooks-events/WH-8EC1893723847125A-16S312708U638341X",
+      "rel": "self",
+      "method": "GET"
+    },
+    {
+      "href": "https://api.paypal.com/v1/notifications/webhooks-events/WH-8EC1893723847125A-16S312708U638341X/resend",
+      "rel": "resend",
+      "method": "POST"
+    }
+  ]
+}

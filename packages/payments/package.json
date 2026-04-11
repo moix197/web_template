@@ -6,7 +6,8 @@
     "main": "index.ts",
     "exports": {
         ".": "./index.ts",
-        "./server": "./server.ts"
+        "./server": "./server.ts",
+        "./testing": "./testing.ts"
     },
     "scripts": {
         "test": "vitest run"
@@ -27,6 +28,7 @@
         "react-dom": "*"
     },
     "devDependencies": {
+        "@moix197/test-utils": "*",
         "postcss": "*",
         "tailwindcss": "*"
     }
