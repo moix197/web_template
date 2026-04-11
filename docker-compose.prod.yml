@@ -1,0 +1,44 @@
+# Production override for docker-compose.yml
+#
+# Usage on the server (inside deploy-prod.sh):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Staging uses the base docker-compose.yml alone (tighter limits).
+# This file only raises resource ceilings — all env vars, ports, container
+# names, networks, and images are inherited from the base file and driven
+# by the .env file (COMPOSE_PROJECT_NAME, APP_PORT, WS_HOST_PORT).
+#
+# Target hardware: 12 vCPU / 48 GB RAM box shared with a staging stack.
+# Budget: ~11 GB RAM / ~6 CPU for prod, leaving ~34 GB / ~4 CPU headroom
+# after staging also runs.
+
+services:
+  redis:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+        reservations:
+          memory: 512M
+          cpus: '0.25'
+
+  app:
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+          cpus: '4.0'
+        reservations:
+          memory: 2G
+          cpus: '1.0'
+
+  realtime:
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.5'
+        reservations:
+          memory: 512M
+          cpus: '0.5'

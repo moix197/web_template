@@ -4,7 +4,7 @@ services:
   # ================================
   redis:
     image: redis:7-alpine
-    container_name: web-template-redis
+    container_name: ${COMPOSE_PROJECT_NAME:-web-template}-redis
     # Port publishing removed for security - Redis only accessible via Docker internal network
     # App containers can still access via service name: redis:6379
     restart: unless-stopped
@@ -15,15 +15,15 @@ services:
       retries: 3
     networks:
       - app-network
-    # Phase 2: Resource limits
+    # Phase 2: Resource limits (staging defaults — production overrides in docker-compose.prod.yml)
     deploy:
       resources:
         limits:
-          memory: 512M
-          cpus: '0.5'
-        reservations:
           memory: 256M
           cpus: '0.25'
+        reservations:
+          memory: 128M
+          cpus: '0.1'
     # Phase 2: Log rotation
     logging:
       driver: "json-file"
@@ -47,10 +47,10 @@ services:
         NEXT_PUBLIC_REALTIME_WS_URL: ${NEXT_PUBLIC_REALTIME_WS_URL:-http://localhost:4001}
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
         NEXT_PUBLIC_IMAGE_BASE_URL: ${NEXT_PUBLIC_IMAGE_BASE_URL}
-    container_name: web-template-app
+    container_name: ${COMPOSE_PROJECT_NAME:-web-template}-app
     env_file: .env
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3000}:3000"
     environment:
       # Database
       DB_CONN_STRING: ${DB_CONN_STRING:-mongodb://host.docker.internal:27017}
@@ -109,15 +109,15 @@ services:
     # For Linux hosts with MongoDB on same machine
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # Phase 2: Resource limits
+    # Phase 2: Resource limits (staging defaults — production overrides in docker-compose.prod.yml)
     deploy:
       resources:
         limits:
           memory: 2G
-          cpus: '1.5'
+          cpus: '1.0'
         reservations:
-          memory: 1G
-          cpus: '0.5'
+          memory: 512M
+          cpus: '0.25'
     # Phase 2: Log rotation
     logging:
       driver: "json-file"
@@ -135,9 +135,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.realtime
-    container_name: web-template-realtime
+    container_name: ${COMPOSE_PROJECT_NAME:-web-template}-realtime
     ports:
-      - "4001:4001"
+      - "${WS_HOST_PORT:-4001}:4001"
     environment:
       WS_PORT: 4001
       WS_SECRET: ${WS_SECRET}
@@ -159,15 +159,15 @@ services:
       start_period: 10s
     networks:
       - app-network
-    # Phase 2: Resource limits
+    # Phase 2: Resource limits (staging defaults — production overrides in docker-compose.prod.yml)
     deploy:
       resources:
         limits:
-          memory: 1G
-          cpus: '1.0'
-        reservations:
           memory: 512M
           cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.1'
     # Phase 2: Log rotation
     logging:
       driver: "json-file"
