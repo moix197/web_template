@@ -20,23 +20,24 @@ Add real-DB integration tests for payment flows using `mongodb-memory-server`. T
 
 ---
 
-## IMPORTANT: Location Decision — Repo Root, Not Colocated
+## IMPORTANT: Location Decision — Inside the Package
 
-Integration tests live in `tests/integration/` at the repo root, **not** inside a package's `__tests__/` folder.
+Integration tests live in `packages/payments/src/__tests__/integration/`, **not** at the repo root.
 
-**Why repo-root:**
+**Why package-local:**
 
-- Payment flows are inherently cross-package (touch `@moix197/payments`, `apps/base-app` models, lifecycle hooks in configs, `@moix197/server-helpers`). A package-local harness would need to reach across packages anyway.
-- CLAUDE.md already hints at `tests/integration/` as the "future direction" target.
-- Every future integration test effort (not just payments) should follow this pattern. Setting the precedent here matters.
+- If you don't use `@moix197/payments`, you don't need these tests at all — they ship (or don't) with the package.
+- Consistent with the rest of the repo: all existing tests live in `packages/<pkg>/src/__tests__/`.
+- Cross-package imports work fine in a monorepo — just list them as devDependencies.
+- No new top-level directory or extra `package.json` to maintain.
 
 **What this means practically:**
 
-- New `tests/integration/` directory at repo root
-- Its own `vitest.config.ts` scoped to this folder
-- Its own `package.json` with a `test:integration` script
+- Integration tests go in `packages/payments/src/__tests__/integration/`
+- A separate vitest config (`packages/payments/vitest.integration.config.ts`) scoped to that folder
 - `globalSetup` that boots `mongodb-memory-server` once per run
 - Each test file gets a fresh DB state via `beforeEach` (clear collections, not restart server)
+- A `test:integration` script in `packages/payments/package.json`
 
 ---
 
@@ -75,7 +76,7 @@ Use the pattern:
 
 **Status:** NOT STARTED
 
-*This phase has two parts. The first builds the payment-domain test infrastructure that test-utils does NOT own (factories + scenario builders for invoices/transactions/subscriptions/plans). The second wires up the repo-root integration harness that uses both test-utils and `@moix197/payments/testing`.*
+*This phase has two parts. The first builds the payment-domain test infrastructure that test-utils does NOT own (factories + scenario builders for invoices/transactions/subscriptions/plans). The second wires up the integration harness inside `packages/payments/` using both test-utils and the local payment factories.*
 
 **Part 1 — Payment factories in `@moix197/payments/testing`:**
 
@@ -92,22 +93,20 @@ Use the pattern:
 - [ ] Add smoke tests in `packages/payments/src/__tests__/testing.test.ts` asserting each factory produces a valid default and each scenario builder wires up the composition correctly
 - [ ] Ensure `@moix197/test-utils` is already in `packages/payments/package.json` devDependencies (may have been added by WEBHOOK_FIXTURES Phase 0)
 
-**Part 2 — Repo-root integration harness:**
+**Part 2 — Integration harness inside `packages/payments/`:**
 
-- [ ] Create `tests/integration/` at repo root
-- [ ] Create `tests/integration/package.json` with `vitest`, `@moix197/test-utils`, **and `@moix197/payments`** as devDeps (the latter is new — required for payment factories; the `./testing` subpath used in this plan is exported by `packages/payments/package.json` under the same `@moix197/payments` workspace name, so installing the package makes the subpath reachable)
-- [ ] Create `tests/integration/vitest.config.ts` with `globalSetup` pointing at a setup file
-- [ ] Create `tests/integration/setup/globalSetup.ts` that calls `setupTestDb` from `@moix197/test-utils/db`
-- [ ] Create `tests/integration/setup/globalTeardown.ts` that calls `teardownTestDb`. Document the timer-cleanup order: any test using `vi.useFakeTimers()` MUST call `vi.useRealTimers()` before teardown or MMS will hang.
-- [ ] Add `test:integration` script to root `package.json` (or Turbo pipeline) that runs only this folder
-- [ ] Add a smoke test (`tests/integration/smoke.test.ts`) that writes and reads a tenant via `makeTenant` from test-utils and verifies the harness works end-to-end
+- [ ] Create `packages/payments/src/__tests__/integration/` directory
+- [ ] Create `packages/payments/vitest.integration.config.ts` with `globalSetup` pointing at a setup file, scoped to `src/__tests__/integration/`
+- [ ] Create `packages/payments/src/__tests__/integration/setup/globalSetup.ts` that calls `setupTestDb` from `@moix197/test-utils/db`
+- [ ] Create `packages/payments/src/__tests__/integration/setup/globalTeardown.ts` that calls `teardownTestDb`. Document the timer-cleanup order: any test using `vi.useFakeTimers()` MUST call `vi.useRealTimers()` before teardown or MMS will hang.
+- [ ] Add `test:integration` script to `packages/payments/package.json` that runs vitest with the integration config
+- [ ] Add a smoke test (`packages/payments/src/__tests__/integration/smoke.test.ts`) that writes and reads a tenant via `makeTenant` from test-utils and verifies the harness works end-to-end
 
 **Verification:**
 
-- [ ] `npm run test:integration` runs and passes the smoke test (repo uses **npm@10.2.4**, not pnpm; note `npm run` — only `npm test`/`npm start` are special-cased to omit `run`, any other script name requires `npm run <name>`)
+- [ ] `npm run test:integration` (from `packages/payments/`) runs and passes the smoke test (repo uses **npm@10.2.4**, not pnpm; note `npm run` — only `npm test`/`npm start` are special-cased to omit `run`, any other script name requires `npm run <name>`)
 - [ ] Running twice in a row works (no leftover state)
 - [ ] Test run is acceptably fast (single-digit seconds for smoke)
-- [ ] `import { makePlan, seedTenantWithActivePlan } from "@moix197/payments/testing"` resolves from `tests/integration/`
 - [ ] Payment factory smoke tests pass in `packages/payments/src/__tests__/testing.test.ts`
 
 ---
@@ -118,7 +117,7 @@ Use the pattern:
 
 **Tasks:**
 
-- [ ] `tests/integration/payments/checkout-capture.test.ts`
+- [ ] `packages/payments/src/__tests__/integration/checkout-capture.test.ts`
 - [ ] Test: seed tenant via `seedTenantWithActivePlan()` from `@moix197/payments/testing` → create checkout session → receive `PAYMENT.CAPTURE.COMPLETED` webhook → assert invoice, transaction, subscription all in correct final states
 - [ ] Test: capture failure path (`PAYMENT.CAPTURE.DENIED`) → assert invoice marked appropriately, no subscription activation, tenant not unfrozen
 - [ ] Test: duplicate capture webhook → assert idempotency (no duplicate transaction record). Use `expectIdempotent` from `@moix197/test-utils/mocks` where applicable.
@@ -137,7 +136,7 @@ Use the pattern:
 
 **Tasks:**
 
-- [ ] `tests/integration/payments/subscription-lifecycle.test.ts`
+- [ ] `packages/payments/src/__tests__/integration/subscription-lifecycle.test.ts`
 - [ ] Test: `CREATED` → `ACTIVATED` → assert subscription state, tenant unfrozen, first invoice paid
 - [ ] Test: `ACTIVATED` → `RENEWED` → assert new invoice + transaction created, old subscription still active
 - [ ] Test: `ACTIVATED` → `PAYMENT.FAILED` → assert dunning state, tenant frozen after grace period (use `vi.useFakeTimers()`)
@@ -158,7 +157,7 @@ Use the pattern:
 
 **Tasks:**
 
-- [ ] `tests/integration/payments/refund.test.ts`
+- [ ] `packages/payments/src/__tests__/integration/refund.test.ts`
 - [ ] Test: successful capture → refund webhook → assert transaction voided, invoice refunded, subscription state appropriate
 - [ ] Test: partial refund (if supported) → assert correct partial state
 - [ ] Test: refund of already-refunded transaction → assert idempotency
@@ -193,7 +192,7 @@ Use the pattern:
 
 **Tasks:**
 
-- [ ] Write `tests/integration/README.md` covering:
+- [ ] Write `packages/payments/INTEGRATION_TESTS.md` covering:
   - How to run integration tests locally
   - How the harness works (globalSetup, beforeEach cleanup pattern)
   - How to write a new integration test (step-by-step template)
@@ -232,7 +231,7 @@ Use the pattern:
 - [ ] Core payment flows (checkout, subscription lifecycle, refund) have integration coverage
 - [ ] Every test asserts tenant isolation
 - [ ] Every write operation has an idempotency assertion
-- [ ] `tests/integration/README.md` documents the pattern for future integration tests
+- [ ] `packages/payments/INTEGRATION_TESTS.md` documents the pattern for future integration tests
 - [ ] Smoke test + full suite passes reliably
 - [ ] Ready to execute Phase 5 of `GENERAL_STATUS_UPDATE.md` behind this safety net
 

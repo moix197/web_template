@@ -10,7 +10,8 @@
         "./testing": "./testing.ts"
     },
     "scripts": {
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:integration": "vitest run --config vitest.integration.config.ts"
     },
     "author": "",
     "publishConfig": {
