@@ -10,10 +10,11 @@
     "create_time": "2015-10-07T16:42:50Z",
     "update_time": "2015-10-07T16:42:57Z",
     "amount": {
-      "total": "0.50",
-      "currency": "EUR"
+      "currency_code": "EUR",
+      "value": "0.50"
     },
-    "state": "denied",
+    "custom_id": "aaa111222333444555666002:bbb111222333444555666002",
+    "status": "DENIED",
     "parent_payment": "PAY-6AG64245W53716013KYKUWNI",
     "links": [
       {
