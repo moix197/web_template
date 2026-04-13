@@ -243,8 +243,8 @@ If a handler fails the double-replay test, the handler has a production bug that
 **Tasks:**
 
 - [x] Run the full suite on current branch — all green (58 test files, 940 tests)
-- [ ] Commit the suite on the feature branch (pending user confirmation)
-- [ ] Tag this commit as the Phase 5 baseline (pending user confirmation)
+- [x] Commit the suite on the feature branch
+- [x] Tag this commit as the Phase 5 baseline
 
 **Verification:**
 
