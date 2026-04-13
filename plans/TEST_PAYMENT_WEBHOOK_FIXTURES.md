@@ -118,22 +118,26 @@ If a handler fails the double-replay test, the handler has a production bug that
 
 ## Phase 2: Handler Test Harness
 
-**Status:** IN PROGRESS (extraction done, test harness pending)
+**Status:** DONE
 
 **Tasks:**
 
 - [x] Extract the handler from the route wrapper into a testable function — `processPaypalWebhookEvent(params, deps)` in `packages/payments/src/helpers/paypalWebhookHandler.ts`. Route is now a thin HTTP/verification wrapper that delegates to the handler with real deps. Zero business logic changes.
 - [x] Bypass signature verification in tests — no longer needed. The extracted handler receives a pre-verified event; signature verification stays in the route. Tests call the handler directly.
-- [ ] Create `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` with a `runWebhookHandler(fixture)` test helper that:
-  - Loads the fixture via `loadPaypalFixture` **from `@moix197/payments/testing`** (NOT from `@moix197/test-utils/paypal` — that subpath does not exist)
-  - Builds DB mocks via `makeDbMocks` from `@moix197/test-utils/mocks` (covers all 4 DB functions: get/add/update/delete)
+- [x] Create `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` with a `runWebhookHandler(fixture, options?)` test helper that:
+  - Loads the fixture via `loadPaypalFixture` from `@moix197/payments/testing`
+  - Builds DB mocks via `makeDbMocks` from `@moix197/test-utils/mocks`
   - Invokes `processPaypalWebhookEvent` with the fixture as input
-  - Returns the mock call history for assertions (use `getLastCallArg` / `expectCalledWith` from `@moix197/test-utils/mocks` for clearer semantics)
+  - Returns `{ response, mocks, secureBroadcast }` for assertions
+  - Supports `getSequence` (sequential getDataFromDb responses), `addReturn`, `updateReturn`, and `mapPaymentStatus` overrides
+- [x] Smoke tests: handled event (SUSPENDED) processes correctly; unhandled event (CREATED) returns "ignored" with zero DB calls
 
 **Verification:**
 
-- [ ] Helper runs without hitting the real DB
-- [ ] Helper runs without hitting the real PayPal API
+- [x] Helper runs without hitting the real DB
+- [x] Helper runs without hitting the real PayPal API
+
+**Note on capture fixtures:** `payment-capture-completed.json` and `payment-capture-denied.json` appear to be PayPal webhook simulator payloads (2015/2022 dates) rather than real sandbox flows. They have structural differences (`custom_id` without colon format, `state` instead of `status`). This will need to be addressed in Phase 3 when writing capture flow tests — either re-capture from real sandbox flows or adjust the fixture `custom_id` to match the `tenantId:invoiceId` format the handler expects.
 
 ---
 
