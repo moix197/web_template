@@ -130,6 +130,7 @@ export class PayPalProvider {
                 return "pending";
             case "VOIDED":
                 return "void";
+            case "DENIED":
             case "DECLINED":
             case "FAILED":
                 return "failed";
