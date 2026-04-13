@@ -9,12 +9,14 @@ RUN apk add --no-cache libc6-compat
 
 WORKDIR /app
 
-# Copy package files
-COPY package.json package-lock.json* ./
-COPY turbo.json ./
-COPY packages/realtime-server/package.json ./packages/realtime-server/
+# Copy everything for dependency installation
+# .dockerignore excludes node_modules, .next, etc.
+# We need the full workspace tree so npm ci can correctly place workspace-nested
+# node_modules (e.g. packages/realtime-server/node_modules/cookie@1.x when the
+# root node_modules has a hoisted cookie@0.7.x from express).
+COPY . .
 
-# Install dependencies
+# Install dependencies (clean install, full workspace)
 RUN npm ci
 
 # ================================
@@ -24,15 +26,10 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy dependencies
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/package.json ./package.json
-
-# Copy TypeScript configuration from root
-COPY tsconfig.base.json ./
-
-# Copy realtime-server source
-COPY packages/realtime-server ./packages/realtime-server
+# Copy everything from deps stage (source code + node_modules with workspace structure)
+# This preserves workspace node_modules folders
+# (e.g., /packages/realtime-server/node_modules/cookie)
+COPY --from=deps /app ./
 
 # Build TypeScript to JavaScript
 WORKDIR /app/packages/realtime-server
@@ -51,10 +48,13 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 realtime
 
-# Copy built files and dependencies
-COPY --from=builder --chown=realtime:nodejs /app/node_modules ./node_modules
+# Install production dependencies fresh (avoids workspace hoisting conflicts
+# where root node_modules has cookie@0.7.x from express instead of cookie@1.x)
+COPY --from=builder /app/packages/realtime-server/package.json ./package.json
+RUN npm install --omit=dev
+
+# Copy built JavaScript
 COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/dist ./dist
-COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/package.json ./package.json
 
 # Switch to non-root user
 USER realtime
