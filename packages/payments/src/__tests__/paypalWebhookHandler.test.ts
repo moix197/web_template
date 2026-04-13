@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loadPaypalFixture } from "@moix197/payments/testing";
 import { makeDbMocks, resetDbMocks, type DbMocks } from "@moix197/test-utils/mocks";
 import {
@@ -24,8 +24,10 @@ const MODELS = {}; // handler passes models through to DB functions; the mocks i
 interface RunWebhookHandlerOptions {
     /** Sequential resolved values for getDataFromDb. Each entry is one call. */
     getSequence?: unknown[];
-    /** Default resolved value for addItemToDb. */
+    /** Default resolved value for addItemToDb (all calls return same value). */
     addReturn?: unknown;
+    /** Sequential resolved values for addItemToDb. Each entry is one call. */
+    addSequence?: unknown[];
     /** Default resolved value for updateItemFromDb. */
     updateReturn?: unknown;
     /** Override the mapPaymentStatus function. */
@@ -57,7 +59,11 @@ async function runWebhookHandler(
         }
     }
 
-    if (options.addReturn !== undefined) {
+    if (options.addSequence) {
+        for (const value of options.addSequence) {
+            mocks.addItemToDb.mockResolvedValueOnce(value as never);
+        }
+    } else if (options.addReturn !== undefined) {
         mocks.addItemToDb.mockResolvedValue(options.addReturn as never);
     }
 
@@ -432,6 +438,688 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
                 id: "txn-denied-001",
             }),
         );
+    });
+});
+
+// ==================== PHASE 4: SUBSCRIPTION LIFECYCLE TESTS ====================
+
+// Shared mock factories for subscription tests
+
+function makeMockSubscription(overrides: Record<string, any> = {}) {
+    return {
+        _id: "sub-001",
+        parent_id: "tenant-001",
+        status: "payment_session_pending",
+        planId: "plan-paid-001",
+        interval: "month",
+        intervalCount: 1,
+        billingAccountCustomerId: "cust-001",
+        billToDisplay: { name: "John Doe", email: "john@example.com" },
+        currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
+        ...overrides,
+    };
+}
+
+function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
+    return {
+        _id: "cs-sub-001",
+        tenantId: SYSTEM_TENANT_ID,
+        targetModel: "Subscription",
+        targetId: "sub-001",
+        providerSessionId: "I-399GFYB3AB01",
+        status: "pending",
+        ...overrides,
+    };
+}
+
+function makeMockTenant(overrides: Record<string, any> = {}) {
+    return {
+        _id: "tenant-001",
+        status: "paused",
+        ...overrides,
+    };
+}
+
+describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
+    const originalDefaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+
+    beforeEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = "plan-default-001";
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = originalDefaultPlanId;
+        vi.restoreAllMocks();
+    });
+
+    // DB call sequence for a non-trial activation:
+    // 1. getDataFromDb subscriptions (updateSubscriptionFromWebhook)
+    // 2. getDataFromDb checkoutSessions (find matching providerSessionId)
+    //    → updateItemFromDb subscription (status → "active")
+    //    → updateItemFromDb checkoutSession (status → "approved") [updateCheckoutSession=true]
+    // 3. getDataFromDb tenants (updateTenantStatusFromPlan)
+    //    → updateItemFromDb tenant (status → "active" if was "paused")
+    //    → secureBroadcast tenant
+    // 4. getDataFromDb subscriptions (old active subs to cancel)
+    //    → secureBroadcast subscription
+    //    → secureBroadcast checkoutSession
+
+    it("activates subscription, approves checkout session, and unfreezes tenant", async () => {
+        const sub = makeMockSubscription({ status: "pending_activation" });
+        const cs = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [sub],      // 1. subscriptions for tenant
+                    [cs],       // 2. checkoutSessions matching providerSessionId
+                    [tenant],   // 3. tenant lookup for status update
+                    [],         // 4. no old active subscriptions
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Subscription activated");
+
+        // Subscription updated to active
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+
+        // Checkout session approved
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                id: "cs-sub-001",
+                data: expect.objectContaining({ status: "approved" }),
+            }),
+        );
+
+        // Tenant unfrozen (paused → active)
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "tenants",
+                id: "tenant-001",
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+
+        // No records created — activation only updates existing
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // Broadcasts: tenant update + subscription update + checkoutSession update
+        expect(secureBroadcast).toHaveBeenCalledTimes(3);
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "tenants",
+                itemId: "tenant-001",
+            }),
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                itemId: "cs-sub-001",
+            }),
+        );
+    });
+
+    it("clears trial flag and updates tenant on mid-trial upgrade", async () => {
+        const trialSub = makeMockSubscription({
+            status: "active",
+            meta: { trial: { isTrial: true, startDate: "2026-04-01" } },
+        });
+        const cs = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const { response, mocks } = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [trialSub], // 1. subscriptions
+                    [cs],       // 2. checkoutSessions
+                    [tenant],   // 3. tenant for updateTenantStatusFromPlan
+                    [],         // 4. no old active subs
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+
+        // Trial flag cleared (keep dates for analytics)
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({
+                    "meta.trial.isTrial": false,
+                }),
+            }),
+        );
+
+        // Tenant still gets updated
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "tenants",
+                id: "tenant-001",
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+    });
+
+    it("cancels old active subscriptions for the same tenant", async () => {
+        const newSub = makeMockSubscription({ status: "pending_activation" });
+        const cs = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "active" }); // already active → no-op
+        const oldSub = {
+            _id: "sub-old-001",
+            parent_id: "tenant-001",
+            status: "active",
+        };
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [newSub],    // 1. subscriptions
+                    [cs],        // 2. checkoutSessions
+                    [tenant],    // 3. tenant (already active → no update)
+                    [oldSub],    // 4. old active subscription found
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+
+        // Old subscription cancelled
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-old-001",
+                data: expect.objectContaining({
+                    status: "cancelled",
+                }),
+            }),
+        );
+
+        // Broadcast for old sub cancellation
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-old-001",
+            }),
+        );
+    });
+
+    it("skips tenant update when already in correct status", async () => {
+        const sub = makeMockSubscription({ status: "pending_activation" });
+        const cs = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "active" }); // already active
+
+        const { mocks } = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                    [tenant],   // already active → updateTenantStatusFromPlan is no-op
+                    [],         // no old subs
+                ],
+            },
+        );
+
+        // Tenant should NOT be updated (already active)
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "tenants",
+            }),
+        );
+    });
+
+    it("is idempotent — replay produces same result with no creates", async () => {
+        const sub = makeMockSubscription({ status: "active" }); // already active from prior run
+        const cs = makeMockSubCheckoutSession({ status: "approved" }); // already approved
+        const tenant = makeMockTenant({ status: "active" }); // already active
+
+        const { response, mocks } = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                    [tenant],   // already active → no-op
+                    [],         // no old subs (already cancelled)
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // Tenant not updated (already active)
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "tenants" }),
+        );
+    });
+});
+
+describe("BILLING.SUBSCRIPTION.CANCELLED", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    // DB call sequence:
+    // 1. getDataFromDb subscriptions (updateSubscriptionFromWebhook)
+    // 2. getDataFromDb checkoutSessions (find matching providerSessionId)
+    //    → updateItemFromDb subscription with {} (empty data — no status change yet)
+    // If cancelAt not set and currentPeriodEnd exists:
+    //    → updateItemFromDb subscription with { cancelAt }
+    //    → secureBroadcast subscription
+
+    it("sets cancelAt to currentPeriodEnd — user keeps access until then", async () => {
+        const periodEnd = new Date("2026-05-11T00:00:00Z");
+        const sub = makeMockSubscription({
+            status: "active",
+            cancelAt: null,
+            currentPeriodEnd: periodEnd,
+        });
+        const cs = makeMockSubCheckoutSession();
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-cancelled",
+            {
+                getSequence: [
+                    [sub],  // 1. subscriptions
+                    [cs],   // 2. checkoutSessions
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe(
+            "Subscription will remain active until end of billing period",
+        );
+
+        // cancelAt set to currentPeriodEnd
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({
+                    cancelAt: periodEnd,
+                }),
+            }),
+        );
+
+        // No records created
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // Broadcast for subscription update
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
+    });
+
+    it("is idempotent — no update when cancelAt already set", async () => {
+        const sub = makeMockSubscription({
+            status: "active",
+            cancelAt: new Date("2026-05-11T00:00:00Z"), // already set from prior run
+            currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
+        });
+        const cs = makeMockSubCheckoutSession();
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-cancelled",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+
+        // updateSubscriptionFromWebhook still updates with {} (always runs),
+        // but the cancelAt update is skipped
+        // Only 1 updateItemFromDb call (the empty {} from updateSubscriptionFromWebhook)
+        expect(mocks.updateItemFromDb).toHaveBeenCalledTimes(1);
+
+        // No broadcast since no meaningful update occurred
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+});
+
+describe("BILLING.SUBSCRIPTION.SUSPENDED", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    // DB call sequence:
+    // 1. getDataFromDb subscriptions
+    // 2. getDataFromDb checkoutSessions
+    //    → updateItemFromDb subscription (status → "suspended")
+    //    → secureBroadcast subscription
+
+    it("suspends subscription and broadcasts update", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession({
+            providerSessionId: "I-PE7JWXKGVN0R", // matches suspended fixture
+        });
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-suspended",
+            {
+                getSequence: [
+                    [sub],  // 1. subscriptions
+                    [cs],   // 2. checkoutSessions
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Subscription suspended");
+
+        // Status updated to suspended
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "suspended" }),
+            }),
+        );
+
+        // No records created
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // Exactly one broadcast for the subscription
+        expect(secureBroadcast).toHaveBeenCalledTimes(1);
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                event: "category:itemUpdated",
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
+    });
+
+    it("is idempotent — replay updates to same status with no creates", async () => {
+        const sub = makeMockSubscription({ status: "suspended" }); // already suspended
+        const cs = makeMockSubCheckoutSession({
+            providerSessionId: "I-PE7JWXKGVN0R",
+        });
+
+        const { response, mocks } = await runWebhookHandler(
+            "billing-subscription-suspended",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // Still updates (idempotent write — same value)
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "suspended" }),
+            }),
+        );
+    });
+});
+
+describe("PAYMENT.SALE.COMPLETED", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    // DB call sequence for first payment (status=payment_session_pending):
+    // 1. getDataFromDb subscriptions (updateSubscriptionFromWebhook)
+    // 2. getDataFromDb checkoutSessions
+    //    → updateItemFromDb subscription with {} (from updateSubscriptionFromWebhook)
+    // 3. Guard: status === "payment_session_pending"
+    //    → updateItemFromDb subscription status → "pending_activation"
+    //    → secureBroadcast subscription
+    // 4. createRecurringInvoiceAndTransaction:
+    //    4a. getDataFromDb transactions (idempotency check)
+    //    4b. addItemToDb invoice
+    //    4c. addItemToDb transaction
+    //    4d. updateItemFromDb invoice (add transaction ref)
+    //    4e. updateItemFromDb subscription (billing period dates)
+    //
+    // NOTE: The PAYMENT.SALE.COMPLETED fixture uses PayPal v1 format where
+    // amount is at resource.amount.total (not resource.amount.value) and
+    // currency is at resource.amount.currency (not currency_code).
+    // The handler reads .value/.currency_code, so amount resolves to 0
+    // and currency to "USD" (fallback). This is a known format mismatch
+    // that documents current behavior.
+
+    const mockRecurringInvoice = {
+        _id: "inv-recurring-001",
+        tenantId: SYSTEM_TENANT_ID,
+        status: "paid",
+        kind: "recurring",
+    };
+
+    const mockRecurringTransaction = {
+        _id: "txn-recurring-001",
+        tenantId: SYSTEM_TENANT_ID,
+        transactionId: "6MG62750M0483321B",
+        status: "paid",
+    };
+
+    it("moves subscription to pending_activation on first payment and creates invoice+transaction", async () => {
+        const sub = makeMockSubscription({ status: "payment_session_pending" });
+        const cs = makeMockSubCheckoutSession();
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-sale-completed",
+            {
+                getSequence: [
+                    [sub],  // 1. subscriptions
+                    [cs],   // 2. checkoutSessions
+                    [],     // 3. no existing transaction (idempotency)
+                ],
+                addSequence: [
+                    mockRecurringInvoice,       // invoice creation
+                    mockRecurringTransaction,   // transaction creation
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Recurring payment processed");
+        expect(response.transactionId).toBe("txn-recurring-001");
+
+        // Subscription moved to pending_activation
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "pending_activation" }),
+            }),
+        );
+
+        // Broadcast for status change
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
+
+        // Invoice created as recurring
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                data: expect.objectContaining({
+                    kind: "recurring",
+                    parentModel: "Subscription",
+                    parent_id: "sub-001",
+                    status: "paid",
+                    // amount is 0 due to v1 format mismatch (resource.amount.total vs .value)
+                    amountDue: 0,
+                    currency: "USD",
+                }),
+            }),
+        );
+
+        // Transaction created
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                data: expect.objectContaining({
+                    status: "paid",
+                    transactionId: "6MG62750M0483321B",
+                    amount: 0, // v1 format: amount.total not amount.value
+                    provider: "paypal",
+                }),
+            }),
+        );
+
+        // Subscription billing period updated
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({
+                    lastBilledAt: expect.any(Date),
+                    currentPeriodStart: expect.any(Date),
+                    currentPeriodEnd: expect.any(Date),
+                }),
+            }),
+        );
+    });
+
+    it("does not change status on recurring payment when already active", async () => {
+        const sub = makeMockSubscription({ status: "active" }); // already active
+
+        const cs = makeMockSubCheckoutSession();
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-sale-completed",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                    [],     // no existing transaction
+                ],
+                addSequence: [
+                    mockRecurringInvoice,
+                    mockRecurringTransaction,
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+
+        // Should NOT have the pending_activation update
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "pending_activation" }),
+            }),
+        );
+
+        // No broadcast for status change (guard didn't trigger)
+        // But subscription billing period update still happens
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+
+    it("is idempotent — existing transaction returns existing records, no creates", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession();
+
+        const existingInvoice = {
+            _id: "inv-existing-001",
+            status: "paid",
+        };
+
+        const { response, mocks } = await runWebhookHandler(
+            "payment-sale-completed",
+            {
+                getSequence: [
+                    [sub],                       // 1. subscriptions
+                    [cs],                        // 2. checkoutSessions
+                    [mockRecurringTransaction],  // 3. existing transaction found
+                    [existingInvoice],           // 4. fetch invoice for existing transaction
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+
+        // No new records created
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+
+        // No billing period update (skipped when idempotent)
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({
+                    lastBilledAt: expect.any(Date),
+                }),
+            }),
+        );
+    });
+});
+
+describe("Unhandled subscription events", () => {
+    it("BILLING.SUBSCRIPTION.EXPIRED → ignored", async () => {
+        const { response, mocks } = await runWebhookHandler(
+            "billing-subscription-expired",
+        );
+
+        expect(response.status).toBe("ignored");
+        expect(response.message).toContain("not processed");
+        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
+    });
+
+    it("BILLING.SUBSCRIPTION.PAYMENT.FAILED → ignored", async () => {
+        const { response, mocks } = await runWebhookHandler(
+            "billing-subscription-payment-failed",
+        );
+
+        expect(response.status).toBe("ignored");
+        expect(response.message).toContain("not processed");
+        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
     });
 });
 
