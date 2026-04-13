@@ -217,6 +217,14 @@ function makeMockCheckoutSession(overrides: Record<string, any> = {}) {
 }
 
 describe("PAYMENT.CAPTURE.COMPLETED", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     // DB call sequence for a successful capture:
     // 1. getDataFromDb invoices (handler — fetch invoice for payer info)
     // 2. getDataFromDb invoices (processPaymentWebhook — validate invoice exists)
@@ -329,6 +337,14 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
 });
 
 describe("PAYMENT.CAPTURE.DENIED", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     // DB call sequence for a denied capture:
     // 1. getDataFromDb invoices (handler)
     // 2. getDataFromDb invoices (processPaymentWebhook)
