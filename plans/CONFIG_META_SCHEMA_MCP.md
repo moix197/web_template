@@ -230,3 +230,124 @@ Add entries for `get_config_api` and `validate_config` to the API / Available To
 - `validate_config` on a category deliberately removed from `DashboardContext.tsx` returns an `error` naming the file and providing an exact-line fix.
 - Running the `new-config-category` skill end-to-end on a fresh category leaves `validate_config` in a passing state.
 - `CLAUDE.md` references the skill and both tools as mandatory.
+
+---
+
+## Appendix A — Empirical Survey Results (2026-04-09)
+
+Produced by a fresh survey of all in-scope CategoryConfig files (excludes `home_*.ts`, `aiEmailConfig.ts`, `configs.ts`). This appendix is the authoritative data for D1 — `categoryConfigMetaSchema.ts` must match it exactly.
+
+### A.1 — Top-level key usage
+
+| Key | Count | Example configs | Tier |
+|---|---|---|---|
+| `data` | 41 | addons, weddings, contacts | core |
+| `forms` | 39 | addons, aiContexts, applied_addons | presentation |
+| `itemsTable` | 37 | addons, applied_addons, contacts | presentation |
+| `beforeNew` | 32 | addons, aiContexts, applied_addons | lifecycle |
+| `afterNew` | 22 | applied_addons, applied_plans, interests | lifecycle |
+| `afterUpdate` | 11 | aiEmailDrafts, applied_deliverables, shoot_sessions | lifecycle |
+| `afterDelete` | 11 | applied_addons, comments, interests | lifecycle |
+| `postCreationBehavior` | 10 | addons, contacts, deliverables, plans | ui-extensions |
+| `preventNewItemFromCategoryPage` | 8 | aiContexts, applied_addons, emailIntegrations, interests, shoot_sessions, wedding_videography_tasks, weddings | ui-extensions |
+| `beforeUpdate` | 7 | applied_deliverables, emailIntegrations, applied_plans | lifecycle |
+| `access` | 6 | books, plans, invoices, users | access-control |
+| `visibility` | 5 | shoot_sessions, videography_projects, wedding_videography_tasks, weddings | access-control |
+| `accessMirroring` | 4 | videography_projects, wedding_videography_tasks, weddings, shoot_sessions | access-control |
+| `defaultFilters` | 3 | discardedEmails, incomingEmails | ui-extensions |
+| `views` | 3 | shoot_sessions, videography_projects, wedding_videography_tasks | ui-extensions |
+| `commandPaletteConfig` | 2 | wedding_videography_tasks, weddings | ui-extensions |
+| `filters` | 2 | videography_projects, wedding_videography_tasks | ui-extensions |
+| `statusColors` | 2 | invoices, wedding_videography_tasks | ui-extensions |
+| `createAction` | 1 | emailIntegrations | rare |
+| `endpoints` | 1 | invites | rare |
+| `requireMembershipToUpdate` | 1 | wedding_videography_tasks | access-control |
+| `skipRoleCheckForCreate` | 1 | tenants | access-control |
+| `pdfExtraction` | 1 | videography_projects | rare |
+| `afterPdfExtraction` | 1 | videography_projects | rare |
+| `customActionHooks` | 1 | wedding_videography_tasks | rare |
+
+**Note**: `scopeField` is **not** a top-level key — it lives under `data.scopeField` (see A.2). The plan's §30 reference to it as top-level is incorrect.
+
+**New keys discovered vs. original plan**: `pdfExtraction`, `afterPdfExtraction`, `customActionHooks` — all single-config rare-tier. Must be included in the meta-schema.
+
+### A.2 — `data.*` sub-keys
+
+| Sub-key | Count | Description |
+|---|---|---|
+| `name` | 41 | Unique category identifier (matches filename) |
+| `singularName` | 39 | UI label, singular form |
+| `pluralName` | 39 | UI label, plural form |
+| `icon` | 27 | React icon component (stubbed in MCP loader) |
+| `scope` | 18 | Scope context: `"all"`, `"related"`, `"userOnly"` |
+| `hideFromNav` | 17 | Hide from sidebar navigation |
+| `navOrder` | 11 | Navigation sort order |
+| `navParent` | 7 | Parent nav group key |
+| `navParentDef` | 5 | Inline parent nav definition (label, icon, navOrder) |
+| `model` | 4 | Alternate model name (config/model aliasing) |
+| `configName` | 1 | Alternate config name (discardedEmails) |
+| `menuPosition` | 1 | Menu position override (books) |
+| `scopeField` | 1 | Field to use for scoping (notifications → recipientId) |
+
+### A.3 — `forms.*` phases
+
+| Phase | Count | Notes |
+|---|---|---|
+| `read` | 39 | Canonical; always present when `forms` is present |
+| `create` | 38 | Canonical |
+| `update` | 35 | Canonical |
+| `defaultValues` | 4 | books, paymentMethods, plans, users |
+| `readFull` | 1 | aiEmailDrafts (admin view variant) |
+
+### A.4 — `itemsTable.*` sub-keys
+
+| Sub-key | Count | Description |
+|---|---|---|
+| `values` | 37 | Column definitions array |
+| `indexValueName` | 7 | Index column label |
+| `displayMode` | 6 | `"list"`, `"timeline"`, etc. |
+| `allowDisplayModeToggle` | 6 | User can switch display modes |
+| `groupBy` | 3 | Group by field |
+| `groupOrder` | 3 | Group sort order |
+| `allowGroupToggle` | 2 | User can toggle grouping |
+| `customActions` | 2 | Custom row/toolbar actions |
+| `initialLimit` | 1 | Initial row limit (videography_projects) |
+| `highlight` | 1 | Row highlight rules (applied_deliverables) |
+
+### A.5 — Lifecycle hook `type` enums (empirical)
+
+**`beforeNew`** — `addValue` (28), `preventDuplicateCreate` (2: aiContexts, interests), `validateItemsLimit` (1: filterPresets), `ensureSingleDefault` (1: filterPresets)
+
+**`afterNew`** — `newItem` (18), `newItemsFromArray` (2: applied_plans), `updateItem` (2: applied_plans, videography_projects), `sendNotification` (4: comments, interests, incomingEmails, wedding_videography_tasks), `sendEmail` (2: interests, wedding_videography_tasks), `scheduleJob` (2: incomingEmails, aiEmailDrafts), `broadcastRefetch` (3: memberships, …)
+
+> **Plan correction**: §33 listed `addValue` and `deleteItem` under `afterNew` — not found empirically. Remove from meta-schema.
+
+**`beforeUpdate`** — `addValue` (7), `validateStatusTransition` (1: applied_deliverables)
+
+**`afterUpdate`** — `updateItem` (5), `broadcastRefetch` (5), `scheduleJob` (1: aiEmailDrafts), `atomicVersionCreate` (1: applied_deliverables)
+
+**`afterDelete`** — `deleteItem` (11)
+
+### A.6 — Minimal configs (≤3 top-level keys)
+
+| Config | Keys | Status |
+|---|---|---|
+| `expensesModels` | `data`, `itemsTable` | legit — flagged as exception |
+| `fileSystem` | `data`, `forms` | legit — flagged as exception |
+| `paymentMethods` | `data`, `forms` | legit — flagged as exception |
+| `checkoutSessions` | `data`, `beforeNew`, `forms` | legit |
+| `transactions` | `data`, `itemsTable`, `forms` | legit |
+| `users` | `data`, `access`, `itemsTable`, `forms` | legit (4 keys) |
+
+> **Plan correction**: §34 listed only `expensesModels` and `fileSystem` as minimal exceptions. `paymentMethods` also has only 2 top-level keys and must be excluded from the presentation-tier warning (or the warning must tolerate "has `forms` OR `itemsTable`", which the plan already implies — "missing **both**"). Since `paymentMethods` has `forms`, the existing rule already covers it. No fix needed; noted for completeness.
+
+### A.7 — Advanced hook features (informational, not meta-schema entries)
+
+Frequently-used sub-fields inside hook definitions that the meta-schema should document under the hook sub-key section:
+
+- `triggerFields` (11 configs) — conditional hook execution based on changed fields
+- `condition` (8 configs) — path-based conditional execution
+- `fromDbValues` (15+ configs) — DB lookup + value enrichment
+- `modifiedValues` (5 configs) — field transformations (date rules, slugify)
+- `fieldList` (4 configs) — nested field-array sections in forms
+- `related` (8+ configs) — related-item arrays in update forms

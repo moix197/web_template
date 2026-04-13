@@ -1,8 +1,15 @@
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getConfigs, getConfigByIndustry } from "../loaders/configLoader.js";
 import { withTrustLabel } from "../utils/trustLabel.js";
 import { getRbacRegistry } from "../resources/rbacResources.js";
+import {
+    categoryConfigMetaSchema,
+    type Tier,
+    type MetaSchemaKey,
+} from "../data/categoryConfigMetaSchema.js";
 
 // ---------------------------------------------------------------------------
 // Schema-aware structural diff helpers — O(n) in categories, not recursive
@@ -275,6 +282,244 @@ export function registerConfigTools(server: McpServer): void {
                 "dynamic-import",
                 "medium"
             );
+            return {
+                content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+            };
+        }
+    );
+
+    // -----------------------------------------------------------------------
+    // get_config_api — returns the meta-schema contract for CategoryConfig
+    // -----------------------------------------------------------------------
+    server.tool(
+        "get_config_api",
+        "Get the CategoryConfig meta-schema contract. No args → full summary (all tiers/keys with counts). key → detail for one top-level key (sub-keys, hook enums, examples). tier → all keys in that tier.",
+        {
+            key: z.string().optional().describe("A top-level config key name (e.g. 'beforeNew', 'itemsTable')"),
+            tier: z.enum(["core", "presentation", "lifecycle", "ui-extensions", "access-control", "rare"]).optional().describe("Filter by tier"),
+        },
+        async ({ key, tier }) => {
+            if (key) {
+                const entry = categoryConfigMetaSchema.keys.find((k) => k.name === key);
+                if (!entry) {
+                    return {
+                        content: [{ type: "text", text: JSON.stringify({ error: `Unknown key "${key}". Use get_config_api with no args to list all keys.` }) }],
+                    };
+                }
+                const hookEnum = categoryConfigMetaSchema.hookTypeEnums.find((h) => h.phase === key);
+                const detail = { ...entry, hookTypes: hookEnum?.types ?? null };
+                const payload = withTrustLabel(detail, "static-curated", "high");
+                return {
+                    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+                };
+            }
+
+            if (tier) {
+                const keys = categoryConfigMetaSchema.keys.filter((k) => k.tier === tier);
+                const payload = withTrustLabel({ tier, keys }, "static-curated", "high");
+                return {
+                    content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+                };
+            }
+
+            // No args → summary: all keys grouped by tier, without full sub-key detail
+            const summary = categoryConfigMetaSchema.tiers.map((t) => ({
+                tier: t,
+                keys: categoryConfigMetaSchema.keys
+                    .filter((k) => k.tier === t)
+                    .map(({ name, type, required, usedByCount, description }) => ({
+                        name, type, required, usedByCount, description,
+                    })),
+            }));
+
+            const payload = withTrustLabel(
+                {
+                    version: categoryConfigMetaSchema.version,
+                    surveyDate: categoryConfigMetaSchema.surveyDate,
+                    totalCategoryConfigs: categoryConfigMetaSchema.totalCategoryConfigs,
+                    tierSummary: summary,
+                    hookPhases: categoryConfigMetaSchema.hookTypeEnums.map((h) => h.phase),
+                    registrationTouchpoints: categoryConfigMetaSchema.registrationTouchpoints.map((tp) => ({
+                        id: tp.id,
+                        filePath: tp.filePath,
+                        description: tp.description,
+                        required: tp.required,
+                    })),
+                },
+                "static-curated",
+                "high"
+            );
+            return {
+                content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+            };
+        }
+    );
+
+    // -----------------------------------------------------------------------
+    // validate_config — validates a config category against the meta-schema
+    // -----------------------------------------------------------------------
+
+    // Resolve base path once — __dirname = apps/mcp-server/src/tools
+    const BASE_APP_ROOT = resolve(__dirname, "../../../base-app/src");
+
+    function readTouchpointFile(filePath: string): string {
+        const absolute = resolve(__dirname, "../../../../", filePath);
+        return readFileSync(absolute, "utf-8");
+    }
+
+    type CheckStatus = "ok" | "warning" | "error";
+
+    interface CheckResult {
+        status: CheckStatus;
+        messages: string[];
+    }
+
+    function worstStatus(a: CheckStatus, b: CheckStatus): CheckStatus {
+        const rank: Record<CheckStatus, number> = { ok: 0, warning: 1, error: 2 };
+        return rank[a] >= rank[b] ? a : b;
+    }
+
+    function checkShape(cfg: Record<string, unknown>): CheckResult {
+        const messages: string[] = [];
+        let status: CheckStatus = "ok";
+
+        // Core: data.name, data.singularName, data.pluralName
+        const data = cfg.data as Record<string, unknown> | undefined;
+        if (!data) {
+            messages.push("error: missing top-level 'data' object");
+            return { status: "error", messages };
+        }
+        for (const field of ["name", "singularName", "pluralName"]) {
+            if (!data[field]) {
+                messages.push(`error: missing data.${field}`);
+                status = "error";
+            }
+        }
+
+        // Presentation: warn if both forms AND itemsTable are absent
+        if (!cfg.forms && !cfg.itemsTable) {
+            messages.push("warning: both 'forms' and 'itemsTable' are absent — is this intentional? (legit for minimal configs like expensesModels)");
+            status = worstStatus(status, "warning");
+        }
+
+        // Unknown top-level keys
+        const knownKeys = new Set(categoryConfigMetaSchema.keys.map((k) => k.name));
+        for (const key of Object.keys(cfg)) {
+            if (!knownKeys.has(key)) {
+                messages.push(`warning: unknown top-level key "${key}" — if intentional, add it to categoryConfigMetaSchema.ts`);
+                status = worstStatus(status, "warning");
+            }
+        }
+
+        if (messages.length === 0) messages.push("all shape checks passed");
+        return { status, messages };
+    }
+
+    function checkSubKeys(cfg: Record<string, unknown>): CheckResult {
+        const messages: string[] = [];
+        let status: CheckStatus = "ok";
+
+        // Validate data.* sub-keys
+        const dataSchema = categoryConfigMetaSchema.keys.find((k) => k.name === "data");
+        if (dataSchema?.subKeys && cfg.data && typeof cfg.data === "object") {
+            const knownDataKeys = new Set(dataSchema.subKeys.map((sk) => sk.name));
+            for (const key of Object.keys(cfg.data as Record<string, unknown>)) {
+                if (!knownDataKeys.has(key)) {
+                    messages.push(`warning: unknown data sub-key "${key}" — if intentional, add it to the data.subKeys in categoryConfigMetaSchema.ts`);
+                    status = worstStatus(status, "warning");
+                }
+            }
+        }
+
+        // Validate lifecycle hook types
+        for (const hookEnum of categoryConfigMetaSchema.hookTypeEnums) {
+            const hookArray = cfg[hookEnum.phase];
+            if (!Array.isArray(hookArray)) continue;
+
+            const validTypes = new Set(hookEnum.types.map((t) => t.name));
+            for (const hook of hookArray) {
+                const hookType = (hook as Record<string, unknown>)?.type as string | undefined;
+                if (hookType && !validTypes.has(hookType)) {
+                    messages.push(
+                        `warning: unknown hook type "${hookType}" in ${hookEnum.phase} — valid types: ${[...validTypes].join(", ")}`
+                    );
+                    status = worstStatus(status, "warning");
+                }
+            }
+        }
+
+        if (messages.length === 0) messages.push("all sub-key checks passed");
+        return { status, messages };
+    }
+
+    function checkRegistrations(category: string): CheckResult {
+        const messages: string[] = [];
+        let status: CheckStatus = "ok";
+
+        for (const tp of categoryConfigMetaSchema.registrationTouchpoints) {
+            // models.ts is optional — skip unless there's a clear signal
+            if (tp.id === "models") continue;
+
+            try {
+                const content = readTouchpointFile(tp.filePath);
+                const pattern = tp.grepPattern(category);
+                if (!content.includes(pattern)) {
+                    messages.push(
+                        `error: category "${category}" not registered in ${tp.filePath}\nfix: ${tp.fixSuggestion(category)}`
+                    );
+                    status = "error";
+                }
+            } catch {
+                messages.push(`warning: could not read ${tp.filePath} — skipping registration check`);
+                status = worstStatus(status, "warning");
+            }
+        }
+
+        if (messages.length === 0) messages.push("all registration checks passed");
+        return { status, messages };
+    }
+
+    server.tool(
+        "validate_config",
+        "Validate a config category against the meta-schema. Checks shape (required keys), sub-keys (data fields, hook types), and registration (configs.ts, DashboardContext.tsx, registry.ts). Returns errors/warnings with fix suggestions.",
+        { category: z.string().describe("The config category name to validate (e.g. 'addons', 'weddings')") },
+        async ({ category }) => {
+            const configs = await getConfigs();
+            const cfg = configs[category] as Record<string, unknown> | undefined;
+            if (!cfg) {
+                return {
+                    content: [{
+                        type: "text",
+                        text: JSON.stringify({
+                            error: `Category "${category}" not found in loaded configs. Check that it exists in basicConfigs in configs.ts.`,
+                        }),
+                    }],
+                };
+            }
+
+            const shape = checkShape(cfg);
+            const subKeys = checkSubKeys(cfg);
+            const registrations = checkRegistrations(category);
+
+            const overallStatus: CheckStatus = [shape.status, subKeys.status, registrations.status]
+                .reduce(worstStatus, "ok" as CheckStatus);
+
+            const errors = [shape, subKeys, registrations]
+                .flatMap((c) => c.messages)
+                .filter((m) => m.startsWith("error:")).length;
+            const warnings = [shape, subKeys, registrations]
+                .flatMap((c) => c.messages)
+                .filter((m) => m.startsWith("warning:")).length;
+
+            const result = {
+                category,
+                shape: "category" as const,
+                overallStatus,
+                checks: { shape, subKeys, registrations },
+                summary: { errors, warnings },
+            };
+
+            const payload = withTrustLabel(result, "static-curated", "high");
             return {
                 content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
             };
