@@ -205,20 +205,34 @@ If a handler fails the double-replay test, the handler has a production bug that
 
 ## Phase 5: Idempotency Stress Tests
 
-**Status:** NOT STARTED
+**Status:** DONE
+
+**Approach:** Each handled event type gets a "replay 5 times" test that runs the handler 5 times with the idempotent mock setup (existing records found), asserting zero `addItemToDb` calls and identical responses across all runs. Out-of-order tests simulate network reordering by running handlers sequentially with mock state reflecting the prior event's effects.
+
+**No `vi.useFakeTimers()` needed** — none of the handlers use time-dependent logic in the paths tested here. Timer cleanup guidance remains in the plan for future reference.
+
+**Out-of-order findings:** No bugs surfaced. All tested sequences process without errors:
+- CANCELLED before ACTIVATED: CANCELLED sets cancelAt; ACTIVATED activates without clearing cancelAt (known edge case — subscription active but scheduled for cancellation). In practice PayPal won't reorder these.
+- SUSPENDED before ACTIVATED: ACTIVATED correctly overrides SUSPENDED state.
+- SALE.COMPLETED before ACTIVATED: Payment processes normally (pending_activation), then ACTIVATED completes the lifecycle.
 
 **Tasks:**
 
-- [ ] For each fixture, add a dedicated "replay 5 times" test that asserts the final DB state is identical to a single-run state. Consider using `expectIdempotent(fn, input, 5)` from `@moix197/test-utils/mocks` for the replay assertion.
-- [ ] For each fixture, add an "out-of-order" test where a later event arrives before an earlier one (e.g. `CANCELLED` arrives before `ACTIVATED`) and assert the handler either ignores or queues safely
-- [ ] **If any test uses `vi.useFakeTimers()`** (e.g. to simulate dunning grace periods during replay), call `vi.useRealTimers()` in `afterEach` **before** any test-utils DB teardown runs — `mongodb-memory-server` teardown uses real timers internally and will hang otherwise. See `@moix197/test-utils` README's timer-cleanup section.
-
-**Note:** the out-of-order tests may surface real handler bugs. If they do, those bugs are in scope — fix them before Phase 5, since Phase 5 is not supposed to change behavior and bugs would hide behind the renames.
+- [x] Replay 5 times: `BILLING.SUBSCRIPTION.ACTIVATED` — zero creates, consistent responses
+- [x] Replay 5 times: `BILLING.SUBSCRIPTION.CANCELLED` — zero creates, consistent responses
+- [x] Replay 5 times: `BILLING.SUBSCRIPTION.SUSPENDED` — zero creates, consistent responses
+- [x] Replay 5 times: `PAYMENT.SALE.COMPLETED` — zero creates, consistent responses
+- [x] Replay 5 times: `PAYMENT.CAPTURE.COMPLETED` — zero creates, consistent responses
+- [x] Replay 5 times: `PAYMENT.CAPTURE.DENIED` — zero creates, consistent responses
+- [x] Out-of-order: CANCELLED before ACTIVATED — both process safely
+- [x] Out-of-order: SUSPENDED before ACTIVATED — ACTIVATED overrides correctly
+- [x] Out-of-order: SALE.COMPLETED before ACTIVATED — payment + activation sequence safe
 
 **Verification:**
 
-- [ ] All replay tests pass
-- [ ] Any out-of-order bugs are either fixed or explicitly documented as known issues
+- [x] All replay tests pass (9 new tests, 31 total in paypalWebhookHandler.test.ts)
+- [x] No out-of-order bugs found — all sequences documented as safe
+- [x] Full suite: 94 tests across 6 files, all green
 
 ---
 

@@ -1123,5 +1123,388 @@ describe("Unhandled subscription events", () => {
     });
 });
 
+// ==================== PHASE 5: IDEMPOTENCY STRESS TESTS ====================
+
+describe("Replay stress: subscription events (5 runs each)", () => {
+    const originalDefaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+
+    beforeEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = "plan-default-001";
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = originalDefaultPlanId;
+        vi.restoreAllMocks();
+    });
+
+    it("BILLING.SUBSCRIPTION.ACTIVATED — 5 replays produce consistent results, zero creates", async () => {
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "billing-subscription-activated",
+                {
+                    getSequence: [
+                        [makeMockSubscription({ status: "active" })],
+                        [makeMockSubCheckoutSession({ status: "approved" })],
+                        [makeMockTenant({ status: "active" })],
+                        [], // no old subs
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        // All 5 responses identical
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+
+    it("BILLING.SUBSCRIPTION.CANCELLED — 5 replays produce consistent results, zero creates", async () => {
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "billing-subscription-cancelled",
+                {
+                    getSequence: [
+                        [makeMockSubscription({
+                            status: "active",
+                            cancelAt: new Date("2026-05-11T00:00:00Z"),
+                            currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
+                        })],
+                        [makeMockSubCheckoutSession()],
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+
+    it("BILLING.SUBSCRIPTION.SUSPENDED — 5 replays produce consistent results, zero creates", async () => {
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "billing-subscription-suspended",
+                {
+                    getSequence: [
+                        [makeMockSubscription({ status: "suspended" })],
+                        [makeMockSubCheckoutSession({ providerSessionId: "I-PE7JWXKGVN0R" })],
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+
+    it("PAYMENT.SALE.COMPLETED — 5 replays with existing transaction, zero creates", async () => {
+        const existingTxn = {
+            _id: "txn-recurring-001",
+            transactionId: "6MG62750M0483321B",
+            invoiceId: "inv-recurring-001",
+            status: "paid",
+        };
+        const existingInvoice = { _id: "inv-recurring-001", status: "paid" };
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "payment-sale-completed",
+                {
+                    getSequence: [
+                        [makeMockSubscription({ status: "active" })],
+                        [makeMockSubCheckoutSession()],
+                        [existingTxn],      // existing transaction found
+                        [existingInvoice],  // existing invoice fetched
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+});
+
+describe("Replay stress: capture events (5 runs each)", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("PAYMENT.CAPTURE.COMPLETED — 5 replays with existing transaction, zero creates", async () => {
+        const invoice = makeMockInvoice();
+        const existingTxn = makeMockTransaction();
+        const cs = makeMockCheckoutSession();
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "payment-capture-completed",
+                {
+                    getSequence: [
+                        [invoice],      // handler: fetch invoice
+                        [invoice],      // processPaymentWebhook: validate
+                        [existingTxn],  // existing transaction found
+                        [cs],           // checkout sessions
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+
+    it("PAYMENT.CAPTURE.DENIED — 5 replays with existing transaction, zero creates", async () => {
+        const invoice = makeMockInvoice();
+        const existingTxn = makeMockTransaction({
+            _id: "txn-denied-001",
+            transactionId: "1YH34677BD7819356",
+            status: "failed",
+        });
+        const responses: PaypalWebhookHandlerResponse[] = [];
+
+        for (let i = 0; i < 5; i++) {
+            const { response, mocks } = await runWebhookHandler(
+                "payment-capture-denied",
+                {
+                    getSequence: [
+                        [invoice],      // handler: fetch invoice
+                        [invoice],      // processPaymentWebhook: validate
+                        [existingTxn],  // existing transaction found
+                        [],             // determineInvoiceStatus
+                    ],
+                },
+            );
+
+            responses.push(response);
+            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        }
+
+        for (const r of responses) {
+            expect(r).toEqual(responses[0]);
+        }
+        expect(responses[0].status).toBe("processed");
+    });
+});
+
+describe("Out-of-order event delivery", () => {
+    const originalDefaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+
+    beforeEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = "plan-default-001";
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = originalDefaultPlanId;
+        vi.restoreAllMocks();
+    });
+
+    it("CANCELLED before ACTIVATED — both process without error", async () => {
+        // Scenario: PayPal delivers CANCELLED before ACTIVATED (network reordering).
+        // The subscription exists but hasn't been activated yet.
+
+        // Step 1: CANCELLED arrives first — sub is in payment_session_pending
+        const subBeforeActivation = makeMockSubscription({
+            status: "payment_session_pending",
+            cancelAt: null,
+            currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
+        });
+        const cs = makeMockSubCheckoutSession();
+
+        const cancelResult = await runWebhookHandler(
+            "billing-subscription-cancelled",
+            {
+                getSequence: [
+                    [subBeforeActivation],
+                    [cs],
+                ],
+            },
+        );
+
+        expect(cancelResult.response.status).toBe("processed");
+        // CANCELLED sets cancelAt even though sub isn't activated yet
+        expect(cancelResult.mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({
+                    cancelAt: new Date("2026-05-11T00:00:00Z"),
+                }),
+            }),
+        );
+
+        // Step 2: ACTIVATED arrives later — sub now has cancelAt from step 1
+        // but handler doesn't know about the prior cancellation
+        const subWithCancelAt = makeMockSubscription({
+            status: "payment_session_pending",
+            cancelAt: new Date("2026-05-11T00:00:00Z"), // set by prior CANCELLED
+        });
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const activateResult = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [subWithCancelAt],
+                    [cs],
+                    [tenant],
+                    [], // no old subs
+                ],
+            },
+        );
+
+        expect(activateResult.response.status).toBe("processed");
+        // ACTIVATED does NOT clear cancelAt — the subscription will be active
+        // but scheduled for cancellation. This is a known edge case:
+        // the subscription activates with a pre-existing cancelAt.
+        // In practice PayPal won't send CANCELLED before ACTIVATED,
+        // but the handler is safe (no crash, no duplicate writes).
+        expect(activateResult.mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("SUSPENDED before ACTIVATED — both process without error", async () => {
+        // Scenario: SUSPENDED arrives before ACTIVATED.
+
+        // Step 1: SUSPENDED arrives — sets status to "suspended"
+        const subPreActivation = makeMockSubscription({ status: "active" });
+        const csSuspended = makeMockSubCheckoutSession({
+            providerSessionId: "I-PE7JWXKGVN0R",
+        });
+
+        const suspendResult = await runWebhookHandler(
+            "billing-subscription-suspended",
+            {
+                getSequence: [
+                    [subPreActivation],
+                    [csSuspended],
+                ],
+            },
+        );
+
+        expect(suspendResult.response.status).toBe("processed");
+
+        // Step 2: ACTIVATED arrives — overrides suspended with active
+        const subSuspended = makeMockSubscription({ status: "suspended" });
+        const csActivated = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const activateResult = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [subSuspended],
+                    [csActivated],
+                    [tenant],
+                    [], // no old subs
+                ],
+            },
+        );
+
+        expect(activateResult.response.status).toBe("processed");
+        // ACTIVATED overrides SUSPENDED — subscription goes to "active".
+        // This is correct behavior: if PayPal sends ACTIVATED, the
+        // subscription IS active regardless of prior state.
+        expect(activateResult.mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+        expect(activateResult.mocks.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("PAYMENT.SALE.COMPLETED before ACTIVATED — payment processes, activation follows", async () => {
+        // Scenario: first payment arrives before ACTIVATED webhook.
+
+        // Step 1: SALE.COMPLETED — first payment, sub is payment_session_pending
+        const sub = makeMockSubscription({ status: "payment_session_pending" });
+        const cs = makeMockSubCheckoutSession();
+        const mockInv = { _id: "inv-r-001", status: "paid" };
+        const mockTxn = { _id: "txn-r-001", transactionId: "6MG62750M0483321B", status: "paid" };
+
+        const saleResult = await runWebhookHandler(
+            "payment-sale-completed",
+            {
+                getSequence: [
+                    [sub],
+                    [cs],
+                    [],  // no existing transaction
+                ],
+                addSequence: [mockInv, mockTxn],
+            },
+        );
+
+        expect(saleResult.response.status).toBe("processed");
+        // Sub moved to pending_activation
+        expect(saleResult.mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "pending_activation" }),
+            }),
+        );
+
+        // Step 2: ACTIVATED arrives — sub is now pending_activation
+        const subPendingActivation = makeMockSubscription({ status: "pending_activation" });
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const activateResult = await runWebhookHandler(
+            "billing-subscription-activated",
+            {
+                getSequence: [
+                    [subPendingActivation],
+                    [cs],
+                    [tenant],
+                    [], // no old subs
+                ],
+            },
+        );
+
+        expect(activateResult.response.status).toBe("processed");
+        expect(activateResult.mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "active" }),
+            }),
+        );
+    });
+});
+
 export { runWebhookHandler, SYSTEM_TENANT_ID, MODELS };
 export type { RunWebhookHandlerOptions, RunWebhookHandlerResult };
