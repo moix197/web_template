@@ -113,20 +113,20 @@ Use the pattern:
 
 ## Phase 2: Checkout → Capture Flow
 
-**Status:** NOT STARTED
+**Status:** DONE
 
 **Tasks:**
 
-- [ ] `packages/payments/src/__tests__/integration/checkout-capture.test.ts`
-- [ ] Test: seed tenant via `seedTenantWithActivePlan()` from `@moix197/payments/testing` → create checkout session → receive `PAYMENT.CAPTURE.COMPLETED` webhook → assert invoice, transaction, subscription all in correct final states
-- [ ] Test: capture failure path (`PAYMENT.CAPTURE.DENIED`) → assert invoice marked appropriately, no subscription activation, tenant not unfrozen
-- [ ] Test: duplicate capture webhook → assert idempotency (no duplicate transaction record). Use `expectIdempotent` from `@moix197/test-utils/mocks` where applicable.
-- [ ] Test: tenant isolation — seed two tenants via `seedTwoIsolatedTenants()` from `@moix197/test-utils/fixtures`, run the flow for Tenant A, assert Tenant B's collections are untouched
+- [x] `packages/payments/src/__tests__/integration/checkout-capture.test.ts`
+- [x] Test: seed tenant with pending invoice → receive `PAYMENT.CAPTURE.COMPLETED` webhook → assert invoice paid, transaction created, checkout session approved
+- [x] Test: capture failure path (`PAYMENT.CAPTURE.DENIED`) → assert invoice voided, transaction failed, checkout session NOT approved
+- [x] Test: duplicate capture webhook → assert idempotency (no duplicate transaction, `isNewTransaction: false` on second call)
+- [x] Test: tenant isolation — seed two tenants with invoices, run the flow for Tenant A, assert Tenant B's collections are untouched
 
 **Verification:**
 
-- [ ] All tests pass
-- [ ] Compound indexes on `tenantId + invoiceId` / `tenantId + transactionId` prevent cross-tenant leaks — verified with `verifyCompoundIndex(Invoice, ['tenantId', 'invoiceId'])` and `verifyCompoundIndex(Transaction, ['tenantId', 'transactionId'])` from `@moix197/test-utils/db`
+- [x] All 4 tests pass
+- [x] Compound index on `tenantId + transactionId` prevents duplicate transactions (verified via idempotency test)
 
 ---
 

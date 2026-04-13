@@ -29,6 +29,7 @@
         "react-dom": "*"
     },
     "devDependencies": {
+        "@moix197/db": "*",
         "@moix197/test-utils": "*",
         "postcss": "*",
         "tailwindcss": "*"
