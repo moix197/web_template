@@ -48,10 +48,13 @@ ENV NODE_ENV=production
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 realtime
 
-# Copy built files and dependencies
-COPY --from=builder --chown=realtime:nodejs /app/node_modules ./node_modules
+# Install production dependencies fresh (avoids workspace hoisting conflicts
+# where root node_modules has cookie@0.7.x from express instead of cookie@1.x)
+COPY --from=builder /app/packages/realtime-server/package.json ./package.json
+RUN npm install --omit=dev
+
+# Copy built JavaScript
 COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/dist ./dist
-COPY --from=builder --chown=realtime:nodejs /app/packages/realtime-server/package.json ./package.json
 
 # Switch to non-root user
 USER realtime

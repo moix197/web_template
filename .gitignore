@@ -52,3 +52,8 @@ poc/
 
 # npm audit snapshots (temporary, never commit)
 audit-*.json
+
+# Server-side deploy wrapper scripts — kept local only, never push.
+# These live at /usr/local/bin/deploy-*.sh on the production server.
+# Exposing them reveals server paths, usernames, and deploy flow.
+scripts/server/
