@@ -118,19 +118,17 @@ If a handler fails the double-replay test, the handler has a production bug that
 
 ## Phase 2: Handler Test Harness
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (extraction done, test harness pending)
 
 **Tasks:**
 
-- [ ] Create `apps/base-app/src/app/api/webhooks/paypal/__tests__/route.test.ts` (or the nearest testable location — may need to extract the handler from the route wrapper if it's not currently testable)
-- [ ] Build a `runWebhookHandler(fixture)` test helper that:
+- [x] Extract the handler from the route wrapper into a testable function — `processPaypalWebhookEvent(params, deps)` in `packages/payments/src/helpers/paypalWebhookHandler.ts`. Route is now a thin HTTP/verification wrapper that delegates to the handler with real deps. Zero business logic changes.
+- [x] Bypass signature verification in tests — no longer needed. The extracted handler receives a pre-verified event; signature verification stays in the route. Tests call the handler directly.
+- [ ] Create `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` with a `runWebhookHandler(fixture)` test helper that:
   - Loads the fixture via `loadPaypalFixture` **from `@moix197/payments/testing`** (NOT from `@moix197/test-utils/paypal` — that subpath does not exist)
   - Builds DB mocks via `makeDbMocks` from `@moix197/test-utils/mocks` (covers all 4 DB functions: get/add/update/delete)
-  - Invokes the handler with the fixture as input
+  - Invokes `processPaypalWebhookEvent` with the fixture as input
   - Returns the mock call history for assertions (use `getLastCallArg` / `expectCalledWith` from `@moix197/test-utils/mocks` for clearer semantics)
-- [ ] Bypass signature verification in tests (the handler must expose a way to skip it in test mode, OR the test must mock the verifier)
-
-**Note:** if extracting the handler from the route wrapper is required, that extraction is in scope for this plan — but keep it minimal. No business logic changes, only move the pure handler into a testable function.
 
 **Verification:**
 

@@ -13,6 +13,9 @@ export * from "./src/providers/paypal";
 // Payment helpers (use @moix197/db/server)
 export * from "./src/helpers";
 
+// PayPal webhook handler (extracted for testability)
+export * from "./src/helpers/paypalWebhookHandler";
+
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";
 
