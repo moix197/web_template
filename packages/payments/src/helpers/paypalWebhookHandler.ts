@@ -91,6 +91,62 @@ export async function processPaypalWebhookEvent(
     deps: PaypalWebhookHandlerDeps,
 ): Promise<PaypalWebhookHandlerResponse> {
     const { event: webhookEvent, systemTenantId, models } = params;
+    const { addItemToDb, updateItemFromDb } = deps;
+
+    // Event-level dedup: insert a WebhookEvent record keyed by
+    // (tenantId, provider, providerEventId). A duplicate-key error means
+    // this event has already been processed — short-circuit.
+    let webhookEventRecord: any;
+    try {
+        webhookEventRecord = await addItemToDb({
+            category: "webhookEvents",
+            data: {
+                provider: "paypal",
+                providerEventId: webhookEvent.id,
+                eventType: webhookEvent.event_type,
+                processedAt: new Date(),
+                resultStatus: "processing",
+                tenantId: systemTenantId,
+            },
+            models,
+        });
+    } catch (err: any) {
+        if (err?.code === 11000) {
+            return { status: "already_processed" };
+        }
+        throw err;
+    }
+
+    const markWebhookEvent = async (resultStatus: "success" | "failed") => {
+        if (!webhookEventRecord?._id) return;
+        try {
+            await updateItemFromDb({
+                category: "webhookEvents",
+                id: webhookEventRecord._id.toString(),
+                data: { resultStatus },
+                models,
+            });
+        } catch {
+            // Best-effort bookkeeping — never block the webhook response
+            // on a failure to update the dedup record.
+        }
+    };
+
+    try {
+        const result = await processPaypalWebhookEventInner(params, deps);
+        await markWebhookEvent("success");
+        return result;
+    } catch (err) {
+        await markWebhookEvent("failed");
+        throw err;
+    }
+}
+
+async function processPaypalWebhookEventInner(
+    params: PaypalWebhookHandlerParams,
+    deps: PaypalWebhookHandlerDeps,
+): Promise<PaypalWebhookHandlerResponse> {
+    const { event: webhookEvent, systemTenantId, models } = params;
     const {
         getDataFromDb,
         addItemToDb,
