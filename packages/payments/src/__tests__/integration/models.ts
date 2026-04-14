@@ -10,7 +10,7 @@
  * failing, that's the signal to add it here too.
  */
 import mongoose, { Schema, Types } from "mongoose";
-import { PaymentStatusValues } from "@moix197/helpers";
+import { PaymentStatusValues, LifecycleStatusValues } from "@moix197/helpers";
 import { getNextSeqId } from "@moix197/db";
 
 // ==================== Counter (for seqId generation) ====================
@@ -106,6 +106,116 @@ const CheckoutSessionSchema = new Schema(
 );
 CheckoutSessionSchema.index({ tenantId: 1, targetId: 1, status: 1 });
 
+// ==================== Tenant ====================
+
+const TenantSchema = new Schema(
+    {
+        name: { type: String, required: true },
+        slug: { type: String, required: true, lowercase: true, trim: true },
+        isSystem: { type: Boolean, default: false },
+        industry: {
+            type: String,
+            required: true,
+            enum: ["weddings", "gyms", "system", "lovebooks", "custom"],
+        },
+        plan: { type: String, default: "starter" },
+        status: { type: String, enum: LifecycleStatusValues, default: "active" },
+    },
+    { timestamps: true },
+);
+TenantSchema.index({ slug: 1 }, { unique: true });
+
+// ==================== Plan ====================
+
+const PlanSchema = new Schema(
+    {
+        tenantId: { type: Types.ObjectId, ref: "Tenant", default: null, index: true },
+        seqId: { type: Number, required: true, index: true },
+        code: { type: String, required: true },
+        name: { type: String, required: true },
+        price: { type: Number, required: true },
+        currency: { type: String, default: "USD" },
+        interval: {
+            type: String,
+            enum: ["once", "unit", "hour", "month", "year", "unlimited"],
+            default: "month",
+        },
+        intervalCount: { type: Number, default: 1 },
+        status: { type: String, enum: LifecycleStatusValues, default: "active" },
+        ownerType: { type: String, enum: ["system", "tenant"], default: "tenant" },
+        targetType: { type: String, enum: ["tenant", "user", "customer"], default: "tenant" },
+        entitlements: [{ type: String }],
+        limits: { type: Schema.Types.Mixed, default: () => ({}) },
+    },
+    { timestamps: true },
+);
+PlanSchema.index({ ownerType: 1, tenantId: 1, code: 1 }, { unique: true });
+
+// ==================== Subscription ====================
+
+const SubscriptionSchema = new Schema(
+    {
+        tenantId: { type: Types.ObjectId, ref: "Tenant", required: true, index: true },
+        parentModel: { type: String, required: true, enum: ["Tenant", "Project"] },
+        ownerType: {
+            type: String,
+            required: true,
+            enum: ["tenant", "user", "customer"],
+            default: "customer",
+        },
+        parent_id: {
+            type: Types.ObjectId,
+            required: true,
+            refPath: "parentModel",
+            index: true,
+        },
+        planId: { type: Types.ObjectId, ref: "Plan", required: true, index: true },
+        planName: { type: String, required: true },
+        price: { type: Number, required: true, default: 0 },
+        currency: { type: String, default: "USD" },
+        interval: {
+            type: String,
+            enum: ["day", "week", "month", "year", "unlimited"],
+            default: "month",
+            required: true,
+        },
+        intervalCount: { type: Number, default: 1 },
+        meta: { type: Schema.Types.Mixed, default: () => ({}) },
+        billingAccountCustomerId: {
+            type: Types.ObjectId,
+            ref: "Customer",
+            required: true,
+            index: true,
+        },
+        billToDisplay: { name: String, email: String, phone: String },
+        status: {
+            type: String,
+            enum: [
+                "active",
+                "pending",
+                "payment_session_pending",
+                "pending_activation",
+                "paused",
+                "cancelled",
+                "scheduled",
+                "expired",
+            ],
+            default: "pending",
+            index: true,
+        },
+        startAt: { type: Date, default: Date.now },
+        cancelAt: { type: Date, default: null },
+        lastBilledAt: { type: Date, default: null },
+        currentPeriodStart: { type: Date, default: Date.now },
+        currentPeriodEnd: { type: Date },
+    },
+    { timestamps: true },
+);
+SubscriptionSchema.index(
+    { tenantId: 1, parentModel: 1, parent_id: 1 },
+    { unique: true, partialFilterExpression: { status: "active" } },
+);
+
 // ==================== Model registration ====================
 
 function getOrCreate(name: string, schema: Schema) {
@@ -113,12 +223,10 @@ function getOrCreate(name: string, schema: Schema) {
 }
 
 const CounterModel = getOrCreate("Counter", CounterSchema);
-const InvoiceModel = getOrCreate("Invoice", InvoiceSchema);
-const TransactionModel = getOrCreate("Transaction", TransactionSchema);
-const CheckoutSessionModel = getOrCreate("CheckoutSession", CheckoutSessionSchema);
 
-// Wire the Invoice pre-validate hook for seqId auto-generation.
-// Must happen after model registration so Counter is available.
+// Wire the Invoice pre-validate hook BEFORE compiling the Invoice model so
+// Mongoose registers it on the resulting model. Counter must be compiled
+// first so `getNextSeqId` can reach it by reference.
 InvoiceSchema.pre("validate", async function (next) {
     try {
         if (this.isNew && !this.seqId) {
@@ -135,6 +243,13 @@ InvoiceSchema.pre("validate", async function (next) {
     }
 });
 
+const InvoiceModel = getOrCreate("Invoice", InvoiceSchema);
+const TransactionModel = getOrCreate("Transaction", TransactionSchema);
+const CheckoutSessionModel = getOrCreate("CheckoutSession", CheckoutSessionSchema);
+const TenantModel = getOrCreate("Tenant", TenantSchema);
+const PlanModel = getOrCreate("Plan", PlanSchema);
+const SubscriptionModel = getOrCreate("Subscription", SubscriptionSchema);
+
 /**
  * The models map passed to DB functions as the `models` parameter.
  * Shape: `{ [category]: mongoose.Model }` — same as `basicModels` in
@@ -145,6 +260,17 @@ export const paymentModels = {
     invoices: InvoiceModel,
     transactions: TransactionModel,
     checkoutSessions: CheckoutSessionModel,
+    tenants: TenantModel,
+    plans: PlanModel,
+    subscriptions: SubscriptionModel,
 };
 
-export { CounterModel, InvoiceModel, TransactionModel, CheckoutSessionModel };
+export {
+    CounterModel,
+    InvoiceModel,
+    TransactionModel,
+    CheckoutSessionModel,
+    TenantModel,
+    PlanModel,
+    SubscriptionModel,
+};
