@@ -34,7 +34,7 @@ const InviteSchema = new Schema<InviteDoc>(
             default: "pending",
             index: true,
         },
-        expiresAt: { type: Date, required: true, index: true },
+        expiresAt: { type: Date, required: true },
         createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
         createdByDisplay: { name: String, email: String },
     },
@@ -43,6 +43,7 @@ const InviteSchema = new Schema<InviteDoc>(
 
 // Compound index for atomic pending-invite lookups by tenant + email
 InviteSchema.index({ tenantId: 1, account: 1, status: 1 });
+InviteSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const Invite = models.Invite || model<InviteDoc>("Invite", InviteSchema);
 
