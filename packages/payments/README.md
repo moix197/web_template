@@ -452,6 +452,86 @@ If step 3 fails: the payment was captured by PayPal, the Transaction exists in D
 
 ---
 
+## Testing
+
+Two tiers of tests live in this package:
+
+| Tier | Location | Runner | Purpose |
+|---|---|---|---|
+| **Unit** | `src/__tests__/*.test.ts` | `npm test` | Pure helpers + DI-mocked handler logic (periods, proration, subscription math, `paypalWebhookHandler` with mocked DB). |
+| **Integration** | `src/__tests__/integration/*.test.ts` | `npm run test:integration` | Full stack against `mongodb-memory-server` — real models, real lifecycle hooks, real compound indexes, real `@moix197/db` CRUD. |
+
+Integration tests use a separate Vitest config (`vitest.integration.config.ts`) so the default `npm test` stays fast. The in-memory Mongo binary downloads once on first run (~600 MB); the config sets a 60s `hookTimeout` to absorb it.
+
+### Integration harness
+
+Each integration test file calls `useIntegrationDb()` from `src/__tests__/integration/setup.ts`. That helper wires `beforeAll` / `afterAll` / `beforeEach` hooks that:
+
+1. Boot `mongodb-memory-server` and connect mongoose (once per file).
+2. Point `@moix197/db` at the in-memory instance via `setDatabaseConfig("test")` + `DB_CONN_STRING`.
+3. Clear every collection between tests (no server restart — fast).
+4. Restore real timers in teardown (fake timers leak the Mongo child process — see `@moix197/test-utils` README, "Timer cleanup order").
+
+Models used by the tests are re-declared in `src/__tests__/integration/models.ts` with the **minimum shape and indexes** the production models have. This avoids a cross-package dependency on `apps/base-app/src/data/models/` while still exercising the compound-index and lifecycle contracts that matter.
+
+### What's covered
+
+| Test file | Flow |
+|---|---|
+| `smoke.test.ts` | Harness sanity — connect, insert, clear, compound-index verification. |
+| `checkout-capture.test.ts` | Pending invoice → `PAYMENT.CAPTURE.COMPLETED` webhook → invoice paid + transaction created + checkout session approved. Idempotency on replay. Tenant isolation. |
+| `subscription-lifecycle.test.ts` | `BILLING.SUBSCRIPTION.ACTIVATED` → `PAYMENT.SALE.COMPLETED` renewal → cancel/suspend. Verifies unique partial index on `{tenantId, parentModel, parent_id}` where `status: "active"`. One test is `it.skip` with a TODO — see **Known integration-test findings** below. |
+| `edge-cases.test.ts` | Malformed `custom_id`, missing invoice, unhandled event types return `{ status: "ignored" }` with no DB writes. |
+
+### Running
+
+```bash
+# From repo root or packages/payments
+npm run test:integration -w @moix197/payments        # full integration suite
+npm run test:integration -- smoke                    # single file
+npm test -w @moix197/payments                        # unit tests only (fast)
+```
+
+### Writing a new integration test
+
+Copy the closest existing file (`checkout-capture.test.ts` for webhook-driven flows, `subscription-lifecycle.test.ts` for multi-step state transitions, `edge-cases.test.ts` for rejection paths). Every new test **must**:
+
+- Call `useIntegrationDb()` at the top of the `describe` block.
+- Seed data through the scenario builders in `@moix197/payments/testing` (`seedTenantWithActivePlan`, `seedTenantWithPendingInvoice`). Don't hand-roll IDs — factories wire `tenantId` / `planId` / `parent_id` consistently.
+- Include a **tenant isolation** assertion: seed two tenants via `seedTwoIsolatedTenants` from `@moix197/test-utils/fixtures`, dispatch a webhook for tenant A, assert tenant B's collections are unchanged.
+- Include an **idempotency** assertion for any write: replay the same webhook payload and assert the second run makes no additional writes.
+- Use status strings from `@moix197/helpers/statusTypes` — never invent strings like `"complete"` or `"succeeded"`.
+
+### Known integration-test findings
+
+These were discovered by the integration suite and are the reason the suite exists:
+
+- **Subscription handler ordering bug** — `paypalWebhookHandler.ts` activates the new subscription **before** cancelling the previously-active one, momentarily violating the unique partial index `{tenantId, parentModel, parent_id}` where `status: "active"`. The "cancels previously-active subscriptions" test is marked `it.skip` with a TODO. Re-enable after reordering (cancel old → activate new).
+- **Refund events are unrouted** — `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.REFUND.COMPLETED` all fall through to the "only process capture events" branch and return `{ status: "ignored" }`. `edge-cases.test.ts` freezes that behaviour so we notice when someone starts routing them. No refund integration test will exist until the handler actually writes something.
+- **Missing compound indexes** — tracked separately in `packages/payments/MISSING_INDEXES_PLAN.md`. `verifyCompoundIndex` from `@moix197/test-utils/db` is the primitive used to catch regressions once the indexes are added.
+
+### `@moix197/payments/testing` — test-only subpath
+
+This subpath is **devDependency-only** and reads fixtures from disk, so it must never be imported from production code.
+
+| Export | Kind | Purpose |
+|---|---|---|
+| `loadPaypalFixture(name)` | function | Load a PayPal webhook fixture by filename (with or without `.json`). |
+| `listPaypalFixtures()` | function | List every fixture name under `src/__tests__/paypal-fixtures/`. |
+| `makePlan(overrides?)` | factory | Minimal `TestPlan` with deterministic seqId, fresh ObjectId. |
+| `makeInvoice(overrides?)` | factory | Minimal `TestInvoice` (`kind: "one_time"`, `status: "pending"` by default). |
+| `makeTransaction(overrides?)` | factory | Minimal `TestTransaction`. |
+| `makeSubscription(overrides?)` | factory | Minimal `TestSubscription` (`status: "active"`, `parentModel: "Tenant"` by default). |
+| `seedTenantWithActivePlan(overrides?)` | scenario | Returns `{ tenant, userTenant, plan, subscription }` with all IDs wired. |
+| `seedTenantWithPendingInvoice(overrides?)` | scenario | Returns `{ tenant, userTenant, invoice }` with `invoice.tenantId === tenant._id`. |
+| `__resetPaymentCounters()` | test helper | Resets `seqId` counters when a test needs deterministic codes. |
+
+Type exports: `TestPlan`, `TestInvoice`, `TestTransaction`, `TestSubscription`, `TenantWithActivePlan`, `TenantWithPendingInvoice`.
+
+Generic cross-cutting primitives (`setupTestDb`, `clearCollections`, `verifyCompoundIndex`, `makeTenant`, `makeUserTenant`, `seedTwoIsolatedTenants`, `loadJsonFixture`) live in `@moix197/test-utils` — see that package's README for the full contract and the agnosticism rule that keeps payment-specific helpers out of it.
+
+---
+
 ## Security Principles
 
 1. **Frontend sends ONLY IDs** — planId, merchantAccountId. Never amounts or prices.
