@@ -173,7 +173,7 @@ Deferred until the refund handlers are implemented. See **Deferred / Missing Cov
 
 ## Phase 5: Edge Cases and Safety Nets
 
-**Status:** DONE (partial — one task deferred, see below)
+**Status:** DONE for everything the current harness can reach. One task — "lifecycle hook throws mid-flow" — is **SKIPPED, not accepted**: it requires test-harness work we still owe. Tracked in the new **Follow-up work owed** section below and in **Deferred / Missing Coverage**.
 
 **Tasks:**
 
@@ -182,8 +182,12 @@ Deferred until the refund handlers are implemented. See **Deferred / Missing Cov
 - [x] Test: webhook for an invoice that doesn't exist → returns `{ status: "error", "Invoice not found" }`, no orphan transaction
 - [x] Test: cross-tenant guard — invoice exists under Tenant A but webhook references Tenant B → "Invoice not found", Tenant A's invoice untouched
 - [x] Test: two concurrent identical captures (`Promise.allSettled`) → exactly one transaction row (unique compound index `{tenantId, transactionId}` is the enforcer), invoice has one transaction ref, status `"paid"`
-- [ ] Test: "lifecycle hook throws mid-flow" — **deferred**, see **Deferred / Missing Coverage → Lifecycle-hook-throws mid-flow**. Our integration harness uses bare Mongoose models without the config-driven `beforeNew`/`afterNew` engine, so there is no hook to throw.
-- [ ] Test: "webhook arrives for a tenant that no longer exists" on the capture path — **not applicable**, the capture branch never reads the Tenant collection; only the subscription-activation branch does, and that path already tolerates missing tenants via `updateTenantStatusFromPlan` (logs, returns `{ updated: false, error: "Tenant not found" }`). A dedicated test here would be mostly testing the helper, which is already covered by its unit tests.
+- [ ] **SKIPPED — NEEDS FOLLOW-UP.** Test: "lifecycle hook throws mid-flow". Our integration harness uses bare Mongoose models without the config-driven `beforeNew`/`afterNew` engine, so there is no hook to throw. This is a real coverage gap we need to fix — see **Follow-up work owed** below and **Deferred / Missing Coverage → Lifecycle-hook-throws mid-flow** for the full re-activation plan.
+- [x] N/A — "webhook arrives for a tenant that no longer exists" on the capture path. The capture branch never reads the Tenant collection; only the subscription-activation branch does, and that path already tolerates missing tenants via `updateTenantStatusFromPlan` (logs, returns `{ updated: false, error: "Tenant not found" }`), which is covered by its unit tests. Marking N/A rather than deferred — no work owed here.
+
+### Follow-up work owed
+
+**Lifecycle-hook-throws coverage.** The integration harness today cannot exercise config hooks, so the most important safety-net test in the original Phase 5 scope is missing. Pick one of the two paths in **Deferred / Missing Coverage → Lifecycle-hook-throws mid-flow** (package-level hook runner in `@moix197/test-utils`, or repo-root `tests/integration/` harness) and land it before declaring the payments integration test suite "complete." This is a gap to close, not a scope reduction.
 
 **Verification:**
 
