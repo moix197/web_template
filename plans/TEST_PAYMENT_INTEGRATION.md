@@ -132,22 +132,25 @@ Use the pattern:
 
 ## Phase 3: Subscription Lifecycle
 
-**Status:** NOT STARTED
+**Status:** DONE
 
 **Tasks:**
 
-- [ ] `packages/payments/src/__tests__/integration/subscription-lifecycle.test.ts`
-- [ ] Test: `CREATED` → `ACTIVATED` → assert subscription state, tenant unfrozen, first invoice paid
-- [ ] Test: `ACTIVATED` → `RENEWED` → assert new invoice + transaction created, old subscription still active
-- [ ] Test: `ACTIVATED` → `PAYMENT.FAILED` → assert dunning state, tenant frozen after grace period (use `vi.useFakeTimers()`)
-- [ ] Test: `ACTIVATED` → `CANCELLED` → assert scheduled cancellation (if current behavior) or immediate, whichever matches production
-- [ ] Test: `CANCELLED` → `EXPIRED` → terminal state, tenant frozen
-- [ ] Test: tenant isolation across all scenarios
+- [x] `packages/payments/src/__tests__/integration/subscription-lifecycle.test.ts`
+- [x] Test: `CREATED` → `ACTIVATED` → subscription active, checkout session approved, tenant unfrozen (plus trial-upgrade variant: clears `meta.trial.isTrial`)
+- [x] Test: `ACTIVATED` → `RENEWED` (`PAYMENT.SALE.COMPLETED`) → new recurring invoice + paid transaction, `lastBilledAt` updated; idempotent on replay
+- [x] Test: `ACTIVATED` → `CANCELLED` → `cancelAt` set to `currentPeriodEnd`, status stays active until then
+- [x] Test: `PAYMENT.FAILED` and `EXPIRED` are NOT currently routed through `processPaypalWebhookEvent` — frozen as `"ignored"` to flag the gap (dunning + terminal-expiry handlers not yet implemented)
+- [x] Test: tenant isolation — activation and renewal for Tenant A leave Tenant B's subscriptions, invoices, transactions, and tenant status untouched
+
+**Findings surfaced:**
+
+- **Bug (skipped test):** handler order in `paypalWebhookHandler.ts:105-170` activates the new subscription BEFORE cancelling previously-active subs, which violates the unique partial index `{tenantId, parentModel, parent_id}` where `status: "active"` on the Subscription model (see `Subscription.model.ts:110-113`). The "cancels previously-active subscriptions" test is marked `it.skip` with a TODO pointing at the fix. Re-enable after reordering (cancel old → activate new).
 
 **Verification:**
 
-- [ ] All lifecycle transitions match production behavior
-- [ ] Frozen timers correctly simulate grace period expiry
+- [x] All passing transitions match production handler behavior
+- [x] `vi.useFakeTimers()` not needed — grace-period expiry is not yet wired into the webhook handler; if added later, the frozen "ignored" tests will start failing and flag the new behavior for explicit assertion
 
 ---
 
@@ -249,3 +252,88 @@ With `TEST_UTILS_PACKAGE_BOOTSTRAP`, `TEST_PAYMENT_WEBHOOK_FIXTURES`, and `TEST_
 6. Commit with confidence
 
 That's the endgame this three-plan sequence exists to enable.
+
+---
+
+## Known Bugs
+
+Bugs surfaced by integration tests during this plan. Each one has a corresponding `it.skip` test that should be re-enabled once the bug is fixed.
+
+### 1. `BILLING.SUBSCRIPTION.ACTIVATED` violates the unique-active-subscription index when cancelling old subs
+
+**Found:** 2026-04-13 (Phase 3, `subscription-lifecycle.test.ts` → "cancels previously-active subscriptions for the same tenant on activation").
+
+**Severity:** High — any tenant that has a pre-existing active subscription and activates a new one (e.g. plan upgrade via checkout, not via scheduled activation) will crash the webhook handler with `MongoServerError: E11000 duplicate key`.
+
+**Affected code:**
+
+- `packages/payments/src/helpers/paypalWebhookHandler.ts:105-170` (activation branch)
+- `packages/payments/src/helpers/webhook.ts` → `updateSubscriptionFromWebhook` (does the status flip)
+- `apps/base-app/src/data/models/Subscription.model.ts:110-113` (the unique partial index)
+
+**Root cause:**
+
+The handler processes `BILLING.SUBSCRIPTION.ACTIVATED` in this order:
+
+1. `updateSubscriptionFromWebhook({ subscriptionData: { status: "active" } })` — flips the NEW subscription to `"active"`.
+2. Branches on trial vs non-trial and calls `updateTenantStatusFromPlan`.
+3. Queries for other subscriptions with `status: "active"` and `_id ≠ new sub` and cancels them one by one.
+
+Between step 1 and step 3 there are TWO subscriptions with `status: "active"` for the same `{tenantId, parentModel, parent_id}` triple. The Subscription model has a unique partial index:
+
+```ts
+subscriptionSchema.index(
+    { tenantId: 1, parentModel: 1, parent_id: 1 },
+    { unique: true, partialFilterExpression: { status: "active" } }
+);
+```
+
+Step 1's write is rejected by Mongo before step 3 ever runs.
+
+**Reproduction:**
+
+See the skipped test. Minimally: seed one `"active"` subscription for a tenant, then send a `BILLING.SUBSCRIPTION.ACTIVATED` webhook for a second `"pending"` subscription on the same tenant.
+
+**Possible fixes (ordered by preference):**
+
+1. **Reorder: cancel-then-activate.** Before step 1, query the tenant's other active subscriptions and set them to `"cancelled"` with `cancelAt: new Date()`. Then activate the new sub. Simple, surgical, no schema change. The broadcast for old subs still fires at the current point (step 3) — no UI regression.
+
+2. **Single transaction.** Wrap cancel-old + activate-new in a MongoDB transaction (`addItemsWithTransaction` already exists in `packages/db/server/crud.ts`). Guarantees atomicity but is heavier; prefer (1) unless we discover concurrent-webhook races.
+
+3. **Soften the index.** Drop the partial-unique index and rely on handler logic alone. Not recommended — the index is the *only* runtime guarantee against two-active-subs bugs; removing it would mask regressions elsewhere (e.g. the `afterNew` hook in `subscriptions.ts` that also relies on "only one active at a time").
+
+**Re-enable plan:**
+
+- Apply fix (1).
+- In `subscription-lifecycle.test.ts`, change `it.skip("cancels previously-active subscriptions…")` → `it(…)`.
+- Run `npm run test:integration` from `packages/payments/` — the test asserts old sub becomes `"cancelled"` with `cancelAt` set, new sub is `"active"`.
+
+### 2. `BILLING.SUBSCRIPTION.PAYMENT.FAILED` and `BILLING.SUBSCRIPTION.EXPIRED` are silently ignored
+
+**Found:** 2026-04-13 (Phase 3, "Unhandled lifecycle events" describe block).
+
+**Severity:** Medium — not a crash, but a gap in the dunning + terminal-expiry lifecycle. A failed payment does not flip the subscription to any dunning state, does not freeze the tenant after the grace period, and an expired subscription is never moved to the `"expired"` terminal state via webhook.
+
+**Affected code:**
+
+- `packages/payments/src/helpers/paypalWebhookHandler.ts:347-356` — the "only process capture events" fallthrough catches these two event types and returns `{ status: "ignored" }`.
+
+**Current behavior (frozen by passing tests):**
+
+Both events return `{ status: "ignored" }` with no DB writes. The tests in "Unhandled lifecycle events" assert exactly that shape so we notice when someone starts routing these events.
+
+**Possible fixes:**
+
+1. **PAYMENT.FAILED → dunning state.**
+   - Add a `"past_due"` (or similar) status to the Subscription enum in `Subscription.model.ts`.
+   - On the webhook, set `subscription.status = "past_due"`, record `failedPaymentsCount` and `nextRetryDate` from `resource.billing_info.last_failed_payment`.
+   - Schedule a BullMQ job (via `@moix197/queue`) to run at `final_payment_time` from the webhook — when it fires, transition to `"expired"` and call `updateTenantStatusFromPlan({ planId: null })` to freeze the tenant.
+2. **EXPIRED → terminal.**
+   - On `BILLING.SUBSCRIPTION.EXPIRED`, flip status to `"expired"`, clear `cancelAt`, and call `updateTenantStatusFromPlan({ planId: null })` to park the tenant on the default plan.
+3. Update the integration tests: flip the `"ignored"` assertions to asserting the new state transitions, including a `vi.useFakeTimers()`-driven test for grace-period expiry (Phase 3 originally called for this — it was deferred until the handler supports it).
+
+**Re-enable plan:**
+
+- Implement (1) and (2).
+- Replace the two tests in "Unhandled lifecycle events" with real state-transition assertions.
+- Add a tenant-isolation variant for each (same pattern as the activation-isolation test).
