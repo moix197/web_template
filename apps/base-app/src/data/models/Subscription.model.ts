@@ -85,6 +85,7 @@ const subscriptionSchema = new Schema(
                 "payment_session_pending",
                 "pending_activation",
                 "paused",
+                "suspended",
                 "cancelled",
                 "scheduled",
                 "expired",
