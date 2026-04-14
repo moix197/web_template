@@ -62,7 +62,7 @@ const InterestSchema = new Schema<InterestDoc>(
 // Indexes
 InterestSchema.index({ userTenantId: 1, tenantId: 1 });
 InterestSchema.index({ scope: 1, scopeId: 1, tenantId: 1 });
-InterestSchema.index({ status: 1, tenantId: 1 });
+InterestSchema.index({ tenantId: 1, status: 1 });
 InterestSchema.index(
     { tenantId: 1, scope: 1, scopeId: 1, userTenantId: 1 },
     { unique: true }
