@@ -303,32 +303,62 @@ export async function updateSubscriptionFromWebhook(
     let checkoutSession: any = preResolved?.checkoutSession ?? null;
 
     if (!subscription) {
-        // 1. Find subscription by providerSessionId
-        const subscriptions = await getDataFromDb({
-            category: "subscriptions",
+        // Fast path (Phase 3): single-doc lookup via the
+        // { tenantId, providerSessionId } sparse index on CheckoutSession.
+        const sessions = await getDataFromDb({
+            category: "checkoutSessions",
             data: {
                 tenantId: tenantId,
+                providerSessionId: providerSubscriptionId,
             },
             models: models,
         });
 
-        // Find the subscription that has a matching checkoutSession with this providerSessionId
-        for (const sub of subscriptions) {
-            const sessions = await getDataFromDb({
-                category: "checkoutSessions",
+        if (sessions && sessions.length > 0) {
+            checkoutSession = sessions[0];
+            const subs = await getDataFromDb({
+                category: "subscriptions",
+                data: {
+                    _id: checkoutSession.targetId,
+                    tenantId: tenantId,
+                },
+                models: models,
+            });
+            if (subs && subs.length > 0) {
+                subscription = subs[0];
+            }
+        }
+
+        // Fallback: iterate-all for legacy records that don't carry
+        // providerSessionId on the CheckoutSession. This path stays
+        // covered by a dedicated test — do not remove without removing
+        // the test intentionally.
+        if (!subscription) {
+            const subscriptions = await getDataFromDb({
+                category: "subscriptions",
                 data: {
                     tenantId: tenantId,
-                    targetModel: "Subscription",
-                    targetId: sub._id,
-                    providerSessionId: providerSubscriptionId,
                 },
                 models: models,
             });
 
-            if (sessions && sessions.length > 0) {
-                subscription = sub;
-                checkoutSession = sessions[0];
-                break;
+            for (const sub of subscriptions) {
+                const fallbackSessions = await getDataFromDb({
+                    category: "checkoutSessions",
+                    data: {
+                        tenantId: tenantId,
+                        targetModel: "Subscription",
+                        targetId: sub._id,
+                        providerSessionId: providerSubscriptionId,
+                    },
+                    models: models,
+                });
+
+                if (fallbackSessions && fallbackSessions.length > 0) {
+                    subscription = sub;
+                    checkoutSession = fallbackSessions[0];
+                    break;
+                }
             }
         }
 

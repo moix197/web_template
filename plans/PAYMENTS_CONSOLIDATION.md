@@ -10,11 +10,11 @@ Ordering: **P0 hardening → known webhook bugs → P1 perf → refund flow → 
 
 ---
 
-## Phase 1 — P0 Hardening (webhook dedup + CheckoutSession indexes)
+## Phase 1 — P0 Hardening (webhook dedup + CheckoutSession indexes) ✅ DONE
 
 Goal: make webhook handling idempotent at the event level and remove the subscription collection scan before any other webhook code changes land.
 
-### 1.1 WebhookEvent model (closes TODO at `packages/payments/src/helpers/webhook.ts:130`)
+### 1.1 WebhookEvent model (closes TODO at `packages/payments/src/helpers/webhook.ts:130`) ✅ DONE
 
 - New file: `apps/base-app/src/data/models/WebhookEvent.model.ts`
   - Fields: `tenantId`, `provider` (`"paypal" | ...`), `providerEventId`, `eventType`, `processedAt` (Date), `resultStatus` (string).
@@ -58,7 +58,7 @@ Goal: make webhook handling idempotent at the event level and remove the subscri
 - On duplicate key (`11000`) short-circuit with `{ status: "already_processed" }` — caller in `apps/base-app/src/app/api/webhooks/paypal/route.ts` returns 200.
 - No config category needed (pure hardening model, no CRUD UI). Follow existing infra-only model precedent in `models.ts`.
 
-### 1.2 CheckoutSession indexes + TTL
+### 1.2 CheckoutSession indexes + TTL ✅ DONE
 
 File: `apps/base-app/src/data/models/CheckoutSession.model.ts`
 - Add `CheckoutSessionSchema.index({ tenantId: 1, providerSessionId: 1 }, { sparse: true });` (P0-2).
@@ -72,9 +72,9 @@ File: `apps/base-app/src/data/models/CheckoutSession.model.ts`
 
 ---
 
-## Phase 2 — Known webhook bugs (unique-active-subscription race + unhandled lifecycle events)
+## Phase 2 — Known webhook bugs (unique-active-subscription race + unhandled lifecycle events) ✅ DONE
 
-### 2.1 Bug #1 — atomic subscription activation
+### 2.1 Bug #1 — atomic subscription activation ✅ DONE
 
 File: `packages/payments/src/helpers/paypalWebhookHandler.ts:105-209` (BILLING.SUBSCRIPTION.ACTIVATED branch).
 
@@ -89,7 +89,7 @@ Change:
 
 The read-only helper should live in the same `paypalWebhookHandler.ts` file as a private function (e.g. `resolveSubscriptionFromWebhookEvent`) — do not add a new exported helper unless another call site needs it.
 
-### 2.2 Bug #2 — handle `PAYMENT.FAILED` and `BILLING.SUBSCRIPTION.EXPIRED`
+### 2.2 Bug #2 — handle `PAYMENT.FAILED` and `BILLING.SUBSCRIPTION.EXPIRED` ✅ DONE
 
 Same file, add branches alongside existing `SUSPENDED`/`CANCELLED` handlers.
 
@@ -110,7 +110,7 @@ Unfreeze the skipped tests in `packages/payments/src/__tests__/paypalWebhookHand
 
 ---
 
-## Phase 3 — P1 perf (invert `updateSubscriptionFromWebhook` lookup)
+## Phase 3 — P1 perf (invert `updateSubscriptionFromWebhook` lookup) ✅ DONE
 
 Depends on 1.2 (index). File: `packages/payments/src/helpers/paypalWebhookHandler.ts` around the three `updateSubscriptionFromWebhook` call sites (post-Phase 2 line numbers will shift).
 
@@ -271,9 +271,9 @@ The following items were identified during review but are **out of scope for thi
 
 ## End-to-end verification checklist
 
-- [ ] `pnpm --filter @moix197/payments test` green after each phase
+- [x] `pnpm --filter @moix197/payments test` green after each phase (Phases 1–3)
 - [ ] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
 - [ ] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
 - [ ] No `"completed"` string in payment code paths after Phase 5
-- [ ] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
+- [x] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
 - [ ] Manual sandbox run-book (6.3) passes for all 5 steps
