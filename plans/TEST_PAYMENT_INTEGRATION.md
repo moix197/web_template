@@ -156,36 +156,40 @@ Use the pattern:
 
 ## Phase 4: Refund Flow
 
-**Status:** NOT STARTED
+**Status:** DEFERRED — nothing to test yet
 
-**Tasks:**
+`processPaypalWebhookEvent` does not route any refund event types (`PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.REFUND.COMPLETED`). They fall through to the "only process capture events" branch and return `{ status: "ignored" }` with no DB writes.
 
-- [ ] `packages/payments/src/__tests__/integration/refund.test.ts`
-- [ ] Test: successful capture → refund webhook → assert transaction voided, invoice refunded, subscription state appropriate
-- [ ] Test: partial refund (if supported) → assert correct partial state
-- [ ] Test: refund of already-refunded transaction → assert idempotency
-- [ ] Test: tenant isolation
+Writing integration tests against this would either:
 
-**Verification:**
+- freeze `{ status: "ignored" }` (no real coverage, duplicates the gap-tracking pattern already in "Unhandled lifecycle events" from Phase 3), or
+- test behavior that does not exist.
 
-- [ ] Refund correctly reverses the capture without affecting unrelated transactions in the same tenant
+Deferred until the refund handlers are implemented. See **Deferred / Missing Coverage** at the bottom of this file for the full breadcrumb, and **Known Bugs → gap #2 pattern** for the implementation shape when it lands.
+
+**Re-activation trigger:** when a PR adds handler branches for refund event types in `paypalWebhookHandler.ts`, re-open this phase and build the test file using Phase 2's `checkout-capture.test.ts` as a template.
 
 ---
 
 ## Phase 5: Edge Cases and Safety Nets
 
-**Status:** NOT STARTED
+**Status:** DONE (partial — one task deferred, see below)
 
 **Tasks:**
 
-- [ ] Test: webhook arrives for a tenant that no longer exists → assert graceful failure, no orphan writes
-- [ ] Test: webhook arrives for an invoice that doesn't exist → assert graceful failure
-- [ ] Test: two concurrent captures for the same invoice → assert only one transaction created (tests idempotency under concurrency — may require `Promise.all`)
-- [ ] Test: lifecycle hook throws mid-flow → assert the DB is in a consistent state (no half-written records)
+- [x] `packages/payments/src/__tests__/integration/edge-cases.test.ts`
+- [x] Test: webhook with malformed `custom_id` → returns `{ status: "error", "Invalid custom_id" }`, no writes
+- [x] Test: webhook for an invoice that doesn't exist → returns `{ status: "error", "Invoice not found" }`, no orphan transaction
+- [x] Test: cross-tenant guard — invoice exists under Tenant A but webhook references Tenant B → "Invoice not found", Tenant A's invoice untouched
+- [x] Test: two concurrent identical captures (`Promise.allSettled`) → exactly one transaction row (unique compound index `{tenantId, transactionId}` is the enforcer), invoice has one transaction ref, status `"paid"`
+- [ ] Test: "lifecycle hook throws mid-flow" — **deferred**, see **Deferred / Missing Coverage → Lifecycle-hook-throws mid-flow**. Our integration harness uses bare Mongoose models without the config-driven `beforeNew`/`afterNew` engine, so there is no hook to throw.
+- [ ] Test: "webhook arrives for a tenant that no longer exists" on the capture path — **not applicable**, the capture branch never reads the Tenant collection; only the subscription-activation branch does, and that path already tolerates missing tenants via `updateTenantStatusFromPlan` (logs, returns `{ updated: false, error: "Tenant not found" }`). A dedicated test here would be mostly testing the helper, which is already covered by its unit tests.
 
 **Verification:**
 
-- [ ] Every edge case either passes or surfaces a real bug to fix before Phase 5
+- [x] 4 tests pass
+- [x] Cross-tenant guard verified end-to-end against a real DB query filter
+- [x] Unique compound index on `transactions.{tenantId, transactionId}` proven to serialize concurrent writers
 
 ---
 
@@ -337,3 +341,69 @@ Both events return `{ status: "ignored" }` with no DB writes. The tests in "Unha
 - Implement (1) and (2).
 - Replace the two tests in "Unhandled lifecycle events" with real state-transition assertions.
 - Add a tenant-isolation variant for each (same pattern as the activation-isolation test).
+
+---
+
+## Deferred / Missing Coverage
+
+Lifecycle surfaces this plan intentionally does NOT cover, because the production handler does not implement them yet. Writing integration tests now would either freeze the `{ status: "ignored" }` gap (no real coverage) or test behavior that does not exist.
+
+Each entry lists: what's missing, where the gap lives in code, the re-activation trigger (what has to land before the test makes sense), and the test shape that should be built when that happens.
+
+### Refund flow (Phase 4, deferred)
+
+- **Missing handler branches:** `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.REFUND.COMPLETED`.
+- **Code location:** `packages/payments/src/helpers/paypalWebhookHandler.ts:347-356` — the "only process capture events" fallthrough catches all three and returns `{ status: "ignored" }`.
+- **Re-activation trigger:** a PR adds these branches with refund logic (reverse transaction, flip invoice to `"refunded"`, adjust subscription if recurring).
+- **Test shape when ready** (mirrors Phase 2 `checkout-capture.test.ts`):
+  - Seed tenant with a paid invoice + completed transaction.
+  - Send refund webhook → assert transaction status `"refunded"`, invoice status `"refunded"`, subscription state updated if recurring.
+  - Partial refund (if supported by the handler) → assert correct partial state.
+  - Replay refund webhook → assert idempotency (no duplicate refund records).
+  - Tenant isolation — refund for Tenant A leaves Tenant B's transactions/invoices untouched.
+
+### Dunning / grace-period expiry (Phase 3 gap)
+
+- **Missing handler branch:** `BILLING.SUBSCRIPTION.PAYMENT.FAILED`.
+- **Code location:** same fallthrough at `paypalWebhookHandler.ts:347-356`. Currently frozen as `"ignored"` by `subscription-lifecycle.test.ts` → "Unhandled lifecycle events".
+- **Re-activation trigger:** Subscription model gains a `"past_due"` status, the handler sets it on PAYMENT.FAILED, and a BullMQ job (via `@moix197/queue`) transitions `"past_due"` → `"expired"` + freezes the tenant when the grace period elapses.
+- **Test shape when ready:**
+  - Seed tenant with active subscription.
+  - Send PAYMENT.FAILED webhook → assert subscription in `"past_due"`, `failedPaymentsCount` bumped, tenant still active.
+  - `vi.useFakeTimers()` + `vi.setSystemTime(final_payment_time + 1ms)` → run the BullMQ job inline → assert subscription `"expired"`, tenant `"paused"`.
+  - Tenant isolation variant.
+
+### Terminal expiry (Phase 3 gap)
+
+- **Missing handler branch:** `BILLING.SUBSCRIPTION.EXPIRED`.
+- **Code location:** same fallthrough. Frozen as `"ignored"`.
+- **Re-activation trigger:** handler flips subscription to `"expired"`, clears `cancelAt`, calls `updateTenantStatusFromPlan({ planId: null })`.
+- **Test shape when ready:**
+  - Seed cancelled subscription with `cancelAt` in the past.
+  - Send EXPIRED webhook → assert subscription `"expired"`, tenant `"paused"`.
+  - Tenant isolation variant.
+
+### Lifecycle-hook-throws mid-flow (Phase 5 gap)
+
+- **Missing test infrastructure, not a product gap.** Production writes go through the config-driven `beforeNew` / `afterNew` / `beforeUpdate` / `afterUpdate` engine (see CLAUDE.md § "addValue hook"). The integration harness bypasses that engine — it uses bare Mongoose models in `packages/payments/src/__tests__/integration/models.ts` and calls `@moix197/db/server` directly, so no config hooks fire and there is nothing to throw.
+- **Why we haven't wired them in:** the hook engine depends on resolving the full config registry (`apps/base-app/src/data/config/...`), which pulls in React-icon imports and the whole app bootstrap — not viable from a package-scoped test harness without inverting the dependency direction.
+- **Re-activation trigger:** one of
+  1. a package-level hook runner that can execute a minimal config subset against the integration models (likely belongs in `@moix197/test-utils`, not here), or
+  2. moving integration tests up to a repo-root `tests/integration/` harness that boots the app's model + config registry (see CLAUDE.md § "Future direction — Integration tests").
+- **Test shape when ready:**
+  - Register a `beforeNew` hook for `transactions` that throws on a sentinel field.
+  - Send a capture webhook whose meta contains that sentinel.
+  - Assert: handler throws (or returns error — whichever the route does), AND `TransactionModel.countDocuments()` is 0, AND the invoice is still `"pending"` (no partial write), AND the checkout session is still `"pending"`.
+  - Variant: `afterNew` throws AFTER the transaction is inserted → assert we either roll back the transaction OR accept the inconsistency and document it as a known constraint.
+
+### Atomic activation (Phase 3 known bug)
+
+- **Not a missing feature — a broken order of operations.** See **Known Bugs → #1** above. A test exists (`it.skip`) and flips on once the handler reorders cancel-old-then-activate-new.
+
+### When Phase 4 re-opens
+
+If any of the three "ignored" event clusters (refund, dunning, terminal) gets a handler, update this file:
+
+1. Move that cluster from this section into a real phase (Phase 4 for refund, extend Phase 3 for the others).
+2. Delete the corresponding `"ignored"` test and replace it with the state-transition test described above.
+3. Update the Known Bugs entry (#2) to remove the re-enabled cluster.
