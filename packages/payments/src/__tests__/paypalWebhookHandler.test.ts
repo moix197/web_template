@@ -13,6 +13,23 @@ import {
 const SYSTEM_TENANT_ID = "system-tenant-000";
 const MODELS = {}; // handler passes models through to DB functions; the mocks ignore it
 
+/**
+ * Return only the addItemToDb / updateItemFromDb calls whose category is NOT
+ * "webhookEvents". The Phase 1.1 dedup record is a cross-cutting concern —
+ * tests that assert "no DB writes happened" care about business writes, not
+ * the dedup insert.
+ */
+function businessAddCalls(mock: { mock: { calls: any[][] } }): any[][] {
+    return mock.mock.calls.filter(
+        ([args]) => args?.category !== "webhookEvents",
+    );
+}
+function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
+    return mock.mock.calls.filter(
+        ([args]) => args?.category !== "webhookEvents",
+    );
+}
+
 // ==================== TEST HELPER ====================
 
 /**
@@ -59,13 +76,25 @@ async function runWebhookHandler(
         }
     }
 
-    if (options.addSequence) {
-        for (const value of options.addSequence) {
-            mocks.addItemToDb.mockResolvedValueOnce(value as never);
+    // Auto-handle the Phase 1.1 WebhookEvent dedup insert. The handler
+    // inserts a record keyed by providerEventId at entry; every test needs
+    // this to return a stub doc with `_id`. Route non-webhookEvents adds
+    // through the test-supplied sequence / default / falling back to undefined.
+    const addSequenceQueue: unknown[] = options.addSequence
+        ? [...options.addSequence]
+        : [];
+    mocks.addItemToDb.mockImplementation(async (args: any) => {
+        if (args?.category === "webhookEvents") {
+            return { _id: "wh-evt-stub" } as never;
         }
-    } else if (options.addReturn !== undefined) {
-        mocks.addItemToDb.mockResolvedValue(options.addReturn as never);
-    }
+        if (addSequenceQueue.length > 0) {
+            return addSequenceQueue.shift() as never;
+        }
+        if (options.addReturn !== undefined) {
+            return options.addReturn as never;
+        }
+        return undefined as never;
+    });
 
     if (options.updateReturn !== undefined) {
         mocks.updateItemFromDb.mockResolvedValue(options.updateReturn as never);
@@ -160,7 +189,7 @@ describe("runWebhookHandler harness", () => {
         );
 
         // Should NOT have hit addItemToDb (suspension doesn't create records)
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
     });
 
     it("returns 'ignored' for unhandled event types", async () => {
@@ -174,8 +203,8 @@ describe("runWebhookHandler harness", () => {
 
         // No DB calls should have been made
         expect(mocks.getDataFromDb).not.toHaveBeenCalled();
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
-        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
     });
 });
 
@@ -309,7 +338,7 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
         expect(response.status).toBe("processed");
 
         // Should NOT have created a new transaction
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Should have updated the existing transaction
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
@@ -332,7 +361,7 @@ describe("PAYMENT.CAPTURE.COMPLETED", () => {
 
         expect(response.status).toBe("error");
         expect(response.message).toBe("Invoice not found");
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
     });
 });
 
@@ -447,7 +476,7 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
         );
 
         expect(response.status).toBe("processed");
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
                 category: "transactions",
@@ -570,7 +599,7 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
         );
 
         // No records created — activation only updates existing
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Broadcasts: tenant update + subscription update + checkoutSession update
         expect(secureBroadcast).toHaveBeenCalledTimes(3);
@@ -724,7 +753,7 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
         );
 
         expect(response.status).toBe("processed");
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Tenant not updated (already active)
         expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
@@ -786,7 +815,7 @@ describe("BILLING.SUBSCRIPTION.CANCELLED", () => {
         );
 
         // No records created
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Broadcast for subscription update
         expect(secureBroadcast).toHaveBeenCalledWith(
@@ -819,8 +848,8 @@ describe("BILLING.SUBSCRIPTION.CANCELLED", () => {
 
         // updateSubscriptionFromWebhook still updates with {} (always runs),
         // but the cancelAt update is skipped
-        // Only 1 updateItemFromDb call (the empty {} from updateSubscriptionFromWebhook)
-        expect(mocks.updateItemFromDb).toHaveBeenCalledTimes(1);
+        // Only 1 business updateItemFromDb call (the empty {} from updateSubscriptionFromWebhook)
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(1);
 
         // No broadcast since no meaningful update occurred
         expect(secureBroadcast).not.toHaveBeenCalled();
@@ -871,7 +900,7 @@ describe("BILLING.SUBSCRIPTION.SUSPENDED", () => {
         );
 
         // No records created
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Exactly one broadcast for the subscription
         expect(secureBroadcast).toHaveBeenCalledTimes(1);
@@ -901,7 +930,7 @@ describe("BILLING.SUBSCRIPTION.SUSPENDED", () => {
         );
 
         expect(response.status).toBe("processed");
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // Still updates (idempotent write — same value)
         expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
@@ -1099,7 +1128,7 @@ describe("PAYMENT.SALE.COMPLETED", () => {
         expect(response.status).toBe("processed");
 
         // No new records created
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
 
         // No billing period update (skipped when idempotent)
         expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
@@ -1122,8 +1151,8 @@ describe("Unhandled subscription events", () => {
         expect(response.status).toBe("ignored");
         expect(response.message).toContain("not processed");
         expect(mocks.getDataFromDb).not.toHaveBeenCalled();
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
-        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
     });
 
     it("BILLING.SUBSCRIPTION.PAYMENT.FAILED → ignored", async () => {
@@ -1134,8 +1163,8 @@ describe("Unhandled subscription events", () => {
         expect(response.status).toBe("ignored");
         expect(response.message).toContain("not processed");
         expect(mocks.getDataFromDb).not.toHaveBeenCalled();
-        expect(mocks.addItemToDb).not.toHaveBeenCalled();
-        expect(mocks.updateItemFromDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
     });
 });
 
@@ -1172,7 +1201,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         // All 5 responses identical
@@ -1201,7 +1230,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         for (const r of responses) {
@@ -1225,7 +1254,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         for (const r of responses) {
@@ -1258,7 +1287,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         for (const r of responses) {
@@ -1297,7 +1326,7 @@ describe("Replay stress: capture events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         for (const r of responses) {
@@ -1329,7 +1358,7 @@ describe("Replay stress: capture events (5 runs each)", () => {
             );
 
             responses.push(response);
-            expect(mocks.addItemToDb).not.toHaveBeenCalled();
+            expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
         }
 
         for (const r of responses) {
@@ -1412,7 +1441,7 @@ describe("Out-of-order event delivery", () => {
         // the subscription activates with a pre-existing cancelAt.
         // In practice PayPal won't send CANCELLED before ACTIVATED,
         // but the handler is safe (no crash, no duplicate writes).
-        expect(activateResult.mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(activateResult.mocks.addItemToDb)).toHaveLength(0);
     });
 
     it("SUSPENDED before ACTIVATED — both process without error", async () => {
@@ -1463,7 +1492,7 @@ describe("Out-of-order event delivery", () => {
                 data: expect.objectContaining({ status: "active" }),
             }),
         );
-        expect(activateResult.mocks.addItemToDb).not.toHaveBeenCalled();
+        expect(businessAddCalls(activateResult.mocks.addItemToDb)).toHaveLength(0);
     });
 
     it("PAYMENT.SALE.COMPLETED before ACTIVATED — payment processes, activation follows", async () => {

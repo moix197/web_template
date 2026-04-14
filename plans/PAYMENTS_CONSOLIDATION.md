@@ -193,36 +193,14 @@ Run `get_config_api` and `validate_config` for `invoices`, `transactions`, `paym
 
 If Invoice/Transaction/Payments are surfaced via configs (likely — check `apps/base-app/src/data/config/`), update any hardcoded status lists in those configs to import from `PaymentStatusValues`.
 
-### 5.4 Data migration — existing `"completed"` rows in production
+### 5.4 Data migration — SKIPPED
 
-**This step is required before Phase 5 can go to production.** Existing Transaction documents with `status: "completed"` will fail Mongoose enum validation on the next update call once the model enum is tightened. Without migrating these rows they become permanently unwritable via the standard `updateItemFromDb` path.
-
-Write and run a one-off migration script:
-```ts
-// scripts/migrate-transaction-status-completed-to-paid.ts
-// Run with: pnpm tsx scripts/migrate-transaction-status-completed-to-paid.ts
-import { connectDb } from "@moix197/db";
-import TransactionModel from "../apps/base-app/src/data/models/Transaction.model";
-
-await connectDb();
-const result = await TransactionModel.updateMany(
-  { status: "completed" },
-  { $set: { status: "paid" } }
-);
-console.log(`Migrated ${result.modifiedCount} Transaction documents`);
-process.exit(0);
-```
-
-- Run against staging first and verify row count matches `grep` output from 5.2.
-- Run against production before deploying the model enum change.
-- After migration, re-run `grep -r '"completed"' apps/base-app/src/data/models` to confirm zero hits.
-- The script is safe to re-run (idempotent — documents already `"paid"` are not matched).
+**No live data migration is required for this plan.** The project does not yet have production traffic with `"completed"` Transaction rows that need rewriting. Code-level changes (model enum + string replacements in 5.1–5.3) are sufficient. If/when production data with legacy `"completed"` values exists, write a migration script as a separate ticket before tightening the enum on that environment.
 
 ### Verification
 - `pnpm typecheck` clean.
 - `validate_config` returns no errors for the three categories.
 - `grep -r '"completed"' packages/payments apps/base-app/src` returns no payment-context hits.
-- Migration script has been run on staging; row count logged and matches expected.
 
 ---
 
@@ -280,7 +258,6 @@ The following items were identified during review but are **out of scope for thi
 | `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` | 2, 3, 4, 6 |
 | `apps/base-app/src/data/models/{Invoice,Transaction,Payments}.model.ts` | 5.1 |
 | `packages/helpers/src/types/statusTypes.ts` (import source, no edit expected) | 5 |
-| `scripts/migrate-transaction-status-completed-to-paid.ts` (new) | 5.4 |
 
 ## Reuses (no new helpers)
 
@@ -298,6 +275,5 @@ The following items were identified during review but are **out of scope for thi
 - [ ] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
 - [ ] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
 - [ ] No `"completed"` string in payment code paths after Phase 5
-- [ ] Data migration script run on staging before Phase 5 deploys to production
 - [ ] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
 - [ ] Manual sandbox run-book (6.3) passes for all 5 steps

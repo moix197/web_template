@@ -38,6 +38,7 @@ import IncomingEmail from "./IncomingEmail.model";
 import AiEmailDraft from "./AiEmailDraft.model";
 import AiContext from "./AiContext.model";
 import ShootSession from "./ShootSession.model";
+import WebhookEventModel from "./WebhookEvent.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -81,6 +82,7 @@ const basicModels = {
     aiEmailDrafts: AiEmailDraft,
     aiContexts: AiContext,
     shoot_sessions: ShootSession,
+    webhookEvents: WebhookEventModel,
     //usage: Usage,
 };
 
