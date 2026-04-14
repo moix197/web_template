@@ -199,23 +199,25 @@ Deferred until the refund handlers are implemented. See **Deferred / Missing Cov
 
 ## Phase 6: Documentation and Template
 
-**Status:** NOT STARTED
+**Status:** DONE — documentation lives in the package READMEs, not in a standalone doc.
 
-**Tasks:**
+**Decision:** plan files are transient and get deleted; package READMEs are the durable contract. Documentation was placed where it actually belongs:
 
-- [ ] Write `packages/payments/INTEGRATION_TESTS.md` covering:
-  - How to run integration tests locally
-  - How the harness works (globalSetup, beforeEach cleanup pattern)
-  - How to write a new integration test (step-by-step template)
-  - What to mock and what not to mock
-  - Tenant isolation requirement with example
-  - Troubleshooting: Windows Defender first-run slowness, binary download, etc.
-- [ ] Add a minimal "hello world" integration test template file that new tests can be copied from
+- `packages/payments/README.md` → new **Testing** section covering: unit vs. integration tiers, the `useIntegrationDb()` harness, what each integration test file covers, how to run the suite, how to write a new integration test, known integration-test findings (subscription reordering bug + unrouted refund events), and the full `@moix197/payments/testing` public surface (factories, scenarios, fixture loaders).
+- `packages/test-utils/README.md` already documents the generic cross-cutting primitives (DB harness, `verifyCompoundIndex`, `seedTwoIsolatedTenants`, timer cleanup order, `mongodb-memory-server` notes) — left untouched.
+
+No standalone `INTEGRATION_TESTS.md` and no `_template.test.ts` starter. Rationale: the three existing integration test files (`checkout-capture`, `subscription-lifecycle`, `edge-cases`) are the templates — a contributor copies the closest match and adapts. Adding a synthetic starter risks drift from real usage.
+
+**Deferred / skipped tasks:**
+
+- ~~Write `packages/payments/INTEGRATION_TESTS.md`~~ — replaced by the Testing section in `packages/payments/README.md`.
+- ~~Add `_template.test.ts` starter~~ — not produced. Real test files serve as templates. Re-activation trigger: if contributors copy-paste inconsistently across tests, revisit.
 
 **Verification:**
 
-- [ ] Another developer can write a new integration test from the README alone
-- [ ] Template file is referenced in the README
+- [x] Payments README has a Testing section covering tiers, harness, coverage map, run commands, write-a-new-test checklist, known findings, and the `@moix197/payments/testing` API.
+- [x] test-utils README already covers the generic harness (verified, no changes needed).
+- [x] A contributor can write a new integration test from the two READMEs + existing test files alone.
 
 ---
 
@@ -242,7 +244,7 @@ Deferred until the refund handlers are implemented. See **Deferred / Missing Cov
 - [ ] Core payment flows (checkout, subscription lifecycle, refund) have integration coverage
 - [ ] Every test asserts tenant isolation
 - [ ] Every write operation has an idempotency assertion
-- [ ] `packages/payments/INTEGRATION_TESTS.md` documents the pattern for future integration tests
+- [x] ~~`packages/payments/INTEGRATION_TESTS.md`~~ — replaced by the **Testing** section in `packages/payments/README.md` (see Phase 6). The test-utils README covers the generic harness.
 - [ ] Smoke test + full suite passes reliably
 - [ ] Ready to execute Phase 5 of `GENERAL_STATUS_UPDATE.md` behind this safety net
 
@@ -403,6 +405,20 @@ Each entry lists: what's missing, where the gap lives in code, the re-activation
 ### Atomic activation (Phase 3 known bug)
 
 - **Not a missing feature — a broken order of operations.** See **Known Bugs → #1** above. A test exists (`it.skip`) and flips on once the handler reorders cancel-old-then-activate-new.
+
+### Standalone `INTEGRATION_TESTS.md` doc (Phase 6, skipped)
+
+- **What's missing:** a dedicated `packages/payments/INTEGRATION_TESTS.md` covering how to run the suite, how the harness works, what to mock, tenant isolation requirement, and troubleshooting.
+- **Why skipped:** this plan already covers every topic the doc would have covered. Duplicating into a second file creates two sources of truth and drift risk. A draft was written and deleted.
+- **Re-activation trigger:** if onboarding friction becomes real (a contributor actually gets stuck finding this plan), extract a short README section inside `packages/payments/README.md` that links here, rather than producing a standalone doc.
+- **Proposed shape when ready:** keep it thin — a "How to run" paragraph, a pointer to this plan for the full pattern, and a pointer to the existing test files (`checkout-capture.test.ts`, `subscription-lifecycle.test.ts`, `edge-cases.test.ts`) as copy-paste templates.
+
+### Copy-paste template file `_template.test.ts` (Phase 6, skipped)
+
+- **What's missing:** a ready-to-copy starter at `packages/payments/src/__tests__/integration/_template.test.ts` guarded with `describe.skip(...)`.
+- **Why skipped:** the three existing integration test files are themselves templates — a new contributor copies the closest match. A standalone template file risks drifting from the real tests without anyone noticing.
+- **Re-activation trigger:** if contributors start copy-pasting inconsistently across tests (divergent `makeDeps`, missing tenant-isolation assertion, etc.), add a single canonical starter and reference it from the README.
+- **Proposed shape when ready:** mirror `checkout-capture.test.ts` structure — `useIntegrationDb()` at top, a `makeDeps` helper with real DB functions + mocked broadcast, a `seedX` helper, and three `describe.skip` blocks (happy path, idempotency, tenant isolation) so vitest ignores it until renamed.
 
 ### When Phase 4 re-opens
 
