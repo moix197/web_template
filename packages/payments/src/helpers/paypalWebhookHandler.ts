@@ -159,6 +159,53 @@ async function processPaypalWebhookEventInner(
 
     // Handle subscription events
     if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED") {
+        // Step 1: Resolve the Subscription record without writing. We need
+        // `parent_id` to scope the cancel query before flipping this sub to
+        // active — otherwise the unique-active index can reject activation
+        // when an old active sub still exists.
+        const resolved = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: {},
+                tenantId: systemTenantId,
+                models: models,
+                readOnly: true,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        // Step 2: Cancel any other active subs for this tenant BEFORE
+        // activating the new one. Clears unique-active index conflicts.
+        const oldSubscriptions = await getDataFromDb({
+            category: "subscriptions",
+            data: {
+                tenantId: systemTenantId,
+                parent_id: resolved.subscription.parent_id,
+                parentModel: "Tenant",
+                status: "active",
+                _id: { $ne: resolved.subscription._id },
+            },
+            models: models,
+        });
+
+        for (const oldSub of oldSubscriptions) {
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: oldSub._id.toString(),
+                data: { status: "cancelled", cancelAt: new Date() },
+                models: models,
+            });
+
+            await secureBroadcast({
+                event: "category:itemUpdated",
+                category: "subscriptions",
+                itemId: oldSub._id.toString(),
+                tenantId: oldSub.parent_id.toString(),
+            });
+        }
+
+        // Step 3: Activate the new subscription. Pass preResolved so we
+        // don't re-query — single lookup per webhook event.
         const result = await updateSubscriptionFromWebhook(
             {
                 providerSubscriptionId: webhookEvent.resource.id!,
@@ -166,6 +213,7 @@ async function processPaypalWebhookEventInner(
                 updateCheckoutSession: true,
                 tenantId: systemTenantId,
                 models: models,
+                preResolved: resolved,
             },
             { getDataFromDb, updateItemFromDb },
         );
@@ -209,36 +257,6 @@ async function processPaypalWebhookEventInner(
                 },
                 { getDataFromDb, updateItemFromDb, secureBroadcast },
             );
-        }
-
-        // Cancel old active subscriptions for this tenant
-        // Mirrors the afterNew hook logic from subscriptions.ts
-        const oldSubscriptions = await getDataFromDb({
-            category: "subscriptions",
-            data: {
-                tenantId: systemTenantId,
-                parent_id: result.subscription.parent_id,
-                parentModel: "Tenant",
-                status: "active",
-                _id: { $ne: result.subscription._id },
-            },
-            models: models,
-        });
-
-        for (const oldSub of oldSubscriptions) {
-            await updateItemFromDb({
-                category: "subscriptions",
-                id: oldSub._id.toString(),
-                data: { status: "cancelled", cancelAt: new Date() },
-                models: models,
-            });
-
-            await secureBroadcast({
-                event: "category:itemUpdated",
-                category: "subscriptions",
-                itemId: oldSub._id.toString(),
-                tenantId: oldSub.parent_id.toString(),
-            });
         }
 
         await secureBroadcast({
@@ -337,6 +355,60 @@ async function processPaypalWebhookEventInner(
         return {
             status: "processed",
             message: "Subscription suspended",
+            invoiceStatus: result.subscription.status,
+        };
+    }
+
+    if (eventType === "BILLING.SUBSCRIPTION.PAYMENT.FAILED") {
+        // Map to "suspended" — the Subscription enum has no "past_due"
+        // state, and the plan's hardening scope does not expand the enum.
+        // "suspended" unambiguously represents a payment-blocked subscription
+        // and is directly reversible once payment succeeds.
+        const result = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: { status: "suspended" },
+                tenantId: systemTenantId,
+                models: models,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: result.subscription._id.toString(),
+            tenantId: result.subscription.parent_id.toString(),
+        });
+
+        return {
+            status: "processed",
+            message: "Subscription payment failed — suspended",
+            invoiceStatus: result.subscription.status,
+        };
+    }
+
+    if (eventType === "BILLING.SUBSCRIPTION.EXPIRED") {
+        const result = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: { status: "expired", cancelAt: new Date() },
+                tenantId: systemTenantId,
+                models: models,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: result.subscription._id.toString(),
+            tenantId: result.subscription.parent_id.toString(),
+        });
+
+        return {
+            status: "processed",
+            message: "Subscription expired",
             invoiceStatus: result.subscription.status,
         };
     }

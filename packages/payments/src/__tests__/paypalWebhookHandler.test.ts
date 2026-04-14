@@ -539,15 +539,15 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
         vi.restoreAllMocks();
     });
 
-    // DB call sequence for a non-trial activation:
-    // 1. getDataFromDb subscriptions (updateSubscriptionFromWebhook)
-    // 2. getDataFromDb checkoutSessions (find matching providerSessionId)
+    // DB call sequence for a non-trial activation (Phase 2: cancel-before-activate):
+    // 1. getDataFromDb subscriptions (read-only resolve)
+    // 2. getDataFromDb checkoutSessions (read-only resolve)
+    // 3. getDataFromDb subscriptions (old active subs — cancel BEFORE flip)
     //    → updateItemFromDb subscription (status → "active")
     //    → updateItemFromDb checkoutSession (status → "approved") [updateCheckoutSession=true]
-    // 3. getDataFromDb tenants (updateTenantStatusFromPlan)
+    // 4. getDataFromDb tenants (updateTenantStatusFromPlan)
     //    → updateItemFromDb tenant (status → "active" if was "paused")
     //    → secureBroadcast tenant
-    // 4. getDataFromDb subscriptions (old active subs to cancel)
     //    → secureBroadcast subscription
     //    → secureBroadcast checkoutSession
 
@@ -560,10 +560,10 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
             "billing-subscription-activated",
             {
                 getSequence: [
-                    [sub],      // 1. subscriptions for tenant
-                    [cs],       // 2. checkoutSessions matching providerSessionId
-                    [tenant],   // 3. tenant lookup for status update
-                    [],         // 4. no old active subscriptions
+                    [sub],      // 1. subscriptions (resolve)
+                    [cs],       // 2. checkoutSessions (resolve)
+                    [],         // 3. no old active subscriptions
+                    [tenant],   // 4. tenant lookup for status update
                 ],
             },
         );
@@ -635,10 +635,10 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
             "billing-subscription-activated",
             {
                 getSequence: [
-                    [trialSub], // 1. subscriptions
-                    [cs],       // 2. checkoutSessions
-                    [tenant],   // 3. tenant for updateTenantStatusFromPlan
-                    [],         // 4. no old active subs
+                    [trialSub], // 1. subscriptions (resolve)
+                    [cs],       // 2. checkoutSessions (resolve)
+                    [],         // 3. no old active subs
+                    [tenant],   // 4. tenant for updateTenantStatusFromPlan
                 ],
             },
         );
@@ -680,10 +680,10 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
             "billing-subscription-activated",
             {
                 getSequence: [
-                    [newSub],    // 1. subscriptions
-                    [cs],        // 2. checkoutSessions
-                    [tenant],    // 3. tenant (already active → no update)
-                    [oldSub],    // 4. old active subscription found
+                    [newSub],    // 1. subscriptions (resolve)
+                    [cs],        // 2. checkoutSessions (resolve)
+                    [oldSub],    // 3. old active subscription found (cancel first)
+                    [tenant],    // 4. tenant (already active → no update)
                 ],
             },
         );
@@ -721,8 +721,8 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
                 getSequence: [
                     [sub],
                     [cs],
-                    [tenant],   // already active → updateTenantStatusFromPlan is no-op
                     [],         // no old subs
+                    [tenant],   // already active → updateTenantStatusFromPlan is no-op
                 ],
             },
         );
@@ -746,8 +746,8 @@ describe("BILLING.SUBSCRIPTION.ACTIVATED", () => {
                 getSequence: [
                     [sub],
                     [cs],
-                    [tenant],   // already active → no-op
                     [],         // no old subs (already cancelled)
+                    [tenant],   // already active → no-op
                 ],
             },
         );
@@ -1142,29 +1142,83 @@ describe("PAYMENT.SALE.COMPLETED", () => {
     });
 });
 
-describe("Unhandled subscription events", () => {
-    it("BILLING.SUBSCRIPTION.EXPIRED → ignored", async () => {
-        const { response, mocks } = await runWebhookHandler(
-            "billing-subscription-expired",
-        );
-
-        expect(response.status).toBe("ignored");
-        expect(response.message).toContain("not processed");
-        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
-        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
-        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+describe("Subscription lifecycle events (Phase 2)", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
     });
 
-    it("BILLING.SUBSCRIPTION.PAYMENT.FAILED → ignored", async () => {
-        const { response, mocks } = await runWebhookHandler(
-            "billing-subscription-payment-failed",
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("BILLING.SUBSCRIPTION.EXPIRED → sets status to 'expired' with cancelAt", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession({
+            providerSessionId: "I-PE7JWXKGVN0R",
+        });
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-expired",
+            {
+                getSequence: [[sub], [cs]],
+            },
         );
 
-        expect(response.status).toBe("ignored");
-        expect(response.message).toContain("not processed");
-        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Subscription expired");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({
+                    status: "expired",
+                    cancelAt: expect.any(Date),
+                }),
+            }),
+        );
+
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
-        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+    });
+
+    it("BILLING.SUBSCRIPTION.PAYMENT.FAILED → sets status to 'suspended'", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession({
+            providerSessionId: "I-PE7JWXKGVN0R",
+        });
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "billing-subscription-payment-failed",
+            {
+                getSequence: [[sub], [cs]],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toContain("payment failed");
+
+        // Maps to "suspended" — the Subscription enum has no "past_due" state.
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "suspended" }),
+            }),
+        );
+
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                itemId: "sub-001",
+            }),
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
     });
 });
 
@@ -1194,8 +1248,8 @@ describe("Replay stress: subscription events (5 runs each)", () => {
                     getSequence: [
                         [makeMockSubscription({ status: "active" })],
                         [makeMockSubCheckoutSession({ status: "approved" })],
-                        [makeMockTenant({ status: "active" })],
                         [], // no old subs
+                        [makeMockTenant({ status: "active" })],
                     ],
                 },
             );
@@ -1429,8 +1483,8 @@ describe("Out-of-order event delivery", () => {
                 getSequence: [
                     [subWithCancelAt],
                     [cs],
-                    [tenant],
                     [], // no old subs
+                    [tenant],
                 ],
             },
         );
@@ -1476,8 +1530,8 @@ describe("Out-of-order event delivery", () => {
                 getSequence: [
                     [subSuspended],
                     [csActivated],
-                    [tenant],
                     [], // no old subs
+                    [tenant],
                 ],
             },
         );
@@ -1535,8 +1589,8 @@ describe("Out-of-order event delivery", () => {
                 getSequence: [
                     [subPendingActivation],
                     [cs],
-                    [tenant],
                     [], // no old subs
+                    [tenant],
                 ],
             },
         );
