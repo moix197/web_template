@@ -5,4 +5,5 @@ export default defineWorkspace([
     "packages/validation",
     "packages/payments",
     "packages/test-utils",
+    "packages/db",
 ]);

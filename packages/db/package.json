@@ -9,7 +9,8 @@
         "./server": "./server.ts"
     },
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "test": "vitest run",
+        "test:integration": "vitest run --config vitest.integration.config.ts"
     },
     "author": "",
     "publishConfig": {
@@ -22,5 +23,9 @@
     "dependencies": {
         "mongoose": "^8.10.1",
         "mongodb": "^6.12.0"
+    },
+    "devDependencies": {
+        "@moix197/test-utils": "*",
+        "vitest": "^4.0.18"
     }
 }

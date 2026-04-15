@@ -1,4 +1,6 @@
-# Pre-Launch Index Migration Plan (non-payment)
+# Pre-Launch Index Migration Plan (non-payment) — ✅ DONE
+
+**Status:** All phases complete. Executed on branch `feat/pre-launch-index-migration`.
 
 ## Context
 
@@ -18,16 +20,16 @@ Guiding invariant from `CLAUDE.md`: *"Every new model needs a compound index on 
 
 Each phase is an independent commit. Land them in order; each is safe to ship alone.
 
-| Phase | Priority | Scope | Commit |
+| Phase | Priority | Scope | Status |
 |---|---|---|---|
-| **Phase 1** | P0 | Interest — reorder compound index to `tenantId`-first | Yes |
-| **Phase 2** | P0 | Invites — drop field-level index on `expiresAt`, add TTL | Yes |
-| **Phase 3** | P2 | Notification — ops runbook note on dedup index contract | Yes (docs) |
-| **Phase 4** | P1 | Add index regression tests covering Phases 1–3 | Yes |
+| **Phase 1** | P0 | Interest — reorder compound index to `tenantId`-first | ✅ Done |
+| **Phase 2** | P0 | Invites — drop field-level index on `expiresAt`, add TTL | ✅ Done |
+| **Phase 3** | P2 | Notification — ops runbook note on dedup index contract | ✅ Done (added to root README) |
+| **Phase 4** | P1 | Add index regression tests covering Phases 1–3 | ✅ Done |
 
 ---
 
-## Phase 1 — Interest: reorder compound index to `tenantId`-first
+## Phase 1 — Interest: reorder compound index to `tenantId`-first — ✅ DONE
 
 **Priority:** P0 — correctness / CLAUDE.md invariant violation.
 
@@ -65,7 +67,7 @@ prefix for tenant-scoped status queries.
 
 ---
 
-## Phase 2 — Invites: drop redundant index, add TTL on `expiresAt`
+## Phase 2 — Invites: drop redundant index, add TTL on `expiresAt` — ✅ DONE
 
 **Priority:** P0 — correctness bug (stale invites falsely block re-invite).
 
@@ -107,11 +109,11 @@ since the TTL index is a superset and two indexes on the same key is waste.
 
 ---
 
-## Phase 3 — Notification: ops runbook note (docs-only)
+## Phase 3 — Notification: ops runbook note (docs-only) — ✅ DONE
 
 **Priority:** P2 — documentation of existing behavior.
 
-**File:** ops runbook (no source file change).
+**File:** added an "Operations / On-call Notes" section to the root `README.md` (repo has no dedicated ops runbook yet).
 
 ### Change
 
@@ -129,9 +131,14 @@ docs(ops): notification 11000 on dedup index is expected, not an error
 
 ---
 
-## Phase 4 — Regression tests for model indexes
+## Phase 4 — Regression tests for model indexes — ✅ DONE
 
 **Priority:** P1 — locks Phases 1 and 2 in place so future edits can't silently revert them.
+
+**Implementation notes:**
+- `packages/db` had no prior test setup; added `vitest.config.ts` + `vitest.integration.config.ts`, test scripts, and registered the package in `vitest.workspace.ts`.
+- `mongodb-memory-server` is already a dep of `@moix197/test-utils`, which `packages/db` now devDepends on — no new top-level install needed.
+- Layer 1 test: 6 assertions pass. Layer 2 integration test: 3 assertions pass. Full workspace run: 1005 tests pass, 1 pre-existing skip.
 
 ### Why this phase exists
 
