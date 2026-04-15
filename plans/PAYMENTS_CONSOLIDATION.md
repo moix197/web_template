@@ -170,7 +170,9 @@ Idempotency: guard via Phase 1 WebhookEvent dedup + check `if (transaction.statu
 
 ---
 
-## Phase 5 — Status standardization (GENERAL_STATUS_UPDATE.md Phase 5)
+## Phase 5 — Status standardization (GENERAL_STATUS_UPDATE.md Phase 5) ✅ DONE
+
+**Audit result (no code changes needed — verified by backend architect):** All three payment models (`Invoice.model.ts`, `Transactions.model.ts`, `Payments.model.ts`) already import and use `PaymentStatusValues` from `@moix197/helpers`. Configs `invoices.ts`, `transactions.ts`, `payments.ts` each expose the canonical 6-value list. Zero `"completed"` / `"success"` hits in payment-context code, routes, hooks, helpers, or test fixtures. `"approved"` usage is all CheckoutSession (explicitly excluded per `GENERAL_STATUS_UPDATE.md:216`). `PaymentStatus` type correctly derived from the enum; no drift.
 
 Canonical enum: `PaymentStatusValues` at `packages/helpers/src/types/statusTypes.ts:15-22` = `["pending","paid","unpaid","failed","void","refunded"]`.
 
