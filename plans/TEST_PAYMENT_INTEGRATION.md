@@ -156,7 +156,7 @@ Use the pattern:
 
 ## Phase 4: Refund Flow
 
-**Status:** DEFERRED — nothing to test yet
+**Status:** ✅ DONE — refund handler landed in `PAYMENTS_CONSOLIDATION.md` Phase 4 and is covered by unit tests in `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` under the "Refund + reversal events (Phase 4)" describe block. Manual PayPal sandbox E2E (capture → refund) still owed — tracked in `PAYMENTS_CONSOLIDATION.md` Phase 6.3 run-book.
 
 `processPaypalWebhookEvent` does not route any refund event types (`PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.REFUND.COMPLETED`). They fall through to the "only process capture events" branch and return `{ status: "ignored" }` with no DB writes.
 

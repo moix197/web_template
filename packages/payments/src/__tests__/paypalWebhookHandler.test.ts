@@ -1904,5 +1904,51 @@ describe("Refund + reversal events (Phase 4)", () => {
     });
 });
 
+describe("WebhookEvent dedup (Phase 1.1)", () => {
+    it("duplicate providerEventId → returns already_processed with zero business writes or broadcasts", async () => {
+        const event = loadPaypalFixture(
+            "payment-capture-completed",
+        ) as PayPalWebhookEvent;
+        const mocks = makeDbMocks();
+
+        // Simulate Mongo unique-index collision on the webhookEvents insert.
+        const duplicateError: any = new Error("duplicate key");
+        duplicateError.code = 11000;
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") {
+                throw duplicateError;
+            }
+            return undefined as never;
+        });
+
+        const secureBroadcast = vi.fn();
+        const deps: PaypalWebhookHandlerDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast,
+            mapPaymentStatus: (status: string) =>
+                status.toUpperCase() === "COMPLETED" ? "paid" : "pending",
+        };
+
+        const response = await processPaypalWebhookEvent(
+            { event, systemTenantId: SYSTEM_TENANT_ID, models: MODELS },
+            deps,
+        );
+
+        expect(response.status).toBe("already_processed");
+
+        // Exactly one attempt (the dedup insert) and nothing else.
+        expect(mocks.addItemToDb).toHaveBeenCalledTimes(1);
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents" }),
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
 export { runWebhookHandler, SYSTEM_TENANT_ID, MODELS };
 export type { RunWebhookHandlerOptions, RunWebhookHandlerResult };
