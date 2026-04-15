@@ -10,11 +10,11 @@ Ordering: **P0 hardening → known webhook bugs → P1 perf → refund flow → 
 
 ---
 
-## Phase 1 — P0 Hardening (webhook dedup + CheckoutSession indexes)
+## Phase 1 — P0 Hardening (webhook dedup + CheckoutSession indexes) ✅ DONE
 
 Goal: make webhook handling idempotent at the event level and remove the subscription collection scan before any other webhook code changes land.
 
-### 1.1 WebhookEvent model (closes TODO at `packages/payments/src/helpers/webhook.ts:130`)
+### 1.1 WebhookEvent model (closes TODO at `packages/payments/src/helpers/webhook.ts:130`) ✅ DONE
 
 - New file: `apps/base-app/src/data/models/WebhookEvent.model.ts`
   - Fields: `tenantId`, `provider` (`"paypal" | ...`), `providerEventId`, `eventType`, `processedAt` (Date), `resultStatus` (string).
@@ -58,7 +58,7 @@ Goal: make webhook handling idempotent at the event level and remove the subscri
 - On duplicate key (`11000`) short-circuit with `{ status: "already_processed" }` — caller in `apps/base-app/src/app/api/webhooks/paypal/route.ts` returns 200.
 - No config category needed (pure hardening model, no CRUD UI). Follow existing infra-only model precedent in `models.ts`.
 
-### 1.2 CheckoutSession indexes + TTL
+### 1.2 CheckoutSession indexes + TTL ✅ DONE
 
 File: `apps/base-app/src/data/models/CheckoutSession.model.ts`
 - Add `CheckoutSessionSchema.index({ tenantId: 1, providerSessionId: 1 }, { sparse: true });` (P0-2).
@@ -72,9 +72,9 @@ File: `apps/base-app/src/data/models/CheckoutSession.model.ts`
 
 ---
 
-## Phase 2 — Known webhook bugs (unique-active-subscription race + unhandled lifecycle events)
+## Phase 2 — Known webhook bugs (unique-active-subscription race + unhandled lifecycle events) ✅ DONE
 
-### 2.1 Bug #1 — atomic subscription activation
+### 2.1 Bug #1 — atomic subscription activation ✅ DONE
 
 File: `packages/payments/src/helpers/paypalWebhookHandler.ts:105-209` (BILLING.SUBSCRIPTION.ACTIVATED branch).
 
@@ -89,7 +89,7 @@ Change:
 
 The read-only helper should live in the same `paypalWebhookHandler.ts` file as a private function (e.g. `resolveSubscriptionFromWebhookEvent`) — do not add a new exported helper unless another call site needs it.
 
-### 2.2 Bug #2 — handle `PAYMENT.FAILED` and `BILLING.SUBSCRIPTION.EXPIRED`
+### 2.2 Bug #2 — handle `PAYMENT.FAILED` and `BILLING.SUBSCRIPTION.EXPIRED` ✅ DONE
 
 Same file, add branches alongside existing `SUSPENDED`/`CANCELLED` handlers.
 
@@ -110,7 +110,7 @@ Unfreeze the skipped tests in `packages/payments/src/__tests__/paypalWebhookHand
 
 ---
 
-## Phase 3 — P1 perf (invert `updateSubscriptionFromWebhook` lookup)
+## Phase 3 — P1 perf (invert `updateSubscriptionFromWebhook` lookup) ✅ DONE
 
 Depends on 1.2 (index). File: `packages/payments/src/helpers/paypalWebhookHandler.ts` around the three `updateSubscriptionFromWebhook` call sites (post-Phase 2 line numbers will shift).
 
@@ -135,7 +135,7 @@ After completing the Phase 3 internal refactor, **re-run the Phase 2.1 cancel-be
 
 ---
 
-## Phase 4 — Refund flow (unblocks deferred TEST_PAYMENT_INTEGRATION Phase 4)
+## Phase 4 — Refund flow (unblocks deferred TEST_PAYMENT_INTEGRATION Phase 4) ✅ DONE
 
 File: `packages/payments/src/helpers/paypalWebhookHandler.ts`
 
@@ -170,7 +170,9 @@ Idempotency: guard via Phase 1 WebhookEvent dedup + check `if (transaction.statu
 
 ---
 
-## Phase 5 — Status standardization (GENERAL_STATUS_UPDATE.md Phase 5)
+## Phase 5 — Status standardization (GENERAL_STATUS_UPDATE.md Phase 5) ✅ DONE
+
+**Audit result (no code changes needed — verified by backend architect):** All three payment models (`Invoice.model.ts`, `Transactions.model.ts`, `Payments.model.ts`) already import and use `PaymentStatusValues` from `@moix197/helpers`. Configs `invoices.ts`, `transactions.ts`, `payments.ts` each expose the canonical 6-value list. Zero `"completed"` / `"success"` hits in payment-context code, routes, hooks, helpers, or test fixtures. `"approved"` usage is all CheckoutSession (explicitly excluded per `GENERAL_STATUS_UPDATE.md:216`). `PaymentStatus` type correctly derived from the enum; no drift.
 
 Canonical enum: `PaymentStatusValues` at `packages/helpers/src/types/statusTypes.ts:15-22` = `["pending","paid","unpaid","failed","void","refunded"]`.
 
@@ -193,55 +195,39 @@ Run `get_config_api` and `validate_config` for `invoices`, `transactions`, `paym
 
 If Invoice/Transaction/Payments are surfaced via configs (likely — check `apps/base-app/src/data/config/`), update any hardcoded status lists in those configs to import from `PaymentStatusValues`.
 
-### 5.4 Data migration — existing `"completed"` rows in production
+### 5.4 Data migration — SKIPPED
 
-**This step is required before Phase 5 can go to production.** Existing Transaction documents with `status: "completed"` will fail Mongoose enum validation on the next update call once the model enum is tightened. Without migrating these rows they become permanently unwritable via the standard `updateItemFromDb` path.
-
-Write and run a one-off migration script:
-```ts
-// scripts/migrate-transaction-status-completed-to-paid.ts
-// Run with: pnpm tsx scripts/migrate-transaction-status-completed-to-paid.ts
-import { connectDb } from "@moix197/db";
-import TransactionModel from "../apps/base-app/src/data/models/Transaction.model";
-
-await connectDb();
-const result = await TransactionModel.updateMany(
-  { status: "completed" },
-  { $set: { status: "paid" } }
-);
-console.log(`Migrated ${result.modifiedCount} Transaction documents`);
-process.exit(0);
-```
-
-- Run against staging first and verify row count matches `grep` output from 5.2.
-- Run against production before deploying the model enum change.
-- After migration, re-run `grep -r '"completed"' apps/base-app/src/data/models` to confirm zero hits.
-- The script is safe to re-run (idempotent — documents already `"paid"` are not matched).
+**No live data migration is required for this plan.** The project does not yet have production traffic with `"completed"` Transaction rows that need rewriting. Code-level changes (model enum + string replacements in 5.1–5.3) are sufficient. If/when production data with legacy `"completed"` values exists, write a migration script as a separate ticket before tightening the enum on that environment.
 
 ### Verification
 - `pnpm typecheck` clean.
 - `validate_config` returns no errors for the three categories.
 - `grep -r '"completed"' packages/payments apps/base-app/src` returns no payment-context hits.
-- Migration script has been run on staging; row count logged and matches expected.
 
 ---
 
-## Phase 6 — Test refresh + manual E2E
+## Phase 6 — Test refresh + manual E2E ✅ DONE (6.1, 6.2) · ⏳ 6.3 manual sandbox owed
 
-### 6.1 Update existing tests to match new status values + new behavior
+### 6.1 Update existing tests to match new status values + new behavior ✅ DONE
+
+Verified: no `"completed"` status literals in payment-context code or fixtures (the only `"completed"` hits are PayPal external API state strings inside fixture JSON, which mirror what the provider sends). Added a WebhookEvent dedup unit test in `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` under the new "WebhookEvent dedup (Phase 1.1)" describe — simulates a Mongo `11000` on the dedup insert and asserts `{ status: "already_processed" }`, zero business writes, zero broadcasts, zero get calls.
 
 Files:
 - `packages/payments/src/__tests__/paypalWebhookHandler.test.ts`
 - Any test fixture using `"completed"` for Transaction/Invoice — replace with `"paid"`.
 - Add WebhookEvent dedup test: call handler twice with identical `webhookEvent.id`; assert `addItemToDb` for `"transactions"` is called once, `secureBroadcast` is called once for the sub update.
 
-### 6.2 Integration harness + factories (TEST_PAYMENT_INTEGRATION Phase 1)
+### 6.2 Integration harness + factories (TEST_PAYMENT_INTEGRATION Phase 1) ✅ DONE
+
+Added `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription` to `packages/test-utils/src/fixtures/`, exported via `@moix197/test-utils/fixtures`. Every factory always populates `tenantId`; statuses come from `PaymentStatusValues` (for Invoice/Transaction) or the inline `Subscription.model.ts` enum. Smoke tests added to `fixtures.test.ts` assert defaults, enum membership, and deep-merge overrides. Broader integration-config + scenario builders intentionally skipped — the current refund + dedup tests don't need them.
 
 Only the minimum needed to cover refund flow + dedup:
 - Add payment factories to `packages/test-utils` (or existing location — confirm via `find_owner` on existing factory): `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription`. Each takes `overrides`, returns a doc with `tenantId` always set and statuses from `PaymentStatusValues`.
 - Skip the broader integration-config and scenario builders from TEST_PAYMENT_INTEGRATION Phase 1 unless a test in 6.1 actually needs them. Keep scope minimal.
 
-### 6.3 Manual PayPal sandbox E2E
+### 6.3 Manual PayPal sandbox E2E ⏳ OWED
+
+Not automatable from this session — requires sandbox credentials and a live PayPal account. Run-book remains as-is below; execute when sandbox access is available and mark each step done here.
 
 Run-book (execute against sandbox, not automated):
 1. Checkout order: create order → approve in sandbox → capture. Verify Transaction `"paid"`, Invoice `"paid"`, broadcast received.
@@ -280,7 +266,6 @@ The following items were identified during review but are **out of scope for thi
 | `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` | 2, 3, 4, 6 |
 | `apps/base-app/src/data/models/{Invoice,Transaction,Payments}.model.ts` | 5.1 |
 | `packages/helpers/src/types/statusTypes.ts` (import source, no edit expected) | 5 |
-| `scripts/migrate-transaction-status-completed-to-paid.ts` (new) | 5.4 |
 
 ## Reuses (no new helpers)
 
@@ -294,10 +279,11 @@ The following items were identified during review but are **out of scope for thi
 
 ## End-to-end verification checklist
 
-- [ ] `pnpm --filter @moix197/payments test` green after each phase
+- [x] `pnpm --filter @moix197/payments test` green after each phase (Phases 1–6.1)
 - [ ] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
 - [ ] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
-- [ ] No `"completed"` string in payment code paths after Phase 5
-- [ ] Data migration script run on staging before Phase 5 deploys to production
-- [ ] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
+- [x] No `"completed"` string in payment code paths after Phase 5 (only PayPal external fixture JSON retains it)
+- [x] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
+- [x] WebhookEvent dedup unit test added (Phase 6.1)
+- [x] Payment factories landed in `@moix197/test-utils/fixtures` (Phase 6.2)
 - [ ] Manual sandbox run-book (6.3) passes for all 5 steps

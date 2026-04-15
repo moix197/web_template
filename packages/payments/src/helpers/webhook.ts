@@ -21,7 +21,7 @@ interface ProcessPaymentWebhookParams {
 interface ProcessPaymentWebhookResult {
     transaction: any;
     invoice: any;
-    invoiceStatus: "pending" | "paid" | "void";
+    invoiceStatus: "pending" | "paid" | "void" | "refunded";
     isNewTransaction: boolean;
 }
 
@@ -194,7 +194,7 @@ interface DetermineInvoiceStatusParams {
  */
 export async function determineInvoiceStatus(
     params: DetermineInvoiceStatusParams
-): Promise<"pending" | "paid" | "void"> {
+): Promise<"pending" | "paid" | "void" | "refunded"> {
     const { transactionStatus, invoiceId, tenantId, models, getDataFromDb } =
         params;
 
@@ -255,6 +255,19 @@ interface UpdateSubscriptionFromWebhookParams {
     updateCheckoutSession?: boolean;
     tenantId: string;
     models: any;
+    /**
+     * When true, resolve and return the Subscription + CheckoutSession
+     * without writing anything. Used by callers that need to inspect the
+     * record (e.g., to look up `parent_id` before cancelling conflicting
+     * active subs) before flipping status.
+     */
+    readOnly?: boolean;
+    /**
+     * Pre-resolved subscription + checkoutSession. When provided, the helper
+     * skips the lookup step and writes directly. Pair with a prior
+     * `readOnly: true` call to perform a single lookup per webhook event.
+     */
+    preResolved?: { subscription: any; checkoutSession?: any };
 }
 
 interface UpdateSubscriptionFromWebhookResult {
@@ -280,46 +293,84 @@ export async function updateSubscriptionFromWebhook(
         updateCheckoutSession,
         tenantId,
         models,
+        readOnly,
+        preResolved,
     } = params;
 
     const { getDataFromDb, updateItemFromDb } = deps;
 
-    // 1. Find subscription by providerSessionId
-    const subscriptions = await getDataFromDb({
-        category: "subscriptions",
-        data: {
-            tenantId: tenantId,
-        },
-        models: models,
-    });
+    let subscription: any = preResolved?.subscription ?? null;
+    let checkoutSession: any = preResolved?.checkoutSession ?? null;
 
-    // Find the subscription that has a matching checkoutSession with this providerSessionId
-    let subscription = null;
-    let checkoutSession = null;
-
-    for (const sub of subscriptions) {
+    if (!subscription) {
+        // Fast path (Phase 3): single-doc lookup via the
+        // { tenantId, providerSessionId } sparse index on CheckoutSession.
         const sessions = await getDataFromDb({
             category: "checkoutSessions",
             data: {
                 tenantId: tenantId,
-                targetModel: "Subscription",
-                targetId: sub._id,
                 providerSessionId: providerSubscriptionId,
             },
             models: models,
         });
 
         if (sessions && sessions.length > 0) {
-            subscription = sub;
             checkoutSession = sessions[0];
-            break;
+            const subs = await getDataFromDb({
+                category: "subscriptions",
+                data: {
+                    _id: checkoutSession.targetId,
+                    tenantId: tenantId,
+                },
+                models: models,
+            });
+            if (subs && subs.length > 0) {
+                subscription = subs[0];
+            }
+        }
+
+        // Fallback: iterate-all for legacy records that don't carry
+        // providerSessionId on the CheckoutSession. This path stays
+        // covered by a dedicated test — do not remove without removing
+        // the test intentionally.
+        if (!subscription) {
+            const subscriptions = await getDataFromDb({
+                category: "subscriptions",
+                data: {
+                    tenantId: tenantId,
+                },
+                models: models,
+            });
+
+            for (const sub of subscriptions) {
+                const fallbackSessions = await getDataFromDb({
+                    category: "checkoutSessions",
+                    data: {
+                        tenantId: tenantId,
+                        targetModel: "Subscription",
+                        targetId: sub._id,
+                        providerSessionId: providerSubscriptionId,
+                    },
+                    models: models,
+                });
+
+                if (fallbackSessions && fallbackSessions.length > 0) {
+                    subscription = sub;
+                    checkoutSession = fallbackSessions[0];
+                    break;
+                }
+            }
+        }
+
+        if (!subscription) {
+            throw new Error(
+                `Subscription not found for provider subscription ID: ${providerSubscriptionId}`
+            );
         }
     }
 
-    if (!subscription) {
-        throw new Error(
-            `Subscription not found for provider subscription ID: ${providerSubscriptionId}`
-        );
+    if (readOnly) {
+        return { subscription, checkoutSession };
     }
 
     // 2. Update subscription with provided data

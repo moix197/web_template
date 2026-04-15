@@ -100,7 +100,7 @@ Imports go through subpaths, not a single barrel:
 | Subpath                          | What it contains                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------- |
 | `@moix197/test-utils/db`         | `setupTestDb`, `teardownTestDb`, `clearCollections`, `verifyCompoundIndex`                  |
-| `@moix197/test-utils/fixtures`   | `makeTenant`, `makeUserTenant`, `seedTwoIsolatedTenants`, `seedInTwoTenants`, `deepMerge`   |
+| `@moix197/test-utils/fixtures`   | `makeTenant`, `makeUserTenant`, `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription`, `seedTwoIsolatedTenants`, `seedInTwoTenants`, `deepMerge`   |
 | `@moix197/test-utils/mocks`      | `makeDbMocks`, `resetDbMocks`, `getLastCallArg`, `expectCalledWith`, `expectIdempotent`     |
 | `@moix197/test-utils/io`         | `loadJsonFixture`                                                                           |
 
@@ -279,11 +279,20 @@ block the PR and ask for a relocation.
 | ------------------------- | -------- | ------------------------------------------------------------------------------------ |
 | `makeTenant(overrides?)`  | function | Builds a valid `TestTenant` with `status: "active"`. Deep-merges overrides.          |
 | `makeUserTenant(o?)`      | function | Builds a valid `TestUserTenant` with the owner role. Always populates `tenantId`.    |
+| `makePlan(overrides?)`    | function | Builds a `TestPlan` with `status: "active"`, `tenantId` populated, monthly USD.      |
+| `makeInvoice(o?)`         | function | Builds a `TestInvoice` with `status: "pending"` from `PaymentStatusValues`.          |
+| `makeTransaction(o?)`     | function | Builds a `TestTransaction` with `status: "paid"` from `PaymentStatusValues`.         |
+| `makeSubscription(o?)`    | function | Builds a `TestSubscription` with `status: "active"`, `parent_id` populated.          |
 | `seedTwoIsolatedTenants`  | function | Returns `{ tenantA, tenantB, userTenantA, userTenantB }` for tenant-isolation tests. |
 | `seedInTwoTenants(makeFn)`| function | Higher-order: produces one item per tenant in two isolated tenants.                  |
 | `deepMerge(base, ov?)`    | function | Tiny recursive merge used by the factories. Plain objects merge; arrays replace.     |
 | `TestTenant`              | type     | Minimal local interface for a tenant fixture.                                        |
 | `TestUserTenant`          | type     | Minimal local interface for a tenant membership fixture.                             |
+| `TestPlan`                | type     | Minimal plan fixture shape.                                                          |
+| `TestInvoice`             | type     | Minimal invoice fixture shape (status typed as `PaymentStatus`).                     |
+| `TestTransaction`         | type     | Minimal transaction fixture shape (status typed as `PaymentStatus`).                 |
+| `TestSubscription`        | type     | Minimal subscription fixture shape.                                                  |
+| `TestSubscriptionStatus`  | type     | Local status union mirroring `Subscription.model.ts` enum.                           |
 | `TwoIsolatedTenants`      | type     | Return shape of `seedTwoIsolatedTenants`.                                            |
 | `SeedInTwoTenantsResult`  | type     | Return shape of `seedInTwoTenants`.                                                  |
 | `TenantScopedFactory<T>`  | type     | Constraint on factories accepted by `seedInTwoTenants`.                              |
