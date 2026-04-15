@@ -3,12 +3,21 @@ import mongoose from "mongoose";
 import {
     LifecycleStatusValues,
     MembershipStatusValues,
+    PaymentStatusValues,
 } from "@moix197/helpers";
 import {
     makeTenant,
     makeUserTenant,
+    makePlan,
+    makeInvoice,
+    makeTransaction,
+    makeSubscription,
     deepMerge,
     __resetTenantCounter,
+    __resetPlanCounter,
+    __resetInvoiceCounter,
+    __resetTransactionCounter,
+    __resetSubscriptionCounter,
 } from "../fixtures";
 
 describe("fixtures/makeTenant", () => {
@@ -123,5 +132,53 @@ describe("fixtures/deepMerge", () => {
     it("ignores undefined override values", () => {
         const out = deepMerge({ a: 1, b: 2 }, { b: undefined });
         expect(out.b).toBe(2);
+    });
+});
+
+describe("fixtures/payment factories", () => {
+    beforeEach(() => {
+        __resetPlanCounter();
+        __resetInvoiceCounter();
+        __resetTransactionCounter();
+        __resetSubscriptionCounter();
+    });
+
+    it("makePlan returns an active plan with tenantId populated", () => {
+        const p = makePlan();
+        expect(p._id).toMatch(/^[a-f0-9]{24}$/);
+        expect(p.tenantId).toMatch(/^[a-f0-9]{24}$/);
+        expect(p.status).toBe("active");
+        expect(p.code).toBe("TEST_PLAN_1");
+    });
+
+    it("makeInvoice default status is in PaymentStatusValues", () => {
+        const inv = makeInvoice();
+        expect(PaymentStatusValues).toContain(inv.status);
+        expect(inv.tenantId).toMatch(/^[a-f0-9]{24}$/);
+        expect(inv.status).toBe("pending");
+    });
+
+    it("makeTransaction default status is 'paid' (canonical enum)", () => {
+        const t = makeTransaction();
+        expect(PaymentStatusValues).toContain(t.status);
+        expect(t.status).toBe("paid");
+        expect(t.tenantId).toMatch(/^[a-f0-9]{24}$/);
+    });
+
+    it("makeSubscription default is active, tenant-scoped, with parent_id set", () => {
+        const s = makeSubscription();
+        expect(s.status).toBe("active");
+        expect(s.tenantId).toMatch(/^[a-f0-9]{24}$/);
+        expect(s.parent_id).toMatch(/^[a-f0-9]{24}$/);
+        expect(s.parentModel).toBe("Tenant");
+    });
+
+    it("overrides deep-merge onto defaults", () => {
+        const t = makeTransaction({ status: "refunded", amount: 250 });
+        expect(t.status).toBe("refunded");
+        expect(t.amount).toBe(250);
+        // Non-overridden fields remain at defaults.
+        expect(t.currency).toBe("USD");
+        expect(t.provider).toBe("paypal");
     });
 });

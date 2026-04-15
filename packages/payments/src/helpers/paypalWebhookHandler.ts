@@ -91,6 +91,62 @@ export async function processPaypalWebhookEvent(
     deps: PaypalWebhookHandlerDeps,
 ): Promise<PaypalWebhookHandlerResponse> {
     const { event: webhookEvent, systemTenantId, models } = params;
+    const { addItemToDb, updateItemFromDb } = deps;
+
+    // Event-level dedup: insert a WebhookEvent record keyed by
+    // (tenantId, provider, providerEventId). A duplicate-key error means
+    // this event has already been processed — short-circuit.
+    let webhookEventRecord: any;
+    try {
+        webhookEventRecord = await addItemToDb({
+            category: "webhookEvents",
+            data: {
+                provider: "paypal",
+                providerEventId: webhookEvent.id,
+                eventType: webhookEvent.event_type,
+                processedAt: new Date(),
+                resultStatus: "processing",
+                tenantId: systemTenantId,
+            },
+            models,
+        });
+    } catch (err: any) {
+        if (err?.code === 11000) {
+            return { status: "already_processed" };
+        }
+        throw err;
+    }
+
+    const markWebhookEvent = async (resultStatus: "success" | "failed") => {
+        if (!webhookEventRecord?._id) return;
+        try {
+            await updateItemFromDb({
+                category: "webhookEvents",
+                id: webhookEventRecord._id.toString(),
+                data: { resultStatus },
+                models,
+            });
+        } catch {
+            // Best-effort bookkeeping — never block the webhook response
+            // on a failure to update the dedup record.
+        }
+    };
+
+    try {
+        const result = await processPaypalWebhookEventInner(params, deps);
+        await markWebhookEvent("success");
+        return result;
+    } catch (err) {
+        await markWebhookEvent("failed");
+        throw err;
+    }
+}
+
+async function processPaypalWebhookEventInner(
+    params: PaypalWebhookHandlerParams,
+    deps: PaypalWebhookHandlerDeps,
+): Promise<PaypalWebhookHandlerResponse> {
+    const { event: webhookEvent, systemTenantId, models } = params;
     const {
         getDataFromDb,
         addItemToDb,
@@ -103,6 +159,53 @@ export async function processPaypalWebhookEvent(
 
     // Handle subscription events
     if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED") {
+        // Step 1: Resolve the Subscription record without writing. We need
+        // `parent_id` to scope the cancel query before flipping this sub to
+        // active — otherwise the unique-active index can reject activation
+        // when an old active sub still exists.
+        const resolved = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: {},
+                tenantId: systemTenantId,
+                models: models,
+                readOnly: true,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        // Step 2: Cancel any other active subs for this tenant BEFORE
+        // activating the new one. Clears unique-active index conflicts.
+        const oldSubscriptions = await getDataFromDb({
+            category: "subscriptions",
+            data: {
+                tenantId: systemTenantId,
+                parent_id: resolved.subscription.parent_id,
+                parentModel: "Tenant",
+                status: "active",
+                _id: { $ne: resolved.subscription._id },
+            },
+            models: models,
+        });
+
+        for (const oldSub of oldSubscriptions) {
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: oldSub._id.toString(),
+                data: { status: "cancelled", cancelAt: new Date() },
+                models: models,
+            });
+
+            await secureBroadcast({
+                event: "category:itemUpdated",
+                category: "subscriptions",
+                itemId: oldSub._id.toString(),
+                tenantId: oldSub.parent_id.toString(),
+            });
+        }
+
+        // Step 3: Activate the new subscription. Pass preResolved so we
+        // don't re-query — single lookup per webhook event.
         const result = await updateSubscriptionFromWebhook(
             {
                 providerSubscriptionId: webhookEvent.resource.id!,
@@ -110,6 +213,7 @@ export async function processPaypalWebhookEvent(
                 updateCheckoutSession: true,
                 tenantId: systemTenantId,
                 models: models,
+                preResolved: resolved,
             },
             { getDataFromDb, updateItemFromDb },
         );
@@ -153,36 +257,6 @@ export async function processPaypalWebhookEvent(
                 },
                 { getDataFromDb, updateItemFromDb, secureBroadcast },
             );
-        }
-
-        // Cancel old active subscriptions for this tenant
-        // Mirrors the afterNew hook logic from subscriptions.ts
-        const oldSubscriptions = await getDataFromDb({
-            category: "subscriptions",
-            data: {
-                tenantId: systemTenantId,
-                parent_id: result.subscription.parent_id,
-                parentModel: "Tenant",
-                status: "active",
-                _id: { $ne: result.subscription._id },
-            },
-            models: models,
-        });
-
-        for (const oldSub of oldSubscriptions) {
-            await updateItemFromDb({
-                category: "subscriptions",
-                id: oldSub._id.toString(),
-                data: { status: "cancelled", cancelAt: new Date() },
-                models: models,
-            });
-
-            await secureBroadcast({
-                event: "category:itemUpdated",
-                category: "subscriptions",
-                itemId: oldSub._id.toString(),
-                tenantId: oldSub.parent_id.toString(),
-            });
         }
 
         await secureBroadcast({
@@ -285,6 +359,60 @@ export async function processPaypalWebhookEvent(
         };
     }
 
+    if (eventType === "BILLING.SUBSCRIPTION.PAYMENT.FAILED") {
+        // Map to "suspended" — the Subscription enum has no "past_due"
+        // state, and the plan's hardening scope does not expand the enum.
+        // "suspended" unambiguously represents a payment-blocked subscription
+        // and is directly reversible once payment succeeds.
+        const result = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: { status: "suspended" },
+                tenantId: systemTenantId,
+                models: models,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: result.subscription._id.toString(),
+            tenantId: result.subscription.parent_id.toString(),
+        });
+
+        return {
+            status: "processed",
+            message: "Subscription payment failed — suspended",
+            invoiceStatus: result.subscription.status,
+        };
+    }
+
+    if (eventType === "BILLING.SUBSCRIPTION.EXPIRED") {
+        const result = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: webhookEvent.resource.id!,
+                subscriptionData: { status: "expired", cancelAt: new Date() },
+                tenantId: systemTenantId,
+                models: models,
+            },
+            { getDataFromDb, updateItemFromDb },
+        );
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: result.subscription._id.toString(),
+            tenantId: result.subscription.parent_id.toString(),
+        });
+
+        return {
+            status: "processed",
+            message: "Subscription expired",
+            invoiceStatus: result.subscription.status,
+        };
+    }
+
     if (eventType === "PAYMENT.SALE.COMPLETED") {
         const { subscription } = await updateSubscriptionFromWebhook(
             {
@@ -342,6 +470,30 @@ export async function processPaypalWebhookEvent(
             invoiceStatus: invoice.status,
             message: "Recurring payment processed",
         };
+    }
+
+    // Refund events — merchant-initiated or buyer-initiated refund.
+    // Both route to the same refund path: mark Transaction + Invoice "refunded".
+    if (
+        eventType === "PAYMENT.CAPTURE.REFUNDED" ||
+        eventType === "PAYMENT.REFUND.COMPLETED"
+    ) {
+        return await handleRefund(webhookEvent, systemTenantId, models, {
+            getDataFromDb,
+            updateItemFromDb,
+            secureBroadcast,
+        });
+    }
+
+    // Reversal is a chargeback/dispute-forced clawback — not a merchant refund.
+    // Flag the Transaction as "failed" without touching Invoice status; a
+    // dedicated disputed-state flow (out of scope) would replace this later.
+    if (eventType === "PAYMENT.CAPTURE.REVERSED") {
+        return await handleReversal(webhookEvent, systemTenantId, models, {
+            getDataFromDb,
+            updateItemFromDb,
+            secureBroadcast,
+        });
     }
 
     // Only process payment capture events (one-time payments)
@@ -454,5 +606,177 @@ export async function processPaypalWebhookEvent(
         status: "processed",
         transactionId: result.transaction._id.toString(),
         invoiceStatus: result.invoiceStatus,
+    };
+}
+
+// ==================== REFUND / REVERSAL HELPERS ====================
+
+/**
+ * Resolve the original capture's transactionId from a refund event.
+ * PAYMENT.CAPTURE.REFUNDED carries `resource.capture_id` pointing to the
+ * original capture. PAYMENT.REFUND.COMPLETED sometimes carries an "up" link
+ * to the capture; otherwise we fall back to `resource.id` as the lookup key
+ * (which matches the plan's stated contract).
+ */
+function resolveCaptureTransactionId(event: PayPalWebhookEvent): string | null {
+    const resource: any = event.resource;
+    if (resource?.capture_id) return resource.capture_id;
+    const upLink = resource?.links?.find?.((l: any) => l?.rel === "up");
+    if (upLink?.href) {
+        const match = upLink.href.match(/\/captures\/([^/?]+)/);
+        if (match) return match[1];
+    }
+    return resource?.id ?? null;
+}
+
+type RefundDeps = {
+    getDataFromDb: PaypalWebhookHandlerDeps["getDataFromDb"];
+    updateItemFromDb: PaypalWebhookHandlerDeps["updateItemFromDb"];
+    secureBroadcast: PaypalWebhookHandlerDeps["secureBroadcast"];
+};
+
+async function handleRefund(
+    event: PayPalWebhookEvent,
+    tenantId: string,
+    models: any,
+    deps: RefundDeps,
+): Promise<PaypalWebhookHandlerResponse> {
+    const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
+
+    const captureTxnId = resolveCaptureTransactionId(event);
+    if (!captureTxnId) {
+        return {
+            status: "error",
+            message: "Refund event missing capture reference",
+        };
+    }
+
+    const transactions = await getDataFromDb({
+        category: "transactions",
+        data: { tenantId, transactionId: captureTxnId },
+        models,
+    });
+
+    if (!transactions || transactions.length === 0) {
+        return {
+            status: "error",
+            message: "Transaction not found for refund",
+        };
+    }
+
+    const transaction = transactions[0];
+
+    // Idempotency: replayed refund events short-circuit once the transaction
+    // is already marked refunded. WebhookEvent dedup covers the first-level
+    // guard; this guards against legacy events predating that model.
+    if (transaction.status === "refunded") {
+        return {
+            status: "already_processed",
+            transactionId: transaction._id.toString(),
+            invoiceStatus: "refunded",
+        };
+    }
+
+    await updateItemFromDb({
+        category: "transactions",
+        id: transaction._id.toString(),
+        data: { status: "refunded", meta: event },
+        models,
+    });
+
+    const invoices = await getDataFromDb({
+        category: "invoices",
+        data: { _id: transaction.invoiceId, tenantId },
+        models,
+    });
+
+    let invoiceStatus: "refunded" | undefined;
+    if (invoices && invoices.length > 0) {
+        const invoice = invoices[0];
+        await updateItemFromDb({
+            category: "invoices",
+            id: invoice._id.toString(),
+            data: { status: "refunded" },
+            models,
+        });
+        invoiceStatus = "refunded";
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "invoices",
+            itemId: invoice._id.toString(),
+            tenantId,
+        });
+    }
+
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "transactions",
+        itemId: transaction._id.toString(),
+        tenantId,
+    });
+
+    return {
+        status: "processed",
+        transactionId: transaction._id.toString(),
+        invoiceStatus,
+        message: "Refund processed",
+    };
+}
+
+async function handleReversal(
+    event: PayPalWebhookEvent,
+    tenantId: string,
+    models: any,
+    deps: RefundDeps,
+): Promise<PaypalWebhookHandlerResponse> {
+    const { getDataFromDb, updateItemFromDb, secureBroadcast } = deps;
+
+    const captureTxnId = resolveCaptureTransactionId(event);
+    if (!captureTxnId) {
+        return {
+            status: "error",
+            message: "Reversal event missing capture reference",
+        };
+    }
+
+    const transactions = await getDataFromDb({
+        category: "transactions",
+        data: { tenantId, transactionId: captureTxnId },
+        models,
+    });
+
+    if (!transactions || transactions.length === 0) {
+        return {
+            status: "error",
+            message: "Transaction not found for reversal",
+        };
+    }
+
+    const transaction = transactions[0];
+
+    // Reversals map to "failed" — a future "disputed" status on the
+    // Transaction enum would be the proper target; until that ticket lands
+    // "failed" is the closest in-enum representation. Invoice status is
+    // intentionally left untouched here — product decides the accounting
+    // impact separately.
+    await updateItemFromDb({
+        category: "transactions",
+        id: transaction._id.toString(),
+        data: { status: "failed", meta: event },
+        models,
+    });
+
+    await secureBroadcast({
+        event: "category:itemUpdated",
+        category: "transactions",
+        itemId: transaction._id.toString(),
+        tenantId,
+    });
+
+    return {
+        status: "processed",
+        transactionId: transaction._id.toString(),
+        message: "Payment reversal recorded",
     };
 }

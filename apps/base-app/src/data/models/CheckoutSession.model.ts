@@ -68,6 +68,13 @@ const CheckoutSessionSchema = new Schema(
 CheckoutSessionSchema.index({ tenantId: 1, targetId: 1, status: 1 });
 CheckoutSessionSchema.index({ tenantId: 1, billToId: 1, status: 1 });
 CheckoutSessionSchema.index({ tenantId: 1, status: 1, expiresAt: 1 }); // for cleanup jobs
+// Fast lookup by provider session/order id (sparse because new docs insert with null).
+CheckoutSessionSchema.index(
+    { tenantId: 1, providerSessionId: 1 },
+    { sparse: true }
+);
+// TTL: auto-delete sessions once expiresAt has passed.
+CheckoutSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default models.CheckoutSession ||
     model("CheckoutSession", CheckoutSessionSchema);
