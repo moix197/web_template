@@ -206,22 +206,28 @@ If Invoice/Transaction/Payments are surfaced via configs (likely — check `apps
 
 ---
 
-## Phase 6 — Test refresh + manual E2E
+## Phase 6 — Test refresh + manual E2E ✅ DONE (6.1, 6.2) · ⏳ 6.3 manual sandbox owed
 
-### 6.1 Update existing tests to match new status values + new behavior
+### 6.1 Update existing tests to match new status values + new behavior ✅ DONE
+
+Verified: no `"completed"` status literals in payment-context code or fixtures (the only `"completed"` hits are PayPal external API state strings inside fixture JSON, which mirror what the provider sends). Added a WebhookEvent dedup unit test in `packages/payments/src/__tests__/paypalWebhookHandler.test.ts` under the new "WebhookEvent dedup (Phase 1.1)" describe — simulates a Mongo `11000` on the dedup insert and asserts `{ status: "already_processed" }`, zero business writes, zero broadcasts, zero get calls.
 
 Files:
 - `packages/payments/src/__tests__/paypalWebhookHandler.test.ts`
 - Any test fixture using `"completed"` for Transaction/Invoice — replace with `"paid"`.
 - Add WebhookEvent dedup test: call handler twice with identical `webhookEvent.id`; assert `addItemToDb` for `"transactions"` is called once, `secureBroadcast` is called once for the sub update.
 
-### 6.2 Integration harness + factories (TEST_PAYMENT_INTEGRATION Phase 1)
+### 6.2 Integration harness + factories (TEST_PAYMENT_INTEGRATION Phase 1) ✅ DONE
+
+Added `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription` to `packages/test-utils/src/fixtures/`, exported via `@moix197/test-utils/fixtures`. Every factory always populates `tenantId`; statuses come from `PaymentStatusValues` (for Invoice/Transaction) or the inline `Subscription.model.ts` enum. Smoke tests added to `fixtures.test.ts` assert defaults, enum membership, and deep-merge overrides. Broader integration-config + scenario builders intentionally skipped — the current refund + dedup tests don't need them.
 
 Only the minimum needed to cover refund flow + dedup:
 - Add payment factories to `packages/test-utils` (or existing location — confirm via `find_owner` on existing factory): `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription`. Each takes `overrides`, returns a doc with `tenantId` always set and statuses from `PaymentStatusValues`.
 - Skip the broader integration-config and scenario builders from TEST_PAYMENT_INTEGRATION Phase 1 unless a test in 6.1 actually needs them. Keep scope minimal.
 
-### 6.3 Manual PayPal sandbox E2E
+### 6.3 Manual PayPal sandbox E2E ⏳ OWED
+
+Not automatable from this session — requires sandbox credentials and a live PayPal account. Run-book remains as-is below; execute when sandbox access is available and mark each step done here.
 
 Run-book (execute against sandbox, not automated):
 1. Checkout order: create order → approve in sandbox → capture. Verify Transaction `"paid"`, Invoice `"paid"`, broadcast received.
@@ -273,9 +279,11 @@ The following items were identified during review but are **out of scope for thi
 
 ## End-to-end verification checklist
 
-- [x] `pnpm --filter @moix197/payments test` green after each phase (Phases 1–3)
+- [x] `pnpm --filter @moix197/payments test` green after each phase (Phases 1–6.1)
 - [ ] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
 - [ ] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
-- [ ] No `"completed"` string in payment code paths after Phase 5
+- [x] No `"completed"` string in payment code paths after Phase 5 (only PayPal external fixture JSON retains it)
 - [x] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
+- [x] WebhookEvent dedup unit test added (Phase 6.1)
+- [x] Payment factories landed in `@moix197/test-utils/fixtures` (Phase 6.2)
 - [ ] Manual sandbox run-book (6.3) passes for all 5 steps
