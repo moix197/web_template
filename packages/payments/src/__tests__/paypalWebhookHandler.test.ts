@@ -1700,5 +1700,209 @@ describe("updateSubscriptionFromWebhook lookup (Phase 3)", () => {
     });
 });
 
+// ==================== PHASE 4: REFUND + REVERSAL TESTS ====================
+
+describe("Refund + reversal events (Phase 4)", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    // PAYMENT.CAPTURE.REFUNDED: resource.capture_id points to the original
+    // capture's transactionId (stored on the Transaction).
+    it("PAYMENT.CAPTURE.REFUNDED → marks transaction and invoice refunded, broadcasts both", async () => {
+        const transaction = {
+            _id: "txn-ref-001",
+            tenantId: "aaa111222333444555666001",
+            transactionId: "5LK72275CG489890D", // matches fixture resource.capture_id
+            invoiceId: "inv-ref-001",
+            status: "paid",
+        };
+        const invoice = {
+            _id: "inv-ref-001",
+            tenantId: "aaa111222333444555666001",
+            status: "paid",
+        };
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-capture-refunded",
+            {
+                getSequence: [
+                    [transaction], // lookup by capture_id
+                    [invoice],     // lookup by transaction.invoiceId
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Refund processed");
+        expect(response.invoiceStatus).toBe("refunded");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                id: "txn-ref-001",
+                data: expect.objectContaining({ status: "refunded" }),
+            }),
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                id: "inv-ref-001",
+                data: expect.objectContaining({ status: "refunded" }),
+            }),
+        );
+
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                itemId: "txn-ref-001",
+            }),
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                itemId: "inv-ref-001",
+            }),
+        );
+
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+
+    // PAYMENT.REFUND.COMPLETED: the fixture carries no capture_id and no
+    // "up" link, so the handler falls back to resource.id for lookup.
+    it("PAYMENT.REFUND.COMPLETED → marks transaction and invoice refunded using resource.id fallback", async () => {
+        const transaction = {
+            _id: "txn-ref-002",
+            tenantId: "aaa111222333444555666001",
+            transactionId: "82V6065912230035R", // matches fixture resource.id
+            invoiceId: "inv-ref-002",
+            status: "paid",
+        };
+        const invoice = {
+            _id: "inv-ref-002",
+            tenantId: "aaa111222333444555666001",
+            status: "paid",
+        };
+
+        const { response, mocks } = await runWebhookHandler(
+            "payment-refund-completed",
+            {
+                getSequence: [
+                    [transaction],
+                    [invoice],
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.invoiceStatus).toBe("refunded");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                data: expect.objectContaining({ status: "refunded" }),
+            }),
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                data: expect.objectContaining({ status: "refunded" }),
+            }),
+        );
+    });
+
+    it("PAYMENT.CAPTURE.REVERSED → marks transaction failed, does NOT touch invoice", async () => {
+        const transaction = {
+            _id: "txn-rev-001",
+            tenantId: "aaa111222333444555666001",
+            transactionId: "1RJ65796SJ857301V", // matches fixture resource.id
+            invoiceId: "inv-rev-001",
+            status: "paid",
+        };
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-capture-reversed",
+            {
+                getSequence: [
+                    [transaction],
+                ],
+            },
+        );
+
+        expect(response.status).toBe("processed");
+        expect(response.message).toBe("Payment reversal recorded");
+
+        // Transaction flipped to failed
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                id: "txn-rev-001",
+                data: expect.objectContaining({ status: "failed" }),
+            }),
+        );
+
+        // Invoice is NOT updated — reversal doesn't run the refund path
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices" }),
+        );
+
+        // Only the transaction broadcast, no invoice broadcast
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                itemId: "txn-rev-001",
+            }),
+        );
+        expect(secureBroadcast).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices" }),
+        );
+    });
+
+    it("refund replay: already-refunded transaction short-circuits with no writes", async () => {
+        const refundedTxn = {
+            _id: "txn-ref-003",
+            tenantId: "aaa111222333444555666001",
+            transactionId: "5LK72275CG489890D",
+            invoiceId: "inv-ref-003",
+            status: "refunded",
+        };
+
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-capture-refunded",
+            {
+                getSequence: [[refundedTxn]],
+            },
+        );
+
+        expect(response.status).toBe("already_processed");
+        expect(response.invoiceStatus).toBe("refunded");
+
+        // No writes, no broadcasts
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+
+    it("refund with no matching transaction → returns error without writes", async () => {
+        const { response, mocks, secureBroadcast } = await runWebhookHandler(
+            "payment-capture-refunded",
+            {
+                getSequence: [[]], // no transaction found
+            },
+        );
+
+        expect(response.status).toBe("error");
+        expect(response.message).toBe("Transaction not found for refund");
+
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+});
+
 export { runWebhookHandler, SYSTEM_TENANT_ID, MODELS };
 export type { RunWebhookHandlerOptions, RunWebhookHandlerResult };

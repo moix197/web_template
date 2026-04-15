@@ -21,7 +21,7 @@ interface ProcessPaymentWebhookParams {
 interface ProcessPaymentWebhookResult {
     transaction: any;
     invoice: any;
-    invoiceStatus: "pending" | "paid" | "void";
+    invoiceStatus: "pending" | "paid" | "void" | "refunded";
     isNewTransaction: boolean;
 }
 
@@ -194,7 +194,7 @@ interface DetermineInvoiceStatusParams {
  */
 export async function determineInvoiceStatus(
     params: DetermineInvoiceStatusParams
-): Promise<"pending" | "paid" | "void"> {
+): Promise<"pending" | "paid" | "void" | "refunded"> {
     const { transactionStatus, invoiceId, tenantId, models, getDataFromDb } =
         params;
 

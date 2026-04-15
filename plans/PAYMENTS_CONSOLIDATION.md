@@ -135,7 +135,7 @@ After completing the Phase 3 internal refactor, **re-run the Phase 2.1 cancel-be
 
 ---
 
-## Phase 4 — Refund flow (unblocks deferred TEST_PAYMENT_INTEGRATION Phase 4)
+## Phase 4 — Refund flow (unblocks deferred TEST_PAYMENT_INTEGRATION Phase 4) ✅ DONE
 
 File: `packages/payments/src/helpers/paypalWebhookHandler.ts`
 
