@@ -47,7 +47,7 @@ only if the promoted item still passes the agnosticism test above.
 - Cross-cutting factories: `makeTenant`, `makeUserTenant` only
 - Generic scenario primitives: `seedTwoIsolatedTenants`, higher-order
   `seedInTwoTenants(makeFn)`
-- DI mock builders for `@moix197/db` functions
+- DI mock builders for CRUD functions (domain-agnostic, no `@moix197/db` import)
 - Mock call-inspection helpers (`getLastCallArg`, `expectCalledWith`)
 - `expectIdempotent` — generic, applies to any replay/retry pattern
 - Generic IO primitive: `loadJsonFixture(dir, name)`
@@ -301,13 +301,13 @@ block the PR and ask for a relocation.
 
 | Export                | Kind     | Purpose                                                                                                  |
 | --------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
-| `makeDbMocks(d?)`     | function | Returns a `DbMocks` bundle with all four CRUD functions as `vi.fn()` typed against `@moix197/db/server`. |
+| `makeDbMocks(d?)`     | function | Returns a `DbMocks` bundle with all four CRUD functions as `vi.fn()`. Uses a structural `CrudFn` type — no dependency on `@moix197/db`. |
 | `resetDbMocks(m)`     | function | `mockReset()` every mock in the bundle. Use in `beforeEach`.                                             |
 | `getLastCallArg(m,i?)`| function | Returns the i-th argument of the most recent call. Throws if the mock was never called.                  |
 | `expectCalledWith`    | function | Thin `expect(mock).toHaveBeenCalledWith(...)` wrapper.                                                   |
 | `expectIdempotent`    | function | Runs `fn(input)` N times and asserts watched write-mocks accumulate no extra calls after the first run.  |
 | `DbMocks`             | type     | The bundle returned by `makeDbMocks`.                                                                    |
-| `DbMock<T>`           | type     | A `Mock<T>` whose signature matches a real `@moix197/db/server` function.                                |
+| `DbMock`              | type     | A `Mock<CrudFn>` for a single CRUD function.                                                             |
 | `MakeDbMocksDefaults` | type     | Optional default resolved values for each mock.                                                          |
 | `ExpectIdempotentOptions` | type | `{ writeMocks?: Mock[]; times?: number }`.                                                                |
 
@@ -384,5 +384,5 @@ resetDbMocks(overrideMocks);
   packages/server-helpers/src/__tests__/processNotificationJob.test.ts`).
 - Removed ~15 lines of ad-hoc `vi.fn()` + `mock.calls[0][0]` boilerplate.
 - Any future regression in the real `addItemToDb` signature (from
-  `@moix197/db/server`) is now a TypeScript error in this test, because
-  `makeDbMocks` types the bundle via `import type`.
+  `@moix197/db/server`) is caught at the consumer's call site where
+  the real function is passed to the handler under test.
