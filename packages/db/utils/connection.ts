@@ -1,26 +1,26 @@
 import mongoose from "mongoose";
-import { getDatabaseConfig } from "../config";
-// Mongoose connection singleton
-let isConnected: boolean = false; // Track if Mongoose is connected
+import { getDatabaseConfig, setDatabaseConfig } from "../config";
 
-async function connectToDatabase() {
+let isConnected: boolean = false;
+
+async function connectToDatabase(uri?: string, dbName?: string) {
     try {
-        const dbName = getDatabaseConfig(); // Get the database name from config
-        const dbUri = process.env.DB_CONN_STRING as string;
+        const resolvedDbName = dbName ?? getDatabaseConfig();
+        const resolvedUri = uri ?? (process.env.DB_CONN_STRING as string);
+
+        if (dbName) setDatabaseConfig(dbName);
 
         if (isConnected) {
-            //console.log(`Already connected to the database: ${dbName}`);
             return mongoose.connection;
         }
 
-        // Use mongoose.connect with your connection string
-        await mongoose.connect(dbUri as string, {
-            dbName, // Specify the DB name
-            bufferCommands: true, // This keeps Mongoose buffering enabled
-            serverSelectionTimeoutMS: 30000, // Wait 30 seconds for server selection
+        await mongoose.connect(resolvedUri, {
+            dbName: resolvedDbName,
+            bufferCommands: true,
+            serverSelectionTimeoutMS: 30000,
         });
 
-        isConnected = true; // Set the connection flag to true when connected
+        isConnected = true;
         console.log("Successfully connected to MongoDB");
         return mongoose.connection;
     } catch (error) {
@@ -30,4 +30,10 @@ async function connectToDatabase() {
     }
 }
 
-export { connectToDatabase };
+async function disconnectDatabase(): Promise<void> {
+    if (!isConnected) return;
+    await mongoose.disconnect();
+    isConnected = false;
+}
+
+export { connectToDatabase, disconnectDatabase };

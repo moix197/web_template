@@ -28,7 +28,7 @@ export {
 } from "./server/crud";
 
 // Re-export database connection utilities
-export { connectToDatabase } from "./utils/connection";
+export { connectToDatabase, disconnectDatabase } from "./utils/connection";
 
 // Re-export configuration functions
 export { setDatabaseConfig, getDatabaseConfig } from "./config";
