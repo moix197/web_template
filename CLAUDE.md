@@ -88,6 +88,7 @@ Config-driven Next.js monorepo (Turborepo). Configs in `apps/base-app/src/data/c
 
 When implementing a feature:
 
+0. **For any non-trivial task, invoke the `plan` skill first** (`.claude/skills/plan/SKILL.md`). Research with agents, design with the right specialist, and produce a phased plan before writing any code.
 1. Prefer extending configs over adding custom logic
 2. Reuse existing helpers before creating new ones
 3. Reuse existing UI components before creating new ones
@@ -215,7 +216,7 @@ beforeNew: [{
 **Always invoke the `git-wt` skill (`.claude/skills/git-wt/SKILL.md`) for any worktree work** — creating, switching, merging, resolving conflicts, or cleaning up. The skill is the source of truth for the canonical commands and pitfalls.
 
 Quick rules (the skill has the full version):
-- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create <branch> --from <ref> --remote`. Both `--from` and `--local`/`--remote` are required.
+- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create <branch> --from <ref> --local`. Both `--from` and `--local`/`--remote` are required.
 - **Merging back**: always use `git-wt merge <branch> --into <target>` with the target passed explicitly. **Do NOT pass `--remove` and do NOT delete the branch** unless the user explicitly asks to clean up.
 - **Removing a worktree**: only when the user explicitly asks. Use `git-wt remove <branch>` (keeps the branch by default).
 - **Conflicts**: resolve inside the worktree directory, commit, re-run the same `git-wt merge` command. Never `git checkout` the target branch manually.
