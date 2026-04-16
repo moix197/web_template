@@ -1,28 +1,25 @@
 import { vi, type Mock } from "vitest";
-import type {
-    getDataFromDb,
-    addItemToDb,
-    updateItemFromDb,
-    deleteItemFromDb,
-} from "@moix197/db/server";
 
 /**
- * A mocked wrapper around a real DB function. The generic tracks the
- * source function's signature so TypeScript surfaces signature drift the
- * moment `packages/db/server/crud.ts` changes.
+ * Structural signature for a CRUD function. Kept local so test-utils
+ * has no dependency on `@moix197/db`. Signature drift is caught at
+ * the consumer's call site where the real function is passed, not here.
  */
-export type DbMock<T extends (...args: any[]) => any> = Mock<T>;
+type CrudFn = (...args: any[]) => Promise<any>;
+
+/** A mocked CRUD function. */
+export type DbMock = Mock<CrudFn>;
 
 /**
- * Typed bundle of mocked `@moix197/db/server` functions. Pass this to
- * the function under test in place of the real CRUD functions using the
- * platform's DI pattern.
+ * Typed bundle of mocked CRUD functions. Pass this to the function
+ * under test in place of the real CRUD functions using the platform's
+ * DI pattern.
  */
 export interface DbMocks {
-    getDataFromDb: DbMock<typeof getDataFromDb>;
-    addItemToDb: DbMock<typeof addItemToDb>;
-    updateItemFromDb: DbMock<typeof updateItemFromDb>;
-    deleteItemFromDb: DbMock<typeof deleteItemFromDb>;
+    getDataFromDb: DbMock;
+    addItemToDb: DbMock;
+    updateItemFromDb: DbMock;
+    deleteItemFromDb: DbMock;
 }
 
 /**
@@ -41,11 +38,6 @@ export interface MakeDbMocksDefaults {
 /**
  * Build a fresh bundle of mocked DB functions for a single test case.
  *
- * Every current test file in the repo that uses the DI mock pattern
- * hand-rolls these four `vi.fn()` calls and has to keep their signatures
- * in sync with `crud.ts` manually. This helper removes that boilerplate
- * and makes the link to the real signatures explicit via `import type`.
- *
  * @example
  *   const mocks = makeDbMocks({ getDataFromDb: existingRecord });
  *   await myHandler({ db: mocks, ...args });
@@ -53,16 +45,12 @@ export interface MakeDbMocksDefaults {
  */
 export function makeDbMocks(defaults: MakeDbMocksDefaults = {}): DbMocks {
     const mocks: DbMocks = {
-        getDataFromDb: vi.fn<typeof getDataFromDb>(),
-        addItemToDb: vi.fn<typeof addItemToDb>(),
-        updateItemFromDb: vi.fn<typeof updateItemFromDb>(),
-        deleteItemFromDb: vi.fn<typeof deleteItemFromDb>(),
+        getDataFromDb: vi.fn(),
+        addItemToDb: vi.fn(),
+        updateItemFromDb: vi.fn(),
+        deleteItemFromDb: vi.fn(),
     };
 
-    // `mockResolvedValue` is typed against the mock's own return type
-    // which in turn is derived from the real function's Promise<...>
-    // return. The `unknown` cast on the incoming default is intentional —
-    // callers are free to pass any domain shape as a stand-in.
     if (defaults.getDataFromDb !== undefined) {
         mocks.getDataFromDb.mockResolvedValue(defaults.getDataFromDb as never);
     }
