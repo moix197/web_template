@@ -31,6 +31,20 @@ All phases touch a widely-consumed context. Race-condition and cache-invalidatio
 | No `renderHook` usage anywhere in monorepo | Phase 1 introduces first React-hook tests; must add `@testing-library/react` + `jsdom` + `vitest` devDeps |
 | CategoryStatus type confused with business status types | Lives in `packages/base-dashboard/src/types/status.types.ts`, not in `statusTypes.ts` (fetch lifecycle is not a business status) |
 
+## Consumer Baseline (Phase 1)
+
+Captured 2026-04-17 at the start of Phase 1, against base commit `80c5585` on `refactor/dashboard-data-context-provider`. Every subsequent phase must match these numbers — any drift means a consumer has been touched unintentionally.
+
+| Metric | Value |
+|---|---|
+| Files referencing `useDashboardData` / `DashboardDataContext` / `DashboardDataContextProvider` / `DashboardDataContainer` | 41 |
+| Total occurrences of those symbols | 116 |
+
+Audit command:
+```bash
+grep -rE "useDashboardData|DashboardDataContext|DashboardDataContextProvider|DashboardDataContainer" apps/ packages/ --include="*.tsx" --include="*.ts"
+```
+
 ## Phases
 
 ### Phase 0: Create worktree
