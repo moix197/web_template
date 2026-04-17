@@ -119,7 +119,7 @@ export default function TenantLayout({
                                             `/dashboard/${activeTenant.slug}/tenants/${activeTenant._id}/subscriptions`,
                                         )
                                     }
-                                    className="whitespace-nowrap mt-4  sm:w-auto"
+                                    className="whitespace-nowrap"
                                 >
                                     Upgrade Now
                                 </SolidButton>

@@ -63,7 +63,7 @@ export function PwaInstallBanner() {
 					!isIos && canInstall ? (
 						<SolidButton
 							onClick={handleInstall}
-							className="whitespace-nowrap mt-4 sm:w-auto"
+							className="whitespace-nowrap"
 						>
 							Install
 						</SolidButton>
