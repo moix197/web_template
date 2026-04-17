@@ -60,6 +60,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 ---
 
 ### Phase 1: Test infrastructure + housekeeping
+**Status:** ✅ complete (commit `a211165`, 2026-04-17)
 **Risk:** low — additive setup + backup deletion + audit baseline
 **Success criteria:** `cd packages/base-dashboard && npx vitest run` exits cleanly (0 tests, 0 failures); backup file deleted; consumer-count baseline recorded.
 **Commit message:** `chore(dashboard): add vitest test infrastructure and audit consumers`
