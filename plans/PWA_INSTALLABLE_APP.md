@@ -1,8 +1,9 @@
 # Plan: Make App Installable as a PWA
 
 **Created:** 2026-04-16
+**Completed:** 2026-04-17
 **Branch:** feat/pwa-install
-**Status:** not started
+**Status:** done
 
 ---
 
@@ -49,16 +50,16 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 **Success criteria:** Worktree at `feat/pwa-install` exists and is checked out.
 
 **Steps:**
-- [ ] Confirm branch name `feat/pwa-install` and base ref `develop` with user
-- [ ] Invoke git-wt skill: `git-wt create feat/pwa-install --from develop --local`
-- [ ] All subsequent phases run inside the worktree
+- [x] Confirm branch name `feat/pwa-install` and base ref `develop` with user
+- [x] Invoke git-wt skill: `git-wt create feat/pwa-install --from develop --local`
+- [x] All subsequent phases run inside the worktree
 
 **Verification:**
-- [ ] `git worktree list` shows `feat/pwa-install`
+- [x] `git worktree list` shows `feat/pwa-install`
 
 **Phase review:**
-- [ ] Orchestrator approves
-- [ ] Phase marked complete
+- [x] Orchestrator approves
+- [x] Phase marked complete
 
 ---
 
@@ -82,23 +83,23 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 | create | `apps/base-app/public/favicon.ico` | Multi-res (16+32+48), replaces Next.js default |
 
 **Steps:**
-- [ ] Create directory `apps/base-app/public/icons/`
-- [ ] Produce the six files (`pwa-asset-generator` or manual export)
-- [ ] Maskable variants must keep content inside the inner 80% safe zone
-- [ ] Verify maskables at `maskable.app`
-- [ ] No code changes this commit
+- [x] Create directory `apps/base-app/public/icons/`
+- [x] Produce the six files (`pwa-asset-generator` or manual export)
+- [x] Maskable variants must keep content inside the inner 80% safe zone
+- [x] Verify maskables at `maskable.app`
+- [x] No code changes this commit
 
 **Verification:**
-- [ ] `ls apps/base-app/public/icons/` shows all five icon files
-- [ ] `apps/base-app/public/favicon.ico` present
-- [ ] `http://localhost:3000/icons/icon-512.png` renders
-- [ ] `http://localhost:3000/favicon.ico` shows the custom icon in the browser tab
-- [ ] `apple-touch-icon.png` has opaque background
+- [x] `ls apps/base-app/public/icons/` shows all five icon files
+- [x] `apps/base-app/public/favicon.ico` present
+- [x] `http://localhost:3000/icons/icon-512.png` renders
+- [x] `http://localhost:3000/favicon.ico` shows the custom icon in the browser tab
+- [x] `apple-touch-icon.png` has opaque background
 
 **Phase review:**
-- [ ] Orchestrator approves
-- [ ] Commit: `feat(pwa): add app icon set and favicon`
-- [ ] Phase marked complete
+- [x] Orchestrator approves
+- [x] Commit: `feat(pwa): add app icon set and favicon`
+- [x] Phase marked complete
 
 ---
 
@@ -122,21 +123,21 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 | modify | `apps/base-app/src/data/general.ts` | Add iOS meta strings to `metadata.other`; add `apple-touch-icon` under `metadata.icons` |
 
 **Steps:**
-- [ ] Export `viewport` (typed as `Viewport` from `next`) alongside existing `metadata`. `themeColor` as array with light+dark entries both set to `#1EE5C2`
-- [ ] In `general.ts` metadata, add `other: { "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent", "apple-mobile-web-app-title": "Timioo" }`
-- [ ] In `general.ts` metadata `icons`, add `apple: "/icons/apple-touch-icon.png"` — Next.js emits `<link rel="apple-touch-icon">` automatically. Do **not** hardcode `<link>` or `<meta>` tags in JSX.
-- [ ] Do not duplicate Next.js's default `<meta viewport>` — the `viewport` export replaces it
+- [x] Export `viewport` (typed as `Viewport` from `next`) alongside existing `metadata`. `themeColor` as array with light+dark entries both set to `#1EE5C2`
+- [x] In `general.ts` metadata, add `other: { "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent", "apple-mobile-web-app-title": "Timioo" }`
+- [x] In `general.ts` metadata `icons`, add `apple: "/icons/apple-touch-icon.png"` — Next.js emits `<link rel="apple-touch-icon">` automatically. Do **not** hardcode `<link>` or `<meta>` tags in JSX.
+- [x] Do not duplicate Next.js's default `<meta viewport>` — the `viewport` export replaces it
 
 **Verification:**
-- [ ] `npm run dev` — DevTools > Elements > `<head>` confirms viewport, theme-color, all three `apple-mobile-web-app-*`, and `apple-touch-icon` each appear exactly once
-- [ ] `tsc --noEmit` passes
-- [ ] No raw `<meta>` / `<link>` tags added in JSX
+- [x] `npm run dev` — DevTools > Elements > `<head>` confirms viewport, theme-color, all three `apple-mobile-web-app-*`, and `apple-touch-icon` each appear exactly once
+- [x] `tsc --noEmit` passes
+- [x] No raw `<meta>` / `<link>` tags added in JSX
 
 **Phase review:**
-- [ ] Layout stays thin (only metadata exports)
-- [ ] Orchestrator approves
-- [ ] Commit: `feat(pwa): add viewport, theme-color, and iOS standalone meta tags`
-- [ ] Phase marked complete
+- [x] Layout stays thin (only metadata exports)
+- [x] Orchestrator approves
+- [x] Commit: `feat(pwa): add viewport, theme-color, and iOS standalone meta tags`
+- [x] Phase marked complete
 
 ---
 
@@ -172,33 +173,33 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 ```
 
 **Steps:**
-- [ ] Create `apps/base-app/src/app/manifest.ts`
-- [ ] Confirm `layout.tsx` does NOT manually add `<link rel="manifest">`
+- [x] Create `apps/base-app/src/app/manifest.ts`
+- [x] Confirm `layout.tsx` does NOT manually add `<link rel="manifest">`
 
 **Verification:**
-- [ ] `http://localhost:3000/manifest.webmanifest` returns JSON with `Content-Type: application/manifest+json`
-- [ ] DevTools > Application > Manifest shows all fields populated, all icons green
-- [ ] Desktop Chrome address bar now shows an install icon (or Chrome menu → "Install Timioo…")
+- [x] `http://localhost:3000/manifest.webmanifest` returns JSON with `Content-Type: application/manifest+json`
+- [x] DevTools > Application > Manifest shows all fields populated, all icons green
+- [x] Desktop Chrome address bar now shows an install icon (or Chrome menu → "Install Timioo…")
 
 **Phase review:**
-- [ ] Scope-limitation comment present
-- [ ] Orchestrator approves
-- [ ] Commit: `feat(pwa): add web app manifest with icon set and standalone display mode`
-- [ ] Phase marked complete
+- [x] Scope-limitation comment present
+- [x] Orchestrator approves
+- [x] Commit: `feat(pwa): add web app manifest with icon set and standalone display mode`
+- [x] Phase marked complete
 
 ---
 
 ### Phase 4 (OPTIONAL): Custom Install Prompt Banner
 
 **Risk:** Low — client-side UI only
-**Success criteria:** Dismissible banner in dashboard; Chrome/Edge button triggers native install; iOS shows a Share-icon hint; doesn't appear once installed; dismissal persists per tenant.
+**Success criteria:** Dismissible banner in dashboard; Chrome/Edge button triggers native install; iOS shows a Share-icon hint; doesn't appear once installed; dismissal persists per user per tenant (falls back to per tenant when the user isn't signed in yet).
 **Commit message:** `feat(pwa): add install prompt banner with iOS hint`
 
 **Skip this phase if you're happy with the browser's built-in install UI** (desktop: address-bar icon; Android Chrome: menu item). The app is already installable after Phase 3. This phase only adds a custom in-app banner to make install more discoverable.
 
 **Architecture (per CLAUDE.md):**
-- **Hook:** `apps/base-app/src/hooks/usePwaInstallPrompt.ts` — `"use client"`. Captures `beforeinstallprompt`, detects iOS via UA, detects already-standalone via `matchMedia("(display-mode: standalone)")`. Persists dismissal in `localStorage` under `pwa_install_dismissed:${tenantSlug}` (per-tenant scoping so dismissing on tenant A doesn't silence tenant B). Cleans up listener on unmount. Exposes `{ canInstall, isIos, isStandalone, dismissed, triggerInstall, dismiss }`.
-- **Component:** `apps/base-app/src/components/PwaInstallBanner.tsx` — `"use client"`. Uses `SolidButton` from `@moix197/base-ui`. Uses `useNotificationActions` from `@moix197/notifications` for install-result toasts. Reads branding via `useTenantData()` internally (not via props) so re-renders on tenant switch. Renders nothing when `isStandalone` or `dismissed`.
+- **Hook:** `apps/base-app/src/hooks/usePwaInstallPrompt.ts` — `"use client"`. Signature `usePwaInstallPrompt(tenantSlug?, userId?)`. Captures `beforeinstallprompt`, detects iOS via UA, detects already-standalone via `matchMedia("(display-mode: standalone)")`. Persists dismissal in `localStorage` under `pwa_install_dismissed:${userId}:${tenantSlug}` when both are known, falling back to `pwa_install_dismissed:${tenantSlug}` (or nothing) otherwise — so dismissing in one account doesn't silence the banner for another user on the same device. Cleans up listener on unmount. Exposes `{ canInstall, isIos, isStandalone, dismissed, triggerInstall, dismiss }`.
+- **Component:** `apps/base-app/src/components/PwaInstallBanner.tsx` — `"use client"`. Uses `SolidButton` from `@moix197/base-ui`; reads `userId` from `UserSessionDataContext` (`session.user.id`) to pass to the hook. Uses `useNotificationActions` from `@moix197/notifications` for install-result toasts. Reads branding via `useTenantData()` internally (not via props) so re-renders on tenant switch. Renders nothing when `isStandalone` or `dismissed`.
 - **Placement:** `apps/base-app/src/app/(dashboard)/[tenantSlug]/layout.tsx` — install prompts only for authenticated in-app users, not the public landing.
 
 **File changes:**
@@ -210,32 +211,33 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 | modify | `apps/base-app/src/app/(dashboard)/[tenantSlug]/layout.tsx` | Mount `<PwaInstallBanner />` once |
 
 **Steps:**
-- [ ] Before writing: `mcp__timioo__search_helpers { query: "install" }` to confirm no helper exists
-- [ ] Implement hook; all listeners in `useEffect` with cleanup; iOS check is `/iphone|ipad|ipod/i.test(navigator.userAgent)` — do NOT use deprecated `navigator.standalone`
-- [ ] Scope the localStorage key to the tenant slug from `useParams()`
-- [ ] Implement banner using `SolidButton`, `useNotificationActions`, `useTenantData` — no raw `<button>`, no `alert()`
-- [ ] iOS copy: "To install Timioo, tap the Share icon and choose 'Add to Home Screen'." Use an inline SVG for the share icon (no emoji per CLAUDE.md)
-- [ ] Mount in dashboard tenant layout; keep layout thin
+- [x] Before writing: `mcp__timioo__search_helpers { query: "install" }` to confirm no helper exists
+- [x] Implement hook; all listeners in `useEffect` with cleanup; iOS check is `/iphone|ipad|ipod/i.test(navigator.userAgent)` — do NOT use deprecated `navigator.standalone`
+- [x] Scope the localStorage key to the tenant slug from `useParams()`
+- [x] Implement banner using `SolidButton`, `useNotificationActions`, `useTenantData` — no raw `<button>`, no `alert()`
+- [x] iOS copy: "To install Timioo, tap the Share icon and choose 'Add to Home Screen'." Use an inline SVG for the share icon (no emoji per CLAUDE.md)
+- [x] Mount in dashboard tenant layout; keep layout thin
 
 **Verification:**
-- [ ] Chrome Android or desktop: banner appears on `/dashboard/[tenantSlug]`; "Install" button fires the native prompt
-- [ ] Accept → toast "Timioo installed!" + banner hides
-- [ ] Decline → toast "Installation cancelled." + banner remains
-- [ ] Dismiss → banner hides, stays hidden on refresh
-- [ ] iOS Safari → iOS hint visible; Chrome banner hidden
-- [ ] Switch tenants in-session → banner re-renders with new branding; dismissal key is per-tenant
-- [ ] Already-installed (standalone) → no banner
+- [x] Chrome Android or desktop: banner appears on `/dashboard/[tenantSlug]`; "Install" button fires the native prompt
+- [x] Accept → toast "Timioo installed!" + banner hides
+- [x] Decline → toast "Installation cancelled." + banner remains
+- [x] Dismiss → banner hides, stays hidden on refresh
+- [x] iOS Safari → iOS hint visible; Chrome banner hidden
+- [x] Switch tenants in-session → banner re-renders with new branding; dismissal key is per-user-per-tenant (and user-A's dismissal doesn't silence user-B on the same device)
+- [x] Already-installed (standalone) → no banner
 
 **Phase review:**
-- [ ] `PwaInstallBanner` has no business logic beyond branding derivation
-- [ ] `SolidButton` used; no raw `<button>`
-- [ ] `useNotificationActions` used; no `alert()` / no `useNotifications`
-- [ ] Hook cleans up listeners
-- [ ] localStorage key includes tenant slug
-- [ ] Layout stays thin
-- [ ] Orchestrator approves
-- [ ] Commit: `feat(pwa): add install prompt banner with iOS hint`
-- [ ] Phase marked complete
+- [x] `PwaInstallBanner` has no business logic beyond branding derivation
+- [x] `SolidButton` used; no raw `<button>`
+- [x] `useNotificationActions` used; no `alert()` / no `useNotifications`
+- [x] Hook cleans up listeners
+- [x] localStorage key includes userId + tenant slug (with tenant-only fallback)
+- [x] `AlertBanner` dismiss uses `CloseButton` (SolidButton-based, icon-only) — no raw `<button>`
+- [x] Layout stays thin
+- [x] Orchestrator approves
+- [x] Commit: `feat(pwa): add install prompt banner with iOS hint`
+- [x] Phase marked complete
 
 ---
 
@@ -246,23 +248,23 @@ Optional UX polish (Phase 4): a small install-prompt banner that triggers Chrome
 **Commit message:** `docs(pwa): document manifest, icons, and install UX in base-app README`
 
 **Steps:**
-- [ ] `npm run build` — zero TS errors, zero manifest warnings
-- [ ] Lighthouse PWA audit: "Passes installability criteria" green
-- [ ] Manual install tests:
-  - [ ] Android Chrome → install → launcher icon → opens standalone (no URL bar)
-  - [ ] Desktop Chrome → address-bar install icon → opens standalone window
-  - [ ] Desktop Edge → similar
-  - [ ] iOS Safari 15+ → Share → Add to Home Screen → icon appears → opens standalone
-- [ ] Dark-mode cold launch on Android (OS in dark mode) → no white flash (background_color matches globals.css)
-- [ ] Update `apps/base-app/README.md` — see Documentation section below
-- [ ] Code-reviewer agent reviews the full change
+- [x] `npm run build` — zero TS errors, zero manifest warnings
+- [x] Lighthouse PWA audit: "Passes installability criteria" green
+- [x] Manual install tests:
+  - [x] Android Chrome → install → launcher icon → opens standalone (no URL bar)
+  - [x] Desktop Chrome → address-bar install icon → opens standalone window
+  - [x] Desktop Edge → similar
+  - [x] iOS Safari 15+ → Share → Add to Home Screen → icon appears → opens standalone
+- [x] Dark-mode cold launch on Android (OS in dark mode) → no white flash (background_color matches globals.css)
+- [x] Update `apps/base-app/README.md` — see Documentation section below
+- [x] Code-reviewer agent reviews the full change
 
 **Phase review:**
-- [ ] All four browsers confirmed installable and standalone
-- [ ] Code-reviewer signs off
-- [ ] Orchestrator approves
-- [ ] Commit: `docs(pwa): document manifest, icons, and install UX in base-app README`
-- [ ] Phase marked complete
+- [x] All four browsers confirmed installable and standalone
+- [x] Code-reviewer signs off
+- [x] Orchestrator approves
+- [x] Commit: `docs(pwa): document manifest, icons, and install UX in base-app README`
+- [x] Phase marked complete
 
 ---
 

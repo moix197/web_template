@@ -3,7 +3,8 @@
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { cn } from "../../lib/utils";
 import { ReactNode } from "react";
-import { Info, CheckCircle, AlertTriangle, AlertCircle, X } from "lucide-react";
+import { Info, CheckCircle, AlertTriangle, AlertCircle } from "lucide-react";
+import { CloseButton } from "../buttons/CloseButton";
 
 export interface AlertBannerProps {
     type: "warning" | "success" | "info" | "error";
@@ -45,19 +46,20 @@ export function AlertBanner({
     return (
         <Alert variant={variantMap[type]} className={cn("relative", className)}>
             {onDismiss && (
-                <button
-                    onClick={onDismiss}
-                    className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label="Dismiss"
-                >
-                    <X className="h-4 w-4" />
-                </button>
+                <div className="absolute top-1 right-1">
+                    <CloseButton
+                        onClick={onDismiss}
+                        label="Dismiss"
+                        size="sm"
+                        variant="ghost"
+                    />
+                </div>
             )}
 
             <div
                 className={cn(
                     "flex flex-col gap-3 sm:flex-row sm:items-center",
-                    onDismiss && "pr-8"
+                    onDismiss && "pr-12"
                 )}
             >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
