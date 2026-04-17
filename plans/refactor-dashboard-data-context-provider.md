@@ -1,0 +1,992 @@
+# Plan: Refactor DashboardDataContextProvider — Incremental Modularization
+
+**Created:** 2026-04-17
+**Branch:** refactor/dashboard-data-context-provider
+**Status:** not started
+
+## Context
+
+`packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` is a 732-line monolithic React context provider that co-mingles 7 concerns: (1) data fetching (`getAllItems`, `getSystemItems`, `getAssignedItems`), (2) request deduplication (`inflightRef`, `inflightSystemRef`), (3) race-condition prevention (`lastReqIdRef`, `lastSystemReqIdRef`), (4) multi-tier caching (`dataByCategoryRef`, `filteredDataCacheRef`), (5) cache invalidation, (6) scope/tenant management, (7) config management. It exposes a single `isLoading` boolean with no per-category error states, uses `any` types throughout, and has 10 `console.log` statements in production code. No bulk fetch mechanism exists — page loads trigger N individual API calls.
+
+A backup file `DashboardDataContextProvider.backup.tsx` exists alongside the provider and must be deleted. The `DashboardDataContext` export and the full context value shape must remain identical throughout — 55 usages across ~36 consumer files require zero changes until they opt into new APIs.
+
+**Goal:** Decompose into focused, testable hooks across 9 phases. Each phase is independently deployable, individually verifiable, and preserves the context value shape.
+
+## Risk: high
+
+All phases touch a widely-consumed context. Race-condition and cache-invalidation logic is subtle. Test infrastructure does not yet exist and must be bootstrapped before any extraction. Phase 6 adds a new API endpoint requiring prerequisite extraction of shared logic from an existing route.
+
+## Dependencies & Risks
+
+| Risk | Mitigation |
+|---|---|
+| Context value shape changes break 55 consumers | Preserve shape at every phase boundary; Phase 1 captures a `CONTEXT_SHAPE_SNAPSHOT` comment as diff anchor |
+| Stale closure bugs from missing `useMemo`/`useCallback` deps | Phase 8 specifies explicit, complete dep arrays — no `[/* deps */]` placeholders |
+| Race between scope change and in-flight request → stale data writes to new scope's cache | Phase 5 explicitly wires scope change to `inflightManager.clearInflight()`, `cacheManager.invalidate()`, and status reset |
+| Stale `FETCH_SUCCESS` after `INVALIDATE` writes stale data to cache | Phase 4 (reducer drops stale actions) + Phase 7 (double-guard: `isCurrentRequest` check before every cache write) — both required |
+| Dedup key collision between individual and bulk fetchers | Phase 6: both share `buildCacheKey` from `useCacheManager`; `useBulkFetch` checks `inflightManager` before issuing |
+| Bulk endpoint enumeration / cross-tenant attack | Phase 6: cap at 20 categories per request; `tenantId` sourced from session only; permission errors normalized to `"Not authorized"` |
+| `updateFilteredCachesForItem` has subtle filter-matching logic | Phase 3 blocks merge until line-by-line diff against original is confirmed by reviewer |
+| `Dashboard_Context_State_Machine.md` referenced in old plan | Does not exist — do not reference anywhere |
+| No `renderHook` usage anywhere in monorepo | Phase 1 introduces first React-hook tests; must add `@testing-library/react` + `jsdom` + `vitest` devDeps |
+| CategoryStatus type confused with business status types | Lives in `packages/base-dashboard/src/types/status.types.ts`, not in `statusTypes.ts` (fetch lifecycle is not a business status) |
+
+## Phases
+
+### Phase 0: Create worktree
+**This phase is always first. No exceptions.**
+
+Use the `git-wt` skill to create a worktree for this plan's branch.
+
+**Steps:**
+- [ ] Confirm branch name (`refactor/dashboard-data-context-provider`) and base ref (`develop`) with the user
+- [ ] Run `git-wt create refactor/dashboard-data-context-provider --from develop --local`
+- [ ] Verify worktree is active and on the correct branch
+
+---
+
+### Phase 1: Test infrastructure + housekeeping
+**Risk:** low — additive setup + backup deletion + audit baseline
+**Success criteria:** `cd packages/base-dashboard && npx vitest run` exits cleanly (0 tests, 0 failures); backup file deleted; consumer-count baseline recorded.
+**Commit message:** `chore(dashboard): add vitest test infrastructure and audit consumers`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/vitest.config.ts` | Vitest config with jsdom environment |
+| create | `packages/base-dashboard/src/__tests__/smoke.test.ts` | Placeholder test to validate config |
+| modify | `packages/base-dashboard/package.json` | Add `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom` to devDeps; change `"test"` script to `"vitest run"` |
+| delete | `packages/base-dashboard/src/providers/DashboardDataContextProvider.backup.tsx` | Remove stale backup |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Add `// CONTEXT_SHAPE_SNAPSHOT` comment block recording the current context value type signature — diff anchor for all subsequent phases |
+
+**Vitest config:**
+```typescript
+// packages/base-dashboard/vitest.config.ts
+import { defineConfig } from "vitest/config";
+export default defineConfig({
+  test: {
+    globals: true,
+    environment: "jsdom",
+    include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
+    coverage: { provider: "v8", reportsDirectory: "coverage" },
+  },
+});
+```
+
+**Steps:**
+- [ ] Create `packages/base-dashboard/vitest.config.ts` using the config above
+- [ ] Add devDependencies: `vitest`, `@testing-library/react`, `@testing-library/jest-dom`, `jsdom`
+- [ ] Update `"test"` script from the stub to `"vitest run"`
+- [ ] Verify root `turbo.json` `test` task picks up `packages/base-dashboard` now that it has a working `"test"` script
+- [ ] Create `src/__tests__/smoke.test.ts` with a trivial passing test
+- [ ] Delete `src/providers/DashboardDataContextProvider.backup.tsx`
+- [ ] Add `// CONTEXT_SHAPE_SNAPSHOT` comment block to provider documenting current context value type
+- [ ] Run consumer audit and record baseline:
+  ```bash
+  grep -r "useDashboardData\|DashboardDataContext\|DashboardDataContextProvider" apps/ packages/ --include="*.tsx" --include="*.ts" -l | wc -l
+  ```
+- [ ] Run `pnpm install` from repo root
+- [ ] Run `cd packages/base-dashboard && npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` exits cleanly — smoke test passes
+- [ ] Backup file no longer exists
+- [ ] Consumer baseline count recorded in this plan document under "Dependencies & Risks"
+- [ ] No production source changed beyond backup deletion and snapshot comment
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `chore(dashboard): add vitest test infrastructure and audit consumers`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: Type foundation
+**Risk:** low — purely additive, zero runtime changes
+**Success criteria:** `tsc --noEmit` passes; `npx vitest run` passes; dashboard loads without runtime errors; no logic changes in diff.
+**Commit message:** `refactor(dashboard): add TypeScript type foundation for context refactor`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/types/dashboard.types.ts` | `DashboardContextValue`, `FetchResult<T>`, `DashboardConfig`, `DashboardProps`, `CacheKey` |
+| create | `packages/base-dashboard/src/types/status.types.ts` | `CategoryStatus` discriminated union + `StatusAction` union |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Replace `createContext<any>(null)` with typed context; annotate function signatures |
+| create | `packages/base-dashboard/src/__tests__/types.test.ts` | Smoke test for exhaustiveness |
+
+**Status type design (`status.types.ts`):**
+```typescript
+// CANDIDATE FOR @moix197/helpers if reused outside dashboard.
+// Not a business status — lives here, not in statusTypes.ts.
+export type CategoryStatus =
+  | { phase: "idle" }
+  | { phase: "loading"; startedAt: number; reqId: string }
+  | { phase: "success"; updatedAt: number }
+  | { phase: "error"; error: string; failedAt: number }
+  | { phase: "invalidated" };
+
+export type StatusAction =
+  | { type: "FETCH_START"; reqId: string }
+  | { type: "FETCH_SUCCESS"; reqId: string }
+  | { type: "FETCH_ERROR"; reqId: string; error: string }
+  | { type: "INVALIDATE" }
+  | { type: "SCOPE_RESET" };
+```
+
+**Valid transitions (enforced in Phase 4):**
+
+| From | To | Trigger |
+|---|---|---|
+| `idle` | `loading` | FETCH_START |
+| `loading` | `success` | FETCH_SUCCESS (same reqId) |
+| `loading` | `error` | FETCH_ERROR (same reqId) |
+| `loading` | `invalidated` | INVALIDATE |
+| `success` | `loading` | FETCH_START (refetch) |
+| `success` | `invalidated` | INVALIDATE |
+| `error` | `loading` | FETCH_START (retry) |
+| `invalidated` | `loading` | FETCH_START (post-invalidate refetch) |
+| any | `idle` | SCOPE_RESET |
+
+All other transitions are silent no-ops.
+
+**Backward compatibility:** `[category: string]: any` index signature on `DashboardContextValue` preserves the dynamic spread pattern.
+
+**Steps:**
+- [ ] Create `types/dashboard.types.ts` with `DashboardContextValue`, `FetchResult<T>`, `DashboardConfig`, `DashboardProps`, `CacheKey`
+- [ ] Create `types/status.types.ts` with `CategoryStatus` and `StatusAction` as above
+- [ ] Replace `createContext<any>(null)` with typed context
+- [ ] Annotate existing function signatures in the provider
+- [ ] Write `__tests__/types.test.ts`:
+  ```typescript
+  describe("CategoryStatus", () => {
+    it("covers all phases in exhaustive switch", () => {
+      const phases: CategoryStatus["phase"][] = ["idle", "loading", "success", "error", "invalidated"];
+      expect(phases).toHaveLength(5);
+    });
+  });
+  ```
+- [ ] Run `tsc --noEmit` from repo root
+- [ ] Run `npx vitest run` from `packages/base-dashboard`
+
+**Verification:**
+- [ ] `tsc --noEmit` passes
+- [ ] `npx vitest run` passes
+- [ ] Dashboard loads — no runtime errors
+- [ ] Git diff shows only type annotations, no logic changes
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): add TypeScript type foundation for context refactor`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: Extract cache + inflight management
+**Risk:** low — pure extraction, no behavioral change
+**Success criteria:** All cache and inflight tests pass; consumer-count matches Phase 1 baseline; manual cache-hit and dedup behaviors confirmed.
+**Commit message:** `refactor(dashboard): extract useCacheManager and useInflightManager hooks`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/utils/cacheKeys.ts` | `buildCacheKey(category, tenantId, filters, variant?)` — deterministic, sort-stable |
+| create | `packages/base-dashboard/src/hooks/useCacheManager.ts` | Encapsulates `dataByCategory`, `systemDataByCategory`, filtered cache, `cacheVersion`, all cache CRUD |
+| create | `packages/base-dashboard/src/hooks/useInflightManager.ts` | Encapsulates `inflightRef`, `inflightSystemRef`, `lastReqIdRef`, `lastSystemReqIdRef` |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Replace inline cache/inflight with `useCacheManager()` + `useInflightManager()` calls |
+| create | `packages/base-dashboard/src/__tests__/cacheKeys.test.ts` | Pure-function tests |
+| create | `packages/base-dashboard/src/__tests__/useCacheManager.test.ts` | `renderHook`-based tests |
+| create | `packages/base-dashboard/src/__tests__/useInflightManager.test.ts` | `renderHook`-based tests |
+
+**`useCacheManager` returns:** `{ dataByCategory, systemDataByCategory, cacheVersion, buildCacheKey, setCategoryData, setSystemCategoryData, incrementCacheVersion, getCachedData, updateFrontData, attachItemToFrontData, removeItemFromFrontData, clearCategoryCache, updateFilteredCachesForItem }`
+
+**`useInflightManager` returns:** `{ deduplicateOrRun(key, asyncFn), nextRequestId(category, scope), isCurrentRequest(category, id, scope), clearInflight(category?, scope?) }` — `clearInflight` also resets the corresponding `lastReqId` so the race-guard resets cleanly.
+
+**`cacheKeys.ts`:** `buildCacheKey` sorts filter keys before serialization — replaces inline `JSON.stringify(mergedFilters)` calls. Must be shared across `useDataFetcher` (Phase 8) and `useBulkFetch` (Phase 7) so dedup spans individual and bulk fetches.
+
+**Reuse note:** `hasActiveFilters` from `@moix197/helpers` (already imported in the current provider) must be threaded through `useCacheManager` for the main-vs-filtered cache decision — do not re-implement.
+
+**Critical behavioral flag — `updateFilteredCachesForItem`:** The current provider's logic is subtle — it decides whether a patched item still matches a given filter, and applies insert/update/remove accordingly. The implementer **must diff the extracted version against the original line-by-line** before considering this function done. Preserving exact behavior is a blocking requirement. Split into `matchesFilter`, `applyItemToFilteredCache`, and the orchestrating function if the combined size exceeds 30 lines.
+
+**Function size check:** Every exported function must be under 30 lines. Flag violations in review.
+
+**Barrel exports:** `useCacheManager` and `useInflightManager` are internal — do NOT export from `packages/base-dashboard/src/index.ts`.
+
+**Steps:**
+- [ ] Create `utils/cacheKeys.ts` with `buildCacheKey`
+- [ ] Create `hooks/useCacheManager.ts` — move state/refs/functions listed above
+- [ ] Create `hooks/useInflightManager.ts` — move inflight/request-ID refs
+- [ ] Update provider to call both hooks; assemble context value identically
+- [ ] Write `__tests__/cacheKeys.test.ts`:
+  ```typescript
+  describe("buildCacheKey", () => {
+    it("produces deterministic key regardless of filter property order", () => {
+      const a = buildCacheKey("tasks", "t1", { status: "active", priority: "high" });
+      const b = buildCacheKey("tasks", "t1", { priority: "high", status: "active" });
+      expect(a).toBe(b);
+    });
+    it("differentiates assigned variant from regular", () => {
+      const regular = buildCacheKey("tasks", "t1", null);
+      const assigned = buildCacheKey("tasks", "t1", null, "assigned");
+      expect(regular).not.toBe(assigned);
+    });
+    it("handles null/empty filters", () => {
+      const a = buildCacheKey("tasks", "t1", null);
+      const b = buildCacheKey("tasks", "t1", {});
+      expect(a).toBe(b);
+    });
+  });
+  ```
+- [ ] Write `__tests__/useCacheManager.test.ts`:
+  ```typescript
+  describe("useCacheManager", () => {
+    it("initializes categories from config", () => { ... });
+    it("setCategoryData updates dataByCategory", () => { ... });
+    it("updateFrontData patches existing item by _id", () => { ... });
+    it("updateFrontData also patches matching items in filtered caches", () => { ... });
+    it("attachItemToFrontData prepends item and clears filtered caches for category", () => { ... });
+    it("removeItemFromFrontData removes from main and filtered caches", () => { ... });
+    it("clearCategoryCache resets main cache to null and clears filtered entries", () => { ... });
+    it("getCachedData returns from main cache when no filter", () => { ... });
+    it("getCachedData returns from filtered cache when filter provided", () => { ... });
+    it("incrementCacheVersion triggers re-render", () => { ... });
+    it("updateFilteredCachesForItem: item still matches → updates in filtered cache", () => { ... });
+    it("updateFilteredCachesForItem: item no longer matches → removes from filtered cache", () => { ... });
+    it("updateFilteredCachesForItem: item newly matches → inserts into filtered cache", () => { ... });
+  });
+  ```
+- [ ] Write `__tests__/useInflightManager.test.ts`:
+  ```typescript
+  describe("useInflightManager", () => {
+    it("deduplicateOrRun returns existing Promise for same key", async () => { ... });
+    it("deduplicateOrRun cleans up key after Promise resolves", async () => { ... });
+    it("deduplicateOrRun cleans up key after Promise rejects", async () => { ... });
+    it("nextRequestId increments per category independently", () => { ... });
+    it("isCurrentRequest returns false for stale request IDs", () => { ... });
+    it("clearInflight also resets lastReqId for cleared category", () => { ... });
+  });
+  ```
+- [ ] Run `npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` — all cache + inflight + cacheKeys tests pass
+- [ ] `updateFilteredCachesForItem` line-by-line diff against original confirmed by reviewer
+- [ ] `hasActiveFilters` correctly threaded (no re-implementation)
+- [ ] All new functions under 30 lines
+- [ ] Consumer-count audit matches Phase 1 baseline
+- [ ] Manual: navigate to a category, away, back — cached data loads (no duplicate network request)
+- [ ] Manual: rapid filter changes — Network tab shows one request per unique filter set
+- [ ] Context value shape unchanged (diff against `CONTEXT_SHAPE_SNAPSHOT`)
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): extract useCacheManager and useInflightManager hooks`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: Per-category status state machine
+**Risk:** medium-low — fixes real bug (concurrent requests clearing each other's loading state); introduces the state machine that Phase 8's double-guard pattern depends on
+**Success criteria:** All status tests pass; stale `FETCH_SUCCESS` after `INVALIDATE` is silently dropped; `isLoading` behavior unchanged from consumer perspective; zero `[Context]` log spam in production build.
+**Commit message:** `refactor(dashboard): replace isLoading with per-category status state machine`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | `Map<string, CategoryStatus>`; `getNextState` pure helper; exposes `getStatus`, `dispatch`, `isAnyLoading` |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove `isLoading` state; wire `statusManager.dispatch` at fetch start/success/error; derive `isLoading: statusManager.isAnyLoading()`; add `getCategoryStatus` to context value (additive) |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove all 10 `console.log` statements (lines 427-430, 452-454, 465, 483, 497-500, 526, 528, 530, 550-552, 570) |
+| create | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Reducer unit tests + hook integration tests |
+
+**`useCategoryStatus` hook signature:**
+```typescript
+export function useCategoryStatus() {
+  return {
+    getStatus: (key: string) => CategoryStatus,
+    dispatch: (key: string, action: StatusAction) => void,
+    isAnyLoading: () => boolean,
+  };
+}
+```
+
+**`getNextState` — pure function, returns `null` for invalid transitions (callers treat `null` as no-op):**
+```typescript
+export function getNextState(
+  current: CategoryStatus,
+  action: StatusAction
+): CategoryStatus | null { ... }
+```
+
+**Critical race-condition behavior:** if a request starts (`idle → loading` with reqId `R1`), `INVALIDATE` fires (`loading → invalidated`), then the original request's `FETCH_SUCCESS` arrives — the reducer must compare `action.reqId` against the current state's `reqId`. If mismatched (or if the current phase is `invalidated`), the action is silently dropped. The reducer guard alone is insufficient for correctness; Phase 8 adds a matching `isCurrentRequest` check before cache writes.
+
+**Backward compatibility:** `isLoading` in context value is `statusManager.isAnyLoading()` — identical boolean semantics. `getCategoryStatus` is purely additive.
+
+**Function size check:** `getNextState` must be under 30 lines — if not, split by `phase` with per-phase handler functions.
+
+**Barrel exports:** `useCategoryStatus` internal. `CategoryStatus` type already exported from Phase 2.
+
+**Steps:**
+- [ ] Create `hooks/useCategoryStatus.ts` with `getNextState` pure function and the hook
+- [ ] Write `__tests__/useCategoryStatus.test.ts`:
+  ```typescript
+  describe("getNextState", () => {
+    it("idle → loading on FETCH_START", () => { ... });
+    it("loading → success on FETCH_SUCCESS with matching reqId", () => { ... });
+    it("loading → error on FETCH_ERROR", () => {
+      const result = getNextState(
+        { phase: "loading", startedAt: 1000, reqId: "r1" },
+        { type: "FETCH_ERROR", reqId: "r1", error: "Network error" }
+      );
+      expect(result).toEqual({ phase: "error", error: "Network error", failedAt: expect.any(Number) });
+    });
+    it("returns null for FETCH_SUCCESS with stale reqId", () => {
+      const state: CategoryStatus = { phase: "loading", startedAt: 1000, reqId: "r1" };
+      expect(getNextState(state, { type: "FETCH_SUCCESS", reqId: "r2" })).toBeNull();
+    });
+    it("returns null for FETCH_SUCCESS when phase is invalidated", () => {
+      const state: CategoryStatus = { phase: "invalidated" };
+      expect(getNextState(state, { type: "FETCH_SUCCESS", reqId: "r1" })).toBeNull();
+    });
+    it("success → loading on FETCH_START (refetch)", () => { ... });
+    it("error → loading on FETCH_START (retry)", () => { ... });
+    it("any → invalidated on INVALIDATE", () => { ... });
+    it("any → idle on SCOPE_RESET", () => { ... });
+  });
+
+  describe("useCategoryStatus", () => {
+    it("getStatus returns idle for unknown keys", () => { ... });
+    it("isAnyLoading returns true when at least one category is loading", () => { ... });
+    it("isAnyLoading returns false when all categories are success/error/idle/invalidated", () => { ... });
+    it("dispatch with invalid transition is a no-op", () => { ... });
+  });
+  ```
+- [ ] Replace `setIsLoading(true)` call sites with `statusManager.dispatch(key, { type: "FETCH_START", reqId })`
+- [ ] Replace `setIsLoading(false)` call sites with `statusManager.dispatch(key, { type: "FETCH_SUCCESS", reqId })`
+- [ ] Add `dispatch(key, { type: "FETCH_ERROR", reqId, error })` at all error paths
+- [ ] Remove `isLoading` state; derive in context value
+- [ ] Add `getCategoryStatus: statusManager.getStatus` to context value
+- [ ] Remove all 10 `console.log` statements
+- [ ] Run `npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` passes — all status tests green
+- [ ] Stale `FETCH_SUCCESS` test case present and passing
+- [ ] All new functions under 30 lines
+- [ ] `isLoading` backward-compat confirmed
+- [ ] Context value shape unchanged except additive `getCategoryStatus`
+- [ ] Manual: navigate dashboard — `isLoading` spinner behavior unchanged
+- [ ] Manual: open two category pages in quick succession — no loading flicker
+- [ ] Manual: production build — browser console has no `[Context]` output
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): replace isLoading with per-category status state machine`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Extract scope and tenant management
+**Risk:** medium — scope clearing interacts with cache, inflight, and status; this phase introduces the cross-concern wiring that prevents cross-tenant data leaks
+**Success criteria:** All scope tests pass; tenant switching clears non-preserved categories + in-flight requests + resets status; `activeUserTenant` populates correctly after switch; no stale cross-tenant data leak.
+**Commit message:** `refactor(dashboard): extract useScopeManager and wire scope-change cleanup`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/hooks/useScopeManager.ts` | Scope-change effect, `activeUserTenant` fetch effect, `onTenantsReady` callback, related refs and state |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove scope/tenant effects and state; call `useScopeManager()`; wire scope change to `inflightManager.clearInflight()` + `cacheManager` clear + `statusManager` SCOPE_RESET dispatch |
+| create | `packages/base-dashboard/src/__tests__/useScopeManager.test.ts` | `renderHook`-based tests with DI-mocked `cacheManager`, `inflightManager`, `statusManager` |
+
+**What moves into `useScopeManager`:**
+- Effect at provider lines 97-120 (scope change → clear non-preserved categories)
+- Effect at provider lines 610-661 (activeUserTenant fetch)
+- Effect at provider lines 595-601 (onTenantsReady callback)
+- Refs: `activeUserTenantFetchedRef`, `emittedTenantsForKeyRef`
+- State: `activeUserTenant`
+
+**Hook signature:**
+```typescript
+function useScopeManager(params: {
+  scopeKey: string | undefined;
+  activeTenantId: string | undefined;
+  userId: string | undefined;
+  categoryNames: string[];
+  preserveCategories: readonly string[];
+  cacheManager: ReturnType<typeof useCacheManager>;
+  statusManager: ReturnType<typeof useCategoryStatus>;
+  inflightManager: ReturnType<typeof useInflightManager>;
+  onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+}): {
+  activeUserTenant: any;
+}
+```
+
+**Critical wiring — scope change cleanup (all three must fire):**
+When `scopeKey` changes, `useScopeManager` must:
+1. Call `inflightManager.clearInflight()` — abandon all pending requests for the old scope
+2. Call `cacheManager.clearCategoryCache(category)` for each non-preserved category — drop old-scope data
+3. Dispatch `{ type: "SCOPE_RESET" }` to `statusManager` for every category — reset all statuses to `idle`
+
+Without step 1, a response for the old tenant can arrive after the scope switch and write data belonging to the wrong tenant into the new tenant's cache. This is a security issue, not just a correctness issue.
+
+**Function size check:** each exported function under 30 lines.
+
+**Barrel exports:** `useScopeManager` internal.
+
+**Steps:**
+- [ ] Create `hooks/useScopeManager.ts` — move three effects + refs/state; accept `inflightManager` in params
+- [ ] Wire scope change cleanup: `clearInflight()` → cache clear → `SCOPE_RESET` dispatch
+- [ ] Update provider: remove moved effects/refs/state; call `useScopeManager({ ...cacheManager, ...inflightManager, ...statusManager })`
+- [ ] Write `__tests__/useScopeManager.test.ts`:
+  ```typescript
+  describe("useScopeManager", () => {
+    it("clears non-preserved categories when scopeKey changes", () => { ... });
+    it("preserves 'users' and 'tenants' data on scope change", () => { ... });
+    it("resets activeUserTenant to null on scope change", () => { ... });
+    it("fetches activeUserTenant when userId and activeTenantId are set", () => { ... });
+    it("skips refetch if same userId+activeTenantId combo already fetched", () => { ... });
+    it("calls onTenantsReady once per scope when tenant data arrives", () => { ... });
+    it("does not call onTenantsReady again for same scopeKey", () => { ... });
+    it("calls inflightManager.clearInflight on scope change", () => {
+      // DI-mock inflightManager → change scopeKey → assert clearInflight called
+    });
+    it("dispatches SCOPE_RESET for every category on scope change", () => { ... });
+    it("stale in-flight response after scope change does not write to cache", () => {
+      // Start fetch on scope A → trigger scope change → resolve fetch → assert cache A untouched
+    });
+  });
+  ```
+- [ ] Run `npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` passes — all scope tests green
+- [ ] Scope-change triple wiring (`clearInflight` + cache clear + `SCOPE_RESET`) confirmed present in provider
+- [ ] "Stale response after scope change" test case present and passing
+- [ ] Consumer-count audit matches Phase 1 baseline
+- [ ] Manual: switch tenants — non-preserved categories clear, preserved retain
+- [ ] Manual: `activeUserTenant` populates after tenant switch
+- [ ] Manual: `RealtimeDashboardBrige.tsx` cache mutations still work
+- [ ] Manual: `prefetchDashboardData.ts` still works with unchanged `getAllItems` signature
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): extract useScopeManager and wire scope-change cleanup`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Extract shared auth/context/fetcher logic from getData route
+**Risk:** medium — touches an existing backend route; zero behavioral change must be proven before Phase 7 builds on top
+**Success criteria:** `/api/getData` responds identically before and after extraction; shared `fetchers.ts` module is the single source for auth, context resolution, and per-category fetching; all existing consumers of `/api/getData` unaffected.
+**Commit message:** `refactor(api): extract shared auth/fetchers from getData route for reuse`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `apps/base-app/src/app/api/getData/fetchers.ts` | `resolveAuth`, `resolveContext`, `DATA_FETCHERS` map, `fetchCategoryData(category, context)` orchestrator — extracted from `route.ts` lines 31-315 |
+| modify | `apps/base-app/src/app/api/getData/route.ts` | Import from `./fetchers`; keep handler shell only |
+| create | `apps/base-app/src/__tests__/getData-fetchers.test.ts` | Contract test — shared module behavior matches pre-extraction route behavior |
+
+**What moves to `fetchers.ts`:**
+- `resolveAuth()` helper (route lines 31-46)
+- `resolveContext()` helper (route lines 48-108)
+- `DATA_FETCHERS` map + all per-category fetchers (route lines 135-315)
+- `applyArrayFiltering` helper (route line 349 area)
+
+**Prerequisite rationale:** Phase 7's `/api/getBulkData` must reuse this exact auth/context/fetcher path — not a copy. Extracting first ensures the new endpoint and the old one share one code path, which means bug fixes and permission changes stay in sync. Doing this in a separate phase from Phase 7 means we can verify the extraction is truly behavior-preserving before layering new functionality on top.
+
+**Function size check:** each exported function under 30 lines. The `DATA_FETCHERS` map can contain fetcher functions that exceed 30 lines only if extraction would degrade readability — document in code comments if so.
+
+**Backward compatibility:** `/api/getData` HTTP contract (request shape, response shape, status codes, error format) is identical.
+
+**Steps:**
+- [ ] Create `apps/base-app/src/app/api/getData/fetchers.ts`
+- [ ] Move `resolveAuth`, `resolveContext`, `DATA_FETCHERS`, and `applyArrayFiltering` from `route.ts`
+- [ ] Add `fetchCategoryData(params): Promise<FetcherResult>` orchestrator that the bulk endpoint can call
+- [ ] Update `route.ts` to import from `./fetchers`; keep only the HTTP handler
+- [ ] Write `__tests__/getData-fetchers.test.ts`:
+  ```typescript
+  describe("getData fetchers (extracted)", () => {
+    it("resolveAuth calls requireUserWithRole with expected params", async () => { ... });
+    it("resolveContext parses filters and builds scope filter correctly", async () => { ... });
+    it("DATA_FETCHERS.default calls getDataFromDb with scope filter", async () => { ... });
+    it("fetchCategoryData returns { value, allowed } shape", async () => { ... });
+  });
+  ```
+- [ ] Run `npx vitest run` — new tests pass
+- [ ] Hit `/api/getData` in dev mode with a few example requests; compare responses to pre-extraction (manual regression)
+
+**Verification:**
+- [ ] `npx vitest run` passes
+- [ ] Manual: `/api/getData` responds identically to pre-extraction baseline for 3+ category requests
+- [ ] `route.ts` file size reduced; no logic remains inline that should be shared
+- [ ] All new functions under 30 lines (or documented exceptions)
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(api): extract shared auth/fetchers from getData route for reuse`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Bulk fetch endpoint and hook
+**Risk:** medium — new capability with security surface; builds on Phase 6's shared fetchers
+**Success criteria:** `/api/getBulkData` returns data for multiple categories in one round-trip; per-category status transitions confirmed; existing `/api/getData` unaffected; all security tests (cross-tenant, enumeration cap, error normalization) pass.
+**Commit message:** `feat(dashboard): add getBulkData API endpoint and useBulkFetch hook`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `apps/base-app/src/app/api/getBulkData/route.ts` | New POST endpoint; imports from `../getData/fetchers`; uses `Promise.allSettled`; enforces 20-category cap |
+| create | `packages/base-dashboard/src/hooks/useBulkFetch.ts` | Cache-aware, dedup-aware bulk fetch hook |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Add `bulkFetch` to context value (additive) |
+| modify | `packages/base-dashboard/src/index.ts` | Export `useBulkFetch` (public API) |
+| create | `apps/base-app/src/__tests__/getBulkData.test.ts` | Backend route tests (DI-mocked fetchers) |
+| create | `packages/base-dashboard/src/__tests__/useBulkFetch.test.ts` | Frontend hook unit tests |
+
+**Backend contract:**
+```typescript
+interface BulkDataRequest {
+  requests: Array<{ category: string; filters?: string }>; // filters: JSON stringified
+  activeTenantId: string; // validated against session; never trusted as authoritative
+}
+
+interface BulkDataResponse {
+  results: Record<string, {
+    value: unknown[];
+    allowed: boolean;
+    error?: string; // normalized — "Not authorized" for permission errors; raw message for others
+  }>;
+}
+```
+
+**Backend security invariants (all required):**
+- `requireUserWithRole` is called **once** at the top of the handler (not per category) — the resolved `userTenant.tenantId` is the authoritative tenantId for all category fetches
+- `activeTenantId` from the request body must equal the session-resolved value; mismatch → throw `new Error("Forbidden")` (apiHandler converts to `{ err: true, message }`)
+- `requests.length > 20` → throw — prevents enumeration attacks
+- Per-category permission errors are normalized to `"Not authorized"` in the response; raw errors from `requireUserWithRole`/fetchers never leak
+- `Promise.allSettled` — one category's failure does not block others
+- `system.*` categories routed to system-tenant logic via existing `DATA_FETCHERS`
+- `category: "userTenants"` passed to `requireUserWithRole` (CLAUDE.md invariant)
+- Idempotency is N/A — this is a read endpoint; add explicit code comment stating so
+
+**Frontend hook signature:**
+```typescript
+function useBulkFetch(params: {
+  activeTenantId: string | undefined;
+  cacheManager: ReturnType<typeof useCacheManager>;
+  statusManager: ReturnType<typeof useCategoryStatus>;
+  inflightManager: ReturnType<typeof useInflightManager>;
+}): (requests: Array<{ category: string; filters?: Record<string, any> }>) => Promise<void>
+```
+
+**Frontend hook behavior:**
+1. For each request, build dedup key via `cacheManager.buildCacheKey(...)` — the same function used by `useDataFetcher`
+2. Skip categories already in cache (unless filters differ from cached request)
+3. Skip categories already in-flight (check `inflightManager`) — they will resolve on their own
+4. For remaining categories: dispatch `FETCH_START` to `statusManager`, include in POST body
+5. Single POST to `/api/getBulkData`
+6. For each result: write to cache via `cacheManager.setCategoryData(...)`; dispatch `FETCH_SUCCESS` or `FETCH_ERROR`
+
+**Function size check:** split bulk orchestration into `buildBulkPayload`, `issueBulkRequest`, `processBulkResults` if combined exceeds 30 lines.
+
+**Barrel exports:** `useBulkFetch` IS a public API — export from `packages/base-dashboard/src/index.ts`.
+
+**Steps:**
+- [ ] Create `apps/base-app/src/app/api/getBulkData/route.ts` using shared fetchers from Phase 6
+- [ ] Enforce 20-category cap; validate body `activeTenantId` against session
+- [ ] Normalize per-category permission errors to `"Not authorized"`
+- [ ] Add `// Idempotency N/A — read endpoint` code comment at handler top
+- [ ] Add `// Rate limit: consider IP-based throttling if publicly exposed` comment
+- [ ] Write `__tests__/getBulkData.test.ts`:
+  ```typescript
+  describe("POST /api/getBulkData", () => {
+    it("returns data for multiple categories in single response", async () => { ... });
+    it("checks per-category permissions independently", async () => { ... });
+    it("one category failure does not block others (Promise.allSettled)", async () => { ... });
+    it("routes system.* categories to system tenant logic", async () => { ... });
+    it("rejects unauthenticated requests", async () => { ... });
+    it("rejects request whose activeTenantId differs from session-resolved tenantId (cross-tenant leak)", async () => { ... });
+    it("rejects request with more than 20 categories (enumeration cap)", async () => { ... });
+    it("normalizes permission errors to 'Not authorized' in response body", async () => { ... });
+  });
+  ```
+- [ ] Create `packages/base-dashboard/src/hooks/useBulkFetch.ts`
+- [ ] Write `__tests__/useBulkFetch.test.ts`:
+  ```typescript
+  describe("useBulkFetch", () => {
+    it("skips categories already in cache", async () => { ... });
+    it("skips categories already in-flight (dedup with useDataFetcher)", async () => { ... });
+    it("sets status to loading for each uncached, non-inflight category", async () => { ... });
+    it("stores results in cache and sets status to success", async () => { ... });
+    it("sets status to error for failed categories without affecting others", async () => { ... });
+    it("uses the same buildCacheKey as useDataFetcher", async () => { ... });
+  });
+  ```
+- [ ] Add `bulkFetch` to `DashboardDataContextProvider.tsx` context value
+- [ ] Export `useBulkFetch` from barrel
+- [ ] Run `npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` passes — all bulk fetch tests green (backend + frontend)
+- [ ] Cross-tenant rejection test case present and passing
+- [ ] Enumeration cap test case present and passing
+- [ ] Permission error normalization test case present and passing
+- [ ] `requireUserWithRole` called once confirmed in code review
+- [ ] `buildCacheKey` shared with `useDataFetcher` (no separate key builder)
+- [ ] All new functions under 30 lines
+- [ ] `useBulkFetch` exported from barrel
+- [ ] Manual: call `bulkFetch` with 3 categories — Network tab shows single POST
+- [ ] Manual: per-category status transitions visible in React DevTools
+- [ ] Manual: existing `/api/getData` calls still work unchanged
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(dashboard): add getBulkData API endpoint and useBulkFetch hook`
+- [ ] Phase marked complete
+
+---
+
+### Phase 8: Thin provider composition with useDataFetcher
+**Risk:** medium — wiring phase where mistakes from earlier phases surface; also introduces the double-guard pattern for stale cache writes and explicit `useMemo` deps
+**Success criteria:** Provider is ≤ 200 lines (down from 732); all existing tests pass; integration test suite passes; full manual regression passes; `updateFilteredCachesForItem` line-by-line diff re-confirmed.
+**Commit message:** `refactor(dashboard): compose thin provider from extracted hooks via useDataFetcher`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/hooks/useDataFetcher.ts` | Encapsulates remaining `getAllItems`, `getSystemItems`, `getAssignedItems` logic and preload-system-categories effect; applies double-guard pattern |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Rewrite as ~150-line composition of all extracted hooks with explicit `useMemo` deps |
+| create | `packages/base-dashboard/src/__tests__/DashboardDataContainer.integration.test.tsx` | Full provider integration test mocking `getCall` at module level |
+
+**Double-guard pattern (required in every fetch function in `useDataFetcher`):**
+```typescript
+const reqId = inflightManager.nextRequestId(category, scope);
+statusManager.dispatch(category, { type: "FETCH_START", reqId });
+
+try {
+  const data = await inflightManager.deduplicateOrRun(cacheKey, async () => {
+    return await getCall(...);
+  });
+
+  // Guard 1: reducer already drops stale FETCH_SUCCESS (Phase 4)
+  // Guard 2: explicit cache write guard — required even if reducer guard fires
+  if (!inflightManager.isCurrentRequest(category, reqId, scope)) {
+    return; // stale response — do not write cache, do not dispatch
+  }
+
+  cacheManager.setCategoryData(category, data);
+  statusManager.dispatch(category, { type: "FETCH_SUCCESS", reqId });
+} catch (err) {
+  if (!inflightManager.isCurrentRequest(category, reqId, scope)) {
+    return; // stale error — ignore
+  }
+  statusManager.dispatch(category, { type: "FETCH_ERROR", reqId, error: String(err) });
+}
+```
+
+**Target provider structure with explicit memo deps:**
+```typescript
+function DashboardDataContainer(props: DashboardProps) {
+  const cacheManager = useCacheManager(props.config.categories);
+  const inflightManager = useInflightManager();
+  const statusManager = useCategoryStatus();
+  const scopeManager = useScopeManager({
+    ...props, cacheManager, statusManager, inflightManager,
+  });
+
+  const { getAllItems, getSystemItems, getAssignedItems } = useDataFetcher({
+    ...props, cacheManager, inflightManager, statusManager,
+  });
+
+  const bulkFetch = useBulkFetch({
+    activeTenantId: props.activeTenantId,
+    cacheManager, statusManager, inflightManager,
+  });
+
+  // isLoading must be derived as a boolean primitive BEFORE useMemo —
+  // using statusManager.isAnyLoading as a function ref in deps would
+  // cause the memo to never re-compute on loading changes
+  const isLoading = statusManager.isAnyLoading();
+
+  const ctxValue = useMemo(() => ({
+    ...cacheManager.dataByCategory,
+    system: { ...cacheManager.systemDataByCategory },
+    config: cacheManager.configObject,
+    isLoading,
+    cacheVersion: cacheManager.cacheVersion,
+    activeUserTenant: scopeManager.activeUserTenant,
+    getAllItems, getSystemItems, getAssignedItems,
+    getCachedData: cacheManager.getCachedData,
+    updateFrontData: cacheManager.updateFrontData,
+    attachItemToFrontData: cacheManager.attachItemToFrontData,
+    removeItemFromFrontData: cacheManager.removeItemFromFrontData,
+    clearCategoryCache: cacheManager.clearCategoryCache,
+    getCategoryStatus: statusManager.getStatus,
+    bulkFetch,
+  }), [
+    cacheManager.dataByCategory,
+    cacheManager.systemDataByCategory,
+    cacheManager.configObject,
+    cacheManager.cacheVersion,
+    cacheManager.getCachedData,
+    cacheManager.updateFrontData,
+    cacheManager.attachItemToFrontData,
+    cacheManager.removeItemFromFrontData,
+    cacheManager.clearCategoryCache,
+    scopeManager.activeUserTenant,
+    getAllItems,
+    getSystemItems,
+    getAssignedItems,
+    statusManager.getStatus,
+    bulkFetch,
+    isLoading,
+  ]);
+
+  return <DashboardDataContext.Provider value={ctxValue}>{props.children}</DashboardDataContext.Provider>;
+}
+```
+
+Every function in this dep array must be wrapped in `useCallback` in its origin hook with correct deps. Code review verifies this individually.
+
+**Function size check:** every new function under 30 lines. If `getAllItems`/`getSystemItems`/`getAssignedItems` exceed this, split into `buildFetchOptions`, `executeFetch`, `handleFetchResult`.
+
+**Barrel exports:** `useDataFetcher` internal. Confirm `DashboardDataContext`, `DashboardDataContainer`, and `useBulkFetch` (from Phase 7) are still exported.
+
+**Integration test notes:** mock `getCall` at the module level with `vi.mock("@moix197/base-ui", ...)`. No real HTTP in CI. Test wraps `renderHook` with a provider wrapper.
+
+**Steps:**
+- [ ] Create `hooks/useDataFetcher.ts` — move `getAllItems`, `getSystemItems`, `getAssignedItems` + preload effect from provider
+- [ ] Apply double-guard pattern to every cache-write path in `useDataFetcher`
+- [ ] Rewrite `DashboardDataContextProvider.tsx` as ≤ 200-line composition with explicit deps
+- [ ] Confirm every function in the memo dep array is `useCallback`-wrapped in its origin hook
+- [ ] Re-confirm `updateFilteredCachesForItem` line-by-line diff against original (Phase 3's flag)
+- [ ] Write `__tests__/DashboardDataContainer.integration.test.tsx`:
+  ```typescript
+  describe("DashboardDataContainer (integration)", () => {
+    it("exposes all expected context keys matching CONTEXT_SHAPE_SNAPSHOT", () => { ... });
+    it("getAllItems fetches and caches data", async () => { ... });
+    it("getAllItems returns cached data on second call (getCall called once)", async () => { ... });
+    it("system.* categories route through getSystemItems", async () => { ... });
+    it("updateFrontData patches item in context and filtered caches", async () => { ... });
+    it("attachItemToFrontData prepends new item", async () => { ... });
+    it("removeItemFromFrontData removes item from all caches", async () => { ... });
+    it("scope change clears non-preserved categories and in-flight requests", async () => { ... });
+    it("getCategoryStatus returns correct phase after fetch lifecycle: idle → loading → success", async () => { ... });
+    it("isLoading is true while any category is loading", async () => { ... });
+    it("concurrent requests for different categories don't interfere", async () => { ... });
+    it("stale FETCH_SUCCESS after INVALIDATE does NOT write to cache (double-guard)", async () => { ... });
+    it("stale response after scope change does NOT write to new-scope cache", async () => { ... });
+  });
+  ```
+- [ ] Run `npx vitest run`
+
+**Verification:**
+- [ ] `npx vitest run` — all unit + integration tests green
+- [ ] Provider file ≤ 200 lines
+- [ ] Double-guard pattern present in all three fetch functions (code review)
+- [ ] `isLoading` derived as boolean primitive before `useMemo` (not as function ref in deps)
+- [ ] Every `useMemo`/`useCallback` has explicit, complete deps — zero `[/* deps */]` placeholders
+- [ ] Every function in ctx value memo deps is `useCallback`-wrapped in origin hook
+- [ ] Stale-FETCH_SUCCESS integration test present and passing
+- [ ] Stale-after-scope-change integration test present and passing
+- [ ] Consumer-count audit matches Phase 1 baseline
+- [ ] All new functions under 30 lines
+- [ ] `DashboardDataContext`, `DashboardDataContainer`, `useBulkFetch` barrel exports confirmed
+- [ ] Manual full regression: navigate all dashboard pages; create/edit/delete items; switch tenants
+- [ ] Manual: WebSocket updates via `RealtimeDashboardBrige.tsx` work unchanged
+- [ ] Manual: `prefetchDashboardData.ts` works unchanged
+- [ ] Manual: `useWidgetData` + `useRelatedItemsData` work unchanged
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): compose thin provider from extracted hooks via useDataFetcher`
+- [ ] Phase marked complete
+
+---
+
+### Phase 9: Final verification
+**This phase runs after all other phases are complete.**
+
+**Overall success criteria:**
+- Provider is ≤ 200 lines of composition code (down from 732)
+- All 8 test files pass (`cacheKeys`, `useCacheManager`, `useInflightManager`, `useCategoryStatus`, `useScopeManager`, `useBulkFetch`, `getBulkData`, `getData-fetchers`, plus the integration test)
+- Zero consumer file changes required across 55 usages
+- `RealtimeDashboardBrige.tsx`, `prefetchDashboardData.ts`, `useDashboardData`, `useWidgetData`, `useRelatedItemsData` all work without modification
+- `/api/getBulkData` endpoint live; existing `/api/getData` unaffected
+- Backup file deleted
+- Zero `console.log` in provider or hooks
+- `packages/base-dashboard/README.md` updated per Documentation section below
+
+**Steps:**
+- [ ] Code-reviewer agent reviews the entire change end-to-end: all 7 hook files, the thin provider, the bulk endpoint + fetchers extraction, the test suite
+- [ ] Run `npx vitest run` from `packages/base-dashboard` — all tests pass
+- [ ] Run `npx vitest run` from `apps/base-app` (or scoped to new tests) — backend bulk + fetchers tests pass
+- [ ] Run `tsc --noEmit` from repo root — no type errors
+- [ ] Run `turbo run test` — all workspace tests green
+- [ ] MCP `validate_config` — N/A, no config files touched in this refactor; document N/A in PR description
+- [ ] Verify no CLAUDE.md invariants violated:
+  - [ ] No raw `fetch()` in dashboard data hooks — `getCall` from `@moix197/base-ui` used throughout
+  - [ ] No `useNotifications()` or `alert()` calls introduced
+  - [ ] No new `any` types in new files (except the backward-compat index signature on `DashboardContextValue`)
+  - [ ] All new functions ≤ 30 lines (re-audit each hook file)
+  - [ ] `CategoryStatus` lives in `packages/base-dashboard/src/types/status.types.ts`, NOT in `statusTypes.ts`
+  - [ ] `@moix197/server-helpers` not imported from any hook file (client-side package)
+  - [ ] `category: "userTenants"` in all `requireUserWithRole` calls (bulk endpoint)
+  - [ ] `populate: { path: "tenantId" }` in all `requireUserWithRole` calls
+  - [ ] No new Mongoose models — compound-index invariant N/A; document in PR
+  - [ ] `/api/getBulkData` is a read endpoint — write-idempotency invariant N/A; documented via code comment
+- [ ] Final consumer-count audit:
+  ```bash
+  grep -r "useDashboardData\|DashboardDataContext\|DashboardDataContextProvider" apps/ packages/ --include="*.tsx" --include="*.ts" -l | wc -l
+  ```
+  Must match Phase 1 baseline.
+- [ ] Verify zero `console.log` in `packages/base-dashboard/src/`:
+  ```bash
+  grep -r "console.log" packages/base-dashboard/src/
+  ```
+  Must return empty.
+- [ ] Verify end-state file structure:
+  ```
+  packages/base-dashboard/src/
+    types/
+      dashboard.types.ts        -- Phase 2
+      status.types.ts           -- Phase 2
+    utils/
+      cacheKeys.ts              -- Phase 3
+    hooks/
+      useCacheManager.ts        -- Phase 3
+      useInflightManager.ts     -- Phase 3
+      useCategoryStatus.ts      -- Phase 4
+      useScopeManager.ts        -- Phase 5
+      useBulkFetch.ts           -- Phase 7
+      useDataFetcher.ts         -- Phase 8
+      useDashboardData.ts       -- existing (minor updates from Phase 4)
+      useWidgetData.ts          -- existing (optional update from Phase 4)
+      useRelatedItemsData.ts    -- existing (unchanged)
+    providers/
+      DashboardDataContextProvider.tsx    -- ≤200 lines (down from 732)
+  apps/base-app/src/app/api/
+    getData/
+      route.ts                  -- handler shell only
+      fetchers.ts               -- Phase 6
+    getBulkData/
+      route.ts                  -- Phase 7
+  ```
+- [ ] Manual feature test: full dashboard session — load, filter, create, edit, delete, switch tenant, realtime updates
+- [ ] Verify `bulkFetch` is truly additive: no page is forced to use it; existing pages still call `getAllItems` individually without regressions
+- [ ] All phase checkboxes above (Phases 0–8) are ticked
+
+---
+
+### Phase 10: Produce follow-up consumer-migration plan
+**Deferred — runs after Phase 9 is fully complete and merged.**
+**Risk:** low — this phase produces a plan document only, no code changes
+**Success criteria:** A new phased plan file exists at `plans/migrate-dashboard-consumers-to-new-apis.md` covering the opt-in migration of existing consumers onto `getCategoryStatus` and `bulkFetch`. The follow-up plan is reviewed and approved before any migration work begins.
+**Commit message:** `docs(plans): add dashboard consumer migration plan`
+
+**What this phase produces:**
+A standalone plan file (following the same `plan` skill conventions as this document) that specifies how existing consumers should migrate onto the two additive APIs introduced in Phases 4 and 7. That plan — not this phase — will then be executed separately.
+
+**Scope the follow-up plan must cover:**
+
+1. **Audit & candidate identification**
+   - Enumerate consumers of `useDashboardData` that infer loading/empty/error from data nullness (candidates for `getCategoryStatus` migration)
+   - Enumerate pages that fire ≥3 `useDashboardData` calls on mount (candidates for `bulkFetch` adoption) — do a Network-tab audit to get before-numbers
+   - Rank candidates by impact (network savings, UX improvement, code clarity)
+
+2. **`useWidgetData` migration strategy**
+   - Currently infers loading/empty/error from data nullness
+   - Target: use `ctx.getCategoryStatus(category)` to derive states from the discriminated union, enabling distinct "loading" vs "loaded but empty" vs "errored" UI
+   - Plan for backward compat: keep the old behavior behind an opt-in flag, or migrate all callers in one pass
+
+3. **`useRelatedItemsData` migration strategy (optional)**
+   - Expose per-related-category status so UI can render partial errors instead of all-or-nothing
+
+4. **Page-level `bulkFetch` adoption**
+   - Propose a single `useEffect` on mount that calls `ctx.bulkFetch([...])` for the categories the page needs; individual `useDashboardData` calls then hit warm cache
+   - Specify before/after measurements (network requests, time-to-interactive) per migrated page
+
+5. **Batching strategy**
+   - Decide whether migrations ship as one big PR or per-consumer/per-page batches
+   - Recommend per-batch commit messages and review gates
+
+6. **Testing approach**
+   - Migrate loading-from-nullness test assertions to status-based assertions
+   - Add/update tests for the three UI states (loading, empty, errored) on migrated components
+
+**Steps:**
+- [ ] Invoke the `plan` skill with a prompt summarizing the scope above
+- [ ] The skill produces `plans/migrate-dashboard-consumers-to-new-apis.md` with its own Phase 0 (worktree), phased migration batches, per-batch verification, and final verification
+- [ ] Review the produced plan; iterate if needed
+- [ ] Commit the plan document
+
+**Verification:**
+- [ ] `plans/migrate-dashboard-consumers-to-new-apis.md` exists and follows the `plan` skill structure
+- [ ] It references the APIs introduced in Phases 4 (`getCategoryStatus`) and 7 (`bulkFetch`) of this plan
+- [ ] It includes a candidate-consumer audit as its first substantive phase (not assumed in advance)
+- [ ] It is independently reviewable — a reader who has not seen this plan can still execute it
+
+**Phase review:**
+- [ ] Code-reviewer agent (or plan reviewer) has read the produced migration plan
+- [ ] Documentation: the migration plan itself serves as the documentation for this phase
+- [ ] Orchestrator (user) has verified and approved the produced plan before execution begins
+- [ ] Plan document committed: `docs(plans): add dashboard consumer migration plan`
+- [ ] Phase marked complete
+
+---
+
+## Documentation
+
+Each phase updates `packages/base-dashboard/README.md` at the end of its steps:
+
+| Change | Documentation location |
+|---|---|
+| Phase 1 — test infrastructure, vitest setup, `renderHook` pattern | `packages/base-dashboard/README.md` — Testing section |
+| Phase 2 — `DashboardContextValue`, `CategoryStatus`, `FetchResult<T>` types | `packages/base-dashboard/README.md` — API / Types section |
+| Phase 3 — `useCacheManager`, `useInflightManager`, `buildCacheKey` | `packages/base-dashboard/README.md` — API / Available Hooks section |
+| Phase 4 — `useCategoryStatus`, `getCategoryStatus` consumer API, `isAnyLoading` | `packages/base-dashboard/README.md` — API / Available Hooks section |
+| Phase 5 — `useScopeManager`, preserved-categories behavior, scope-change cleanup wiring | `packages/base-dashboard/README.md` — API / Available Hooks + Architecture section |
+| Phase 6 — `getData/fetchers.ts` public contract for reuse | root `README.md` or `apps/base-app/README.md` — API section (backend) |
+| Phase 7 — `useBulkFetch`, `/api/getBulkData` request/response contract, security model | `packages/base-dashboard/README.md` — API / Available Hooks + Backend Contracts section |
+| Phase 8 — `useDataFetcher`, double-guard pattern, thin provider composition diagram | `packages/base-dashboard/README.md` — Architecture section (updated hook list + composition diagram) |
+
+## Human Summary
+
+This plan decomposes a 732-line monolithic React context provider (`DashboardDataContextProvider.tsx`) into seven focused, independently testable hooks across nine phases. Every phase boundary preserves the exact context value shape consumed by 55 existing usages — no consumer changes are required at any point.
+
+**What the phases accomplish:**
+
+- **Phase 0** creates the worktree.
+- **Phase 1** bootstraps test infrastructure (which doesn't exist today), deletes a stale backup file, and captures a "context shape snapshot" comment as a diff anchor.
+- **Phase 2** introduces TypeScript types (including the `CategoryStatus` state machine type) — purely additive.
+- **Phase 3** extracts cache management and request deduplication into two hooks, with a shared `buildCacheKey` that later phases depend on.
+- **Phase 4** replaces the single `isLoading` boolean with a per-category status state machine, fixing a real bug where concurrent requests clear each other's loading state.
+- **Phase 5** extracts scope/tenant management and explicitly wires scope changes to clear in-flight requests, clear cache, and reset statuses — preventing a cross-tenant data leak.
+- **Phase 6** extracts shared auth/fetcher logic from `/api/getData` into a reusable module, proving the extraction is behavior-preserving before Phase 7 builds on top.
+- **Phase 7** adds the new `/api/getBulkData` endpoint and `useBulkFetch` hook — reducing N individual fetches on page load to one batched request. The endpoint is hardened against cross-tenant leaks, permission enumeration, and information leakage via normalized error strings.
+- **Phase 8** introduces `useDataFetcher` with a **double-guard pattern** (status reducer + `isCurrentRequest` check before every cache write) and collapses the provider to ≤200 lines of composition code with fully explicit `useMemo` deps.
+- **Phase 9** verifies the full system end-to-end: test suite green, no regressions, backup file gone, zero `console.log`, consumer count unchanged.
+
+**Key tradeoffs made during planning:**
+
+- **Kept `CategoryStatus` inside `packages/base-dashboard/src/types/` rather than `@moix197/helpers`** — the type is fetch-lifecycle-specific, not a business status. A `// CANDIDATE FOR @moix197/helpers if reused outside dashboard` comment flags it for future relocation if needed.
+- **Double-guard (reducer + cache write guard) instead of single guard** — the status reducer alone can miss edge cases where the cache is written before the reducer runs. Both guards are cheap and together cover all race paths.
+- **Shared `buildCacheKey` across individual and bulk fetchers** — ensures a category requested individually and via bulk uses the same dedup entry, preventing double-fetch and cache-slot mismatch.
+- **Extracted `fetchers.ts` as its own phase (Phase 6) before Phase 7 builds the bulk endpoint** — keeps the extraction step independently verifiable as behavior-preserving, so any bug in the bulk endpoint is isolated to Phase 7's new code.
+- **Provider file target: ≤200 lines, not strictly 150** — leaves breathing room for the explicit memo dep array without pressure to inline or abbreviate for line-count reasons.
