@@ -14,6 +14,7 @@ import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
 import { useRouter, useParams } from "next/navigation";
+import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 
 export default function TenantLayout({
     children,
@@ -126,6 +127,8 @@ export default function TenantLayout({
                         />
                     </div>
                 )}
+
+                <PwaInstallBanner />
 
                 <CommandPalette
                     isOpen={isPaletteOpen}
