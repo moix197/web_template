@@ -1,7 +1,9 @@
 "use client";
 
+import { useContext } from "react";
 import { useParams } from "next/navigation";
 import { AlertBanner, SolidButton } from "@moix197/base-ui";
+import { UserSessionDataContext } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { usePwaInstallPrompt } from "@/hooks/usePwaInstallPrompt";
 
@@ -26,10 +28,12 @@ const IOS_SHARE_ICON = (
 export function PwaInstallBanner() {
 	const params = useParams();
 	const tenantSlug = typeof params?.tenantSlug === "string" ? params.tenantSlug : undefined;
+	const { session } = useContext(UserSessionDataContext) ?? {};
+	const userId = typeof session?.user?.id === "string" ? session.user.id : undefined;
 
 	const { showNotification } = useNotificationActions();
 	const { canInstall, isIos, isStandalone, dismissed, triggerInstall, dismiss } =
-		usePwaInstallPrompt(tenantSlug);
+		usePwaInstallPrompt(tenantSlug, userId);
 
 	if (isStandalone || dismissed) return null;
 	if (!canInstall && !isIos) return null;

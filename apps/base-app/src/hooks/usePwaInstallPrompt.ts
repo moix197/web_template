@@ -50,8 +50,19 @@ function writeDismissed(storageKey: string | null): void {
 	}
 }
 
-export function usePwaInstallPrompt(tenantSlug?: string): UsePwaInstallPromptResult {
-	const storageKey = tenantSlug ? `${STORAGE_PREFIX}:${tenantSlug}` : null;
+export function usePwaInstallPrompt(
+	tenantSlug?: string,
+	userId?: string,
+): UsePwaInstallPromptResult {
+	// User-scoped key when userId is available so dismissing in one account
+	// doesn't silence the banner for a different user on the same device.
+	// Falls back to tenant-only scoping (or no scoping) when userId isn't available yet.
+	const storageKey =
+		userId && tenantSlug
+			? `${STORAGE_PREFIX}:${userId}:${tenantSlug}`
+			: tenantSlug
+				? `${STORAGE_PREFIX}:${tenantSlug}`
+				: null;
 
 	const [deferredPrompt, setDeferredPrompt] =
 		useState<BeforeInstallPromptEvent | null>(null);
