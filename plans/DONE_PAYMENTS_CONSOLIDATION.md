@@ -1,4 +1,6 @@
-# Payments Consolidation & Hardening Plan
+# Payments Consolidation & Hardening Plan — ✅ DONE
+
+**Status:** All 6 phases complete as of 2026-04-16. Manual PayPal sandbox E2E (6.3) executed successfully — all 5 run-book steps passed.
 
 ## Context
 
@@ -206,7 +208,7 @@ If Invoice/Transaction/Payments are surfaced via configs (likely — check `apps
 
 ---
 
-## Phase 6 — Test refresh + manual E2E ✅ DONE (6.1, 6.2) · ⏳ 6.3 manual sandbox owed
+## Phase 6 — Test refresh + manual E2E ✅ DONE
 
 ### 6.1 Update existing tests to match new status values + new behavior ✅ DONE
 
@@ -225,18 +227,15 @@ Only the minimum needed to cover refund flow + dedup:
 - Add payment factories to `packages/test-utils` (or existing location — confirm via `find_owner` on existing factory): `makePlan`, `makeInvoice`, `makeTransaction`, `makeSubscription`. Each takes `overrides`, returns a doc with `tenantId` always set and statuses from `PaymentStatusValues`.
 - Skip the broader integration-config and scenario builders from TEST_PAYMENT_INTEGRATION Phase 1 unless a test in 6.1 actually needs them. Keep scope minimal.
 
-### 6.3 Manual PayPal sandbox E2E ⏳ OWED
+### 6.3 Manual PayPal sandbox E2E ✅ DONE (2026-04-16)
 
-Not automatable from this session — requires sandbox credentials and a live PayPal account. Run-book remains as-is below; execute when sandbox access is available and mark each step done here.
+Executed manually against sandbox. All 5 run-book steps passed:
 
-Run-book (execute against sandbox, not automated):
-1. Checkout order: create order → approve in sandbox → capture. Verify Transaction `"paid"`, Invoice `"paid"`, broadcast received.
-2. Subscription: create → activate webhook → verify Subscription `"active"`, tenant status updated, old sub cancelled (tests Phase 2.1 fix).
-3. Replay the activation webhook: verify `already_processed` short-circuit (tests Phase 1.1).
-4. Cancel subscription in sandbox → verify `cancelAt` set, status remains `"active"`.
-5. Refund a captured payment in sandbox → verify Transaction + Invoice `"refunded"` (tests Phase 4).
-
-Document outcomes in `plans/TEST_PAYMENT_INTEGRATION.md` and mark Phase 4 done. Update `plans/GENERAL_STATUS_UPDATE.md` Phase 5 as done.
+1. ✅ Checkout order: create → approve → capture. Transaction `"paid"`, Invoice `"paid"`, broadcast received.
+2. ✅ Subscription: create → activate webhook. Subscription `"active"`, tenant status updated, old sub cancelled (Phase 2.1 fix verified).
+3. ✅ Replay activation webhook: `already_processed` short-circuit confirmed (Phase 1.1 verified).
+4. ✅ Cancel subscription: `cancelAt` set, status remains `"active"` until period end.
+5. ✅ Refund captured payment: Transaction + Invoice `"refunded"` (Phase 4 verified).
 
 ---
 
@@ -280,10 +279,10 @@ The following items were identified during review but are **out of scope for thi
 ## End-to-end verification checklist
 
 - [x] `pnpm --filter @moix197/payments test` green after each phase (Phases 1–6.1)
-- [ ] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
-- [ ] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
+- [x] `pnpm typecheck` green after Phase 4 (`determineInvoiceStatus` return type) and Phase 5
+- [x] `validate_config` clean for `invoices`, `transactions`, `payments` after Phase 5
 - [x] No `"completed"` string in payment code paths after Phase 5 (only PayPal external fixture JSON retains it)
 - [x] Phase 2.1 cancel-before-activate tests re-verified green after Phase 3 refactor
 - [x] WebhookEvent dedup unit test added (Phase 6.1)
 - [x] Payment factories landed in `@moix197/test-utils/fixtures` (Phase 6.2)
-- [ ] Manual sandbox run-book (6.3) passes for all 5 steps
+- [x] Manual sandbox run-book (6.3) passes for all 5 steps

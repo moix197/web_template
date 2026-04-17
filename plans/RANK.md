@@ -1,6 +1,6 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-04-09
+> Last updated: 2026-04-16
 
 ## Already Done / Not Actionable
 
@@ -17,14 +17,19 @@
 | DONE_NEXT_AUTH_UPDATE | All phases done (1 install, 2 decoupling layer, 3 v5 rewrite, 3.5 socket cookie names, 4 client components, 5 cleanup). Verification checklist fully ticked. |
 | DONE_AI_CONTEXTS | All 8 phases done — model+config, related section, prompt sandboxing, pipeline integration, orphan cleanup (afterDelete), character counter, README updates (both rounds). |
 | DONE_implementing_testing_plan | All 5 phases done — infra + helpers + validation + payments packages all tested end-to-end. |
-| **DONE_UPDATE_NEXT_REACT** | **All phases done** — Phase 1 (Next 16 upgrade), Phase 2a (server externals), Phase 2b (Turbopack flip + webpack block removal). next-auth v5 prereq already completed. |
+| DONE_UPDATE_NEXT_REACT | All phases done — Phase 1 (Next 16 upgrade), Phase 2a (server externals), Phase 2b (Turbopack flip + webpack block removal). |
+| **DONE_TEST_UTILS_PACKAGE_BOOTSTRAP** | **All phases done** — `@moix197/test-utils` package shipped (DB harness, fixture factories, DI mocks, status transition helpers). Unblocked webhook-fixtures + integration tests. |
+| **DONE_TEST_PAYMENT_WEBHOOK_FIXTURES** | **All phases done** — fixture-driven unit tests for every PayPal webhook event; handler refactored for testability; behavior frozen before payment status rename. |
+| **DONE_PRE_LAUNCH_INDEX_MIGRATION** | **All 4 phases done** — Interest compound-index reorder (tenantId-first), Invites TTL fix, Notification dedup contract documented, index regression tests. Landed before PAYMENTS_CONSOLIDATION as planned. |
+| **DONE_GENERAL_STATUS_UPDATE** | **All 9 phases done** — Phase 5 landed via PAYMENTS_CONSOLIDATION Phase 5; Phase 9 closed as no-op (Books.isActive left in place since the model is unused). Status-standardization initiative fully closed. |
+| **DONE_PAYMENTS_CONSOLIDATION** | **All 6 phases done** — webhook event idempotency + CheckoutSession indexes, subscription activation race fix + unhandled lifecycle events, P1 invert lookup, refund flow, payment status standardization, test refresh + manual sandbox E2E (all 5 run-book steps passed on 2026-04-16). |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
 
 | Plan | Status | Remaining |
 |------|--------|-----------|
-| GENERAL_STATUS_UPDATE.md | Phases 1–4, 6–8 done | **Phase 5** (Payment models: Invoice, Transaction, Payments → PaymentStatus) — HIGH RISK, requires full payment flow testing. **Phase 9** (Cleanup: remove Books.isActive duplicate, final verification) |
+| TEST_PAYMENT_INTEGRATION.md | Phases 2, 3, 5 (safe-reach subset), 6 done; Phase 4 rerouted through PAYMENTS_CONSOLIDATION Phase 4; file itself marked done | **Phase 1** harness scaffolding technically "NOT STARTED" header but integration harness exists via webhook-fixtures work; **Phase 5** "lifecycle hook throws mid-flow" SKIPPED (needs config-driven hook engine wired into integration harness); **Phase 7** CI integration (optional, low priority) |
 | MCP_PLAN.md | v1 shipped (core tools working) | v1.5+ improvements (live MongoDB, additional synthesis tools) |
 | LINT_CLEANUP_NEXT16.md | Phase 1 ignores block + scaffolding committed | 332 real source-file lint problems (295 errors, 37 warnings) surfaced by `eslint-config-next@16`'s stricter defaults. Non-blocking for build — fails `npm run lint` only. |
 
@@ -34,18 +39,16 @@
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 1 | **TEST_UTILS_PACKAGE_BOOTSTRAP** | Internal (testing infra) | ~1-2 days | High (unblocks Phase 5) | Creates `@moix197/test-utils` package (DB harness, fixture factories, DI mocks, PayPal fixture loader, status transition helpers). Hard dependency for TEST_PAYMENT_WEBHOOK_FIXTURES and TEST_PAYMENT_INTEGRATION, which in turn gate the safe execution of GENERAL_STATUS_UPDATE Phase 5. |
-| 2 | **TEST_PAYMENT_WEBHOOK_FIXTURES** | Internal (testing infra) | ~1 day | High (freezes payment behavior) | Fixture-driven unit tests for every PayPal webhook event. **Must be written BEFORE Phase 5** of GENERAL_STATUS_UPDATE — they freeze current behavior so the payment status rename becomes a verifiable refactor. Depends on TEST_UTILS phases 1, 5, 6. |
-| 3 | **TEST_PAYMENT_INTEGRATION** | Internal (testing infra) | ~1-2 days | Medium-High | Real-DB integration tests for payment flows using `mongodb-memory-server`. Catches lifecycle hook fires, compound index correctness, tenant isolation leaks, cross-model side effects. Depends on TEST_UTILS phases 1–4 and TEST_PAYMENT_WEBHOOK_FIXTURES. |
-| 4 | **GENERAL_STATUS_UPDATE (Phase 5 + 9)** | Internal | ~4-6h | Medium-High | Payment models still use non-standard status enums. Phase 5 requires extreme caution — PayPal webhooks, checkout/capture routes all check status strings. Phase 9 is trivial cleanup. With the testing chain above in place, Phase 5 becomes a verifiable refactor rather than a blind rename. |
+| 1 | **CONFIG_META_SCHEMA_MCP** | Internal (DX) | ~2-3 days | High | Makes the MCP server the source of truth for `CategoryConfig` contract. Builds `get_config_api` + `validate_config` tools so creating/editing a config category fails fast instead of silently breaking navigation. Hard prerequisite for the codegen plan below. Empirical meta-schema already surveyed. |
 
 ## Tier 2 — Good ROI (Medium effort, High impact)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
+| 4 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. Depends on CONFIG_META_SCHEMA_MCP for the `meta` contract. |
 | 5 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. |
-| 6 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | 732-line monolith with known concurrent request bug (single `isLoading` boolean). Per-category status state machine, bulk fetch API, thin provider composition. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. Now safer with completed testing infra. |
-| 7 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Clean up in phases (C and beyond) to remove the `TODO(lint-cleanup)` marker and restore a green lint baseline. |
+| 6 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | 732-line monolith with known concurrent request bug (single `isLoading` boolean). Per-category status state machine, bulk fetch API, thin provider composition. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. Safer now with completed testing infra. |
+| 7 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Clean up in phases to remove the `TODO(lint-cleanup)` marker and restore a green lint baseline. |
 
 ## Tier 3 — Moderate ROI (High effort, High impact)
 
@@ -58,35 +61,43 @@
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 10 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks | Medium | GDPR audit trail, user activity feed, retention policies. 8 phases. Important for compliance/enterprise clients but only critical with regulated clients. |
-| 11 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness. |
-| 12 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Very complex: provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity. |
+| 10 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
+| 11 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks | Medium | GDPR audit trail, user activity feed, retention policies. 8 phases. Important for compliance/enterprise clients but only critical with regulated clients. |
+| 12 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness. |
+| 13 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Very complex: provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity. |
 
 ---
 
 ## Recommended Sprint Order
 
-**Sprint 1 — Test infra → payment status refactor (~1 week)**
-1. TEST_UTILS_PACKAGE_BOOTSTRAP — scaffolds `@moix197/test-utils`
-2. TEST_PAYMENT_WEBHOOK_FIXTURES — freezes current webhook behavior (must precede Phase 5)
-3. TEST_PAYMENT_INTEGRATION — real-DB coverage for payment flows
-4. GENERAL_STATUS_UPDATE (Phase 5+9) — payment status rename, now verifiable
+**Sprint 1 — Config system hardening (~1-2 weeks)**
+1. CONFIG_META_SCHEMA_MCP — meta-schema + validation tools (prereq for codegen)
+2. WRITING_CONFIG_AUTO_REGISTRATION — eliminate manual registration of 4 files per new config
 
 **Sprint 2 — User-facing + refactor (~1-2 weeks)**
-5. BULK_IMPORT — high user value, config-driven
-6. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf
-7. LINT_CLEANUP_NEXT16 — restore a green lint baseline
+3. BULK_IMPORT — high user value, config-driven
+4. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf
+5. LINT_CLEANUP_NEXT16 — restore a green lint baseline
 
 **Sprint 3 — Growth + ops (~3-4 weeks)**
-8. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing (pre-launch)
-9. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
+6. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing (pre-launch)
+7. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
 
 **Backlog**
-10-12. Audit logs, MCP enhancements, Calendar integration
+8-11. Integration test loose ends, audit logs, MCP enhancements, Calendar integration
 
 ---
 
-## Changes in this update (2026-04-09)
+## Changes in this update (2026-04-16)
+
+- **TEST_UTILS_PACKAGE_BOOTSTRAP, TEST_PAYMENT_WEBHOOK_FIXTURES, PRE_LAUNCH_INDEX_MIGRATION all completed** — renamed with `DONE_` prefix and moved from Tier 1 to Already Done. The full test-infra chain (Tier 1 slots 1–3 in the previous update) is now behind us.
+- **PAYMENTS_CONSOLIDATION fully done** — all 6 phases shipped (webhook event idempotency + checkout session indexes, subscription activation race fix + unhandled lifecycle events, P1 invert lookup, refund flow, payment status standardization, test refresh). Manual PayPal sandbox E2E (6.3) executed on 2026-04-16 — all 5 run-book steps passed. Renamed to `DONE_PAYMENTS_CONSOLIDATION.md`.
+- **GENERAL_STATUS_UPDATE fully done** — Phase 5 landed via PAYMENTS_CONSOLIDATION; Phase 9 closed as no-op (Books.isActive left alone since the model is unused). Renamed to `DONE_GENERAL_STATUS_UPDATE.md` and moved to Already Done.
+- **TEST_PAYMENT_INTEGRATION effectively shipped** — Phases 2, 3, 5 (safe-reach subset), 6 done; Phase 4 rerouted through PAYMENTS_CONSOLIDATION. File marked done. Remaining loose ends (SKIPPED lifecycle-hook test + optional CI) moved to Tier 4 — not blocking.
+- **Two new config-system plans added**: CONFIG_META_SCHEMA_MCP (Tier 1, MCP validation tools for `CategoryConfig`) and WRITING_CONFIG_AUTO_REGISTRATION (Tier 2, build-time codegen for the 4 registration files). The two form a dependency chain — codegen needs the `meta` contract the MCP plan establishes. Together they eliminate the "forgot to register in DashboardContext" silent-failure mode.
+- **Sprint 1 refocused** — previously the test-infra → payment-status chain. With that chain complete and PAYMENTS_CONSOLIDATION shipped, Sprint 1 is now the short close-out work (GENERAL_STATUS_UPDATE Phase 9 + PAYMENTS_CONSOLIDATION Phase 6.3). Sprint 2 becomes the config-system hardening pair.
+
+## Previous update (2026-04-09)
 
 - **Tier 0 (npm audit sweep) removed** — completed on the `fix/npm-audit-sweep` branch. Starting baseline was 48 vulns (2 critical, 34 high, 9 moderate, 3 low); ending baseline is 6 vulns (1 high, 5 moderate, 0 critical, 0 low). Work included `npm audit fix --legacy-peer-deps`, deletion of unused `cubone_explorer` package, purge of dead quill code in `text_editor`, conversion of `next-ui`'s hard pin on `next@15.5.7` to a `peerDependencies: "*"` entry, bumping `next-auth` beta.25 → beta.30, and bumping `cookie` 0.6 → 1.1 in `realtime-server`. Remaining residuals are `nodemailer` (high, direct — deferred to its own PR), `vitest`/`vite`/`vite-node`/`esbuild` (moderate ×4, dev-only), and `qs` (moderate, transitive under Express/googleapis, not reachable from our code paths).
 
