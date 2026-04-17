@@ -6,6 +6,7 @@ import type { MetadataRoute } from "next";
 // prompt UI (if used), not here.
 export default function manifest(): MetadataRoute.Manifest {
 	return {
+		id: "/",
 		name: "Timioo",
 		short_name: "Timioo",
 		description: "Wedding Video Project Management",

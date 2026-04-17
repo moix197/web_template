@@ -20,12 +20,34 @@ const STORAGE_PREFIX = "pwa_install_dismissed";
 
 function detectIos(): boolean {
 	if (typeof navigator === "undefined") return false;
-	return /iphone|ipad|ipod/i.test(navigator.userAgent);
+	const ua = navigator.userAgent;
+	// iPadOS 13+ reports as Mac by default; disambiguate via touch points.
+	const isIpadAsMac =
+		/Mac/.test(ua) && typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1;
+	return /iphone|ipad|ipod/i.test(ua) || isIpadAsMac;
 }
 
 function detectStandalone(): boolean {
 	if (typeof window === "undefined") return false;
 	return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+}
+
+function readDismissed(storageKey: string | null): boolean {
+	if (!storageKey) return false;
+	try {
+		return localStorage.getItem(storageKey) === "1";
+	} catch {
+		return false;
+	}
+}
+
+function writeDismissed(storageKey: string | null): void {
+	if (!storageKey) return;
+	try {
+		localStorage.setItem(storageKey, "1");
+	} catch {
+		// Private mode or sandboxed iframes can throw — banner still hides for this session.
+	}
 }
 
 export function usePwaInstallPrompt(tenantSlug?: string): UsePwaInstallPromptResult {
@@ -40,11 +62,7 @@ export function usePwaInstallPrompt(tenantSlug?: string): UsePwaInstallPromptRes
 	useEffect(() => {
 		setIsIos(detectIos());
 		setIsStandalone(detectStandalone());
-		if (storageKey) {
-			setDismissed(localStorage.getItem(storageKey) === "1");
-		} else {
-			setDismissed(false);
-		}
+		setDismissed(readDismissed(storageKey));
 	}, [storageKey]);
 
 	useEffect(() => {
@@ -68,14 +86,17 @@ export function usePwaInstallPrompt(tenantSlug?: string): UsePwaInstallPromptRes
 
 	const triggerInstall = useCallback(async () => {
 		if (!deferredPrompt) return "unavailable" as const;
-		await deferredPrompt.prompt();
-		const { outcome } = await deferredPrompt.userChoice;
-		setDeferredPrompt(null);
-		return outcome;
+		try {
+			await deferredPrompt.prompt();
+			const { outcome } = await deferredPrompt.userChoice;
+			return outcome;
+		} finally {
+			setDeferredPrompt(null);
+		}
 	}, [deferredPrompt]);
 
 	const dismiss = useCallback(() => {
-		if (storageKey) localStorage.setItem(storageKey, "1");
+		writeDismissed(storageKey);
 		setDismissed(true);
 	}, [storageKey]);
 
