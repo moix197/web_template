@@ -1,0 +1,94 @@
+import type { ReactNode } from "react";
+
+// Cache keys are deterministic strings produced by `buildCacheKey` (Phase 3).
+// Aliased for self-documentation in fetcher and cache-manager signatures.
+export type CacheKey = string;
+
+// Standard shape returned by every fetcher in the context. The `metadata.allowed`
+// flag is set from the backend's permission resolution.
+export type FetchResult<T = unknown> = {
+    data: T;
+    metadata: { allowed: boolean };
+};
+
+// Optional parent-context for nested-array fetches handled by `getAllItems`.
+export type ParentContext = {
+    parentCategory?: string;
+    parentItemId?: string;
+};
+
+// Shape of a single category entry in `DashboardConfig.categories`.
+// Kept as `any` for the per-category config payload to avoid tightening
+// against ~36 consumer files in this phase. Phases 8/10 may narrow it.
+export type DashboardCategoryEntry = {
+    name: string;
+    config: any;
+};
+
+export type DashboardConfig = {
+    categories: DashboardCategoryEntry[];
+    apiEndpoints?: { getData?: string };
+};
+
+export type DashboardProps = {
+    children: ReactNode;
+    config: DashboardConfig;
+    scopeKey?: string;
+    preserveCategories?: readonly string[];
+    activeTenantId?: string;
+    userId?: string;
+    onTenantsReady?: (tenants: any, scopeKey?: string) => void;
+    preloadSystemCategories?: readonly string[];
+};
+
+// Snapshot of the value exposed by `DashboardDataContext.Provider`.
+// Source of truth for ~55 consumer usages; matches the CONTEXT_SHAPE_SNAPSHOT
+// comment in DashboardDataContextProvider.tsx. Keys added by later phases
+// (`getCategoryStatus` in Phase 4, `bulkFetch` in Phase 7) will widen this
+// type at their respective phase boundary — they are intentionally absent
+// here so Phase 2 stays additive-only.
+//
+// The `[category: string]: any` index signature preserves the dynamic
+// data-by-category spread pattern that consumers rely on
+// (e.g. `ctx.tasks`, `ctx.projects`, etc.).
+export type DashboardContextValue = {
+    [category: string]: any;
+    system: Record<string, any>;
+    config: Record<string, any>;
+    isLoading: boolean;
+    cacheVersion: number;
+    activeUserTenant: any | null;
+    getAllItems: (
+        category: string,
+        data?: any,
+        filters?: any,
+        parentContext?: ParentContext,
+    ) => Promise<FetchResult<any[]> | undefined>;
+    getSystemItems: (
+        category: string,
+        filters?: any,
+    ) => Promise<FetchResult<any[]> | undefined>;
+    getAssignedItems: (
+        category: string,
+        filters?: any,
+    ) => Promise<FetchResult<any[]> | undefined>;
+    getCachedData: (category: string, filter?: any) => any;
+    updateFrontData: (
+        category: string,
+        id: string,
+        data: any,
+        isError: boolean,
+    ) => void;
+    attachItemToFrontData: (
+        category: string,
+        id: string,
+        data: any,
+        isError: boolean,
+    ) => void;
+    removeItemFromFrontData: (
+        category: string,
+        id: string,
+        isError: boolean,
+    ) => void;
+    clearCategoryCache: (category: string) => void;
+};
