@@ -111,7 +111,7 @@ export function useRelatedItemsData({
                             ? item?.aditionalDataForFetching
                             : {}),
                     };
-                    const { data } = await getAllItems(
+                    const fetchResult = await getAllItems(
                         item.name,
                         filter,
                         null,
@@ -121,7 +121,7 @@ export function useRelatedItemsData({
                         }
                     );
 
-                    result[item.name] = data || [];
+                    result[item.name] = fetchResult?.data || [];
                 })
             );
 
@@ -170,7 +170,7 @@ export function useRelatedItemsData({
                     ? activeTabItem?.aditionalDataForFetching
                     : {}),
             };
-            const { data } = await getAllItems(
+            const fetchResult = await getAllItems(
                 activeTabItem.name,
                 filter,
                 null,
@@ -182,7 +182,7 @@ export function useRelatedItemsData({
 
             setRegularTabData((prev) => ({
                 ...prev,
-                [activeTabItem.name]: data || [],
+                [activeTabItem.name]: fetchResult?.data || [],
             }));
             setIsLoadingRegularTab(false);
         };

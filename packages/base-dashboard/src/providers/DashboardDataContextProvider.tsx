@@ -1,5 +1,4 @@
 import {
-    ReactNode,
     useCallback,
     useEffect,
     useMemo,
@@ -9,6 +8,12 @@ import {
 import { createContext } from "react";
 import { getCall, mergeObjects } from "@moix197/base-ui";
 import { hasActiveFilters } from "@moix197/helpers";
+import type {
+    DashboardContextValue,
+    DashboardProps,
+    FetchResult,
+    ParentContext,
+} from "../types/dashboard.types";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -43,12 +48,14 @@ import { hasActiveFilters } from "@moix197/helpers";
 //   Phase 4 — getCategoryStatus: (key: string) => CategoryStatus
 //   Phase 7 — bulkFetch: (requests: Array<{ category: string; filters?: any }>) => Promise<void>
 // ---------------------------------------------------------------------------
-const DashboardDataContext = createContext<any>(null);
-
-export type DashboardConfig = {
-    categories: { name: string; config: any }[];
-    apiEndpoints?: { getData?: string };
-};
+// The default value is asserted non-null to preserve the pre-Phase-2
+// consumer ergonomics (the previous `createContext<any>(null)` typed the
+// context as `any`, so no consumer null-checks the value). Runtime
+// behavior is unchanged — the value is `null` until a provider mounts;
+// `useDashboardData` already throws when the value is missing.
+const DashboardDataContext = createContext<DashboardContextValue>(
+    null as unknown as DashboardContextValue,
+);
 
 const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
 const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans", "merchantAccounts"]);
@@ -59,17 +66,6 @@ function arraysHaveSameMembers(a: string[], b: string[]) {
     for (const x of b) if (!sa.has(x)) return false;
     return true;
 }
-
-type DashboardProps = {
-    children: ReactNode;
-    config: DashboardConfig;
-    scopeKey?: string;
-    preserveCategories?: readonly string[];
-    activeTenantId?: string;
-    userId?: string;
-    onTenantsReady?: (tenants: any, scopeKey?: string) => void;
-    preloadSystemCategories?: readonly string[];
-};
 
 function DashboardDataContainer({
     children,
@@ -192,7 +188,10 @@ function DashboardDataContainer({
     const lastSystemReqIdRef = useRef(0);
 
     const getSystemItems = useCallback(
-        async (category: string, filters?: any) => {
+        async (
+            category: string,
+            filters?: any,
+        ): Promise<FetchResult<any[]> | undefined> => {
             if (!category) return;
 
             const key = `system.${category}`;
@@ -255,8 +254,8 @@ function DashboardDataContainer({
             category: string,
             data: any = null,
             filters: any = null,
-            parentContext?: { parentCategory?: string; parentItemId?: string },
-        ) {
+            parentContext?: ParentContext,
+        ): Promise<FetchResult<any[]> | undefined> {
             if (
                 !category ||
                 (!preserveCategories.includes(category) && !activeTenantId)
@@ -379,7 +378,10 @@ function DashboardDataContainer({
     );
 
     const getAssignedItems = useCallback(
-        async function getAssignedItems(category: string, filters: any = null) {
+        async function getAssignedItems(
+            category: string,
+            filters: any = null,
+        ): Promise<FetchResult<any[]> | undefined> {
             if (!category || !activeTenantId) return;
 
             // Always include all params (filters + sorting) in cache key
@@ -721,7 +723,7 @@ function DashboardDataContainer({
         [dataByCategory, activeTenantId],
     );
 
-    const ctxValue = useMemo(() => {
+    const ctxValue = useMemo<DashboardContextValue>(() => {
         return {
             ...dataByCategory,
             system: { ...systemDataByCategory },
@@ -763,3 +765,13 @@ function DashboardDataContainer({
 }
 
 export { DashboardDataContext, DashboardDataContainer };
+export type {
+    CacheKey,
+    DashboardCategoryEntry,
+    DashboardConfig,
+    DashboardContextValue,
+    DashboardProps,
+    FetchResult,
+    ParentContext,
+} from "../types/dashboard.types";
+export type { CategoryStatus, StatusAction } from "../types/status.types";
