@@ -5,7 +5,7 @@
     "description": "Forms package for different projects",
     "main": "index.ts",
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "test": "vitest run"
     },
     "author": "@moix197",
     "publishConfig": {
@@ -23,6 +23,10 @@
         "@moix197/helpers": "*"
     },
     "devDependencies": {
-        "tailwindcss": "*"
+        "tailwindcss": "*",
+        "vitest": "^4.0.18",
+        "@testing-library/react": "^16.1.0",
+        "@testing-library/jest-dom": "^6.6.3",
+        "jsdom": "^25.0.1"
     }
 }

@@ -10,6 +10,39 @@ import { createContext } from "react";
 import { getCall, mergeObjects } from "@moix197/base-ui";
 import { hasActiveFilters } from "@moix197/helpers";
 
+// ---------------------------------------------------------------------------
+// CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
+// Captured: 2026-04-17. Source of truth for the context value consumed by ~55
+// usages across apps/ and packages/. Every phase of the dashboard-context
+// refactor MUST preserve this exact shape. Diff this block on every phase
+// boundary; any consumer-visible change without explicit sign-off is a bug.
+//
+// DashboardDataContext value = {
+//   [category: string]: any;                  // dynamic spread of dataByCategory
+//   system: Record<string, any>;              // system.* data (plans, merchantAccounts, ...)
+//   config: Record<string, any>;              // { [categoryName]: categoryConfig }
+//   isLoading: boolean;                       // single global flag (Phase 4 swaps derivation)
+//   cacheVersion: number;                     // bumped to force re-render on cache mutation
+//   activeUserTenant: any | null;             // resolved from userId + activeTenantId
+//   getAllItems: (
+//     category: string,
+//     data?: any,
+//     filters?: any,
+//     parentContext?: { parentCategory?: string; parentItemId?: string }
+//   ) => Promise<{ data: any[]; metadata: { allowed: boolean } } | undefined>;
+//   getSystemItems: (category: string, filters?: any) => Promise<any>;
+//   getAssignedItems: (category: string, filters?: any) => Promise<any>;
+//   getCachedData: (category: string, filter?: any) => any;
+//   updateFrontData: (category: string, id: string, data: any, isError: boolean) => void;
+//   attachItemToFrontData: (category: string, id: string, data: any, isError: boolean) => void;
+//   removeItemFromFrontData: (category: string, id: string, isError: boolean) => void;
+//   clearCategoryCache: (category: string) => void;
+// }
+//
+// Additive keys introduced by later phases (still backward compatible):
+//   Phase 4 — getCategoryStatus: (key: string) => CategoryStatus
+//   Phase 7 — bulkFetch: (requests: Array<{ category: string; filters?: any }>) => Promise<void>
+// ---------------------------------------------------------------------------
 const DashboardDataContext = createContext<any>(null);
 
 export type DashboardConfig = {
