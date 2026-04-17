@@ -2,7 +2,6 @@
 
 import { useParams } from "next/navigation";
 import { AlertBanner, SolidButton } from "@moix197/base-ui";
-import { useTenantData } from "@moix197/workspaces";
 import { useNotificationActions } from "@moix197/notifications";
 import { usePwaInstallPrompt } from "@/hooks/usePwaInstallPrompt";
 
@@ -27,9 +26,6 @@ const IOS_SHARE_ICON = (
 export function PwaInstallBanner() {
 	const params = useParams();
 	const tenantSlug = typeof params?.tenantSlug === "string" ? params.tenantSlug : undefined;
-
-	// Consumed for tenant-context re-render on switch; activeTenant itself not needed for copy.
-	useTenantData();
 
 	const { showNotification } = useNotificationActions();
 	const { canInstall, isIos, isStandalone, dismissed, triggerInstall, dismiss } =

@@ -47,7 +47,7 @@ export function AlertBanner({
             {onDismiss && (
                 <button
                     onClick={onDismiss}
-                    className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md opacity-60 transition-opacity hover:opacity-100"
+                    className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Dismiss"
                 >
                     <X className="h-4 w-4" />
