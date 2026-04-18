@@ -1,0 +1,350 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// ============================================
+// Module-level mocks
+// ============================================
+// All external collaborators are DI-mocked so the extracted fetchers module
+// can be exercised in isolation. Hitting a real DB or auth layer is out of
+// scope — Phase 6 proves the extraction is behavior-preserving; the real
+// integration is covered by manual QA against /api/getData.
+
+vi.mock("@moix197/db/server", () => ({
+    getDataFromDb: vi.fn(async () => []),
+    checkIfItemExistsOnDb: vi.fn(async () => ({ _id: "parent1" })),
+    getTenantsForUser: vi.fn(async () => [{ _id: "t1" }]),
+}));
+
+vi.mock("@moix197/web_auth", () => ({
+    requireUserWithRole: vi.fn(async () => ({
+        userToken: { id: "u1", role: "user" },
+        userTenant: {
+            _id: "ut1",
+            role: "member",
+            tenantId: { _id: "tenant1", industry: "weddings" },
+        },
+    })),
+}));
+
+vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
+    checkUpdatePermission: vi.fn(async () => true),
+}));
+
+vi.mock("@moix197/web_auth/src/server/guard", () => ({
+    allowedFieldsForAction: vi.fn(() => new Set(["title", "status"])),
+}));
+
+vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
+    prepareVisibilityContext: vi.fn(() => ({
+        visibilityContext: undefined,
+        visibilityConfig: {},
+    })),
+}));
+
+vi.mock("@moix197/helpers", () => ({
+    buildDataScopeFilter: vi.fn((_cfg, _ut, _tok, filter) => filter ?? {}),
+    parseFiltersAndSort: vi.fn((_filters) => ({
+        filterQuery: {},
+        sortObject: {},
+    })),
+}));
+
+vi.mock("@moix197/helpers/src/arrayFiltering", () => ({
+    filterNestedArrays: vi.fn((data) => data),
+}));
+
+vi.mock("@/data/config/configs", () => ({
+    getConfigByCategory: vi.fn(() => ({
+        tasks: { data: { model: "Task" }, defaultFilters: {} },
+        projects: {
+            data: { model: "Project" },
+            defaultFilters: { archived: false },
+        },
+    })),
+}));
+
+vi.mock("@/data/models/models", () => ({
+    basicModels: {},
+}));
+
+vi.mock("@/data/roles/utils", () => ({
+    getRoleOptionsForIndustry: vi.fn(() => [{ id: "owner" }, { id: "user" }]),
+}));
+
+// Import after mocks so the module picks them up
+import {
+    resolveAuth,
+    resolveContext,
+    fetchCategoryData,
+    applyArrayFiltering,
+    DATA_FETCHERS,
+    SKIPPED_CATEGORIES,
+    fetchDefault,
+} from "../app/api/getData/fetchers";
+
+import { requireUserWithRole } from "@moix197/web_auth";
+import { getDataFromDb } from "@moix197/db/server";
+import {
+    buildDataScopeFilter,
+    parseFiltersAndSort,
+} from "@moix197/helpers";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+
+beforeEach(() => {
+    vi.clearAllMocks();
+});
+
+// ============================================
+// resolveAuth
+// ============================================
+describe("resolveAuth", () => {
+    it("passes category + activeTenantId to requireUserWithRole with read action", async () => {
+        await resolveAuth(new Request("http://x/y"), {
+            category: "tasks",
+            activeTenantId: "tenant1",
+        });
+
+        expect(requireUserWithRole).toHaveBeenCalledTimes(1);
+        expect(requireUserWithRole).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "read",
+                category: "tasks",
+                allowedSystemRoles: ["owner", "user", "viewer"],
+                requiredPermissions: ["tasks:read"],
+                data: { tenantId: "tenant1" },
+                populate: { path: "tenantId" },
+            }),
+        );
+    });
+
+    it("skips the permission requirement for SKIPPED_CATEGORIES", async () => {
+        await resolveAuth(new Request("http://x/y"), {
+            category: SKIPPED_CATEGORIES[0],
+            activeTenantId: "tenant1",
+        });
+
+        expect(requireUserWithRole).toHaveBeenCalledWith(
+            expect.objectContaining({ requiredPermissions: [] }),
+        );
+    });
+});
+
+// ============================================
+// resolveContext
+// ============================================
+describe("resolveContext", () => {
+    const userTenant = {
+        _id: "ut1",
+        role: "member",
+        tenantId: { _id: "tenant1", industry: "weddings" },
+    };
+    const userToken = { id: "u1", role: "user" };
+
+    it("parses filters + builds scope filter + forwards cfgForCat for the category", () => {
+        (parseFiltersAndSort as any).mockReturnValueOnce({
+            filterQuery: { status: "open" },
+            sortObject: { createdAt: -1 },
+        });
+        (buildDataScopeFilter as any).mockImplementationOnce(
+            (_cfg: any, _ut: any, _tok: any, filter: any) => ({
+                ...filter,
+                scope: "own",
+            }),
+        );
+
+        const ctx = resolveContext(
+            { category: "tasks", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}");
+        expect(buildDataScopeFilter).toHaveBeenCalled();
+        expect(ctx.filterQuery).toEqual({ status: "open", scope: "own" });
+        expect(ctx.sortObject).toEqual({ createdAt: -1 });
+        expect(ctx.cfgForCat).toEqual(
+            expect.objectContaining({ data: { model: "Task" } }),
+        );
+    });
+
+    it("joins readAllowed + '_id' into the select string", () => {
+        (allowedFieldsForAction as any).mockReturnValueOnce(
+            new Set(["a", "b"]),
+        );
+
+        const ctx = resolveContext(
+            { category: "tasks", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        expect(ctx.select.split(" ").sort()).toEqual(["_id", "a", "b"]);
+    });
+});
+
+// ============================================
+// DATA_FETCHERS + fetchDefault
+// ============================================
+describe("DATA_FETCHERS / fetchDefault", () => {
+    const baseParams = {
+        category: "tasks",
+        data: undefined,
+        activeTenantId: "tenant1",
+        filters: "{}",
+        userToken: { id: "u1", role: "user" },
+        userTenant: {
+            _id: "ut1",
+            role: "member",
+            tenantId: { _id: "tenant1", industry: "weddings" },
+        },
+        cfgForCat: { data: { model: "Task" } },
+        select: "title _id",
+        filterQuery: { status: "open" },
+        sortObject: {},
+        visibilityContext: undefined,
+        visibilityConfig: {},
+    } as const;
+
+    it("has override entries for roles, tenants, subscriptions, checkoutSessions, fileSystem", () => {
+        expect(Object.keys(DATA_FETCHERS).sort()).toEqual([
+            "checkoutSessions",
+            "fileSystem",
+            "roles",
+            "subscriptions",
+            "tenants",
+        ]);
+    });
+
+    it("fetchDefault calls getDataFromDb with tenantId scope + merged filters", async () => {
+        await fetchDefault({ ...baseParams });
+
+        expect(getDataFromDb).toHaveBeenCalledTimes(1);
+        const call = (getDataFromDb as any).mock.calls[0][0];
+        expect(call.category).toBe("tasks");
+        expect(call.data).toEqual(
+            expect.objectContaining({
+                tenantId: "tenant1",
+                status: "open",
+            }),
+        );
+        expect(call.modelKey).toBe("Task");
+    });
+
+    it("fetchDefault wraps baseFilter in $and when cfgForCat has defaultFilters", async () => {
+        await fetchDefault({
+            ...baseParams,
+            category: "projects",
+            cfgForCat: {
+                data: { model: "Project" },
+                defaultFilters: { archived: false },
+            },
+        });
+
+        const call = (getDataFromDb as any).mock.calls[0][0];
+        expect(call.data).toHaveProperty("$and");
+        expect(call.data.$and[0]).toEqual({ archived: false });
+        expect(call.data.$and[1]).toEqual(
+            expect.objectContaining({ tenantId: "tenant1" }),
+        );
+    });
+});
+
+// ============================================
+// fetchCategoryData orchestrator
+// ============================================
+describe("fetchCategoryData", () => {
+    const userToken = { id: "u1", role: "user" };
+    const userTenant = {
+        _id: "ut1",
+        role: "member",
+        tenantId: { _id: "tenant1", industry: "weddings" },
+    };
+
+    it("returns { value, allowed, message } shape on success", async () => {
+        (getDataFromDb as any).mockResolvedValueOnce([{ _id: "a" }]);
+
+        const result = await fetchCategoryData({
+            category: "tasks",
+            activeTenantId: "tenant1",
+            filters: "{}",
+            userToken,
+            userTenant,
+        });
+
+        expect(result).toEqual({
+            value: [{ _id: "a" }],
+            allowed: true,
+            message: expect.stringContaining("tasks"),
+        });
+    });
+
+    it("returns allowed: false + empty value when user has no readable fields", async () => {
+        (allowedFieldsForAction as any).mockReturnValueOnce(new Set());
+
+        const result = await fetchCategoryData({
+            category: "tasks",
+            activeTenantId: "tenant1",
+            filters: "{}",
+            userToken,
+            userTenant,
+        });
+
+        expect(result).toEqual({
+            value: [],
+            allowed: false,
+            message: expect.stringContaining("No readable fields"),
+        });
+        // Must short-circuit before issuing any DB call
+        expect(getDataFromDb).not.toHaveBeenCalled();
+    });
+
+    it("does NOT re-invoke requireUserWithRole — auth is the caller's responsibility", async () => {
+        await fetchCategoryData({
+            category: "tasks",
+            activeTenantId: "tenant1",
+            filters: "{}",
+            userToken,
+            userTenant,
+        });
+
+        expect(requireUserWithRole).not.toHaveBeenCalled();
+    });
+
+    it("routes SKIPPED_CATEGORIES past the permission gate", async () => {
+        (allowedFieldsForAction as any).mockReturnValueOnce(new Set());
+
+        const result = await fetchCategoryData({
+            category: SKIPPED_CATEGORIES[0],
+            activeTenantId: "tenant1",
+            filters: "{}",
+            userToken,
+            userTenant,
+        });
+
+        expect(result.allowed).toBe(true);
+    });
+});
+
+// ============================================
+// applyArrayFiltering
+// ============================================
+describe("applyArrayFiltering", () => {
+    it("returns input unchanged when parentItemId/parentCategory are missing", async () => {
+        const input = [{ _id: "a" }];
+        const out = await applyArrayFiltering(
+            input,
+            "tasks",
+            undefined,
+            undefined,
+            {},
+        );
+        expect(out).toBe(input);
+    });
+
+    it("returns input unchanged when parent config has no related.arrayFilter", async () => {
+        const input = [{ _id: "a" }];
+        const out = await applyArrayFiltering(input, "tasks", "p1", "parent", {
+            parent: { forms: { update: { related: [{ name: "tasks" }] } } },
+        });
+        expect(out).toBe(input);
+    });
+});

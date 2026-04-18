@@ -6,7 +6,8 @@
         "build": "next build",
         "start": "next start",
         "lint": "eslint .",
-        "seed:system": "tsx scripts/seed-system.ts"
+        "seed:system": "tsx scripts/seed-system.ts",
+        "test": "vitest run"
     },
     "dependencies": {
         "@moix197/auth": "*",

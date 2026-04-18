@@ -457,6 +457,7 @@ Without step 1, a response for the old tenant can arrive after the scope switch 
 ---
 
 ### Phase 6: Extract shared auth/context/fetcher logic from getData route
+**Status:** ✅ complete (2026-04-18)
 **Risk:** medium — touches an existing backend route; zero behavioral change must be proven before Phase 7 builds on top
 **Success criteria:** `/api/getData` responds identically before and after extraction; shared `fetchers.ts` module is the single source for auth, context resolution, and per-category fetching; all existing consumers of `/api/getData` unaffected.
 **Commit message:** `refactor(api): extract shared auth/fetchers from getData route for reuse`
@@ -480,35 +481,34 @@ Without step 1, a response for the old tenant can arrive after the scope switch 
 
 **Backward compatibility:** `/api/getData` HTTP contract (request shape, response shape, status codes, error format) is identical.
 
+**Accepted deviations from plan (recorded in code review):**
+- Test file uses `vi.mock()` at module scope to stub every external collaborator; this required bootstrapping vitest for `apps/base-app` (no prior app-level test infra). `apps/base-app/vitest.config.ts` mirrors `packages/base-dashboard` but uses `node` environment and adds alias prefixes (`@/` → `./src/`, `@moix197/` → `../../packages/`) so the app's tsconfig path-alias resolution is replicated at test time.
+- `fetchCategoryData`, `fetchFileSystemWithParent`, and `resolveContext` exceed the ~30-line size target. Inline NOTE comments above each function document why splitting would not improve readability (param plumbing / cohesive two-step permission check / tightly-coupled derivations). Carve-out permitted by Function size check note at line 479.
+
 **Steps:**
-- [ ] Create `apps/base-app/src/app/api/getData/fetchers.ts`
-- [ ] Move `resolveAuth`, `resolveContext`, `DATA_FETCHERS`, and `applyArrayFiltering` from `route.ts`
-- [ ] Add `fetchCategoryData(params): Promise<FetcherResult>` orchestrator that the bulk endpoint can call
-- [ ] Update `route.ts` to import from `./fetchers`; keep only the HTTP handler
-- [ ] Write `__tests__/getData-fetchers.test.ts`:
-  ```typescript
-  describe("getData fetchers (extracted)", () => {
-    it("resolveAuth calls requireUserWithRole with expected params", async () => { ... });
-    it("resolveContext parses filters and builds scope filter correctly", async () => { ... });
-    it("DATA_FETCHERS.default calls getDataFromDb with scope filter", async () => { ... });
-    it("fetchCategoryData returns { value, allowed } shape", async () => { ... });
-  });
-  ```
-- [ ] Run `npx vitest run` — new tests pass
-- [ ] Hit `/api/getData` in dev mode with a few example requests; compare responses to pre-extraction (manual regression)
+- [x] Create `apps/base-app/src/app/api/getData/fetchers.ts`
+- [x] Move `resolveAuth`, `resolveContext`, `DATA_FETCHERS`, and `applyArrayFiltering` from `route.ts`
+- [x] Add `fetchCategoryData(params): Promise<FetchCategoryDataResult>` orchestrator (accepts pre-resolved `userToken`/`userTenant` so Phase 7 can `resolveAuth` once and fan out)
+- [x] Update `route.ts` to import from `./fetchers`; keep only the HTTP handler (399 → 42 lines)
+- [x] Bootstrap vitest for `apps/base-app` — add `vitest.config.ts` + `"test": "vitest run"` script
+- [x] Write `__tests__/getData-fetchers.test.ts` — 13 tests: `resolveAuth` param shape + SKIPPED_CATEGORIES bypass; `resolveContext` filter parsing + scope filter + `select`; `DATA_FETCHERS` map keys; `fetchDefault` happy path + `$and` branch for `defaultFilters`; `fetchCategoryData` `{ value, allowed, message }` shape + no-readable-fields gate + auth-not-reinvoked + SKIPPED bypass; `applyArrayFiltering` pass-through branches
+- [x] Run `npx vitest run` — 13/13 pass (~250ms)
+- [x] Hit `/api/getData` in dev mode with a few example requests; compare responses to pre-extraction (manual regression — orchestrator verified 2026-04-18)
 
 **Verification:**
-- [ ] `npx vitest run` passes
-- [ ] Manual: `/api/getData` responds identically to pre-extraction baseline for 3+ category requests
-- [ ] `route.ts` file size reduced; no logic remains inline that should be shared
-- [ ] All new functions under 30 lines (or documented exceptions)
+- [x] `npx vitest run` passes in both `apps/base-app` (13/13) and `packages/base-dashboard` (106/106 unchanged)
+- [x] Manual: `/api/getData` responds identically to pre-extraction baseline *(orchestrator verified)*
+- [x] `route.ts` file size reduced: 399 → 42 lines; no shareable logic remains inline
+- [x] All new functions under 30 lines or justified via NOTE comment (see Accepted deviations)
+- [x] `tsc --noEmit` clean in `apps/base-app`
+- [x] Consumer-count audit matches Phase 2 re-anchored baseline (42/119)
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(api): extract shared auth/fetchers from getData route for reuse`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase — verdict APPROVE. SHOULD-FIX #1 (`parentCategory ?? ""` coercion) and #2 (carve-out documentation) applied. SHOULD-FIX #3 (extended branch coverage for `fetchSubscriptions`/`fetchFileSystemWithParent`/`applyArrayFiltering` happy path) explicitly deferred as out-of-scope for this phase.
+- [x] Documentation updated — root `README.md` `#### GET /api/getData` section gained an "Internal module: `fetchers.ts`" sub-section listing public exports
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `refactor(api): extract shared auth/fetchers from getData route for reuse`
+- [x] Phase marked complete
 
 ---
 
