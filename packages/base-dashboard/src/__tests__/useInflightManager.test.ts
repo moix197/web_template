@@ -1,0 +1,197 @@
+import { describe, it, expect, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { useInflightManager } from "../hooks/useInflightManager";
+
+function deferred<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve, reject };
+}
+
+describe("useInflightManager", () => {
+    describe("deduplicateOrRun", () => {
+        it("returns the same Promise for repeated calls on the same key", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const d = deferred<number>();
+            const run = vi.fn(() => d.promise);
+
+            const p1 = result.current.deduplicateOrRun("k1", run);
+            const p2 = result.current.deduplicateOrRun("k1", run);
+
+            expect(p1).toBe(p2);
+            expect(run).toHaveBeenCalledTimes(1);
+            d.resolve(42);
+            expect(await p1).toBe(42);
+        });
+
+        it("cleans up the key after the promise resolves so subsequent calls re-run", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const first = deferred<number>();
+            const second = deferred<number>();
+            const run = vi
+                .fn()
+                .mockImplementationOnce(() => first.promise)
+                .mockImplementationOnce(() => second.promise);
+
+            const p1 = result.current.deduplicateOrRun("k1", run);
+            first.resolve(1);
+            expect(await p1).toBe(1);
+
+            const p2 = result.current.deduplicateOrRun("k1", run);
+            expect(run).toHaveBeenCalledTimes(2);
+            second.resolve(2);
+            expect(await p2).toBe(2);
+        });
+
+        it("cleans up the key after the promise rejects", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const first = deferred<number>();
+            const second = deferred<number>();
+            const run = vi
+                .fn()
+                .mockImplementationOnce(() => first.promise)
+                .mockImplementationOnce(() => second.promise);
+
+            const p1 = result.current.deduplicateOrRun("k1", run);
+            first.reject(new Error("boom"));
+            await expect(p1).rejects.toThrow("boom");
+
+            const p2 = result.current.deduplicateOrRun("k1", run);
+            expect(run).toHaveBeenCalledTimes(2);
+            second.resolve(7);
+            expect(await p2).toBe(7);
+        });
+
+        it("routes regular and system scopes to separate maps", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const regular = deferred<string>();
+            const system = deferred<string>();
+            const regularRun = vi.fn(() => regular.promise);
+            const systemRun = vi.fn(() => system.promise);
+
+            const pR = result.current.deduplicateOrRun("k", regularRun, "regular");
+            const pS = result.current.deduplicateOrRun("k", systemRun, "system");
+            expect(pR).not.toBe(pS);
+            expect(regularRun).toHaveBeenCalledTimes(1);
+            expect(systemRun).toHaveBeenCalledTimes(1);
+
+            regular.resolve("r");
+            system.resolve("s");
+            expect(await pR).toBe("r");
+            expect(await pS).toBe("s");
+        });
+    });
+
+    describe("nextRequestId", () => {
+        it("increments per category independently", () => {
+            const { result } = renderHook(() => useInflightManager());
+            expect(result.current.nextRequestId("tasks")).toBe(1);
+            expect(result.current.nextRequestId("tasks")).toBe(2);
+            expect(result.current.nextRequestId("projects")).toBe(1);
+            expect(result.current.nextRequestId("tasks")).toBe(3);
+            expect(result.current.nextRequestId("projects")).toBe(2);
+        });
+
+        it("tracks regular and system counters separately", () => {
+            const { result } = renderHook(() => useInflightManager());
+            expect(result.current.nextRequestId("plans", "system")).toBe(1);
+            expect(result.current.nextRequestId("plans")).toBe(1);
+            expect(result.current.nextRequestId("plans", "system")).toBe(2);
+            expect(result.current.nextRequestId("plans")).toBe(2);
+        });
+    });
+
+    describe("isCurrentRequest", () => {
+        it("returns true for the most recent request id", () => {
+            const { result } = renderHook(() => useInflightManager());
+            const id = result.current.nextRequestId("tasks");
+            expect(result.current.isCurrentRequest("tasks", id)).toBe(true);
+        });
+
+        it("returns false when a newer request has superseded this one", () => {
+            const { result } = renderHook(() => useInflightManager());
+            const stale = result.current.nextRequestId("tasks");
+            result.current.nextRequestId("tasks");
+            expect(result.current.isCurrentRequest("tasks", stale)).toBe(false);
+        });
+
+        it("returns false for unknown categories", () => {
+            const { result } = renderHook(() => useInflightManager());
+            expect(result.current.isCurrentRequest("missing", 1)).toBe(false);
+        });
+    });
+
+    describe("clearInflight", () => {
+        it("clears every scope when called without arguments", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const d = deferred<number>();
+            result.current.deduplicateOrRun("a", () => d.promise);
+            result.current.deduplicateOrRun("b", () => d.promise, "system");
+            result.current.nextRequestId("tasks");
+
+            result.current.clearInflight();
+
+            const reRunRegular = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("a", reRunRegular);
+            expect(reRunRegular).toHaveBeenCalledTimes(1);
+
+            expect(result.current.isCurrentRequest("tasks", 1)).toBe(false);
+            // Nothing was resolved; wind down the pending promise to avoid unhandled rejection in CI
+            d.resolve(0);
+        });
+
+        it("clearing a category resets its lastReqId so subsequent requests start at 1", () => {
+            const { result } = renderHook(() => useInflightManager());
+            result.current.nextRequestId("tasks");
+            result.current.nextRequestId("tasks");
+            result.current.clearInflight("tasks");
+            expect(result.current.nextRequestId("tasks")).toBe(1);
+        });
+
+        it("clearing a category removes its regular-scope inflight entries", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const d = deferred<number>();
+            const runOnce = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("tasks::t1::none", runOnce);
+            result.current.clearInflight("tasks");
+
+            const runAgain = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("tasks::t1::none", runAgain);
+            expect(runAgain).toHaveBeenCalledTimes(1);
+            d.resolve(0);
+        });
+
+        it("clearing a category removes the matching system-scope entry", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const d = deferred<number>();
+            const runOnce = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("system.plans", runOnce, "system");
+            result.current.clearInflight("plans");
+
+            const runAgain = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("system.plans", runAgain, "system");
+            expect(runAgain).toHaveBeenCalledTimes(1);
+            d.resolve(0);
+        });
+    });
+
+    describe("clearInflightKey", () => {
+        it("removes a single key across scopes", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const d = deferred<number>();
+            const runOnce = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("tasks::t1::none", runOnce);
+
+            result.current.clearInflightKey("tasks::t1::none");
+
+            const runAgain = vi.fn(() => d.promise);
+            result.current.deduplicateOrRun("tasks::t1::none", runAgain);
+            expect(runAgain).toHaveBeenCalledTimes(1);
+            d.resolve(0);
+        });
+    });
+});

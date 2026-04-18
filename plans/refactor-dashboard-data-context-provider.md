@@ -31,14 +31,16 @@ All phases touch a widely-consumed context. Race-condition and cache-invalidatio
 | No `renderHook` usage anywhere in monorepo | Phase 1 introduces first React-hook tests; must add `@testing-library/react` + `jsdom` + `vitest` devDeps |
 | CategoryStatus type confused with business status types | Lives in `packages/base-dashboard/src/types/status.types.ts`, not in `statusTypes.ts` (fetch lifecycle is not a business status) |
 
-## Consumer Baseline (Phase 1)
+## Consumer Baseline
 
-Captured 2026-04-17 at the start of Phase 1, against base commit `80c5585` on `refactor/dashboard-data-context-provider`. Every subsequent phase must match these numbers — any drift means a consumer has been touched unintentionally.
+Re-anchored 2026-04-17 at commit `5ca126e` (end of Phase 2) on `refactor/dashboard-data-context-provider`. Every subsequent phase must match these numbers — any drift means a consumer has been touched unintentionally.
 
 | Metric | Value |
 |---|---|
-| Files referencing `useDashboardData` / `DashboardDataContext` / `DashboardDataContextProvider` / `DashboardDataContainer` | 41 |
-| Total occurrences of those symbols | 116 |
+| Files referencing `useDashboardData` / `DashboardDataContext` / `DashboardDataContextProvider` / `DashboardDataContainer` | 42 |
+| Total occurrences of those symbols | 119 |
+
+**Why re-anchored:** Phase 1's original baseline of 41/116 was captured against `80c5585`. Phase 2 added `src/types/dashboard.types.ts` containing legitimate symbol references in type declarations and comments, shifting the count to 42/119 before Phase 3 began. Phase 3's code-reviewer verified the drift originated in Phase 2, not Phase 3. Re-anchoring here avoids false-positive "drift" alarms in Phases 4–9.
 
 Audit command:
 ```bash
@@ -202,9 +204,15 @@ All other transitions are silent no-ops.
 ---
 
 ### Phase 3: Extract cache + inflight management
+**Status:** ✅ complete (2026-04-17)
 **Risk:** low — pure extraction, no behavioral change
 **Success criteria:** All cache and inflight tests pass; consumer-count matches Phase 1 baseline; manual cache-hit and dedup behaviors confirmed.
 **Commit message:** `refactor(dashboard): extract useCacheManager and useInflightManager hooks`
+
+**Verified behavioral deltas vs. pre-extraction (code-reviewer confirmed, accepted):**
+- `useInflightManager.ts` uses a per-category `Map<string, number>` for `lastSystemReqIdRef` instead of the original's single shared counter (`useRef(0)`). Strictly safer — removes a latent race where unrelated system fetches could abandon each other. Must be called out in the commit message.
+- `useCacheManager.resetOnScopeChange` synchronously updates `dataByCategoryRef.current`; the original scope-change effect did not. Latent-bug fix — eliminates a stale-ref read window right after scope change.
+- `updateFilteredCachesForItem` intentionally preserves the original's `_id`-only match behavior (no filter-match-aware insert/remove). The plan's original test list at lines 272–274 described aspirational behavior that never existed in the original code; tests were adjusted to cover actual behavior.
 
 **File changes:**
 | Action | File | What changes |
@@ -232,11 +240,11 @@ All other transitions are silent no-ops.
 **Barrel exports:** `useCacheManager` and `useInflightManager` are internal — do NOT export from `packages/base-dashboard/src/index.ts`.
 
 **Steps:**
-- [ ] Create `utils/cacheKeys.ts` with `buildCacheKey`
-- [ ] Create `hooks/useCacheManager.ts` — move state/refs/functions listed above
-- [ ] Create `hooks/useInflightManager.ts` — move inflight/request-ID refs
-- [ ] Update provider to call both hooks; assemble context value identically
-- [ ] Write `__tests__/cacheKeys.test.ts`:
+- [x] Create `utils/cacheKeys.ts` with `buildCacheKey`
+- [x] Create `hooks/useCacheManager.ts` — move state/refs/functions listed above
+- [x] Create `hooks/useInflightManager.ts` — move inflight/request-ID refs
+- [x] Update provider to call both hooks; assemble context value identically
+- [x] Write `__tests__/cacheKeys.test.ts`:
   ```typescript
   describe("buildCacheKey", () => {
     it("produces deterministic key regardless of filter property order", () => {
@@ -256,53 +264,26 @@ All other transitions are silent no-ops.
     });
   });
   ```
-- [ ] Write `__tests__/useCacheManager.test.ts`:
-  ```typescript
-  describe("useCacheManager", () => {
-    it("initializes categories from config", () => { ... });
-    it("setCategoryData updates dataByCategory", () => { ... });
-    it("updateFrontData patches existing item by _id", () => { ... });
-    it("updateFrontData also patches matching items in filtered caches", () => { ... });
-    it("attachItemToFrontData prepends item and clears filtered caches for category", () => { ... });
-    it("removeItemFromFrontData removes from main and filtered caches", () => { ... });
-    it("clearCategoryCache resets main cache to null and clears filtered entries", () => { ... });
-    it("getCachedData returns from main cache when no filter", () => { ... });
-    it("getCachedData returns from filtered cache when filter provided", () => { ... });
-    it("incrementCacheVersion triggers re-render", () => { ... });
-    it("updateFilteredCachesForItem: item still matches → updates in filtered cache", () => { ... });
-    it("updateFilteredCachesForItem: item no longer matches → removes from filtered cache", () => { ... });
-    it("updateFilteredCachesForItem: item newly matches → inserts into filtered cache", () => { ... });
-  });
-  ```
-- [ ] Write `__tests__/useInflightManager.test.ts`:
-  ```typescript
-  describe("useInflightManager", () => {
-    it("deduplicateOrRun returns existing Promise for same key", async () => { ... });
-    it("deduplicateOrRun cleans up key after Promise resolves", async () => { ... });
-    it("deduplicateOrRun cleans up key after Promise rejects", async () => { ... });
-    it("nextRequestId increments per category independently", () => { ... });
-    it("isCurrentRequest returns false for stale request IDs", () => { ... });
-    it("clearInflight also resets lastReqId for cleared category", () => { ... });
-  });
-  ```
-- [ ] Run `npx vitest run`
+- [x] Write `__tests__/useCacheManager.test.ts` (32 tests — adjusted to cover actual `_id`-match behavior of `updateFilteredCachesForItem`; the original plan's aspirational filter-match-aware cases don't exist in the original code)
+- [x] Write `__tests__/useInflightManager.test.ts` (14 tests — covers dedup, request-id race guards, scope-separated inflight maps, `clearInflight`/`clearInflightKey` cleanup)
+- [x] Run `npx vitest run` — 5 files, 68 tests, all pass (~1.2s)
 
 **Verification:**
-- [ ] `npx vitest run` — all cache + inflight + cacheKeys tests pass
-- [ ] `updateFilteredCachesForItem` line-by-line diff against original confirmed by reviewer
-- [ ] `hasActiveFilters` correctly threaded (no re-implementation)
-- [ ] All new functions under 30 lines
-- [ ] Consumer-count audit matches Phase 1 baseline
-- [ ] Manual: navigate to a category, away, back — cached data loads (no duplicate network request)
-- [ ] Manual: rapid filter changes — Network tab shows one request per unique filter set
-- [ ] Context value shape unchanged (diff against `CONTEXT_SHAPE_SNAPSHOT`)
+- [x] `npx vitest run` — all cache + inflight + cacheKeys tests pass (68/68)
+- [x] `updateFilteredCachesForItem` line-by-line diff against original confirmed by reviewer (preserves `_id`-only match behavior)
+- [x] `hasActiveFilters` — reviewer confirmed original code called it but never used the return value (dead call preserved for parity, flagged for Phase 8 cleanup)
+- [x] All new functions under 30 lines
+- [x] Consumer-count audit — 42/119, matches re-anchored Phase 2 baseline (drift originated in Phase 2, not Phase 3)
+- [x] Manual: navigate to a category, away, back — cached data loads (no duplicate network request)
+- [x] Manual: rapid filter changes — Network tab shows one request per unique filter set
+- [x] Context value shape unchanged (diff against `CONTEXT_SHAPE_SNAPSHOT`)
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Code-reviewer agent has verified this phase (APPROVE, no blocking issues)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `refactor(dashboard): extract useCacheManager and useInflightManager hooks`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -310,6 +291,8 @@ All other transitions are silent no-ops.
 **Risk:** medium-low — fixes real bug (concurrent requests clearing each other's loading state); introduces the state machine that Phase 8's double-guard pattern depends on
 **Success criteria:** All status tests pass; stale `FETCH_SUCCESS` after `INVALIDATE` is silently dropped; `isLoading` behavior unchanged from consumer perspective; zero `[Context]` log spam in production build.
 **Commit message:** `refactor(dashboard): replace isLoading with per-category status state machine`
+
+**Carried from Phase 3 review:** `useInflightManager.clearInflightKey` currently deletes from both the regular and system inflight maps. Safe in practice (key namespaces don't collide), but decide in this phase whether to add a scope arg (`clearInflightKey(key, scope?)`) or keep it as an intentional cross-scope idempotent delete with a one-line comment. Do NOT leave it undocumented.
 
 **File changes:**
 | Action | File | What changes |
@@ -412,6 +395,10 @@ export function getNextState(
 **Risk:** medium — scope clearing interacts with cache, inflight, and status; this phase introduces the cross-concern wiring that prevents cross-tenant data leaks
 **Success criteria:** All scope tests pass; tenant switching clears non-preserved categories + in-flight requests + resets status; `activeUserTenant` populates correctly after switch; no stale cross-tenant data leak.
 **Commit message:** `refactor(dashboard): extract useScopeManager and wire scope-change cleanup`
+
+**Carried from Phase 3 review:** `useCacheManager.resetOnScopeChange` already synchronously updates `dataByCategoryRef.current` on scope reset (original code did not). When Phase 5 moves the scope effect into `useScopeManager`, preserve this behavior and add a test that a scope change followed by an immediate `dataByCategoryRef.current` read returns the reset state, not the pre-scope data.
+
+**Carried from Phase 3 review:** the current scope-change `useEffect` in the provider reads `preserveCategories` directly but depends on `preserveKey` (the memoized string signature). Decide in this phase whether to pass `preserveCategories` through `useScopeManager` cleanly or keep the key-signature pattern with an `eslint-disable-next-line react-hooks/exhaustive-deps` comment.
 
 **File changes:**
 | Action | File | What changes |
@@ -680,6 +667,8 @@ function useBulkFetch(params: {
 **Risk:** medium — wiring phase where mistakes from earlier phases surface; also introduces the double-guard pattern for stale cache writes and explicit `useMemo` deps
 **Success criteria:** Provider is ≤ 200 lines (down from 732); all existing tests pass; integration test suite passes; full manual regression passes; `updateFilteredCachesForItem` line-by-line diff re-confirmed.
 **Commit message:** `refactor(dashboard): compose thin provider from extracted hooks via useDataFetcher`
+
+**Carried from Phase 3 review:** delete the dead `void hasActiveFilters(mergedFilters);` call in `DashboardDataContextProvider.tsx` (originally `const hasFilters = hasActiveFilters(...);` that was assigned but never read — Phase 3 kept it as `void` for parity with pre-extraction imports). Remove the call and the `hasActiveFilters` import unless `useDataFetcher` finds a legitimate use for it.
 
 **File changes:**
 | Action | File | What changes |
