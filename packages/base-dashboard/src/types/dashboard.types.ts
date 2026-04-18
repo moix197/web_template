@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { CategoryStatus } from "./status.types";
 
 // Cache keys are deterministic strings produced by `buildCacheKey` (Phase 3).
 // Aliased for self-documentation in fetcher and cache-manager signatures.
@@ -43,10 +44,9 @@ export type DashboardProps = {
 
 // Snapshot of the value exposed by `DashboardDataContext.Provider`.
 // Source of truth for ~55 consumer usages; matches the CONTEXT_SHAPE_SNAPSHOT
-// comment in DashboardDataContextProvider.tsx. Keys added by later phases
-// (`getCategoryStatus` in Phase 4, `bulkFetch` in Phase 7) will widen this
-// type at their respective phase boundary — they are intentionally absent
-// here so Phase 2 stays additive-only.
+// comment in DashboardDataContextProvider.tsx. Phase 4 widened this with
+// `getCategoryStatus`. `bulkFetch` will be added in Phase 7 — additive-only
+// changes at each phase boundary.
 //
 // The `[category: string]: any` index signature preserves the dynamic
 // data-by-category spread pattern that consumers rely on
@@ -91,4 +91,8 @@ export type DashboardContextValue = {
         isError: boolean,
     ) => void;
     clearCategoryCache: (category: string) => void;
+    // Additive in Phase 4. Returns the per-category fetch lifecycle state
+    // for a cache key (see `buildCacheKey` in @hooks/useCacheManager).
+    // Unknown keys return `{ phase: "idle" }`.
+    getCategoryStatus: (key: string) => CategoryStatus;
 };
