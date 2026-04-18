@@ -1,10 +1,4 @@
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { createContext } from "react";
 import { getCall } from "@moix197/base-ui";
 import { hasActiveFilters } from "@moix197/helpers";
@@ -17,6 +11,7 @@ import type {
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
 import { useCategoryStatus } from "../hooks/useCategoryStatus";
+import { useScopeManager } from "../hooks/useScopeManager";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -73,8 +68,6 @@ function DashboardDataContainer({
     onTenantsReady,
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
 }: DashboardProps) {
-    const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
-
     const cacheManager = useCacheManager(config.categories, activeTenantId);
     const inflightManager = useInflightManager();
     const statusManager = useCategoryStatus();
@@ -96,32 +89,24 @@ function DashboardDataContainer({
         attachItemToFrontData,
         removeItemFromFrontData,
         clearCategoryCache: clearCategoryCacheBase,
-        resetOnScopeChange,
     } = cacheManager;
-
-    const activeUserTenantFetchedRef = useRef<string | null>(null);
-
-    const preserveKey = useMemo(
-        () => [...preserveCategories].sort().join("|"),
-        [preserveCategories],
-    );
 
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
         [config],
     );
-    const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
 
-    // Scope-change cleanup. Phase 5 moves this into `useScopeManager` and
-    // adds `inflightManager.clearInflight()` alongside the status reset.
-    const resetStatus = statusManager.resetAll;
-    useEffect(() => {
-        if (!scopeKey) return;
-        resetOnScopeChange(preserveCategories);
-        setActiveUserTenant(null);
-        activeUserTenantFetchedRef.current = null;
-        resetStatus();
-    }, [scopeKey, catKey, preserveKey, resetOnScopeChange, resetStatus]);
+    const { activeUserTenant } = useScopeManager({
+        scopeKey,
+        activeTenantId,
+        userId,
+        categoryNames,
+        preserveCategories,
+        cacheManager,
+        statusManager,
+        inflightManager,
+        onTenantsReady,
+    });
 
     const getSystemItems = useCallback(
         async (
@@ -418,70 +403,12 @@ function DashboardDataContainer({
         [clearCategoryCacheBase, inflightManager],
     );
 
-    const emittedTenantsForKeyRef = useRef<string | null>(null);
-    const tenantsData = dataByCategory?.tenants;
-
-    useEffect(() => {
-        if (!onTenantsReady || !scopeKey) return;
-        if (tenantsData == null) return;
-        if (emittedTenantsForKeyRef.current === scopeKey) return;
-        onTenantsReady(tenantsData, scopeKey);
-        emittedTenantsForKeyRef.current = scopeKey;
-    }, [onTenantsReady, scopeKey, tenantsData]);
-
     useEffect(() => {
         if (!Array.isArray(preloadSystemCategories)) return;
         preloadSystemCategories.forEach((categoryName) => {
             getSystemItems(categoryName);
         });
     }, [preloadSystemCategories, getSystemItems]);
-
-    // Fetch activeUserTenant when userId and activeTenantId are available
-    useEffect(() => {
-        if (!userId || !activeTenantId) {
-            setActiveUserTenant(null);
-            activeUserTenantFetchedRef.current = null;
-            return;
-        }
-
-        const fetchKey = `${userId}::${activeTenantId}`;
-        if (activeUserTenantFetchedRef.current === fetchKey) return;
-
-        const fetchActiveUserTenant = async () => {
-            try {
-                const response = await getCall("/api/getData", {
-                    category: "userTenants",
-                    activeTenantId,
-                    filters: JSON.stringify({
-                        userId,
-                        tenantId: activeTenantId,
-                    }),
-                });
-
-                if (response?.err) {
-                    console.error(
-                        "Error fetching activeUserTenant:",
-                        response.err,
-                    );
-                    setActiveUserTenant(null);
-                    return;
-                }
-
-                const result = response?.result?.value;
-                if (Array.isArray(result) && result.length > 0) {
-                    setActiveUserTenant(result[0]);
-                    activeUserTenantFetchedRef.current = fetchKey;
-                } else {
-                    setActiveUserTenant(null);
-                }
-            } catch (error) {
-                console.error("Failed to fetch activeUserTenant:", error);
-                setActiveUserTenant(null);
-            }
-        };
-
-        fetchActiveUserTenant();
-    }, [userId, activeTenantId]);
 
     // `isLoading` is derived every render from `statusManager.isAnyLoading()`.
     // `statusManager` exposes a stable identity (refs-only) whose callbacks
