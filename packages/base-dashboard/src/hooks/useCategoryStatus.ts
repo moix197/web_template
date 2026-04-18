@@ -1,0 +1,105 @@
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { CategoryStatus, StatusAction } from "../types/status.types";
+
+export type CategoryStatusManager = {
+    getStatus: (key: string) => CategoryStatus;
+    dispatch: (key: string, action: StatusAction) => void;
+    isAnyLoading: () => boolean;
+    // Additive — used by the scope-change effect to preserve the
+    // pre-refactor "isLoading flips to false immediately on scope change"
+    // semantics. Phase 5's useScopeManager will take ownership of this
+    // call along with `inflightManager.clearInflight()`.
+    resetAll: () => void;
+};
+
+const IDLE: CategoryStatus = { phase: "idle" };
+
+// Called by FETCH_SUCCESS / FETCH_ERROR: only applies if the current phase is
+// `loading` and the action's reqId matches the in-flight request. This is the
+// silent-drop guard for stale responses and for responses arriving after an
+// INVALIDATE. Returns null when the guard fails (reducer treats null as no-op).
+function reduceFetchResult(
+    current: CategoryStatus,
+    action:
+        | { type: "FETCH_SUCCESS"; reqId: string }
+        | { type: "FETCH_ERROR"; reqId: string; error: string },
+): CategoryStatus | null {
+    if (current.phase !== "loading" || current.reqId !== action.reqId) {
+        return null;
+    }
+    if (action.type === "FETCH_SUCCESS") {
+        return { phase: "success", updatedAt: Date.now() };
+    }
+    return { phase: "error", error: action.error, failedAt: Date.now() };
+}
+
+// Pure reducer for the per-category fetch lifecycle. Returns null when the
+// transition is invalid (stale reqId, wrong-phase action, etc.) — callers
+// treat null as a no-op. Invalid transitions are silently dropped because
+// concurrent requests are the expected normal case (e.g. R1 starts, INVALIDATE
+// fires, R1 resolves — R1's FETCH_SUCCESS must be dropped).
+export function getNextState(
+    current: CategoryStatus,
+    action: StatusAction,
+): CategoryStatus | null {
+    if (action.type === "SCOPE_RESET") return IDLE;
+    if (action.type === "INVALIDATE") {
+        return current.phase === "invalidated"
+            ? null
+            : { phase: "invalidated" };
+    }
+    if (action.type === "FETCH_START") {
+        return { phase: "loading", startedAt: Date.now(), reqId: action.reqId };
+    }
+    return reduceFetchResult(current, action);
+}
+
+// Tracks per-category fetch lifecycle. Backs the context's `isLoading`
+// (derived via `isAnyLoading`) and exposes per-category status via
+// `getStatus` for Phase 8's double-guard (reqId match + phase check) and
+// future consumer-facing selectors.
+export function useCategoryStatus(): CategoryStatusManager {
+    const statusRef = useRef<Map<string, CategoryStatus>>(new Map());
+    // Counter bumped on every state change. Kept in React state so
+    // `isAnyLoading` in the context value recomputes and consumers
+    // re-render when loading flips.
+    const [, setVersion] = useState(0);
+
+    const getStatus = useCallback(
+        (key: string): CategoryStatus =>
+            statusRef.current.get(key) ?? IDLE,
+        [],
+    );
+
+    const dispatch = useCallback(
+        (key: string, action: StatusAction): void => {
+            const current = statusRef.current.get(key) ?? IDLE;
+            const next = getNextState(current, action);
+            if (next === null) return;
+            statusRef.current.set(key, next);
+            setVersion((v) => v + 1);
+        },
+        [],
+    );
+
+    const isAnyLoading = useCallback((): boolean => {
+        const statuses = Array.from(statusRef.current.values());
+        for (const status of statuses) {
+            if (status.phase === "loading") return true;
+        }
+        return false;
+    }, []);
+
+    const resetAll = useCallback((): void => {
+        if (statusRef.current.size === 0) return;
+        statusRef.current.clear();
+        setVersion((v) => v + 1);
+    }, []);
+
+    // Stable identity across renders so the provider's ctxValue memo and
+    // scope-change effect don't churn on state-version bumps alone.
+    return useMemo<CategoryStatusManager>(
+        () => ({ getStatus, dispatch, isAnyLoading, resetAll }),
+        [getStatus, dispatch, isAnyLoading, resetAll],
+    );
+}

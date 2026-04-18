@@ -107,6 +107,11 @@ export function useInflightManager(): InflightManager {
         lastSystemReqIdRef.current.delete(category);
     }, []);
 
+    // Intentionally cross-scope: the caller (clearCategoryCache) iterates
+    // cache keys built by `useCacheManager`, which use distinct namespaces
+    // per scope (e.g. `tasks::t1::{}` vs `system.plans`). A delete against
+    // the other map is a no-op, so deleting from both is a safe idempotent
+    // operation and avoids threading a scope arg through the cache layer.
     const clearInflightKey = useCallback((key: string): void => {
         inflightRef.current.delete(key);
         inflightSystemRef.current.delete(key);

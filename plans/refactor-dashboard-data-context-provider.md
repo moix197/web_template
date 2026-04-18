@@ -288,30 +288,45 @@ All other transitions are silent no-ops.
 ---
 
 ### Phase 4: Per-category status state machine
+**Status:** ✅ implementation complete (2026-04-17) — awaiting orchestrator verification + commit
 **Risk:** medium-low — fixes real bug (concurrent requests clearing each other's loading state); introduces the state machine that Phase 8's double-guard pattern depends on
 **Success criteria:** All status tests pass; stale `FETCH_SUCCESS` after `INVALIDATE` is silently dropped; `isLoading` behavior unchanged from consumer perspective; zero `[Context]` log spam in production build.
 **Commit message:** `refactor(dashboard): replace isLoading with per-category status state machine`
+
+**Additive deviation from plan signature (accepted in code review):** `useCategoryStatus` also exposes `resetAll(): void` so the scope-change effect can preserve the pre-refactor "isLoading immediately false on scope change" semantics. Phase 5's `useScopeManager` will take ownership of the call alongside `inflightManager.clearInflight()`.
 
 **Carried from Phase 3 review:** `useInflightManager.clearInflightKey` currently deletes from both the regular and system inflight maps. Safe in practice (key namespaces don't collide), but decide in this phase whether to add a scope arg (`clearInflightKey(key, scope?)`) or keep it as an intentional cross-scope idempotent delete with a one-line comment. Do NOT leave it undocumented.
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| create | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | `Map<string, CategoryStatus>`; `getNextState` pure helper; exposes `getStatus`, `dispatch`, `isAnyLoading` |
-| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove `isLoading` state; wire `statusManager.dispatch` at fetch start/success/error; derive `isLoading: statusManager.isAnyLoading()`; add `getCategoryStatus` to context value (additive) |
-| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove all 10 `console.log` statements (lines 427-430, 452-454, 465, 483, 497-500, 526, 528, 530, 550-552, 570) |
-| create | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Reducer unit tests + hook integration tests |
+| create | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | `Map<string, CategoryStatus>`; pure `getNextState` reducer + `reduceFetchResult` helper (split for the <30-line rule); hook exposes `getStatus`, `dispatch`, `isAnyLoading`, and additive `resetAll`, with the returned object memoized for stable identity |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove `isLoading` state; wire `statusManager.dispatch` at fetch start/success/error (including supersede + thrown-error catch); derive `isLoading: statusManager.isAnyLoading()`; add `getCategoryStatus` to context value (additive); scope effect calls `resetAll` threaded via a stable local ref |
+| modify | `packages/base-dashboard/src/types/dashboard.types.ts` | Add additive `getCategoryStatus: (key: string) => CategoryStatus` to `DashboardContextValue` |
+| modify | `packages/base-dashboard/src/hooks/useInflightManager.ts` | Comment documenting intentional cross-scope `clearInflightKey` (Phase 3 carry-over) |
+| modify | `packages/base-dashboard/src/__tests__/types.test.ts` | Add `getCategoryStatus` to the minimal `DashboardContextValue` literal fixture |
+| create | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | 23 tests — reducer unit + hook integration (incl. stale-`FETCH_SUCCESS`-after-`INVALIDATE` drop and `resetAll`) |
 
-**`useCategoryStatus` hook signature:**
+**Note on `console.log` removal (plan row originally listed here):** The 10 `console.log` statements at plan-referenced lines 427–570 were already absent by the end of Phase 3 (only `console.error` remains). No additional removals were needed in Phase 4.
+
+**`useCategoryStatus` hook signature (as implemented):**
 ```typescript
-export function useCategoryStatus() {
+export function useCategoryStatus(): CategoryStatusManager {
   return {
     getStatus: (key: string) => CategoryStatus,
     dispatch: (key: string, action: StatusAction) => void,
     isAnyLoading: () => boolean,
+    // Additive — wipes the per-key map so `isAnyLoading()` goes false
+    // immediately on scope change. Preserves the pre-refactor
+    // `setIsLoading(false)` semantics that the scope effect relied on.
+    // Phase 5 `useScopeManager` will take ownership of this call
+    // alongside `inflightManager.clearInflight()`.
+    resetAll: () => void,
   };
 }
 ```
+
+The returned object is wrapped in `useMemo` so its identity is stable across renders — the provider's `ctxValue` memo and the scope-change effect only re-run when one of the inner callbacks actually changes (all `useCallback`-stable).
 
 **`getNextState` — pure function, returns `null` for invalid transitions (callers treat `null` as no-op):**
 ```typescript
@@ -325,66 +340,35 @@ export function getNextState(
 
 **Backward compatibility:** `isLoading` in context value is `statusManager.isAnyLoading()` — identical boolean semantics. `getCategoryStatus` is purely additive.
 
-**Function size check:** `getNextState` must be under 30 lines — if not, split by `phase` with per-phase handler functions.
+**Function size check:** `getNextState` must be under 30 lines. The implemented reducer is 15 lines and delegates the `FETCH_SUCCESS` / `FETCH_ERROR` branches to a private `reduceFetchResult` helper (14 lines) — splits by action-family rather than by phase because both success-path actions share the same reqId/phase guard.
 
 **Barrel exports:** `useCategoryStatus` internal. `CategoryStatus` type already exported from Phase 2.
 
 **Steps:**
-- [ ] Create `hooks/useCategoryStatus.ts` with `getNextState` pure function and the hook
-- [ ] Write `__tests__/useCategoryStatus.test.ts`:
-  ```typescript
-  describe("getNextState", () => {
-    it("idle → loading on FETCH_START", () => { ... });
-    it("loading → success on FETCH_SUCCESS with matching reqId", () => { ... });
-    it("loading → error on FETCH_ERROR", () => {
-      const result = getNextState(
-        { phase: "loading", startedAt: 1000, reqId: "r1" },
-        { type: "FETCH_ERROR", reqId: "r1", error: "Network error" }
-      );
-      expect(result).toEqual({ phase: "error", error: "Network error", failedAt: expect.any(Number) });
-    });
-    it("returns null for FETCH_SUCCESS with stale reqId", () => {
-      const state: CategoryStatus = { phase: "loading", startedAt: 1000, reqId: "r1" };
-      expect(getNextState(state, { type: "FETCH_SUCCESS", reqId: "r2" })).toBeNull();
-    });
-    it("returns null for FETCH_SUCCESS when phase is invalidated", () => {
-      const state: CategoryStatus = { phase: "invalidated" };
-      expect(getNextState(state, { type: "FETCH_SUCCESS", reqId: "r1" })).toBeNull();
-    });
-    it("success → loading on FETCH_START (refetch)", () => { ... });
-    it("error → loading on FETCH_START (retry)", () => { ... });
-    it("any → invalidated on INVALIDATE", () => { ... });
-    it("any → idle on SCOPE_RESET", () => { ... });
-  });
-
-  describe("useCategoryStatus", () => {
-    it("getStatus returns idle for unknown keys", () => { ... });
-    it("isAnyLoading returns true when at least one category is loading", () => { ... });
-    it("isAnyLoading returns false when all categories are success/error/idle/invalidated", () => { ... });
-    it("dispatch with invalid transition is a no-op", () => { ... });
-  });
-  ```
-- [ ] Replace `setIsLoading(true)` call sites with `statusManager.dispatch(key, { type: "FETCH_START", reqId })`
-- [ ] Replace `setIsLoading(false)` call sites with `statusManager.dispatch(key, { type: "FETCH_SUCCESS", reqId })`
-- [ ] Add `dispatch(key, { type: "FETCH_ERROR", reqId, error })` at all error paths
-- [ ] Remove `isLoading` state; derive in context value
-- [ ] Add `getCategoryStatus: statusManager.getStatus` to context value
-- [ ] Remove all 10 `console.log` statements
-- [ ] Run `npx vitest run`
+- [x] Create `hooks/useCategoryStatus.ts` with `getNextState` pure function and the hook
+- [x] Write `__tests__/useCategoryStatus.test.ts` (23 tests covering reducer + hook)
+- [x] Replace `setIsLoading(true)` call sites with `statusManager.dispatch(key, { type: "FETCH_START", reqId })`
+- [x] Replace `setIsLoading(false)` call sites with `statusManager.dispatch(key, { type: "FETCH_SUCCESS", reqId })`
+- [x] Add `dispatch(key, { type: "FETCH_ERROR", reqId, error })` at all error paths (including supersede + thrown-error catch)
+- [x] Remove `isLoading` state; derive in context value via `statusManager.isAnyLoading()`
+- [x] Add `getCategoryStatus: statusManager.getStatus` to context value
+- [x] `console.log` sweep — none remained by Phase 3; no changes required
+- [x] Run `npx vitest run` — 91/91 passing
 
 **Verification:**
-- [ ] `npx vitest run` passes — all status tests green
-- [ ] Stale `FETCH_SUCCESS` test case present and passing
-- [ ] All new functions under 30 lines
-- [ ] `isLoading` backward-compat confirmed
-- [ ] Context value shape unchanged except additive `getCategoryStatus`
-- [ ] Manual: navigate dashboard — `isLoading` spinner behavior unchanged
-- [ ] Manual: open two category pages in quick succession — no loading flicker
-- [ ] Manual: production build — browser console has no `[Context]` output
+- [x] `npx vitest run` passes — 91/91 across 6 files
+- [x] Stale `FETCH_SUCCESS` test case present and passing (`useCategoryStatus.test.ts` "stale FETCH_SUCCESS after INVALIDATE is dropped" + reducer unit)
+- [x] All new functions under 30 lines (`reduceFetchResult` 14, `getNextState` 15, hook body 40 declarative-only)
+- [x] `isLoading` backward-compat confirmed (derived via `isAnyLoading()`; `setVersion` bump inside `dispatch` forces memo recompute)
+- [x] Context value shape unchanged except additive `getCategoryStatus` (matches CONTEXT_SHAPE_SNAPSHOT)
+- [x] `tsc --noEmit` baseline unchanged at 136 lines — no new Phase 4 errors
+- [ ] Manual: navigate dashboard — `isLoading` spinner behavior unchanged *(orchestrator)*
+- [ ] Manual: open two category pages in quick succession — no loading flicker *(orchestrator)*
+- [ ] Manual: production build — browser console has no `[Context]` output *(orchestrator)*
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Documentation updated (see Documentation section)
+- [x] Code-reviewer agent has verified this phase (APPROVE, 3 non-blocking suggestions; 2 applied: memoize hook return, thread `resetAll` directly into scope effect deps)
+- [x] Documentation updated (`packages/base-dashboard/README.md` — Phase 4 hook + type rows)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `refactor(dashboard): replace isLoading with per-category status state machine`
 - [ ] Phase marked complete

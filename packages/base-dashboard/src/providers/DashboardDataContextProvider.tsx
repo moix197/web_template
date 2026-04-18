@@ -16,6 +16,7 @@ import type {
 } from "../types/dashboard.types";
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
+import { useCategoryStatus } from "../hooks/useCategoryStatus";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -28,7 +29,7 @@ import { useInflightManager } from "../hooks/useInflightManager";
 //   [category: string]: any;                  // dynamic spread of dataByCategory
 //   system: Record<string, any>;              // system.* data (plans, merchantAccounts, ...)
 //   config: Record<string, any>;              // { [categoryName]: categoryConfig }
-//   isLoading: boolean;                       // single global flag (Phase 4 swaps derivation)
+//   isLoading: boolean;                       // derived from statusManager.isAnyLoading() since Phase 4
 //   cacheVersion: number;                     // bumped to force re-render on cache mutation
 //   activeUserTenant: any | null;             // resolved from userId + activeTenantId
 //   getAllItems: (
@@ -44,10 +45,10 @@ import { useInflightManager } from "../hooks/useInflightManager";
 //   attachItemToFrontData: (category: string, id: string, data: any, isError: boolean) => void;
 //   removeItemFromFrontData: (category: string, id: string, isError: boolean) => void;
 //   clearCategoryCache: (category: string) => void;
+//   getCategoryStatus: (key: string) => CategoryStatus;   // Phase 4 — additive
 // }
 //
 // Additive keys introduced by later phases (still backward compatible):
-//   Phase 4 — getCategoryStatus: (key: string) => CategoryStatus
 //   Phase 7 — bulkFetch: (requests: Array<{ category: string; filters?: any }>) => Promise<void>
 // ---------------------------------------------------------------------------
 // The default value is asserted non-null to preserve the pre-Phase-2
@@ -72,11 +73,11 @@ function DashboardDataContainer({
     onTenantsReady,
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
 }: DashboardProps) {
-    const [isLoading, setIsLoading] = useState(false);
     const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
 
     const cacheManager = useCacheManager(config.categories, activeTenantId);
     const inflightManager = useInflightManager();
+    const statusManager = useCategoryStatus();
 
     const {
         dataByCategory,
@@ -112,14 +113,15 @@ function DashboardDataContainer({
     const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
 
     // Scope-change cleanup. Phase 5 moves this into `useScopeManager` and
-    // adds `inflightManager.clearInflight()` + status reset wiring.
+    // adds `inflightManager.clearInflight()` alongside the status reset.
+    const resetStatus = statusManager.resetAll;
     useEffect(() => {
         if (!scopeKey) return;
         resetOnScopeChange(preserveCategories);
         setActiveUserTenant(null);
         activeUserTenantFetchedRef.current = null;
-        setIsLoading(false);
-    }, [scopeKey, catKey, preserveKey, resetOnScopeChange]);
+        resetStatus();
+    }, [scopeKey, catKey, preserveKey, resetOnScopeChange, resetStatus]);
 
     const getSystemItems = useCallback(
         async (
@@ -223,7 +225,11 @@ function DashboardDataContainer({
 
             return inflightManager.deduplicateOrRun(key, async () => {
                 const currentReqId = inflightManager.nextRequestId(category);
-                setIsLoading(true);
+                const reqId = String(currentReqId);
+                statusManager.dispatch(key, {
+                    type: "FETCH_START",
+                    reqId,
+                });
                 try {
                     const requestParams: any = {
                         category,
@@ -245,14 +251,24 @@ function DashboardDataContainer({
                     );
 
                     if (!inflightManager.isCurrentRequest(category, currentReqId)) {
+                        statusManager.dispatch(key, {
+                            type: "FETCH_ERROR",
+                            reqId,
+                            error: "superseded",
+                        });
                         return { data: [], metadata: { allowed: false } };
                     }
 
                     if (response?.err) {
-                        console.error(
-                            "Error fetching data:",
-                            response.err?.message || response.err,
-                        );
+                        const message =
+                            response.err?.message ||
+                            String(response.err);
+                        console.error("Error fetching data:", message);
+                        statusManager.dispatch(key, {
+                            type: "FETCH_ERROR",
+                            reqId,
+                            error: message,
+                        });
                         return { data: [], metadata: { allowed: false } };
                     }
 
@@ -265,9 +281,20 @@ function DashboardDataContainer({
                         setFilteredData(key, result);
                     }
 
+                    statusManager.dispatch(key, {
+                        type: "FETCH_SUCCESS",
+                        reqId,
+                    });
                     return { data: result, metadata: { allowed } };
-                } finally {
-                    setIsLoading(false);
+                } catch (error) {
+                    const message =
+                        error instanceof Error ? error.message : String(error);
+                    statusManager.dispatch(key, {
+                        type: "FETCH_ERROR",
+                        reqId,
+                        error: message,
+                    });
+                    throw error;
                 }
             });
         },
@@ -281,6 +308,7 @@ function DashboardDataContainer({
             buildCacheKey,
             dataByCategoryRef,
             inflightManager,
+            statusManager,
             getSystemItems,
         ],
     );
@@ -303,7 +331,11 @@ function DashboardDataContainer({
 
             return inflightManager.deduplicateOrRun(key, async () => {
                 const currentReqId = inflightManager.nextRequestId(category);
-                setIsLoading(true);
+                const reqId = String(currentReqId);
+                statusManager.dispatch(key, {
+                    type: "FETCH_START",
+                    reqId,
+                });
                 try {
                     const requestParams: any = {
                         category,
@@ -318,14 +350,26 @@ function DashboardDataContainer({
                     );
 
                     if (!inflightManager.isCurrentRequest(category, currentReqId)) {
+                        statusManager.dispatch(key, {
+                            type: "FETCH_ERROR",
+                            reqId,
+                            error: "superseded",
+                        });
                         return { data: [], metadata: { allowed: false } };
                     }
 
                     if (response?.err) {
+                        const message =
+                            response.err?.message || String(response.err);
                         console.error(
                             "Error fetching assigned items:",
                             response.err,
                         );
+                        statusManager.dispatch(key, {
+                            type: "FETCH_ERROR",
+                            reqId,
+                            error: message,
+                        });
                         return { data: [], metadata: { allowed: false } };
                     }
 
@@ -333,9 +377,20 @@ function DashboardDataContainer({
                     const allowed = response?.result?.allowed ?? true;
 
                     setFilteredData(key, result);
+                    statusManager.dispatch(key, {
+                        type: "FETCH_SUCCESS",
+                        reqId,
+                    });
                     return { data: result, metadata: { allowed } };
-                } finally {
-                    setIsLoading(false);
+                } catch (error) {
+                    const message =
+                        error instanceof Error ? error.message : String(error);
+                    statusManager.dispatch(key, {
+                        type: "FETCH_ERROR",
+                        reqId,
+                        error: message,
+                    });
+                    throw error;
                 }
             });
         },
@@ -346,6 +401,7 @@ function DashboardDataContainer({
             getFilteredData,
             setFilteredData,
             inflightManager,
+            statusManager,
         ],
     );
 
@@ -427,6 +483,14 @@ function DashboardDataContainer({
         fetchActiveUserTenant();
     }, [userId, activeTenantId]);
 
+    // `isLoading` is derived every render from `statusManager.isAnyLoading()`.
+    // `statusManager` exposes a stable identity (refs-only) whose callbacks
+    // re-read the internal map, so including it in the dep array is enough
+    // to recompute when any category's phase flips — the state-version
+    // counter bumped inside `dispatch` forces the re-render that triggers
+    // this memo recompute.
+    const isLoading = statusManager.isAnyLoading();
+
     const ctxValue = useMemo<DashboardContextValue>(() => {
         return {
             ...dataByCategory,
@@ -443,6 +507,7 @@ function DashboardDataContainer({
             attachItemToFrontData,
             removeItemFromFrontData,
             clearCategoryCache,
+            getCategoryStatus: statusManager.getStatus,
         };
     }, [
         dataByCategory,
@@ -459,6 +524,7 @@ function DashboardDataContainer({
         attachItemToFrontData,
         removeItemFromFrontData,
         clearCategoryCache,
+        statusManager,
     ]);
 
     return (
