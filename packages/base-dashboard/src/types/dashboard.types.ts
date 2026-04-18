@@ -95,4 +95,18 @@ export type DashboardContextValue = {
     // for a cache key (see `buildCacheKey` in @hooks/useCacheManager).
     // Unknown keys return `{ phase: "idle" }`.
     getCategoryStatus: (key: string) => CategoryStatus;
+    // Additive in Phase 7. Fires a single POST to /api/getBulkData for any
+    // requested categories that are neither cached nor already in-flight.
+    // Status transitions, cache writes, and dedup keys match the single-
+    // category path so a subsequent getAllItems() call sees the populated
+    // cache.
+    bulkFetch: (
+        requests: Array<{
+            category: string;
+            filters?: Record<string, any>;
+            data?: Record<string, any>;
+            parentCategory?: string;
+            parentItemId?: string;
+        }>,
+    ) => Promise<void>;
 };

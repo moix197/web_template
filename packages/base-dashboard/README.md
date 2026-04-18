@@ -69,6 +69,61 @@ Current public exports:
 - `useDashboardData` — primary category data hook
 - `useWidgetData` — widget-scoped wrapper over `useDashboardData`
 - `useRelatedItemsData` — related-items resolver
+- `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
+- `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope
+
+### Bulk fetch — `/api/getBulkData` + `useBulkFetch` (Phase 7)
+
+**Use when:** a page or tab mounts and needs N categories at once. Replaces N calls to `/api/getData` with a single POST, reducing page-load fan-out to one round-trip.
+
+**Request:**
+
+```typescript
+POST /api/getBulkData
+{
+  activeTenantId: string;                       // must match the session tenant
+  requests: Array<{
+    category: string;                           // "tasks", "projects", "system.plans", ...
+    filters?: string;                           // JSON-stringified filter object
+    data?: string;                              // JSON-stringified extra data
+    parentCategory?: string;
+    parentItemId?: string;
+  }>;
+}
+```
+
+**Response:**
+
+```typescript
+{
+  err: false;
+  result: {
+    results: Record<string, {
+      value: unknown[];
+      allowed: boolean;
+      error?: string;                           // "Not authorized" for permission errors
+    }>;
+  };
+}
+```
+
+**Security invariants** (enforced by `apps/base-app/src/app/api/getBulkData/route.ts`):
+
+- `requireUserWithRole` is invoked **once** at the top of the handler — the session-resolved `userTenant.tenantId` is the authoritative tenantId for all per-category fetches. Category-level permissions are enforced per-request inside `fetchCategoryData` (Phase 6).
+- `body.activeTenantId` must equal the session tenantId. Mismatch throws `Forbidden` — blocks cross-tenant leaks from a tampered client.
+- `requests.length > 20` throws — prevents enumeration attacks.
+- Per-category permission failures are normalized to `"Not authorized"` in the response so raw error messages from auth helpers never leak.
+- `Promise.allSettled` — a single category's failure never blocks the others.
+- `system.*` categories are routed to `fetchSystemCategory` (exported from `/api/global/data/route.ts`) — the same allow-list (`plans`, `paymentMethods`, `merchantAccounts`) and `SYSTEM_TENANT_ID` scope used by `GET /api/global/data`. A bulk entry for `system.plans` returns identical rows to a single-category `getSystemItems("plans")` call. Any `system.<notAllowed>` entry surfaces a per-category error without affecting the rest of the batch.
+
+**Frontend behavior:**
+
+- `useBulkFetch({ activeTenantId, cacheManager, statusManager, inflightManager })` returns `(requests) => Promise<void>`.
+- For each request, the hook: (1) checks `cacheManager.getCachedData(category, filters)` — skips if present; (2) checks `inflightManager.isInflight(key)` — skips if a single-category fetch is already running; (3) dispatches `FETCH_START` to `statusManager` for the remainder.
+- One POST is fired with the surviving requests.
+- On success, results are written via `setCategoryData` (unfiltered), `setFilteredData` (filtered), or `setSystemCategoryData` (system.*) — matching the cache slots `getAllItems` / `getSystemItems` use — then `FETCH_SUCCESS` is dispatched per category.
+- On error, `FETCH_ERROR` is dispatched per category with the normalized message; cache is never written.
+- Cache keys come from the shared `buildCacheKey` utility so a single-category fetch after `bulkFetch` sees the populated cache and short-circuits.
 
 ### Internal hooks (Phase 3 / 4 / 5 — not exported from the package barrel)
 

@@ -18,6 +18,7 @@ export type InflightManager = {
         id: number,
         scope?: InflightScope,
     ) => boolean;
+    isInflight: (key: string, scope?: InflightScope) => boolean;
     clearInflight: (category?: string) => void;
     clearInflightKey: (key: string) => void;
 };
@@ -87,6 +88,13 @@ export function useInflightManager(): InflightManager {
         [],
     );
 
+    const isInflight = useCallback(
+        (key: string, scope: InflightScope = "regular"): boolean => {
+            return getInflightMap(scope).has(key);
+        },
+        [],
+    );
+
     const clearInflight = useCallback((category?: string): void => {
         if (!category) {
             inflightRef.current.clear();
@@ -121,6 +129,7 @@ export function useInflightManager(): InflightManager {
         deduplicateOrRun,
         nextRequestId,
         isCurrentRequest,
+        isInflight,
         clearInflight,
         clearInflightKey,
     };
