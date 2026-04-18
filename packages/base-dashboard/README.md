@@ -60,7 +60,7 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
-This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives (below); Phases 4–8 add further extracted hooks (`useCategoryStatus`, `useScopeManager`, `useBulkFetch`, `useDataFetcher`) and the `bulkFetch` / `getCategoryStatus` public APIs.
+This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives; Phase 4 adds per-category status; Phase 5 extracts scope and tenant management (below); Phases 6–8 add bulk-fetch, the data fetcher, and the `bulkFetch` / `getCategoryStatus` public APIs.
 
 Current public exports:
 
@@ -70,13 +70,27 @@ Current public exports:
 - `useWidgetData` — widget-scoped wrapper over `useDashboardData`
 - `useRelatedItemsData` — related-items resolver
 
-### Internal hooks (Phase 3 / 4 — not exported from the package barrel)
+### Internal hooks (Phase 3 / 4 / 5 — not exported from the package barrel)
 
-Phases 3 and 4 extracted the cache, request-deduplication, and per-category status primitives into three focused hooks used by the provider. They are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
+Phases 3–5 extracted the cache, request-deduplication, per-category status, and scope/tenant primitives into four focused hooks used by the provider. They are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
 
-- `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` used by the provider's scope effect (and, in Phase 5, by `useScopeManager`).
+- `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` consumed by `useScopeManager`.
 - `useInflightManager()` — owns the regular and system inflight `Map`s plus the per-category `lastReqId` counters used by the race-condition guards. Exposes `deduplicateOrRun(key, fn, scope?)`, `nextRequestId(category, scope?)`, `isCurrentRequest(category, id, scope?)`, `clearInflight(category?)` (resets `lastReqId` for the cleared category so the race-guard starts fresh), and `clearInflightKey(key)` for single-key eviction driven by `clearCategoryCache`. `clearInflightKey` is intentionally cross-scope — regular and system cache keys use distinct namespaces so a delete against the other map is a safe no-op.
-- `useCategoryStatus()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — used by the scope-change effect now and by `useScopeManager` in Phase 5). `getNextState` is exported alongside the hook for pure-function testing.
+- `useCategoryStatus()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — consumed by `useScopeManager`). `getNextState` is exported alongside the hook for pure-function testing.
+- `useScopeManager({ scopeKey, activeTenantId, userId, categoryNames, preserveCategories, cacheManager, statusManager, inflightManager, onTenantsReady? })` — owns scope-change cleanup and the `activeUserTenant` side-effect. On every `scopeKey` transition it runs three calls **in order**: (1) `inflightManager.clearInflight()` abandons all in-flight requests for the prior scope, (2) `cacheManager.resetOnScopeChange(preserveCategories)` drops non-preserved category data while preserving `users` / `tenants`, (3) `statusManager.resetAll()` resets the status map. Step (1) must run first — without it, a response for the old tenant can arrive after the switch and write data into the new tenant's cache (cross-tenant leak, not just a correctness issue). Returns `{ activeUserTenant }`; the hook fetches it from `/api/getData` whenever `userId + activeTenantId` change, dedupes same-pair rerenders via an internal ref, and clears the state when either input goes undefined. `onTenantsReady` fires once per `scopeKey` when the `tenants` category's data is present.
+
+#### Architecture — scope-change cleanup ordering
+
+The provider composes these four hooks; `useScopeManager` is the cross-cutting coordinator that wires the security invariant on scope transitions:
+
+```
+scopeKey change detected
+  ├─ inflightManager.clearInflight()        (1) abandon old-scope requests
+  ├─ cacheManager.resetOnScopeChange(...)   (2) drop non-preserved data
+  └─ statusManager.resetAll()               (3) reset status map
+```
+
+The ordering is an explicit test assertion (`useScopeManager.test.ts` → "cross-scope safety"). Phase 8 adds a matching `isCurrentRequest()` double-guard on the fetcher's cache-write path so stale responses resolving after step (1) are also dropped at write time.
 
 ### Utilities
 
