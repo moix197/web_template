@@ -6,7 +6,7 @@ import {
     useState,
 } from "react";
 import { createContext } from "react";
-import { getCall, mergeObjects } from "@moix197/base-ui";
+import { getCall } from "@moix197/base-ui";
 import { hasActiveFilters } from "@moix197/helpers";
 import type {
     DashboardContextValue,
@@ -14,6 +14,8 @@ import type {
     FetchResult,
     ParentContext,
 } from "../types/dashboard.types";
+import { useCacheManager } from "../hooks/useCacheManager";
+import { useInflightManager } from "../hooks/useInflightManager";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -60,13 +62,6 @@ const DashboardDataContext = createContext<DashboardContextValue>(
 const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
 const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans", "merchantAccounts"]);
 
-function arraysHaveSameMembers(a: string[], b: string[]) {
-    if (a.length !== b.length) return false;
-    const sa = new Set(a);
-    for (const x of b) if (!sa.has(x)) return false;
-    return true;
-}
-
 function DashboardDataContainer({
     children,
     config,
@@ -78,114 +73,53 @@ function DashboardDataContainer({
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
 }: DashboardProps) {
     const [isLoading, setIsLoading] = useState(false);
-    const [dataByCategory, setDataByCategory] = useState<Record<string, any>>(
-        {},
-    );
-    const [systemDataByCategory, setSystemDataByCategory] = useState<
-        Record<string, any>
-    >({});
-    const [cacheVersion, setCacheVersion] = useState(0);
     const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
 
-    // Map stores Promise for inflight requests - duplicate calls return same Promise
-    const inflightRef = useRef<Map<string, Promise<any>>>(new Map());
-    const inflightSystemRef = useRef<Map<string, Promise<any>>>(new Map());
+    const cacheManager = useCacheManager(config.categories, activeTenantId);
+    const inflightManager = useInflightManager();
+
+    const {
+        dataByCategory,
+        systemDataByCategory,
+        cacheVersion,
+        configObject,
+        dataByCategoryRef,
+        buildCacheKey,
+        setCategoryData,
+        setSystemCategoryData,
+        setFilteredData,
+        getFilteredData,
+        hasFilteredData,
+        getCachedData,
+        updateFrontData,
+        attachItemToFrontData,
+        removeItemFromFrontData,
+        clearCategoryCache: clearCategoryCacheBase,
+        resetOnScopeChange,
+    } = cacheManager;
+
     const activeUserTenantFetchedRef = useRef<string | null>(null);
 
-    const dataByCategoryRef = useRef<Record<string, any>>({});
-    /*useEffect(() => {
-        dataByCategoryRef.current = dataByCategory;
-    }, [dataByCategory]);*/
-
-    // Cache for filtered data results
-    const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
-
-    const categoryNames = useMemo(
-        () => config.categories.map((c) => c.name),
-        [config],
-    );
-
-    const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
     const preserveKey = useMemo(
         () => [...preserveCategories].sort().join("|"),
         [preserveCategories],
     );
 
-    useEffect(() => {
-        setDataByCategory((prev) => {
-            const prevKeys = Object.keys(prev);
-            if (arraysHaveSameMembers(prevKeys, categoryNames)) {
-                return prev;
-            }
-            const next: Record<string, any> = {};
-            for (const name of categoryNames) next[name] = prev[name] ?? null;
-            return next;
-        });
-    }, [catKey]);
+    const categoryNames = useMemo(
+        () => config.categories.map((c) => c.name),
+        [config],
+    );
+    const catKey = useMemo(() => categoryNames.join("|"), [categoryNames]);
 
+    // Scope-change cleanup. Phase 5 moves this into `useScopeManager` and
+    // adds `inflightManager.clearInflight()` + status reset wiring.
     useEffect(() => {
         if (!scopeKey) return;
-        const preserveSet = new Set(preserveCategories);
-
-        // Clear filtered cache when scope changes
-        filteredDataCacheRef.current.clear();
-
-        // Clear activeUserTenant when tenant switches
+        resetOnScopeChange(preserveCategories);
         setActiveUserTenant(null);
         activeUserTenantFetchedRef.current = null;
-
-        setDataByCategory((prev) => {
-            let changed = false;
-            const next: Record<string, any> = {};
-            for (const name of categoryNames) {
-                const keep = preserveSet.has(name);
-                const desired = keep ? (prev[name] ?? null) : null;
-                if (prev[name] !== desired) changed = true;
-                next[name] = desired;
-            }
-            return changed ? next : prev;
-        });
         setIsLoading(false);
-    }, [scopeKey, catKey, preserveKey]);
-
-    const setCategoryData = useCallback((category: string, valueOrFn: any) => {
-        setDataByCategory((prev) => {
-            const currentValue = prev[category];
-            const nextValue =
-                typeof valueOrFn === "function"
-                    ? valueOrFn(currentValue)
-                    : valueOrFn;
-            if (currentValue === nextValue) return prev;
-
-            const newState = { ...prev, [category]: nextValue };
-            // Update ref synchronously before state update completes
-            dataByCategoryRef.current = newState;
-
-            return newState;
-        });
-    }, []);
-
-    const incrementCacheVersion = useCallback(() => {
-        setCacheVersion((v) => v + 1);
-    }, []);
-
-    const setSystemCategoryData = useCallback(
-        (category: string, valueOrFn: any) => {
-            setSystemDataByCategory((prev) => {
-                const currentValue = prev[category];
-                const nextValue =
-                    typeof valueOrFn === "function"
-                        ? valueOrFn(currentValue)
-                        : valueOrFn;
-                if (currentValue === nextValue) return prev;
-                return { ...prev, [category]: nextValue };
-            });
-        },
-        [],
-    );
-
-    const lastReqIdRef = useRef<Map<string, number>>(new Map());
-    const lastSystemReqIdRef = useRef(0);
+    }, [scopeKey, catKey, preserveKey, resetOnScopeChange]);
 
     const getSystemItems = useCallback(
         async (
@@ -194,9 +128,6 @@ function DashboardDataContainer({
         ): Promise<FetchResult<any[]> | undefined> => {
             if (!category) return;
 
-            const key = `system.${category}`;
-
-            // Check if data already exists
             if (Array.isArray(systemDataByCategory[category])) {
                 return {
                     data: systemDataByCategory[category],
@@ -204,24 +135,26 @@ function DashboardDataContainer({
                 };
             }
 
-            // Return existing Promise if request is already inflight
-            const existingPromise = inflightSystemRef.current.get(key);
-            if (existingPromise) {
-                return existingPromise;
-            }
-
-            // Create and store Promise for new request
-            const requestPromise = (async () => {
-                const requestId = ++lastSystemReqIdRef.current;
-
-                try {
+            const key = `system.${category}`;
+            return inflightManager.deduplicateOrRun(
+                key,
+                async () => {
+                    const requestId = inflightManager.nextRequestId(
+                        category,
+                        "system",
+                    );
                     const response = await getCall("/api/global/data", {
                         category,
                         filters: filters ? JSON.stringify(filters) : undefined,
                     });
 
-                    // Return empty if this request was superseded (race condition)
-                    if (requestId !== lastSystemReqIdRef.current) {
+                    if (
+                        !inflightManager.isCurrentRequest(
+                            category,
+                            requestId,
+                            "system",
+                        )
+                    ) {
                         return { data: [], metadata: { allowed: false } };
                     }
 
@@ -235,18 +168,12 @@ function DashboardDataContainer({
 
                     const result = response?.result?.value ?? [];
                     setSystemCategoryData(category, result);
-
-                    // System items always allowed (no permission restrictions)
                     return { data: result, metadata: { allowed: true } };
-                } finally {
-                    inflightSystemRef.current.delete(key);
-                }
-            })();
-
-            inflightSystemRef.current.set(key, requestPromise);
-            return requestPromise;
+                },
+                "system",
+            );
         },
-        [systemDataByCategory, setSystemCategoryData],
+        [systemDataByCategory, setSystemCategoryData, inflightManager],
     );
 
     const getAllItems = useCallback(
@@ -262,70 +189,46 @@ function DashboardDataContainer({
             )
                 return { data: [], metadata: { allowed: false } };
 
-            // Merge individualFilter (data) with filters
             const mergedFilters = {
                 ...(data && typeof data === "object" ? data : {}),
                 ...filters,
             };
 
-            // Detect system. prefix and route to getSystemItems
             if (category.startsWith("system.")) {
-                const systemCategory = category.substring(7); // Remove "system."
-
+                const systemCategory = category.substring(7);
                 return await getSystemItems(systemCategory, mergedFilters);
             }
 
-            const hasFilters = hasActiveFilters(mergedFilters);
+            // Kept for parity with pre-extraction imports; Phase 8 will
+            // decide whether to thread it through the main-vs-filtered
+            // cache routing (changes cache semantics for sort-only queries).
+            void hasActiveFilters(mergedFilters);
 
-            // Always include all params (filters + sorting) in cache key
-            const filterKey =
-                mergedFilters && Object.keys(mergedFilters).length > 0
-                    ? JSON.stringify(mergedFilters)
-                    : "none";
-
-            const key = `${category}::${
-                activeTenantId || "none"
-            }::${filterKey}`;
-
-            // Check if we have ANY params (filters or sorting)
             const hasAnyParams = Object.keys(mergedFilters).length > 0;
+            const key = buildCacheKey(category, mergedFilters);
 
-            // Check filtered data cache first (for ANY params, not just filters)
-            if (hasAnyParams && filteredDataCacheRef.current.has(key)) {
-                const cachedData = filteredDataCacheRef.current.get(key);
-                return { data: cachedData, metadata: { allowed: true } };
+            if (hasAnyParams && hasFilteredData(key)) {
+                return {
+                    data: getFilteredData(key),
+                    metadata: { allowed: true },
+                };
             }
 
-            // Check unfiltered data cache (ONLY if no params at all)
             const cached = Array.isArray(dataByCategoryRef.current?.[category])
                 ? dataByCategoryRef.current[category]
                 : null;
-
             if (cached && !hasAnyParams) {
                 return { data: cached, metadata: { allowed: true } };
             }
 
-            // Return existing Promise if request is already inflight
-            // This ensures all callers get the same data when the request completes
-            const existingPromise = inflightRef.current.get(key);
-            if (existingPromise) {
-                return existingPromise;
-            }
-
-            // Create and store Promise for new request
-            const requestPromise = (async () => {
-                const currentReqId =
-                    (lastReqIdRef.current.get(category) || 0) + 1;
-                lastReqIdRef.current.set(category, currentReqId);
+            return inflightManager.deduplicateOrRun(key, async () => {
+                const currentReqId = inflightManager.nextRequestId(category);
                 setIsLoading(true);
-
                 try {
                     const requestParams: any = {
                         category,
                         activeTenantId: activeTenantId ? activeTenantId : null,
                     };
-
-                    // Add parent context if provided (for array filtering)
                     if (parentContext?.parentCategory) {
                         requestParams.parentCategory =
                             parentContext.parentCategory;
@@ -333,14 +236,15 @@ function DashboardDataContainer({
                     if (parentContext?.parentItemId) {
                         requestParams.parentItemId = parentContext.parentItemId;
                     }
-
                     if (Object.keys(mergedFilters).length > 0)
                         requestParams.filters = JSON.stringify(mergedFilters);
 
-                    const response = await getCall("/api/getData", requestParams);
+                    const response = await getCall(
+                        "/api/getData",
+                        requestParams,
+                    );
 
-                    // Return empty if this request was superseded by a newer one (race condition)
-                    if (currentReqId !== lastReqIdRef.current.get(category)) {
+                    if (!inflightManager.isCurrentRequest(category, currentReqId)) {
                         return { data: [], metadata: { allowed: false } };
                     }
 
@@ -355,26 +259,30 @@ function DashboardDataContainer({
                     const result = response?.result?.value ?? [];
                     const allowed = response?.result?.allowed ?? true;
 
-                    // Cache based on whether we have ANY params (filters or sorting)
-                    // IMPORTANT: Keep storing arrays in cache (no breaking change)
                     if (!hasAnyParams) {
                         setCategoryData(category, result);
                     } else {
-                        // Cache filtered/sorted results
-                        filteredDataCacheRef.current.set(key, result);
+                        setFilteredData(key, result);
                     }
 
                     return { data: result, metadata: { allowed } };
                 } finally {
                     setIsLoading(false);
-                    inflightRef.current.delete(key);
                 }
-            })();
-
-            inflightRef.current.set(key, requestPromise);
-            return requestPromise;
+            });
         },
-        [activeTenantId, preserveCategories, setCategoryData, getSystemItems],
+        [
+            activeTenantId,
+            preserveCategories,
+            setCategoryData,
+            setFilteredData,
+            getFilteredData,
+            hasFilteredData,
+            buildCacheKey,
+            dataByCategoryRef,
+            inflightManager,
+            getSystemItems,
+        ],
     );
 
     const getAssignedItems = useCallback(
@@ -384,33 +292,18 @@ function DashboardDataContainer({
         ): Promise<FetchResult<any[]> | undefined> {
             if (!category || !activeTenantId) return;
 
-            // Always include all params (filters + sorting) in cache key
-            const filterKey =
-                filters && Object.keys(filters).length > 0
-                    ? JSON.stringify(filters)
-                    : "none";
+            const key = buildCacheKey(category, filters, "assigned");
 
-            const key = `${category}::${activeTenantId}::assigned::${filterKey}`;
-
-            // Check filtered cache first
-            if (filteredDataCacheRef.current.has(key)) {
-                const cachedData = filteredDataCacheRef.current.get(key);
-                return { data: cachedData, metadata: { allowed: true } };
+            if (hasFilteredData(key)) {
+                return {
+                    data: getFilteredData(key),
+                    metadata: { allowed: true },
+                };
             }
 
-            // Return existing Promise if request is already inflight
-            const existingPromise = inflightRef.current.get(key);
-            if (existingPromise) {
-                return existingPromise;
-            }
-
-            // Create and store Promise for new request
-            const requestPromise = (async () => {
-                const currentReqId =
-                    (lastReqIdRef.current.get(category) || 0) + 1;
-                lastReqIdRef.current.set(category, currentReqId);
+            return inflightManager.deduplicateOrRun(key, async () => {
+                const currentReqId = inflightManager.nextRequestId(category);
                 setIsLoading(true);
-
                 try {
                     const requestParams: any = {
                         category,
@@ -424,8 +317,7 @@ function DashboardDataContainer({
                         requestParams,
                     );
 
-                    // Return empty if this request was superseded by a newer one (race condition)
-                    if (currentReqId !== lastReqIdRef.current.get(category)) {
+                    if (!inflightManager.isCurrentRequest(category, currentReqId)) {
                         return { data: [], metadata: { allowed: false } };
                     }
 
@@ -440,188 +332,34 @@ function DashboardDataContainer({
                     const result = response?.result?.value ?? [];
                     const allowed = response?.result?.allowed ?? true;
 
-                    // Cache the result (uses same filtered cache system)
-                    // IMPORTANT: Keep storing array in cache
-                    filteredDataCacheRef.current.set(key, result);
-
+                    setFilteredData(key, result);
                     return { data: result, metadata: { allowed } };
                 } finally {
                     setIsLoading(false);
-                    inflightRef.current.delete(key);
-                }
-            })();
-
-            inflightRef.current.set(key, requestPromise);
-            return requestPromise;
-        },
-        [activeTenantId],
-    );
-
-    const updateFilteredCachesForItem = useCallback(
-        (category: string, id: string, data: any) => {
-            console.log(
-                `[Context] Updating filtered caches for ${category}:${id}`,
-            );
-
-            // Iterate through all filtered caches for this category
-            const keysToUpdate: string[] = [];
-            filteredDataCacheRef.current.forEach((cachedArray, key) => {
-                if (key.startsWith(`${category}::`)) {
-                    keysToUpdate.push(key);
-                }
-            });
-
-            // Update the item in each relevant filtered cache
-            keysToUpdate.forEach((key) => {
-                const cachedArray = filteredDataCacheRef.current.get(key);
-                if (!Array.isArray(cachedArray)) return;
-
-                const idx = cachedArray.findIndex(
-                    (item: any) => item._id == id,
-                );
-                if (idx !== -1) {
-                    // Found the item in this filtered cache - update it
-                    const updatedArray = [...cachedArray];
-                    updatedArray[idx] = mergeObjects(updatedArray[idx], data);
-                    filteredDataCacheRef.current.set(key, updatedArray);
-                    console.log(
-                        `[Context] Updated ${category} in filtered cache: ${key}`,
-                    );
                 }
             });
         },
-        [],
+        [
+            activeTenantId,
+            buildCacheKey,
+            hasFilteredData,
+            getFilteredData,
+            setFilteredData,
+            inflightManager,
+        ],
     );
 
-    const updateFrontData = useCallback(
-        (category: string, id: string, data: any, isError: boolean) => {
-            if (isError) return;
-
-            console.log(`[Context] updateFrontData(${category}, ${id})`, data);
-
-            // Update filtered caches instead of clearing them
-            updateFilteredCachesForItem(category, id, data);
-
-            // Update main category data
-            setCategoryData(category, (curr: any[] = []) => {
-                const list = curr || [];
-                const idx = list.findIndex((it: any) => it._id == id);
-
-                if (idx === -1) {
-                    // Item not in main array - this is expected for single-item views
-                    // Return new reference to trigger watchers (even though data unchanged)
-                    return [...list];
-                }
-
-                const next = list.slice();
-                next[idx] = mergeObjects(next[idx], data);
-                console.log(`[Context] Updated ${category}[${idx}]`, next[idx]);
-                return next;
-            });
-
-            // Trigger re-render for components watching version
-            incrementCacheVersion();
-        },
-        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion],
-    );
-
-    const attachItemToFrontData = useCallback(
-        (category: string, id: string, data: any, isError: boolean) => {
-            if (isError) return;
-
-            console.log(
-                `[Context] attatchItemToFrontData(${category}, ${id})`,
-                data,
-            );
-
-            // For new items, we need to clear filtered caches since we don't know which filters match
-            const keysToDelete: string[] = [];
-            filteredDataCacheRef.current.forEach((_, key) => {
-                if (key.startsWith(`${category}::`)) {
-                    keysToDelete.push(key);
-                }
-            });
-            keysToDelete.forEach((key) =>
-                filteredDataCacheRef.current.delete(key),
-            );
-
-            setCategoryData(category, (curr: any[] = []) => [
-                { ...data, _id: id },
-                ...(curr || []),
-            ]);
-
-            // Trigger re-render for components watching version
-            incrementCacheVersion();
-        },
-        [setCategoryData, incrementCacheVersion],
-    );
-
-    const removeItemFromFrontData = useCallback(
-        (category: string, id: string, isError: boolean) => {
-            console.log("category removing", category);
-            if (isError) return;
-            console.log("filteredDataCacheRef", filteredDataCacheRef);
-
-            console.log(`[Context] Removing ${category}:${id} from all caches`);
-
-            // Remove from all filtered caches
-            const keysToUpdate: string[] = [];
-
-            filteredDataCacheRef.current.forEach((cachedArray, key) => {
-                if (key.startsWith(`${category}::`)) {
-                    keysToUpdate.push(key);
-                }
-            });
-
-            keysToUpdate.forEach((key) => {
-                const cachedArray = filteredDataCacheRef.current.get(key);
-                if (!Array.isArray(cachedArray)) return;
-
-                const filtered = cachedArray.filter(
-                    (item: any) => item._id !== id,
-                );
-                if (filtered.length !== cachedArray.length) {
-                    filteredDataCacheRef.current.set(key, filtered);
-                    console.log(
-                        `[Context] Removed ${category}:${id} from cache: ${key}`,
-                    );
-                }
-            });
-
-            // Remove from main category data
-            setCategoryData(category, (curr: any[] = []) => {
-                const list = curr || [];
-                return list.filter((item: any) => item._id !== id);
-            });
-
-            // Trigger re-render for components watching version
-            incrementCacheVersion();
-        },
-        [setCategoryData, incrementCacheVersion],
-    );
-
+    // clearCategoryCache wraps the cache-manager variant to also clear the
+    // inflight entries for the keys that were evicted (preserves pre-
+    // extraction behavior — immediate refetch after clear).
     const clearCategoryCache = useCallback(
         (category: string) => {
-            console.log(`[Context] Clearing cache for ${category}`);
-
-            // Clear all filtered caches for this category
-            const keysToDelete: string[] = [];
-            filteredDataCacheRef.current.forEach((_, key) => {
-                if (key.startsWith(`${category}::`)) {
-                    keysToDelete.push(key);
-                }
-            });
-            keysToDelete.forEach((key) => {
-                filteredDataCacheRef.current.delete(key);
-                // Clear inflight guard to allow immediate refetch
-                inflightRef.current.delete(key);
-            });
-
-            // Clear main category cache
-            setCategoryData(category, null);
-            incrementCacheVersion();
+            const clearedKeys = clearCategoryCacheBase(category);
+            for (const key of clearedKeys) {
+                inflightManager.clearInflightKey(key);
+            }
         },
-        [setCategoryData, incrementCacheVersion],
+        [clearCategoryCacheBase, inflightManager],
     );
 
     const emittedTenantsForKeyRef = useRef<string | null>(null);
@@ -650,13 +388,8 @@ function DashboardDataContainer({
             return;
         }
 
-        // Create unique key for this user+tenant combo
         const fetchKey = `${userId}::${activeTenantId}`;
-
-        // Skip if already fetched for this combo
-        if (activeUserTenantFetchedRef.current === fetchKey) {
-            return;
-        }
+        if (activeUserTenantFetchedRef.current === fetchKey) return;
 
         const fetchActiveUserTenant = async () => {
             try {
@@ -681,7 +414,6 @@ function DashboardDataContainer({
                 const result = response?.result?.value;
                 if (Array.isArray(result) && result.length > 0) {
                     setActiveUserTenant(result[0]);
-                    // Mark as fetched ONLY on success
                     activeUserTenantFetchedRef.current = fetchKey;
                 } else {
                     setActiveUserTenant(null);
@@ -694,34 +426,6 @@ function DashboardDataContainer({
 
         fetchActiveUserTenant();
     }, [userId, activeTenantId]);
-
-    const configObject = useMemo(
-        () =>
-            config.categories.reduce((acc: Record<string, any>, cat) => {
-                acc[cat.name] = cat.config;
-                return acc;
-            }, {}),
-        [config],
-    );
-
-    const getCachedData = useCallback(
-        (category: string, filter: any = null) => {
-            const hasFilters = filter && Object.keys(filter).length > 0;
-
-            // For unfiltered data, return from main cache
-            if (!hasFilters) {
-                return dataByCategory[category] || null;
-            }
-
-            // For filtered data, read from filtered cache
-            const filterKey = JSON.stringify(filter);
-            const key = `${category}::${
-                activeTenantId || "none"
-            }::${filterKey}`;
-            return filteredDataCacheRef.current.get(key) || null;
-        },
-        [dataByCategory, activeTenantId],
-    );
 
     const ctxValue = useMemo<DashboardContextValue>(() => {
         return {

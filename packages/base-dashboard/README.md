@@ -26,17 +26,25 @@ npx vitest        # watch mode
 
 ### Hook tests with `renderHook`
 
-React hooks in this package are covered with `@testing-library/react`'s `renderHook`. Illustrative pattern (the `useCacheManager` hook referenced below is introduced in Phase 3 of the dashboard-context refactor — substitute any existing hook to run a snippet today):
+React hooks in this package are covered with `@testing-library/react`'s `renderHook`. Example pattern using the `useCacheManager` hook introduced in Phase 3:
 
 ```typescript
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useCacheManager } from "../hooks/useCacheManager"; // Phase 3 artifact
+
+// @moix197/base-ui transitively imports @moix197/validation which is not
+// resolvable under vitest. Stubbing `mergeObjects` (the only symbol the
+// SUT uses from the barrel) keeps the test hermetic.
+vi.mock("@moix197/base-ui", () => ({
+    mergeObjects: (a: any, b: any) => ({ ...a, ...b }),
+}));
+
+import { useCacheManager } from "../hooks/useCacheManager";
 
 describe("useCacheManager", () => {
-    it("initializes categories from config", () => {
+    it("seeds dataByCategory from the configured categories", () => {
         const { result } = renderHook(() =>
-            useCacheManager([{ name: "tasks", config: {} }]),
+            useCacheManager([{ name: "tasks", config: {} }], "tenant-1"),
         );
         expect(result.current.dataByCategory).toEqual({ tasks: null });
     });
@@ -52,7 +60,7 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
-This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phases 3–8 add extracted hooks (`useCacheManager`, `useInflightManager`, `useCategoryStatus`, `useScopeManager`, `useBulkFetch`, `useDataFetcher`) and the `bulkFetch` / `getCategoryStatus` public APIs.
+This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives (below); Phases 4–8 add further extracted hooks (`useCategoryStatus`, `useScopeManager`, `useBulkFetch`, `useDataFetcher`) and the `bulkFetch` / `getCategoryStatus` public APIs.
 
 Current public exports:
 
@@ -61,6 +69,17 @@ Current public exports:
 - `useDashboardData` — primary category data hook
 - `useWidgetData` — widget-scoped wrapper over `useDashboardData`
 - `useRelatedItemsData` — related-items resolver
+
+### Internal hooks (Phase 3 — not exported from the package barrel)
+
+Phase 3 extracted the cache and request-deduplication primitives into two focused hooks used by the provider. They are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
+
+- `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` used by the provider's scope effect (and, in Phase 5, by `useScopeManager`).
+- `useInflightManager()` — owns the regular and system inflight `Map`s plus the per-category `lastReqId` counters used by the race-condition guards. Exposes `deduplicateOrRun(key, fn, scope?)`, `nextRequestId(category, scope?)`, `isCurrentRequest(category, id, scope?)`, `clearInflight(category?)` (resets `lastReqId` for the cleared category so the race-guard starts fresh), and `clearInflightKey(key)` for single-key eviction driven by `clearCategoryCache`.
+
+### Utilities
+
+- `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
 
 ### Types (introduced in Phase 2)
 

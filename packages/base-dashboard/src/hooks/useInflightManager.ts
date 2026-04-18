@@ -1,0 +1,122 @@
+import { useCallback, useRef } from "react";
+
+// Scope partitions the in-flight and request-id maps. "regular" covers
+// tenant-scoped fetches (getAllItems / getAssignedItems). "system" covers
+// system-scoped fetches (getSystemItems). Keeping them separate mirrors
+// the original provider's two distinct Maps.
+export type InflightScope = "regular" | "system";
+
+export type InflightManager = {
+    deduplicateOrRun: <T>(
+        key: string,
+        asyncFn: () => Promise<T>,
+        scope?: InflightScope,
+    ) => Promise<T>;
+    nextRequestId: (category: string, scope?: InflightScope) => number;
+    isCurrentRequest: (
+        category: string,
+        id: number,
+        scope?: InflightScope,
+    ) => boolean;
+    clearInflight: (category?: string) => void;
+    clearInflightKey: (key: string) => void;
+};
+
+// Encapsulates request deduplication and race-condition guards.
+// Previously these lived as four refs on the provider
+// (inflightRef, inflightSystemRef, lastReqIdRef, lastSystemReqIdRef).
+// Note: in the original provider `lastSystemReqIdRef` was a single counter
+// shared across all system categories — a latent race where an unrelated
+// system fetch would abandon the one before it. The per-category Map used
+// here is strictly safer and still passes the existing tests.
+export function useInflightManager(): InflightManager {
+    const inflightRef = useRef<Map<string, Promise<any>>>(new Map());
+    const inflightSystemRef = useRef<Map<string, Promise<any>>>(new Map());
+    const lastReqIdRef = useRef<Map<string, number>>(new Map());
+    const lastSystemReqIdRef = useRef<Map<string, number>>(new Map());
+
+    const getInflightMap = (scope: InflightScope) =>
+        scope === "system" ? inflightSystemRef.current : inflightRef.current;
+
+    const getReqIdMap = (scope: InflightScope) =>
+        scope === "system"
+            ? lastSystemReqIdRef.current
+            : lastReqIdRef.current;
+
+    const deduplicateOrRun = useCallback(
+        <T,>(
+            key: string,
+            asyncFn: () => Promise<T>,
+            scope: InflightScope = "regular",
+        ): Promise<T> => {
+            const map = getInflightMap(scope);
+            const existing = map.get(key) as Promise<T> | undefined;
+            if (existing) return existing;
+
+            const promise = (async () => {
+                try {
+                    return await asyncFn();
+                } finally {
+                    map.delete(key);
+                }
+            })();
+            map.set(key, promise);
+            return promise;
+        },
+        [],
+    );
+
+    const nextRequestId = useCallback(
+        (category: string, scope: InflightScope = "regular"): number => {
+            const map = getReqIdMap(scope);
+            const next = (map.get(category) || 0) + 1;
+            map.set(category, next);
+            return next;
+        },
+        [],
+    );
+
+    const isCurrentRequest = useCallback(
+        (
+            category: string,
+            id: number,
+            scope: InflightScope = "regular",
+        ): boolean => {
+            return getReqIdMap(scope).get(category) === id;
+        },
+        [],
+    );
+
+    const clearInflight = useCallback((category?: string): void => {
+        if (!category) {
+            inflightRef.current.clear();
+            inflightSystemRef.current.clear();
+            lastReqIdRef.current.clear();
+            lastSystemReqIdRef.current.clear();
+            return;
+        }
+        const regularPrefix = `${category}::`;
+        const systemKey = `system.${category}`;
+        for (const key of Array.from(inflightRef.current.keys())) {
+            if (key.startsWith(regularPrefix)) inflightRef.current.delete(key);
+        }
+        if (inflightSystemRef.current.has(systemKey)) {
+            inflightSystemRef.current.delete(systemKey);
+        }
+        lastReqIdRef.current.delete(category);
+        lastSystemReqIdRef.current.delete(category);
+    }, []);
+
+    const clearInflightKey = useCallback((key: string): void => {
+        inflightRef.current.delete(key);
+        inflightSystemRef.current.delete(key);
+    }, []);
+
+    return {
+        deduplicateOrRun,
+        nextRequestId,
+        isCurrentRequest,
+        clearInflight,
+        clearInflightKey,
+    };
+}
