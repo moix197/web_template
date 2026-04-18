@@ -3326,6 +3326,16 @@ Retrieve data with automatic access control and visibility filtering.
 }
 ```
 
+**Internal module: `apps/base-app/src/app/api/getData/fetchers.ts`**
+
+The route's auth, context, and per-category fetcher logic lives in a shared module so that other endpoints (e.g., the upcoming `/api/getBulkData`) can reuse the exact same code path without drift. Public exports:
+
+- `resolveAuth(req, params)` — runs `requireUserWithRole` with `action: "read"` and `category:read` permission (skipped for `SKIPPED_CATEGORIES`). Returns `{ userToken, userTenant }`.
+- `resolveContext(params, userTenant, userToken)` — resolves `cfgForCat`, per-role `readAllowed`, visibility context, filter query + sort, and applies `buildDataScopeFilter`.
+- `DATA_FETCHERS` — strategy map of per-category overrides (`roles`, `tenants`, `subscriptions`, `checkoutSessions`, `fileSystem`). Falls through to `fetchDefault`.
+- `applyArrayFiltering(data, category, parentItemId, parentCategory, configs)` — opt-in post-fetch nested-array filtering based on the parent config's `forms.update.related[].arrayFilter`.
+- `fetchCategoryData({ category, data?, activeTenantId, filters, parentItemId?, parentCategory?, userToken, userTenant })` — orchestrator. Caller must pre-resolve `userToken`/`userTenant` (bulk endpoint resolves once and fans out). Returns `{ value, allowed, message }` with `allowed: false` when `readAllowed` is empty for the category.
+
 #### POST `/api/create`
 
 Create new items with lifecycle hooks and access mirroring.
