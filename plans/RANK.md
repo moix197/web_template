@@ -1,6 +1,6 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-04-16
+> Last updated: 2026-04-17
 
 ## Already Done / Not Actionable
 
@@ -23,6 +23,7 @@
 | **DONE_PRE_LAUNCH_INDEX_MIGRATION** | **All 4 phases done** — Interest compound-index reorder (tenantId-first), Invites TTL fix, Notification dedup contract documented, index regression tests. Landed before PAYMENTS_CONSOLIDATION as planned. |
 | **DONE_GENERAL_STATUS_UPDATE** | **All 9 phases done** — Phase 5 landed via PAYMENTS_CONSOLIDATION Phase 5; Phase 9 closed as no-op (Books.isActive left in place since the model is unused). Status-standardization initiative fully closed. |
 | **DONE_PAYMENTS_CONSOLIDATION** | **All 6 phases done** — webhook event idempotency + CheckoutSession indexes, subscription activation race fix + unhandled lifecycle events, P1 invert lookup, refund flow, payment status standardization, test refresh + manual sandbox E2E (all 5 run-book steps passed on 2026-04-16). |
+| **DONE_PWA_INSTALLABLE_APP** | **All 5 phases done** — viewport + iOS tags, icon set, web app manifest (`display: standalone`), install-prompt banner with iOS Share hint (`usePwaInstallPrompt` + `PwaInstallBanner`), Lighthouse audit + README. Install dismissal scoped per userTenant. Completed 2026-04-17. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -87,6 +88,10 @@
 8-11. Integration test loose ends, audit logs, MCP enhancements, Calendar integration
 
 ---
+
+## Changes in this update (2026-04-17)
+
+- **PWA_INSTALLABLE_APP fully done** — all 5 phases shipped (viewport + iOS meta, icon set, web app manifest, install-prompt banner with iOS Share-icon hint, Lighthouse audit + README). Install dismissal scoped per userTenant. Renamed to `DONE_PWA_INSTALLABLE_APP.md` and added to Already Done.
 
 ## Changes in this update (2026-04-16)
 
