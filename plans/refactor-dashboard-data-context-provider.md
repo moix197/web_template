@@ -427,47 +427,32 @@ Without step 1, a response for the old tenant can arrive after the scope switch 
 
 **Barrel exports:** `useScopeManager` internal.
 
+**Accepted deviation from plan signature (recorded in code review):** `statusManager.resetAll()` is used in place of per-category `SCOPE_RESET` dispatches — carries forward the Phase 4 deviation. `resetAll()` wipes the full status map in one pass, covering filtered/variant keys that cannot be enumerated from `categoryNames` alone. Documented in `useScopeManager.ts` (lines 21–32) and in the "cross-scope safety" test.
+
 **Steps:**
-- [ ] Create `hooks/useScopeManager.ts` — move three effects + refs/state; accept `inflightManager` in params
-- [ ] Wire scope change cleanup: `clearInflight()` → cache clear → `SCOPE_RESET` dispatch
-- [ ] Update provider: remove moved effects/refs/state; call `useScopeManager({ ...cacheManager, ...inflightManager, ...statusManager })`
-- [ ] Write `__tests__/useScopeManager.test.ts`:
-  ```typescript
-  describe("useScopeManager", () => {
-    it("clears non-preserved categories when scopeKey changes", () => { ... });
-    it("preserves 'users' and 'tenants' data on scope change", () => { ... });
-    it("resets activeUserTenant to null on scope change", () => { ... });
-    it("fetches activeUserTenant when userId and activeTenantId are set", () => { ... });
-    it("skips refetch if same userId+activeTenantId combo already fetched", () => { ... });
-    it("calls onTenantsReady once per scope when tenant data arrives", () => { ... });
-    it("does not call onTenantsReady again for same scopeKey", () => { ... });
-    it("calls inflightManager.clearInflight on scope change", () => {
-      // DI-mock inflightManager → change scopeKey → assert clearInflight called
-    });
-    it("dispatches SCOPE_RESET for every category on scope change", () => { ... });
-    it("stale in-flight response after scope change does not write to cache", () => {
-      // Start fetch on scope A → trigger scope change → resolve fetch → assert cache A untouched
-    });
-  });
-  ```
-- [ ] Run `npx vitest run`
+- [x] Create `hooks/useScopeManager.ts` — move three effects + refs/state; accept `inflightManager` in params
+- [x] Wire scope change cleanup: `clearInflight()` → cache clear → `resetAll()` (see deviation note above)
+- [x] Update provider: remove moved effects/refs/state; call `useScopeManager({ ...cacheManager, ...inflightManager, ...statusManager })`
+- [x] Write `__tests__/useScopeManager.test.ts` — 15 tests covering all plan scenarios plus safety variants; call-ordering assertion replaces the "stale in-flight response" narrative test (the stale-write drop end-to-end requires Phase 8's `isCurrentRequest` write-path guard)
+- [x] Run `npx vitest run`
 
 **Verification:**
-- [ ] `npx vitest run` passes — all scope tests green
-- [ ] Scope-change triple wiring (`clearInflight` + cache clear + `SCOPE_RESET`) confirmed present in provider
-- [ ] "Stale response after scope change" test case present and passing
-- [ ] Consumer-count audit matches Phase 1 baseline
-- [ ] Manual: switch tenants — non-preserved categories clear, preserved retain
-- [ ] Manual: `activeUserTenant` populates after tenant switch
-- [ ] Manual: `RealtimeDashboardBrige.tsx` cache mutations still work
-- [ ] Manual: `prefetchDashboardData.ts` still works with unchanged `getAllItems` signature
+- [x] `npx vitest run` passes — 106 tests, 15 new for useScopeManager
+- [x] Scope-change triple wiring (`clearInflight` + `resetOnScopeChange` + `resetAll`) confirmed present in `useScopeManager`; ordering asserted in test
+- [x] "Cross-scope safety" test case present — asserts `clearInflight` runs first
+- [x] Consumer-count audit matches Phase 1 baseline (42/119)
+- [x] `tsc --noEmit` baseline unchanged at 136 lines
+- [x] Manual: switch tenants — non-preserved categories clear, preserved retain
+- [x] Manual: `activeUserTenant` populates after tenant switch
+- [x] Manual: `RealtimeDashboardBrige.tsx` cache mutations still work
+- [x] Manual: `prefetchDashboardData.ts` still works with unchanged `getAllItems` signature
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): extract useScopeManager and wire scope-change cleanup`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase — verdict CLEAN, no must-fix / should-fix items
+- [x] Documentation updated (`packages/base-dashboard/README.md` — Phase 5 hook + scope-cleanup ordering diagram)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `refactor(dashboard): extract useScopeManager and wire scope-change cleanup` (ba2ddce)
+- [x] Phase marked complete
 
 ---
 
