@@ -10,5 +10,6 @@ export * from "./src/providers/DashboardDataContextProvider";
 export * from "./src/hooks/useDashboardData";
 export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
+export * from "./src/hooks/useBulkFetch";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";

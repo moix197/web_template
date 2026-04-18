@@ -65,6 +65,7 @@ describe("DashboardContextValue", () => {
             removeItemFromFrontData: () => undefined,
             clearCategoryCache: () => undefined,
             getCategoryStatus: () => ({ phase: "idle" }),
+            bulkFetch: async () => undefined,
         };
         expect(value.isLoading).toBe(false);
         expect(value.system).toEqual({});
@@ -86,6 +87,7 @@ describe("DashboardContextValue", () => {
             removeItemFromFrontData: () => undefined,
             clearCategoryCache: () => undefined,
             getCategoryStatus: () => ({ phase: "idle" }),
+            bulkFetch: async () => undefined,
             tasks: [{ _id: "t1" }],
             anyOtherCategory: null,
         };

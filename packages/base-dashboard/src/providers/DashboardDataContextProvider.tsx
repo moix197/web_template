@@ -12,6 +12,7 @@ import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
 import { useCategoryStatus } from "../hooks/useCategoryStatus";
 import { useScopeManager } from "../hooks/useScopeManager";
+import { useBulkFetch } from "../hooks/useBulkFetch";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -41,10 +42,14 @@ import { useScopeManager } from "../hooks/useScopeManager";
 //   removeItemFromFrontData: (category: string, id: string, isError: boolean) => void;
 //   clearCategoryCache: (category: string) => void;
 //   getCategoryStatus: (key: string) => CategoryStatus;   // Phase 4 — additive
+//   bulkFetch: (requests: Array<{                         // Phase 7 — additive
+//     category: string;
+//     filters?: Record<string, any>;
+//     data?: Record<string, any>;
+//     parentCategory?: string;
+//     parentItemId?: string;
+//   }>) => Promise<void>;
 // }
-//
-// Additive keys introduced by later phases (still backward compatible):
-//   Phase 7 — bulkFetch: (requests: Array<{ category: string; filters?: any }>) => Promise<void>
 // ---------------------------------------------------------------------------
 // The default value is asserted non-null to preserve the pre-Phase-2
 // consumer ergonomics (the previous `createContext<any>(null)` typed the
@@ -390,6 +395,13 @@ function DashboardDataContainer({
         ],
     );
 
+    const bulkFetch = useBulkFetch({
+        activeTenantId,
+        cacheManager,
+        statusManager,
+        inflightManager,
+    });
+
     // clearCategoryCache wraps the cache-manager variant to also clear the
     // inflight entries for the keys that were evicted (preserves pre-
     // extraction behavior — immediate refetch after clear).
@@ -435,6 +447,7 @@ function DashboardDataContainer({
             removeItemFromFrontData,
             clearCategoryCache,
             getCategoryStatus: statusManager.getStatus,
+            bulkFetch,
         };
     }, [
         dataByCategory,
@@ -452,6 +465,7 @@ function DashboardDataContainer({
         removeItemFromFrontData,
         clearCategoryCache,
         statusManager,
+        bulkFetch,
     ]);
 
     return (

@@ -576,12 +576,12 @@ function useBulkFetch(params: {
 **Barrel exports:** `useBulkFetch` IS a public API — export from `packages/base-dashboard/src/index.ts`.
 
 **Steps:**
-- [ ] Create `apps/base-app/src/app/api/getBulkData/route.ts` using shared fetchers from Phase 6
-- [ ] Enforce 20-category cap; validate body `activeTenantId` against session
-- [ ] Normalize per-category permission errors to `"Not authorized"`
-- [ ] Add `// Idempotency N/A — read endpoint` code comment at handler top
-- [ ] Add `// Rate limit: consider IP-based throttling if publicly exposed` comment
-- [ ] Write `__tests__/getBulkData.test.ts`:
+- [x] Create `apps/base-app/src/app/api/getBulkData/route.ts` using shared fetchers from Phase 6
+- [x] Enforce 20-category cap; validate body `activeTenantId` against session
+- [x] Normalize per-category permission errors to `"Not authorized"`
+- [x] Add `// Idempotency N/A — read endpoint` code comment at handler top
+- [x] Add `// Rate limit: consider IP-based throttling if publicly exposed` comment
+- [x] Write `__tests__/getBulkData.test.ts`:
   ```typescript
   describe("POST /api/getBulkData", () => {
     it("returns data for multiple categories in single response", async () => { ... });
@@ -594,8 +594,8 @@ function useBulkFetch(params: {
     it("normalizes permission errors to 'Not authorized' in response body", async () => { ... });
   });
   ```
-- [ ] Create `packages/base-dashboard/src/hooks/useBulkFetch.ts`
-- [ ] Write `__tests__/useBulkFetch.test.ts`:
+- [x] Create `packages/base-dashboard/src/hooks/useBulkFetch.ts`
+- [x] Write `__tests__/useBulkFetch.test.ts`:
   ```typescript
   describe("useBulkFetch", () => {
     it("skips categories already in cache", async () => { ... });
@@ -606,26 +606,26 @@ function useBulkFetch(params: {
     it("uses the same buildCacheKey as useDataFetcher", async () => { ... });
   });
   ```
-- [ ] Add `bulkFetch` to `DashboardDataContextProvider.tsx` context value
-- [ ] Export `useBulkFetch` from barrel
-- [ ] Run `npx vitest run`
+- [x] Add `bulkFetch` to `DashboardDataContextProvider.tsx` context value
+- [x] Export `useBulkFetch` from barrel
+- [x] Run `npx vitest run`
 
 **Verification:**
-- [ ] `npx vitest run` passes — all bulk fetch tests green (backend + frontend)
-- [ ] Cross-tenant rejection test case present and passing
-- [ ] Enumeration cap test case present and passing
-- [ ] Permission error normalization test case present and passing
-- [ ] `requireUserWithRole` called once confirmed in code review
-- [ ] `buildCacheKey` shared with `useDataFetcher` (no separate key builder)
-- [ ] All new functions under 30 lines
-- [ ] `useBulkFetch` exported from barrel
+- [x] `npx vitest run` passes — all bulk fetch tests green (backend + frontend)
+- [x] Cross-tenant rejection test case present and passing
+- [x] Enumeration cap test case present and passing
+- [x] Permission error normalization test case present and passing
+- [x] `requireUserWithRole` called once confirmed in code review
+- [x] `buildCacheKey` shared with `useDataFetcher` (no separate key builder)
+- [x] All new functions under 30 lines
+- [x] `useBulkFetch` exported from barrel
 - [ ] Manual: call `bulkFetch` with 3 categories — Network tab shows single POST
 - [ ] Manual: per-category status transitions visible in React DevTools
 - [ ] Manual: existing `/api/getData` calls still work unchanged
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Documentation updated (see Documentation section)
+- [x] Code-reviewer agent has verified this phase
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(dashboard): add getBulkData API endpoint and useBulkFetch hook`
 - [ ] Phase marked complete
