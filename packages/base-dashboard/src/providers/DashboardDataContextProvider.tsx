@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { createContext } from "react";
-import { getCall } from "@moix197/base-ui";
-import { hasActiveFilters } from "@moix197/helpers";
 import type {
     DashboardContextValue,
     DashboardProps,
-    FetchResult,
-    ParentContext,
 } from "../types/dashboard.types";
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
 import { useCategoryStatus } from "../hooks/useCategoryStatus";
 import { useScopeManager } from "../hooks/useScopeManager";
 import { useBulkFetch } from "../hooks/useBulkFetch";
+import { useDataFetcher } from "../hooks/useDataFetcher";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -77,25 +74,6 @@ function DashboardDataContainer({
     const inflightManager = useInflightManager();
     const statusManager = useCategoryStatus();
 
-    const {
-        dataByCategory,
-        systemDataByCategory,
-        cacheVersion,
-        configObject,
-        dataByCategoryRef,
-        buildCacheKey,
-        setCategoryData,
-        setSystemCategoryData,
-        setFilteredData,
-        getFilteredData,
-        hasFilteredData,
-        getCachedData,
-        updateFrontData,
-        attachItemToFrontData,
-        removeItemFromFrontData,
-        clearCategoryCache: clearCategoryCacheBase,
-    } = cacheManager;
-
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
         [config],
@@ -113,287 +91,14 @@ function DashboardDataContainer({
         onTenantsReady,
     });
 
-    const getSystemItems = useCallback(
-        async (
-            category: string,
-            filters?: any,
-        ): Promise<FetchResult<any[]> | undefined> => {
-            if (!category) return;
-
-            if (Array.isArray(systemDataByCategory[category])) {
-                return {
-                    data: systemDataByCategory[category],
-                    metadata: { allowed: true },
-                };
-            }
-
-            const key = `system.${category}`;
-            return inflightManager.deduplicateOrRun(
-                key,
-                async () => {
-                    const requestId = inflightManager.nextRequestId(
-                        category,
-                        "system",
-                    );
-                    const response = await getCall("/api/global/data", {
-                        category,
-                        filters: filters ? JSON.stringify(filters) : undefined,
-                    });
-
-                    if (
-                        !inflightManager.isCurrentRequest(
-                            category,
-                            requestId,
-                            "system",
-                        )
-                    ) {
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    if (response?.err) {
-                        console.error(
-                            "Error fetching system data:",
-                            response.err?.message || response.err,
-                        );
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    const result = response?.result?.value ?? [];
-                    setSystemCategoryData(category, result);
-                    return { data: result, metadata: { allowed: true } };
-                },
-                "system",
-            );
-        },
-        [systemDataByCategory, setSystemCategoryData, inflightManager],
-    );
-
-    const getAllItems = useCallback(
-        async function getAllItems(
-            category: string,
-            data: any = null,
-            filters: any = null,
-            parentContext?: ParentContext,
-        ): Promise<FetchResult<any[]> | undefined> {
-            if (
-                !category ||
-                (!preserveCategories.includes(category) && !activeTenantId)
-            )
-                return { data: [], metadata: { allowed: false } };
-
-            const mergedFilters = {
-                ...(data && typeof data === "object" ? data : {}),
-                ...filters,
-            };
-
-            if (category.startsWith("system.")) {
-                const systemCategory = category.substring(7);
-                return await getSystemItems(systemCategory, mergedFilters);
-            }
-
-            // Kept for parity with pre-extraction imports; Phase 8 will
-            // decide whether to thread it through the main-vs-filtered
-            // cache routing (changes cache semantics for sort-only queries).
-            void hasActiveFilters(mergedFilters);
-
-            const hasAnyParams = Object.keys(mergedFilters).length > 0;
-            const key = buildCacheKey(category, mergedFilters);
-
-            if (hasAnyParams && hasFilteredData(key)) {
-                return {
-                    data: getFilteredData(key),
-                    metadata: { allowed: true },
-                };
-            }
-
-            const cached = Array.isArray(dataByCategoryRef.current?.[category])
-                ? dataByCategoryRef.current[category]
-                : null;
-            if (cached && !hasAnyParams) {
-                return { data: cached, metadata: { allowed: true } };
-            }
-
-            return inflightManager.deduplicateOrRun(key, async () => {
-                const currentReqId = inflightManager.nextRequestId(category);
-                const reqId = String(currentReqId);
-                statusManager.dispatch(key, {
-                    type: "FETCH_START",
-                    reqId,
-                });
-                try {
-                    const requestParams: any = {
-                        category,
-                        activeTenantId: activeTenantId ? activeTenantId : null,
-                    };
-                    if (parentContext?.parentCategory) {
-                        requestParams.parentCategory =
-                            parentContext.parentCategory;
-                    }
-                    if (parentContext?.parentItemId) {
-                        requestParams.parentItemId = parentContext.parentItemId;
-                    }
-                    if (Object.keys(mergedFilters).length > 0)
-                        requestParams.filters = JSON.stringify(mergedFilters);
-
-                    const response = await getCall(
-                        "/api/getData",
-                        requestParams,
-                    );
-
-                    if (!inflightManager.isCurrentRequest(category, currentReqId)) {
-                        statusManager.dispatch(key, {
-                            type: "FETCH_ERROR",
-                            reqId,
-                            error: "superseded",
-                        });
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    if (response?.err) {
-                        const message =
-                            response.err?.message ||
-                            String(response.err);
-                        console.error("Error fetching data:", message);
-                        statusManager.dispatch(key, {
-                            type: "FETCH_ERROR",
-                            reqId,
-                            error: message,
-                        });
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    const result = response?.result?.value ?? [];
-                    const allowed = response?.result?.allowed ?? true;
-
-                    if (!hasAnyParams) {
-                        setCategoryData(category, result);
-                    } else {
-                        setFilteredData(key, result);
-                    }
-
-                    statusManager.dispatch(key, {
-                        type: "FETCH_SUCCESS",
-                        reqId,
-                    });
-                    return { data: result, metadata: { allowed } };
-                } catch (error) {
-                    const message =
-                        error instanceof Error ? error.message : String(error);
-                    statusManager.dispatch(key, {
-                        type: "FETCH_ERROR",
-                        reqId,
-                        error: message,
-                    });
-                    throw error;
-                }
-            });
-        },
-        [
-            activeTenantId,
-            preserveCategories,
-            setCategoryData,
-            setFilteredData,
-            getFilteredData,
-            hasFilteredData,
-            buildCacheKey,
-            dataByCategoryRef,
-            inflightManager,
-            statusManager,
-            getSystemItems,
-        ],
-    );
-
-    const getAssignedItems = useCallback(
-        async function getAssignedItems(
-            category: string,
-            filters: any = null,
-        ): Promise<FetchResult<any[]> | undefined> {
-            if (!category || !activeTenantId) return;
-
-            const key = buildCacheKey(category, filters, "assigned");
-
-            if (hasFilteredData(key)) {
-                return {
-                    data: getFilteredData(key),
-                    metadata: { allowed: true },
-                };
-            }
-
-            return inflightManager.deduplicateOrRun(key, async () => {
-                const currentReqId = inflightManager.nextRequestId(category);
-                const reqId = String(currentReqId);
-                statusManager.dispatch(key, {
-                    type: "FETCH_START",
-                    reqId,
-                });
-                try {
-                    const requestParams: any = {
-                        category,
-                        activeTenantId,
-                    };
-                    if (filters && Object.keys(filters).length > 0)
-                        requestParams.filters = JSON.stringify(filters);
-
-                    const response = await getCall(
-                        "/api/getAssignedItems",
-                        requestParams,
-                    );
-
-                    if (!inflightManager.isCurrentRequest(category, currentReqId)) {
-                        statusManager.dispatch(key, {
-                            type: "FETCH_ERROR",
-                            reqId,
-                            error: "superseded",
-                        });
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    if (response?.err) {
-                        const message =
-                            response.err?.message || String(response.err);
-                        console.error(
-                            "Error fetching assigned items:",
-                            response.err,
-                        );
-                        statusManager.dispatch(key, {
-                            type: "FETCH_ERROR",
-                            reqId,
-                            error: message,
-                        });
-                        return { data: [], metadata: { allowed: false } };
-                    }
-
-                    const result = response?.result?.value ?? [];
-                    const allowed = response?.result?.allowed ?? true;
-
-                    setFilteredData(key, result);
-                    statusManager.dispatch(key, {
-                        type: "FETCH_SUCCESS",
-                        reqId,
-                    });
-                    return { data: result, metadata: { allowed } };
-                } catch (error) {
-                    const message =
-                        error instanceof Error ? error.message : String(error);
-                    statusManager.dispatch(key, {
-                        type: "FETCH_ERROR",
-                        reqId,
-                        error: message,
-                    });
-                    throw error;
-                }
-            });
-        },
-        [
-            activeTenantId,
-            buildCacheKey,
-            hasFilteredData,
-            getFilteredData,
-            setFilteredData,
-            inflightManager,
-            statusManager,
-        ],
-    );
+    const { getAllItems, getSystemItems, getAssignedItems } = useDataFetcher({
+        activeTenantId,
+        preserveCategories,
+        preloadSystemCategories,
+        cacheManager,
+        inflightManager,
+        statusManager,
+    });
 
     const bulkFetch = useBulkFetch({
         activeTenantId,
@@ -402,71 +107,68 @@ function DashboardDataContainer({
         inflightManager,
     });
 
-    // clearCategoryCache wraps the cache-manager variant to also clear the
-    // inflight entries for the keys that were evicted (preserves pre-
-    // extraction behavior — immediate refetch after clear).
+    // Wraps cache-manager's clearCategoryCache to also evict matching in-
+    // flight entries, preserving the pre-extraction "immediate refetch after
+    // clear" behavior (otherwise a re-issued fetch would dedup against the
+    // stale in-flight promise).
+    const { clearCategoryCache: clearCategoryCacheBase } = cacheManager;
+    const { clearInflightKey } = inflightManager;
     const clearCategoryCache = useCallback(
         (category: string) => {
             const clearedKeys = clearCategoryCacheBase(category);
             for (const key of clearedKeys) {
-                inflightManager.clearInflightKey(key);
+                clearInflightKey(key);
             }
         },
-        [clearCategoryCacheBase, inflightManager],
+        [clearCategoryCacheBase, clearInflightKey],
     );
 
-    useEffect(() => {
-        if (!Array.isArray(preloadSystemCategories)) return;
-        preloadSystemCategories.forEach((categoryName) => {
-            getSystemItems(categoryName);
-        });
-    }, [preloadSystemCategories, getSystemItems]);
-
-    // `isLoading` is derived every render from `statusManager.isAnyLoading()`.
-    // `statusManager` exposes a stable identity (refs-only) whose callbacks
-    // re-read the internal map, so including it in the dep array is enough
-    // to recompute when any category's phase flips — the state-version
-    // counter bumped inside `dispatch` forces the re-render that triggers
-    // this memo recompute.
+    // `isLoading` must be derived as a boolean primitive *before* the
+    // `useMemo` below — passing `statusManager.isAnyLoading` as a function
+    // ref in the dep array would pin the memo (identity never changes) and
+    // the context value would not recompute when loading flips. The
+    // setVersion bump inside `dispatch` forces the parent re-render that
+    // triggers this recompute.
     const isLoading = statusManager.isAnyLoading();
 
-    const ctxValue = useMemo<DashboardContextValue>(() => {
-        return {
-            ...dataByCategory,
-            system: { ...systemDataByCategory },
-            config: configObject,
+    const ctxValue = useMemo<DashboardContextValue>(
+        () => ({
+            ...cacheManager.dataByCategory,
+            system: { ...cacheManager.systemDataByCategory },
+            config: cacheManager.configObject,
             isLoading,
-            cacheVersion,
+            cacheVersion: cacheManager.cacheVersion,
             activeUserTenant,
             getAllItems,
             getSystemItems,
             getAssignedItems,
-            getCachedData,
-            updateFrontData,
-            attachItemToFrontData,
-            removeItemFromFrontData,
+            getCachedData: cacheManager.getCachedData,
+            updateFrontData: cacheManager.updateFrontData,
+            attachItemToFrontData: cacheManager.attachItemToFrontData,
+            removeItemFromFrontData: cacheManager.removeItemFromFrontData,
             clearCategoryCache,
             getCategoryStatus: statusManager.getStatus,
             bulkFetch,
-        };
-    }, [
-        dataByCategory,
-        systemDataByCategory,
-        configObject,
-        isLoading,
-        cacheVersion,
-        activeUserTenant,
-        getAllItems,
-        getSystemItems,
-        getAssignedItems,
-        getCachedData,
-        updateFrontData,
-        attachItemToFrontData,
-        removeItemFromFrontData,
-        clearCategoryCache,
-        statusManager,
-        bulkFetch,
-    ]);
+        }),
+        [
+            cacheManager.dataByCategory,
+            cacheManager.systemDataByCategory,
+            cacheManager.configObject,
+            cacheManager.cacheVersion,
+            cacheManager.getCachedData,
+            cacheManager.updateFrontData,
+            cacheManager.attachItemToFrontData,
+            cacheManager.removeItemFromFrontData,
+            isLoading,
+            activeUserTenant,
+            getAllItems,
+            getSystemItems,
+            getAssignedItems,
+            clearCategoryCache,
+            statusManager.getStatus,
+            bulkFetch,
+        ],
+    );
 
     return (
         <DashboardDataContext.Provider value={ctxValue}>
