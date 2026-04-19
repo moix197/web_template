@@ -60,7 +60,7 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
-This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives; Phase 4 adds per-category status; Phase 5 extracts scope and tenant management (below); Phases 6–8 add bulk-fetch, the data fetcher, and the `bulkFetch` / `getCategoryStatus` public APIs.
+This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives; Phase 4 adds per-category status; Phase 5 extracts scope and tenant management (below); Phase 6 extracts the shared auth/fetcher layer used by `/api/getData` and `/api/getBulkData`; Phase 7 adds `useBulkFetch` + the `bulkFetch` context method; Phase 8 extracts `useDataFetcher` and collapses the provider to a ~190-line composition with a double-guard on every cache-write path.
 
 Current public exports:
 
@@ -125,18 +125,19 @@ POST /api/getBulkData
 - On error, `FETCH_ERROR` is dispatched per category with the normalized message; cache is never written.
 - Cache keys come from the shared `buildCacheKey` utility so a single-category fetch after `bulkFetch` sees the populated cache and short-circuits.
 
-### Internal hooks (Phase 3 / 4 / 5 — not exported from the package barrel)
+### Internal hooks (Phase 3 / 4 / 5 / 8 — not exported from the package barrel)
 
-Phases 3–5 extracted the cache, request-deduplication, per-category status, and scope/tenant primitives into four focused hooks used by the provider. They are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
+Phases 3–5 extracted the cache, request-deduplication, per-category status, and scope/tenant primitives into four focused hooks used by the provider. Phase 8 adds `useDataFetcher`, which owns the three data fetchers and the preload-system-categories effect. All five are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
 
 - `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` consumed by `useScopeManager`.
 - `useInflightManager()` — owns the regular and system inflight `Map`s plus the per-category `lastReqId` counters used by the race-condition guards. Exposes `deduplicateOrRun(key, fn, scope?)`, `nextRequestId(category, scope?)`, `isCurrentRequest(category, id, scope?)`, `clearInflight(category?)` (resets `lastReqId` for the cleared category so the race-guard starts fresh), and `clearInflightKey(key)` for single-key eviction driven by `clearCategoryCache`. `clearInflightKey` is intentionally cross-scope — regular and system cache keys use distinct namespaces so a delete against the other map is a safe no-op.
 - `useCategoryStatus()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — consumed by `useScopeManager`). `getNextState` is exported alongside the hook for pure-function testing.
 - `useScopeManager({ scopeKey, activeTenantId, userId, categoryNames, preserveCategories, cacheManager, statusManager, inflightManager, onTenantsReady? })` — owns scope-change cleanup and the `activeUserTenant` side-effect. On every `scopeKey` transition it runs three calls **in order**: (1) `inflightManager.clearInflight()` abandons all in-flight requests for the prior scope, (2) `cacheManager.resetOnScopeChange(preserveCategories)` drops non-preserved category data while preserving `users` / `tenants`, (3) `statusManager.resetAll()` resets the status map. Step (1) must run first — without it, a response for the old tenant can arrive after the switch and write data into the new tenant's cache (cross-tenant leak, not just a correctness issue). Returns `{ activeUserTenant }`; the hook fetches it from `/api/getData` whenever `userId + activeTenantId` change, dedupes same-pair rerenders via an internal ref, and clears the state when either input goes undefined. `onTenantsReady` fires once per `scopeKey` when the `tenants` category's data is present.
+- `useDataFetcher({ activeTenantId, preserveCategories, preloadSystemCategories, cacheManager, inflightManager, statusManager })` — owns the three data fetchers (`getAllItems`, `getSystemItems`, `getAssignedItems`) and the preload-system-categories effect that fires once per `preloadSystemCategories` change. Each fetcher delegates to an out-of-component helper (`fetchSystemCategory`, `runGetAllFetch`, `runAssignedFetch`) so the `useCallback` body stays declarative and the pure helpers can be unit-tested in isolation. Reads the stable `buildCacheKey` from `useCacheManager` so dedup keys match `useBulkFetch` exactly.
 
 #### Architecture — scope-change cleanup ordering
 
-The provider composes these four hooks; `useScopeManager` is the cross-cutting coordinator that wires the security invariant on scope transitions:
+The provider composes these five hooks; `useScopeManager` is the cross-cutting coordinator that wires the security invariant on scope transitions:
 
 ```
 scopeKey change detected
@@ -146,6 +147,48 @@ scopeKey change detected
 ```
 
 The ordering is an explicit test assertion (`useScopeManager.test.ts` → "cross-scope safety"). Phase 8 adds a matching `isCurrentRequest()` double-guard on the fetcher's cache-write path so stale responses resolving after step (1) are also dropped at write time.
+
+#### Thin provider composition (Phase 8)
+
+The provider file `src/providers/DashboardDataContextProvider.tsx` is **190 lines** of pure composition — it owns no fetch, cache, or status state of its own. It wires the five hooks into a single stable context value:
+
+```
+DashboardDataContainer(props)
+  ├─ cacheManager     = useCacheManager(config.categories, activeTenantId)
+  ├─ inflightManager  = useInflightManager()
+  ├─ statusManager    = useCategoryStatus()
+  ├─ useScopeManager({ scopeKey, ..., cacheManager, statusManager, inflightManager })
+  │     → { activeUserTenant }
+  ├─ useDataFetcher({ activeTenantId, ..., cacheManager, inflightManager, statusManager })
+  │     → { getAllItems, getSystemItems, getAssignedItems }
+  ├─ useBulkFetch({ activeTenantId, cacheManager, statusManager, inflightManager })
+  │     → bulkFetch
+  ├─ clearCategoryCache = useCallback(wraps cacheManager.clearCategoryCache,
+  │                       also evicts matching inflight keys)
+  ├─ isLoading = statusManager.isAnyLoading()    // boolean primitive, NOT a ref
+  └─ ctxValue  = useMemo(shape from CONTEXT_SHAPE_SNAPSHOT, [explicit deps])
+```
+
+Implementation invariants enforced at this boundary (see `CONTEXT_SHAPE_SNAPSHOT` at the top of the provider file):
+
+- **`isLoading` is derived as a boolean primitive before `useMemo`.** Passing `statusManager.isAnyLoading` as a function reference in the dep array would pin the memo (identity never changes) and the context value would not recompute when loading flips.
+- **Every function placed in the ctx value is `useCallback`-wrapped in its origin hook** with explicit deps, and every callback appears by name in the provider's memo dep array. Zero `[/* deps */]` placeholders anywhere in the composition.
+- **`clearCategoryCache` is wrapped at the provider layer**, not in `useCacheManager`. The provider's wrapper evicts matching inflight-map entries after the cache clear so a re-issued fetch doesn't dedupe against the stale inflight promise (pre-extraction "clear then refetch" behavior preserved).
+
+#### Double-guard pattern (Phase 8)
+
+`useDataFetcher` applies a two-stage guard to every cache-write path so a stale response resolving after a scope change or `INVALIDATE` dispatch can never write into the wrong cache slot.
+
+- **Guard 1 — `useCategoryStatus` reducer** (added in Phase 4): `dispatch(key, { type: "FETCH_SUCCESS", reqId })` is silently dropped when the action's `reqId` does not match the current loading `reqId` or when the current phase is `invalidated`. Prevents a stale success from flipping the status machine back into `success`.
+- **Guard 2 — explicit `isCurrentRequest()` check** (added in Phase 8, before every `setCategoryData` / `setSystemCategoryData` / `setFilteredData` call): compares the fetcher's captured `reqId` against `inflightManager.lastReqId[category]`. If superseded, the fetcher returns `{ data: [], metadata: { allowed: false } }` and dispatches `FETCH_ERROR{ error: "superseded" }` instead of writing. The matching error-path guard in the `catch` block blocks a stale rejection from dispatching `FETCH_ERROR` over the current request's state.
+
+Guard 1 alone is insufficient: the reducer only blocks the status dispatch — it does not block the cache write. Guard 2 alone would leave the status machine in `loading` forever on stale responses. Both are required. Coverage: `__tests__/DashboardDataContainer.integration.test.tsx` → "stale response after scope change does NOT write to new-scope cache".
+
+### Integration test — `DashboardDataContainer.integration.test.tsx`
+
+Phase 8 adds the first full-provider integration test (`src/__tests__/DashboardDataContainer.integration.test.tsx`, 13 scenarios). It renders the real `DashboardDataContainer` with a test `useContext` consumer, mocks `@moix197/base-ui` at module scope (`getCall`, `postCall`, `mergeObjects`), and asserts on observable context behavior — cache hits, scope-change eviction, status transitions, concurrent fetches, the stale-response double-guard, `clearCategoryCache` → refetch, and `bulkFetch` integration. It is the contract test for the Phase 2 `CONTEXT_SHAPE_SNAPSHOT` — every key documented there is asserted present.
+
+`packages/base-dashboard/vitest.config.ts` sets `esbuild: { jsx: "automatic" }` so JSX in the provider compiles under vitest without an explicit `import React` (the Next.js build uses the automatic runtime, and the provider source intentionally does not import React).
 
 ### Utilities
 
