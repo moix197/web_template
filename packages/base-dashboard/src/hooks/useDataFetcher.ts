@@ -450,7 +450,7 @@ function applyAssignedResponse(
     }
     if (response?.err) {
         const message = response.err?.message || String(response.err);
-        console.error("Error fetching assigned items:", response.err);
+        console.error("Error fetching assigned items:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
         return { data: [], metadata: { allowed: false } };
     }

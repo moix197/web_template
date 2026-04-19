@@ -39,13 +39,17 @@ export async function getBulkDataRoute(req: Request): Promise<any> {
     // session-resolved userTenant.tenantId is the authoritative tenantId —
     // body.activeTenantId is only accepted after it matches this value.
     //
-    // Per-category `${cat}:read` is NOT required here (requiredPermissions: [])
-    // because the bulk request spans many categories. The second layer of
-    // defense is `allowedFieldsForAction` inside `fetchCategoryData`: if a
-    // role has no readable fields for a category, it returns
-    // `{ allowed: false, value: [] }` without issuing a DB query. Categories
-    // served via `fetchSystemCategory` below are public catalogs (plans,
-    // processors) and intentionally do not enforce a per-category permission.
+    // Two-layer permission model — neither path enforces a per-category
+    // `${cat}:read` permission at this top-level call (requiredPermissions: [])
+    // because the bulk request spans many categories and rejecting the whole
+    // batch on one missing permission would defeat the purpose:
+    //   1. Tenant-scoped path (regular categories): `fetchCategoryData` calls
+    //      `allowedFieldsForAction` per category. If the role has no readable
+    //      fields, it returns `{ allowed: false, value: [] }` without issuing
+    //      a DB query. This is the per-category authorization gate.
+    //   2. System path (`system.*` categories): routed to `fetchSystemCategory`
+    //      below, which serves public catalogs (plans, processors) shared
+    //      across all tenants. By design no per-category permission applies.
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         action: "read",

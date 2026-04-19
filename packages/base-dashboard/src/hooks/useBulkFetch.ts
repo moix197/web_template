@@ -17,6 +17,10 @@ import type { InflightManager, InflightScope } from "./useInflightManager";
 //   lives on `cacheManager.systemDataByCategory` so downstream consumers see
 //   it the same way `getSystemItems` would populate it.
 
+// NOTE: `useBulkFetch` does NOT support the assigned-variant fetch path. Cache
+// keys here always resolve to the main/filtered slot (see `planRequest`); the
+// `::assigned::` slot used by `getAssignedItems` is unreachable from bulk.
+// Callers needing assigned data must call `getAssignedItems` directly.
 export type BulkFetchRequest = {
     category: string;
     filters?: Record<string, any>;
@@ -163,6 +167,10 @@ function isCached(
     return Array.isArray(cached);
 }
 
+// `filters` and `data` are JSON-stringified here and re-parsed inside
+// `fetchCategoryData` on the backend. Intentional symmetry with
+// `/api/getData`'s URLSearchParams contract — keeps `fetchers.ts` a single
+// code path for both the single-fetch and bulk-fetch entry points.
 async function issueBulkRequest(
     toFetch: PlannedRequest[],
     activeTenantId: string,
