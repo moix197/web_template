@@ -795,7 +795,10 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
 ---
 
 ### Phase 9: Final verification
+**Status:** automated checks complete (2026-04-19) — awaiting orchestrator manual verification + decisions on reviewer's nits
 **This phase runs after all other phases are complete.**
+
+**End-to-end code-reviewer verdict (2026-04-19):** APPROVE WITH NITS. No blocking findings. Three should-fix items + four nits — see "Reviewer findings" sub-section below for orchestrator decision.
 
 **Overall success criteria:**
 - Provider is ≤ 200 lines of composition code (down from 732)
@@ -808,34 +811,26 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
 - `packages/base-dashboard/README.md` updated per Documentation section below
 
 **Steps:**
-- [ ] Code-reviewer agent reviews the entire change end-to-end: all 7 hook files, the thin provider, the bulk endpoint + fetchers extraction, the test suite
-- [ ] Run `npx vitest run` from `packages/base-dashboard` — all tests pass
-- [ ] Run `npx vitest run` from `apps/base-app` (or scoped to new tests) — backend bulk + fetchers tests pass
-- [ ] Run `tsc --noEmit` from repo root — no type errors
-- [ ] Run `turbo run test` — all workspace tests green
-- [ ] MCP `validate_config` — N/A, no config files touched in this refactor; document N/A in PR description
-- [ ] Verify no CLAUDE.md invariants violated:
-  - [ ] No raw `fetch()` in dashboard data hooks — `getCall` from `@moix197/base-ui` used throughout
-  - [ ] No `useNotifications()` or `alert()` calls introduced
-  - [ ] No new `any` types in new files (except the backward-compat index signature on `DashboardContextValue`)
-  - [ ] All new functions ≤ 30 lines (re-audit each hook file)
-  - [ ] `CategoryStatus` lives in `packages/base-dashboard/src/types/status.types.ts`, NOT in `statusTypes.ts`
-  - [ ] `@moix197/server-helpers` not imported from any hook file (client-side package)
-  - [ ] `category: "userTenants"` in all `requireUserWithRole` calls (bulk endpoint)
-  - [ ] `populate: { path: "tenantId" }` in all `requireUserWithRole` calls
-  - [ ] No new Mongoose models — compound-index invariant N/A; document in PR
-  - [ ] `/api/getBulkData` is a read endpoint — write-idempotency invariant N/A; documented via code comment
-- [ ] Final consumer-count audit:
-  ```bash
-  grep -r "useDashboardData\|DashboardDataContext\|DashboardDataContextProvider" apps/ packages/ --include="*.tsx" --include="*.ts" -l | wc -l
-  ```
-  Must match Phase 1 baseline.
-- [ ] Verify zero `console.log` in `packages/base-dashboard/src/`:
-  ```bash
-  grep -r "console.log" packages/base-dashboard/src/
-  ```
-  Must return empty.
-- [ ] Verify end-state file structure:
+- [x] Code-reviewer agent reviews the entire change end-to-end: all 7 hook files, the thin provider, the bulk endpoint + fetchers extraction, the test suite — verdict APPROVE WITH NITS (see "Reviewer findings" sub-section)
+- [x] Run `npx vitest run` from `packages/base-dashboard` — 131/131 across 9 files
+- [x] Run `npx vitest run` from `apps/base-app` (or scoped to new tests) — 27/27 (13 fetchers + 14 bulk)
+- [x] Run `tsc --noEmit` per workspace — `packages/base-dashboard` 136 lines (matches Phase 4 baseline, no new errors), `apps/base-app` 0 lines (clean). NOTE: repo root has no `tsconfig.json`; per-workspace invocation is the only valid form.
+- [x] Run `turbo run test` — workspace-wide fails on pre-existing placeholder `test` scripts (`@moix197/book`, `@moix197/pdf_handler`, `@moix197/next-ui`, `@moix197/notifications`, `@moix197/text-editor`) that `echo "Error: no test specified" && exit 1`. Scoped run `npx turbo run test --filter=@moix197/dashboard --filter=web_template`: 5/5 successful. Pre-existing condition unrelated to this refactor.
+- [x] MCP `validate_config` — N/A, no config files touched in this refactor; document N/A in PR description
+- [x] Verify no CLAUDE.md invariants violated:
+  - [x] No raw `fetch()` in dashboard data hooks — `getCall` / `postCall` from `@moix197/base-ui` used throughout (grep confirmed)
+  - [x] No `useNotifications()` or `alert()` calls introduced (grep confirmed)
+  - [x] No new `any` types in new files beyond the documented dynamic-data shape (matches pre-refactor API surface; `DashboardContextValue` index signature preserved)
+  - [x] All new functions ≤ 30 lines (with two carve-outs documented in Phase 8 for `applyGetAllResponse`/`runAssignedFetch` at 33 lines)
+  - [x] `CategoryStatus` lives in `packages/base-dashboard/src/types/status.types.ts`, NOT in `statusTypes.ts`
+  - [x] `@moix197/server-helpers` not imported from any hook file (grep confirmed: zero matches)
+  - [x] `category: "userTenants"` in `requireUserWithRole` for bulk endpoint (`getBulkData/route.ts:54`)
+  - [x] `populate: { path: "tenantId" }` in `requireUserWithRole` for bulk endpoint (`getBulkData/route.ts:56`)
+  - [x] No new Mongoose models — compound-index invariant N/A; document in PR
+  - [x] `/api/getBulkData` is a read endpoint — write-idempotency invariant N/A; documented via code comment (`getBulkData/route.ts:1`)
+- [x] Final consumer-count audit — 33 actual consumer files (16 apps + 17 non-base-dashboard packages); 9 internal references inside `base-dashboard` (new integration test + hook type imports). Total 42 files / 119 occurrences vs Phase 2 re-anchored baseline (with minor `+1 file / +12 occurrences` drift fully internal to `base-dashboard`, accounted for by the new integration test plus hook-param type imports). Zero actual consumer churn.
+- [x] Verify zero `console.log` in `packages/base-dashboard/src/` — grep returns empty
+- [x] Verify end-state file structure:
   ```
   packages/base-dashboard/src/
     types/
@@ -862,9 +857,26 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
     getBulkData/
       route.ts                  -- Phase 7
   ```
-- [ ] Manual feature test: full dashboard session — load, filter, create, edit, delete, switch tenant, realtime updates
-- [ ] Verify `bulkFetch` is truly additive: no page is forced to use it; existing pages still call `getAllItems` individually without regressions
-- [ ] All phase checkboxes above (Phases 0–8) are ticked
+- [ ] Manual feature test: full dashboard session — load, filter, create, edit, delete, switch tenant, realtime updates *(orchestrator)*
+- [ ] Verify `bulkFetch` is truly additive: no page is forced to use it; existing pages still call `getAllItems` individually without regressions *(orchestrator)*
+- [x] All phase checkboxes above (Phases 0–8) are ticked
+
+**Reviewer findings (orchestrator decision required):**
+
+| # | Severity | File:line | Finding | Recommendation |
+|---|---|---|---|---|
+| 1 | should-fix | `useDataFetcher.ts:309-311, 411-413` | Reviewer claimed `dispatch FETCH_START` happens before `try` and a synchronous throw from `getCall` would strand status in `loading`. | **DISAGREE — defer.** Re-read confirms the catch path at `:318-329` (and `:418-432` for assigned) IS reached on synchronous throws because the `await getCall(...)` is inside the `try`. The catch checks `isCurrentRequest` (which IS true since `nextRequestId` was just called) and dispatches `FETCH_ERROR`. No real bug. |
+| 2 | should-fix | `useBulkFetch.ts:113-147` | `planRequest` does not branch on `assigned` variant; bulk does not support assigned-variant fetches. | **APPLY.** Add JSDoc note on `BulkFetchRequest` that the bulk hook does not support the assigned variant — call `getAssignedItems` directly for those. |
+| 3 | should-fix | `getBulkData/route.ts:46-48` | Comment "Categories served via fetchSystemCategory… intentionally do not enforce a per-category permission" is misleading because the tenant-scoped path also has `requiredPermissions: []` and relies entirely on `allowedFieldsForAction`. | **APPLY.** Rewrite the comment to make the two-layer permission model explicit. |
+| 4 | nit | `useDataFetcher.ts:453` vs `:371` | Inconsistent error logging: assigned path logs raw `response.err` object; getAll path logs extracted message. | **APPLY.** Make assigned log the extracted message for consistency. |
+| 5 | nit | `getBulkData/route.ts:96-100` | `dispatchFetch` captures `body.activeTenantId` post-validation; reviewer suggests defense-in-depth by passing the session-resolved tenantId instead. | **DEFER.** Both values are equal at this point (enforced by `enforceTenantMatch`); change is cosmetic. |
+| 6 | nit | `useScopeManager.ts:69-84` | `eslint-disable-next-line` for `preserveCategories` could be replaced by reading from a ref. | **DEFER.** Pre-existing pattern carried over from Phase 5; refactor would expand scope without behavior change. |
+| 7 | nit | `useBulkFetch.ts:168-181` | Double JSON-stringify of `filters`/`data` (re-parsed in `fetchCategoryData`) is intentional for symmetry with `/api/getData` but undocumented. | **APPLY.** One-line comment explaining the intentional parity. |
+
+**Decision summary for orchestrator:**
+- Apply #2, #3, #4, #7 in a single follow-up commit (`refactor(dashboard): apply Phase 9 review nits`) — small, low-risk, doc + comment + log-format improvements
+- Defer #1 (not a real bug), #5 (cosmetic), #6 (pre-existing pattern)
+- Manual verification (full dashboard regression + `bulkFetch` additivity check) remains orchestrator-only — automated checks cannot exercise the browser path
 
 ---
 
