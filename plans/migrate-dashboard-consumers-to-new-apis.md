@@ -1,173 +1,108 @@
-# Plan: Migrate Dashboard Consumers to `getCategoryStatus` and `bulkFetch`
+# Migrate Dashboard Consumers to `useCategoryStatus` and `bulkFetch`
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
 **Status:** not started
-**Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10)
+**Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
+**Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
 ---
 
 ## Context
 
-Phases 1–9 of the dashboard refactor (branch `refactor/dashboard-data-context-provider`, commit
-`8de105a`) delivered two additive APIs on `DashboardDataContext`:
+Phases 1–9 of the dashboard refactor (commit `8de105a`, merged to `develop`) delivered two purely-additive APIs on `DashboardDataContext`:
 
-1. **`getCategoryStatus(key: string) => CategoryStatus`** — a per-category fetch lifecycle
-   discriminated union backed by the `useCategoryStatus` state machine. Consumers that currently
-   infer loading/empty/error state from data nullness (`data === null`) can now read authoritative
-   phase information instead of guessing.
+1. **`ctx.getCategoryStatus(key: string): CategoryStatus`** — a per-category fetch-lifecycle state machine. `CategoryStatus` is the discriminated union `{ phase: "idle" | "loading" | "success" | "error" | "invalidated" }` defined in `packages/base-dashboard/src/types/status.types.ts`. The `loading` variant carries `startedAt` and `reqId`; the `error` variant carries `error: string` and `failedAt`; the `success` variant carries `updatedAt`.
 
-2. **`bulkFetch([...]) => Promise<void>`** — a single HTTP POST to `/api/getBulkData` (cap: 20
-   categories) that pre-warms the cache for many categories at once. Individual `useDashboardData`
-   calls that follow a `bulkFetch` hit the warm cache with zero additional network requests.
+2. **`ctx.bulkFetch(requests: BulkFetchRequest[]): Promise<void>`** — one POST to `/api/getBulkData` (capped at 20 categories) that pre-warms the cache. Individual `useDashboardData` calls that follow a `bulkFetch` hit the warm cache with zero additional network requests. Already exposed via the public hook `useBulkFetch` in the barrel export. Does NOT support the `assigned` variant by design.
 
-Both APIs are **purely additive**. No existing consumer is forced to change. This plan defines the
-opt-in migration: which consumers should migrate, in what order, and how to verify correctness at
-each step.
+Both APIs are purely additive. No existing consumer is forced to change. This plan defines the opt-in migration: which consumers should change, in what order, and how to verify each step.
 
 ### Why migrate at all?
 
-| Problem today | Additive API that fixes it |
+| Problem today | API that fixes it |
 |---|---|
-| `null` is overloaded as both "loading" and "errored" — UI cannot distinguish the two | `getCategoryStatus` → `phase: "loading"` vs `phase: "error"` |
-| N individual `useDashboardData` calls on one page = N serial or parallel HTTP round-trips | `bulkFetch` collapses them into one POST |
-| `useWidgetData` cannot distinguish "empty results" from "errored fetch" — consumers silently show empty UI on errors | `getCategoryStatus` fixes this distinction |
-| `useRelatedItemsData` drops promise rejections silently (unhandled rejections at lines 105, 173) | Wiring status through the hook surfaces errors |
-| Layouts that fire on every page mount trigger redundant per-category fetches for globally-shared data | `bulkFetch` in shared layouts pre-warms once |
+| `null` is overloaded as "loading" AND "errored" — UI cannot distinguish the two | `getCategoryStatus` → `phase: "loading"` vs `phase: "error"` |
+| `useWidgetData` cannot surface fetch errors — `status: "error"` is defined in `WidgetState` but is unreachable; widgets spin forever on fetch failure | `getCategoryStatus` read inside `useWidgetData` via a separate `useEffect` |
+| `useRelatedItemsData` drops `Promise.all` rejections silently — lines 105 and 173 have no try/catch | Wrap both async functions in try/catch/finally; surface errors as additive return fields |
+| N individual `useDashboardData` calls on high-traffic pages = N parallel HTTP round-trips | `bulkFetch` collapses them into one POST per render cycle |
+| `[itemId]/[[...tab]]/page.tsx` redirects to the category list on both "not found" AND fetch error — errors are silent; user sees a redirect instead of an error message | Status-phase guard: redirect only on `phase === "success"` + item not found |
 
 ---
 
 ## Design Decisions
 
-### Decision 1 — Cache-key ergonomics for `getCategoryStatus`
+### Decision 1 — Why a public `useCategoryStatus` hook rather than exposing `ctx.getCategoryStatus` directly
 
-`ctx.getCategoryStatus(key)` requires the same key that the cache uses internally:
-`buildCacheKey(category, tenantId, filters, variant?)`. Consumers know their `category` and
-`filters`, but they do not know `tenantId` and should not construct cache keys manually.
+`ctx.getCategoryStatus(key: string)` requires the full cache key produced by `buildCacheKey(category, tenantId, filters, variant?)`. Consumers know `category` and `filters`, but they do not know `tenantId` (it lives inside the context) and must never construct cache keys by hand — the key format is an internal implementation detail that can change between refactor phases.
 
-**Decision: expose a `useCategoryStatus(category, filters?)` hook wrapper in
-`packages/base-dashboard/src/hooks/useCategoryStatus.ts`.**
+There are two wrong approaches:
+- **Import `buildCacheKey` directly**: `buildCacheKey` is not exported from `packages/base-dashboard/index.ts` (confirmed by audit). Importing from the non-public path `@moix197/dashboard/src/utils/cacheKeys` leaks internals and creates a coupling that breaks on any refactor of the utility.
+- **Read `ctx.activeUserTenant?.tenantId?._id` and hand-roll the key**: brittle. If the key format ever changes (e.g. adding a `variant` segment), every hand-rolled site drifts silently and returns stale `idle` status instead of the real phase.
 
-Rationale:
-- A hook wrapper reads `activeTenantId` from the context itself (already on `DashboardDataContext`
-  via `activeUserTenant`), so callers never need to know the key format.
-- It is a single call that returns a `CategoryStatus` directly — identical ergonomics to calling
-  `useDashboardData`.
-- An overloaded `getCategoryStatus({ category, filters })` on the context value would still
-  require callers to import `activeTenantId` from somewhere or read it from context themselves.
-  The hook wrapper encapsulates that entirely.
-- The raw `getCategoryStatus(key: string)` remains on the context value for internal hook use
-  (e.g. `useWidgetData`) where the key is already known.
+**Decision: introduce a public `useCategoryStatus(category, filters?, variant?)` consumer hook** that reads `activeTenantId` from context internally and calls `ctx.getCategoryStatus(buildCacheKey(...))`. Consumers call `useCategoryStatus("tasks", filters)` — no key construction, no tenantId wrangling.
 
-**New public hook signature:**
-```typescript
-// packages/base-dashboard/src/hooks/useCategoryStatus.ts (additive export)
-export function useCategoryStatusForCategory(
-    category: string,
-    filters?: Record<string, unknown> | null,
-): CategoryStatus
-```
+**Name collision resolution (Concern 1):** `packages/base-dashboard/src/hooks/useCategoryStatus.ts` currently defines `export function useCategoryStatus(): CategoryStatusManager` — the internal status manager hook consumed only by the provider. TypeScript rejects two `export function` declarations with the same name in the same file. Resolution: **rename the internal hook to `useCategoryStatusManager`** (option a). It returns `CategoryStatusManager`, so the rename is semantically accurate. It is not exported from the barrel (`packages/base-dashboard/index.ts`) — only the provider and its tests import it — making this a safe, contained rename. The public consumer-facing export then takes the clean name `useCategoryStatus`. Every reference in this plan uses these names accordingly.
 
-The hook reads `activeTenantId` from `DashboardDataContext` and calls
-`ctx.getCategoryStatus(buildCacheKey(category, activeTenantId, filters ?? null))`. It is exported
-from `packages/base-dashboard/src/index.ts` as part of the public API.
+### Decision 2 — Preserve `WidgetState` shape; fix the unreachable error branch internally
 
-Name rationale: `useCategoryStatus` is already used as the internal hook that backs the status
-manager. The consumer-facing hook is `useCategoryStatusForCategory` to avoid the name collision.
+The `error` variant of `WidgetState` (`{ status: "error"; error: string }`) is already defined in the type but is unreachable today because `handleData` only fires when the cached data value changes. A fetch that fails without writing to the cache (e.g. network error on an empty slot) never triggers `handleData`, so the widget stays in `{ status: "loading" }` forever.
 
-### Decision 2 — `useWidgetData` backward compatibility
+Fix: add a separate `useEffect` inside `useWidgetData` that reads `getCategoryStatus` directly from context. If the phase is `"error"`, it sets the widget state to `{ status: "error", error: status.error }`. The two effects — data transitions in `handleData`, error transitions in the separate `useEffect` — are deliberately kept separate because they watch different signals.
 
-**Decision: preserve the `WidgetState` return type unchanged. Replace the internal inference
-logic with `getCategoryStatus` lookup.**
+The external `WidgetState` type is unchanged. The three widget components (`RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`) do not need prop or type changes. However, two of them (`StatsWidget`, `UpcomingItemsWidget`) do not render anything meaningful when `status === "error"` — they fall through silently to a zero-value or empty display. A one-liner error fallback is needed in each; `RecentItemsWidget` already handles `status === "error"` correctly (verified from source).
 
-The three widget call sites (`RecentItemsWidget.tsx`, `StatsWidget.tsx`, `UpcomingItemsWidget.tsx`)
-need not change at all. `WidgetState` is a friendlier shape than `CategoryStatus` for widget
-consumers (the `loaded` variant carries the typed `data: any[]`), and preserving it means zero
-diff in the three call sites.
+### Decision 3 — `useRelatedItemsData` error handling is additive; no return-shape break
 
-The internal flaw — `null` data maps to `loading` even when the fetch has errored — is fixed by
-checking `getCategoryStatus` first: if the category status is `phase: "error"`, `useWidgetData`
-returns `{ status: "error", error: status.error }` instead of `{ status: "loading" }`. This is
-the only behavior change, and it is a bug fix.
+Only two call sites consume this hook (`packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx` and `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx`). Adding optional fields to the return type is backward-compatible in TypeScript — existing destructuring patterns continue to work. The two new fields are `mainRelatedError: string | null` and `regularTabError: string | null`.
 
-### Decision 3 — `useRelatedItemsData` return shape
+The two async inner functions (`loadMainRelatedData`, `loadTabData`) are wrapped in independent try/catch/finally blocks so a failure in one group does not affect the other. The outer `Promise.all` in `loadMainRelatedData` wraps all items in that group, so a single item rejection fails the entire main-related group — this is the correct behavior because partial results from a broken `Promise.all` are unreliable.
 
-**Decision: additive optional error fields, not a breaking rewrite.**
+### Decision 4 — Do NOT extract `shouldSkipNestedLoading`; the old plan was wrong
 
-Only two call sites consume this hook. Even so, adding optional error fields costs nothing in
-call-site compatibility (TypeScript optional fields are backward-compatible) and avoids a risky
-rewrite of a 226-line hook mid-plan. The new return shape adds:
+The old draft plan claimed that `shouldSkipNestedLoading` was duplicated between `packages/base-dashboard/src/hooks/useRelatedItemsData.ts` and `packages/forms/src/components/RelatedItemWithList.tsx`. This is false.
 
-```typescript
-mainRelatedError: string | null;   // null = no error
-regularTabError: string | null;
-```
+Audit of `packages/forms/src/components/RelatedItemWithList.tsx`: this is a simple, stateless legacy component that receives `relatedItemsAry` as a prop and renders it directly. It contains no nesting logic, no `shouldSkipNestedLoading` function, and no `useMemo` for skip conditions. The two `RelatedItemWithList.tsx` files are entirely different components serving different purposes:
+- `packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx` — full nested-tabs component with `useRelatedItemsData` and recursive depth control
+- `packages/forms/src/components/RelatedItemWithList.tsx` — stateless legacy renderer, no nesting
 
-The two boolean loading flags (`isLoadingMainRelated`, `isLoadingRegularTab`) are retained as-is.
-A full rewrite to two `CategoryStatus` objects is deferred for a future cleanup plan if call sites
-grow beyond 5.
+There is nothing to extract. This phase is removed entirely from the plan.
 
-Additionally, the unhandled promise rejections at lines 105 and 173 are fixed in this plan by
-wrapping the `Promise.all` callbacks in individual try/catch blocks.
+### Decision 5 — Only two `bulkFetch` adoptions; no layout pre-warming
 
-The `shouldSkipNestedLoading` private function is extracted from the hook and de-duplicated with
-`RelatedItemWithList.tsx:70-93` (which reimplements the same logic). Both sites import the shared
-function from a new `packages/base-dashboard/src/utils/relatedItems.ts` utility.
+The old plan included layout pre-warming as a phase. Audit reveals this is incorrect:
 
-### Decision 4 — Batching granularity
+- `apps/base-app/src/app/dashboard/layout.tsx` calls `useDashboardData("userTenants", ..., false, { userId: session.user.id, tenantId: activeTenant._id })` — this is a **filtered** call. The cache key is `userTenants::<tenantId>::{"tenantId":"...","userId":"..."}`. A `bulkFetch([{ category: "userTenants" }])` with no filters would produce a different cache key (`userTenants::<tenantId>::none`) and therefore would NOT pre-warm the slot that `useDashboardData` reads. Pre-warming would be a no-op that adds a wasted POST.
+- `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` has the same problem: both its calls (`userTenants` with filter, `notifications` with filter `{}`) produce keys that include the filter payload. An unfiltered bulk request would miss both.
 
-**Decision: per-consumer-family batches (not per-page, not one giant PR).**
+Layout pre-warming via `bulkFetch` is structurally incompatible with filtered calls. Do not add it.
 
-The audit identified three consumer families:
-- **Widget hooks** (`useWidgetData` + 3 widget components) — one batch
-- **Layout pre-warming** (`dashboard/layout.tsx` + `[tenantSlug]/layout.tsx`) — one batch
-- **Page-level bulk consumers** (pages with ≥3 calls) — one batch per page
+The two genuine `bulkFetch` candidates (confirmed from audit) are pages with multiple unfiltered or predictably-filtered calls where a single POST saves meaningful round-trips:
+1. `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — 5 calls on mount, three of which (disable-condition categories and `userTenants`) are always unfiltered
+2. `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` — 4 calls, two unconditional, two conditional on props
 
-Per-page batches risk being too small (the change is trivial, the review overhead dominates).
-One giant PR risks making review impractical for a 24-site migration. Consumer-family batches
-strike the right balance: each PR is independently reviewable, and within a family the changes
-are structurally identical.
+The old plan also listed `manage/page.tsx` (2 calls) and `test-paypal-payment/page.tsx` (2 calls) as candidates. Two calls produce one bulk POST in exchange for one `useEffect` + dependency array + conditional guards — the added complexity exceeds the network gain. Both are excluded.
 
-### Decision 5 — Layout pre-warming
+### Decision 6 — `SimpleToggleList.tsx` is not a null-as-loading guard; leave it alone
 
-**Decision: yes, shared layouts should issue a `bulkFetch` to pre-warm common categories.
-Use a one-time guard so re-renders do not re-fire.**
+`packages/forms/src/components/SimpleToggleList.tsx` line 57 renders `availableValues?.length > 0` as a rendering condition, not a loading guard. The component does not show a spinner when `availableValues` is empty — it simply renders nothing. That is intentional empty-state semantics, not a misuse of `null` as a loading signal. Leave this component unchanged.
 
-`dashboard/layout.tsx` fires on every dashboard page mount. Pre-warming `userTenants` once at
-the layout level means every child page gets that data from warm cache — zero extra round-trips.
-The trade-off (low-traffic pages pay for data they do not use) is acceptable because `userTenants`
-is used on nearly every dashboard page and is already fetched by those pages individually. The
-net effect is one earlier fetch rather than additional fetches.
+### Decision 7 — Test scope limited to `packages/base-dashboard`
 
-Implementation: a `useEffect(() => { bulkFetch([...]); }, [])` with an empty dep array fires once
-per layout mount. `useBulkFetch` already skips categories in-flight or cached, so re-mounts from
-hot-reload or Strict Mode double-invoke are safe.
-
-### Decision 6 — Test coverage for `apps/base-app` consumers
-
-**Decision: defer `apps/base-app` consumer tests to a future testing plan. This plan's test
-scope is limited to `packages/base-dashboard`.**
-
-`apps/base-app` gained a vitest config in Phase 6 of the parent plan, so the infrastructure
-exists. However, adding tests for every page-level consumer in `apps/base-app` would more than
-double the size of this plan with diminishing returns: the changes in `apps/base-app` are thin
-wiring calls (`useEffect` + `bulkFetch`), not business logic. The meaningful contract surface —
-`useBulkFetch` correctness, `useCategoryStatusForCategory` key construction, `useWidgetData` error
-branch — is fully testable inside `packages/base-dashboard`. Page-level tests in `apps/base-app`
-are a good follow-up but are explicitly out of scope here.
+`apps/base-app` gained a vitest config in Phase 6 of the parent plan. However, the changes in `apps/base-app` for this plan are thin wiring calls (`useEffect` + `bulkFetch`, status-phase guards) — not business logic. The meaningful contract surface lives in `packages/base-dashboard`. Page-level tests in `apps/base-app` are a follow-up for a dedicated testing plan; they are explicitly out of scope here.
 
 ---
 
 ## Risk: low-medium overall
 
-All changes are opt-in. The context value shape is unchanged. The only behavior changes are:
-1. `useWidgetData` now returns `status: "error"` instead of `status: "loading"` on fetch errors
-   (bug fix — widgets currently show a spinner forever on error).
-2. `useRelatedItemsData` now catches previously-unhandled promise rejections.
-3. Layout pre-warming fires one extra network POST on first load (single bulk fetch, then cached).
+All changes are opt-in or additive. The context value shape is unchanged. Behavior changes are:
 
-No consumer is forced to change. Rollback for any individual phase is a single `git revert` on
-the phase's commit.
+1. `useWidgetData` now returns `{ status: "error" }` on fetch errors instead of keeping the widget in a permanent spinner — this is a bug fix.
+2. `useRelatedItemsData` now catches previously-unhandled promise rejections — bug fix.
+3. The `[itemId]/[[...tab]]/page.tsx` redirect no longer fires on fetch errors — bug fix.
+4. `SelectionGridRelatedWrapper.tsx` now shows error state instead of empty/loading when fetch fails.
+
+No consumer is forced to change. Rollback for any phase is a single `git revert <commit-sha>`.
 
 ---
 
@@ -175,240 +110,328 @@ the phase's commit.
 
 | Risk | Mitigation |
 |---|---|
-| `useCategoryStatusForCategory` key must match `useDataFetcher`'s key exactly, or status reads return stale `idle` | Phase 2 includes a test that verifies key equality between `useCategoryStatusForCategory` and the internal fetcher for the same `(category, tenantId, filters)` tuple |
-| `useWidgetData` error-branch change could expose previously-hidden errors in UI | The `WidgetState.error` variant already exists in the type; widget components already handle it (or will after Phase 3). The bug was silent; now it is visible. |
-| Layout `bulkFetch` fires before `activeTenantId` is resolved (renders `undefined`) | `useBulkFetch` already skips when `activeTenantId` is undefined (from `packages/base-dashboard/src/hooks/useBulkFetch.ts`) — safe no-op |
-| `shouldSkipNestedLoading` de-duplication changes behavior if the two implementations have diverged | Phase 5 requires a line-by-line diff of `useRelatedItemsData.ts:28-44` vs `RelatedItemWithList.tsx:70-93` before extraction |
-| Consumer audit numbers may drift between research time (2026-04-19) and execution time | Phase 1 re-runs the audit script to confirm numbers before any code is written |
-| `apps/base-app` vitest config uses module aliases (`@/`, `@moix197/`) — new test files must replicate the same alias pattern | Existing `apps/base-app/vitest.config.ts` (Phase 6) serves as the template; no new config needed |
-| `bulkFetch` does not support the `assigned` variant — bulk callers that use `getAssignedItems` must NOT be migrated | Phase 1 audit script flags assigned-variant consumers; those are explicitly excluded from migration scope |
-| Tenant switch while a `bulkFetch` is in flight — `useScopeManager` calls `statusManager.resetAll()` and `inflightManager.clearInflight()` on scope change; bulk results arriving after the reset will dispatch `FETCH_ERROR` (stale reqId guard) and be dropped. No cache corruption, but the pre-warm is lost for the new tenant. The layout `useEffect` will not re-fire automatically because its dep array is `[bulkFetch]` and `bulkFetch` identity is stable across tenant switches. | No fix required for this plan. The lost pre-warm means child pages fetch individually on the next tenant — acceptable degradation. Document with a comment at the Phase 5 `useEffect` call site. |
+| `useCategoryStatus` public hook key must exactly match the key `useDataFetcher` stores for the same `(category, tenantId, filters)` tuple — a mismatch returns stale `idle` forever | Phase 2 unit test verifies key equality: the test directly calls `buildCacheKey` with the same inputs used by the fetcher and asserts the hook reads from the same status slot. Phase 7 additionally includes a grep step to confirm the filter object passed to `useCategoryStatus` uses the same field names and value sources as the corresponding `useDashboardData` call in each layout |
+| Internal `useCategoryStatus` rename to `useCategoryStatusManager` — could break the provider or tests that import it | The internal hook is not exported from the barrel. Rename all import sites in the same commit (provider file + test file). `tsc --noEmit` will catch any missed site |
+| `useWidgetData` error-branch change exposes previously-hidden errors in UI | `WidgetState.error` variant already exists in the type; three widget components must handle it; two require a one-liner fallback (added in Phase 3) |
+| `useWidgetData` `filters` dep in the error-detection `useEffect` is reference-unstable if caller passes a new object literal each render | Serialize `filters` in the dep array as `JSON.stringify(filters ?? null)` — see Phase 3 implementation note. Since `setState` with the same value is a no-op in React there is no infinite loop, but serialization makes the dep semantically correct and prevents redundant effect runs |
+| `useRelatedItemsData` outer `Promise.all` catch: one failing item in `showAtMainItems` fails the entire main-related group | This is by design (partial results unreliable); document in a code comment at the catch site |
+| `mainRelatedError resets to null on subsequent successful fetch` test requires re-rendering the hook with `getAllItems` resolving after a prior rejection | Standard React Testing Library pattern with `vi.fn()` DI replacement — achievable without integration infra. Confirmed in Phase 4 |
+| `[category]/page.tsx` `bulkFetch` list is dynamic — must be assembled from the same config-derived source the page already uses; hardcoding would drift from config | Phase 5 step explicitly requires reading from the existing config-derived arrays, not hardcoding category names |
+| `SelectionGridRelatedWrapper.tsx` `bulkFetch` `extraDataFilters` is reference-unstable — a new object literal on every parent render fires the `useEffect` on every render | `useBulkFetch` deduplicates via the cache (no-op when the key is already cached), so no bulk POST loop occurs. The effect still re-runs. Mitigate by serializing `extraDataFilters` in the dep array: `JSON.stringify(componentProps.extraDataFilters ?? null)`. See Phase 5 implementation note |
+| `activeTenantId` source in `SelectionGridRelatedWrapper.tsx` must be confirmed before Phase 5 | Phase 1 includes a step to grep the file for `activeTenantId` and confirm whether it comes from `useContext(DashboardDataContext)` or a separate hook. Phase 5 documents the confirmed source |
+| Phase 7 filter matching — `useCategoryStatus` must receive the same filter object shape that `useDashboardData` uses for the same category | Phase 7 verification includes a grep step comparing filter field names between `useDashboardData` call and `useCategoryStatus` call in each layout, plus the key-equality unit test from Phase 2 covers this contract |
+| `[category]/page.tsx` uses `useContext(DashboardDataContext)` directly (confirmed at lines 101–102) — Phase 5 must use the existing pattern, not introduce a new one | Phase 5 implementation note requires reading the existing context access pattern in the file and following it |
+| Consumer audit numbers may drift between research (2026-04-20) and execution | Phase 1 re-runs the audit grep before any code changes |
+| `bulkFetch` does not support the `assigned` variant — any consumer using `getAssignedItems` must NOT be included in bulk-fetch candidates | Phase 1 audit script flags assigned-variant consumers; `[category]/page.tsx` uses `getAssignedItems` in the assigned view — that fetch is explicitly excluded from the bulk request |
+| Tenant switch while a `bulkFetch` is in flight — `useScopeManager` calls `statusManager.resetAll()` and `inflightManager.clearInflight()`; bulk results arriving after reset dispatch `FETCH_ERROR` (stale reqId guard) and are dropped; the pre-warm is lost for the new tenant | Accepted degradation — child pages fetch individually on the next tenant. Document with a comment at each `bulkFetch` call site |
+| Resolved: `useBulkFetch` is already exported from the barrel but not yet imported by any consumer | No code change needed. A JSDoc note in the README "Performance Patterns" section is the only documentation action required |
+| Resolved: Phase 8 `useEffect` deps include `itemStatus.phase` as a string — re-fires on every phase change | This is the intent: the effect must react to the transition into `"success"`. String dep is correct and stable |
 
 ---
 
-## Consumer Baseline (pre-migration, verified 2026-04-19)
+## Consumer Baseline (pre-migration, verified 2026-04-20)
 
-Re-run at the start of Phase 1 execution to confirm these numbers are still accurate.
+Re-run at the start of Phase 1 execution to confirm numbers are still accurate before any code is written.
 
 ```bash
-grep -rE "useDashboardData" apps/ packages/ \
+# All useDashboardData call sites outside base-dashboard internals
+grep -rn "useDashboardData" apps/ packages/ \
   --include="*.tsx" --include="*.ts" \
   --exclude-dir=dist --exclude-dir=node_modules \
   --exclude-dir=base-dashboard \
-  -l | wc -l
+  | grep -v "\.test\."
 ```
 
-Expected: **11 files**, **24 call sites** (excluding `base-dashboard` internals, tests, dist).
+Expected: **25 call sites** across **13 files** (excluding `base-dashboard` internals, tests, dist).
+
+### Files with null-as-loading patterns (confirmed migration targets)
+
+| File | Line | Pattern | Category |
+|---|---|---|---|
+| `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | 70 | `if (itemId && existingValues === null) router.push(...)` — redirects on null, fires on both not-found AND fetch error | dynamic individual-item |
+| `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | 112–122 | `if (!componentProps.optionsCategory \|\| options === null \|\| !activeSubscription) return <LoadingCont>` | dynamic `optionsCategory`, `extraDataCategory` |
+| `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | 41 | `paypalClientId` derived from `systemMerchantAccounts?.[0]?.credentials?.pp_client_id` — component renders differently when null | `system.merchantAccounts` |
+| `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | 52 | `if (!testPlanId \|\| !testMerchantAccountId) return <LoadingTestData>` | `system.plans`, `system.merchantAccounts` |
+| `apps/base-app/src/app/dashboard/layout.tsx` | 119–128 | `userTenantId` derived from `currentUserTenant?.[0]?._id` — null means no nav context | `userTenants` (filtered) |
+| `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` | 41–55 | same pattern | `userTenants` (filtered), `notifications` |
+
+### Files confirmed NOT needing migration
+
+| File | Line | Reason |
+|---|---|---|
+| `packages/forms/src/components/SimpleToggleList.tsx` | 57 | `availableValues?.length > 0` — intentional empty-state render guard, not null-as-loading |
+| `apps/base-app/src/app/dashboard/page.tsx` | 11 | `invitesData?.length === 0` — empty check, not null-as-loading |
+
+### `bulkFetch` candidates (confirmed, 2 only)
+
+| File | Call count on mount | Categories to bulk-fetch |
+|---|---|---|
+| `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | 5 | 3 disable-condition categories + `userTenants` (all unfiltered); main category excluded when filters/sorting are active |
+| `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | 4 | `system.merchantAccounts` (unconditional), `checkoutSessions` (unconditional, filtered), `optionsCategory` (conditional), `extraDataCategory` (conditional) |
 
 ---
 
 ## Phases
 
 ### Phase 0: Create worktree
+
 **This phase is always first. No exceptions.**
 
-Use the `git-wt` skill to create a worktree for this plan's branch.
-
 **Steps:**
+
 - [ ] Confirm branch name (`refactor/migrate-dashboard-consumers-to-new-apis`) and base ref with the user
-- [ ] Run `git-wt create refactor/migrate-dashboard-consumers-to-new-apis --from main --local`
-- [ ] Verify worktree is active and on the correct branch
+- [ ] Run `git-wt create refactor/migrate-dashboard-consumers-to-new-apis --from develop --local`
+- [ ] Verify the worktree is active and on the correct branch
 
 ---
 
 ### Phase 1: Audit verification pass
+
 **Risk:** none — read-only
-**Success criteria:** Consumer counts confirmed; assigned-variant consumers identified and
-excluded; bulk-fetch candidates ranked; all numbers match or updated in this plan document.
-**Commit message:** `docs(plans): verify consumer audit baseline for migration plan`
+**Success criteria:** Consumer counts confirmed or updated; assigned-variant consumers identified and excluded; bulk-fetch candidates validated; `useBulkFetch` signature confirmed against plan assumptions; `activeTenantId` source in `SelectionGridRelatedWrapper.tsx` documented; no code files changed.
+**Commit message:** `docs(plans): verify consumer audit baseline for dashboard consumer migration`
 
-**Why re-audit instead of trusting the research summary?**
+**Why re-audit?**
 
-The research was done at commit `8de105a`. Code changes between then and plan execution could
-add or remove call sites. Phase 1 confirms the ground truth before any code is written so
-subsequent phases operate on accurate numbers.
+The audit was performed at commit `8de105a`. Code changes between then and execution could add or remove call sites.
+
+**File changes:**
+
+| Action | File | Description |
+|---|---|---|
+| modify | `plans/migrate-dashboard-consumers-to-new-apis.md` | Update Consumer Baseline counts if they differ from research |
 
 **Steps:**
 
-- [ ] Run consumer audit and record results:
+- [ ] Run the consumer audit:
   ```bash
-  # All useDashboardData call sites outside base-dashboard
   grep -rn "useDashboardData" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
     --exclude-dir=dist --exclude-dir=node_modules \
     --exclude-dir=base-dashboard \
     | grep -v "\.test\."
   ```
-- [ ] Run assigned-variant audit (these must NOT be migrated to bulkFetch):
+- [ ] Run the assigned-variant audit (these must NOT be migrated to bulkFetch):
   ```bash
-  grep -rn "getAssignedItems\|assigned.*true\|variant.*assigned" \
+  grep -rn "getAssignedItems\|\"assigned\"\|'assigned'" \
     apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
-    --exclude-dir=dist --exclude-dir=node_modules
+    --exclude-dir=dist --exclude-dir=node_modules \
+    --exclude-dir=base-dashboard
   ```
-- [ ] Confirm or update the two audit tables in the Context section of this plan
-- [ ] Record final counts in this plan under "Consumer Baseline"
-- [ ] Confirm `apps/base-app/vitest.config.ts` still exists and passes `npx vitest run` (from Phase 6 of parent plan)
+- [ ] Confirm `packages/base-dashboard/src/index.ts` does NOT export `buildCacheKey` or the internal `useCategoryStatusManager` hook:
+  ```bash
+  grep -n "buildCacheKey\|useCategoryStatusManager\|useCategoryStatus" packages/base-dashboard/index.ts
+  ```
+  Expected: zero matches for `buildCacheKey` and `useCategoryStatusManager`; zero matches for `useCategoryStatus` (it is not yet exported — Phase 2 adds it).
+- [ ] Confirm `useBulkFetch`, `CategoryStatus`, and `BulkFetchRequest` are exported from the barrel — check `packages/base-dashboard/index.ts`. Also confirm the `useBulkFetch` call signature matches the pattern assumed in Phase 5: `useBulkFetch()` returns a `bulkFetch(requests: BulkFetchRequest[]) => Promise<void>` function (i.e., the hook returns the dispatcher, not the result directly).
+- [ ] Confirm where `activeTenantId` is sourced in `SelectionGridRelatedWrapper.tsx`:
+  ```bash
+  grep -n "activeTenantId\|DashboardDataContext\|useTenantData\|useContext" \
+    packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
+  ```
+  Document the confirmed source here (e.g., `useContext(DashboardDataContext)` — line N) so Phase 5 can use the existing pattern.
+- [ ] Confirm `[category]/page.tsx` uses `useContext(DashboardDataContext)` directly at lines 101–102:
+  ```bash
+  grep -n "useContext\|DashboardDataContext" \
+    "apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx"
+  ```
+- [ ] Update Consumer Baseline numbers in this plan document if the grep counts differ from the research numbers
+- [ ] Record all assigned-variant consumers in a comment here at execution time
 
 **Verification:**
-- [ ] Counts match within ±2 of research baseline (or updated here if they differ more)
+
+- [ ] Grep count is within ±2 of the baseline (or updated here if it differs more)
 - [ ] Assigned-variant consumers explicitly listed and annotated "excluded from bulk migration"
-- [ ] No code files changed
+- [ ] `useBulkFetch` signature confirmed — hook returns dispatcher function, not result
+- [ ] `activeTenantId` source in `SelectionGridRelatedWrapper.tsx` documented with file line number
+- [ ] No code files changed — only this plan file if counts were updated
 
 **Phase review:**
+
 - [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `docs(plans): verify consumer audit baseline for migration plan`
+- [ ] Changes committed: `docs(plans): verify consumer audit baseline for dashboard consumer migration`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 2: Add `useCategoryStatusForCategory` hook
-**Risk:** low — purely additive new export; no existing code changes
-**Success criteria:** New hook exported from barrel; `tsc --noEmit` passes; unit tests cover key
-equality with the internal fetcher.
-**Commit message:** `feat(dashboard): add useCategoryStatusForCategory hook for consumer-facing status reads`
+### Phase 2: Rename internal hook; add public `useCategoryStatus` consumer hook
+
+**Risk:** low — the rename is contained to one file + its import sites (provider + tests); the new export is purely additive.
+**Success criteria:** Internal hook renamed to `useCategoryStatusManager`; new public `useCategoryStatus` exported from barrel; `tsc --noEmit` passes; unit tests cover key equality with the internal fetcher for the same inputs.
+**Commit message:** `feat(dashboard): rename internal hook and add public useCategoryStatus for consumers`
 
 **What this phase delivers:**
 
-A thin public hook that lets consumers call `useCategoryStatusForCategory("tasks", filters)`
-instead of constructing cache keys manually. Internally it reads `activeTenantId` from context
-and delegates to `ctx.getCategoryStatus(buildCacheKey(category, activeTenantId, filters))`.
+1. Renames the existing internal `useCategoryStatus` hook (which returns `CategoryStatusManager`) to `useCategoryStatusManager`. This eliminates the name collision that would otherwise prevent TypeScript from compiling two `export function useCategoryStatus` declarations in the same file.
+2. Adds the new public `useCategoryStatus(category, filters?, variant?)` hook in the same file.
+3. Exports the public hook from the barrel.
 
 **File changes:**
 
-| Action | File | What changes |
+| Action | File | Description |
 |---|---|---|
-| modify | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | Add `useCategoryStatusForCategory` export (≤20 lines) |
-| modify | `packages/base-dashboard/src/index.ts` | Export `useCategoryStatusForCategory` |
-| modify | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Add tests for new hook |
+| modify | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | Rename `useCategoryStatus` → `useCategoryStatusManager` everywhere in this file; add new public `useCategoryStatus` export (≤20 lines) below it |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Update import: `useCategoryStatus` → `useCategoryStatusManager` |
+| modify | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Update import for renamed internal hook; add 7 new tests for the public consumer hook |
+| modify | `packages/base-dashboard/index.ts` | Export the new `useCategoryStatus` hook and confirm `CategoryStatus` type is also exported |
 
-**Implementation:**
+**Implementation (full updated file structure):**
+
 ```typescript
-// packages/base-dashboard/src/hooks/useCategoryStatus.ts (additive)
+// packages/base-dashboard/src/hooks/useCategoryStatus.ts
+
 import { useContext } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
-import type { CategoryStatus } from "../types/status.types";
+import type { CategoryStatus, CategoryStatusManager } from "../types/status.types";
 
+// ─── Internal hook — used only by DashboardDataContextProvider ────────────────
+// Not exported from packages/base-dashboard/index.ts.
+// Returns the full CategoryStatusManager object that the provider stores and
+// exposes as ctx.getCategoryStatus / ctx.getAllStatuses.
+export function useCategoryStatusManager(): CategoryStatusManager {
+    // ... existing implementation unchanged ...
+}
+
+// ─── Public consumer hook ─────────────────────────────────────────────────────
 /**
  * Consumer-facing hook. Returns the current fetch lifecycle phase for a
  * category without requiring callers to construct cache keys or know tenantId.
  *
- * For internal hook use (where the key is already known), call
- * ctx.getCategoryStatus(key) directly.
+ * For internal use where the full cache key is already known, call
+ * ctx.getCategoryStatus(key) directly. This hook is for consumers who know
+ * (category, filters) but not the internal key format.
+ *
+ * @param category - The config category name (e.g. "tasks", "system.plans")
+ * @param filters  - Must be the exact same filter object passed to useDashboardData
+ *                   for the same category — key equality depends on this.
+ * @param variant  - Optional variant segment (e.g. "assigned"); omit for standard fetches
  */
-export function useCategoryStatusForCategory(
+export function useCategoryStatus(
     category: string,
     filters?: Record<string, unknown> | null,
+    variant?: string,
 ): CategoryStatus {
     const ctx = useContext(DashboardDataContext);
     const tenantId = ctx.activeUserTenant?.tenantId?._id ?? null;
-    const key = buildCacheKey(category, tenantId, filters ?? null);
+    const key = buildCacheKey(category, tenantId, filters ?? null, variant);
     return ctx.getCategoryStatus(key);
 }
 ```
 
 **New tests for `useCategoryStatus.test.ts`:**
+
 ```typescript
-describe("useCategoryStatusForCategory", () => {
-    it("returns idle when no fetch has started", () => { ... });
-    it("key matches buildCacheKey(category, activeTenantId, filters)", () => { ... });
+describe("useCategoryStatus (public consumer hook)", () => {
+    it("returns idle when no fetch has started for that category", () => { ... });
+    it("constructs the same key as buildCacheKey(category, activeTenantId, filters) — key equality with internal fetcher", () => { ... });
     it("returns loading phase while fetch is in progress", async () => { ... });
     it("returns success phase after fetch completes", async () => { ... });
     it("returns error phase when fetch fails", async () => { ... });
-    it("handles undefined filters identically to null filters", () => { ... });
+    it("treats undefined filters identically to null filters (both normalize to 'none')", () => { ... });
+    it("includes variant segment in key when variant is provided", () => { ... });
 });
 ```
 
 **Steps:**
-- [ ] Add `useCategoryStatusForCategory` to `hooks/useCategoryStatus.ts`
-- [ ] Export from `packages/base-dashboard/src/index.ts`
-- [ ] Write 6 tests in `useCategoryStatus.test.ts`
+
+- [ ] Rename `useCategoryStatus` → `useCategoryStatusManager` in `packages/base-dashboard/src/hooks/useCategoryStatus.ts` (function declaration + any internal self-references)
+- [ ] Update the import in `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx`: `import { useCategoryStatusManager } from "../hooks/useCategoryStatus"`
+- [ ] Update the import in `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts`
+- [ ] Add the public `useCategoryStatus` export below `useCategoryStatusManager` in the same file
+- [ ] Export `useCategoryStatus` from `packages/base-dashboard/index.ts`
+- [ ] Confirm `CategoryStatus` type is also exported from the barrel (consumers need it for type annotations)
+- [ ] Write 7 new tests in the existing `useCategoryStatus.test.ts`
 - [ ] Run `cd packages/base-dashboard && npx vitest run`
-- [ ] Run `tsc --noEmit` from repo root
+- [ ] Run `npx tsc --noEmit` from repo root
 
 **Verification:**
-- [ ] `npx vitest run` passes — all existing tests + 6 new tests green
-- [ ] `tsc --noEmit` passes (no new errors)
-- [ ] `useCategoryStatusForCategory` exported from barrel — confirm with:
+
+- [ ] `npx vitest run` passes — all existing + 7 new tests green
+- [ ] `npx tsc --noEmit` passes with no new errors
+- [ ] `useCategoryStatus` (public) is exported from the barrel; `useCategoryStatusManager` is NOT:
   ```bash
-  grep "useCategoryStatusForCategory" packages/base-dashboard/src/index.ts
+  grep "useCategoryStatus\|useCategoryStatusManager" packages/base-dashboard/index.ts
   ```
-- [ ] Zero consumer files changed
+  Expected: one match for `useCategoryStatus`; zero for `useCategoryStatusManager`.
+- [ ] `buildCacheKey` is NOT exported from the barrel:
+  ```bash
+  grep "buildCacheKey" packages/base-dashboard/index.ts
+  ```
+  Expected: zero matches.
+- [ ] Provider compiles — the import update to `useCategoryStatusManager` is the only change in the provider file
+- [ ] Zero consumer files changed in this phase
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — add `useCategoryStatusForCategory` to API section
+
+- [ ] Code-reviewer agent has verified this phase (focus: rename completeness, key construction correctness, no buildCacheKey leakage)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — add `useCategoryStatus` to the "API / Available Hooks" section with signature, parameters (including the filter-identity requirement), and usage example
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(dashboard): add useCategoryStatusForCategory hook for consumer-facing status reads`
+- [ ] Changes committed: `feat(dashboard): rename internal hook and add public useCategoryStatus for consumers`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 3: Migrate `useWidgetData` to `getCategoryStatus`
-**Risk:** low-medium — only behavior change in this whole plan (bug fix: error now surfaces
-instead of silent forever-spinner)
-**Success criteria:** All three widget components render correctly in loading/empty/error/loaded
-states; `WidgetState` shape unchanged; internal null-inference replaced by status lookup.
-**Commit message:** `refactor(dashboard): wire useWidgetData error detection through getCategoryStatus`
+### Phase 3: Fix `useWidgetData` error branch via `getCategoryStatus`
 
-**Phase coupling note:** Phase 3 is independent of Phase 2. `useWidgetData` reads
-`getCategoryStatus` directly from `DashboardDataContext` (already present on the context value
-since Phase 4 of the parent plan). It does NOT use `useCategoryStatusForCategory`. Phases 2 and
-3 may be executed in either order. Phase 7 depends on Phase 2 (it uses
-`useCategoryStatusForCategory` at all 8 consumer sites).
+**Risk:** low-medium — the only behavior change in this phase is a bug fix: `status: "error"` can now actually be returned. Two widget components need a one-liner error fallback. Shared across all dashboard widget usages so any regression is broad.
+**Success criteria:** All three widget components compile and render correctly in all four states; `WidgetState` type unchanged; `status: "error"` is reachable and tested; no flicker regression.
+**Commit message:** `fix(dashboard): wire useWidgetData error detection through getCategoryStatus`
+
+**What is wrong today:**
+
+`handleData` is only invoked by `useDashboardData` when the cached data value changes. A fetch that transitions `loading → error` without touching the cached data (network failure on an empty cache slot) never re-invokes `handleData`. The widget stays in `{ status: "loading" }` permanently on fetch errors. `status: "error"` exists in the type but is unreachable.
 
 **What changes:**
 
-`useWidgetData` currently infers state from data nullness:
-- `data === null` → `{ status: "loading" }` (even when fetch has errored)
-- `data.length === 0` → `{ status: "empty" }`
-- `data.length > 0` → `{ status: "loaded", data }`
+Add a separate `useEffect` inside `useWidgetData` that reads `getCategoryStatus` directly from `DashboardDataContext`. When the phase is `"error"`, it transitions the widget to `{ status: "error", error: status.error }`. The `handleData` callback handles `loaded`/`empty` transitions unchanged.
 
-After this phase:
-- If `getCategoryStatus` returns `phase: "error"` → `{ status: "error", error: status.error }`
-- If `getCategoryStatus` returns `phase: "loading"` or `phase: "idle"` or `phase: "invalidated"`,
-  and data is null → `{ status: "loading" }`
-- Array-empty / array-populated logic unchanged
+**Critical wiring note:** the error `useEffect` and `handleData` serve different signals and must remain separate. Merging them back into `handleData` alone would reintroduce the bug.
 
-The `WidgetState` type gains nothing new — the `error` variant already exists in the type. The
-only change is that it can now actually be returned.
+**`filters` dep stability note (Concern 3 / general item):** `filters` is `Record<string, any>` and is reference-unstable if the caller passes a new object literal each render. Using `filters` directly in the error-detection `useEffect` dep array means the effect re-runs on every render in that case. Since `setState` with the same value is a no-op in React there is no infinite loop, but the effect runs unnecessarily. Serialize `filters` in the dep array using `JSON.stringify(filters ?? null)` to make the dependency semantically correct:
+
+```typescript
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, [category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]);
+```
+
+This is an intentional dep-array deviation; add the eslint-disable comment and a code comment explaining it.
+
+**Widget component status:**
+
+- `RecentItemsWidget.tsx` — already handles `status === "error"` with a "Failed to load items" fallback. No change needed.
+- `StatsWidget.tsx` — does NOT handle `status === "error"`. Falls through to the stat display with `statValue = 0`. Misleading. Add a one-liner error fallback.
+- `UpcomingItemsWidget.tsx` — does NOT handle `status === "error"`. Falls through to the empty state branch. Acceptable but misleading. Add a one-liner error fallback.
 
 **File changes:**
 
-| Action | File | What changes |
+| Action | File | Description |
 |---|---|---|
-| modify | `packages/base-dashboard/src/hooks/useWidgetData.ts` | Replace null-inference with `getCategoryStatus` check; add `tenantId` read from context |
-| create | `packages/base-dashboard/src/__tests__/useWidgetData.test.ts` | Unit tests for all four states including the new error branch |
-| modify | `packages/base-dashboard/src/components/widgets/RecentItemsWidget.tsx` | Verify `status === "error"` branch renders (likely already handled or add fallback UI) |
-| modify | `packages/base-dashboard/src/components/widgets/StatsWidget.tsx` | Same |
-| modify | `packages/base-dashboard/src/components/widgets/UpcomingItemsWidget.tsx` | Same |
+| modify | `packages/base-dashboard/src/hooks/useWidgetData.ts` | Add `useContext(DashboardDataContext)` + separate `useEffect` to detect error phase; serialize `filters` in dep array; keep total ≤30 lines |
+| modify | `packages/base-dashboard/src/components/widgets/StatsWidget.tsx` | Add `status === "error"` branch before the stat display |
+| modify | `packages/base-dashboard/src/components/widgets/UpcomingItemsWidget.tsx` | Add `status === "error"` branch before the empty state |
+| create | `packages/base-dashboard/src/__tests__/useWidgetData.test.ts` | Unit tests for all four states including the now-reachable error branch |
 
-Note: widget component file changes may be no-ops if the components already handle
-`status: "error"` — inspect each before editing. Annotate with "verified, no change needed" in
-the file change table at execution time if unchanged.
+`RecentItemsWidget.tsx` — no change required (already handles error).
 
-**Critical wiring note — error branch must use a separate `useEffect`, not `handleData`:**
+**Updated `useWidgetData.ts`:**
 
-`handleData` is only invoked by `useDashboardData` when the cached data value changes. A fetch
-that transitions `loading → error` without changing the cached data (e.g. a network failure on
-an empty cache slot) will never re-invoke `handleData`. If the error branch is placed only inside
-`handleData`, the widget will stay in the spinner state permanently on fetch errors.
-
-The fix: read `getCategoryStatus` in a second `useEffect` that watches the category status
-directly. The data callback handles `loaded`/`empty` transitions; the status effect handles the
-`error` transition.
-
-**Updated `useWidgetData` logic:**
 ```typescript
 "use client";
 import { useState, useCallback, useContext, useEffect } from "react";
 import { useDashboardData } from "./useDashboardData";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { buildCacheKey } from "../utils/cacheKeys";
+
+export type WidgetState =
+    | { status: "loading" }
+    | { status: "loaded"; data: any[] }
+    | { status: "empty" }
+    | { status: "error"; error: string };
 
 export function useWidgetData(
     category: string,
@@ -420,7 +443,9 @@ export function useWidgetData(
     const handleData = useCallback((data: any) => {
         if (data === null || data === undefined) {
             setState((prev) =>
-                prev.status === "loaded" || prev.status === "empty" ? prev : { status: "loading" }
+                prev.status === "loaded" || prev.status === "empty"
+                    ? prev
+                    : { status: "loading" },
             );
             return;
         }
@@ -428,9 +453,13 @@ export function useWidgetData(
         setState(items.length === 0 ? { status: "empty" } : { status: "loaded", data: items });
     }, []);
 
-    // Separate effect: watch for error phase transitions.
+    // Separate effect: detect error phase transitions.
     // handleData only fires on data changes — it will NOT fire when a fetch
-    // fails without touching the cached value, so we must subscribe here.
+    // fails without touching the cached value (network error on empty slot).
+    // filters is serialized to avoid reference-instability in the dep array:
+    // a new object literal on each render would otherwise re-run this effect
+    // every render. JSON.stringify makes the dep semantically stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(() => {
         const tenantId = activeUserTenant?.tenantId?._id ?? null;
         const key = buildCacheKey(category, tenantId, filters ?? null);
@@ -438,88 +467,83 @@ export function useWidgetData(
         if (status.phase === "error") {
             setState({ status: "error", error: status.error });
         }
-    }, [category, filters, getCategoryStatus, activeUserTenant]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]);
 
     useDashboardData(category, handleData, false, null, filters ?? null);
     return state;
 }
 ```
 
-Keep the final implementation under 30 lines. The two responsibilities — data transitions and
-error transitions — are deliberately split across `handleData` and the `useEffect`. Do not
-merge them back into one place.
+**Tests (`__tests__/useWidgetData.test.ts`):**
 
-**Tests:**
 ```typescript
 describe("useWidgetData", () => {
     it("returns loading initially", () => { ... });
     it("returns loaded when data array is non-empty", () => { ... });
     it("returns empty when data array is empty", () => { ... });
-    it("returns error when getCategoryStatus phase is error (not loading)", async () => { ... });
-    it("does not flicker to loading when data arrives after loaded (websocket reconnect)", () => { ... });
-    it("error branch fires from useEffect even when handleData is never called (no data change)", async () => { ... });
+    it("returns error when getCategoryStatus phase is error", async () => { ... });
+    it("error branch fires from useEffect even when handleData was never called", async () => { ... });
+    it("does not flicker to loading when data arrives after loaded state (websocket reconnect guard)", () => { ... });
+    it("does not re-run error effect when filters object is a new reference with same values", () => { ... });
 });
 ```
 
 **Steps:**
-- [ ] Inspect `RecentItemsWidget.tsx`, `StatsWidget.tsx`, `UpcomingItemsWidget.tsx` — check if
-  `status === "error"` branch is handled; add minimal error fallback UI if missing (a
-  `<p>Failed to load</p>` inside the existing card shell is sufficient)
-- [ ] Rewrite `useWidgetData.ts` body: `handleData` handles data transitions only; a separate
-  `useEffect` watches `getCategoryStatus` for the error phase; keep total under 30 lines
-- [ ] Create `__tests__/useWidgetData.test.ts` with 6 tests
+
+- [ ] Verify `RecentItemsWidget.tsx` `status === "error"` branch — confirm no change needed
+- [ ] Rewrite `useWidgetData.ts` body — add context read + separate `useEffect` with serialized `filters` dep; keep total under 30 lines; `WidgetState` type definition unchanged
+- [ ] Add one-liner error fallback to `StatsWidget.tsx` before the stat display block
+- [ ] Add one-liner error fallback to `UpcomingItemsWidget.tsx` before the empty state block
+- [ ] Create `__tests__/useWidgetData.test.ts` with 7 tests
 - [ ] Run `cd packages/base-dashboard && npx vitest run`
+- [ ] Run `npx tsc --noEmit` from repo root
 
 **Verification:**
-- [ ] `npx vitest run` passes — all existing tests + 6 new widget tests green
-- [ ] Error branch test (`getCategoryStatus phase: "error"` → `status: "error"`) present and passing
-- [ ] Test confirms error branch fires from `useEffect` even when `handleData` was never called (fetch errors before data arrives)
+
+- [ ] `npx vitest run` passes — all existing + 7 new widget tests green
+- [ ] Error branch test (`getCategoryStatus phase: "error"` → `WidgetState status: "error"`) present and passing
+- [ ] Test confirms error branch fires from `useEffect` even when `handleData` was never invoked
+- [ ] Test confirms serialized `filters` dep prevents re-run on same-value new-reference objects
 - [ ] Websocket-reconnect no-flicker test present and passing
-- [ ] `WidgetState` type is unchanged (diff `useWidgetData.ts` type definition section)
-- [ ] All three widget components handle `status: "error"` without crashing
-- [ ] Manual: artificially trigger a fetch error (e.g. invalid category name) — widget shows
-  error message instead of infinite spinner
+- [ ] `WidgetState` type definition is unchanged (diff the type definition lines only)
+- [ ] All three widget components handle `status === "error"` without crashing — manual smoke test
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: error-branch correctness, no flicker regression)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useWidgetData` description to note the new error phase behavior
+
+- [ ] Code-reviewer agent has verified this phase (focus: error-branch correctness, filters serialization, no flicker regression, separate-effect wiring)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useWidgetData` description to note that `status: "error"` is now reachable and what triggers it
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): wire useWidgetData error detection through getCategoryStatus`
+- [ ] Changes committed: `fix(dashboard): wire useWidgetData error detection through getCategoryStatus`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 4: Fix `useRelatedItemsData` — error handling and `shouldSkipNestedLoading` dedup
-**Risk:** low-medium — unhandled rejections are a real bug fix; `shouldSkipNestedLoading`
-extraction changes import paths for two consumers
-**Success criteria:** Promise rejections no longer unhandled; `mainRelatedError` / `regularTabError`
-populated on failure; `shouldSkipNestedLoading` extracted to shared util; both call sites import
-from the shared util; line-by-line diff of the extracted function matches both originals.
-**Commit message:** `fix(dashboard): handle promise rejections and extract shouldSkipNestedLoading in useRelatedItemsData`
+### Phase 4: Fix `useRelatedItemsData` — add error handling
+
+**Risk:** low-medium — unhandled rejections are a real bug fix; the fix adds try/catch/finally around existing async flows; the return type gains two optional fields (backward-compatible).
+**Success criteria:** `loadMainRelatedData` and `loadTabData` both wrapped in try/catch/finally; `mainRelatedError`/`regularTabError` populated on failure; loading flags reset in `finally`; all existing tests still pass; both call sites unmodified.
+**Commit message:** `fix(dashboard): handle promise rejections in useRelatedItemsData and expose error fields`
+
+**What is wrong today:**
+
+- `useRelatedItemsData.ts` line 105: `await Promise.all(showAtMainItems.map(async (item) => ...))` — no try/catch. A network failure or permission error causes an unhandled promise rejection. `isLoadingMainRelated` stays `true` forever.
+- `useRelatedItemsData.ts` line 173: `await getAllItems(activeTabItem.name, ...)` — same problem for the tab data flow.
 
 **What changes:**
 
-1. `useRelatedItemsData.ts` lines 105 and 173: `Promise.all` / `await getAllItems` calls inside
-   `loadMainRelatedData` and `loadTabData` are not wrapped in try/catch. A network failure or
-   permission error causes an unhandled rejection. Fix: wrap each `async` function body in
-   try/catch; on catch, set `mainRelatedError` or `regularTabError`.
-
-2. `shouldSkipNestedLoading` at `useRelatedItemsData.ts:28-44` is duplicated in
-   `RelatedItemWithList.tsx:70-93`. Extract to
-   `packages/base-dashboard/src/utils/relatedItems.ts`.
+Wrap each async inner function (`loadMainRelatedData`, `loadTabData`) in an independent try/catch/finally. Add two new state variables and expose them in the return type.
 
 **File changes:**
 
-| Action | File | What changes |
+| Action | File | Description |
 |---|---|---|
-| create | `packages/base-dashboard/src/utils/relatedItems.ts` | `shouldSkipNestedLoading(item): boolean` extracted function |
-| modify | `packages/base-dashboard/src/hooks/useRelatedItemsData.ts` | Add try/catch to `loadMainRelatedData` + `loadTabData`; add `mainRelatedError`/`regularTabError` to return; import from shared util |
-| modify | `packages/base-dashboard/src/types/dashboard.types.ts` | `UseRelatedItemsDataReturn` gains two optional error fields |
-| modify | `packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx` | Import `shouldSkipNestedLoading` from shared util instead of local `useMemo` re-implementation |
-| modify | `packages/forms/src/components/RelatedItemWithList.tsx` | Same — there are two `RelatedItemWithList.tsx` files; both must import from shared util (verify at execution time that the forms version also reimplements this logic) |
+| modify | `packages/base-dashboard/src/hooks/useRelatedItemsData.ts` | Add `useState` for `mainRelatedError` and `regularTabError`; wrap `loadMainRelatedData` and `loadTabData` in try/catch/finally |
+| modify | `packages/base-dashboard/src/types/dashboard.types.ts` | Add `mainRelatedError: string \| null` and `regularTabError: string \| null` to `UseRelatedItemsDataReturn` if the interface is defined there; otherwise update the interface in `useRelatedItemsData.ts` directly |
 
 **Updated `UseRelatedItemsDataReturn`:**
+
 ```typescript
 export interface UseRelatedItemsDataReturn {
     mainRelatedData: Record<string, any[]>;
@@ -534,20 +558,23 @@ export interface UseRelatedItemsDataReturn {
 ```
 
 **Fix pattern for `loadMainRelatedData`:**
+
 ```typescript
 const loadMainRelatedData = async () => {
     setIsLoadingMainRelated(true);
     setMainRelatedError(null);
     try {
-        const result: Record<string, any> = {};
+        const result: Record<string, any[]> = {};
         await Promise.all(
             showAtMainItems.map(async (item: any) => {
-                // ... existing filter / getAllItems call ...
+                // ... existing filter/getAllItems logic unchanged ...
                 result[item.name] = fetchResult?.data || [];
             })
         );
         setMainRelatedData(result);
     } catch (err) {
+        // One item rejection in Promise.all fails the entire group — partial
+        // results are unreliable so we surface the group-level error instead.
         setMainRelatedError(String(err));
     } finally {
         setIsLoadingMainRelated(false);
@@ -555,434 +582,510 @@ const loadMainRelatedData = async () => {
 };
 ```
 
-Apply the identical pattern to `loadTabData`.
+Apply the identical pattern to `loadTabData` (wrapping the single `await getAllItems` call).
 
-**Per-item vs per-group rejection:** The outer `try/catch` wraps the entire `Promise.all`, so a
-single item rejection within `showAtMainItems` will fail the entire `mainRelatedData` group (all
-items in that batch, not just the failing one). This is intentional — partial results from a
-broken `Promise.all` are unreliable, and returning a clean error is safer than silently omitting
-the failed item. The group isolation guarantee is between `mainRelatedData` and `regularTabData`
-(they are in separate `useEffect`s and separate try/catch blocks), not between individual items
-within the same group.
+**Scope of error isolation:** `mainRelatedData` and `regularTabData` are in separate `useEffect`s with separate try/catch blocks. A failure in one group does not affect the other.
 
-**Prerequisite diff check:** Before extracting `shouldSkipNestedLoading`, diff
-`useRelatedItemsData.ts:28-44` against BOTH `RelatedItemWithList` files:
-- `packages/base-dashboard/src/components/lists/RelatedItemWithList.tsx:70-93`
-- `packages/forms/src/components/RelatedItemWithList.tsx` (check if it also reimplements the same logic)
+**Note on the `shouldSkipNestedLoading` function:** this helper already exists in `useRelatedItemsData.ts` as a module-level function. It is NOT present in `packages/forms/src/components/RelatedItemWithList.tsx` (that component is a stateless legacy renderer with no nesting logic). There is nothing to extract or de-duplicate. The function stays where it is.
 
-The `base-dashboard` version is a `useMemo` (not a standalone function). The logic matches
-`useRelatedItemsData.ts` — confirmed from the actual file. If any version has diverged, the
-shared function must use the more conservative (skip-more) version and the discrepancy must be
-documented in a code comment. This diff is a blocking requirement before extraction — do not
-skip it.
+**Note on `mainRelatedError resets to null` test:** this test re-renders the hook with `getAllItems` first rejecting and then resolving — a standard React Testing Library pattern using `vi.fn()` DI injection. No integration infrastructure is required; mock replacement between renders is achievable with `mockResolvedValueOnce` / `mockRejectedValueOnce` in sequence.
 
 **Steps:**
-- [ ] Diff `shouldSkipNestedLoading` implementations in both files — record result in Phase review
-- [ ] Create `packages/base-dashboard/src/utils/relatedItems.ts` with the extracted function
-- [ ] Add error state + try/catch to both `loadMainRelatedData` and `loadTabData`
-- [ ] Update `UseRelatedItemsDataReturn` with additive error fields
-- [ ] Update both call sites to import from shared util
-- [ ] Run `cd packages/base-dashboard && npx vitest run`
-- [ ] Run `tsc --noEmit` from repo root
 
-**Tests (add to existing or new `__tests__/useRelatedItemsData.test.ts`):**
+- [ ] Add `mainRelatedError` and `regularTabError` state variables to `useRelatedItemsData`
+- [ ] Wrap `loadMainRelatedData` async body in try/catch/finally; reset error to null at start
+- [ ] Wrap `loadTabData` async body in try/catch/finally; reset error to null at start
+- [ ] Update `UseRelatedItemsDataReturn` with the two new optional fields
+- [ ] Update the `return` statement to include `mainRelatedError` and `regularTabError`
+- [ ] Confirm both existing call sites still compile without any changes
+- [ ] Run `cd packages/base-dashboard && npx vitest run`
+- [ ] Run `npx tsc --noEmit` from repo root
+
+**Tests (add to existing or create `__tests__/useRelatedItemsData.test.ts`):**
+
 ```typescript
-describe("useRelatedItemsData", () => {
+describe("useRelatedItemsData — error handling", () => {
     it("sets mainRelatedError when getAllItems rejects for a showAtMain item", async () => { ... });
     it("sets regularTabError when getAllItems rejects for the active tab item", async () => { ... });
-    it("sets isLoadingMainRelated false after rejection (finally block)", async () => { ... });
-    it("mainRelated error does not affect regularTab group (group-level isolation)", async () => { ... });
-});
-describe("shouldSkipNestedLoading", () => {
-    it("returns true for items with customComponent", () => { ... });
-    it("returns true for items with partOfGroup", () => { ... });
-    it("returns false for plain related items", () => { ... });
+    it("sets isLoadingMainRelated false in finally block after rejection", async () => { ... });
+    it("sets isLoadingRegularTab false in finally block after rejection", async () => { ... });
+    it("mainRelated error does not affect regularTab group (independent try/catch blocks)", async () => { ... });
+    it("mainRelatedError resets to null on subsequent successful fetch", async () => { ... });
 });
 ```
 
 **Verification:**
-- [ ] `npx vitest run` passes — all tests including new `useRelatedItemsData` tests
-- [ ] `mainRelatedError` / `regularTabError` present in `UseRelatedItemsDataReturn`
-- [ ] No unhandled rejection: `loadMainRelatedData` and `loadTabData` both have try/catch/finally
-- [ ] `shouldSkipNestedLoading` function definition appears exactly once in the codebase (in `utils/relatedItems.ts`) — all other occurrences are imports
-- [ ] Both `RelatedItemWithList.tsx` files import from `@moix197/dashboard` utils (not local re-implementation)
-- [ ] `shouldSkipNestedLoading` diff result recorded below this list at execution time
-- [ ] `tsc --noEmit` passes with no new errors
+
+- [ ] `npx vitest run` passes — all 6 new tests green plus all existing tests
+- [ ] `mainRelatedError` and `regularTabError` present in `UseRelatedItemsDataReturn`
+- [ ] Both `loadMainRelatedData` and `loadTabData` have try/catch/finally — verify with grep:
+  ```bash
+  grep -A 5 "const loadMainRelatedData\|const loadTabData" \
+    packages/base-dashboard/src/hooks/useRelatedItemsData.ts
+  ```
+- [ ] `isLoadingMainRelated` and `isLoadingRegularTab` are set to `false` in `finally` blocks (not only on the happy path)
+- [ ] Neither existing call site changed — confirm by checking that neither `RelatedItemWithList.tsx` (base-dashboard) nor `manage/page.tsx` imports any new symbol from this hook
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: try/catch scope, finally-block correctness, diff result)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useRelatedItemsData` return-type table with new error fields; add `shouldSkipNestedLoading` to utils section
-- [ ] Diff result of `shouldSkipNestedLoading`: _(fill in at execution time)_
+
+- [ ] Code-reviewer agent has verified this phase (focus: try/catch scope, finally-block correctness, group isolation)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useRelatedItemsData` return-type table with new error fields and note the group-level isolation semantics
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dashboard): handle promise rejections and extract shouldSkipNestedLoading in useRelatedItemsData`
+- [ ] Changes committed: `fix(dashboard): handle promise rejections in useRelatedItemsData and expose error fields`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 5: `bulkFetch` adoption — shared layouts
-**Risk:** medium — layouts fire on every page; a regression here affects all dashboard pages
-**Success criteria:** `dashboard/layout.tsx` and `[tenantSlug]/layout.tsx` issue a single bulk
-fetch on mount for their known categories; Network tab shows one POST to `/api/getBulkData`
-per mount instead of N individual GETs; no existing `useDashboardData` calls removed.
-**Commit message:** `perf(dashboard): pre-warm shared categories via bulkFetch in dashboard layouts`
+### Phase 5: `bulkFetch` adoption — high-impact pages
 
-**Rationale for layout pre-warming:**
+**Risk:** low — additive `useEffect` on mount; does not replace any `useDashboardData` calls; rollback is reverting the phase commit.
 
-`dashboard/layout.tsx` mounts on every dashboard page. It fetches `userTenants` individually.
-Every child page then re-fetches `userTenants` again via its own `useDashboardData` call — but
-those hits the warm cache, so there is no redundant network request after the first. The
-improvement is: the layout's `bulkFetch` fires earlier in the render tree (before children mount)
-and can bundle more categories into a single POST. By including `userTenants` plus the system
-preload categories (`plans`, `merchantAccounts`) that `DashboardDataContainer` already pre-warms,
-the layout can collapse what were previously separate sequential fetches.
+**Risky detail to watch:** `[category]/page.tsx` has a dynamic category list. The bulk request must be assembled from the same config-derived arrays the page already uses — never hardcoded. The page is confirmed at Phase 1 to use `useContext(DashboardDataContext)` at lines 101–102; the `bulkFetch` addition must follow that same existing context access pattern, not introduce a new one.
 
-**Pre-warming strategy:**
+**`extraDataFilters` dep stability (Concern 3):** `componentProps.extraDataFilters` is a prop that may be a new object literal on every parent render. Including it directly in the `useEffect` dep array would cause the effect to re-run on every render. `useBulkFetch` deduplicates via the cache (it is a no-op when the key is already cached), so no runaway POST loop occurs — but the effect still fires unnecessarily. Serialize `extraDataFilters` in the dep array using `JSON.stringify(componentProps.extraDataFilters ?? null)` for semantic stability. Add an eslint-disable comment with an explanation.
 
-| Layout | Categories to bulk-fetch | Rationale |
-|---|---|---|
-| `dashboard/layout.tsx` | `["userTenants"]` | Cross-tenant nav relies on this everywhere |
-| `[tenantSlug]/layout.tsx` | `["userTenants"]` | TopBar blocks on this; fires on every tenant page |
+**`activeTenantId` source:** confirmed in Phase 1. Use the existing access pattern found there — do not introduce a new context import if one is already present in the file.
 
-Only these conservatively-identified categories are included. Do not pre-warm speculative
-categories that are only needed on specific pages — that would be over-fetching.
+**Success criteria:** Both migrated files issue one POST to `/api/getBulkData` on mount; warm cache serves subsequent `useDashboardData` calls; all existing `useDashboardData` calls remain in place; before/after request counts recorded.
+**Commit message:** `perf(dashboard): adopt bulkFetch on high-impact pages to reduce parallel round-trips`
+
+**Migration targets:**
+
+**Target 1: `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`**
+
+This page has 5 `useDashboardData` calls on mount. Three fetch disable-condition categories and `userTenants` — all unfiltered. The main category call is sometimes filtered/sorted (when the user has active filters or sorting in URL or localStorage) — exclude it from the bulk request in those cases to avoid a cache-key mismatch.
+
+The page already accesses `DashboardDataContext` via `useContext` (confirmed Phase 1). Add a `useBulkFetch` call using the same config-derived category keys the existing calls use. The `getAssignedItems` call (used in the assigned view) must NOT be included — `bulkFetch` does not support the `assigned` variant.
+
+**Target 2: `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx`**
+
+This component has 4 `useDashboardData` calls:
+- `system.merchantAccounts` — unconditional, no filters
+- `checkoutSessions` — unconditional, with filter `{ status: "pending", targetModel: "Subscription", billToId: activeTenantId }`
+- `componentProps.optionsCategory` — conditional (only when the prop is provided)
+- `componentProps.extraDataCategory` — conditional (only when the prop is provided)
+
+The bulk request must guard the two conditional categories before adding them.
 
 **File changes:**
 
-| Action | File | What changes |
+| Action | File | Description |
 |---|---|---|
-| modify | `apps/base-app/src/app/dashboard/layout.tsx` | Add `useEffect` with `bulkFetch` inside `DashboardLayoutContent` — reads `bulkFetch` from context |
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` | Same pattern inside `TenantLayout` |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Add `useBulkFetch` call inside `CategoryPage`; assemble request list from config-derived category arrays; exclude main category when filters/sorting are active; exclude any assigned-variant fetch |
+| modify | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | Add `useBulkFetch` call; guard conditional `optionsCategory` and `extraDataCategory` before adding to request array; serialize `extraDataFilters` in dep array |
 
-Both `dashboard/layout.tsx` and `[tenantSlug]/layout.tsx` are already `"use client"` components
-(confirmed from the actual files). Add the `useEffect` + `bulkFetch` directly inside the
-existing client component — no prewarmer sub-component is needed.
+**Implementation pattern for `SelectionGridRelatedWrapper.tsx`:**
 
-**Implementation pattern (same for both layouts):**
 ```typescript
-// Add to existing client component — no new file needed
-import { useContext, useEffect } from "react";
-import { DashboardDataContext } from "@moix197/dashboard";
+import { useBulkFetch } from "@moix197/dashboard";
+import type { BulkFetchRequest } from "@moix197/dashboard";
 
-// Inside component (reads activeTenantId from existing context or props):
-const { bulkFetch } = useContext(DashboardDataContext);
-const { activeTenant } = useTenantData(); // already imported in both layouts
+// Inside component — activeTenantId sourced from [confirmed in Phase 1]:
+const bulkFetch = useBulkFetch();
 
-useEffect(() => {
-    // NOTE: bulkFetch is a no-op when activeTenantId is undefined (safe on initial mount).
-    // Re-fires on tenant switch to pre-warm the new tenant's userTenants.
-    // NOTE: pre-warm is NOT re-fired on tenant switch because bulkFetch identity is stable
-    // and activeTenant._id change does not affect the dep array below.
-    // See Dependencies & Risks table — this degradation is accepted for this plan.
-    bulkFetch([{ category: "userTenants" }]);
-}, [bulkFetch]); // bulkFetch is stable (useCallback in useBulkFetch)
-```
-
-**Before/after Network-tab measurements (record at execution time):**
-
-| Layout | Before (N requests on first load) | After (N requests on first load) |
-|---|---|---|
-| `dashboard/layout.tsx` | _(fill in)_ | _(fill in)_ |
-| `[tenantSlug]/layout.tsx` | _(fill in)_ | _(fill in)_ |
-
-**Steps:**
-- [ ] Add `useEffect` + `bulkFetch` directly inside `DashboardLayoutContent` in `dashboard/layout.tsx`
-- [ ] Add `useEffect` + `bulkFetch` directly inside `TenantLayout` in `[tenantSlug]/layout.tsx`
-- [ ] Run app in dev mode; open Network tab; record before numbers (before applying change)
-- [ ] Apply change; record after numbers
-- [ ] Verify no existing `useDashboardData` calls are removed from either layout
-- [ ] Run `tsc --noEmit`
-
-**Verification:**
-- [ ] Network tab shows single POST to `/api/getBulkData` from layout on first navigation
-- [ ] React DevTools: `userTenants` status shows `success` before child-page `useDashboardData`
-  calls fire
-- [ ] Before/after numbers recorded in the table above
-- [ ] No existing `useDashboardData` calls removed or modified in either layout
-- [ ] `bulkFetch` is called with `[{ category: "userTenants" }]` — not more categories than listed
-
-**Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: Server/Client boundary, dep array correctness)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
-- [ ] Documentation updated: `apps/base-app/README.md` — note that dashboard layouts pre-warm `userTenants` via `bulkFetch`
-- [ ] Before/after Network-tab numbers recorded above
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `perf(dashboard): pre-warm shared categories via bulkFetch in dashboard layouts`
-- [ ] Phase marked complete
-
----
-
-### Phase 6: `bulkFetch` adoption — high-impact pages
-**Risk:** low — additive `useEffect` on mount; does not replace any `useDashboardData` calls;
-rollback is deleting the `useEffect`
-**Success criteria:** Each migrated page issues one POST to `/api/getBulkData` on mount; warm
-cache serves subsequent `useDashboardData` calls with zero additional GETs; before/after
-request counts recorded.
-**Commit message:** `perf(dashboard): adopt bulkFetch on high-impact pages to reduce waterfall fetches`
-
-**Migration candidates (≥3 `useDashboardData` calls on mount):**
-
-| File | Current call count | Categories to bulk-fetch |
-|---|---|---|
-| `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | 5 | dynamic category + 2 disable-condition categories + `userTenants` + main category — use the categories array from config, passed as props |
-| `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | 4 | `system.merchantAccounts`, `optionsCategory`, `extraDataCategory`, `checkoutSessions` |
-
-**Near-candidates (2 calls — include if the change is trivially cheap):**
-
-| File | Current call count | Decision |
-|---|---|---|
-| `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | 2 | Include — `system.merchantAccounts` + one tenant category; cheap to bundle |
-| `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | 2 | Include — `system.plans` + `system.merchantAccounts`; always fetched together |
-| `apps/base-app/src/app/dashboard/page.tsx` | 1 | Exclude — single call, no batching benefit |
-
-**Implementation pattern (same for all pages):**
-```typescript
-// At top of component (or in a useEffect-only hook):
-const { bulkFetch } = useContext(DashboardDataContext);
-useEffect(() => {
-    bulkFetch([
-        { category: "system.merchantAccounts" },
-        { category: "system.plans" },
-        // ... other page-specific categories
-    ]);
-}, [bulkFetch]);
-// Existing useDashboardData calls remain unchanged — they hit warm cache
-```
-
-**`[category]/page.tsx` special case:** this page's category list is dynamic (driven by config).
-The bulk-fetch list must be assembled from the same config-derived arrays used in the existing
-`useDashboardData` calls. Do not hardcode category names — read from the same source the page
-already reads from.
-
-**`SelectionGridRelatedWrapper.tsx` special case:** this is in `packages/base-ui`, not `apps/`.
-It has 4 `useDashboardData` calls: `system.merchantAccounts` and `checkoutSessions` are
-unconditional; `componentProps.optionsCategory` and `componentProps.extraDataCategory` are
-conditional (only exist when the config provides them). The bulk-fetch payload must guard
-explicitly:
-```typescript
+// extraDataFilters serialized to avoid re-running the effect when the parent
+// passes a new object literal with the same values on each render.
+// useBulkFetch deduplicates via cache so no POST loop occurs even if the
+// effect fires, but serialization prevents the unnecessary re-runs.
+// eslint-disable-next-line react-hooks/exhaustive-deps
 useEffect(() => {
     const requests: BulkFetchRequest[] = [
         { category: "system.merchantAccounts" },
-        { category: "checkoutSessions", filters: { status: "pending", targetModel: "Subscription", billToId: activeTenantId } },
+        {
+            category: "checkoutSessions",
+            filters: {
+                status: "pending",
+                targetModel: "Subscription",
+                billToId: activeTenantId,
+            },
+        },
     ];
     if (componentProps.optionsCategory) {
         requests.push({ category: componentProps.optionsCategory });
     }
     if (componentProps.extraDataCategory) {
-        requests.push({ category: componentProps.extraDataCategory, filters: componentProps.extraDataFilters || undefined });
+        requests.push({
+            category: componentProps.extraDataCategory,
+            filters: componentProps.extraDataFilters ?? undefined,
+        });
     }
+    // NOTE: bulkFetch is a no-op if activeTenantId is undefined or requests is empty.
+    // NOTE: pre-warm lost on tenant switch (stale reqId guard drops the result) — acceptable.
     bulkFetch(requests);
-}, [bulkFetch, componentProps.optionsCategory, componentProps.extraDataCategory, componentProps.extraDataFilters, activeTenantId]);
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, [
+    bulkFetch,
+    activeTenantId,
+    componentProps.optionsCategory,
+    componentProps.extraDataCategory,
+    JSON.stringify(componentProps.extraDataFilters ?? null),
+]);
 ```
-Read `bulkFetch` and `activeTenantId` from the `DashboardDataContext`.
 
-**Before/after Network-tab measurements (record at execution time for each page):**
+**Before/after network measurements (record at execution time):**
 
-| Page | Before (N category GETs) | After (N GETs + bulk POSTs) |
+| File | Before (N parallel GETs on mount) | After (bulk POST + N cached hits) |
 |---|---|---|
 | `[tenantSlug]/[category]/page.tsx` | _(fill in)_ | _(fill in)_ |
 | `SelectionGridRelatedWrapper.tsx` | _(fill in)_ | _(fill in)_ |
-| `[tenantSlug]/manage/page.tsx` | _(fill in)_ | _(fill in)_ |
-| `[tenantSlug]/test-paypal-payment/page.tsx` | _(fill in)_ | _(fill in)_ |
 
 **Steps:**
-- [ ] Migrate `[tenantSlug]/[category]/page.tsx` — add `useEffect` with dynamic category list
-- [ ] Migrate `SelectionGridRelatedWrapper.tsx` — add `useEffect` using prop-derived category list
-- [ ] Migrate `[tenantSlug]/manage/page.tsx`
-- [ ] Migrate `[tenantSlug]/test-paypal-payment/page.tsx`
-- [ ] For each page: record before numbers, apply change, record after numbers
-- [ ] Verify zero `useDashboardData` calls removed or modified in any of the above files
-- [ ] Run `tsc --noEmit`
+
+- [ ] Use the `activeTenantId` source confirmed in Phase 1 — follow the existing pattern in the file
+- [ ] Read the existing `useDashboardData` calls in `[category]/page.tsx` — identify which categories are always unfiltered and which depend on user-applied filters
+- [ ] Add `useBulkFetch` to `[category]/page.tsx`; assemble request array from config-derived source; conditional exclusion for filtered main category; follow existing `useContext(DashboardDataContext)` pattern already present in the file
+- [ ] Add `useBulkFetch` to `SelectionGridRelatedWrapper.tsx`; guard conditional props; serialize `extraDataFilters` in dep array
+- [ ] For each file: open Network tab in browser dev tools before applying the change; record GET count; apply change; record POST + cached hit pattern
+- [ ] Verify zero `useDashboardData` calls removed or modified in either file
+- [ ] Run `npx tsc --noEmit` from repo root
 
 **Verification:**
-- [ ] Network tab for each migrated page: one POST to `/api/getBulkData` + zero additional GETs
-  for categories included in the bulk request
+
+- [ ] Network tab for each migrated file: one POST to `/api/getBulkData` + zero additional GETs for bulk-fetched categories
 - [ ] Before/after numbers recorded in the table above
-- [ ] All existing `useDashboardData` calls remain in place (unchanged)
-- [ ] `[category]/page.tsx` does not hardcode category names — uses config-derived source
+- [ ] All existing `useDashboardData` calls remain untouched — grep to confirm count unchanged:
+  ```bash
+  grep -c "useDashboardData" \
+    "apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx" \
+    packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
+  ```
+- [ ] `[category]/page.tsx` does not hardcode category names — category list reads from `config[category]` or equivalent
 - [ ] `SelectionGridRelatedWrapper.tsx` only bulk-fetches non-null prop categories
+- [ ] `extraDataFilters` is serialized in the dep array, not passed as a direct object reference
+- [ ] `tsc --noEmit` passes with no new errors
+
+**Phase review:**
+
+- [ ] Code-reviewer agent has verified this phase (focus: dynamic category list correctness, no removed useDashboardData calls, conditional prop guards, extraDataFilters dep serialization)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — add or update "Performance Patterns" section showing the `useBulkFetch` + `useDashboardData` pre-warm pattern, the conditional-category guard example, and a note that `useBulkFetch` is already exported from the barrel for any consumer to import
+- [ ] Before/after network numbers recorded above
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `perf(dashboard): adopt bulkFetch on high-impact pages to reduce parallel round-trips`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Migrate status consumers — package-level components
+
+**Risk:** medium — changes to shared components affect every page that uses them; any regression is broad.
+
+**What makes this risky:** `SelectionGridRelatedWrapper.tsx` is used on every page with a selection grid (checkout, subscription assignment, etc.). A regression in its loading guard would break those pages globally. Mitigation: the change narrows a null-guard to a status-phase guard — additive, not removing the guard entirely. The error branch adds a new visible state that previously was invisible.
+
+**Success criteria:** `SelectionGridRelatedWrapper.tsx` replaces null-as-loading guards with `useCategoryStatus` phase checks; error states are visible instead of producing infinite spinners; the component compiles; `useDashboardData` call counts unchanged.
+**Commit message:** `refactor(dashboard): migrate package-level loading guards to useCategoryStatus`
+
+**Phase dependency:** Phase 6 depends on Phase 2 (uses the public `useCategoryStatus` hook).
+
+**Migration sites:**
+
+| # | File | Category | Current guard | New guard |
+|---|---|---|---|---|
+| 1 | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | dynamic `optionsCategory`, `extraDataCategory` | `options === null \|\| extraData === null` → `<LoadingCont>` | `status.phase === "loading" \|\| status.phase === "idle" \|\| status.phase === "invalidated"` → `<LoadingCont>` |
+| 2 | `packages/forms/src/components/SimpleToggleList.tsx` | dynamic `categoryName` prop | `availableValues?.length > 0` — empty-state render, NOT null-as-loading | **Leave alone** — intentional empty-state semantics (see Design Decision 6) |
+
+`SimpleToggleList.tsx` is evaluated here and confirmed to require no change.
+
+**`optionsCategory` / `extraDataCategory` unset behavior (Concern 2):**
+
+The hook is called unconditionally with an empty-string fallback when the prop is absent:
+
+```typescript
+const optionsCategoryStatus = useCategoryStatus(componentProps.optionsCategory ?? "", null);
+```
+
+When `optionsCategory` is unset (`""`), `buildCacheKey("", tenantId, null)` produces a key like `::<tenantId>::none`. No fetch is ever dispatched for a blank category name, so this key is always in `idle`. The hook never returns `loading` or `error` for the empty-string branch.
+
+**Required behavior for all three prop states:**
+
+| `optionsCategory` prop | Expected UI |
+|---|---|
+| Unset / falsy | `phase === "idle"` → show `<LoadingCont>`. The component cannot render without options; showing the loader is correct. No spinner-forever risk because the fetch never starts for `""` — the component is simply not usable without this prop. If this is undesirable, the parent should not render `SelectionGridRelatedWrapper` without `optionsCategory`. |
+| Set and loading/invalidated | `phase === "loading"` or `phase === "invalidated"` → show `<LoadingCont>` |
+| Set and errored | `phase === "error"` → show `<ErrorDisplay message={status.error} />` — the error is visible rather than an infinite spinner |
+| Set and succeeded | `phase === "success"` → render normally |
+
+**Why `idle` → `<LoadingCont>` is correct:** the component cannot render a meaningful selection grid without option data. Showing a loader is the same behavior as the previous `options === null` guard. The difference is that "idle forever because the prop is missing" is now a parent-contract issue, not a spinner bug — the empty-string key never transitions to `success`, so if the parent omits the prop permanently the component shows a loader permanently. That is acceptable: the component is underdefined without its required prop. Add a `console.warn` in development if `optionsCategory` is falsy, to make misconfigured parents obvious.
+
+**`extraDataCategory` follows the same pattern** — unset → `idle` → component skips the extra-data guard and renders without extra data (or shows loader depending on whether extra data is mandatory for the component). Check the current null-guard logic to determine whether `extraData === null` is a blocking condition or optional. Document the decision at execution time.
+
+**Migration pattern:**
+
+```typescript
+import { useCategoryStatus } from "@moix197/dashboard";
+
+// Inside component:
+// Empty-string fallback: buildCacheKey("", tenantId, null) → always idle,
+// never transitions to loading/success/error (no fetch dispatched for "").
+// Parent must supply optionsCategory for the component to become usable.
+if (process.env.NODE_ENV !== "production" && !componentProps.optionsCategory) {
+    console.warn("SelectionGridRelatedWrapper: optionsCategory prop is required");
+}
+const optionsCategoryStatus = useCategoryStatus(componentProps.optionsCategory ?? "", null);
+const extraDataCategoryStatus = useCategoryStatus(componentProps.extraDataCategory ?? "", null);
+
+// Loading / invalidated states:
+if (
+    optionsCategoryStatus.phase === "loading" ||
+    optionsCategoryStatus.phase === "idle" ||
+    optionsCategoryStatus.phase === "invalidated"
+) {
+    return <LoadingCont />;
+}
+// Error state — now visible instead of being an infinite spinner:
+if (optionsCategoryStatus.phase === "error") {
+    return <ErrorDisplay message={optionsCategoryStatus.error} />;
+}
+// Repeat for extraDataCategoryStatus if extraData is a blocking requirement.
+```
+
+Note: `phase: "invalidated"` means the cache was cleared and a re-fetch is imminent. Treat identically to `"loading"` for UI purposes.
+
+**Error display:** use the existing error/fallback UI primitive already present in each file. If none exists, a minimal inline fallback using an existing `@moix197/base-ui` primitive is sufficient. Do not introduce new components.
+
+**File changes:**
+
+| Action | File | Description |
+|---|---|---|
+| modify | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | Replace null-guard for `options` and `extraData` with `useCategoryStatus` phase checks; add error branch; add dev-only `console.warn` for missing `optionsCategory` |
+
+**Steps:**
+
+- [ ] Add `useCategoryStatus` import to `SelectionGridRelatedWrapper.tsx`
+- [ ] Call `useCategoryStatus(componentProps.optionsCategory ?? "", null)` — confirm idle behavior for missing prop matches the expected UI (loading state, not a crash)
+- [ ] Add dev-only `console.warn` when `optionsCategory` is falsy
+- [ ] Replace the `options === null` guard with phase checks (loading + idle + invalidated → loader; error → error display)
+- [ ] Determine whether `extraDataCategory` / `extraData` guard is a blocking condition or optional; document the decision with a code comment
+- [ ] Repeat the phase-check replacement for `extraDataCategory` if it is blocking
+- [ ] Evaluate `SimpleToggleList.tsx` line 57 at execution time; confirm empty-check semantics are intentional; annotate with "evaluated Phase 6 — intentional empty-state guard, no status migration needed"
+- [ ] Run `npx tsc --noEmit` from repo root
+- [ ] Manual test: navigate to a page using `SelectionGridRelatedWrapper`
+  - Verify loading spinner while fetch is in flight
+  - Verify data renders after fetch succeeds
+  - Verify error state renders (temporarily return 500 from `/api/getData`)
+  - Verify that removing `optionsCategory` prop shows loader (not a crash) and triggers `console.warn`
+
+**Verification:**
+
+- [ ] `useCategoryStatus` imported and used in `SelectionGridRelatedWrapper.tsx`:
+  ```bash
+  grep -n "useCategoryStatus" \
+    packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
+  ```
+- [ ] No remaining `=== null` loading guards for `options` or `extraData` in `SelectionGridRelatedWrapper.tsx`
+- [ ] Error branch present for the migrated categories
+- [ ] Dev-only `console.warn` present for missing `optionsCategory`
+- [ ] `SimpleToggleList.tsx` is unchanged — confirm with `git diff`
+- [ ] `useDashboardData` call count unchanged in both files
 - [ ] `tsc --noEmit` passes
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: dynamic category list correctness, no removed useDashboardData calls)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — add `bulkFetch` usage example to the "Performance Patterns" section
-- [ ] Before/after Network-tab numbers recorded above
+
+- [ ] Code-reviewer agent has verified this phase (focus: idle-state behavior for missing prop, error branch visibility, invalidated → loading UI, shared-surface regression risk)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `perf(dashboard): adopt bulkFetch on high-impact pages to reduce waterfall fetches`
+- [ ] Changes committed: `refactor(dashboard): migrate package-level loading guards to useCategoryStatus`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 7: Migrate `getCategoryStatus` loading-signal consumers — package-level + layouts
-**Risk:** low-medium — UI behavior change at 4 shared-surface sites; each narrows its loading
-check from `data === null` to `status.phase === "loading"`. The old check silently treated
-errors as loading; the new check exposes them. Shared surface = any regression here affects
-multiple pages.
-**Success criteria:** Sites 1–4 use `useCategoryStatusForCategory`; null-check guards replaced;
-error states visible in UI instead of infinite spinner; both shared components and both layouts
-compile and render correctly.
-**Commit message:** `refactor(dashboard): migrate package-level and layout loading signals to useCategoryStatusForCategory`
+### Phase 7: Migrate status consumers — layout-level components
 
-**Phase coupling note:** Phase 7 depends on Phase 2 (it uses `useCategoryStatusForCategory`).
-Sites 1–4 are grouped together because they are the shared-surface consumers (two package
-components used across many pages, plus two layouts that mount on every dashboard page).
-Page-level sites 5–8 are a separate commit in Phase 8 — isolated so a regression in one phase
-does not block the other.
+**Risk:** medium-high — layouts mount on every dashboard page. A regression here breaks all dashboard pages simultaneously. Migrate conservatively: replace only the null-derived loading inference, preserve all other behavior.
 
-**Migration sites for this phase (sites 1–4):**
+**What makes this risky:** `dashboard/layout.tsx` renders the entire sidebar nav; `[tenantSlug]/layout.tsx` renders the TopBar and command palette. A crash or infinite spinner in either affects every dashboard page without a page-scoped boundary to catch it.
 
-| # | File | Category | Guard to replace |
-|---|---|---|---|
-| 1 | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx:47` | `system.merchantAccounts` | `options === null` → `LoadingCont` |
-| 2 | `packages/forms/src/components/SimpleToggleList.tsx:27` | dynamic (`categoryName` prop) | list renders only if data populated |
-| 3 | `apps/base-app/src/app/dashboard/layout.tsx:119` | `userTenants` | nav/header blocks on null |
-| 4 | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx:40` | `userTenants` | TopBar blocks on null |
+**Mitigation:** (a) Phase 7 is its own commit, independently revertable. (b) Status-phase migration is conservative — replace only the `data === null → implicit loading` pattern with an explicit phase check; do not restructure the component. (c) Error branches render a minimal fallback using existing `@moix197/base-ui` primitives — they do not redirect or throw.
 
-**Migration pattern for each site:**
+**Success criteria:** Both layouts replace their null-derived loading inferences with `useCategoryStatus` phase checks; error states render a minimal fallback instead of an infinite spinner; all existing `useDashboardData` calls remain; layouts compile and all dashboard pages load.
+**Commit message:** `refactor(dashboard): migrate layout-level loading guards to useCategoryStatus`
+
+**Phase dependency:** Phase 7 depends on Phase 2.
+
+**Migration sites:**
+
+| # | File | Category | Current behavior | After migration |
+|---|---|---|---|---|
+| 1 | `apps/base-app/src/app/dashboard/layout.tsx` | `userTenants` (filtered: `{ userId, tenantId }`) | `userTenantId = currentUserTenant?.[0]?._id` — null means no nav context; nav items built without userTenantId | Phase check: if loading/idle/invalidated, show skeleton; if error, show minimal error fallback; if success, render normally |
+| 2 | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` | `userTenants` (filtered: `{ userId, tenantId }`) | `userTenantId = currentUserTenant?.[0]?._id` — same pattern | Same migration |
+
+**Filter awareness and key equality (Concern 3 / Phase 7 filter matching):** both layouts call `useDashboardData("userTenants", ..., { userId, tenantId })`. The `useCategoryStatus` hook must receive the exact same filter object shape so it reads the same cache key. Key equality is the critical invariant — a mismatch returns `idle` forever. The verification step below requires a side-by-side grep comparison to confirm field names and value sources match:
 
 ```typescript
-// Before
-if (data === null) return <LoadingCont />;
-
-// After
-const status = useCategoryStatusForCategory(category, filters);
-if (status.phase === "loading" || status.phase === "idle") return <LoadingCont />;
-if (status.phase === "error") return <ErrorDisplay message={status.error} />;
+const userId = session?.user?.id;
+const tenantId = activeTenant?._id;
+// Same object shape as the useDashboardData call — field names must match exactly.
+const filters = userId && tenantId ? { userId, tenantId } : null;
+const userTenantsStatus = useCategoryStatus("userTenants", filters);
 ```
 
-Note: `phase: "invalidated"` means the cache was cleared but a re-fetch is imminent. Treat it
-the same as `"loading"` for UI purposes (show loading state).
+If `filters` is null (session or tenant not yet resolved), the status returns `idle` — which correctly maps to the loading/skeleton state.
 
-**Error display:** use whatever error display pattern already exists in each file. If none exists,
-a minimal fallback using existing UI primitives from `@moix197/base-ui` is sufficient. Do not
-introduce new UI components for this plan.
+**File changes:**
 
-**`SimpleToggleList.tsx` special case:** this component is in `packages/forms` and receives its
-category via the `categoryName` prop (not `category` — confirmed from the actual file). It has
-no filters. The `useCategoryStatusForCategory` call must use `categoryName` with no `filters`
-argument: `useCategoryStatusForCategory(categoryName)`. Do not pass `filters` — the component
-has no filter logic.
+| Action | File | Description |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/layout.tsx` | Add `useCategoryStatus` import; call with matching filter; replace implicit null inference with phase check |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` | Same |
 
 **Steps:**
-- [ ] Migrate sites 1–2 (package-level: `SelectionGridRelatedWrapper`, `SimpleToggleList`)
-- [ ] Migrate sites 3–4 (layouts: `dashboard/layout.tsx`, `[tenantSlug]/layout.tsx`)
-- [ ] Run `tsc --noEmit` from repo root
-- [ ] Manual test: navigate to pages that mount each migrated component and verify:
-  - Loading spinner appears during fetch
-  - Content appears after load
-  - Error state appears if fetch fails (test by temporarily returning 500 from `/api/getData`)
+
+- [ ] Add `useCategoryStatus` import to `dashboard/layout.tsx`
+- [ ] Construct `filters` from `session.user.id` + `activeTenant._id`. Before writing, grep the existing `useDashboardData` call in the same file to confirm the exact field names used:
+  ```bash
+  grep -A 3 "useDashboardData.*userTenants" \
+    apps/base-app/src/app/dashboard/layout.tsx
+  ```
+  The filter object passed to `useCategoryStatus` must use identical field names and value sources.
+- [ ] Call `useCategoryStatus("userTenants", filters)` inside `DashboardLayoutContent`
+- [ ] Replace `if (currentUserTenant === null) return <skeleton>` (or equivalent null inference) with phase-based condition
+- [ ] Add error fallback for `phase === "error"` — a minimal inline message using an existing primitive, not a redirect
+- [ ] Repeat for `[tenantSlug]/layout.tsx` / `TenantLayout`, applying the same filter-match verification step
+- [ ] Run the full app in dev mode; navigate to several dashboard pages; confirm nav and TopBar render correctly
+- [ ] Run `npx tsc --noEmit`
 
 **Verification:**
-- [ ] All 4 sites use `useCategoryStatusForCategory` — confirmed by grep:
+
+- [ ] `useCategoryStatus` imported and called in both layout files:
   ```bash
-  grep -rn "useCategoryStatusForCategory" apps/ packages/ --include="*.tsx"
+  grep -n "useCategoryStatus" \
+    apps/base-app/src/app/dashboard/layout.tsx \
+    "apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx"
   ```
-- [ ] Zero remaining `=== null` data guards at the 4 audited lines (grep those specific files)
-- [ ] Error states render for all 4 sites (manual + code review)
-- [ ] `tsc --noEmit` passes with no new errors
-- [ ] `useDashboardData` call counts unchanged — no calls removed
+- [ ] Filter object field names match the `useDashboardData` call — confirm side-by-side:
+  ```bash
+  grep -n "useDashboardData\|useCategoryStatus" \
+    apps/base-app/src/app/dashboard/layout.tsx
+  ```
+  Both calls must show `{ userId, tenantId }` with the same variable sources. Repeat for `[tenantSlug]/layout.tsx`.
+- [ ] No remaining `=== null` or `?.[0]?._id` null-derived loading guards in the migrated sections
+- [ ] Error branch present and renders a non-redirect fallback
+- [ ] All existing `useDashboardData` calls unchanged in both layouts — count check:
+  ```bash
+  grep -c "useDashboardData" \
+    apps/base-app/src/app/dashboard/layout.tsx \
+    "apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx"
+  ```
+- [ ] `tsc --noEmit` passes
+- [ ] Manual: navigate 3+ dashboard pages; verify nav and TopBar work normally
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: invalidated → loading UI, shared-surface regression risk)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+
+- [ ] Code-reviewer agent has verified this phase (focus: filter object identity confirmed by grep, error fallback does not redirect, shared-surface regression risk)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): migrate package-level and layout loading signals to useCategoryStatusForCategory`
+- [ ] Changes committed: `refactor(dashboard): migrate layout-level loading guards to useCategoryStatus`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 8: Migrate `getCategoryStatus` loading-signal consumers — page-level
-**Risk:** low-medium — UI behavior change at 4 page-level sites, including a redirect-logic
-change on site 8 (previously redirected on any `null`, now only on confirmed not-found after
-successful fetch).
-**Success criteria:** Sites 5–8 use `useCategoryStatusForCategory`; null-check guards replaced;
-site 8 redirect only fires on `success` + not-found (not on loading or error); error states
-visible; all affected pages compile and render correctly.
-**Commit message:** `refactor(dashboard): migrate page-level loading signals to useCategoryStatusForCategory`
+### Phase 8: Migrate status consumers — page-level
 
-**Phase coupling note:** Phase 8 depends on Phase 2 (uses `useCategoryStatusForCategory`).
-Separated from Phase 7 because page-level migrations are self-contained — a regression in one
-page does not affect the others or the shared surface.
+**Risk:** low-medium — page-level sites are self-contained; a regression on one page does not affect others. The `[itemId]/[[...tab]]/page.tsx` redirect fix is the most consequential change: the redirect previously fired on both not-found AND fetch errors; after this fix it fires only on confirmed not-found after a successful fetch.
 
-**Migration sites for this phase (sites 5–8):**
+**What makes the redirect change risky:** the existing behavior is a silent redirect that discards the error context — users see a redirect instead of an error message. The new behavior is visible: on error, an error message renders. This is the correct behavior, but it is a visible user-facing change. Mitigation: test both paths manually (trigger a fetch error; confirm no redirect; trigger a not-found; confirm redirect still fires).
 
-| # | File | Category | Guard to replace |
-|---|---|---|---|
-| 5 | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx:32` | `system.merchantAccounts` | PayPal integration gated |
-| 6 | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx:18,19` | `system.plans`, `system.merchantAccounts` | "Loading test data..." banner |
-| 7 | `apps/base-app/src/app/dashboard/page.tsx:11` | `invites` | modal-show condition |
-| 8 | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx:41` | dynamic individual-item | redirect on `null` |
+**Success criteria:** All three page-level migration sites replace null-as-loading guards with `useCategoryStatus` phase checks; `[itemId]` page redirect only fires on `phase === "success"` + not-found; error states visible; all pages compile.
+**Commit message:** `refactor(dashboard): migrate page-level loading guards to useCategoryStatus`
 
-**Migration pattern:** same before/after code sample as Phase 7 — see that phase for the
-template. `phase: "invalidated"` continues to map to `"loading"` for UI purposes.
+**Phase dependency:** Phase 8 depends on Phase 2.
 
-**Site 8 special case (`[itemId]/[[...tab]]/page.tsx`):** the actual redirect logic (line 70) is:
+**Migration sites:**
+
+| # | File | Category | Current guard | Notes |
+|---|---|---|---|---|
+| 1 | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | `system.merchantAccounts` | `paypalClientId` derived from null-safe chain — no explicit guard, component renders without PayPal when null | Replace: show loading indicator while `phase === "loading"`; show error banner if `phase === "error"`; render PayPal section only when `phase === "success"` and `paypalClientId` is present |
+| 2 | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | `system.plans`, `system.merchantAccounts` | `if (!testPlanId \|\| !testMerchantAccountId) return <LoadingTestData>` | Replace null guard with phase check for both categories; `phase === "error"` should show error state not the "Loading test data" banner |
+| 3 | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | dynamic individual item category | `if (itemId && existingValues === null) router.push(...)` | Replace with status-phase guard: redirect ONLY on `phase === "success"` + `existingValues === null` |
+
+**Site 3 redirect fix detail:**
+
+The existing guard at line 70:
 ```typescript
 if (itemId && existingValues === null) {
     router.push(`/dashboard/${tenantSlug}/${category}`);
 }
 ```
-The initial state of `existingValues` is `{}` (empty object), not `null`. `useDashboardData`
-sets it to `null` only when the item is not found in the loaded array. This means the redirect
-already fires on "not found" — but it also fires if a fetch error leaves `existingValues` at
-`null` without ever populating the array.
 
-After migration: replace the `existingValues === null` guard with a status-aware check. Only
-redirect when `status.phase === "success"` and the item is confirmed not found (i.e.
-`existingValues === null` after a successful fetch). When `status.phase === "loading"` or
-`"idle"`, show a loading UI. When `status.phase === "error"`, show an error state (do not
-redirect).
+The initial state of `existingValues` is `{}` (empty object — set by `useState<any>({})`). `useDashboardData` sets it to `null` only when the item is not in the loaded array. A fetch error leaves `existingValues` at its previous value (possibly `{}` on first load) — so the redirect may or may not fire depending on timing. After migration, the intent is clear:
 
-This is a behavior change: previously errors caused a redirect; now they show an error message.
-Verify both cases manually at execution time.
+```typescript
+const itemStatus = useCategoryStatus(category, null);
+
+useEffect(() => {
+    if (!itemId) return;
+    // Only redirect when the fetch has completed successfully and the item
+    // is confirmed absent from the result set — do not redirect on errors
+    // (network failures should show an error, not silently redirect).
+    if (itemStatus.phase === "success" && existingValues === null) {
+        router.push(`/dashboard/${tenantSlug}/${category}`);
+    }
+}, [itemStatus.phase, existingValues, itemId, category, tenantSlug, router]);
+```
+
+**`itemStatus.phase` dep re-fires on every phase change — confirmed intentional:** including `itemStatus.phase` as a string dep means the effect re-runs each time the phase changes (`idle → loading → success`). This is the correct behavior: we specifically want the effect to react to the transition into `"success"`. The effect body is guarded so it only redirects when `phase === "success"` AND the item is absent — it is a no-op for all other phases.
+
+The loading/idle/invalidated states show the existing loading UI (or the existing skeleton). The error state shows an error message — use an existing `@moix197/base-ui` primitive. Do not redirect on error.
+
+**File changes:**
+
+| Action | File | Description |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | Add `useCategoryStatus("system.merchantAccounts")` call; replace implicit null-derived guard with phase check; add loading and error states |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | Add `useCategoryStatus` for both `system.plans` and `system.merchantAccounts`; replace null guard; add error state |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | Add `useCategoryStatus` for the item category; update redirect `useEffect` to gate on `phase === "success"`; add error branch |
 
 **Steps:**
-- [ ] Migrate sites 5–7 (page-level, no redirect logic)
-- [ ] Migrate site 8 (page-level with redirect logic — update redirect guard carefully)
-- [ ] Run `tsc --noEmit` from repo root
-- [ ] Manual test each migrated page:
-  - Loading spinner appears during fetch
-  - Content appears after load
-  - Error state appears if fetch fails
-  - Site 8: redirect does NOT fire on loading or error; redirect DOES fire when item is confirmed not-found after successful fetch
+
+- [ ] Migrate `manage/page.tsx` (site 1)
+- [ ] Migrate `test-paypal-payment/page.tsx` (site 2)
+- [ ] Migrate `[itemId]/[[...tab]]/page.tsx` (site 3) — update redirect `useEffect` carefully; add error branch
+- [ ] Run `npx tsc --noEmit` from repo root
+- [ ] Manual test for site 3:
+  - Navigate to a valid item — confirm it loads normally
+  - Navigate to a non-existent `itemId` (after data loads) — confirm redirect to category page fires
+  - Temporarily return 500 from `/api/getData` — confirm error message renders instead of redirect
 
 **Verification:**
-- [ ] All 4 sites (5–8) use `useCategoryStatusForCategory`
-- [ ] Zero remaining `=== null` data guards at the 4 audited lines
-- [ ] Site 8 redirect logic updated (does not redirect on loading or error state)
-- [ ] Error states render for all 4 sites (manual + code review)
-- [ ] `tsc --noEmit` passes with no new errors
-- [ ] `useDashboardData` call counts unchanged — no calls removed
+
+- [ ] All 3 sites use `useCategoryStatus`
+- [ ] No remaining `=== null` data-as-loading guards at the 3 audited lines
+- [ ] Site 3 redirect `useEffect` contains `itemStatus.phase === "success"` guard and `itemStatus.phase` is in the dep array
+- [ ] Error states render for all 3 sites
+- [ ] `tsc --noEmit` passes
+- [ ] `useDashboardData` call count unchanged in all 3 files
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: site 8 redirect fix, invalidated → loading UI)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+
+- [ ] Code-reviewer agent has verified this phase (focus: site 3 redirect logic — `phase` dep re-fire is intentional, error vs not-found disambiguation, no redirect on error)
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): migrate page-level loading signals to useCategoryStatusForCategory`
+- [ ] Changes committed: `refactor(dashboard): migrate page-level loading guards to useCategoryStatus`
 - [ ] Phase marked complete
 
 ---
 
 ### Phase 9: Final verification
-**This phase runs after all other phases are complete.**
-**Risk:** none — verification only; no code changes
-**Overall success criteria:** All automated checks pass; consumer count matches baseline; manual
-regression clean; no CLAUDE.md invariants violated; all phase checkboxes above are ticked.
-**Commit message:** N/A — this phase produces no commit unless a defect is found and fixed.
+
+**This phase runs after all other phases are complete. No code changes unless a defect is discovered.**
+
+**Risk:** none — verification only
+**Success criteria:** All automated checks pass; consumer count matches Phase 1 baseline; manual regression clean; no CLAUDE.md invariants violated; all prior phase checkboxes ticked.
+**Commit message:** N/A unless a defect fix is needed.
 
 **Steps:**
+
 - [ ] Run full test suite:
   ```bash
   cd packages/base-dashboard && npx vitest run
-  cd apps/base-app && npx vitest run
   ```
-- [ ] Run `tsc --noEmit` from repo root (per-workspace):
+- [ ] Run type check per workspace:
   ```bash
   cd packages/base-dashboard && npx tsc --noEmit
   cd apps/base-app && npx tsc --noEmit
   ```
-- [ ] Run consumer audit — compare to Phase 1 baseline:
+- [ ] Re-run consumer audit — compare to Phase 1 baseline:
   ```bash
   grep -rn "useDashboardData" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
@@ -990,107 +1093,96 @@ regression clean; no CLAUDE.md invariants violated; all phase checkboxes above a
     --exclude-dir=base-dashboard \
     | grep -v "\.test\." | wc -l
   ```
-  Expected: same count as Phase 1 (no `useDashboardData` calls removed — all are additive)
-- [ ] Verify `useCategoryStatusForCategory` is the only new public import across migrated files:
+  Expected: same count as Phase 1 (all migration phases are additive — zero `useDashboardData` calls removed).
+
+- [ ] Verify new public symbols are the only new imports across migrated files:
   ```bash
-  grep -rn "useCategoryStatusForCategory\|useBulkFetch\|bulkFetch" apps/ packages/ \
+  grep -rn "useCategoryStatus\|useBulkFetch\|BulkFetchRequest" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
     --exclude-dir=dist --exclude-dir=node_modules \
     --exclude-dir=base-dashboard \
     | grep -v "\.test\."
   ```
+
+- [ ] Verify `buildCacheKey` and `useCategoryStatusManager` are not imported by any consumer file:
+  ```bash
+  grep -rn "buildCacheKey\|useCategoryStatusManager" apps/ packages/ \
+    --include="*.tsx" --include="*.ts" \
+    --exclude-dir=dist --exclude-dir=node_modules \
+    --exclude-dir=base-dashboard
+  ```
+  Expected: zero matches for both.
+
 - [ ] Verify CLAUDE.md invariants:
-  - [ ] No raw `fetch()` introduced — all network calls go through `bulkFetch` (backed by `postCall`)
+  - [ ] No raw `fetch()` introduced — all network calls go through `bulkFetch` (backed by `postCall` internally)
   - [ ] No `useNotifications()` or `alert()` introduced
-  - [ ] No new `any` types in new files beyond documented dynamic-data shapes
-  - [ ] All new functions ≤ 30 lines
-  - [ ] `@moix197/server-helpers` not imported from any client component (grep check)
-  - [ ] `SolidButton` used for any new buttons (N/A — this plan adds no new buttons)
-- [ ] Verify Network-tab improvements are still present after full regression:
-  - [ ] Layout pages show `bulkFetch` POST on first navigation
-  - [ ] High-impact pages show single POST instead of N individual GETs
-- [ ] Manual feature regression: navigate all dashboard pages; create/edit/delete items; switch
-  tenants; verify widget loading/empty/error states; verify realtime updates still work
-- [ ] Verify `useRelatedItemsData` error states surface in UI (intentionally trigger a fetch error
-  for a related-items tab)
+  - [ ] No `@moix197/server-helpers` imported from any client component or consumer file
+  - [ ] No new functions exceed 30 lines — spot-check `useWidgetData.ts`, `useCategoryStatus.ts` additions, and `SelectionGridRelatedWrapper.tsx` `useEffect`
+  - [ ] No `any` introduced beyond pre-existing dynamic-data shapes
+  - [ ] `SolidButton` used for any new buttons (this plan adds no new buttons — N/A)
+
+- [ ] Verify Network-tab improvements still present:
+  - [ ] `[category]/page.tsx` shows one POST to `/api/getBulkData` on mount
+  - [ ] `SelectionGridRelatedWrapper.tsx` shows one POST on mount
+  - [ ] No regression: layouts do NOT issue an unmatched bulkFetch POST (they were correctly excluded from pre-warming)
+
+- [ ] Manual regression: navigate all main dashboard pages; create, edit, delete items; switch tenants; verify widget loading/empty/error states; verify realtime updates still work; trigger a fetch error and confirm no silent redirect at `[itemId]` page
+
+- [ ] Verify `useRelatedItemsData` error surfacing: intentionally trigger a fetch error for a related-items tab; confirm `mainRelatedError` or `regularTabError` is populated; confirm loading flag resets to false
+
+- [ ] Verify `SelectionGridRelatedWrapper.tsx` with missing `optionsCategory` prop: confirm `<LoadingCont>` renders and dev console shows the `console.warn`; confirm no crash
 
 **Verification:**
-- [ ] All tests pass in both `packages/base-dashboard` and `apps/base-app`
-- [ ] `tsc --noEmit` has no new errors in any workspace
-- [ ] Consumer count matches Phase 1 baseline (same `useDashboardData` count)
+
+- [ ] All tests pass in `packages/base-dashboard`
+- [ ] `tsc --noEmit` has no new errors in `packages/base-dashboard` or `apps/base-app`
+- [ ] Consumer count matches Phase 1 baseline
+- [ ] `buildCacheKey` and `useCategoryStatusManager` have zero consumer imports
 - [ ] No CLAUDE.md invariant violations
 - [ ] Manual regression complete and clean
-- [ ] Before/after Network-tab data from Phases 5 and 6 still holds
 
 **Phase review:**
-- [ ] Code-reviewer agent performs end-to-end review across all changed files
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All phase checkboxes above are ticked
+
+- [ ] Code-reviewer agent performs end-to-end review across all changed files from all phases
+- [ ] Any defects found during final verification fixed and committed as a separate patch commit (not amending prior phase commits)
+- [ ] All prior phase checkboxes are ticked
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Phase marked complete
 
 ---
 
-## Documentation
+## Documentation mapping
 
 | Change | README to update |
 |---|---|
-| `useCategoryStatusForCategory` hook added | `packages/base-dashboard/README.md` — add to API / Available Hooks section |
-| `useWidgetData` error branch wired | `packages/base-dashboard/README.md` — update `useWidgetData` description to note error phase |
-| `useRelatedItemsData` error fields added | `packages/base-dashboard/README.md` — update return type table |
-| `shouldSkipNestedLoading` extracted to `utils/relatedItems.ts` | `packages/base-dashboard/README.md` — add to utils section |
-| Layout pre-warming | `apps/base-app` `README.md` — note that layouts pre-warm `userTenants` via `bulkFetch` |
-| Page-level bulk adoption | `packages/base-dashboard/README.md` — add `bulkFetch` usage example in "Performance Patterns" section |
+| Internal `useCategoryStatus` renamed to `useCategoryStatusManager` | `packages/base-dashboard/README.md` — update any internal hook reference if it appears in the README |
+| Public `useCategoryStatus` hook added | `packages/base-dashboard/README.md` — add to "API / Available Hooks" section with signature, parameters (emphasizing that `filters` must exactly match the corresponding `useDashboardData` call), and usage example |
+| `useWidgetData` error branch now reachable | `packages/base-dashboard/README.md` — update `useWidgetData` description; note that `status: "error"` is now returned on fetch errors |
+| `useRelatedItemsData` additive error fields | `packages/base-dashboard/README.md` — update return-type table with `mainRelatedError` and `regularTabError`; note the group-level isolation semantics |
+| `bulkFetch` usage pattern | `packages/base-dashboard/README.md` — add or update "Performance Patterns" section with the `useBulkFetch` + `useDashboardData` pre-warm pattern, the conditional-category guard example, the `extraDataFilters` serialization note, and a note that `useBulkFetch` is already barrel-exported and available to any consumer without additional setup |
 
 ---
 
 ## Human Summary
 
-The dashboard refactor (Phases 1–9) delivered two new context APIs without changing any existing
-consumer. This plan migrates opt-in consumers onto those APIs in nine phases.
+The dashboard refactor (Phases 1–9, commit `8de105a`) delivered two new context APIs without forcing any consumer to change. This plan migrates opt-in consumers onto those APIs in nine phases, each a single independently-revertable commit.
 
-**Phase 0** creates the worktree. **Phase 1** re-runs the consumer audit to confirm the research
-numbers are still accurate at execution time — no code changes.
+**Phase 0** creates the worktree. **Phase 1** re-runs the consumer audit before any code is written — the research was done at a specific commit and the numbers may drift. Phase 1 also confirms the `useBulkFetch` call signature and the source of `activeTenantId` in `SelectionGridRelatedWrapper.tsx` so Phase 5 can follow the existing pattern.
 
-**Phase 2** adds a consumer-friendly `useCategoryStatusForCategory("tasks", filters)` hook so
-callers never have to think about cache key construction. The raw `getCategoryStatus(key)` on the
-context value remains for internal use.
+**Phase 2** has two parts in one commit: (a) renames the existing internal `useCategoryStatus` hook (which returns `CategoryStatusManager`) to `useCategoryStatusManager` — the rename is safe because the hook is not barrel-exported and only the provider and its tests import it; and (b) adds the new public `useCategoryStatus(category, filters?, variant?)` export. Keeping both in the same file avoids the TypeScript duplicate-declaration error that would otherwise occur. The barrel exports only the new public hook. All subsequent consumer-migration phases use `useCategoryStatus` from `@moix197/dashboard`.
 
-**Phase 3** wires `useWidgetData` to read from `getCategoryStatus` instead of inferring state
-from data nullness. The externally-visible `WidgetState` return type is unchanged — the three
-widget components need no modifications. The only behavior change is a bug fix: fetch errors now
-return `{ status: "error" }` instead of keeping the widget in a permanent loading spinner.
-Phase 3 is independent of Phase 2 — it uses `getCategoryStatus` directly from context, not the
-new `useCategoryStatusForCategory` hook. A separate `useEffect` is used to detect the error
-phase because `handleData` only fires on data changes and will not fire on fetch errors that
-leave the cached value unchanged.
+**Phase 3** fixes `useWidgetData`: the `status: "error"` variant has always existed in `WidgetState` but was unreachable because `handleData` only fires on data changes and cannot detect a fetch failure that leaves the cache slot empty. A separate `useEffect` watches `getCategoryStatus` for the error phase and transitions the widget state accordingly. The `filters` dep is serialized via `JSON.stringify` to prevent reference-instability from causing redundant effect runs. The external `WidgetState` type is unchanged. `StatsWidget` and `UpcomingItemsWidget` each get a one-liner error fallback; `RecentItemsWidget` already handles error correctly.
 
-**Phase 4** fixes two unhandled promise rejections in `useRelatedItemsData` and de-duplicates
-the `shouldSkipNestedLoading` helper that was independently reimplemented in two files. Error
-information is surfaced as additive optional fields on the return type — the two existing call
-sites are not broken.
+**Phase 4** fixes two unhandled promise rejections in `useRelatedItemsData`. Each async function gets an independent try/catch/finally so a failure in one group does not affect the other and loading flags always reset. The return type gains two optional error fields. Existing call sites are unmodified. The "reset to null on subsequent successful fetch" test is achievable with standard `vi.fn()` DI mocking — no integration infrastructure needed.
 
-**Phase 5** adds a one-time `bulkFetch` call to both shared layouts. Both layouts are already
-`"use client"` components, so the `useEffect` is added directly with no prewarmer sub-component
-needed. The layouts already fetch `userTenants` — moving that fetch earlier (into a bulk call at
-the layout level) means child pages get warm-cache hits for free. The layouts themselves are
-otherwise unchanged.
+**Phase 5** adopts `bulkFetch` on the two high-impact pages. `extraDataFilters` is serialized in the dep array using `JSON.stringify` to prevent reference-instability from causing the `useEffect` to re-run on every render (though `useBulkFetch` deduplicates via cache so no POST loop would occur). The `activeTenantId` source is confirmed in Phase 1 and the existing context-access pattern in each file is followed. Layout pre-warming is intentionally excluded: filtered `useDashboardData` calls produce keys that include filter payloads; an unfiltered `bulkFetch` would miss those keys entirely.
 
-**Phase 6** adopts `bulkFetch` on the four pages with the most `useDashboardData` calls. The
-existing calls remain untouched; the bulk fetch fires once on mount and pre-warms the cache so
-those calls hit warm cache. Network-tab before/after numbers are recorded for each page.
+**Phase 6** migrates `SelectionGridRelatedWrapper.tsx`. The `useCategoryStatus` hook is called unconditionally with an empty-string fallback when `optionsCategory` is absent — `buildCacheKey("", ...)` produces a key that is always `idle` since no fetch is ever dispatched for a blank category. The specified behavior when `optionsCategory` is unset is to show `<LoadingCont>` (same as the previous null guard). A dev-only `console.warn` makes misconfigured parents visible. When `optionsCategory` is set but loading, the loader shows. When set and errored, the error is displayed (previously an infinite spinner).
 
-**Phase 7** migrates the four shared-surface loading-signal consumers (two package components
-and both dashboard layouts) to `useCategoryStatusForCategory`. These are grouped together
-because a regression in any of them affects many pages. **Phase 8** migrates the remaining
-four page-level sites (including the `[itemId]` redirect-guard fix). Each site gains an
-explicit error branch; the silent forever-spinner on error becomes a visible error state.
-Splitting the original single Phase 7 into 7 and 8 keeps each commit coherent — shared-surface
-changes ship separately from page-level changes so a regression in one does not block the other.
+**Phase 7** migrates both layouts conservatively. The filter object passed to `useCategoryStatus` must exactly match the filter object passed to `useDashboardData` for the same category — a mismatch returns `idle` forever. The verification step includes a grep comparison of both call sites to confirm field names and value sources match.
 
-**Phase 9** is the final verification: full test suite, type check, consumer-count audit, manual
-regression, and invariant checks.
+**Phase 8** covers page-level consumers, including the `[itemId]/[[...tab]]/page.tsx` redirect fix. The redirect `useEffect` includes `itemStatus.phase` in its dep array — this is intentional, not a bug: the effect must react to the `idle → loading → success` transition so it can redirect precisely when fetch has completed and the item is confirmed absent. For all other phase values the effect body is a no-op.
 
-Total scope: 1 new file (`utils/relatedItems.ts`), modifications to 12–16 existing files
-(includes both `RelatedItemWithList.tsx` files if the forms version also reimplements
-`shouldSkipNestedLoading`), 0 files deleted, 0 new API routes, 0 schema changes.
+**Phase 9** is the final verification: full test suite, type check, consumer-count audit (expected: unchanged from Phase 1 since all migrations are additive), invariant check, and manual regression including the `SelectionGridRelatedWrapper` missing-prop case.
+
+Total scope: 1 renamed internal hook, 1 new public hook, 12–14 modified files, 0 deleted files, 0 new API routes, 0 schema changes. All changes are either additive (new exports, new optional return fields) or bug fixes (error branch reachability, unhandled rejections, redirect-on-error, infinite spinners).
