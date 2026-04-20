@@ -124,7 +124,7 @@ No consumer is forced to change. Rollback for any phase is a single `git revert 
 | Consumer audit numbers may drift between research (2026-04-20) and execution | Phase 1 re-runs the audit grep before any code changes |
 | `bulkFetch` does not support the `assigned` variant — any consumer using `getAssignedItems` must NOT be included in bulk-fetch candidates | Phase 1 audit script flags assigned-variant consumers; `[category]/page.tsx` uses `getAssignedItems` in the assigned view — that fetch is explicitly excluded from the bulk request |
 | Tenant switch while a `bulkFetch` is in flight — `useScopeManager` calls `statusManager.resetAll()` and `inflightManager.clearInflight()`; bulk results arriving after reset dispatch `FETCH_ERROR` (stale reqId guard) and are dropped; the pre-warm is lost for the new tenant | Accepted degradation — child pages fetch individually on the next tenant. Document with a comment at each `bulkFetch` call site |
-| Resolved: `useBulkFetch` is already exported from the barrel but not yet imported by any consumer | No code change needed. A JSDoc note in the README "Performance Patterns" section is the only documentation action required |
+| Resolved: Parent plan (`refactor-dashboard-data-context-provider.md` Phase 10, line 908) directs consumers to use `ctx.bulkFetch([...])` from `useContext(DashboardDataContext)`, not a zero-arg `useBulkFetch()` hook. The barrel-exported `useBulkFetch` is the internal provider-side hook that takes `UseBulkFetchParams` and is not intended for consumer use. Phase 5 uses the context-value pattern. A JSDoc note in the README "Performance Patterns" section is the only documentation action required |
 | Resolved: Phase 8 `useEffect` deps include `itemStatus.phase` as a string — re-fires on every phase change | This is the intent: the effect must react to the transition into `"success"`. String dep is correct and stable |
 
 ---
@@ -143,6 +143,17 @@ grep -rn "useDashboardData" apps/ packages/ \
 ```
 
 Expected: **25 call sites** across **13 files** (excluding `base-dashboard` internals, tests, dist).
+
+**Phase 1 execution results (2026-04-20):** 24 call sites across 14 files — within ±2 tolerance. No plan update required on counts.
+
+**Phase 1 findings on barrel / context surface:**
+- Only assigned-variant consumer: `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` (lines 522, 541 — `ctx.getAssignedItems`). Excluded from bulk migration.
+- `buildCacheKey` is NOT exported from barrel. ✓
+- `useCategoryStatusManager` is NOT yet in the codebase — the current internal hook still carries the name `useCategoryStatus`. Phase 2 rename is safe.
+- `CategoryStatus`, `BulkFetchRequest` exported from barrel. ✓
+- `ctx.bulkFetch` confirmed on `DashboardDataContext` value (provider line 151). Consumers use `const { bulkFetch } = useContext(DashboardDataContext)` per parent plan guidance (line 908).
+- `activeTenantId` in `SelectionGridRelatedWrapper.tsx` is a **prop** (lines 16, 26) — not from context.
+- `[category]/page.tsx` destructures context via `const { config, isLoading, activeUserTenant, ...ctx } = useContext(DashboardDataContext)` at lines 101–102 — `ctx.bulkFetch` is directly accessible with no new imports.
 
 ### Files with null-as-loading patterns (confirmed migration targets)
 
@@ -203,7 +214,7 @@ The audit was performed at commit `8de105a`. Code changes between then and execu
 
 **Steps:**
 
-- [ ] Run the consumer audit:
+- [x] Run the consumer audit:
   ```bash
   grep -rn "useDashboardData" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
@@ -211,7 +222,8 @@ The audit was performed at commit `8de105a`. Code changes between then and execu
     --exclude-dir=base-dashboard \
     | grep -v "\.test\."
   ```
-- [ ] Run the assigned-variant audit (these must NOT be migrated to bulkFetch):
+  Result: 24 call sites / 14 files — within ±2 tolerance of baseline (25/13).
+- [x] Run the assigned-variant audit (these must NOT be migrated to bulkFetch):
   ```bash
   grep -rn "getAssignedItems\|\"assigned\"\|'assigned'" \
     apps/ packages/ \
@@ -219,38 +231,26 @@ The audit was performed at commit `8de105a`. Code changes between then and execu
     --exclude-dir=dist --exclude-dir=node_modules \
     --exclude-dir=base-dashboard
   ```
-- [ ] Confirm `packages/base-dashboard/src/index.ts` does NOT export `buildCacheKey` or the internal `useCategoryStatusManager` hook:
-  ```bash
-  grep -n "buildCacheKey\|useCategoryStatusManager\|useCategoryStatus" packages/base-dashboard/index.ts
-  ```
-  Expected: zero matches for `buildCacheKey` and `useCategoryStatusManager`; zero matches for `useCategoryStatus` (it is not yet exported — Phase 2 adds it).
-- [ ] Confirm `useBulkFetch`, `CategoryStatus`, and `BulkFetchRequest` are exported from the barrel — check `packages/base-dashboard/index.ts`. Also confirm the `useBulkFetch` call signature matches the pattern assumed in Phase 5: `useBulkFetch()` returns a `bulkFetch(requests: BulkFetchRequest[]) => Promise<void>` function (i.e., the hook returns the dispatcher, not the result directly).
-- [ ] Confirm where `activeTenantId` is sourced in `SelectionGridRelatedWrapper.tsx`:
-  ```bash
-  grep -n "activeTenantId\|DashboardDataContext\|useTenantData\|useContext" \
-    packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
-  ```
-  Document the confirmed source here (e.g., `useContext(DashboardDataContext)` — line N) so Phase 5 can use the existing pattern.
-- [ ] Confirm `[category]/page.tsx` uses `useContext(DashboardDataContext)` directly at lines 101–102:
-  ```bash
-  grep -n "useContext\|DashboardDataContext" \
-    "apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx"
-  ```
-- [ ] Update Consumer Baseline numbers in this plan document if the grep counts differ from the research numbers
-- [ ] Record all assigned-variant consumers in a comment here at execution time
+  Result: single consumer at `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` lines 522, 541 (`ctx.getAssignedItems`). Excluded from bulk migration per plan design.
+- [x] Confirm `packages/base-dashboard/src/index.ts` does NOT export `buildCacheKey` or the internal `useCategoryStatusManager` hook. Confirmed: barrel contains only `ArrayList`, `MainWithTabs`, `RelatedItemWithList`, `GeneralTab`, `DashboardWidgets`, `RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`, `DashboardDataContextProvider`, `useDashboardData`, `useWidgetData`, `useRelatedItemsData`, `useBulkFetch` (internal manager hook), `WidgetSkeleton`, `updateCb`. Zero matches for `buildCacheKey`, `useCategoryStatusManager`, or `useCategoryStatus`.
+- [x] Confirm `CategoryStatus` and `BulkFetchRequest` are exported from the barrel. Confirmed: `CategoryStatus` re-exported via `DashboardDataContextProvider.tsx` line 190; `BulkFetchRequest` exported from `useBulkFetch.ts` line 24 (barrel re-exports via `export *`). `ctx.bulkFetch` confirmed on context value at provider line 151 — consumers call `ctx.bulkFetch([...])` per parent plan line 908.
+- [x] Confirmed `activeTenantId` in `SelectionGridRelatedWrapper.tsx` is a **prop** at lines 16 (type declaration) and 26 (destructured) — not from context.
+- [x] Confirmed `[category]/page.tsx` destructures context at lines 101–102: `const { config, isLoading, activeUserTenant, ...ctx } = useContext(DashboardDataContext)` — `ctx.bulkFetch` accessible without additional imports.
+- [x] Consumer Baseline within ±2 tolerance — no update to baseline numbers required.
+- [x] Assigned-variant consumers recorded above.
 
 **Verification:**
 
-- [ ] Grep count is within ±2 of the baseline (or updated here if it differs more)
-- [ ] Assigned-variant consumers explicitly listed and annotated "excluded from bulk migration"
-- [ ] `useBulkFetch` signature confirmed — hook returns dispatcher function, not result
-- [ ] `activeTenantId` source in `SelectionGridRelatedWrapper.tsx` documented with file line number
-- [ ] No code files changed — only this plan file if counts were updated
+- [x] Grep count is within ±2 of the baseline (24 vs 25, 14 files vs 13)
+- [x] Assigned-variant consumers explicitly listed and annotated "excluded from bulk migration"
+- [x] Confirmed `ctx.bulkFetch` is exposed on the context value — consumers use `const { bulkFetch } = useContext(DashboardDataContext)` per parent plan line 908
+- [x] `activeTenantId` source in `SelectionGridRelatedWrapper.tsx` documented with file line number (confirmed: **prop**, lines 16 and 26)
+- [x] No code files changed — only this plan file was updated
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `docs(plans): verify consumer audit baseline for dashboard consumer migration`
 - [ ] Phase marked complete
@@ -677,16 +677,21 @@ The bulk request must guard the two conditional categories before adding them.
 
 **Implementation pattern for `SelectionGridRelatedWrapper.tsx`:**
 
+Per the parent plan (`refactor-dashboard-data-context-provider.md` Phase 10 scope, line 908), consumers call `ctx.bulkFetch([...])` directly from the context value. The barrel-exported `useBulkFetch` is the internal provider-side hook that requires `UseBulkFetchParams` (managers) and is not intended for consumer use. Do not import `useBulkFetch` — read `bulkFetch` from `DashboardDataContext`.
+
+`activeTenantId` is already a **prop** on this component (confirmed Phase 1 — lines 16, 26). Use the prop, not context.
+
 ```typescript
-import { useBulkFetch } from "@moix197/dashboard";
+import { useContext } from "react";
+import { DashboardDataContext } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
 
-// Inside component — activeTenantId sourced from [confirmed in Phase 1]:
-const bulkFetch = useBulkFetch();
+// Inside component:
+const { bulkFetch } = useContext(DashboardDataContext);
 
 // extraDataFilters serialized to avoid re-running the effect when the parent
 // passes a new object literal with the same values on each render.
-// useBulkFetch deduplicates via cache so no POST loop occurs even if the
+// ctx.bulkFetch deduplicates via cache so no POST loop occurs even if the
 // effect fires, but serialization prevents the unnecessary re-runs.
 // eslint-disable-next-line react-hooks/exhaustive-deps
 useEffect(() => {
@@ -710,7 +715,7 @@ useEffect(() => {
             filters: componentProps.extraDataFilters ?? undefined,
         });
     }
-    // NOTE: bulkFetch is a no-op if activeTenantId is undefined or requests is empty.
+    // NOTE: ctx.bulkFetch is a no-op if activeTenantId is undefined or requests is empty.
     // NOTE: pre-warm lost on tenant switch (stale reqId guard drops the result) — acceptable.
     bulkFetch(requests);
 // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -723,6 +728,8 @@ useEffect(() => {
 ]);
 ```
 
+For `[category]/page.tsx`, `ctx` is already destructured from `useContext(DashboardDataContext)` at lines 101–102 (confirmed Phase 1). Use `ctx.bulkFetch(requests)` directly — no new import needed.
+
 **Before/after network measurements (record at execution time):**
 
 | File | Before (N parallel GETs on mount) | After (bulk POST + N cached hits) |
@@ -732,10 +739,10 @@ useEffect(() => {
 
 **Steps:**
 
-- [ ] Use the `activeTenantId` source confirmed in Phase 1 — follow the existing pattern in the file
+- [ ] Use the `activeTenantId` source confirmed in Phase 1 — `SelectionGridRelatedWrapper.tsx` uses a **prop** at lines 16, 26; `[category]/page.tsx` already destructures context at lines 101–102 with `...ctx` spread
 - [ ] Read the existing `useDashboardData` calls in `[category]/page.tsx` — identify which categories are always unfiltered and which depend on user-applied filters
-- [ ] Add `useBulkFetch` to `[category]/page.tsx`; assemble request array from config-derived source; conditional exclusion for filtered main category; follow existing `useContext(DashboardDataContext)` pattern already present in the file
-- [ ] Add `useBulkFetch` to `SelectionGridRelatedWrapper.tsx`; guard conditional props; serialize `extraDataFilters` in dep array
+- [ ] Call `ctx.bulkFetch(requests)` in `[category]/page.tsx`; assemble request array from config-derived source; conditional exclusion for filtered main category; `ctx` is already destructured — no new import needed
+- [ ] Read `bulkFetch` from `useContext(DashboardDataContext)` in `SelectionGridRelatedWrapper.tsx`; assemble requests; guard conditional props; serialize `extraDataFilters` in dep array
 - [ ] For each file: open Network tab in browser dev tools before applying the change; record GET count; apply change; record POST + cached hit pattern
 - [ ] Verify zero `useDashboardData` calls removed or modified in either file
 - [ ] Run `npx tsc --noEmit` from repo root
@@ -1167,7 +1174,7 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 
 The dashboard refactor (Phases 1–9, commit `8de105a`) delivered two new context APIs without forcing any consumer to change. This plan migrates opt-in consumers onto those APIs in nine phases, each a single independently-revertable commit.
 
-**Phase 0** creates the worktree. **Phase 1** re-runs the consumer audit before any code is written — the research was done at a specific commit and the numbers may drift. Phase 1 also confirms the `useBulkFetch` call signature and the source of `activeTenantId` in `SelectionGridRelatedWrapper.tsx` so Phase 5 can follow the existing pattern.
+**Phase 0** creates the worktree. **Phase 1** re-runs the consumer audit before any code is written — the research was done at a specific commit and the numbers may drift. Phase 1 also confirms that consumers access `bulkFetch` via `useContext(DashboardDataContext)` (per parent plan line 908 — the barrel-exported `useBulkFetch` is the internal provider-side hook, not a consumer API), and documents the source of `activeTenantId` in `SelectionGridRelatedWrapper.tsx` (it is a prop) so Phase 5 follows the existing pattern.
 
 **Phase 2** has two parts in one commit: (a) renames the existing internal `useCategoryStatus` hook (which returns `CategoryStatusManager`) to `useCategoryStatusManager` — the rename is safe because the hook is not barrel-exported and only the provider and its tests import it; and (b) adds the new public `useCategoryStatus(category, filters?, variant?)` export. Keeping both in the same file avoids the TypeScript duplicate-declaration error that would otherwise occur. The barrel exports only the new public hook. All subsequent consumer-migration phases use `useCategoryStatus` from `@moix197/dashboard`.
 
@@ -1175,7 +1182,7 @@ The dashboard refactor (Phases 1–9, commit `8de105a`) delivered two new contex
 
 **Phase 4** fixes two unhandled promise rejections in `useRelatedItemsData`. Each async function gets an independent try/catch/finally so a failure in one group does not affect the other and loading flags always reset. The return type gains two optional error fields. Existing call sites are unmodified. The "reset to null on subsequent successful fetch" test is achievable with standard `vi.fn()` DI mocking — no integration infrastructure needed.
 
-**Phase 5** adopts `bulkFetch` on the two high-impact pages. `extraDataFilters` is serialized in the dep array using `JSON.stringify` to prevent reference-instability from causing the `useEffect` to re-run on every render (though `useBulkFetch` deduplicates via cache so no POST loop would occur). The `activeTenantId` source is confirmed in Phase 1 and the existing context-access pattern in each file is followed. Layout pre-warming is intentionally excluded: filtered `useDashboardData` calls produce keys that include filter payloads; an unfiltered `bulkFetch` would miss those keys entirely.
+**Phase 5** adopts `bulkFetch` on the two high-impact pages. Consumers call `ctx.bulkFetch([...])` from `useContext(DashboardDataContext)` — this is the consumer-facing API per parent plan line 908, not the internal barrel-exported `useBulkFetch(params)` hook (which requires manager params supplied by the provider). `extraDataFilters` is serialized in the dep array using `JSON.stringify` to prevent reference-instability from causing the `useEffect` to re-run on every render (though `ctx.bulkFetch` deduplicates via cache so no POST loop would occur). `activeTenantId` in `SelectionGridRelatedWrapper.tsx` is an existing prop; `[category]/page.tsx` already destructures the context. Layout pre-warming is intentionally excluded: filtered `useDashboardData` calls produce keys that include filter payloads; an unfiltered `bulkFetch` would miss those keys entirely.
 
 **Phase 6** migrates `SelectionGridRelatedWrapper.tsx`. The `useCategoryStatus` hook is called unconditionally with an empty-string fallback when `optionsCategory` is absent — `buildCacheKey("", ...)` produces a key that is always `idle` since no fetch is ever dispatched for a blank category. The specified behavior when `optionsCategory` is unset is to show `<LoadingCont>` (same as the previous null guard). A dev-only `console.warn` makes misconfigured parents visible. When `optionsCategory` is set but loading, the loader shows. When set and errored, the error is displayed (previously an infinite spinner).
 
