@@ -1,6 +1,6 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-04-16
+> Last updated: 2026-04-18
 
 ## Already Done / Not Actionable
 
@@ -23,6 +23,8 @@
 | **DONE_PRE_LAUNCH_INDEX_MIGRATION** | **All 4 phases done** — Interest compound-index reorder (tenantId-first), Invites TTL fix, Notification dedup contract documented, index regression tests. Landed before PAYMENTS_CONSOLIDATION as planned. |
 | **DONE_GENERAL_STATUS_UPDATE** | **All 9 phases done** — Phase 5 landed via PAYMENTS_CONSOLIDATION Phase 5; Phase 9 closed as no-op (Books.isActive left in place since the model is unused). Status-standardization initiative fully closed. |
 | **DONE_PAYMENTS_CONSOLIDATION** | **All 6 phases done** — webhook event idempotency + CheckoutSession indexes, subscription activation race fix + unhandled lifecycle events, P1 invert lookup, refund flow, payment status standardization, test refresh + manual sandbox E2E (all 5 run-book steps passed on 2026-04-16). |
+| **DONE_PWA_INSTALLABLE_APP** | **All 5 phases done** — viewport + iOS tags, icon set, web app manifest (`display: standalone`), install-prompt banner with iOS Share hint (`usePwaInstallPrompt` + `PwaInstallBanner`), Lighthouse audit + README. Install dismissal scoped per userTenant. Completed 2026-04-17. |
+| **DONE_CONFIG_META_SCHEMA_MCP** | **All 7 deliverables done** — `categoryConfigMetaSchema.ts` + `get_config_api` + `validate_config` MCP tools, tests (`configMetaSchema.test.ts`), `new-config-category` skill, CLAUDE.md enforcement rules, MCP server README. Unblocks WRITING_CONFIG_AUTO_REGISTRATION. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -39,16 +41,15 @@
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 1 | **CONFIG_META_SCHEMA_MCP** | Internal (DX) | ~2-3 days | High | Makes the MCP server the source of truth for `CategoryConfig` contract. Builds `get_config_api` + `validate_config` tools so creating/editing a config category fails fast instead of silently breaking navigation. Hard prerequisite for the codegen plan below. Empirical meta-schema already surveyed. |
+| 1 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. **Unblocked** now that CONFIG_META_SCHEMA_MCP is done. **NOTE**: conflicts with in-flight DASHBOARD_CONTEXT_REFACTOR — sequence after it lands. |
 
 ## Tier 2 — Good ROI (Medium effort, High impact)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 4 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. Depends on CONFIG_META_SCHEMA_MCP for the `meta` contract. |
 | 5 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. |
-| 6 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | 732-line monolith with known concurrent request bug (single `isLoading` boolean). Per-category status state machine, bulk fetch API, thin provider composition. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. Safer now with completed testing infra. |
-| 7 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Clean up in phases to remove the `TODO(lint-cleanup)` marker and restore a green lint baseline. |
+| 6 | **DASHBOARD_CONTEXT_REFACTOR** | Internal | ~3-5 days | High | **In progress.** 732-line monolith with known concurrent request bug (single `isLoading` boolean). Per-category status state machine, bulk fetch API, thin provider composition. Fixes real bugs, enables per-category loading states, makes the most-used hook testable. |
+| 7 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Clean up in phases to remove the `TODO(lint-cleanup)` marker and restore a green lint baseline. **NOTE**: likely touches `DashboardContext.tsx` — sequence after the refactor lands. |
 
 ## Tier 3 — Moderate ROI (High effort, High impact)
 
@@ -70,23 +71,32 @@
 
 ## Recommended Sprint Order
 
-**Sprint 1 — Config system hardening (~1-2 weeks)**
-1. CONFIG_META_SCHEMA_MCP — meta-schema + validation tools (prereq for codegen)
-2. WRITING_CONFIG_AUTO_REGISTRATION — eliminate manual registration of 4 files per new config
+**Sprint 1 — In flight (~1-2 weeks)**
+1. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf (currently executing)
+2. In parallel (non-conflicting): BULK_IMPORT or OBSERVABILITY_PLAN Phase 1
 
-**Sprint 2 — User-facing + refactor (~1-2 weeks)**
-3. BULK_IMPORT — high user value, config-driven
-4. DASHBOARD_CONTEXT_REFACTOR — fix known bugs, unlock perf
-5. LINT_CLEANUP_NEXT16 — restore a green lint baseline
+**Sprint 2 — Config system hardening + lint (~1 week)**
+3. WRITING_CONFIG_AUTO_REGISTRATION — eliminate manual registration of 4 files per new config (sequence after Sprint 1; touches the same `DashboardContext.tsx` that was just rewritten)
+4. LINT_CLEANUP_NEXT16 — restore a green lint baseline (same reason — wait for refactor to land)
 
 **Sprint 3 — Growth + ops (~3-4 weeks)**
-6. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing (pre-launch)
-7. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
+5. OBSERVABILITY_PLAN Phase 1 — structured logging + tracing (pre-launch) — can start earlier if not already picked up in Sprint 1
+6. LIMITS_IMPLEMENTATION_PLAN — monetization enabler
 
 **Backlog**
-8-11. Integration test loose ends, audit logs, MCP enhancements, Calendar integration
+7-10. Integration test loose ends, audit logs, MCP enhancements, Calendar integration
 
 ---
+
+## Changes in this update (2026-04-18)
+
+- **CONFIG_META_SCHEMA_MCP fully done** — all 7 deliverables shipped (meta-schema file, `get_config_api` + `validate_config` MCP tools, tests, `new-config-category` skill update, CLAUDE.md enforcement rules, MCP README). Renamed to `DONE_CONFIG_META_SCHEMA_MCP.md` and moved to Already Done.
+- **WRITING_CONFIG_AUTO_REGISTRATION promoted to Tier 1** — prereq (meta-schema) is now complete. Flagged as conflicting with in-flight DASHBOARD_CONTEXT_REFACTOR (both touch `DashboardContext.tsx`); sequence after the refactor lands.
+- **Sprint order revised** — Sprint 1 is now the in-flight dashboard refactor with a non-conflicting parallel candidate (BULK_IMPORT or OBSERVABILITY_PLAN Phase 1). Sprint 2 becomes auto-registration + lint cleanup, both needing the refactored context to land first.
+
+## Changes in this update (2026-04-17)
+
+- **PWA_INSTALLABLE_APP fully done** — all 5 phases shipped (viewport + iOS meta, icon set, web app manifest, install-prompt banner with iOS Share-icon hint, Lighthouse audit + README). Install dismissal scoped per userTenant. Renamed to `DONE_PWA_INSTALLABLE_APP.md` and added to Already Done.
 
 ## Changes in this update (2026-04-16)
 
