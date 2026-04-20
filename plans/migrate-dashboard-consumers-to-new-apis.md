@@ -257,6 +257,7 @@ subsequent phases operate on accurate numbers.
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `docs(plans): verify consumer audit baseline for migration plan`
 - [ ] Phase marked complete
@@ -339,6 +340,7 @@ describe("useCategoryStatusForCategory", () => {
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
 - [ ] Documentation updated: `packages/base-dashboard/README.md` — add `useCategoryStatusForCategory` to API section
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(dashboard): add useCategoryStatusForCategory hook for consumer-facing status reads`
@@ -480,6 +482,8 @@ describe("useWidgetData", () => {
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase (focus: error-branch correctness, no flicker regression)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useWidgetData` description to note the new error phase behavior
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `refactor(dashboard): wire useWidgetData error detection through getCategoryStatus`
 - [ ] Phase marked complete
@@ -607,6 +611,8 @@ describe("shouldSkipNestedLoading", () => {
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase (focus: try/catch scope, finally-block correctness, diff result)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useRelatedItemsData` return-type table with new error fields; add `shouldSkipNestedLoading` to utils section
 - [ ] Diff result of `shouldSkipNestedLoading`: _(fill in at execution time)_
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `fix(dashboard): handle promise rejections and extract shouldSkipNestedLoading in useRelatedItemsData`
@@ -697,6 +703,8 @@ useEffect(() => {
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase (focus: Server/Client boundary, dep array correctness)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Documentation updated: `apps/base-app/README.md` — note that dashboard layouts pre-warm `userTenants` via `bulkFetch`
 - [ ] Before/after Network-tab numbers recorded above
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `perf(dashboard): pre-warm shared categories via bulkFetch in dashboard layouts`
@@ -797,6 +805,8 @@ Read `bulkFetch` and `activeTenantId` from the `DashboardDataContext`.
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase (focus: dynamic category list correctness, no removed useDashboardData calls)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Documentation updated: `packages/base-dashboard/README.md` — add `bulkFetch` usage example to the "Performance Patterns" section
 - [ ] Before/after Network-tab numbers recorded above
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `perf(dashboard): adopt bulkFetch on high-impact pages to reduce waterfall fetches`
@@ -804,16 +814,23 @@ Read `bulkFetch` and `activeTenantId` from the `DashboardDataContext`.
 
 ---
 
-### Phase 7: Migrate `getCategoryStatus` loading-signal consumers
-**Risk:** low-medium — UI behavior change at 8 sites; each site narrows its loading check from
-`data === null` to `status.phase === "loading"`. The old check silently treated errors as loading;
-the new check exposes them.
-**Success criteria:** All 8 loading-signal consumers use `useCategoryStatusForCategory`; null-check
-guards replaced; error states visible in UI instead of infinite spinner; all consumers compile and
-render correctly.
-**Commit message:** `refactor(dashboard): replace null-inference loading checks with useCategoryStatusForCategory`
+### Phase 7: Migrate `getCategoryStatus` loading-signal consumers — package-level + layouts
+**Risk:** low-medium — UI behavior change at 4 shared-surface sites; each narrows its loading
+check from `data === null` to `status.phase === "loading"`. The old check silently treated
+errors as loading; the new check exposes them. Shared surface = any regression here affects
+multiple pages.
+**Success criteria:** Sites 1–4 use `useCategoryStatusForCategory`; null-check guards replaced;
+error states visible in UI instead of infinite spinner; both shared components and both layouts
+compile and render correctly.
+**Commit message:** `refactor(dashboard): migrate package-level and layout loading signals to useCategoryStatusForCategory`
 
-**The 8 migration candidates (from audit):**
+**Phase coupling note:** Phase 7 depends on Phase 2 (it uses `useCategoryStatusForCategory`).
+Sites 1–4 are grouped together because they are the shared-surface consumers (two package
+components used across many pages, plus two layouts that mount on every dashboard page).
+Page-level sites 5–8 are a separate commit in Phase 8 — isolated so a regression in one phase
+does not block the other.
+
+**Migration sites for this phase (sites 1–4):**
 
 | # | File | Category | Guard to replace |
 |---|---|---|---|
@@ -821,10 +838,6 @@ render correctly.
 | 2 | `packages/forms/src/components/SimpleToggleList.tsx:27` | dynamic (`categoryName` prop) | list renders only if data populated |
 | 3 | `apps/base-app/src/app/dashboard/layout.tsx:119` | `userTenants` | nav/header blocks on null |
 | 4 | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx:40` | `userTenants` | TopBar blocks on null |
-| 5 | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx:32` | `system.merchantAccounts` | PayPal integration gated |
-| 6 | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx:18,19` | `system.plans`, `system.merchantAccounts` | "Loading test data..." banner |
-| 7 | `apps/base-app/src/app/dashboard/page.tsx:11` | `invites` | modal-show condition |
-| 8 | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx:41` | dynamic individual-item | redirect on `null` |
 
 **Migration pattern for each site:**
 
@@ -851,6 +864,59 @@ no filters. The `useCategoryStatusForCategory` call must use `categoryName` with
 argument: `useCategoryStatusForCategory(categoryName)`. Do not pass `filters` — the component
 has no filter logic.
 
+**Steps:**
+- [ ] Migrate sites 1–2 (package-level: `SelectionGridRelatedWrapper`, `SimpleToggleList`)
+- [ ] Migrate sites 3–4 (layouts: `dashboard/layout.tsx`, `[tenantSlug]/layout.tsx`)
+- [ ] Run `tsc --noEmit` from repo root
+- [ ] Manual test: navigate to pages that mount each migrated component and verify:
+  - Loading spinner appears during fetch
+  - Content appears after load
+  - Error state appears if fetch fails (test by temporarily returning 500 from `/api/getData`)
+
+**Verification:**
+- [ ] All 4 sites use `useCategoryStatusForCategory` — confirmed by grep:
+  ```bash
+  grep -rn "useCategoryStatusForCategory" apps/ packages/ --include="*.tsx"
+  ```
+- [ ] Zero remaining `=== null` data guards at the 4 audited lines (grep those specific files)
+- [ ] Error states render for all 4 sites (manual + code review)
+- [ ] `tsc --noEmit` passes with no new errors
+- [ ] `useDashboardData` call counts unchanged — no calls removed
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase (focus: invalidated → loading UI, shared-surface regression risk)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `refactor(dashboard): migrate package-level and layout loading signals to useCategoryStatusForCategory`
+- [ ] Phase marked complete
+
+---
+
+### Phase 8: Migrate `getCategoryStatus` loading-signal consumers — page-level
+**Risk:** low-medium — UI behavior change at 4 page-level sites, including a redirect-logic
+change on site 8 (previously redirected on any `null`, now only on confirmed not-found after
+successful fetch).
+**Success criteria:** Sites 5–8 use `useCategoryStatusForCategory`; null-check guards replaced;
+site 8 redirect only fires on `success` + not-found (not on loading or error); error states
+visible; all affected pages compile and render correctly.
+**Commit message:** `refactor(dashboard): migrate page-level loading signals to useCategoryStatusForCategory`
+
+**Phase coupling note:** Phase 8 depends on Phase 2 (uses `useCategoryStatusForCategory`).
+Separated from Phase 7 because page-level migrations are self-contained — a regression in one
+page does not affect the others or the shared surface.
+
+**Migration sites for this phase (sites 5–8):**
+
+| # | File | Category | Guard to replace |
+|---|---|---|---|
+| 5 | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx:32` | `system.merchantAccounts` | PayPal integration gated |
+| 6 | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx:18,19` | `system.plans`, `system.merchantAccounts` | "Loading test data..." banner |
+| 7 | `apps/base-app/src/app/dashboard/page.tsx:11` | `invites` | modal-show condition |
+| 8 | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx:41` | dynamic individual-item | redirect on `null` |
+
+**Migration pattern:** same before/after code sample as Phase 7 — see that phase for the
+template. `phase: "invalidated"` continues to map to `"loading"` for UI purposes.
+
 **Site 8 special case (`[itemId]/[[...tab]]/page.tsx`):** the actual redirect logic (line 70) is:
 ```typescript
 if (itemId && existingValues === null) {
@@ -872,39 +938,37 @@ This is a behavior change: previously errors caused a redirect; now they show an
 Verify both cases manually at execution time.
 
 **Steps:**
-- [ ] Migrate sites 1–4 together (package-level and layout-level)
-- [ ] Run `tsc --noEmit`; verify; commit intermediate WIP if helpful
-- [ ] Migrate sites 5–8 (page-level)
-- [ ] Run `tsc --noEmit`
-- [ ] Manual test: navigate to each migrated page and verify:
+- [ ] Migrate sites 5–7 (page-level, no redirect logic)
+- [ ] Migrate site 8 (page-level with redirect logic — update redirect guard carefully)
+- [ ] Run `tsc --noEmit` from repo root
+- [ ] Manual test each migrated page:
   - Loading spinner appears during fetch
   - Content appears after load
-  - Error state appears if fetch fails (test by temporarily returning 500 from `/api/getData`)
+  - Error state appears if fetch fails
+  - Site 8: redirect does NOT fire on loading or error; redirect DOES fire when item is confirmed not-found after successful fetch
 
 **Verification:**
-- [ ] All 8 sites use `useCategoryStatusForCategory` — confirmed by grep:
-  ```bash
-  grep -rn "useCategoryStatusForCategory" apps/ packages/ --include="*.tsx"
-  ```
-- [ ] Zero remaining `=== null` data guards at the 8 audited lines (grep those specific files)
-- [ ] Site 8 redirect logic updated (does not redirect on loading state)
-- [ ] Error states render for all 8 sites (manual + code review)
+- [ ] All 4 sites (5–8) use `useCategoryStatusForCategory`
+- [ ] Zero remaining `=== null` data guards at the 4 audited lines
+- [ ] Site 8 redirect logic updated (does not redirect on loading or error state)
+- [ ] Error states render for all 4 sites (manual + code review)
 - [ ] `tsc --noEmit` passes with no new errors
 - [ ] `useDashboardData` call counts unchanged — no calls removed
 
 **Phase review:**
-- [ ] Code-reviewer agent has verified this phase (focus: invalidated → loading UI, site 8 redirect fix)
+- [ ] Code-reviewer agent has verified this phase (focus: site 8 redirect fix, invalidated → loading UI)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): replace null-inference loading checks with useCategoryStatusForCategory`
+- [ ] Changes committed: `refactor(dashboard): migrate page-level loading signals to useCategoryStatusForCategory`
 - [ ] Phase marked complete
 
 ---
 
-### Phase 8: Final verification
+### Phase 9: Final verification
 **This phase runs after all other phases are complete.**
 **Risk:** none — verification only; no code changes
-**Success criteria:** All automated checks pass; consumer count matches baseline; manual
-regression clean; no CLAUDE.md invariants violated.
+**Overall success criteria:** All automated checks pass; consumer count matches baseline; manual
+regression clean; no CLAUDE.md invariants violated; all phase checkboxes above are ticked.
 **Commit message:** N/A — this phase produces no commit unless a defect is found and fixed.
 
 **Steps:**
@@ -960,6 +1024,8 @@ regression clean; no CLAUDE.md invariants violated.
 
 **Phase review:**
 - [ ] Code-reviewer agent performs end-to-end review across all changed files
+- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [ ] All phase checkboxes above are ticked
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Phase marked complete
 
@@ -981,7 +1047,7 @@ regression clean; no CLAUDE.md invariants violated.
 ## Human Summary
 
 The dashboard refactor (Phases 1–9) delivered two new context APIs without changing any existing
-consumer. This plan migrates opt-in consumers onto those APIs in eight phases.
+consumer. This plan migrates opt-in consumers onto those APIs in nine phases.
 
 **Phase 0** creates the worktree. **Phase 1** re-runs the consumer audit to confirm the research
 numbers are still accurate at execution time — no code changes.
@@ -1014,11 +1080,15 @@ otherwise unchanged.
 existing calls remain untouched; the bulk fetch fires once on mount and pre-warms the cache so
 those calls hit warm cache. Network-tab before/after numbers are recorded for each page.
 
-**Phase 7** migrates the eight consumer sites where null-check guards are the primary
-loading signal. Each site gains a `useCategoryStatusForCategory` call and an explicit error
-branch. The silent forever-spinner on error becomes a visible error state.
+**Phase 7** migrates the four shared-surface loading-signal consumers (two package components
+and both dashboard layouts) to `useCategoryStatusForCategory`. These are grouped together
+because a regression in any of them affects many pages. **Phase 8** migrates the remaining
+four page-level sites (including the `[itemId]` redirect-guard fix). Each site gains an
+explicit error branch; the silent forever-spinner on error becomes a visible error state.
+Splitting the original single Phase 7 into 7 and 8 keeps each commit coherent — shared-surface
+changes ship separately from page-level changes so a regression in one does not block the other.
 
-**Phase 8** is the final verification: full test suite, type check, consumer-count audit, manual
+**Phase 9** is the final verification: full test suite, type check, consumer-count audit, manual
 regression, and invariant checks.
 
 Total scope: 1 new file (`utils/relatedItems.ts`), modifications to 12–16 existing files
