@@ -1,12 +1,12 @@
 import { useCallback, useMemo } from "react";
-import { createContext } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
 } from "../types/dashboard.types";
+import { DashboardDataContext } from "./dashboardDataContext";
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
-import { useCategoryStatus } from "../hooks/useCategoryStatus";
+import { useCategoryStatusManager } from "../hooks/useCategoryStatus";
 import { useScopeManager } from "../hooks/useScopeManager";
 import { useBulkFetch } from "../hooks/useBulkFetch";
 import { useDataFetcher } from "../hooks/useDataFetcher";
@@ -48,14 +48,11 @@ import { useDataFetcher } from "../hooks/useDataFetcher";
 //   }>) => Promise<void>;
 // }
 // ---------------------------------------------------------------------------
-// The default value is asserted non-null to preserve the pre-Phase-2
-// consumer ergonomics (the previous `createContext<any>(null)` typed the
-// context as `any`, so no consumer null-checks the value). Runtime
-// behavior is unchanged — the value is `null` until a provider mounts;
-// `useDashboardData` already throws when the value is missing.
-const DashboardDataContext = createContext<DashboardContextValue>(
-    null as unknown as DashboardContextValue,
-);
+// The DashboardDataContext object itself is defined in ./dashboardDataContext
+// (leaf module with no provider-composition imports) so consumer hooks can
+// import it without creating an import cycle back into this file. It is
+// re-exported below to keep the existing `from "./DashboardDataContextProvider"`
+// import paths working unchanged.
 
 const DEFAULT_PRESERVE = Object.freeze(["users", "tenants"]);
 const DEFAULT_SYSTEM_PRELOAD = Object.freeze(["plans", "merchantAccounts"]);
@@ -72,7 +69,7 @@ function DashboardDataContainer({
 }: DashboardProps) {
     const cacheManager = useCacheManager(config.categories, activeTenantId);
     const inflightManager = useInflightManager();
-    const statusManager = useCategoryStatus();
+    const statusManager = useCategoryStatusManager();
 
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),

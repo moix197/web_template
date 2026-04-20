@@ -269,41 +269,46 @@ The audit was performed at commit `8de105a`. Code changes between then and execu
 2. Adds the new public `useCategoryStatus(category, filters?, variant?)` hook in the same file.
 3. Exports the public hook from the barrel.
 
-**File changes:**
+**File changes (as shipped):**
 
 | Action | File | Description |
 |---|---|---|
-| modify | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | Rename `useCategoryStatus` → `useCategoryStatusManager` everywhere in this file; add new public `useCategoryStatus` export (≤20 lines) below it |
-| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Update import: `useCategoryStatus` → `useCategoryStatusManager` |
-| modify | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Update import for renamed internal hook; add 7 new tests for the public consumer hook |
-| modify | `packages/base-dashboard/index.ts` | Export the new `useCategoryStatus` hook and confirm `CategoryStatus` type is also exported |
+| create | `packages/base-dashboard/src/providers/dashboardDataContext.ts` | Leaf module holding only the `createContext` call. Extracted from the provider file to break the A↔B import cycle between `useCategoryStatus.ts` and `DashboardDataContextProvider.tsx` (added in response to the code-review block finding — see below). |
+| modify | `packages/base-dashboard/src/hooks/useCategoryStatus.ts` | Rename `useCategoryStatus` → `useCategoryStatusManager`; add new public `useCategoryStatus` consumer hook below it with a null-ctx guard that throws `"useCategoryStatus must be used within DashboardDataContainer"` (mirrors `useDashboardData`). Imports the context from the new leaf module. |
+| modify | `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` | Remove the inline `createContext` call; import `DashboardDataContext` from the new leaf module; re-export it alongside `DashboardDataContainer` so the ~10 existing `from "./DashboardDataContextProvider"` import sites in the codebase keep working unchanged. Update hook import to `useCategoryStatusManager`. |
+| modify | `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts` | Update import for renamed internal hook; add module-scope `vi.mock("@moix197/base-ui", …)` to avoid transitive validation-package resolution failure; add 11 new tests for the public consumer hook (original 7 + 4 added after code review: null-guard throw, referential stability, reacts-to-provider-updates, tenantId-transition regression). |
+| modify | `packages/base-dashboard/index.ts` | Export the new `useCategoryStatus` hook. `CategoryStatus` type already re-exported via the provider file. |
 
-**Implementation (full updated file structure):**
+**Implementation (as shipped):**
 
 ```typescript
-// packages/base-dashboard/src/hooks/useCategoryStatus.ts
+// packages/base-dashboard/src/providers/dashboardDataContext.ts
+import { createContext } from "react";
+import type { DashboardContextValue } from "../types/dashboard.types";
+
+// Leaf module holding only the React context object. Extracted so hooks
+// (useCategoryStatus, useDashboardData, etc.) can import the context
+// without importing the provider file — avoiding the A↔B cycle between
+// the provider and the hooks it composes.
+export const DashboardDataContext = createContext<DashboardContextValue>(
+    null as unknown as DashboardContextValue,
+);
+```
+
+```typescript
+// packages/base-dashboard/src/hooks/useCategoryStatus.ts (public hook)
 
 import { useContext } from "react";
-import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { DashboardDataContext } from "../providers/dashboardDataContext";
 import { buildCacheKey } from "../utils/cacheKeys";
-import type { CategoryStatus, CategoryStatusManager } from "../types/status.types";
+import type { CategoryStatus } from "../types/status.types";
 
-// ─── Internal hook — used only by DashboardDataContextProvider ────────────────
-// Not exported from packages/base-dashboard/index.ts.
-// Returns the full CategoryStatusManager object that the provider stores and
-// exposes as ctx.getCategoryStatus / ctx.getAllStatuses.
-export function useCategoryStatusManager(): CategoryStatusManager {
-    // ... existing implementation unchanged ...
-}
+// `useCategoryStatusManager` (internal) lives above this export; not
+// re-listed here.
 
-// ─── Public consumer hook ─────────────────────────────────────────────────────
 /**
  * Consumer-facing hook. Returns the current fetch lifecycle phase for a
  * category without requiring callers to construct cache keys or know tenantId.
- *
- * For internal use where the full cache key is already known, call
- * ctx.getCategoryStatus(key) directly. This hook is for consumers who know
- * (category, filters) but not the internal key format.
  *
  * @param category - The config category name (e.g. "tasks", "system.plans")
  * @param filters  - Must be the exact same filter object passed to useDashboardData
@@ -316,63 +321,92 @@ export function useCategoryStatus(
     variant?: string,
 ): CategoryStatus {
     const ctx = useContext(DashboardDataContext);
+    if (!ctx) {
+        throw new Error(
+            "useCategoryStatus must be used within DashboardDataContainer",
+        );
+    }
     const tenantId = ctx.activeUserTenant?.tenantId?._id ?? null;
     const key = buildCacheKey(category, tenantId, filters ?? null, variant);
     return ctx.getCategoryStatus(key);
 }
 ```
 
-**New tests for `useCategoryStatus.test.ts`:**
+The provider file imports `DashboardDataContext` from `./dashboardDataContext` and re-exports it (`export { DashboardDataContext, DashboardDataContainer }`) so all existing `from "../providers/DashboardDataContextProvider"` consumers keep working.
+
+**New tests in `useCategoryStatus.test.ts` (11 total, all passing):**
 
 ```typescript
 describe("useCategoryStatus (public consumer hook)", () => {
+    // Original 7 (planned up-front):
     it("returns idle when no fetch has started for that category", () => { ... });
     it("constructs the same key as buildCacheKey(category, activeTenantId, filters) — key equality with internal fetcher", () => { ... });
-    it("returns loading phase while fetch is in progress", async () => { ... });
-    it("returns success phase after fetch completes", async () => { ... });
-    it("returns error phase when fetch fails", async () => { ... });
+    it("returns loading phase while fetch is in progress", () => { ... });
+    it("returns success phase after fetch completes", () => { ... });
+    it("returns error phase when fetch fails", () => { ... });
     it("treats undefined filters identically to null filters (both normalize to 'none')", () => { ... });
     it("includes variant segment in key when variant is provided", () => { ... });
+    // Added in response to code review:
+    it("throws a named error when mounted outside a DashboardDataContainer", () => { ... });
+    it("returns the same reference across renders when the underlying manager has not dispatched", () => { ... });
+    it("reflects provider-value updates on re-render (loading -> success)", () => { ... });
+    it("uses null tenantId in the key while activeUserTenant is unpopulated, then switches once it populates", () => { ... });
 });
 ```
 
-**Steps:**
+**Steps (as executed):**
 
-- [ ] Rename `useCategoryStatus` → `useCategoryStatusManager` in `packages/base-dashboard/src/hooks/useCategoryStatus.ts` (function declaration + any internal self-references)
-- [ ] Update the import in `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx`: `import { useCategoryStatusManager } from "../hooks/useCategoryStatus"`
-- [ ] Update the import in `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts`
-- [ ] Add the public `useCategoryStatus` export below `useCategoryStatusManager` in the same file
-- [ ] Export `useCategoryStatus` from `packages/base-dashboard/index.ts`
-- [ ] Confirm `CategoryStatus` type is also exported from the barrel (consumers need it for type annotations)
-- [ ] Write 7 new tests in the existing `useCategoryStatus.test.ts`
-- [ ] Run `cd packages/base-dashboard && npx vitest run`
-- [ ] Run `npx tsc --noEmit` from repo root
+Initial implementation:
+- [x] Rename `useCategoryStatus` → `useCategoryStatusManager` in `packages/base-dashboard/src/hooks/useCategoryStatus.ts`
+- [x] Update the import in `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx`: `useCategoryStatusManager`
+- [x] Update the import in `packages/base-dashboard/src/__tests__/useCategoryStatus.test.ts`
+- [x] Add the public `useCategoryStatus` export below `useCategoryStatusManager` in the same file
+- [x] Export `useCategoryStatus` from `packages/base-dashboard/index.ts`
+- [x] Confirm `CategoryStatus` type is also exported from the barrel — already re-exported via `DashboardDataContextProvider.tsx`
+- [x] Write 7 tests in the existing `useCategoryStatus.test.ts`
+- [x] Add module-scope `vi.mock("@moix197/base-ui", …)` to prevent transitive validation-package resolution failure under vitest
+
+Follow-ups after code review:
+- [x] Create leaf module `packages/base-dashboard/src/providers/dashboardDataContext.ts` holding only `createContext`
+- [x] Move `createContext` call out of the provider file; import and re-export from the leaf
+- [x] Switch `useCategoryStatus.ts` to import the context from the leaf module (breaks the A↔B cycle with the provider file)
+- [x] Add null-ctx guard to the public `useCategoryStatus` hook: throws `"useCategoryStatus must be used within DashboardDataContainer"` (mirrors `useDashboardData`)
+- [x] Add 4 more tests: null-guard throw, referential stability across renders, reflects provider value updates on re-render, tenantId-transition regression (activeUserTenant unpopulated → populated)
+
+Verification runs:
+- [x] `cd packages/base-dashboard && npx vitest run` — 142/142 pass (34 in this test file: 23 existing + 11 new)
+- [x] `cd packages/base-dashboard && npx tsc --noEmit` — 136 error lines, baseline unchanged; zero errors in touched files
 
 **Verification:**
 
-- [ ] `npx vitest run` passes — all existing + 7 new tests green
-- [ ] `npx tsc --noEmit` passes with no new errors
-- [ ] `useCategoryStatus` (public) is exported from the barrel; `useCategoryStatusManager` is NOT:
-  ```bash
-  grep "useCategoryStatus\|useCategoryStatusManager" packages/base-dashboard/index.ts
-  ```
-  Expected: one match for `useCategoryStatus`; zero for `useCategoryStatusManager`.
-- [ ] `buildCacheKey` is NOT exported from the barrel:
-  ```bash
-  grep "buildCacheKey" packages/base-dashboard/index.ts
-  ```
-  Expected: zero matches.
-- [ ] Provider compiles — the import update to `useCategoryStatusManager` is the only change in the provider file
-- [ ] Zero consumer files changed in this phase
+- [x] `npx vitest run` passes — all existing + 11 new tests green (142 total)
+- [x] `npx tsc --noEmit` (per-package) passes with no new errors — baseline 136 error lines unchanged, all pre-existing in unrelated files
+- [x] `useCategoryStatus` (public) is exported from the barrel; `useCategoryStatusManager` is NOT. Confirmed: one match (`export { useCategoryStatus } from "./src/hooks/useCategoryStatus";`), zero matches for the manager.
+- [x] `buildCacheKey` is NOT exported from the barrel — zero matches.
+- [x] Zero consumer files changed in this phase (public hook is additive; consumers adopt it in Phases 3+).
+- [x] Import-cycle broken — `useCategoryStatus.ts` and `DashboardDataContextProvider.tsx` no longer import each other. Both import the context from the leaf `dashboardDataContext.ts`.
+
+**Code-review findings (2026-04-20) — outcomes:**
+
+The code-reviewer agent flagged the following against the first-pass Phase 2 changes. Each is listed with the disposition that actually shipped.
+
+- **[BLOCK → FIXED] Circular import between hook and provider.** `useCategoryStatus.ts` imported `DashboardDataContext` from `DashboardDataContextProvider.tsx`, which in turn imported `useCategoryStatusManager` from the same hook file. Fix shipped: extracted `createContext(...)` into leaf module `packages/base-dashboard/src/providers/dashboardDataContext.ts`; both the hook and the provider now import the context from the leaf. The provider re-exports `DashboardDataContext` so all other `from "./DashboardDataContextProvider"` import sites keep working unchanged.
+- **[BLOCK → FIXED] Unguarded context access in the public hook.** The hook called `ctx.getCategoryStatus(key)` without a null check even though the default context value is `null`. Fix shipped: added `if (!ctx) throw new Error("useCategoryStatus must be used within DashboardDataContainer")` at the top of the hook, matching `useDashboardData`'s existing pattern. Verified by new test `"throws a named error when mounted outside a DashboardDataContainer"`.
+- **[WARN → FIXED] No test for referential stability.** Shipped: new test `"returns the same reference across renders when the underlying manager has not dispatched"` — renders twice and asserts `result.current` is reference-equal.
+- **[WARN → FIXED] No test for reacting to provider state changes.** Shipped: new test `"reflects provider-value updates on re-render (loading -> success)"` — re-renders with an updated `getCategoryStatus` and asserts the hook returns the new phase.
+- **[WARN → DEFERRED with regression test pinned] TenantId source asymmetry.** `useCacheManager` receives `activeTenantId` as a prop, whereas `useCategoryStatus` derives tenantId from `ctx.activeUserTenant?.tenantId?._id` (populated asynchronously by `useScopeManager`). During a tenant switch there is a window where the hook reads `tenantId=null`. **Disposition:** exposing `activeTenantId` on the context value would widen the Phase 1 `CONTEXT_SHAPE_SNAPSHOT`, which is out of Phase 2's scope. The current transition behavior is pinned by the new test `"uses null tenantId in the key while activeUserTenant is unpopulated, then switches once it populates"`. Revisit when a later phase is ready to widen the context shape (candidate: Phase 7/8 alongside another additive context field, or its own mini-phase).
+- **[INFO → DEFERRED] `vi.mock("@moix197/base-ui", …)` is ad-hoc per test file.** Sufficient today. Extract to `src/__tests__/setup/baseUiMock.ts` or `vitest.config.ts` `setupFiles` only when a second consumer test file needs the same stub.
+- **[INFO → NO CHANGE] README `status.error` field name.** Verified correct against `useCategoryStatus.ts` (`error: action.error`). No change.
+- **[INFO → NO CHANGE] `filters ?? null` defensive normalization.** `buildCacheKey` / `serializeFilters` already normalize `undefined`/`null` identically. Left as-is for call-site readability.
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: rename completeness, key construction correctness, no buildCacheKey leakage)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — add `useCategoryStatus` to the "API / Available Hooks" section with signature, parameters (including the filter-identity requirement), and usage example
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(dashboard): rename internal hook and add public useCategoryStatus for consumers`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase (focus: rename completeness, key construction correctness, no buildCacheKey leakage)
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
+- [x] Documentation updated: `packages/base-dashboard/README.md` — added `useCategoryStatus` to the "Current public exports" bullet list and a dedicated "Consumer hook — `useCategoryStatus`" section with signature, parameters (including the filter-identity requirement), usage example, and rationale for why it exists rather than exposing `ctx.getCategoryStatus` directly
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(dashboard): rename internal hook and add public useCategoryStatus for consumers`
+- [x] Phase marked complete
 
 ---
 
