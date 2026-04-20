@@ -11,5 +11,6 @@ export * from "./src/hooks/useDashboardData";
 export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
 export * from "./src/hooks/useBulkFetch";
+export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";

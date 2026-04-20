@@ -71,6 +71,7 @@ Current public exports:
 - `useRelatedItemsData` — related-items resolver
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope
+- `useCategoryStatus(category, filters?, variant?)` — consumer hook that returns the current `CategoryStatus` (`idle | loading | success | error | invalidated`) for a category without requiring callers to construct cache keys or read `tenantId` manually
 
 ### Bulk fetch — `/api/getBulkData` + `useBulkFetch` (Phase 7)
 
@@ -125,13 +126,51 @@ POST /api/getBulkData
 - On error, `FETCH_ERROR` is dispatched per category with the normalized message; cache is never written.
 - Cache keys come from the shared `buildCacheKey` utility so a single-category fetch after `bulkFetch` sees the populated cache and short-circuits.
 
+### Consumer hook — `useCategoryStatus` (Phase 2 — migration plan)
+
+**Use when:** a consumer needs to disambiguate "loading" from "errored" for a category fetch, or gate UI on the fetch lifecycle phase (e.g. redirect only on `phase === "success"` + item-not-found, not on network error).
+
+**Signature:**
+
+```typescript
+function useCategoryStatus(
+    category: string,
+    filters?: Record<string, unknown> | null,
+    variant?: string,
+): CategoryStatus;
+```
+
+The returned `CategoryStatus` is a discriminated union (`{ phase: "idle" } | { phase: "loading"; startedAt; reqId } | { phase: "success"; updatedAt } | { phase: "error"; error; failedAt } | { phase: "invalidated" }`) — switch on `.phase` to narrow the variant.
+
+**Parameters:**
+
+- `category` — the config category name (e.g. `"tasks"`, `"system.plans"`).
+- `filters` — **must be the exact same filter object passed to `useDashboardData` for the same category**. Key equality depends on matching field names and values. A mismatch returns `idle` forever because the hook reads a different cache slot than the one the fetcher writes to. The utility normalizes `undefined` and `null` identically to `"none"`.
+- `variant` — optional segment used by endpoints that return a different shape for the same category (e.g. `"assigned"`). Omit for standard fetches. The `bulkFetch` path does not support the `assigned` variant.
+
+**Example — disambiguate loading from error:**
+
+```typescript
+import { useCategoryStatus } from "@moix197/dashboard";
+
+function TasksView() {
+    const status = useCategoryStatus("tasks");
+    if (status.phase === "loading" || status.phase === "idle") return <Loader />;
+    if (status.phase === "error") return <ErrorBanner message={status.error} />;
+    // phase === "success" | "invalidated" — render list
+    return <TasksList />;
+}
+```
+
+**Why a public hook and not `ctx.getCategoryStatus` directly:** `ctx.getCategoryStatus(key)` requires the full cache key produced by `buildCacheKey(category, tenantId, filters, variant?)`. Consumers know `category` and `filters` but not `tenantId`, and must not hand-roll keys — the format is an internal detail that changes between refactor phases. `buildCacheKey` is intentionally **not** exported from the barrel. This hook reads `activeTenantId` from context and constructs the key internally.
+
 ### Internal hooks (Phase 3 / 4 / 5 / 8 — not exported from the package barrel)
 
 Phases 3–5 extracted the cache, request-deduplication, per-category status, and scope/tenant primitives into four focused hooks used by the provider. Phase 8 adds `useDataFetcher`, which owns the three data fetchers and the preload-system-categories effect. All five are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
 
 - `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` consumed by `useScopeManager`.
 - `useInflightManager()` — owns the regular and system inflight `Map`s plus the per-category `lastReqId` counters used by the race-condition guards. Exposes `deduplicateOrRun(key, fn, scope?)`, `nextRequestId(category, scope?)`, `isCurrentRequest(category, id, scope?)`, `clearInflight(category?)` (resets `lastReqId` for the cleared category so the race-guard starts fresh), and `clearInflightKey(key)` for single-key eviction driven by `clearCategoryCache`. `clearInflightKey` is intentionally cross-scope — regular and system cache keys use distinct namespaces so a delete against the other map is a safe no-op.
-- `useCategoryStatus()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — consumed by `useScopeManager`). `getNextState` is exported alongside the hook for pure-function testing.
+- `useCategoryStatusManager()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — consumed by `useScopeManager`). `getNextState` is exported alongside the hook for pure-function testing. The consumer-facing `useCategoryStatus` hook above is the public counterpart — it reads from this manager via `ctx.getCategoryStatus` without exposing `buildCacheKey` or `tenantId` to callers.
 - `useScopeManager({ scopeKey, activeTenantId, userId, categoryNames, preserveCategories, cacheManager, statusManager, inflightManager, onTenantsReady? })` — owns scope-change cleanup and the `activeUserTenant` side-effect. On every `scopeKey` transition it runs three calls **in order**: (1) `inflightManager.clearInflight()` abandons all in-flight requests for the prior scope, (2) `cacheManager.resetOnScopeChange(preserveCategories)` drops non-preserved category data while preserving `users` / `tenants`, (3) `statusManager.resetAll()` resets the status map. Step (1) must run first — without it, a response for the old tenant can arrive after the switch and write data into the new tenant's cache (cross-tenant leak, not just a correctness issue). Returns `{ activeUserTenant }`; the hook fetches it from `/api/getData` whenever `userId + activeTenantId` change, dedupes same-pair rerenders via an internal ref, and clears the state when either input goes undefined. `onTenantsReady` fires once per `scopeKey` when the `tenants` category's data is present.
 - `useDataFetcher({ activeTenantId, preserveCategories, preloadSystemCategories, cacheManager, inflightManager, statusManager })` — owns the three data fetchers (`getAllItems`, `getSystemItems`, `getAssignedItems`) and the preload-system-categories effect that fires once per `preloadSystemCategories` change. Each fetcher delegates to an out-of-component helper (`fetchSystemCategory`, `runGetAllFetch`, `runAssignedFetch`) so the `useCallback` body stays declarative and the pure helpers can be unit-tested in isolation. Reads the stable `buildCacheKey` from `useCacheManager` so dedup keys match `useBulkFetch` exactly.
 
@@ -156,7 +195,7 @@ The provider file `src/providers/DashboardDataContextProvider.tsx` is **190 line
 DashboardDataContainer(props)
   ├─ cacheManager     = useCacheManager(config.categories, activeTenantId)
   ├─ inflightManager  = useInflightManager()
-  ├─ statusManager    = useCategoryStatus()
+  ├─ statusManager    = useCategoryStatusManager()
   ├─ useScopeManager({ scopeKey, ..., cacheManager, statusManager, inflightManager })
   │     → { activeUserTenant }
   ├─ useDataFetcher({ activeTenantId, ..., cacheManager, inflightManager, statusManager })

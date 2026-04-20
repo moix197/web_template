@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { DashboardDataContext } from "../providers/dashboardDataContext";
+import { buildCacheKey } from "../utils/cacheKeys";
 import type { CategoryStatus, StatusAction } from "../types/status.types";
 
 export type CategoryStatusManager = {
@@ -58,7 +60,11 @@ export function getNextState(
 // (derived via `isAnyLoading`) and exposes per-category status via
 // `getStatus` for Phase 8's double-guard (reqId match + phase check) and
 // future consumer-facing selectors.
-export function useCategoryStatus(): CategoryStatusManager {
+//
+// Internal provider-side hook — NOT exported from the package barrel.
+// Consumers who need per-category status should use the public
+// `useCategoryStatus` hook below.
+export function useCategoryStatusManager(): CategoryStatusManager {
     const statusRef = useRef<Map<string, CategoryStatus>>(new Map());
     // Counter bumped on every state change. Kept in React state so
     // `isAnyLoading` in the context value recomputes and consumers
@@ -102,4 +108,30 @@ export function useCategoryStatus(): CategoryStatusManager {
         () => ({ getStatus, dispatch, isAnyLoading, resetAll }),
         [getStatus, dispatch, isAnyLoading, resetAll],
     );
+}
+
+// Consumer-facing hook. Returns the current fetch lifecycle phase for a
+// category without requiring callers to construct cache keys or know tenantId.
+//
+// For internal call sites where the full cache key is already known, call
+// ctx.getCategoryStatus(key) directly. This hook is for consumers who know
+// (category, filters) but not the internal key format.
+//
+// `filters` must be the exact same filter object passed to useDashboardData
+// for the same category — key equality depends on matching field names,
+// values, and the same optional `variant` segment.
+export function useCategoryStatus(
+    category: string,
+    filters?: Record<string, unknown> | null,
+    variant?: string,
+): CategoryStatus {
+    const ctx = useContext(DashboardDataContext);
+    if (!ctx) {
+        throw new Error(
+            "useCategoryStatus must be used within DashboardDataContainer",
+        );
+    }
+    const tenantId = ctx.activeUserTenant?.tenantId?._id ?? null;
+    const key = buildCacheKey(category, tenantId, filters ?? null, variant);
+    return ctx.getCategoryStatus(key);
 }
