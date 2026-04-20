@@ -1,8 +1,10 @@
 "use client";
 
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
+import { cn } from "../../lib/utils";
 import { ReactNode } from "react";
-import { Info, CheckCircle, AlertTriangle, AlertCircle, X } from "lucide-react";
+import { Info, CheckCircle, AlertTriangle, AlertCircle } from "lucide-react";
+import { CloseButton } from "../buttons/CloseButton";
 
 export interface AlertBannerProps {
     type: "warning" | "success" | "info" | "error";
@@ -14,7 +16,6 @@ export interface AlertBannerProps {
     onDismiss?: () => void;
 }
 
-// Map alert types to shadcn variants
 const variantMap = {
     warning: "warning",
     success: "success",
@@ -22,7 +23,6 @@ const variantMap = {
     error: "error",
 } as const;
 
-// Default icons for each type
 const defaultIcons = {
     warning: AlertTriangle,
     success: CheckCircle,
@@ -39,42 +39,52 @@ export function AlertBanner({
     className = "",
     onDismiss,
 }: AlertBannerProps) {
-    // Determine the icon to use
     const IconComponent = icon ? null : defaultIcons[type];
     const isStringIcon = typeof icon === "string";
     const isCustomIcon = icon && typeof icon !== "string";
 
     return (
-        <Alert variant={variantMap[type]} className={className}>
-            {/* Icon - rendered by Alert's CSS selectors */}
-            <div className="flex">
-                {IconComponent && <IconComponent className="h-4 w-4" />}
-                {isCustomIcon && icon}
-                {isStringIcon && <span className="text-2xl">{icon}</span>}
+        <Alert variant={variantMap[type]} className={cn("relative", className)}>
+            {onDismiss && (
+                <div className="absolute top-1 right-1">
+                    <CloseButton
+                        onClick={onDismiss}
+                        label="Dismiss"
+                        size="sm"
+                        variant="ghost"
+                    />
+                </div>
+            )}
 
-                <div className="flex-1 ml-4">
-                    <div>
+            <div
+                className={cn(
+                    "flex flex-col gap-3 sm:flex-row sm:items-center",
+                    onDismiss && "pr-12"
+                )}
+            >
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {IconComponent && (
+                        <IconComponent className="mt-0.5 h-5 w-5 flex-shrink-0" />
+                    )}
+                    {isCustomIcon && (
+                        <div className="mt-0.5 flex-shrink-0">{icon}</div>
+                    )}
+                    {isStringIcon && (
+                        <span className="flex-shrink-0 text-2xl leading-none">
+                            {icon}
+                        </span>
+                    )}
+
+                    <div className="min-w-0 flex-1">
                         <AlertTitle>{title}</AlertTitle>
                         {description && (
                             <AlertDescription>{description}</AlertDescription>
                         )}
                     </div>
-
-                    {/* Action button */}
-                    {action && <div className="flex-shrink-0">{action}</div>}
                 </div>
-            </div>
 
-            {/* Dismiss button */}
-            {onDismiss && (
-                <button
-                    onClick={onDismiss}
-                    className="ml-auto -mr-2 -mt-2 inline-flex h-8 w-8 items-center justify-center rounded-lg opacity-70 hover:opacity-100"
-                    aria-label="Dismiss"
-                >
-                    <X className="h-4 w-4" />
-                </button>
-            )}
+                {action && <div className="flex-shrink-0">{action}</div>}
+            </div>
         </Alert>
     );
 }

@@ -1,584 +1,468 @@
-# Observability Plan — Final (Architecture Review v2 Applied)
+# Plan: Observability Infrastructure
+
+**Created:** 2026-04-18
+**Branch:** feat/observability-phase-1
+**Status:** not started
 
 ## Context
 
-The system has zero structured observability. All logging is `console.log/error` (98+ files) with no levels, no correlation, no metrics export. The system is launching soon, so heavy infra is overkill. Two primary needs:
+The platform is approaching production launch with zero structured observability. Console logs are scattered across queue workers (33 instances), the mailer package (50 instances), API routes (47 instances in `apps/base-app/src/app/api`), and the core handler — none of it correlated, none of it queryable, none of it tenant-aware. When a webhook fails or a background job silently drops, there is no signal. When a tenant asks "did my email send?", there is no answer.
 
-1. **Queue & webhook visibility** — fire-and-forget flows that fail silently and are hard to test
-2. **User behavior insights** — what features users actually use and where they struggle
+This plan introduces observability in layered phases: first a shared package with a thin structured logger, sanitizers, and resilience primitives; then migration of the highest-signal console sites; then an operational queue dashboard reading live Redis state; then durable job history and user activity records backed by config-driven models; and finally client-side event tracking. Each phase is independently shippable and reversible. The platform's multi-tenant, config-driven architecture shapes every decision — tenant isolation is enforced at the model level, auth always goes through `requireUserWithRole`, and new data categories always go through the `new-config-category` skill.
 
-**Key architectural principles**:
-- Queue management reads from **Redis** (live state). Observability writes to **MongoDB** (historical analysis)
-- Each domain owns its own config category — no shared mega-collection
-- **Observability must never cause the incident it's trying to observe** — all observability writes are non-blocking with circuit breakers
-- **No PII in logs or events** — sanitize job data, error messages, and webhook payloads before logging or persisting. Store ObjectIds (not PII) and resolve to display names at read time when needed.
-- **System owner only** — all observability admin features use `allowedSystemRoles: ["owner"]` with `tenantId: process.env.SYSTEM_TENANT_ID`
-- **Deployment model**: persistent Next.js server (non-serverless). Fire-and-forget `void` writes are safe in this context.
-- **`requestId` propagation**: Use `AsyncLocalStorage` to propagate `requestId` from `apiHandler` through lifecycle hooks, queue jobs, and all downstream calls — avoids threading `requestId` through every function signature. Safe for persistent Next.js server.
+## Risk: medium
 
----
+The package scaffold and console migration are low-risk isolated changes. Risk rises in Phase 4 (QueueManager write path — fire-and-forget DB writes must not block job execution) and Phase 5 (apiHandler signature change affects all 29 routes via `customApiHandler`). Circuit breaker design and idempotency guards are the primary mitigation.
 
-## Phase 1: `@moix197/observability` Package (Shared Utilities)
+## Dependencies & Risks
 
-**Goal**: Create the shared toolkit that all observability features depend on. Logger, sanitizers, duration tracking, `requestId` generation, and circuit breaker utilities.
-
-### 1a. Structured Logger (thin custom wrapper, zero dependencies)
-
-```typescript
-const logger = createLogger({ service: "base-app" });
-
-logger.info("Job completed", { queue: "email", jobId: "123", duration: 450 });
-logger.warn("Slow query", { collection: "invoices", duration: 2300 });
-logger.error("Webhook failed", { provider: "paypal", status: 500, error });
-```
-
-- **Log levels**: `debug`, `info`, `warn`, `error` — controlled by `LOG_LEVEL` env var
-- **Default to `info` in production** — if `NODE_ENV=production` and `LOG_LEVEL=debug`, log a single warning that debug was suppressed
-- **Structured JSON output**: `{ timestamp, level, service, message, requestId?, tenantId?, ...metadata }`
-- **Pretty mode for dev**: Human-readable colored output when `NODE_ENV=development`
-- **Implementation**: Thin custom wrapper (~50 lines) around `JSON.stringify` + `process.stdout.write`. Zero external dependencies. Rationale: consistent behavior across Next.js API routes and Node worker processes, no async stream loss on process exit, no supply-chain risk (this package will be imported everywhere)
-
-### 1b. `requestId` Generation & Propagation via `AsyncLocalStorage`
-
-- Generate `requestId` (UUID) in `apiHandler` on every request — two lines of code
-- **Critical**: Generate `requestId` BEFORE the try/catch block so it is available in both the success and error paths. If generated inside the try block, the catch block cannot log it.
-- **Return `requestId` in response headers**: Add `X-Request-Id: <requestId>` header to all API responses — allows frontend errors to be correlated with backend logs by developers or support. One-line addition.
-- **Propagation via `AsyncLocalStorage`**: Store `requestId` in an `AsyncLocalStorage` context created in `apiHandler`. All downstream code (lifecycle hooks via `runConfigActions`, queue job enqueue, etc.) reads `requestId` from the store automatically — no parameter threading needed. Safe for persistent Next.js server. Implementation: ~15 lines in a `requestContext.ts` utility within the observability package.
-- Add `requestId` as an optional field in `BaseJobData` type so queue jobs carry the originating request's ID (read from `AsyncLocalStorage` at enqueue time)
-- Pass `requestId` to logger context automatically — all logs from one user action share the same ID
-- This is cheap to implement now and expensive to retrofit later
-
-### 1c. Shared Utilities
-
-- **PII sanitizer**: `sanitizeForLog(data, stripFields?)` — strips known PII fields and truncates large payloads. Also sanitizes `errorMessage` fields that may contain user data (emails, names). **The default strip list is an exported constant** (`PII_STRIP_FIELDS`) for auditability and testing: `["email", "to", "phone", "name", "firstName", "lastName", "password", "token", "secret", "authorization", "cardNumber", "cvv", "ssn", "magicLink", "html", "approveUrl"]`. Callers can extend via `stripFields` parameter.
-- **Webhook payload sanitizer**: Strips financially sensitive fields (`amount.value`, `resource.id`, billing agreement IDs) from webhook log payloads
-- **`trackDuration(fn, opts?)`** — wraps an async function, returns `{ result, durationMs }`. Accepts optional `timeoutMs`; if exceeded, records `{ durationMs, timedOut: true }` instead of hanging
-- **Circuit breaker for observability writes**: `safeObservabilityWrite(writeFn)` — a proper **3-state machine** (not just a timeout wrapper):
-  - **States**: `closed` (normal — writes go through) → `open` (failing — all writes rejected immediately, no 500ms wait) → `half-open` (probing — allow one write through to test recovery) → back to `closed` on success
-  - **Transitions**: Opens after `CIRCUIT_BREAKER_FAILURE_THRESHOLD` failures (default 5) within a 10-second window. Stays open for `CIRCUIT_BREAKER_COOLDOWN_MS` (default 30 seconds). Then enters half-open: allows one probe write. If probe succeeds → closed. If probe fails → open again.
-  - **Per-write timeout**: Each write in `closed` or `half-open` state has a **500ms timeout** (`OBSERVABILITY_WRITE_TIMEOUT_MS`). Timeouts count as failures toward the threshold.
-  - **Implementation**: Module-level state machine (~60 lines, zero dependencies). State: `{ state: "closed" | "open" | "half-open", failureCount, lastFailureTime, openedAt }`. No library needed.
-  - **`safeObservabilityWrite` never throws synchronously** — the entire function body is wrapped in try/catch internally. A bug in the circuit breaker must not propagate to the calling route handler.
-  - Controlled by env vars (all tunable without deploy):
-    - `OBSERVABILITY_WRITES_ENABLED` — kill switch, no deployment needed
-    - `OBSERVABILITY_WRITE_TIMEOUT_MS` — per-write timeout (default 500ms)
-    - `CIRCUIT_BREAKER_FAILURE_THRESHOLD` — failures before opening (default 5)
-    - `CIRCUIT_BREAKER_COOLDOWN_MS` — how long to stay open before probing (default 30000ms)
-  - **When `OBSERVABILITY_WRITES_ENABLED=false`**: Returns early immediately. Queue dashboard still works (reads Redis), structured logger still outputs to stdout. "Observability off" means "no MongoDB writes", not "no logging".
-- **Observability status types** — add `JobStatusValues` to `statusTypes.ts` upfront: `["completed", "failed", "throttled"]` as `const`. Define the full enum now rather than adding to it in later phases.
-- **Shared TypeScript types** for observability events
-
-### 1d. Health Check Endpoint
-
-A minimal `/api/health` endpoint — ~20 lines, ships with Phase 1:
-
-```typescript
-// Returns { status: "healthy" | "degraded" | "unhealthy", checks: { mongo, redis, logger } }
-GET /api/health
-```
-
-- **MongoDB**: Ping check (`db.admin().ping()`)
-- **Redis**: `isRedisHealthy()` (already exists in queue package)
-- **Logger**: Verify stdout is writable
-- **No auth required** — health checks must be callable by deployment targets (load balancers, container orchestrators) without a token
-- **Response codes**: `200` for healthy, `503` for unhealthy (at least one critical check failed), `200` with `"degraded"` if non-critical checks fail (e.g., Redis down but MongoDB up)
-
-This is required before launch for any deployment target that needs readiness/liveness probes.
-
-### 1e. Migration (high-value areas only)
-
-Replace `console.log` in these files during this phase:
-- `packages/queue/src/QueueManager.ts` — replace with logger
-- `packages/queue/src/connection.ts` — replace with logger
-- `packages/mailer/src/workers/emailWorker.ts` — replace with logger AND **remove PII** (currently logs `jobData.to` email addresses). Log `jobId` and `jobType` only. **Also sanitize the job return value** — the worker currently returns `{ success, messageId, to: jobData.to }`, and BullMQ stores return values in Redis. The `to` field (email address) would be visible in the Phase 2 queue dashboard. Strip it from the return value.
-- `packages/next-ui/src/api/handlers/handler.ts` — add request-scoped logging with `requestId`
-- Webhook route handlers (PayPal, MercadoPago) — structured logs with sanitized payloads (no `amount.value`, no `resource.id`)
-
-Other files migrate organically over time.
-
-### Package structure
-
-```
-packages/observability/
-├── package.json         # name: "@moix197/observability"
-│                        # peerDependencies: { "@moix197/db": "*" }
-├── index.ts             # Client-safe exports ONLY: types + trackEvent
-├── server.ts            # Server exports: logger, sanitizers, circuit breaker, requestContext
-└── src/
-    ├── logger.ts        # createLogger, log levels, pretty/JSON modes
-    ├── sanitize.ts      # sanitizeForLog, sanitizeWebhookPayload, PII_STRIP_FIELDS constant
-    ├── duration.ts      # trackDuration
-    ├── circuitBreaker.ts # safeObservabilityWrite (3-state machine)
-    ├── requestContext.ts # AsyncLocalStorage-based requestId propagation (~15 lines)
-    ├── types.ts         # Shared observability types
-    ├── client/
-    │   └── trackEvent.ts # Client-safe trackEvent utility (Phase 4)
-    └── __tests__/       # Unit tests for logger, sanitizer, duration, circuit breaker, requestContext
-```
-
-**Client/server barrel safety**: `safeObservabilityWrite` imports `addItemToDb` from `@moix197/db` (which imports Mongoose). It MUST only be exported from `server.ts`, never from `index.ts`. Add a barrel test asserting that `index.ts` has no transitive imports of `@moix197/db`, `mongoose`, or any server-only package. Follow the same pattern as `@moix197/server-helpers`.
-
-**Dependency declaration**: `@moix197/db` must be declared as a `peerDependency` in `package.json` (same pattern as `@moix197/queue` uses with `@moix197/helpers`). The app provides the model — the package does not import it directly.
-
-### Files to modify
-- New: `packages/observability/` (full package)
-- New: `/api/health` endpoint (~20 lines)
-- Modify: `packages/queue/src/QueueManager.ts` — replace console with logger
-- Modify: `packages/queue/src/connection.ts` — replace console with logger
-- Modify: `packages/mailer/src/workers/emailWorker.ts` — replace console with logger, remove PII from logs AND return values
-- Modify: `packages/next-ui/src/api/handlers/handler.ts` — add `requestId` generation (before try/catch) via `AsyncLocalStorage`, add `X-Request-Id` response header, request-scoped logging
-- Modify: Webhook route handlers — structured logs with sanitized payloads
-- Modify: `packages/queue/src/types.ts` — add optional `requestId` to `BaseJobData`
-- Modify: `packages/helpers/src/types/statusTypes.ts` — add `JobStatusValues` enum (`["completed", "failed", "throttled"]`)
-- Modify: `.env.example` — document all new env vars: `LOG_LEVEL`, `OBSERVABILITY_WRITES_ENABLED`, `OBSERVABILITY_WRITE_TIMEOUT_MS`, `CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `CIRCUIT_BREAKER_COOLDOWN_MS`
-- New: ESLint rule — `no-console` error in migrated directories (`packages/queue/src/`, `packages/mailer/src/workers/`, `packages/next-ui/src/api/handlers/`, webhook route handlers). Enforces migration boundary without requiring all 98+ files to be touched at once. Add as an ESLint override in the root config.
-
-### Verification
-- Run existing tests — no behavior change
-- `LOG_LEVEL=debug npm run dev` — colored pretty logs in terminal
-- `NODE_ENV=production` — one JSON object per line on stdout, no PII in any log line
-- Verify email worker logs show `jobId`/`jobType` but NOT email addresses
-- Verify email worker return value does NOT contain `to` field
-- Verify webhook logs show `event_type`/`tenantId` but NOT `amount.value`/`resource.id`
-- Unit tests for: logger output format, sanitizer strips all `PII_STRIP_FIELDS`, `trackDuration` records timing, circuit breaker state transitions (closed→open→half-open→closed), `requestContext` AsyncLocalStorage propagation
-- **Barrel test**: verify `index.ts` exports contain no `@moix197/db` or Mongoose imports
-- **Health check**: `GET /api/health` returns `200` with `{ status: "healthy" }` when all services up
-- **`X-Request-Id` header**: verify all API responses include the header and it matches the `requestId` in logs
-- **ESLint**: verify `console.log` in migrated directories triggers lint error
+- `DASHBOARD_CONTEXT_REFACTOR` is currently in-flight and rewrites `DashboardContext.tsx` and `useDashboardData`. Phase 3 queue dashboard uses a custom polling hook (no conflict). Phase 4 `queueJobHistory` admin view and Phase 5 `userActivity` admin view both use `useDashboardData` — these phases must be sequenced AFTER the refactor lands or designed to pass `useDashboardData` as an injectable dependency.
+- `QueueManager.initialize()` currently accepts `Partial<QueueConfig>`. Phase 4 adds a `models` parameter — this is a breaking change within the monorepo and must be coordinated with any other Phase 4 callers.
+- `BaseJobData` has no `requestId` field today. Phase 2 adds it as optional. Existing workers that don't set it will produce records with a null requestId, which is intentional (sparse index).
+- `emailWorker.ts` currently logs and returns PII (`to` field). Phase 2 sanitizes both the log and the return value — verify no downstream code reads the raw return shape.
+- Phase 3 reads Redis directly via `QueueManager` query methods. If Redis is unavailable, the dashboard must degrade gracefully (empty state, not 500).
+- All new configs depend on the MCP `new-config-category` skill being available in the session. Verify the skill is loaded before starting Phase 4 or Phase 5.
+- ESLint `no-console` rule enforcement in Phase 2 must only cover migrated directories — a broad rule change could break unrelated packages mid-development.
 
 ---
 
-## Phase 2: Queue Management Dashboard (in `@moix197/queue`)
+## Phases
 
-**Goal**: Real-time view of workers, queues, and jobs using BullMQ's existing Redis data. Uses the Phase 1 logger from day one.
+### Phase 0: Create worktree
+**This phase is always first. No exceptions.**
+Use the `git-wt` skill to create a worktree.
 
-### What to build
-
-A dashboard UI that reads live state directly from BullMQ/Redis:
-
-- **Worker status**: Which workers are running, paused, or stopped
-- **Queue overview**: Job counts by status (waiting, active, completed, failed, delayed)
-- **Job inspection**: View individual job data (sanitized — no PII), errors, stack traces, attempt history. **Apply `sanitizeForLog` to job return values as well as job data** — BullMQ stores return values in Redis and they may contain PII.
-- **Controls**: Retry failed jobs, pause/resume queues, clean completed jobs — **all destructive actions require confirmation dialogs**
-
-### RBAC prerequisite
-
-Before building admin routes, **update the RBAC registry** to add permissions for observability categories to the system owner role. Without this, `requireUserWithRole` will reject the system owner even with `allowedSystemRoles: ["owner"]` if `requiredPermissions` is specified.
-
-Add to the system owner role:
-- `queueJobHistory:*` (for Phase 3)
-- `userActivity:*` (for Phase 4)
-
-Do this once in Phase 2 to cover all subsequent phases.
-
-### Auth pattern (canonical for all observability admin routes)
-
-```typescript
-const { userToken, userTenant } = await requireUserWithRole({
-    req,
-    allowedSystemRoles: ["owner"],  // system owner only
-    models: basicModels,
-    action: "read",                 // or "update" for control actions
-    category: "userTenants",
-    data: { tenantId: process.env.SYSTEM_TENANT_ID },
-    secret: process.env.NEXTAUTH_SECRET!,
-    populate: { path: "tenantId" },
-});
-```
-
-### Multi-tenant visibility
-
-The queue dashboard is **system-owner-only** and shows data across all tenants. This is intentional — the system owner needs full visibility. Job payloads AND return values are sanitized via the Phase 1 `sanitizeForLog` utility before being served through the API.
-
-### API design
-
-- `GET /api/admin/queues` — list all queues with job counts
-- `GET /api/admin/queues/[queueName]/jobs` — paginated job list (use `Queue.getJobs(types, start, end)` with explicit page size, NOT unbounded fetches)
-- `GET /api/admin/queues/[queueName]/jobs/[jobId]` — single job detail (sanitized — both job data and return value)
-- `POST /api/admin/queues/[queueName]/retry/[jobId]` — retry single failed job
-- `POST /api/admin/queues/[queueName]/pause` — pause queue (logs action with `{ action: "pause", queueName, performedBy: userTenant._id }`)
-- `POST /api/admin/queues/[queueName]/resume` — resume queue
-- `POST /api/admin/queues/[queueName]/clean` — clean completed jobs (requires confirmation)
-
-**Input validation**: All routes that accept `[queueName]` must validate it against the list of known/registered queues before passing to BullMQ. Reject unknown queue names with 400. This prevents confused deputy issues even behind auth.
-
-All control actions (pause, resume, retry, clean) are logged as structured events: `{ action, queueName, performedBy, tenantId }` for audit trail.
-
-### Worker status improvement
-
-Add in-memory active job counter to `QueueManager` via worker `active`/`completed`/`failed` event subscription. This fixes the current `processing: 0` gap where the dashboard would misleadingly show zero active jobs under load.
-
-### Dashboard UI — custom polling hook, NOT `useDashboardData`
-
-The queue dashboard reads **live Redis data** via BullMQ APIs — not MongoDB. `useDashboardData` is designed for config-driven MongoDB-backed categories and is not appropriate here. Use a custom polling hook that calls the `/api/admin/queues/*` endpoints directly with a ~5s `setInterval`. The "never raw fetch() for dashboard data" invariant applies to config-driven data fetching, not to admin-specific endpoints that have no corresponding config category. **The polling hook should pause when the tab is hidden** (use `visibilitychange` event) to avoid unnecessary Redis reads during idle admin sessions.
-
-### Files to modify
-- Modify: `packages/queue/src/QueueManager.ts` — add query methods with pagination, add active job counter, add job data AND return value sanitization
-- Modify: RBAC registry — add `queueJobHistory:*` and `userActivity:*` to system owner role
-- New: `/api/admin/queues/` route tree
-- New: Admin UI page for queue dashboard (custom polling hook, ~5s refresh)
-
-### Verification
-- Queue a job — see it appear in dashboard
-- Fail a job — see error details (sanitized, no PII), click retry
-- Pause a queue — see status change, check audit log entry
-- Verify admin routes reject non-owner users
-- Verify job payloads AND return values in API responses contain no PII fields
+**Steps:**
+- [ ] Confirm branch name (`feat/observability-phase-1`) and base ref (`develop`) with the user
+- [ ] Run `git-wt create feat/observability-phase-1 --from develop --remote`
+- [ ] Verify worktree is active and on the correct branch
+- [ ] Confirm the new worktree directory is visible and clean (`git status` shows no changes)
 
 ---
 
-## Phase 3: `queueJobHistory` Config (Historical Job Trends)
+### Phase 1: `@moix197/observability` package scaffold
+**Risk:** low
+**Success criteria:** Package builds with `tsc --noEmit`. `index.ts` imports in a Next.js client component without bundler error. `server.ts` imports in a Next.js API route without error. All unit tests pass. No `console.*` calls inside the package itself.
+**Commit message:** `feat(observability): scaffold @moix197/observability package with logger, sanitizers, circuit breaker, and request context`
 
-**Goal**: Persist queue job outcomes to MongoDB for historical trend analysis. Complements Phase 2's live Redis view with "what happened last week."
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/observability/package.json` | Package manifest, name `@moix197/observability`, deps: none beyond workspace |
+| create | `packages/observability/tsconfig.json` | Extends root tsconfig, two outDir targets (client, server) |
+| create | `packages/observability/src/index.ts` | Client-safe barrel: re-exports `trackEvent` stub types, `PII_STRIP_FIELDS`, sanitizer (pure), `JobStatusValues` import path note only |
+| create | `packages/observability/src/server.ts` | Server-only barrel: re-exports logger, circuit breaker, `trackDuration`, `requestContext`, sanitizers, `JobStatusValues` |
+| create | `packages/observability/src/logger.ts` | Thin structured logger (~50 lines). Log levels: `debug`, `info`, `warn`, `error`. Reads `LOG_LEVEL` env var (default `info`). Pretty mode when `NODE_ENV=development`, JSON otherwise. Emits `{ level, ts, requestId?, tenantId?, msg, ...meta }`. Warns once to stderr if `LOG_LEVEL=debug` in non-development (debug-suppression warning). Zero external dependencies. |
+| create | `packages/observability/src/sanitize.ts` | `PII_STRIP_FIELDS` exported constant: `["email","password","token","secret","ssn","phone","creditCard","cardNumber","cvv","pan"]`. `sanitizeObject(obj, extraFields?)` recursively strips fields from `PII_STRIP_FIELDS` union `extraFields`, replaces with `"[REDACTED]"`. `sanitizeWebhookPayload(payload)` strips `amount.value`, `resource.id`, billing agreement IDs (`billing_agreement_id`, `billing_token`). Both are pure functions with no side effects. |
+| create | `packages/observability/src/circuitBreaker.ts` | 3-state machine: `closed → open → half-open → closed`. Reads `CIRCUIT_BREAKER_FAILURE_THRESHOLD` (default 5), `CIRCUIT_BREAKER_COOLDOWN_MS` (default 30000), `OBSERVABILITY_WRITE_TIMEOUT_MS` (default 3000), `OBSERVABILITY_WRITES_ENABLED` (default `"true"`, set to `"false"` to disable all writes via kill switch). State is module-level (process singleton). `execute(fn)` wraps an async write: if open, rejects immediately; if half-open, allows one probe; tracks consecutive failures; transitions on threshold. On transition to open, logs warn via logger. On transition to closed from half-open, logs info. `getState()` exported for health endpoint. |
+| create | `packages/observability/src/requestContext.ts` | `AsyncLocalStorage<{ requestId: string; tenantId?: string }>`. Exported `requestContextStore`. `getRequestContext()` returns current store or `{}`. `runWithContext(ctx, fn)` runs `fn` inside the store. Note: callers MUST generate `requestId` BEFORE entering the try/catch block to avoid losing it on error paths. |
+| create | `packages/observability/src/trackDuration.ts` | `trackDuration<T>(label: string, fn: () => Promise<T>, opts?: { timeoutMs?: number; meta?: Record<string, unknown> }): Promise<T>`. Uses `performance.now()`. On success, logs info with `{ label, durationMs, ...meta }`. If `timeoutMs` provided, races against a `setTimeout` that logs warn and rejects with a timeout error. Does not swallow errors — re-throws after logging. |
+| create | `packages/observability/src/types.ts` | `LogLevel`, `LogEntry`, `CircuitBreakerState`, `RequestContext` types. `ObservabilityWriteOptions` for future use. |
+| create | `packages/observability/src/__tests__/logger.test.ts` | Tests: level filtering, JSON mode, pretty mode detection, debug-suppression warning fires once, requestId included when context set |
+| create | `packages/observability/src/__tests__/sanitize.test.ts` | Tests: `PII_STRIP_FIELDS` covers all listed fields, nested object stripping, array element stripping, `sanitizeWebhookPayload` strips `amount.value` and billing IDs, does not strip non-PII fields, extra fields param adds to strip list |
+| create | `packages/observability/src/__tests__/circuitBreaker.test.ts` | Tests: starts closed, opens after threshold failures, rejects immediately when open, transitions to half-open after cooldown, closes after probe success, kill switch disables all writes, `getState()` reflects transitions |
+| create | `packages/observability/src/__tests__/requestContext.test.ts` | Tests: `getRequestContext()` returns `{}` outside store, `runWithContext` provides values inside, nested contexts do not leak to outer scope, parallel contexts stay isolated (use `Promise.all` with distinct requestIds) |
+| create | `packages/observability/src/__tests__/trackDuration.test.ts` | Tests: returns resolved value, logs durationMs, timeout rejects and logs warn, re-throws original error on failure |
+| create | `packages/observability/README.md` | Package API reference (see Documentation section) |
+| modify | `packages/helpers/src/types/statusTypes.ts` | Add `export const JobStatusValues = ["completed", "failed", "throttled"] as const` and `export type JobStatus = typeof JobStatusValues[number]` following existing enum pattern |
+| modify | `turbo.json` | Add `@moix197/observability` to pipeline if needed |
+| modify | `package.json` (root) | Add workspace reference for new package |
 
-### Config-driven category with model injection
+**Steps:**
+- [ ] Create `packages/observability/` directory structure
+- [ ] Write `package.json` — name `@moix197/observability`, no runtime external deps beyond Node built-ins and workspace packages
+- [ ] Write `src/types.ts` first (used by all other modules)
+- [ ] Write `src/logger.ts` — ~50 lines, reads `LOG_LEVEL`, no deps. Verify no `console.*` inside it (use `process.stdout.write` for the logger's own output)
+- [ ] Write `src/sanitize.ts` — pure functions, export `PII_STRIP_FIELDS` as a named const
+- [ ] Write `src/circuitBreaker.ts` — module-level state, 3 env vars + kill switch. Add a `resetForTesting()` export used only in tests to clear state between test cases
+- [ ] Write `src/requestContext.ts` — `AsyncLocalStorage`, `getRequestContext`, `runWithContext`
+- [ ] Write `src/trackDuration.ts` — races against optional timeout, re-throws on error
+- [ ] Write `src/index.ts` (client barrel) — import only pure/safe exports: `sanitizeObject`, `sanitizeWebhookPayload`, `PII_STRIP_FIELDS`. Do NOT re-export logger, circuit breaker, requestContext, or trackDuration from this barrel.
+- [ ] Write `src/server.ts` (server barrel) — re-exports everything including logger, circuit breaker, requestContext, trackDuration
+- [ ] Write `statusTypes.ts` addition — `JobStatusValues` following existing pattern in file, in alphabetical section order
+- [ ] Write all test files. Use `vi.useFakeTimers()` in circuitBreaker tests for cooldown simulation. Use `resetForTesting()` in `beforeEach`. Use `vi.spyOn(process.stdout, 'write')` to assert logger output without polluting test output.
+- [ ] Run `pnpm --filter @moix197/observability test` — all pass
+- [ ] Run `pnpm --filter @moix197/observability build` (or `tsc --noEmit`) — no errors
+- [ ] Confirm `index.ts` does NOT import from Node-only modules (`async_hooks`, etc.)
+- [ ] Confirm `JobStatusValues` added to `statusTypes.ts` alongside existing enums
 
-`queueJobHistory` is a **config category** (gets auto-generated read endpoints, validation, admin forms). The write path uses **dependency injection**: `QueueManager` receives the model at initialization via a new `models` parameter (same pattern as webhook handlers).
+**Verification:**
+- [ ] `pnpm --filter @moix197/observability test` exits 0 with all tests passing
+- [ ] `pnpm --filter @moix197/observability build` exits 0
+- [ ] Import `{ sanitizeObject } from "@moix197/observability"` in a client component file — no bundler error
+- [ ] Import `{ logger } from "@moix197/observability/server"` in an API route file — no error
+- [ ] Grep for `console.` in `packages/observability/src/` — zero results
+- [ ] `JobStatusValues` visible in `packages/helpers/src/types/statusTypes.ts`
 
-### Schema
-
-```typescript
-{
-  tenantId: ObjectId,
-  queue: string,           // e.g., "email", "subscription", "ai-pipeline"
-  jobId: string,
-  jobName: string,
-  status: string,          // Uses JobStatusValues from statusTypes.ts: "completed" | "failed" | "throttled". NO "retrying" — record only terminal states (one record per job final outcome)
-  duration: number,        // ms
-  attempts: number,
-  error: string | null,    // MUST be sanitized via sanitizeForLog() before write — payment/email processor errors contain PII (emails, partial card numbers, customer names)
-  metadata: Record<string, unknown>,  // job-specific summary, sanitized (no PII). Expected fields vary by queue: e.g., { emailType, recipientCount } for email, { subscriptionId } for subscription
-  requestId: string | null, // from originating API request (Phase 1)
-  createdAt: Date,
-  // TTL index: auto-delete after 14 days
-}
-```
-
-**Key design decisions**:
-- **One record per job terminal state** — a job retried 3x then failed produces ONE record with `status: "failed"`, `attempts: 3`. Not 4 separate records.
-- **Status values from `statusTypes.ts`** — uses `JobStatusValues` added in Phase 1. Never invent strings.
-- **TTL index**: Models are hand-written Mongoose schemas in `apps/base-app/src/data/models/`. TTL is a concrete Mongoose index declaration, not something to "verify":
-  ```typescript
-  QueueJobHistorySchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 14 }); // 14 days
-  ```
-
-### Indexes
-
-- `{ tenantId: 1, queue: 1, createdAt: -1 }` — tenant-scoped queries
-- `{ queue: 1, createdAt: -1 }` — system-owner cross-tenant queries (explicit invariant exception, documented)
-- `{ requestId: 1 }` — **sparse index** for incident correlation queries (find all job history for a single request). Sparse because not all jobs originate from an API request.
-
-### Write path (in `@moix197/queue`)
-
-```
-Job completes/fails
-  → Worker completed/failed event handler in QueueManager
-  → Calls safeObservabilityWrite() (Phase 1 circuit breaker)
-    → addItemToDb({ category: "queueJobHistory", ... }) using injected model
-    → On failure: logs to stdout, does NOT throw (job is not marked as failed)
-```
-
-- Model injection: Add `observabilityModels` parameter to `QueueManager.initialize()`. The app passes models during startup.
-- Register the `queueJobHistory` model during `QueueManager.initialize()` BEFORE starting workers (avoids `ensureIndexes` race condition)
-- Write failures are **silent** — logged to stdout but never thrown. A failed history write must not affect job processing.
-
-### Admin view
-
-- System-owner-only admin page: job success/failure rates over time, slowest jobs, most-failed queues
-- Filter by queue, status, date range
-- Uses the config-driven read endpoints (this is MongoDB-backed, so `useDashboardData` IS appropriate here, unlike Phase 2)
-
-### Files to modify
-- New: Config category for `queueJobHistory` in `apps/base-app/src/data/config/`
-- New: Model file in `apps/base-app/src/data/models/` with explicit TTL index and compound indexes
-- Modify: `packages/queue/src/QueueManager.ts` — add `observabilityModels` to `initialize()`, add worker event handlers that persist job outcomes via circuit breaker
-- Modify: `packages/queue/src/types.ts` — add `observabilityModels` to config types
-- New: Admin UI for historical queue trends
-
-### Verification
-- Run queue jobs — check `queueJobHistory` collection has entries with correct status/duration/attempts
-- Fail a job — check error captured (sanitized, no PII) and `attempts` count is correct
-- Verify one record per terminal state (not one per attempt)
-- Simulate MongoDB write failure — verify job still completes successfully, failure logged to stdout
-- Set `OBSERVABILITY_WRITES_ENABLED=false` — verify no writes happen, jobs unaffected
-- Wait for TTL — verify old records auto-expire
-- Verify admin route rejects non-owner users
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Reviewer-driven changes reflected back into this plan file
+- [ ] Documentation updated (`packages/observability/README.md` written)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(observability): scaffold @moix197/observability package with logger, sanitizers, circuit breaker, and request context`
+- [ ] Phase marked complete
 
 ---
 
-## Phase 4: `userActivity` Config (User Behavior Tracking + Future Activity Log)
+### Phase 2: Console migration, requestId propagation, health endpoint enhancement
+**Risk:** low-medium
+**Success criteria:** Zero `console.*` calls remain in migrated directories. Every API response includes `X-Request-Id` header. `/api/health` returns 200 with `mongo`, `redis`, `logger` fields when healthy and 503 when any check fails. `/api/health/detailed` and `/api/health/queue` are enhanced consistently. `emailWorker` return value no longer contains raw `to` field. All existing tests still pass.
+**Commit message:** `feat(observability): migrate console logs, add requestId propagation, and enhance health endpoints`
 
-**Goal**: Understand what features users actually use and where they encounter errors. This single collection serves dual purposes: system-owner observability now, and tenant-facing activity logs in the future.
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/next-ui/src/api/handlers/handler.ts` | Generate `requestId` (`crypto.randomUUID()`) BEFORE the try/catch. Call `runWithContext({ requestId, tenantId? }, async () => { ... })` wrapping handler execution. Add `X-Request-Id: requestId` to every `NextResponse` (success and error paths). Accept optional second arg `options?: { category?: string; action?: string }` — defaults to `{ category: req.url, action: req.method }` if not provided. Log request start/end at info level using logger. Fire-and-forget write stub (no DB write yet — wired in Phase 5). |
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | Thread the `options` parameter: `customApiHandler(handlers, options?)` passes `options` to the underlying `apiHandler`. All 29 route files remain unchanged — they call `customApiHandler` and gain `options` support transparently when they choose to pass it. |
+| modify | `packages/queue/src/QueueManager.ts` | Replace all 33 `console.*` calls with `logger.*`. Import from `@moix197/observability/server`. Add optional `requestId?: string` to `BaseJobData` type. Worker event handlers (`completed`, `failed`, `error` at lines 96-110) log via logger including `requestId` when present. |
+| modify | `packages/queue/src/connection.ts` | Replace console calls with logger. `isRedisHealthy()` already exported — no signature change. |
+| modify | `packages/mailer/src/emailWorker.ts` | Replace all 50 `console.*` calls with logger. Sanitize `to` field in log on line 54 (log `to: "[REDACTED]"` or omit). Sanitize return value: return `{ success, messageId }` — strip `to` from the returned object to eliminate PII in the return shape. Verify no caller depends on `to` in the return before removing it. |
+| modify | `apps/base-app/src/app/api/webhooks/paypal/route.ts` | Replace 5 console calls with logger + `sanitizeWebhookPayload`. |
+| modify | `apps/base-app/src/app/api/webhooks/mercadopago/route.ts` | Replace 2 console calls with logger + `sanitizeWebhookPayload`. |
+| modify | `apps/base-app/src/app/api/health/route.ts` | Enhance EXISTING endpoint. Add: Mongo ping (`mongoose.connection.db.admin().ping()`), `isRedisHealthy()` from `@moix197/queue`, logger stdout check (write test byte, confirm no throw), `circuitBreaker.getState()`. Response shape: `{ status: "ok"|"degraded", timestamp, service, checks: { mongo: bool, redis: bool, logger: bool, circuitBreaker: CircuitBreakerState } }`. Return 200 if all checks pass, 503 if any fail. No auth required. |
+| modify | `apps/base-app/src/app/api/health/detailed/route.ts` | Enhance EXISTING subroute. Include all base checks plus version info, uptime, env name. Same 200/503 logic. No auth. |
+| modify | `apps/base-app/src/app/api/health/queue/route.ts` | Enhance EXISTING subroute. Include base checks plus queue-specific: active job count (via `QueueManager` if available), worker count, Redis connection pool status. Degrade gracefully if QueueManager not yet initialized (return `{ queueAvailable: false }` not 500). No auth. |
+| modify | `.eslintrc.js` or `eslint.config.js` (root) | Add `no-console` rule with `"error"` for `packages/queue/src/**`, `packages/mailer/src/**`, `apps/base-app/src/app/api/webhooks/**`. Use ESLint override blocks scoped to migrated directories only — do not apply globally. |
 
-### Dual-purpose design (one collection, two read paths)
+**Steps:**
+- [ ] Audit `emailWorker.ts` return value consumers — grep for callers of the worker's return value to confirm `to` field removal is safe
+- [ ] Modify `handler.ts`: generate `requestId` on the FIRST line of the handler function body, outside any try/catch. Use `crypto.randomUUID()` (Node built-in, no import). Call `runWithContext` wrapping the entire handler dispatch. Append `X-Request-Id` header to the returned `NextResponse` in both success and error branches.
+- [ ] Modify `customApiHandler.ts` to accept and forward `options` — confirm the change is backward-compatible (all existing callers pass no `options` and continue to work)
+- [ ] Replace all QueueManager console calls. Run grep after to confirm zero remain.
+- [ ] Replace all mailer console calls. Sanitize PII. Run grep after.
+- [ ] Replace webhook console calls. Apply `sanitizeWebhookPayload` before logging.
+- [ ] Enhance `/api/health/route.ts` — Mongo ping must use a try/catch internally; a ping failure sets `checks.mongo = false`, does not throw to the outer handler. Same pattern for Redis and logger checks.
+- [ ] Enhance `/api/health/detailed/route.ts` consistently with base.
+- [ ] Enhance `/api/health/queue/route.ts` with graceful degradation when QueueManager uninitialized.
+- [ ] Add ESLint overrides scoped to migrated directories. Run `pnpm lint` to confirm no new violations and existing passing dirs still pass.
+- [ ] Run full test suite — `pnpm test` across all packages.
 
-`userActivity` is a **single collection** that supports two access patterns:
+**Edge cases:**
+- `requestId` MUST be generated before `runWithContext` call and before any `try`. If generated inside `try`, an exception before the store is entered will produce a response with no `X-Request-Id` header. Generate it unconditionally on entry.
+- `AsyncLocalStorage` does not automatically propagate across `setImmediate` or `setTimeout` boundaries outside the run context. Fire-and-forget DB writes (Phase 5) must capture `requestId = getRequestContext().requestId` synchronously before yielding.
+- The `no-console` ESLint override must use directory globs, not package names, to avoid false positives in test files (test files may use `console` for debugging — consider excluding `**/__tests__/**` from the rule).
+- Mongo ping inside the health check must have its own timeout — a hung connection should not block the health response indefinitely. Wrap with `Promise.race` against a 2-second timeout.
 
-1. **System owner read path** (observability) — cross-tenant, raw data, `allowedSystemRoles: ["owner"]` with `SYSTEM_TENANT_ID`. Available from day one.
-2. **Tenant read path** (activity log) — same collection filtered by `tenantId`, with a display-friendly API that resolves ObjectIds to display names (populates `userTenantId` → user display name, resolves `category` + `metadata` into human-readable descriptions). Tenant-scoped RBAC. **Built later as an extension — no new collection needed.**
+**Verification:**
+- [ ] `grep -r "console\." packages/queue/src/ packages/mailer/src/ apps/base-app/src/app/api/webhooks/` — zero results
+- [ ] `curl -I http://localhost:3000/api/health` — response includes `X-Request-Id` header
+- [ ] `curl http://localhost:3000/api/health` — returns `{ status: "ok", checks: { mongo: true, redis: true, logger: true } }` when all services up
+- [ ] Kill Redis, call `/api/health` — returns 503 with `checks.redis: false`
+- [ ] `pnpm lint` — no new errors
+- [ ] `pnpm test` — all existing tests pass
 
-This avoids duplicating writes to separate collections. The data is identical; the difference is access control and presentation at the read layer.
-
-**Key implication for schema design**: Store ObjectIds (not PII) in all fields. `userTenantId` is already an ObjectId. Record references in `metadata` should also be ObjectIds (e.g., `{ recordId: "ObjectId" }` not `{ recordName: "John's Invoice" }`). Resolve to display names at **read time** via population. This preserves the "no PII in observability data" rule while making the data usable for tenant-facing display later.
-
-### Config-driven category
-
-```typescript
-{
-  tenantId: ObjectId,
-  userTenantId: ObjectId | null,  // null for system-level actions (system owner operating on system.X)
-  source: string,                 // "server" | "client" — separates API-originated events from UI-originated events. Prevents analytical confusion when querying by action (server "create" vs client "filter_applied" have completely different semantics)
-  category: string,               // which config category they interacted with
-  action: string,                 // Server: "create" | "update" | "delete" | "error". Client: "validation_error" | "filter_applied" | "view_changed" | "sort_changed" | "switch_workspace"
-  metadata: Record<string, unknown>,  // sanitized — ObjectIds for record refs, no PII. e.g., { recordId, page, duration, failedFields }
-  requestId: string | null,       // from Phase 1 (always present for server events, null for client events)
-  createdAt: Date,
-  // TTL index: auto-delete after 90 days
-}
-```
-
-**Key design decisions**:
-- **No `"view"` action initially** — page view events are too high-volume for MongoDB documents. Defer to Redis counters or a future analytics solution. Track only CRUD actions, errors, and meaningful UI interactions.
-- **`metadata` stores ObjectIds, not display names** — resolve at read time for the tenant-facing activity log. This keeps writes PII-free.
-- **`metadata.errorMessage` is always sanitized** — apply `sanitizeForLog` before write to strip PII from error messages
-- **Write amplification strategy**: Use **async fire-and-forget** (`safeObservabilityWrite` without `await`) — reduces latency impact on API responses. Accept that some records may be silently lost on process restart. This is acceptable for analytics data. (Safe because deployment is persistent server, not serverless.)
-- **`userTenantId` is nullable** — system-level actions (system owner on `system.X` categories) use `SYSTEM_TENANT_ID` as `tenantId` and `null` for `userTenantId`
-
-### Indexes
-
-- `{ tenantId: 1, category: 1, createdAt: -1 }` — feature usage queries + tenant activity log
-- `{ tenantId: 1, userTenantId: 1, createdAt: -1 }` — per-user activity queries + per-user activity log
-- `{ tenantId: 1, action: 1, createdAt: -1 }` — error frequency queries
-- `{ requestId: 1 }` — **sparse index** for incident correlation (find all activity for a single request). Sparse because client events have no `requestId`.
-
-### Where to hook in
-
-#### Backend instrumentation
-
-**1. `apiHandler` — accepts optional `{ category, action }` context**
-
-The `apiHandler` currently has no knowledge of which config category or business action a request targets. Add an optional options parameter:
-
-```typescript
-function apiHandler(handlers: Handlers, options?: { category?: string; action?: string }) {
-    return async function (req: Request) {
-        const requestId = generateRequestId(); // BEFORE try/catch
-        const startTime = Date.now();
-        try {
-            const result = await handlers[method]!(req);
-            // Fire-and-forget activity log
-            if (options?.category) {
-                void safeObservabilityWrite(() => logActivity({
-                    category: options.category,
-                    action: options.action || method,
-                    duration: Date.now() - startTime,
-                    requestId,
-                }));
-            }
-            return NextResponse.json({ err: false, ...result });
-        } catch (error) {
-            void safeObservabilityWrite(() => logActivity({
-                category: options?.category || req.url,
-                action: "error",
-                error: sanitizeForLog(error.message),
-                requestId,
-            }));
-            // ... existing error handling ...
-        }
-    };
-}
-```
-
-When `options` is not provided, default to `{ category: req.url, action: req.method }` — this logs something useful immediately. The 4 generic CRUD routes (`/api/create`, `/api/update`, `/api/getData`, `/api/delete`) are the high-value targets: they handle ALL config-driven CRUD. Instrument these first by passing `{ category }` extracted from the request body.
-
-**2. `runConfigActions` — automatic lifecycle hook instrumentation**
-
-Instead of adding observability hooks to every config, instrument `runConfigActions` in `packages/server-helpers/addValuesFromConfig.ts` itself. This function already processes ALL lifecycle hooks for ALL config-driven operations. Adding timing/tracking there gives automatic observability across every category with **zero config changes**:
-
-```typescript
-async function runConfigActions(options) {
-    const startTime = Date.now();
-    // ... existing hook execution logic ...
-    // After all hooks execute:
-    void safeObservabilityWrite(() => logActivity({
-        category: options.mainOperation?.category,
-        action: `hook:${hookPhase}`,  // e.g., "hook:afterNew"
-        metadata: {
-            hookCount: config.length,
-            duration: Date.now() - startTime,
-        },
-    }));
-    return { resultValues, sideEffects };
-}
-```
-
-This answers: "Which categories have slow hooks?" "Which hooks fail most often?" — without touching any config.
-
-#### Frontend instrumentation
-
-**`trackEvent` client utility** — batched, fire-and-forget:
-
-```typescript
-// packages/observability/src/client/trackEvent.ts
-let eventBuffer: TrackEventPayload[] = [];
-let flushTimer: ReturnType<typeof setTimeout> | null = null;
-
-export function trackEvent(category: string, action: string, metadata?: Record<string, unknown>) {
-    eventBuffer.push({ category, action, metadata, timestamp: Date.now() });
-
-    if (eventBuffer.length >= 10) {
-        flushEvents();
-    } else if (!flushTimer) {
-        flushTimer = setTimeout(flushEvents, 5000);
-    }
-}
-
-async function flushEvents() {
-    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
-    if (eventBuffer.length === 0) return;
-    const batch = [...eventBuffer];
-    eventBuffer = [];
-    // tenantId and userTenantId derived from session on the server
-    fetch("/api/analytics/track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ events: batch }),
-        keepalive: true,  // survives page navigation
-    }).catch(() => {}); // Silent failure — analytics data is expendable
-}
-
-// Flush on tab hide / page navigation — covers cases where 5s timer hasn't fired yet
-if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden) flushEvents();
-    });
-}
-```
-
-**`/api/analytics/track` server-side validation**: The batch endpoint must validate that the `events` array length is bounded (**max 50 events per request**) and that each event matches the expected shape (`{ category: string, action: string, metadata?: object, timestamp: number }`). Reject malformed or oversized payloads with 400. This prevents write amplification from malformed or malicious clients.
-
-**Concrete injection points:**
-
-- **Form validation errors** — in `BasicForm.submitForm()` → `errorCb`:
-  ```typescript
-  trackEvent(category, "validation_error", { failedFields: errorObj.fields, operationType });
-  ```
-- **Dashboard filter/sort/view changes** — in `CategoryPage` callbacks:
-  ```typescript
-  trackEvent(category, "filter_applied", { filterFields: Object.keys(activeFilters) });
-  trackEvent(category, "sort_changed", { field, order });
-  trackEvent(category, "view_changed", { view });
-  ```
-- **Workspace switches** — in the workspace switcher callback in `layout.tsx`:
-  ```typescript
-  trackEvent("workspaces", "switch_workspace", { fromTenantId: activeTenant?._id });
-  ```
-
-**`/api/analytics/track` endpoint security**: Derives `tenantId` and `userTenantId` from the authenticated session token — **NEVER accepts these from the request body**. Requires a valid session (rejects unauthenticated requests). Accepts batched events. **Sets `source: "client"` on all events server-side** — never trust the client to set this. This is a dedicated write endpoint that bypasses `apiHandler` instrumentation to avoid double-counting (apiHandler would log its own `source: "server"` event for the batch request itself).
-
-### Future extension: tenant-facing activity log
-
-When needed, add without duplicating data:
-- **New read endpoint**: `/api/activity-log` — same `userActivity` collection, filtered by `tenantId`, populates `userTenantId` → display name and resolves record ObjectIds in metadata to human-readable references
-- **New RBAC permission**: `activityLog:read` added to tenant roles (e.g., `owner`, `projectDirector`)
-- **New UI page**: tenant dashboard page showing "Recent activity" — uses the display-friendly read endpoint
-- **No new collection, no new writes** — the observability write path (fire-and-forget via `apiHandler` and `runConfigActions`) already captures everything. The activity log is purely a read-path extension with population and formatting.
-
-### Files to modify
-- New: Config category for `userActivity` in `apps/base-app/src/data/config/`
-- New: Model file in `apps/base-app/src/data/models/` with TTL index and compound indexes
-- New: `trackEvent` client utility in `packages/observability/src/client/trackEvent.ts` (client-safe export via `index.ts`)
-- New: `/api/analytics/track` endpoint (authenticated, derives IDs from session, accepts batched events)
-- Modify: `packages/next-ui/src/api/handlers/handler.ts` — add optional `{ category, action }` parameter, add fire-and-forget activity logging
-- Modify: `packages/server-helpers/src/addValuesFromConfig.ts` — instrument `runConfigActions` with automatic activity tracking
-- New: Admin analytics page (system-owner-only)
-
-### Verification
-- Perform CRUD operations — check events recorded in `userActivity` with correct category/action
-- Trigger an API error — check it appears with `action: "error"` and sanitized error message (no PII)
-- Verify `/api/analytics/track` rejects unauthenticated requests
-- Verify `/api/analytics/track` ignores `tenantId`/`userTenantId` from request body
-- Verify batched events from `trackEvent` are all persisted
-- Check admin page shows aggregated usage data
-- Verify no PII in any tracked event's metadata — only ObjectIds for record references
-- Simulate slow MongoDB — verify API response times are unaffected (fire-and-forget write)
-- Verify admin route rejects non-owner users
-- Verify `runConfigActions` instrumentation captures hook execution timing
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Reviewer-driven changes reflected back into this plan file
+- [ ] Documentation updated
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(observability): migrate console logs, add requestId propagation, and enhance health endpoints`
+- [ ] Phase marked complete
 
 ---
 
-## Phase 5: Future Enhancements (As Needed)
+### Phase 3: Queue Management Dashboard
+**Risk:** medium
+**Success criteria:** System-owner-authenticated users can view live queue state at `/dashboard/queue-management`. Active job count, job list with sanitized data, and queue health indicator render via custom polling hook. Destructive actions (drain, retry, remove) require a confirmation dialog. Queue-name input is validated against an allowlist. RBAC registry updated with `queueJobHistory:*` and `userActivity:*` permissions for system owner (added now so Phase 4/5 configs are immediately accessible after creation). `/api/admin/queue` route returns sanitized job data. Dashboard page degrades gracefully when Redis is unavailable.
+**Commit message:** `feat(observability): add queue management dashboard with live Redis polling and system-owner RBAC`
 
-### 5a. Additional Domain Configs
-- `emailEvents` — email send/delivery/bounce tracking
-- `webhookEvents` — incoming/outgoing webhook transaction log
-- `systemEvents` — infrastructure-level events (deployments, config changes). Uses `SYSTEM_TENANT_ID` as tenantId for all records.
-- Each gets its own config category with appropriate schema, indexes, and TTL
+**DASHBOARD_CONTEXT_REFACTOR coordination:** This phase uses a CUSTOM polling hook (`useQueuePolling`), not `useDashboardData`. There is no conflict with the in-flight refactor. The queue dashboard reads Redis directly — config-driven data fetching is intentionally not used here because Redis state is not a MongoDB-backed config category.
 
-### 5b. Full Request Correlation Propagation
-- Pass `requestId` through queue jobs → webhook calls → downstream service calls
-- All logs and events for one user action share the same `requestId`
-- **When**: After Phases 1-4 are stable and you have production issues that are hard to trace
-- Note: `requestId` generation already exists from Phase 1. This phase is about propagating it through the full call chain.
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/queue/src/QueueManager.ts` | Add query methods: `getJobsByQueue(queueName: string): Promise<SanitizedJobSummary[]>`, `getActiveJobCount(): Promise<number>`, `getQueueNames(): Promise<string[]>`. These read from Redis via Bull's queue API. `getJobsByQueue` filters to a validated queue name. |
+| create | `apps/base-app/src/app/api/admin/queue/route.ts` | System-owner-only route. Auth: `requireUserWithRole({ allowedSystemRoles: ["owner"], data: { tenantId: process.env.SYSTEM_TENANT_ID }, category: "userTenants", populate: { path: "tenantId" }, ... })`. Returns `{ queues: SanitizedJobSummary[], activeCount: number }`. Validates `queueName` query param against `VALID_QUEUE_NAMES` allowlist before passing to `QueueManager`. Sanitizes job `data` and `returnvalue` fields via `sanitizeObject` before returning. Degrades gracefully: if Redis unavailable, returns `{ queues: [], activeCount: 0, available: false }` with 200. |
+| create | `apps/base-app/src/app/api/admin/queue/[action]/route.ts` | Destructive actions endpoint: `drain`, `retry`, `remove`. System-owner auth same as above. `action` param validated against allowlist `["drain","retry","remove"]`. All mutations require a `confirm: true` field in the request body — if absent, returns 400 `{ err: true, message: "Confirmation required" }`. |
+| create | `apps/base-app/src/hooks/useQueuePolling.ts` | Custom hook. Polls `/api/admin/queue` every ~5000ms using `setInterval`. Pauses polling on `visibilitychange` (document hidden). Resumes on visibility restored. Returns `{ data, loading, error, refetch }`. No `useDashboardData` — documented exception to the standard data-fetching rule because this reads live Redis state, not config-driven MongoDB data. Silent failure: network errors update `error` state but do not throw. |
+| create | `apps/base-app/src/app/dashboard/queue-management/page.tsx` | Thin page component. Calls `useQueuePolling`. Renders `<QueueDashboard>` component. |
+| create | `apps/base-app/src/components/queue/QueueDashboard.tsx` | Presentation component. Accepts `{ data, loading, error, onAction }` callbacks — no business logic, no redirects, no direct fetch. Renders: queue health badge, active job counter, job list table with sanitized data, action buttons. Destructive actions call `onAction` which shows a confirmation dialog before dispatching. |
+| create | `apps/base-app/src/components/queue/QueueConfirmDialog.tsx` | Generic confirmation dialog. Accepts `{ message, onConfirm, onCancel }`. Uses shadcn Dialog (check `mcp__shadcn__search_items_in_registries` first). No business logic. |
+| modify | `apps/base-app/src/data/config/rbac/registry.ts` (or equivalent RBAC file) | Add to `system.owner` role permissions: `"queueJobHistory:*"` and `"userActivity:*"`. These are added now so that when Phase 4 and Phase 5 create the config categories, access is immediately granted without a follow-up registry edit. Run `validate_config` after. |
 
-### 5c. Tenant Fairness Observability
-- Log throttled jobs (where `acquireTenantSlot` returns `false`) as `"throttled"` events in `queueJobHistory`
-- Gives visibility into backpressure per tenant
+**Steps:**
+- [ ] Call `mcp.get_rbac({ industry: "system" })` to locate exact registry file and `system.owner` permission list before editing
+- [ ] Add `getJobsByQueue`, `getActiveJobCount`, `getQueueNames` to QueueManager. Define `VALID_QUEUE_NAMES` as a constant (derive from known queue registrations — do not accept arbitrary strings from request params).
+- [ ] Create `/api/admin/queue/route.ts` with system-owner auth. Validate queue-name param against `VALID_QUEUE_NAMES`. Apply `sanitizeObject` to all job `data` and `returnvalue` fields. Handle Redis unavailability with graceful degradation.
+- [ ] Create `/api/admin/queue/[action]/route.ts`. Validate `action` param against allowlist. Require `confirm: true` in body for all mutations.
+- [ ] Create `useQueuePolling` hook. Use `useEffect` cleanup to clear interval. `visibilitychange` listener added in `useEffect`, removed in cleanup.
+- [ ] Create `QueueDashboard.tsx` — pure presentation, all state managed by page. Use `SolidButton` for all buttons.
+- [ ] Create `QueueConfirmDialog.tsx` — check shadcn for Dialog component first via `mcp__shadcn__search_items_in_registries`.
+- [ ] Create `queue-management/page.tsx` — thin wrapper only.
+- [ ] Edit RBAC registry to add `queueJobHistory:*` and `userActivity:*` to `system.owner`. Call `validate_config` after.
+- [ ] Manual test: load page as system owner — see job list. Load as non-owner — 403. Kill Redis — see degraded state, no crash.
 
-### 5d. External Monitoring
-- **Sentry** — error alerting (~$26/mo)
-- **Grafana Cloud free tier** — 50GB logs, 10k metrics
-- **Uptime monitoring** — BetterUptime/UptimeRobot (free tier) for health check alerts
-- **OpenTelemetry** — standard instrumentation, export to any backend
-- **`pino` migration** — if log volume demands async write performance, consider migrating the thin wrapper to `pino`
-- **When**: When you have paying users, need SLAs, or debugging becomes a recurring time sink
+**Edge cases:**
+- Queue-name validation must be an allowlist, not a denylist. An arbitrary string passed as `queueName` must never reach Redis commands. Define `VALID_QUEUE_NAMES` from the actual registered queue names in the codebase.
+- Job `returnvalue` may contain PII (confirmed: `emailWorker` returns `{ success, messageId, to }` today — Phase 2 removes `to`, but sanitize defensively regardless).
+- Destructive actions endpoint: the `confirm: true` check is a UX guard, not a security boundary. The security boundary is `requireUserWithRole` with `allowedSystemRoles: ["owner"]`. Both are required.
+- Polling hook: the interval starts immediately on mount. If the user loads the page and immediately hides it, the first poll may fire before the `visibilitychange` listener is attached. Accept this as a minor race — the first poll is harmless.
 
-### 5e. Tenant-Scoped Queue Job History
-- Allow tenant admins to see their own job history (e.g., debugging stuck subscription renewals or failed email notifications)
-- The `queueJobHistory` schema already includes `tenantId` and the indexes support tenant-scoped queries
-- Add `queueJobHistory:read` to tenant owner role in industry RBAC configs
-- Add a tenant-scoped read route that filters by `tenantId: userTenant.tenantId._id`
-- **When**: After Phase 3 is stable and tenants request visibility into their own job failures
+**Verification:**
+- [ ] `GET /api/admin/queue` with system-owner session — returns `{ queues: [...], activeCount: N }`
+- [ ] `GET /api/admin/queue` with non-owner session — returns 403
+- [ ] `GET /api/admin/queue?queueName=../../etc/passwd` — returns 400 (invalid queue name)
+- [ ] `POST /api/admin/queue/drain` without `{ confirm: true }` — returns 400
+- [ ] `POST /api/admin/queue/invalidaction` — returns 400
+- [ ] Dashboard page renders, polling indicator visible, pauses when tab hidden (network tab shows no requests while hidden)
+- [ ] `validate_config` called on RBAC registry after edit — no errors
 
-### 5f. Tenant-Facing Activity Log (read-path extension of `userActivity`)
-- Same `userActivity` collection — no new writes, no new collection
-- New `/api/activity-log` endpoint: filters by `tenantId`, populates `userTenantId` → display name, resolves record ObjectIds in metadata to human-readable references
-- **Security**: The read route MUST filter by `tenantId` derived from the authenticated user's `userTenant.tenantId` — never from a request parameter. This prevents cross-tenant data leakage.
-- New RBAC permission: `activityLog:read` for tenant roles
-- New tenant dashboard page: "Recent activity" view
-- **When**: When tenants need audit trail visibility or "what happened" context
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Reviewer-driven changes reflected back into this plan file
+- [ ] Documentation updated
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(observability): add queue management dashboard with live Redis polling and system-owner RBAC`
+- [ ] Phase marked complete
 
 ---
 
-## Implementation Priority
+### Phase 4: `queueJobHistory` config, model, and QueueManager write path
+**Risk:** medium-high
+**Success criteria:** A `queueJobHistory` record is created for every terminal job state (`completed`, `failed`, `throttled`). Records have a 14-day TTL index. The write path goes through the circuit breaker and is fire-and-forget (QueueManager job execution is never blocked). A `requestId` sparse index exists on the collection. Errors in the write path are logged but do not propagate. Admin historical view renders via `useDashboardData`. `queueJobHistory:*` is already in RBAC from Phase 3.
 
-| Phase | What | Effort | Value | When |
-|-------|------|--------|-------|------|
-| 1 | `@moix197/observability` package (logger + AsyncLocalStorage requestId + sanitizers + 3-state circuit breaker + health check + ESLint migration enforcement) | ~1 session | High — foundation for everything else | First |
-| 2 | Queue Management Dashboard (Redis live state, custom polling hook with visibility pause, RBAC update, queue name validation) | ~1-2 sessions | High — immediate operational control | Second |
-| 3 | `queueJobHistory` config (historical trends, 14-day TTL, sparse requestId index, explicit error sanitization) | ~1 session | High — answers "what failed last week" | Third |
-| 4 | `userActivity` config (dual-purpose with `source` field, sparse requestId index, apiHandler + runConfigActions instrumentation + frontend trackEvent with visibilitychange flush + batch validation) | ~1-2 sessions | Medium — informs product decisions, enables future tenant activity log | After launch |
-| 5 | Domain configs + correlation + tenant-scoped history + tenant activity log + external monitoring | Varies | Medium-High | As needed |
+**DASHBOARD_CONTEXT_REFACTOR coordination:** The `queueJobHistory` admin view uses `useDashboardData`. If `DASHBOARD_CONTEXT_REFACTOR` has not yet landed, implement the view as a stub (page + route, no data) and wire `useDashboardData` after the refactor merges. Do not use the pre-refactor `useDashboardData` API if the refactor is already in a feature branch — coordinate merge order explicitly with the user before starting this phase.
+
+**Commit message:** `feat(observability): add queueJobHistory config, model, TTL index, and QueueManager write path`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| skill | `new-config-category` skill | Invoke skill to scaffold `queueJobHistory` config, model registration, and all required touchpoints (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`) |
+| create | `apps/base-app/src/data/config/queueJobHistory/index.ts` | Config produced by skill. Fields: `jobId` (string), `queueName` (string), `status` (JobStatus — `"completed"|"failed"|"throttled"`), `tenantId` (ObjectId ref), `requestId` (string, nullable/sparse), `durationMs` (number), `error` (string, nullable — sanitized), `jobData` (object, sanitized — no PII), `returnValue` (object, sanitized), `completedAt` (Date). One record per terminal state (no updates — insert only). Lifecycle: `beforeNew` `addValue` hook sets `completedAt`, `tenantId` from `userTenant`, `source`. No `beforeUpdate` or `afterUpdate` — records are immutable. |
+| create/modify | `apps/base-app/src/data/models/queueJobHistory.ts` | Model produced by (or guided by) skill. Indexes: compound `{ tenantId: 1, completedAt: -1 }` (primary query pattern), sparse `{ requestId: 1 }` (correlation lookups — sparse because requestId is nullable), TTL index `{ completedAt: 1 }` with `expireAfterSeconds: 1209600` (14 days). |
+| modify | `apps/base-app/src/configs.ts` | Skill registers `queueJobHistory`. Call `validate_config` after. |
+| modify | `apps/base-app/src/models.ts` | Skill registers model. Call `validate_config` after. |
+| modify | `apps/base-app/src/context/DashboardContext.tsx` | Skill registers config in context. Call `validate_config` after. |
+| modify | `packages/queue/src/QueueManager.ts` | `initialize()` signature extended to accept `models` parameter (the registered models map from `@moix197/db`). Worker event handlers for `completed`, `failed`, `error` call new private `_writeJobHistory(jobData, event)` method. |
+| create | `packages/queue/src/writeJobHistory.ts` | Private helper. Captures `requestId = getRequestContext().requestId` SYNCHRONOUSLY before any await. Sanitizes `job.data` via `sanitizeObject`. Sanitizes `job.returnvalue` via `sanitizeObject`. Truncates `error` message to 500 chars. Calls `circuitBreaker.execute(() => addItemToDb(...))` with the models injected at initialize time. The entire function is wrapped in a try/catch that logs warn on failure — never throws. Idempotency guard: check for existing record with same `jobId` before insert (use `getDataFromDb` with `{ jobId, status }` filter). |
+| create | `apps/base-app/src/app/api/admin/queue-history/route.ts` | System-owner auth. Returns paginated `queueJobHistory` records via `getDataFromDb`. Filter by `tenantId`, optional `queueName`, `status`, date range. |
+| create | `apps/base-app/src/app/dashboard/queue-history/page.tsx` | Thin page. Uses `useDashboardData("queueJobHistory", setHistory)` for system-level admin view. Stub if `DASHBOARD_CONTEXT_REFACTOR` not yet landed — see coordination note above. |
+| create | `packages/queue/src/__tests__/writeJobHistory.test.ts` | Tests: happy path writes record, idempotency guard skips duplicate, PII stripped from job data, error truncated to 500 chars, circuit breaker open → no write (mock `circuitBreaker.execute`), thrown error inside execute is caught and logged (does not propagate), requestId captured from context |
+
+**Steps:**
+- [ ] Invoke `new-config-category` skill for `queueJobHistory`. Follow all skill-generated steps.
+- [ ] After skill completes, call `validate_config { category: "queueJobHistory" }` — resolve any errors before continuing.
+- [ ] Add TTL index and sparse `requestId` index to the model file (skill may not add these automatically — verify and add manually if needed).
+- [ ] Extend `QueueManager.initialize()` to accept `models`. Check all existing callers of `initialize()` in the monorepo and update them to pass `models` (likely one caller in the app startup path).
+- [ ] Write `writeJobHistory.ts`. Capture `requestId` synchronously on first line. Idempotency check via `getDataFromDb`. Circuit breaker wraps `addItemToDb`. Try/catch swallows all errors with `logger.warn`.
+- [ ] Call `validateValuesFromDataModelAndReturnOnlyValidOnes` before each `addItemToDb` call in `writeJobHistory.ts`.
+- [ ] Wire worker event handlers in QueueManager to call `writeJobHistory`.
+- [ ] Create admin API route and page stub (or full page if refactor landed).
+- [ ] Write tests for `writeJobHistory`. Use DI pattern — inject `getDataFromDb` and `addItemToDb` as parameters (do not import directly) so they can be replaced with `vi.fn()`.
+- [ ] `pnpm test --filter @moix197/queue` — all pass.
+
+**Edge cases:**
+- `requestId` capture: `getRequestContext().requestId` must be called BEFORE the first `await` inside `writeJobHistory`. After yielding, the AsyncLocalStorage context may no longer be active (fire-and-forget callers exit the run context). Capture to a local const immediately.
+- Fire-and-forget: the caller in QueueManager event handlers must NOT await `writeJobHistory`. Use `void writeJobHistory(...)` to make the intent explicit and suppress TypeScript's unhandled-promise warning.
+- Circuit breaker state is module-level. In tests, call `resetForTesting()` in `beforeEach` to prevent state leak between test cases.
+- TTL index: MongoDB TTL indexes are approximate (±60 seconds). Records may linger slightly past 14 days — this is acceptable.
+- Idempotency: QueueManager `completed` event may fire more than once in edge cases (worker restart). The `jobId + status` check prevents duplicate records.
+- `models` injection: if `QueueManager.initialize()` is called before models are registered (unlikely but possible in test environments), `writeJobHistory` must detect the missing models and log warn rather than throw.
+
+**Verification:**
+- [ ] Submit a test job to the queue. After completion, query `queueJobHistory` collection directly — record exists with correct `status`, `durationMs`, and no PII in `jobData`.
+- [ ] Submit same job ID twice (simulate duplicate event). Query collection — only one record exists.
+- [ ] Set `OBSERVABILITY_WRITES_ENABLED=false`. Submit job. Query — no record written. Reset env var.
+- [ ] Open circuit breaker manually (call `execute` with a failing fn until threshold). Submit job. Query — no record, warn logged.
+- [ ] `validate_config { category: "queueJobHistory" }` — no errors
+- [ ] `pnpm test --filter @moix197/queue` — all pass
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Reviewer-driven changes reflected back into this plan file
+- [ ] Documentation updated
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(observability): add queueJobHistory config, model, TTL index, and QueueManager write path`
+- [ ] Phase marked complete
 
 ---
 
-## Principles
+### Phase 5: `userActivity` config, apiHandler instrumentation, client-side event tracking
+**Risk:** medium-high
+**Success criteria:** `userActivity` records are written for every API request handled by `apiHandler` (fire-and-forget, circuit-breaker-guarded). Client-side `trackEvent` batches events and flushes them via `/api/analytics/track`. `runConfigActions` instrumentation captures `beforeNew`/`afterNew` hook timing. Update/delete hook sites are instrumented at their caller locations. `userActivity:*` already in RBAC from Phase 3.
 
-- **No new infra until needed** — Redis (already there) + MongoDB + stdout are enough for launch
-- **Redis for live, Mongo for historical** — clean separation, no redundant storage
-- **Per-domain ownership** — each concern gets its own config category with appropriate schema, indexes, and TTL
-- **Structured from day one** — JSON logs now means any future tool (Grafana, Datadog, ELK) can ingest without migration
-- **Instrument the invisible** — queues and webhooks first, because those are the flows you can't see
-- **No PII in logs or events** — sanitize everything: job data, error messages, webhook payloads, job return values. Store ObjectIds and resolve to display names at read time.
-- **TTL everything** — observability data auto-expires to avoid unbounded storage growth
-- **Shared toolkit, not a mega-model** — `@moix197/observability` provides utilities; each domain owns its data
-- **Observability writes are expendable** — 3-state circuit breaker (closed→open→half-open) + kill switch + fire-and-forget. Never block business logic.
-- **System owner only (initially)** — all admin observability routes use `allowedSystemRoles: ["owner"]` with `SYSTEM_TENANT_ID`. Tenant-scoped access added later as Phase 5 extensions.
-- **Zero external dependencies in the observability package** — thin custom logger, no `pino` until needed
-- **One collection, two read paths** — `userActivity` serves both system-owner observability and future tenant-facing activity logs. Avoid duplicating writes to separate collections; differentiate at the read layer.
-- **Instrument infrastructure, not configs** — add observability to `apiHandler` and `runConfigActions` (which process all config-driven operations), not to individual config files. Zero per-config wiring needed.
-- **Client/server barrel safety** — `index.ts` exports only client-safe code (types + `trackEvent`). Server-only code (logger, circuit breaker, DB writes) exports only from `server.ts`. Enforce with barrel tests.
-- **`requestId` propagation via `AsyncLocalStorage`** — no parameter threading. `apiHandler` creates the context, all downstream code reads from it. `X-Request-Id` response header for frontend correlation.
-- **Separate server and client event sources** — `source: "server" | "client"` in `userActivity` prevents analytical confusion between API operations and UI interactions.
-- **Security boundaries are explicit** — PII strip list is an exported constant, queue name validation rejects unknowns, tenant-facing read paths always filter by authenticated `tenantId`.
-- **Enforce migration boundaries** — ESLint `no-console` override in migrated directories prevents backsliding.
+**DASHBOARD_CONTEXT_REFACTOR coordination:** The `userActivity` admin view uses `useDashboardData`. Apply the same coordination rule as Phase 4: if the refactor has not yet landed, ship the page as a stub and wire data fetching after merge. Coordinate merge order with the user before starting.
+
+**Scope decision — `runConfigActions` instrumentation:** `runConfigActions` in `packages/server-helpers/addValuesFromConfig.ts` (lines 578-608) processes only `beforeNew` and `afterNew` hooks. `beforeUpdate`, `afterUpdate`, and `afterDelete` are called at separate caller sites, not inside this function. This phase instruments `runConfigActions` for `beforeNew`/`afterNew` AND adds equivalent timing instrumentation at the caller sites for `beforeUpdate`, `afterUpdate`, and `afterDelete`. All hook types receive consistent observability. The caller sites are identified via `find_owner` before editing.
+
+**Commit message:** `feat(observability): add userActivity config, apiHandler instrumentation, hook timing, and client event tracking`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| skill | `new-config-category` skill | Invoke skill to scaffold `userActivity` config, model, and registrations |
+| create | `apps/base-app/src/data/config/userActivity/index.ts` | Config produced by skill. Fields: `tenantId` (ObjectId, required), `userTenantId` (ObjectId, nullable — nullable because system-level events may not have a tenant-scoped user), `userId` (ObjectId), `category` (string), `action` (string — no `"view"` action; valid values: `"create"`, `"update"`, `"delete"`, `"customAction"`), `source` (string enum: `"server"\|"client"` — always set server-side; never accepted from request body), `requestId` (string, nullable, sparse index), `durationMs` (number, nullable), `metadata` (object, nullable), `recordedAt` (Date). Dual-purpose: system-owner analytics now, tenant-facing activity log later (Phase 6). ObjectId refs stored, not display names — display names are resolved at read time. |
+| create/modify | `apps/base-app/src/data/models/userActivity.ts` | Model produced by/guided by skill. Indexes: compound `{ tenantId: 1, recordedAt: -1 }`, compound `{ userTenantId: 1, recordedAt: -1 }` (for tenant-facing future use), sparse `{ requestId: 1 }`. TTL: `{ recordedAt: 1 }` with `expireAfterSeconds: 7776000` (90 days). |
+| modify | `apps/base-app/src/configs.ts` | Skill registers `userActivity`. `validate_config` after. |
+| modify | `apps/base-app/src/models.ts` | Skill registers model. `validate_config` after. |
+| modify | `apps/base-app/src/context/DashboardContext.tsx` | Skill registers in context. `validate_config` after. |
+| modify | `packages/next-ui/src/api/handlers/handler.ts` | Accept `options?: { category?: string; action?: string }` (already partially done in Phase 2 for the options threading). Wire the fire-and-forget `userActivity` write using `writeUserActivity` helper. Capture `requestId`, `tenantId`, `userTenantId`, `durationMs`, `category`, `action` from resolved context. `source` is always `"server"`. No `"view"` action — use the HTTP method/category for action classification. |
+| create | `packages/next-ui/src/api/writeUserActivity.ts` | Fire-and-forget helper (same pattern as `writeJobHistory`). Captures `requestId` synchronously. Circuit-breaker-guarded `addItemToDb`. Try/catch swallows all errors. Calls `validateValuesFromDataModelAndReturnOnlyValidOnes` before write. Idempotency: `requestId` + `category` + `action` uniqueness check (skip if record with same requestId already exists for this category+action). Accepts injected `addItemToDb` and `getDataFromDb` for testability. |
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | Pass `options` through to `apiHandler`. Route files can now call `customApiHandler(handlers, { category: "appointments", action: "create" })` to produce meaningful activity records. |
+| modify | `packages/server-helpers/src/addValuesFromConfig.ts` | Wrap `runConfigActions` body with `trackDuration("runConfigActions:beforeNew", ...)` and `trackDuration("runConfigActions:afterNew", ...)`. Add `{ category, hookType }` to the meta. Identify `beforeUpdate`, `afterUpdate`, `afterDelete` caller sites via `find_owner` and add equivalent `trackDuration` wrappers at those locations. |
+| create | `apps/base-app/src/lib/trackEvent.ts` | Client-side utility. Batches events (max 10) with a 5-second flush timer. Flushes on `visibilitychange` (page hidden). Sends to `/api/analytics/track` with `keepalive: true` on visibility flush. Silent failure — network errors are swallowed. Returns void. Exported as `trackEvent(name: string, props?: Record<string, unknown>): void`. Does NOT accept `tenantId`, `userTenantId`, or `source` — those are server-set. |
+| create | `apps/base-app/src/app/api/analytics/track/route.ts` | Authenticated endpoint (standard `requireUserWithRole` with `allowedSystemRoles: ["owner","user"]`, `category: "userTenants"`, `populate: { path: "tenantId" }`). Derives `tenantId` from `userTenant.tenantId._id` and `userTenantId` from `userTenant._id` — NEVER from request body. Server-sets `source: "client"`. Validates: max 50 events per request (rejects with 400 if exceeded). Strips `"view"` action if present. Validates `action` against allowlist. Writes via fire-and-forget `writeUserActivity` for each event. Returns `{ received: N }`. Consider: rate limiting — add a per-user rate limit (max 200 events per minute) using an in-process counter or Redis counter. |
+| create | `apps/base-app/src/app/dashboard/user-activity/page.tsx` | Thin page. Uses `useDashboardData("userActivity", setActivity)` for system admin view. Stub if `DASHBOARD_CONTEXT_REFACTOR` not landed. |
+| create | `apps/base-app/src/app/api/admin/user-activity/route.ts` | System-owner auth. Returns paginated `userActivity` records via `getDataFromDb`. Filters: `tenantId`, `category`, `action`, `source`, date range. |
+| create | `packages/next-ui/src/__tests__/writeUserActivity.test.ts` | Tests: happy path, idempotency (same requestId+category+action skips write), `source` cannot be overridden by caller, no PII fields passed through, circuit breaker open → no write, error swallowed with warn log |
+| create | `apps/base-app/src/__tests__/trackEvent.test.ts` | Tests: batches up to 10, flushes at 5s, flushes on visibilitychange, sends keepalive on visibility flush, silent failure on network error, does not send source/tenantId/userTenantId |
+
+**Steps:**
+- [ ] Invoke `new-config-category` skill for `userActivity`. Follow all skill-generated steps.
+- [ ] Call `validate_config { category: "userActivity" }` after skill completes.
+- [ ] Add TTL and sparse indexes to model (verify skill output, add manually if needed).
+- [ ] Write `writeUserActivity.ts` with DI-injectable deps.
+- [ ] Write `trackEvent.ts` client utility. Use `useRef` for batch accumulation if inside a React context, or a module-level array if used outside React.
+- [ ] Create `/api/analytics/track/route.ts`. Add rate limiting logic (in-process Map keyed by `userTenantId`, cleared on a rolling 60-second window, or Redis `INCR`+`EXPIRE` if Redis is preferred). Document the choice.
+- [ ] Wire `writeUserActivity` into `handler.ts`. Capture all needed values from the `requireUserWithRole` response and request context BEFORE the fire-and-forget call.
+- [ ] Call `find_owner { symbol: "runConfigActions" }` to confirm all caller sites for update/delete hooks. Instrument each site with `trackDuration`.
+- [ ] Wrap `runConfigActions` internals for `beforeNew`/`afterNew`.
+- [ ] Create admin route and page stub (or full page if refactor landed).
+- [ ] Write all tests. DI pattern for all DB function calls.
+- [ ] `pnpm test` — all pass.
+- [ ] `validate_config { category: "userActivity" }` — no errors.
+
+**Edge cases:**
+- `/api/analytics/track`: `source` MUST be set server-side, never from body. Even if the client sends `{ source: "server" }`, the field is overwritten. Use a destructure that explicitly excludes `source` from the body-parsed event object.
+- Rate limiting on `/api/analytics/track`: the 50-events-per-request limit prevents bulk abuse but not high-frequency single-event calls. Add a per-user rolling window counter. If Redis is available (it is, per Phase 2), prefer Redis `INCR`+`EXPIRE` for distributed correctness. Document the fallback to in-process if Redis unavailable.
+- `userTenantId` is nullable in the model. System-level events (written from `apiHandler` for system-owner routes) may not have a `userTenantId`. The write path must handle this — do not default to a placeholder ID.
+- `trackEvent` on the client: if called before the DOM is ready (SSR context), it must be a no-op. Check for `typeof window !== "undefined"` before accessing `visibilitychange`.
+- `runConfigActions` instrumentation: `trackDuration` re-throws errors. The existing `runConfigActions` callers may not be wrapping in try/catch themselves — verify and ensure error propagation behavior is unchanged. If `trackDuration` adds an error log and re-throws, that is acceptable (the caller already handles the thrown error).
+- `action` field: no `"view"` action. If a GET request passes `action: "view"` through `customApiHandler`, the `writeUserActivity` helper must drop it silently (not write a record) rather than write with an invalid action value.
+
+**Verification:**
+- [ ] Make an authenticated API call. Query `userActivity` collection — record exists with correct `tenantId`, `userTenantId`, `category`, `action: "create"` (or appropriate), `source: "server"`, `requestId` matching `X-Request-Id` header.
+- [ ] Call `/api/analytics/track` with `{ events: [{ name: "button_click", source: "server" }] }` — source in stored record is `"client"` (server overrode it).
+- [ ] Call `/api/analytics/track` with 51 events — returns 400.
+- [ ] Call hook on a model update. Query `userActivity` — timing record with `hookType: "beforeUpdate"` exists.
+- [ ] `validate_config { category: "userActivity" }` — no errors
+- [ ] `pnpm test` — all pass
+
+**Phase review:**
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Reviewer-driven changes reflected back into this plan file
+- [ ] Documentation updated
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(observability): add userActivity config, apiHandler instrumentation, hook timing, and client event tracking`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Future Enhancements (documented, not implemented)
+
+This phase is a deferred backlog. No code is written here. Items are sized for awareness and sequencing only.
+
+**Deferred items:**
+
+**Additional domain observability configs** (medium effort each — use `new-config-category` skill):
+- `emailEvents` — one record per email send attempt, links to `userActivity` via `requestId`, stores delivery status from provider webhook callbacks
+- `webhookEvents` — one record per inbound webhook, sanitized payload snapshot, processing status, retry count
+- `systemEvents` — platform-level events (tenant created, plan changed, integration connected) for audit trail
+
+**Full request correlation propagation** (medium effort):
+- Propagate `requestId` into queue job metadata (`BaseJobData.requestId`) so job history and API activity records can be joined by `requestId`
+- Propagate `tenantId` correlation through nested `runConfigActions` hook chains
+
+**Tenant fairness observability** (medium-high effort):
+- Track per-tenant queue job submission rates
+- Alert when a single tenant consumes >N% of queue throughput in a rolling window
+- Emit structured metrics for external dashboards
+
+**Tenant-facing activity log** (medium effort):
+- Expose `userActivity` data scoped to the requesting user's `tenantId` via a tenant-facing route (not system-owner-only)
+- Build a UI page at `/dashboard/activity` for end users to view their own activity
+- The `userActivity` config's dual-purpose design (ObjectId refs, nullable `userTenantId`) already supports this without schema changes
+
+**External monitoring integrations** (low-medium effort each, external dependencies):
+- **Sentry** — error tracking; replace logger.error with Sentry.captureException at error boundaries
+- **Grafana / Prometheus** — export structured log metrics; add `/api/metrics` endpoint (Prometheus format, system-owner-only)
+- **Uptime monitoring** — point external monitor (Uptime Robot, Better Stack) at `/api/health`; configure alert on 503
+- **OpenTelemetry** — migrate from custom logger to pino + OpenTelemetry SDK for standardized tracing; current logger is designed to be a drop-in replacement target
+- **pino migration** — replace custom logger with pino once structured logging is validated; the custom logger's JSON output format is compatible with pino's output shape
+
+**Tenant-scoped queue history** (medium effort):
+- Currently `queueJobHistory` is system-owner only (all records queryable by system owner)
+- Add tenant-scoped read route: `GET /api/queue-history` returns only records where `tenantId` matches the requesting user's tenant
+- Requires adding `tenantId` compound index variant if query patterns change
+
+---
+
+### Phase 7: Final Verification
+**Overall success criteria:** All phases complete, all tests pass, no CLAUDE.md invariants violated, all new configs validated, structured logging flows through every high-value path, health endpoint reflects real system state, queue dashboard operational, job history and user activity records written and queryable, client-side tracking functional.
+
+**Steps:**
+- [ ] Code-reviewer agent reviews entire change end-to-end across all phases
+- [ ] Reviewer-driven changes reflected back into plan file
+- [ ] `pnpm test` across all packages — zero failures
+- [ ] `pnpm lint` — zero errors, `no-console` enforced in migrated directories
+- [ ] `pnpm build` — zero TypeScript errors
+- [ ] `validate_config { category: "queueJobHistory" }` — no errors
+- [ ] `validate_config { category: "userActivity" }` — no errors
+- [ ] `validate_config` on RBAC registry — no errors
+- [ ] No CLAUDE.md invariants violated (checklist below):
+  - [ ] All DB writes use `addItemToDb` / `updateItemFromDb` / `getDataFromDb`
+  - [ ] All writes preceded by `validateValuesFromDataModelAndReturnOnlyValidOnes`
+  - [ ] All new routes use `requireUserWithRole` with `category: "userTenants"` and `populate: { path: "tenantId" }`
+  - [ ] No `console.*` in migrated directories
+  - [ ] All buttons use `SolidButton`
+  - [ ] No business logic in presentation components
+  - [ ] All status values from `statusTypes.ts` (`JobStatusValues` now included)
+  - [ ] All new models have compound index on `tenantId` + primary query field
+  - [ ] All idempotency guards implemented and tested
+  - [ ] `userTenantId` never confused with `userId` in auth or data paths
+- [ ] Manual end-to-end test:
+  - [ ] Submit queue job → check `/api/health` → check queue dashboard → check job history admin view
+  - [ ] Make API call as authenticated user → check `userActivity` record with correct `requestId`
+  - [ ] Click client-side tracked button → check `/api/analytics/track` receives batch → check `userActivity` record with `source: "client"`
+  - [ ] Kill Redis → `/api/health` returns 503 → queue dashboard shows degraded state → circuit breaker opens after failures → `OBSERVABILITY_WRITES_ENABLED=false` kills all observability writes without affecting core functionality
+- [ ] All phase checkboxes ticked
+
+---
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `@moix197/observability` package API | `packages/observability/README.md` |
+| `JobStatusValues` added to statusTypes | `packages/helpers/README.md` (API section) |
+| `QueueManager` new query methods and `models` param | `packages/queue/README.md` |
+| `apiHandler` options param, requestId header | `packages/next-ui/README.md` |
+| `customApiHandler` options threading | `apps/base-app/src/lib/README.md` or inline JSDoc |
+| `trackEvent` client utility | `apps/base-app/README.md` (client utilities section) |
+| `/api/health` enhanced response shape | `apps/base-app/README.md` (API section) |
+| Queue management dashboard | `apps/base-app/README.md` (dashboard pages section) |
+| `queueJobHistory` config | Auto-generated by `new-config-category` skill + `apps/base-app/README.md` |
+| `userActivity` config | Auto-generated by `new-config-category` skill + `apps/base-app/README.md` |
+| DASHBOARD_CONTEXT_REFACTOR coordination points | Inline comments in Phase 4 and Phase 5 page stubs |
+| ESLint `no-console` overrides | Root `.eslintrc.js` inline comment explaining scope |
+
+---
+
+## Human Summary
+
+**What this plan builds:** A layered observability system for the platform, delivered in six implementation phases plus a final verification gate.
+
+**Why now:** The platform is approaching production launch with no structured logging, no request correlation, no job failure visibility, and no user behavior signal. When something breaks in production, there will be no way to diagnose it. This plan installs the scaffolding before that moment arrives.
+
+**How the phases connect:**
+
+Phase 1 creates the foundation — a shared `@moix197/observability` package with a thin logger, a PII sanitizer, a 3-state circuit breaker, AsyncLocalStorage request context, and a duration tracker. Everything else depends on this. The package has a client-safe barrel (`index.ts`) and a server-only barrel (`server.ts`) to maintain the project's strict SSR/client boundary.
+
+Phase 2 consumes the foundation by migrating the highest-signal console sites (queue workers, mailer, webhook handlers) to structured logs, adding `requestId` propagation through the request lifecycle via `X-Request-Id` headers, and enhancing the already-existing `/api/health` endpoint and its subroutes to reflect real system state (Mongo, Redis, circuit breaker).
+
+Phase 3 adds operational visibility for the job queue — a system-owner-only dashboard that reads live Redis state via a custom polling hook (deliberately not `useDashboardData`, because this is live Redis state, not config-driven MongoDB data). Destructive queue actions require explicit confirmation. Queue-name parameters are validated against a compile-time allowlist to prevent injection. RBAC is also updated in this phase to grant `queueJobHistory:*` and `userActivity:*` to system owners, so Phases 4 and 5 require no further registry edits.
+
+Phase 4 makes job history durable — a `queueJobHistory` config category (created via the mandatory `new-config-category` skill) stores one record per terminal job state, with a 14-day TTL, PII-sanitized job data, and a sparse `requestId` index for correlation. The QueueManager write path is fire-and-forget and circuit-breaker-guarded, so a slow or failing database never blocks job execution.
+
+Phase 5 closes the loop with user activity tracking — a `userActivity` config category records every API request (server-side, via `apiHandler`) and every client interaction (via the `trackEvent` batching utility and `/api/analytics/track` endpoint). The `apiHandler` instrumentation threads through `customApiHandler` so all 29 existing routes gain observability without individual edits. Hook execution timing is added to `runConfigActions` for `beforeNew`/`afterNew` AND at the caller sites for `beforeUpdate`/`afterUpdate`/`afterDelete` — all hook types receive consistent timing instrumentation.
+
+Phase 6 documents deferred work: tenant-facing activity logs, external monitoring integrations (Sentry, Grafana, OpenTelemetry), additional domain configs (`emailEvents`, `webhookEvents`, `systemEvents`), and tenant fairness metrics. These are sized and sequenced but not implemented.
+
+**Key trade-offs accepted:**
+
+- Custom logger over pino: pino is the industry standard but adds a dependency and a configuration surface. The custom logger (~50 lines) produces compatible JSON output and can be replaced by pino without changing call sites. This is a deliberate starting point, not a permanent choice.
+- Fire-and-forget observability writes: writes to `queueJobHistory` and `userActivity` are not awaited. This means some records may be lost if the process crashes between the write being dispatched and completing. The alternative — awaiting every write — would add latency to every API response and every job execution. The trade-off favors application performance over perfect observability completeness.
+- Circuit breaker as a module-level singleton: this makes it globally shared across all observability write paths, which simplifies state management but means a failure spike in job history writes will also disable user activity writes. A per-category circuit breaker would be more precise but significantly more complex. Revisit if false positive suppression becomes a problem.
+- `DASHBOARD_CONTEXT_REFACTOR` coordination: Phases 4 and 5 admin views are designed to work with a stub until the refactor lands. This is a deliberate sequencing choice to avoid building against an in-flux API.
+- In-process rate limiting on `/api/analytics/track`: a Redis-backed counter is preferred but falls back to in-process if Redis is unavailable. In a multi-instance deployment, in-process limits are per-instance, not global. Document this and revisit when the platform scales to multiple instances.
