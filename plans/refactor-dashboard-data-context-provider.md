@@ -795,7 +795,7 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
 ---
 
 ### Phase 9: Final verification
-**Status:** automated checks complete (2026-04-19) — awaiting orchestrator manual verification + decisions on reviewer's nits
+**Status:** ✅ complete (2026-04-19) — automated checks green, review nits applied (commit `8de105a`), orchestrator manual regression + `bulkFetch` additivity confirmed
 **This phase runs after all other phases are complete.**
 
 **End-to-end code-reviewer verdict (2026-04-19):** APPROVE WITH NITS. No blocking findings. Three should-fix items + four nits — see "Reviewer findings" sub-section below for orchestrator decision.
@@ -857,8 +857,8 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
     getBulkData/
       route.ts                  -- Phase 7
   ```
-- [ ] Manual feature test: full dashboard session — load, filter, create, edit, delete, switch tenant, realtime updates *(orchestrator)*
-- [ ] Verify `bulkFetch` is truly additive: no page is forced to use it; existing pages still call `getAllItems` individually without regressions *(orchestrator)*
+- [x] Manual feature test: full dashboard session — load, filter, create, edit, delete, switch tenant, realtime updates *(orchestrator verified 2026-04-19)*
+- [x] Verify `bulkFetch` is truly additive: no page is forced to use it; existing pages still call `getAllItems` individually without regressions *(orchestrator verified 2026-04-19)*
 - [x] All phase checkboxes above (Phases 0–8) are ticked
 
 **Reviewer findings (orchestrator decision required):**
