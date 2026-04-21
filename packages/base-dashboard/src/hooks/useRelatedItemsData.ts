@@ -19,6 +19,8 @@ export interface UseRelatedItemsDataReturn {
     isLoadingMainRelated: boolean;
     isLoadingRegularTab: boolean;
     shouldLoadNested: (item: any) => boolean;
+    mainRelatedError: string | null;
+    regularTabError: string | null;
 }
 
 /**
@@ -68,6 +70,10 @@ export function useRelatedItemsData({
     );
     const [isLoadingMainRelated, setIsLoadingMainRelated] = useState(false);
     const [isLoadingRegularTab, setIsLoadingRegularTab] = useState(false);
+    const [mainRelatedError, setMainRelatedError] = useState<string | null>(
+        null
+    );
+    const [regularTabError, setRegularTabError] = useState<string | null>(null);
 
     // Filter items by position
     const showAtMainItems = useMemo(
@@ -100,33 +106,45 @@ export function useRelatedItemsData({
 
         const loadMainRelatedData = async () => {
             setIsLoadingMainRelated(true);
-            const result: Record<string, any> = {};
+            setMainRelatedError(null);
+            try {
+                const result: Record<string, any> = {};
 
-            await Promise.all(
-                showAtMainItems.map(async (item: any) => {
-                    const filter = {
-                        [item.relatedValue]:
-                            getByPath(parentItemData, item?.passedValue) || parentItemId,
-                        ...(item?.aditionalDataForFetching
-                            ? item?.aditionalDataForFetching
-                            : {}),
-                    };
-                    const fetchResult = await getAllItems(
-                        item.name,
-                        filter,
-                        null,
-                        {
-                            parentCategory: parentCategory,
-                            parentItemId: parentItemId,
-                        }
-                    );
+                // One item rejection inside Promise.all fails the whole group —
+                // partial results are unreliable, so surface the group-level
+                // error instead of keeping a stale / partial mainRelatedData.
+                await Promise.all(
+                    showAtMainItems.map(async (item: any) => {
+                        const filter = {
+                            [item.relatedValue]:
+                                getByPath(parentItemData, item?.passedValue) ||
+                                parentItemId,
+                            ...(item?.aditionalDataForFetching
+                                ? item?.aditionalDataForFetching
+                                : {}),
+                        };
+                        const fetchResult = await getAllItems(
+                            item.name,
+                            filter,
+                            null,
+                            {
+                                parentCategory: parentCategory,
+                                parentItemId: parentItemId,
+                            }
+                        );
 
-                    result[item.name] = fetchResult?.data || [];
-                })
-            );
+                        result[item.name] = fetchResult?.data || [];
+                    })
+                );
 
-            setMainRelatedData(result);
-            setIsLoadingMainRelated(false);
+                setMainRelatedData(result);
+            } catch (err) {
+                setMainRelatedError(
+                    err instanceof Error ? err.message : String(err)
+                );
+            } finally {
+                setIsLoadingMainRelated(false);
+            }
         };
 
         loadMainRelatedData();
@@ -162,29 +180,37 @@ export function useRelatedItemsData({
 
         const loadTabData = async () => {
             setIsLoadingRegularTab(true);
+            setRegularTabError(null);
+            try {
+                const filter = {
+                    [activeTabItem.relatedValue]:
+                        parentItemData[activeTabItem?.passedValue] ||
+                        parentItemId,
+                    ...(activeTabItem?.aditionalDataForFetching
+                        ? activeTabItem?.aditionalDataForFetching
+                        : {}),
+                };
+                const fetchResult = await getAllItems(
+                    activeTabItem.name,
+                    filter,
+                    null,
+                    {
+                        parentCategory: parentCategory,
+                        parentItemId: parentItemId,
+                    }
+                );
 
-            const filter = {
-                [activeTabItem.relatedValue]:
-                    parentItemData[activeTabItem?.passedValue] || parentItemId,
-                ...(activeTabItem?.aditionalDataForFetching
-                    ? activeTabItem?.aditionalDataForFetching
-                    : {}),
-            };
-            const fetchResult = await getAllItems(
-                activeTabItem.name,
-                filter,
-                null,
-                {
-                    parentCategory: parentCategory,
-                    parentItemId: parentItemId,
-                }
-            );
-
-            setRegularTabData((prev) => ({
-                ...prev,
-                [activeTabItem.name]: fetchResult?.data || [],
-            }));
-            setIsLoadingRegularTab(false);
+                setRegularTabData((prev) => ({
+                    ...prev,
+                    [activeTabItem.name]: fetchResult?.data || [],
+                }));
+            } catch (err) {
+                setRegularTabError(
+                    err instanceof Error ? err.message : String(err)
+                );
+            } finally {
+                setIsLoadingRegularTab(false);
+            }
         };
 
         loadTabData();
@@ -222,5 +248,7 @@ export function useRelatedItemsData({
         isLoadingMainRelated,
         isLoadingRegularTab,
         shouldLoadNested,
+        mainRelatedError,
+        regularTabError,
     };
 }

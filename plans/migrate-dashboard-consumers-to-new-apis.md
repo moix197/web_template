@@ -637,14 +637,14 @@ Apply the identical pattern to `loadTabData` (wrapping the single `await getAllI
 
 **Steps:**
 
-- [ ] Add `mainRelatedError` and `regularTabError` state variables to `useRelatedItemsData`
-- [ ] Wrap `loadMainRelatedData` async body in try/catch/finally; reset error to null at start
-- [ ] Wrap `loadTabData` async body in try/catch/finally; reset error to null at start
-- [ ] Update `UseRelatedItemsDataReturn` with the two new optional fields
-- [ ] Update the `return` statement to include `mainRelatedError` and `regularTabError`
-- [ ] Confirm both existing call sites still compile without any changes
-- [ ] Run `cd packages/base-dashboard && npx vitest run`
-- [ ] Run `npx tsc --noEmit` from repo root
+- [x] Add `mainRelatedError` and `regularTabError` state variables to `useRelatedItemsData`
+- [x] Wrap `loadMainRelatedData` async body in try/catch/finally; reset error to null at start
+- [x] Wrap `loadTabData` async body in try/catch/finally; reset error to null at start
+- [x] Update `UseRelatedItemsDataReturn` with the two new fields (`mainRelatedError: string | null`, `regularTabError: string | null`)
+- [x] Update the `return` statement to include `mainRelatedError` and `regularTabError`
+- [x] Confirmed both existing call sites still compile without any changes (`RelatedItemWithList.tsx` and `[itemId]/[[...tab]]/page.tsx` use partial destructuring — additive fields are ignored)
+- [x] Ran `cd packages/base-dashboard && npx vitest run` — 157/157 pass (6 new useRelatedItemsData tests added)
+- [x] Ran `npx tsc --noEmit` from `packages/base-dashboard` — 136 error lines, baseline unchanged; zero errors in touched files
 
 **Tests (add to existing or create `__tests__/useRelatedItemsData.test.ts`):**
 
@@ -661,24 +661,32 @@ describe("useRelatedItemsData — error handling", () => {
 
 **Verification:**
 
-- [ ] `npx vitest run` passes — all 6 new tests green plus all existing tests
-- [ ] `mainRelatedError` and `regularTabError` present in `UseRelatedItemsDataReturn`
-- [ ] Both `loadMainRelatedData` and `loadTabData` have try/catch/finally — verify with grep:
-  ```bash
-  grep -A 5 "const loadMainRelatedData\|const loadTabData" \
-    packages/base-dashboard/src/hooks/useRelatedItemsData.ts
-  ```
-- [ ] `isLoadingMainRelated` and `isLoadingRegularTab` are set to `false` in `finally` blocks (not only on the happy path)
-- [ ] Neither existing call site changed — confirm by checking that neither `RelatedItemWithList.tsx` (base-dashboard) nor `manage/page.tsx` imports any new symbol from this hook
+- [x] `npx vitest run` passes — all 6 new tests green plus all existing tests (157 total)
+- [x] `mainRelatedError` and `regularTabError` present in `UseRelatedItemsDataReturn`
+- [x] Both `loadMainRelatedData` and `loadTabData` have try/catch/finally (verified in source)
+- [x] `isLoadingMainRelated` and `isLoadingRegularTab` are set to `false` in `finally` blocks (tests `#3` and `#4` assert this on the rejection path)
+- [x] Neither existing call site changed — `RelatedItemWithList.tsx` (base-dashboard) uses partial destructuring that ignores the new fields; `[itemId]/[[...tab]]/page.tsx` likewise (no import changes required)
+
+**Code-review findings (applied in this turn):**
+
+Reviewer verdict: **approve with nits**. Try/catch scope, finally correctness, and group isolation all green. Inline `err instanceof Error ? err.message : String(err)` accepted — no helper exists in `@moix197/helpers` and the same inline pattern is used in `packages/base-ui/src/hooks/useAutoSave.ts`. Tests pass 6/6 with correct `waitFor` usage; the `cacheVersion`-bump approach for test #6 works because `getAllItems` is hoisted outside `Wrapper` so only `cacheVersion` (a hook dep) changes identity across rerenders.
+
+| Severity | Finding | Fix applied |
+|---|---|---|
+| Blocking | `packages/base-dashboard/README.md` — inserting the new "Related-items resolver" section accidentally removed the `### Internal hooks (Phase 3 / 4 / 5 / 8 — not exported from the package barrel)` heading that previously introduced the five internal-hook bullets (`useCacheManager`, `useInflightManager`, `useCategoryStatusManager`, `useScopeManager`, `useDataFetcher`), leaving those bullets visually orphaned under the `useRelatedItemsData` section | Re-added the missing `### Internal hooks (Phase 3 / 4 / 5 / 8 — not exported from the package barrel)` heading before the "Phases 3–5 extracted…" paragraph |
+| Nit | Section header phrasing inconsistency — other sections use bare `(Phase N)`, the new section used `(Phase 4 — migration plan)` | Renamed section to `### Related-items resolver — \`useRelatedItemsData\` (Phase 4)` |
+| Nit | `__tests__/useRelatedItemsData.test.ts` — reset-to-null test is subtle: `makeCtx` creates fresh `vi.fn()`s on every call, so the `ctx` object identity changes on rerender. Future-reviewers may assume this forces the effect to re-run through many deps; only `cacheVersion` actually matters here | Added an inline comment in the test body clarifying that `getAllItems` is hoisted outside `Wrapper` and only `cacheVersion` participates in the hook's dep array |
+| Deferred | Optional 7th test firing BOTH effects concurrently (`activeTab: "notes"`) with only one rejecting — would strengthen group-isolation assertion | Not applied — current test #5 is a valid minimal check and the plan's named test list is complete. Revisit if a future regression slips past the current tests. |
+| Deferred | Optional happy-path test asserting `mainRelatedData[item.name]` is populated on success | Not applied — Phase 4's scope is error handling; test #6's `mockResolvedValueOnce` leg implicitly exercises the success path |
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: try/catch scope, finally-block correctness, group isolation)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useRelatedItemsData` return-type table with new error fields and note the group-level isolation semantics
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dashboard): handle promise rejections in useRelatedItemsData and expose error fields`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase (focus: try/catch scope, finally-block correctness, group isolation) — verdict: approve with nits
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — see "Code-review findings" above
+- [x] Documentation updated: `packages/base-dashboard/README.md` — one-liner in the public-exports list now mentions the two error fields and the group-isolation semantics, and a dedicated "Related-items resolver — `useRelatedItemsData` (Phase 4)" section adds the full return-type table; internal-hooks heading restored after review
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(dashboard): handle promise rejections in useRelatedItemsData and expose error fields`
+- [x] Phase marked complete
 
 ---
 
