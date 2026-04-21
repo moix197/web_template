@@ -68,7 +68,7 @@ Current public exports:
 - `DashboardDataContext` — context object (use `useDashboardData` for consumption)
 - `useDashboardData` — primary category data hook
 - `useWidgetData` — widget-scoped wrapper over `useDashboardData` returning `WidgetState` = `{ status: "loading" } | { status: "loaded"; data } | { status: "empty" } | { status: "error"; error }`. The `"error"` variant is returned when the underlying fetch fails — detected by subscribing to `ctx.getCategoryStatus(key)` internally so network failures that never write to the cache still surface as errors instead of leaving the widget in a permanent spinner
-- `useRelatedItemsData` — related-items resolver
+- `useRelatedItemsData` — related-items resolver; returns the two group-scoped data maps plus `isLoadingMainRelated` / `isLoadingRegularTab` flags and `mainRelatedError` / `regularTabError` strings. Errors are group-isolated — a rejection in the main-related group never spills into the regular-tab group (see the dedicated section below)
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope
 - `useCategoryStatus(category, filters?, variant?)` — consumer hook that returns the current `CategoryStatus` (`idle | loading | success | error | invalidated`) for a category without requiring callers to construct cache keys or read `tenantId` manually
@@ -163,6 +163,32 @@ function TasksView() {
 ```
 
 **Why a public hook and not `ctx.getCategoryStatus` directly:** `ctx.getCategoryStatus(key)` requires the full cache key produced by `buildCacheKey(category, tenantId, filters, variant?)`. Consumers know `category` and `filters` but not `tenantId`, and must not hand-roll keys — the format is an internal detail that changes between refactor phases. `buildCacheKey` is intentionally **not** exported from the barrel. This hook reads `activeTenantId` from context and constructs the key internally.
+
+### Related-items resolver — `useRelatedItemsData` (Phase 4)
+
+**Use when:** a detail-page layout renders items from multiple related categories at once — `showAtMain` / `showAtMainTop` items alongside the active regular tab.
+
+**Signature:**
+
+```typescript
+function useRelatedItemsData(
+    params: UseRelatedItemsDataParams,
+): UseRelatedItemsDataReturn;
+```
+
+**Return type:**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mainRelatedData` | `Record<string, any[]>` | Per-category arrays for items flagged `showAtMain` / `showAtMainTop`. Loaded only while `activeTab === "general"`. |
+| `regularTabData` | `Record<string, any[]>` | Per-category arrays for the currently active regular tab. Accumulates as the user visits tabs — not wiped on tab switch. |
+| `isLoadingMainRelated` | `boolean` | `true` while the main-related group is fetching; reset in the `finally` block so a rejection still clears the flag. |
+| `isLoadingRegularTab` | `boolean` | Same for the regular-tab group. |
+| `shouldLoadNested` | `(item) => boolean` | Helper used by recursive consumers to decide whether a nested `RelatedItemWithList` should fetch its own related items (respects `maxDepth` and the circular-reference guard). |
+| `mainRelatedError` | `string \| null` | Error message if the `Promise.all` over the main-related group rejects. `null` on the happy path; reset to `null` at the start of every fetch so a subsequent success clears a prior error. |
+| `regularTabError` | `string \| null` | Same for the regular-tab fetch. |
+
+**Group-level isolation:** the two groups run in independent `useEffect`s with independent `try/catch/finally` wrappers. A rejection in the main-related group populates `mainRelatedError` but never sets `regularTabError`, and vice versa. The main-related group uses `Promise.all`, so a single item's rejection fails the whole main-related group — partial results are unreliable so the group-level error is surfaced instead of a half-populated `mainRelatedData` map.
 
 ### Internal hooks (Phase 3 / 4 / 5 / 8 — not exported from the package barrel)
 
