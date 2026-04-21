@@ -67,7 +67,7 @@ Current public exports:
 - `DashboardDataContainer` — provider component
 - `DashboardDataContext` — context object (use `useDashboardData` for consumption)
 - `useDashboardData` — primary category data hook
-- `useWidgetData` — widget-scoped wrapper over `useDashboardData`
+- `useWidgetData` — widget-scoped wrapper over `useDashboardData` returning `WidgetState` = `{ status: "loading" } | { status: "loaded"; data } | { status: "empty" } | { status: "error"; error }`. The `"error"` variant is returned when the underlying fetch fails — detected by subscribing to `ctx.getCategoryStatus(key)` internally so network failures that never write to the cache still surface as errors instead of leaving the widget in a permanent spinner
 - `useRelatedItemsData` — related-items resolver
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope
