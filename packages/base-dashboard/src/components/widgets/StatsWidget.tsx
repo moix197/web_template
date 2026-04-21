@@ -66,6 +66,16 @@ export function StatsWidget({
         );
     }
 
+    if (state.status === "error") {
+        return (
+            <SectionBorder title={title} collapsible={true} className="h-full">
+                <div className="text-center py-8 text-gray-500">
+                    Failed to load stat
+                </div>
+            </SectionBorder>
+        );
+    }
+
     return (
         <SectionBorder title={title} collapsible={true} className="h-full">
             <div className="flex items-center justify-between py-0">

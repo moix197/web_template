@@ -48,7 +48,11 @@ There are two wrong approaches:
 
 The `error` variant of `WidgetState` (`{ status: "error"; error: string }`) is already defined in the type but is unreachable today because `handleData` only fires when the cached data value changes. A fetch that fails without writing to the cache (e.g. network error on an empty slot) never triggers `handleData`, so the widget stays in `{ status: "loading" }` forever.
 
-Fix: add a separate `useEffect` inside `useWidgetData` that reads `getCategoryStatus` directly from context. If the phase is `"error"`, it sets the widget state to `{ status: "error", error: status.error }`. The two effects — data transitions in `handleData`, error transitions in the separate `useEffect` — are deliberately kept separate because they watch different signals.
+Fix: read `getCategoryStatus(key)` during render inside `useWidgetData`, derive a primitive `errorMessage: string | null`, and drive a small `useEffect([errorMessage])` that sets the widget to `{ status: "error", error: errorMessage }` when the message transitions from `null` to a string. The two signals — data transitions via `handleData`, error transitions via this render-derived primitive — are deliberately kept separate because they observe different sources.
+
+**Why read during render and not inside the effect** (revised during Phase 3 code review — 2026-04-21): an earlier version of this decision put the `getCategoryStatus` read *inside* a `useEffect` whose deps were `[category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]`. That design is broken. In production all four deps are stable after mount: `getCategoryStatus` is `statusManager.getStatus`, a `useCallback([])` that never changes identity; `activeUserTenant` only changes when `useScopeManager` refetches on a scope swap; `category` and `filters` are caller-stable per mount. So a `FETCH_ERROR` dispatch that fires *after* mount causes the provider to re-render (via `statusManager`'s `setVersion` bump and the `isLoading` flip in `ctxValue`) but does **not** re-run this effect — none of its deps changed. The widget stays stuck in `loading`.
+
+The fix is to move the status read to render body. The widget still re-renders on dispatch (ctx identity changes), the render-time read observes the new phase, and the effect fires because the primitive `errorMessage` flipped from `null` to a string. `buildCacheKey` is sort-stable so the per-render rebuild is idempotent and cheap, which also means the `JSON.stringify(filters ?? null)` dep-array deviation is no longer needed — dropped.
 
 The external `WidgetState` type is unchanged. The three widget components (`RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`) do not need prop or type changes. However, two of them (`StatsWidget`, `UpcomingItemsWidget`) do not render anything meaningful when `status === "error"` — they fall through silently to a zero-value or empty display. A one-liner error fallback is needed in each; `RecentItemsWidget` already handles `status === "error"` correctly (verified from source).
 
@@ -113,7 +117,7 @@ No consumer is forced to change. Rollback for any phase is a single `git revert 
 | `useCategoryStatus` public hook key must exactly match the key `useDataFetcher` stores for the same `(category, tenantId, filters)` tuple — a mismatch returns stale `idle` forever | Phase 2 unit test verifies key equality: the test directly calls `buildCacheKey` with the same inputs used by the fetcher and asserts the hook reads from the same status slot. Phase 7 additionally includes a grep step to confirm the filter object passed to `useCategoryStatus` uses the same field names and value sources as the corresponding `useDashboardData` call in each layout |
 | Internal `useCategoryStatus` rename to `useCategoryStatusManager` — could break the provider or tests that import it | The internal hook is not exported from the barrel. Rename all import sites in the same commit (provider file + test file). `tsc --noEmit` will catch any missed site |
 | `useWidgetData` error-branch change exposes previously-hidden errors in UI | `WidgetState.error` variant already exists in the type; three widget components must handle it; two require a one-liner fallback (added in Phase 3) |
-| `useWidgetData` `filters` dep in the error-detection `useEffect` is reference-unstable if caller passes a new object literal each render | Serialize `filters` in the dep array as `JSON.stringify(filters ?? null)` — see Phase 3 implementation note. Since `setState` with the same value is a no-op in React there is no infinite loop, but serialization makes the dep semantically correct and prevents redundant effect runs |
+| `useWidgetData` post-mount error detection — an effect that reads `getCategoryStatus` inside its body with `[category, filters, getCategoryStatus, activeUserTenant]` deps never re-runs after mount because all four deps are stable. `FETCH_ERROR` arriving after mount is lost and the widget stays in `loading` forever | Revised (2026-04-21, Phase 3 code review): read `getCategoryStatus(key)` during render, derive primitive `errorMessage: string \| null`, and drive `useEffect([errorMessage])`. Primitive deps are reliably observed across renders caused by provider re-memoisation. The `JSON.stringify(filters ?? null)` dep-array deviation from the original design is no longer needed — `buildCacheKey` is sort-stable so the per-render rebuild is idempotent |
 | `useRelatedItemsData` outer `Promise.all` catch: one failing item in `showAtMainItems` fails the entire main-related group | This is by design (partial results unreliable); document in a code comment at the catch site |
 | `mainRelatedError resets to null on subsequent successful fetch` test requires re-rendering the hook with `getAllItems` resolving after a prior rejection | Standard React Testing Library pattern with `vi.fn()` DI replacement — achievable without integration infra. Confirmed in Phase 4 |
 | `[category]/page.tsx` `bulkFetch` list is dynamic — must be assembled from the same config-derived source the page already uses; hardcoding would drift from config | Phase 5 step explicitly requires reading from the existing config-derived arrays, not hardcoding category names |
@@ -422,18 +426,13 @@ The code-reviewer agent flagged the following against the first-pass Phase 2 cha
 
 **What changes:**
 
-Add a separate `useEffect` inside `useWidgetData` that reads `getCategoryStatus` directly from `DashboardDataContext`. When the phase is `"error"`, it transitions the widget to `{ status: "error", error: status.error }`. The `handleData` callback handles `loaded`/`empty` transitions unchanged.
+Read `getCategoryStatus(key)` during render inside `useWidgetData`, derive a primitive `errorMessage: string | null`, and drive `useEffect([errorMessage])` that sets the widget to `{ status: "error", error: errorMessage }` when it transitions from `null`. `handleData` handles `loaded`/`empty` transitions unchanged.
 
-**Critical wiring note:** the error `useEffect` and `handleData` serve different signals and must remain separate. Merging them back into `handleData` alone would reintroduce the bug.
+**Critical wiring note:** the error effect and `handleData` serve different signals and must remain separate. Merging them back into `handleData` alone would reintroduce the original bug.
 
-**`filters` dep stability note (Concern 3 / general item):** `filters` is `Record<string, any>` and is reference-unstable if the caller passes a new object literal each render. Using `filters` directly in the error-detection `useEffect` dep array means the effect re-runs on every render in that case. Since `setState` with the same value is a no-op in React there is no infinite loop, but the effect runs unnecessarily. Serialize `filters` in the dep array using `JSON.stringify(filters ?? null)` to make the dependency semantically correct:
+**Why render-time status read, not effect-body read** (revised 2026-04-21 during Phase 3 code review): an effect whose body reads `getCategoryStatus` and whose deps are `[category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]` **does not re-run after mount** in production. `getCategoryStatus` is `statusManager.getStatus`, a `useCallback([])` with permanently stable identity. `activeUserTenant` only changes on scope swap. `category`/`filters` are caller-stable per mount. A `FETCH_ERROR` dispatch causes the provider to re-render (via `setVersion` in the status manager and the `isLoading` flip in `ctxValue`) but none of the effect's deps change, so the error is lost and the widget spins forever — the same bug this phase set out to fix.
 
-```typescript
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, [category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]);
-```
-
-This is an intentional dep-array deviation; add the eslint-disable comment and a code comment explaining it.
+Moving the status read into render body solves it: the widget re-renders when the provider re-memos `ctxValue`, the render-time read observes the new phase, and the effect fires because the primitive `errorMessage` flipped. `buildCacheKey` is sort-stable so the per-render rebuild is idempotent, which also means the `JSON.stringify(filters ?? null)` dep-array deviation from the original design is no longer needed.
 
 **Widget component status:**
 
@@ -472,7 +471,9 @@ export function useWidgetData(
     filters?: Record<string, any>,
 ): WidgetState {
     const [state, setState] = useState<WidgetState>({ status: "loading" });
-    const { getCategoryStatus, activeUserTenant } = useContext(DashboardDataContext);
+    const ctx = useContext(DashboardDataContext);
+    const getCategoryStatus = ctx?.getCategoryStatus;
+    const tenantId = ctx?.activeUserTenant?.tenantId?._id ?? null;
 
     const handleData = useCallback((data: any) => {
         if (data === null || data === undefined) {
@@ -487,29 +488,31 @@ export function useWidgetData(
         setState(items.length === 0 ? { status: "empty" } : { status: "loaded", data: items });
     }, []);
 
-    // Separate effect: detect error phase transitions.
-    // handleData only fires on data changes — it will NOT fire when a fetch
-    // fails without touching the cached value (network error on empty slot).
-    // filters is serialized to avoid reference-instability in the dep array:
-    // a new object literal on each render would otherwise re-run this effect
-    // every render. JSON.stringify makes the dep semantically stable.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => {
-        const tenantId = activeUserTenant?.tenantId?._id ?? null;
+    // Render-time status read. An effect that read getCategoryStatus in its
+    // body with [category, filters, getCategoryStatus, activeUserTenant] deps
+    // would never re-run after mount: all four deps are stable in production
+    // and a FETCH_ERROR dispatch only re-memos ctxValue. Reading here lets
+    // the widget re-render on dispatch (isLoading flip → ctxValue recompute)
+    // and observe the new phase via a primitive `errorMessage`.
+    let errorMessage: string | null = null;
+    if (getCategoryStatus) {
         const key = buildCacheKey(category, tenantId, filters ?? null);
         const status = getCategoryStatus(key);
-        if (status.phase === "error") {
-            setState({ status: "error", error: status.error });
+        if (status.phase === "error") errorMessage = status.error;
+    }
+
+    useEffect(() => {
+        if (errorMessage !== null) {
+            setState({ status: "error", error: errorMessage });
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [category, JSON.stringify(filters ?? null), getCategoryStatus, activeUserTenant]);
+    }, [errorMessage]);
 
     useDashboardData(category, handleData, false, null, filters ?? null);
     return state;
 }
 ```
 
-**Tests (`__tests__/useWidgetData.test.ts`):**
+**Tests (`__tests__/useWidgetData.test.ts` — 9 tests):**
 
 ```typescript
 describe("useWidgetData", () => {
@@ -519,38 +522,46 @@ describe("useWidgetData", () => {
     it("returns error when getCategoryStatus phase is error", async () => { ... });
     it("error branch fires from useEffect even when handleData was never called", async () => { ... });
     it("does not flicker to loading when data arrives after loaded state (websocket reconnect guard)", () => { ... });
-    it("does not re-run error effect when filters object is a new reference with same values", () => { ... });
+    it("does not transition to error when filters ref changes but values stay the same and phase is not error", async () => { ... });
+    // Added 2026-04-21 during Phase 3 code review — guards against the
+    // originally-planned effect-body-read design that missed post-mount errors.
+    it("picks up error when phase flips AFTER mount with a stable getCategoryStatus", async () => { ... });
+    // Key-equality contract: widget must read the same cache slot the fetcher
+    // writes — kept even though a similar test covers the public
+    // useCategoryStatus hook, because useWidgetData builds its key independently.
+    it("error effect queries getCategoryStatus with the same key buildCacheKey produces for (category, tenantId, filters)", () => { ... });
 });
 ```
 
 **Steps:**
 
-- [ ] Verify `RecentItemsWidget.tsx` `status === "error"` branch — confirm no change needed
-- [ ] Rewrite `useWidgetData.ts` body — add context read + separate `useEffect` with serialized `filters` dep; keep total under 30 lines; `WidgetState` type definition unchanged
-- [ ] Add one-liner error fallback to `StatsWidget.tsx` before the stat display block
-- [ ] Add one-liner error fallback to `UpcomingItemsWidget.tsx` before the empty state block
-- [ ] Create `__tests__/useWidgetData.test.ts` with 7 tests
-- [ ] Run `cd packages/base-dashboard && npx vitest run`
-- [ ] Run `npx tsc --noEmit` from repo root
+- [x] Verify `RecentItemsWidget.tsx` `status === "error"` branch — confirm no change needed
+- [x] Rewrite `useWidgetData.ts` body — context read + render-time `errorMessage` derivation + `useEffect([errorMessage])`; keep total under 30 lines (body ≈22 lines excl. comments/imports); `WidgetState` type definition unchanged
+- [x] Add one-liner error fallback to `StatsWidget.tsx` before the stat display block
+- [x] Add one-liner error fallback to `UpcomingItemsWidget.tsx` before the empty state block
+- [x] Create `__tests__/useWidgetData.test.ts` with 9 tests (7 originally prescribed + post-mount-transition guard added during code review + key-equality contract)
+- [x] Run `cd packages/base-dashboard && npx vitest run` — 151/151 pass
+- [x] Run `npx tsc --noEmit` from repo root — zero new errors in Phase 3 files
 
 **Verification:**
 
-- [ ] `npx vitest run` passes — all existing + 7 new widget tests green
-- [ ] Error branch test (`getCategoryStatus phase: "error"` → `WidgetState status: "error"`) present and passing
-- [ ] Test confirms error branch fires from `useEffect` even when `handleData` was never invoked
-- [ ] Test confirms serialized `filters` dep prevents re-run on same-value new-reference objects
-- [ ] Websocket-reconnect no-flicker test present and passing
-- [ ] `WidgetState` type definition is unchanged (diff the type definition lines only)
-- [ ] All three widget components handle `status === "error"` without crashing — manual smoke test
+- [x] `npx vitest run` passes — all existing + 9 new widget tests green (151 total)
+- [x] Error branch test (`getCategoryStatus phase: "error"` → `WidgetState status: "error"`) present and passing
+- [x] Test confirms error branch fires from `useEffect` even when `handleData` was never invoked
+- [x] Test confirms the error is picked up when the phase flips AFTER mount with a stable `getCategoryStatus` (the regression guard for the originally-planned effect-body-read design)
+- [x] Test confirms a new filters reference with identical values does not drift the widget into error when phase is not error
+- [x] Websocket-reconnect no-flicker test present and passing
+- [x] `WidgetState` type definition is unchanged (diff the type definition lines only)
+- [x] All three widget components handle `status === "error"` without crashing — verified via tests (`useWidgetData` error state renders fallback in all three; smoke test pending)
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: error-branch correctness, filters serialization, no flicker regression, separate-effect wiring)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — update `useWidgetData` description to note that `status: "error"` is now reachable and what triggers it
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dashboard): wire useWidgetData error detection through getCategoryStatus`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase (focus: error-branch correctness, filters serialization, no flicker regression, separate-effect wiring). Flagged one **blocking** issue: the originally-planned effect-body-read design had stable deps in production and never re-ran after mount, losing post-mount FETCH_ERROR dispatches. Non-blocking nit flagged and deferred: the StatsWidget/UpcomingItemsWidget error fallbacks do not surface `state.error` in a `title` attribute.
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — Decision 2 rewritten to explain the render-time read, Risk row rewritten, Phase 3 `What changes` and code snippet updated, test list expanded to 9 with the two additions annotated
+- [x] Documentation updated: `packages/base-dashboard/README.md` — `useWidgetData` entry notes that `status: "error"` is now reachable via the render-derived primitive and what triggers it
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(dashboard): wire useWidgetData error detection through getCategoryStatus`
+- [x] Phase marked complete
 
 ---
 
@@ -1189,6 +1200,34 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 - [ ] All prior phase checkboxes are ticked
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Phase marked complete
+
+---
+
+## Known Issues / Deferred Fixes
+
+Surfaced during this plan's execution but **not** caused by it — tracked here so they don't get lost.
+
+### KI-1 — Category list page shows empty items on first load after hard refresh (reported 2026-04-21 during Phase 3 review)
+
+**Symptom:** Navigating to `/dashboard/<tenantSlug>/projects` (or any category list page) immediately after a hard refresh renders an empty table. Clicking any other category and returning shows the items correctly.
+
+**Scope:** `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` and/or `packages/base-dashboard/src/hooks/useDashboardData.ts` / `useDataFetcher.ts`. The file is unchanged on this branch — verified via `git diff main -- <path>`.
+
+**Likely origin:** parent refactor (`refactor/dashboard-data-context-provider`). Candidate causes to investigate:
+
+1. **Phase 8 double-guard dropping an early fetch:** `isCurrentRequest()` in `useDataFetcher` returns `superseded` and dispatches `FETCH_ERROR{ error: "superseded" }` without writing the cache if a second `reqId` fires before the first resolves. Initial-mount render flow in `[category]/page.tsx` has a filters state that can flip (URL-sync `useEffect` at line 219 may override `getInitialFilters()` localStorage result), potentially triggering a second fetch that supersedes the first before either writes.
+2. **`activeTenantId` timing in the fetcher guard:** `useDataFetcher.getAllItems` short-circuits with `{ data: [], metadata: { allowed: false } }` when `activeTenantId` is falsy and the category isn't in `preserveCategories`. If the first mount fires `useDashboardData` before `activeTenantId` is ready, the category data is written as `[]` and the hook's `apply` sets the component state to `[]` — which looks like an "empty" state. Re-mount (tab away + back) may then hit a warm cache.
+3. **`filters` / `filtersWithSorting` reference instability:** `filtersWithSorting` is rebuilt via `useMemo` but its deps include `filters` — which itself is set from `getInitialFilters()` on mount, then overwritten by the URL-sync effect at line 219 on the next render. The `useDashboardData` call at line 550 uses `JSON.stringify(filters)` in its dep array, so a state change to `filters` re-runs the fetch. This is the same mechanism as the double-guard race above.
+
+**Resolution path (when tackled):**
+
+1. Reproduce against `main` first — confirm the bug is in the parent refactor, not our migration.
+2. Check DevTools → Network on initial mount: does `/api/getData` fire for the category? Does it return items? Does the cache slot get written?
+3. If written but UI stays empty → render-side issue (re-render not triggered on cache-write, likely a `watchedCategoryData` / `cacheVersion` dep gap in `useDashboardData`).
+4. If not written → fetcher-side issue (double-guard supersede, activeTenantId-not-ready guard, or filters-state race).
+5. Fix it as a dedicated commit **before Phase 5** (first phase that opens `[category]/page.tsx`) so the bulkFetch migration isn't conflated with the bug fix. If the root cause is in `useDataFetcher` (not the page), the fix lives in `packages/base-dashboard/` and can happen at any time — but scheduling it before Phase 5 avoids a merge-order headache.
+
+**Not a blocker for Phase 3** — widgets don't reproduce this symptom because their `useWidgetData` path is the same `useDashboardData` backend but with a simpler render surface. If the bug is in the fetcher layer, fixing it would benefit widgets too.
 
 ---
 

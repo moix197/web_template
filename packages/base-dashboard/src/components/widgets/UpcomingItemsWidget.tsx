@@ -61,6 +61,16 @@ export function UpcomingItemsWidget({
         );
     }
 
+    if (state.status === "error") {
+        return (
+            <SectionBorder title={title} collapsible={true}>
+                <div className="text-center py-8 text-gray-500">
+                    Failed to load items
+                </div>
+            </SectionBorder>
+        );
+    }
+
     const isEmpty =
         state.status === "empty" || displayItems.length === 0;
 
