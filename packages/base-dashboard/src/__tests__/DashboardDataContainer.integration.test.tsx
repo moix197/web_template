@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -20,6 +20,7 @@ import {
     DashboardDataContainer,
 } from "../providers/DashboardDataContextProvider";
 import type { DashboardContextValue } from "../providers/DashboardDataContextProvider";
+import { useDashboardData } from "../hooks/useDashboardData";
 
 const CONFIG = {
     categories: [
@@ -509,5 +510,63 @@ describe("DashboardDataContainer (integration)", () => {
             "/api/getBulkData",
             expect.objectContaining({ activeTenantId: "t1" }),
         );
+    });
+
+    it("bulkFetch + sibling useDashboardData in same commit fires one POST and zero GETs for pre-warmed categories", async () => {
+        vi.mocked(postCall).mockResolvedValue({
+            result: {
+                results: {
+                    tasks: { value: [{ _id: "t1" }], allowed: true },
+                    projects: { value: [{ _id: "p1" }], allowed: true },
+                },
+            },
+        });
+        const setTasks = vi.fn();
+
+        function useBulkAndSibling() {
+            const ctx = useCtx();
+            useEffect(() => {
+                ctx.bulkFetch([
+                    { category: "tasks" },
+                    { category: "projects" },
+                ]);
+            }, [ctx.bulkFetch]);
+            useDashboardData("tasks", setTasks);
+            return ctx;
+        }
+
+        const { result } = renderHook(() => useBulkAndSibling(), {
+            wrapper: makeWrapper(),
+        });
+
+        await waitFor(() => {
+            expect(setTasks).toHaveBeenCalledWith([{ _id: "t1" }]);
+        });
+
+        expect(postCall).toHaveBeenCalledTimes(1);
+        expect(postCall).toHaveBeenCalledWith(
+            "/api/getBulkData",
+            expect.objectContaining({ activeTenantId: "t1" }),
+        );
+
+        // Sibling `useDashboardData("tasks", ...)` dedups against the bulk's
+        // inflight-map entry — no `/api/getData` call is fired for `tasks` or
+        // `projects` (the only GETs on this render come from the
+        // scope-manager's internal `userTenants` fetch, which is unrelated).
+        const dataGetCallsForPrewarmed = vi
+            .mocked(getCall)
+            .mock.calls.filter(
+                ([url, params]) =>
+                    url === "/api/getData" &&
+                    (params?.category === "tasks" ||
+                        params?.category === "projects"),
+            );
+        expect(dataGetCallsForPrewarmed).toHaveLength(0);
+
+        // Cache populated for both pre-warmed categories.
+        expect(result.current.getCachedData("tasks")).toEqual([{ _id: "t1" }]);
+        expect(result.current.getCachedData("projects")).toEqual([
+            { _id: "p1" },
+        ]);
     });
 });

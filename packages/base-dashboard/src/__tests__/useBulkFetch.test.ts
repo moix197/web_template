@@ -76,6 +76,44 @@ function makeInflightManager(
     } as MockInflightManager;
 }
 
+// Mirrors the real `useInflightManager` map semantics: `deduplicateOrRun`
+// inserts under `key` synchronously and auto-deletes in `finally`, so
+// `isInflight(key)` reflects mid-flight registration. Used by tests that
+// assert the bulk's inflight-map presence / sibling dedup against it.
+function makeRealishInflightManager(): MockInflightManager {
+    const regular = new Map<string, Promise<any>>();
+    const system = new Map<string, Promise<any>>();
+    let counter = 0;
+    const mapFor = (scope: string) => (scope === "system" ? system : regular);
+    const deduplicateOrRun = vi.fn(
+        async (key: string, fn: () => Promise<any>, scope = "regular") => {
+            const map = mapFor(scope);
+            const existing = map.get(key);
+            if (existing) return existing;
+            const promise = (async () => {
+                try {
+                    return await fn();
+                } finally {
+                    map.delete(key);
+                }
+            })();
+            map.set(key, promise);
+            return promise;
+        },
+    );
+    const isInflight = vi.fn((key: string, scope = "regular") =>
+        mapFor(scope).has(key),
+    );
+    return {
+        deduplicateOrRun,
+        nextRequestId: vi.fn(() => ++counter),
+        isCurrentRequest: vi.fn().mockReturnValue(true),
+        isInflight,
+        clearInflight: vi.fn(),
+        clearInflightKey: vi.fn(),
+    } as MockInflightManager;
+}
+
 function makeStatusManager(
     overrides?: Partial<CategoryStatusManager>,
 ): MockStatusManager {
@@ -446,5 +484,185 @@ describe("useBulkFetch", () => {
         );
         expect(errors).toHaveLength(2);
         expect(managers.cacheManager.setCategoryData).not.toHaveBeenCalled();
+    });
+
+    it("registers each surviving planned request in the inflight map while the POST is pending", async () => {
+        const managers = makeManagers({
+            inflightManager: makeRealishInflightManager(),
+        });
+        let resolvePost!: (v: any) => void;
+        vi.mocked(postCall).mockReturnValue(
+            new Promise((r) => {
+                resolvePost = r;
+            }) as Promise<any>,
+        );
+
+        const { result } = mountHook(managers);
+
+        let pending!: Promise<void>;
+        await act(async () => {
+            pending = result.current([
+                { category: "tasks" },
+                { category: "projects" },
+            ]);
+        });
+
+        const tasksKey = buildCacheKeyPure("tasks", TENANT, null);
+        const projectsKey = buildCacheKeyPure("projects", TENANT, null);
+        expect(managers.inflightManager.isInflight(tasksKey)).toBe(true);
+        expect(managers.inflightManager.isInflight(projectsKey)).toBe(true);
+
+        await act(async () => {
+            resolvePost({
+                err: false,
+                result: {
+                    results: {
+                        tasks: { value: [{ _id: "t1" }], allowed: true },
+                        projects: { value: [{ _id: "p1" }], allowed: true },
+                    },
+                },
+            });
+            await pending;
+        });
+
+        expect(managers.inflightManager.isInflight(tasksKey)).toBe(false);
+        expect(managers.inflightManager.isInflight(projectsKey)).toBe(false);
+    });
+
+    it("concurrent sibling deduplicateOrRun call with the same cache key shares the bulk promise (no second fetch)", async () => {
+        const managers = makeManagers({
+            inflightManager: makeRealishInflightManager(),
+        });
+        let resolvePost!: (v: any) => void;
+        vi.mocked(postCall).mockReturnValue(
+            new Promise((r) => {
+                resolvePost = r;
+            }) as Promise<any>,
+        );
+
+        const { result } = mountHook(managers);
+
+        let bulkPending!: Promise<void>;
+        await act(async () => {
+            bulkPending = result.current([{ category: "tasks" }]);
+        });
+
+        // Simulate a sibling `getAllItems("tasks")` entering `deduplicateOrRun`
+        // with the same cache key. Its async fn must NOT be invoked — the
+        // bulk's inflight entry owns the key.
+        const tasksKey = buildCacheKeyPure("tasks", TENANT, null);
+        const siblingFn = vi.fn(async () => ({
+            data: [{ _id: "sibling-unexpected" }],
+            metadata: { allowed: true },
+        }));
+        const siblingPromise = managers.inflightManager.deduplicateOrRun(
+            tasksKey,
+            siblingFn,
+        );
+
+        expect(siblingFn).not.toHaveBeenCalled();
+        expect(postCall).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolvePost({
+                err: false,
+                result: {
+                    results: {
+                        tasks: { value: [{ _id: "bulk" }], allowed: true },
+                    },
+                },
+            });
+            await bulkPending;
+        });
+
+        const siblingResult = await siblingPromise;
+        expect(siblingResult).toEqual({
+            data: [{ _id: "bulk" }],
+            metadata: { allowed: true },
+        });
+        expect(siblingFn).not.toHaveBeenCalled();
+    });
+
+    it("on master POST rejection dispatches FETCH_ERROR per planned and the top-level promise resolves cleanly", async () => {
+        const managers = makeManagers({
+            inflightManager: makeRealishInflightManager(),
+        });
+        vi.mocked(postCall).mockRejectedValue(new Error("network down"));
+
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await expect(
+                result.current([
+                    { category: "tasks" },
+                    { category: "projects" },
+                ]),
+            ).resolves.toBeUndefined();
+        });
+
+        const errors = managers.statusManager.dispatch.mock.calls.filter(
+            ([, action]) => action.type === "FETCH_ERROR",
+        );
+        expect(errors).toHaveLength(2);
+        for (const [, action] of errors) {
+            expect(action.error).toBe("network down");
+        }
+        expect(managers.cacheManager.setCategoryData).not.toHaveBeenCalled();
+
+        // `deduplicateOrRun`'s `finally` auto-deletes both entries even on
+        // failure — the inflight map is empty again.
+        const tasksKey = buildCacheKeyPure("tasks", TENANT, null);
+        const projectsKey = buildCacheKeyPure("projects", TENANT, null);
+        expect(managers.inflightManager.isInflight(tasksKey)).toBe(false);
+        expect(managers.inflightManager.isInflight(projectsKey)).toBe(false);
+    });
+
+    it("calling bulkFetch twice synchronously with the same payload fires exactly one POST", async () => {
+        // Second call is expected to short-circuit via `isInflight` because the first call's
+        // entries are registered synchronously via `deduplicateOrRun`'s `map.set` before the
+        // await — the cache-write path is not exercised by this test; the integration test at
+        // DashboardDataContainer.integration.test.tsx:515 covers the re-render path.
+        const managers = makeManagers({
+            inflightManager: makeRealishInflightManager(),
+        });
+        let resolvePost!: (v: any) => void;
+        vi.mocked(postCall).mockReturnValue(
+            new Promise((r) => {
+                resolvePost = r;
+            }) as Promise<any>,
+        );
+
+        const { result } = mountHook(managers);
+
+        let firstPending!: Promise<void>;
+        let secondPending!: Promise<void>;
+        await act(async () => {
+            firstPending = result.current([
+                { category: "tasks" },
+                { category: "projects" },
+            ]);
+            secondPending = result.current([
+                { category: "tasks" },
+                { category: "projects" },
+            ]);
+        });
+
+        expect(postCall).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolvePost({
+                err: false,
+                result: {
+                    results: {
+                        tasks: { value: [{ _id: "t1" }], allowed: true },
+                        projects: { value: [{ _id: "p1" }], allowed: true },
+                    },
+                },
+            });
+            await firstPending;
+            await secondPending;
+        });
+
+        expect(postCall).toHaveBeenCalledTimes(1);
     });
 });

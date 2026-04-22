@@ -53,6 +53,7 @@ export function useCacheManager(
             if (arraysHaveSameMembers(prevKeys, categoryNames)) return prev;
             const next: Record<string, any> = {};
             for (const name of categoryNames) next[name] = prev[name] ?? null;
+            dataByCategoryRef.current = next;
             return next;
         });
     }, [catKey]);
@@ -120,16 +121,22 @@ export function useCacheManager(
         return filteredDataCacheRef.current.has(key);
     }, []);
 
+    // Reads from the synchronous ref mirror (updated inside `setCategoryData`
+    // and the category-reshape effect). Reading from the ref instead of the
+    // reactive `dataByCategory` state keeps this callback's identity stable
+    // across cache writes — otherwise every `setCategoryData` would churn
+    // `cacheManager` identity, which cascades into `ctx.bulkFetch` re-creation
+    // and re-fires consumer `useEffect`s every time the cache mutates.
     const getCachedData = useCallback(
         (category: string, filter: any = null) => {
             const hasFilters = filter && Object.keys(filter).length > 0;
             if (!hasFilters) {
-                return dataByCategory[category] || null;
+                return dataByCategoryRef.current[category] || null;
             }
             const key = buildCacheKeyPure(category, activeTenantId, filter);
             return filteredDataCacheRef.current.get(key) || null;
         },
-        [dataByCategory, activeTenantId],
+        [activeTenantId],
     );
 
     const updateFilteredCachesForItem = useCallback(
@@ -260,33 +267,59 @@ export function useCacheManager(
         [categoryNames],
     );
 
-    return {
-        // State (reactive)
-        dataByCategory,
-        systemDataByCategory,
-        cacheVersion,
-        configObject,
-        // Synchronous ref (used by fetchers to read latest inside same tick)
-        dataByCategoryRef,
-        // Key building
-        buildCacheKey,
-        // Cache primitives
-        setCategoryData,
-        setSystemCategoryData,
-        incrementCacheVersion,
-        setFilteredData,
-        getFilteredData,
-        hasFilteredData,
-        getCachedData,
-        // Mutation helpers (consumed by context value)
-        updateFrontData,
-        attachItemToFrontData,
-        removeItemFromFrontData,
-        clearCategoryCache,
-        updateFilteredCachesForItem,
-        // Scope-change cleanup
-        resetOnScopeChange,
-    };
+    // Stable identity — only changes when the reactive state fields actually
+    // change. Without this, every render produces a fresh manager object and
+    // every `useCallback([...cacheManager])` downstream (notably `bulkFetch`)
+    // churns, re-firing consumer effects on every render.
+    return useMemo(
+        () => ({
+            // State (reactive)
+            dataByCategory,
+            systemDataByCategory,
+            cacheVersion,
+            configObject,
+            // Synchronous ref (used by fetchers to read latest inside same tick)
+            dataByCategoryRef,
+            // Key building
+            buildCacheKey,
+            // Cache primitives
+            setCategoryData,
+            setSystemCategoryData,
+            incrementCacheVersion,
+            setFilteredData,
+            getFilteredData,
+            hasFilteredData,
+            getCachedData,
+            // Mutation helpers (consumed by context value)
+            updateFrontData,
+            attachItemToFrontData,
+            removeItemFromFrontData,
+            clearCategoryCache,
+            updateFilteredCachesForItem,
+            // Scope-change cleanup
+            resetOnScopeChange,
+        }),
+        [
+            dataByCategory,
+            systemDataByCategory,
+            cacheVersion,
+            configObject,
+            buildCacheKey,
+            setCategoryData,
+            setSystemCategoryData,
+            incrementCacheVersion,
+            setFilteredData,
+            getFilteredData,
+            hasFilteredData,
+            getCachedData,
+            updateFrontData,
+            attachItemToFrontData,
+            removeItemFromFrontData,
+            clearCategoryCache,
+            updateFilteredCachesForItem,
+            resetOnScopeChange,
+        ],
+    );
 }
 
 function collectFilteredKeys(
