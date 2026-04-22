@@ -18,7 +18,12 @@ export function useWidgetData(
     const [state, setState] = useState<WidgetState>({ status: "loading" });
     const ctx = useContext(DashboardDataContext);
     const getCategoryStatus = ctx?.getCategoryStatus;
-    const tenantId = ctx?.activeUserTenant?.tenantId?._id ?? null;
+    // Scope segment for the cache key — read from `ctx.activeTenantId` so
+    // the key matches what the fetcher writes in `useCacheManager`. Using
+    // `activeUserTenant.tenantId._id` would silently miss status updates
+    // until after the `userTenants` fetch resolves (see Decision 1 in the
+    // migrate-dashboard-consumers plan).
+    const tenantId = ctx?.activeTenantId ?? null;
 
     const handleData = useCallback((data: any) => {
         if (data === null || data === undefined) {

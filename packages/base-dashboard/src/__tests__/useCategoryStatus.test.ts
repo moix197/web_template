@@ -356,7 +356,12 @@ describe("useCategoryStatus (public consumer hook)", () => {
     function makeWrapper(
         getCategoryStatus: (key: string) => CategoryStatus,
     ) {
+        // `activeTenantId` is the scope segment the hook reads directly —
+        // matches the fetcher's key source. `activeUserTenant` is kept on
+        // the fixture so other consumers that still read it render the same
+        // as in production; the status hook does NOT read it any more.
         const value = {
+            activeTenantId: TENANT_ID,
             activeUserTenant: { tenantId: { _id: TENANT_ID } },
             getCategoryStatus,
         } as unknown as DashboardContextValue;
@@ -493,6 +498,7 @@ describe("useCategoryStatus (public consumer hook)", () => {
         let currentStatus: CategoryStatus = loading;
         function Wrapper({ children }: { children: ReactNode }) {
             const value = {
+                activeTenantId: TENANT_ID,
                 activeUserTenant: { tenantId: { _id: TENANT_ID } },
                 getCategoryStatus: (_key: string) => currentStatus,
             } as unknown as DashboardContextValue;
@@ -512,17 +518,22 @@ describe("useCategoryStatus (public consumer hook)", () => {
         expect(result.current).toEqual(success);
     });
 
-    // Regression test pinning the known transition-state gap between the
-    // consumer hook (which reads tenantId from the async-populated
-    // `ctx.activeUserTenant`) and the fetcher (which reads it directly from
-    // the provider's `activeTenantId` prop). During a tenant switch there is
-    // a window where `activeUserTenant` is null and the hook builds a key
-    // with tenantId=null — documented behavior, not a bug to fix in Phase 2.
-    it("uses null tenantId in the key while activeUserTenant is unpopulated, then switches once it populates", () => {
+    // Phase 2 amendment regression test: the hook must read the tenant
+    // segment of the cache key from `ctx.activeTenantId`, NOT from
+    // `ctx.activeUserTenant.tenantId._id`. This is the architectural
+    // guarantee Decision 1 makes — consumers watching the `userTenants`
+    // fetch itself would otherwise see `idle` forever, because
+    // `activeUserTenant` is only populated AFTER that fetch resolves.
+    //
+    // This test locks in the fix. Both providers below leave
+    // `activeUserTenant` as `null`; the hook must still build the correct
+    // key using `activeTenantId` alone.
+    it("builds the key from ctx.activeTenantId — unaffected by activeUserTenant being unpopulated (Decision 1)", () => {
         const getStatus = vi.fn(
             (_key: string): CategoryStatus => ({ phase: "idle" }),
         );
         let providerValue: DashboardContextValue = {
+            activeTenantId: "t1",
             activeUserTenant: null,
             getCategoryStatus: getStatus,
         } as unknown as DashboardContextValue;
@@ -537,11 +548,17 @@ describe("useCategoryStatus (public consumer hook)", () => {
             () => useCategoryStatus("tasks"),
             { wrapper: Wrapper },
         );
+        // First render: activeUserTenant is null but activeTenantId is
+        // "t1" — the key MUST include "t1", matching the fetcher's key.
         expect(getStatus).toHaveBeenLastCalledWith(
-            buildCacheKey("tasks", null, null),
+            buildCacheKey("tasks", "t1", null),
         );
+        // Scope change: activeTenantId flips to "t2"; activeUserTenant is
+        // still null (stale from prior tenant / unresolved yet). The key
+        // must track activeTenantId, not activeUserTenant.
         providerValue = {
-            activeUserTenant: { tenantId: { _id: "t2" } },
+            activeTenantId: "t2",
+            activeUserTenant: null,
             getCategoryStatus: getStatus,
         } as unknown as DashboardContextValue;
         rerender();

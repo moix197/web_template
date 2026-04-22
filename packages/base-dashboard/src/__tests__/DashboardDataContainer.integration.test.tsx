@@ -96,6 +96,8 @@ describe("DashboardDataContainer (integration)", () => {
         expect(ctx).toHaveProperty("config");
         expect(typeof ctx.isLoading).toBe("boolean");
         expect(typeof ctx.cacheVersion).toBe("number");
+        expect(ctx).toHaveProperty("activeTenantId");
+        expect(ctx.activeTenantId).toBe("t1");
         expect(ctx).toHaveProperty("activeUserTenant");
         expect(typeof ctx.getAllItems).toBe("function");
         expect(typeof ctx.getSystemItems).toBe("function");

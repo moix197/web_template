@@ -57,6 +57,15 @@ export type DashboardContextValue = {
     config: Record<string, any>;
     isLoading: boolean;
     cacheVersion: number;
+    // Scope identifier — the tenant prop passed to the provider, normalized
+    // to `null` when unset. This is the tenant segment the fetcher uses when
+    // building cache keys (see `useCacheManager.buildCacheKey`). Consumer
+    // hooks that need to read status for a specific (category, filters) must
+    // use this value, NOT `activeUserTenant.tenantId._id` — the latter is a
+    // fetch result and is `null` until the `userTenants` fetch resolves,
+    // which creates a circular dependency for any consumer watching
+    // `userTenants` itself.
+    activeTenantId: string | null;
     activeUserTenant: any | null;
     getAllItems: (
         category: string,
