@@ -12,5 +12,6 @@ export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
 export * from "./src/hooks/useBulkFetch";
 export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
+export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";
