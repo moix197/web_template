@@ -67,7 +67,7 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
 **Steps:**
 
-- [ ] Create `packages/base-dashboard/src/helpers/prefetchItemBundle.ts`.
+- [x] Create `packages/base-dashboard/src/helpers/prefetchItemBundle.ts`.
 
   Signature:
   ```ts
@@ -92,13 +92,13 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
   Imports: `import type { BulkFetchFn, BulkFetchRequest } from "../hooks/useBulkFetch"` (relative — stays within the package).
 
-- [ ] Add export to `packages/base-dashboard/index.ts`:
+- [x] Add export to `packages/base-dashboard/index.ts`:
   ```ts
   export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
   ```
   Place alongside other named exports; do not disturb the `export *` lines already there.
 
-- [ ] Create `packages/base-dashboard/src/__tests__/prefetchItemBundle.test.ts` with the following 7 test cases (mirror the `useBulkFetch.test.ts` header pattern — `describe` + `it`, `vi.fn()` for `bulkFetch`, fixture factory `makeConfig(overrides?)` to avoid duplicate literals):
+- [x] Create `packages/base-dashboard/src/__tests__/prefetchItemBundle.test.ts` with the following 7 test cases (mirror the `useBulkFetch.test.ts` header pattern — `describe` + `it`, `vi.fn()` for `bulkFetch`, fixture factory `makeConfig(overrides?)` to avoid duplicate literals):
 
   1. **Happy path — main + related:** fires `bulkFetch` exactly once; the call receives an array containing the main-item request `{ category: "projects", filters: { _id: "p1" } }` and one request per `showAtMain`/`showAtMainTop` entry. Uses `expect.arrayContaining` + `toHaveLength`.
 
@@ -119,9 +119,9 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 **Phase 1 standalone note:** This phase is independently committable. The helper exists and is tested but unused until Phase 2. If Phase 2 CI fails, Phase 1 stands on its own with no regressions.
 
 **Verification:**
-- [ ] `pnpm -w --filter @moix197/dashboard test prefetchItemBundle` passes (new test file only, fast check).
-- [ ] `pnpm -w --filter @moix197/dashboard test` passes (all existing tests plus the 7 new cases, no regressions).
-- [ ] `pnpm -w --filter @moix197/dashboard build` (or `tsc --noEmit`) completes without TypeScript errors.
+- [x] `pnpm -w --filter @moix197/dashboard test prefetchItemBundle` passes (new test file only, fast check). *Repo uses npm, not pnpm — ran `npm run test --workspace=@moix197/dashboard -- prefetchItemBundle`: 7/7 passed.*
+- [x] `pnpm -w --filter @moix197/dashboard test` passes (all existing tests plus the 7 new cases, no regressions). *Ran `npm run test --workspace=@moix197/dashboard`: 170/170 passed across 12 files.*
+- [x] `pnpm -w --filter @moix197/dashboard build` (or `tsc --noEmit`) completes without TypeScript errors. *Ran `npx tsc --noEmit` from `packages/base-dashboard`: zero errors from `index.ts`, `helpers/prefetchItemBundle.ts`, or `__tests__/prefetchItemBundle.test.ts`. Pre-existing errors in unrelated packages (base-ui, forms, notifications, workspaces) are out of scope.*
 
 **Phase review:**
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
