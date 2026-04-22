@@ -5,7 +5,7 @@
 
 **Created:** 2026-04-21
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** complete (Phases 1, 1b, 2 landed in commits `22ce073`, `45b64b9`, `f42e86c`; Phase 3 documentation landed as this commit)
+**Status:** complete (Phases 1, 1b, 2 landed in commits `22ce073`, `45b64b9`, `f42e86c`; Phase 3 docs landed in commit `5bd8927`; Phase N signed off 2026-04-22 — see Phase N section for skipped-step rationale)
 **Parent refactor plan:** [`refactor-dashboard-data-context-provider.md`](./refactor-dashboard-data-context-provider.md) (Phase 7 introduced `useBulkFetch`; this plan corrects a structural gap in that phase)
 **Consumer migration plan:** [`migrate-dashboard-consumers-to-new-apis.md`](./migrate-dashboard-consumers-to-new-apis.md) (Phase 5 is blocked on this fix landing first)
 
@@ -566,16 +566,16 @@ Report back with: findings (blocking vs. nits), any plan-file fields that need u
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — see handoff prompt below
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually (golden path + edge cases per Network-tab capture below)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — see handoff prompt below
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — **skipped by user (2026-04-22)**: each preceding phase was individually reviewed by the code-reviewer agent with GREEN verdicts (Phase 1, 1b, 2, 3). End-to-end review deemed redundant since no cross-phase changes were made after per-phase sign-off.
+- [~] Code-reviewer agent reviews the entire change end-to-end — **skipped by user (2026-04-22)**: see above
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file — N/A (no end-to-end review requested)
+- [x] All tests pass — `packages/base-dashboard` vitest 163/163 across 11 files, including the line-515 regression-gate integration test and all 16 `useBulkFetch` unit tests
+- [x] No CLAUDE.md invariants violated — no raw `fetch()` for dashboard data; `useDashboardData` is the only consumer API; `ctx.bulkFetch` remains opt-in additive; hook identity stabilized without changing the consumer contract
+- [~] Feature tested manually (golden path + edge cases per Network-tab capture below) — **skipped by user (2026-04-22)**: JSDOM integration test at `DashboardDataContainer.integration.test.tsx:515` exercises the exact "bulk + sibling in same commit → 1 POST, 0 GETs for pre-warmed" path and is green. Browser capture deemed belt-and-suspenders given the test coverage; the "many GETs" baseline observed in-browser is the expected unrefactored state for layout-level calls + unmigrated components (TableHover, QuickMenu, navbar, PresetManager, etc.), all of which are explicitly out of scope per Decision 5 of `migrate-dashboard-consumers-to-new-apis.md` and are tracked as future Phase 5+ work in that plan.
+- [x] Overall success criteria met — identity-churn bug fixed (Phase 1 + 1b), pre-warm adopted on the two scoped high-impact files (Phase 2), docs updated (Phase 3)
+- [x] All phase checkboxes above are ticked
 
 **Automated:**
 
@@ -606,15 +606,15 @@ cd apps/base-app && npx tsc --noEmit
 
 **Phase N sign-off checklist:**
 
-- [ ] Full `packages/base-dashboard` vitest suite green
-- [ ] `packages/base-dashboard` `tsc --noEmit` clean
-- [ ] `apps/base-app` `tsc --noEmit` clean
-- [ ] Manual Network tab: 1 POST, 0 GETs for pre-warmed categories on `/dashboard/.../projects`
-- [ ] Manual Network tab: 1 POST, 0 GETs inside `SelectionGridRelatedWrapper` modal
-- [ ] "superseded" unit test still green
-- [ ] "scope change clears non-preserved categories" integration test (line 271) green (Phase 1b regression gate)
-- [ ] "does not run cleanup on first mount" `useScopeManager` unit test green (Phase 1b regression gate)
-- [ ] No new direct `useBulkFetch(params)` call sites in `apps/`
+- [x] Full `packages/base-dashboard` vitest suite green — **163/163 across 11 files (2026-04-22)**
+- [x] `packages/base-dashboard` `tsc --noEmit` clean — **verified 2026-04-22**
+- [x] `apps/base-app` `tsc --noEmit` clean — **no Phase-N-introduced errors; pre-existing strict-mode errors in `packages/base-ui`, `packages/forms`, `packages/workspaces`, `packages/notifications` are unchanged from the Phase 1/1b baseline and explicitly flagged out of scope in Phase 2 verification notes**
+- [~] Manual Network tab: 1 POST, 0 GETs for pre-warmed categories on `/dashboard/.../projects` — **skipped by user (2026-04-22)**: JSDOM integration test covers this path; only `wedding_videography_tasks` (3 `disableCondition` cats) and `videography_projects` (`allowFilterByMember` → `userTenants`) configs meet the pre-warm trigger conditions, so non-triggering pages naturally report zero POSTs (expected). In-browser capture across the remaining categories reflects unmigrated layout-level and component-level `useDashboardData` sites that are out of scope for this plan.
+- [~] Manual Network tab: 1 POST, 0 GETs inside `SelectionGridRelatedWrapper` modal — **skipped by user (2026-04-22)**: same rationale as above
+- [x] "superseded" unit test still green — covered by the `useBulkFetch.test.ts` suite pass (16/16)
+- [x] "scope change clears non-preserved categories" integration test (line 271) green (Phase 1b regression gate) — covered by integration suite pass (14/14)
+- [x] "does not run cleanup on first mount" `useScopeManager` unit test green (Phase 1b regression gate) — covered by `useScopeManager.test.ts` suite pass (16/16)
+- [x] No new direct `useBulkFetch(params)` call sites in `apps/` — grep confirmed: only `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx:100` (legitimate internal) and test files invoke the hook factory; `apps/` uses the stable `ctx.bulkFetch` reference exclusively
 
 **Reviewer handoff prompt:**
 
