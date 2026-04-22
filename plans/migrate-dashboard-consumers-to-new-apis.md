@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** not started
+**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phases 6–9 pending
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -692,9 +692,9 @@ Reviewer verdict: **approve with nits**. Try/catch scope, finally correctness, a
 
 ### Phase 4.5: Fix `useBulkFetch` inflight-dedup regression (pre-Phase-5 blocker)
 
-**Status:** complete — landed in commits `22ce073` (Phase 1, 2026-04-21) and `45b64b9` (Phase 1b, 2026-04-22) via the standalone plan below.
+**Status:** complete — core fixes landed in commits `22ce073` (Phase 1, 2026-04-21) and `45b64b9` (Phase 1b, 2026-04-22); the canonical plan also owns the Phase 5 consumer migration commit (`f42e86c`), the docs commit (`5bd8927`), and Phase N sign-off (`27b813b`, 2026-04-22). Full plan closed out end-to-end.
 **Canonical plan:** [`plans/fix-usebulkfetch-inflight-dedup.md`](./fix-usebulkfetch-inflight-dedup.md)
-**Commit messages (for traceability):** `fix(dashboard): stabilize bulkFetch inflight dedup and callback identity`, `fix(dashboard): skip useScopeManager inflight wipe on first mount`
+**Commit messages (for traceability):** `fix(dashboard): stabilize bulkFetch inflight dedup and callback identity`, `fix(dashboard): skip useScopeManager inflight wipe on first mount`, `perf(dashboard): adopt bulkFetch pre-warm on high-impact pages`, `docs(dashboard): document inflight-dedup fix and cross-link plans`, `docs(plans): sign off phase N of fix-usebulkfetch-inflight-dedup`
 
 **Why this phase exists:** while staging Phase 5 (`bulkFetch` adoption on `[category]/page.tsx` and `SelectionGridRelatedWrapper.tsx`) a new integration test (`DashboardDataContainer.integration.test.tsx:515`) surfaced a double-POST regression — sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` fired their own GETs and a second `/api/getBulkData` POST was fired after the first resolved. Two structural gaps in the provider were responsible:
 
@@ -804,8 +804,8 @@ For `[category]/page.tsx`, `ctx` is already destructured from `useContext(Dashbo
 
 | File | Before (N parallel GETs on mount) | After (bulk POST + N cached hits) |
 |---|---|---|
-| `[tenantSlug]/[category]/page.tsx` | _(fill in)_ | _(fill in)_ |
-| `SelectionGridRelatedWrapper.tsx` | _(fill in)_ | _(fill in)_ |
+| `[tenantSlug]/[category]/page.tsx` | up to 5 GETs (`cat0`, `cat1`, `cat2`, `userTenants`, main `category`) when all pre-warm conditions fire | 1 POST + 0 GETs for the pre-warmed slots (interim post-Phase-5-pre-Phase-4.5 state showed 2 POSTs + 1 GET — that regression is what `fix-usebulkfetch-inflight-dedup.md` resolved) |
+| `SelectionGridRelatedWrapper.tsx` | up to 4 GETs (`system.merchantAccounts`, `checkoutSessions`, conditional `optionsCategory`, conditional `extraDataCategory`) | 1 POST + 0 GETs for the pre-warmed slots |
 
 **Steps (as executed):**
 
