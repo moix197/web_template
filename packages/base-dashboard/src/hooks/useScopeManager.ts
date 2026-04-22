@@ -26,6 +26,15 @@ export type UseScopeManagerParams = {
 // single effect so the pre-refactor "immediately non-loading on switch"
 // semantics are preserved.
 //
+// First-mount semantics: this effect is a no-op on first mount. The inflight
+// map, filtered cache, status map, and `activeUserTenant` are all already at
+// their initial values on mount, so there is nothing to clean up — and
+// firing `clearInflight()` on mount would wipe entries that sibling child
+// effects (notably consumer `useEffect([ctx.bulkFetch])` pre-warms)
+// legitimately registered earlier in the same commit (child effects fire
+// before parent effects). Cleanup only runs when `scopeKey` transitions
+// from one defined value to another.
+//
 // Phase 4 accepted deviation carried forward: `statusManager.resetAll()` is
 // used in place of per-category `SCOPE_RESET` dispatches. It wipes the
 // internal status map in one pass, covering filtered/variant keys that
@@ -48,6 +57,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
     const [activeUserTenant, setActiveUserTenant] = useState<any>(null);
     const activeUserTenantFetchedRef = useRef<string | null>(null);
     const emittedTenantsForKeyRef = useRef<string | null>(null);
+    const prevScopeKeyRef = useRef<string | undefined>(undefined);
 
     const preserveKey = useMemo(
         () => [...preserveCategories].sort().join("|"),
@@ -66,8 +76,18 @@ export function useScopeManager(params: UseScopeManagerParams): {
     // reset statuses. `preserveCategories` is read directly but tracked via
     // `preserveKey` in the dep array to avoid churn on identity-changing
     // but content-equal arrays (ESLint ignored accordingly).
+    //
+    // First-mount + same-scope guard: only run cleanup on a real transition
+    // between two defined scopes. On first mount (`prev === undefined`) the
+    // inflight map is empty by construction, so wiping it would only destroy
+    // entries registered by sibling child effects in the same commit (e.g.
+    // consumer `useEffect([ctx.bulkFetch])` pre-warms). On a same-scope
+    // re-render (`prev === scopeKey`) there is nothing to abandon either.
     useEffect(() => {
         if (!scopeKey) return;
+        const prev = prevScopeKeyRef.current;
+        prevScopeKeyRef.current = scopeKey;
+        if (prev === undefined || prev === scopeKey) return;
         clearInflight();
         resetOnScopeChange(preserveCategories);
         setActiveUserTenant(null);
