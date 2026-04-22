@@ -4,6 +4,7 @@ import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
+import type { BulkFetchRequest } from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
 import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
@@ -288,7 +289,7 @@ const CategoryPage = () => {
     // Build field types map for non-text fields (used by backend for type-aware filtering)
     const fieldTypesMap = useMemo(() => {
         const types: Record<string, string> = {};
-        filterFields.forEach((field) => {
+        filterFields.forEach((field: { name: string; type: string }) => {
             if (field.type && field.type !== "text") {
                 types[field.name] = field.type;
             }
@@ -360,6 +361,45 @@ const CategoryPage = () => {
         {},
         //{ tenantId: activeTenant?._id }
     );
+
+    // Pre-warm the always-unfiltered sibling fetches (disable-condition
+    // categories + team-members userTenants) in a single POST. Individual
+    // useDashboardData calls above read the same cache slots on mount and hit
+    // the warm cache instead of firing their own GETs. Main category is
+    // included only when the current render produces an unfiltered key that
+    // matches the bulk request — otherwise the cache key differs and the
+    // pre-warm would be a miss. ctx.bulkFetch is a no-op for already-cached
+    // or in-flight keys, so re-running this effect on filter/view changes is
+    // safe. Pre-warm is lost on tenant switch (stale reqId guard drops the
+    // result); child hooks repopulate individually on the new tenant.
+    const mainCategoryBulkEligible =
+        !!categoryConfig &&
+        currentView === "all" &&
+        !filters.memberId &&
+        Object.keys(filtersWithSorting).length === 0;
+    useEffect(() => {
+        const requests: BulkFetchRequest[] = [];
+        if (cat0) requests.push({ category: cat0 });
+        if (cat1) requests.push({ category: cat1 });
+        if (cat2) requests.push({ category: cat2 });
+        if (allowMemberFilter && activeTenant?._id) {
+            requests.push({ category: "userTenants" });
+        }
+        if (mainCategoryBulkEligible) {
+            requests.push({ category });
+        }
+        if (requests.length === 0) return;
+        ctx.bulkFetch(requests);
+    }, [
+        ctx.bulkFetch,
+        cat0,
+        cat1,
+        cat2,
+        allowMemberFilter,
+        activeTenant?._id,
+        category,
+        mainCategoryBulkEligible,
+    ]);
 
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
