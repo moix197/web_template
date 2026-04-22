@@ -231,9 +231,9 @@ Additive change to a single hook: the latest-refs pattern is idiomatic React wit
 - [x] Code-reviewer agent has verified this phase — verdict **GREEN**, no blocking issues; two nits addressed (file-scope table reconciled with commit `22ce073`; debug-block step annotated as scratch-only cleanup)
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (steps, file table, success criteria, or assumptions updated as needed — do this in the same turn as the code change, not deferred)
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `fix(dashboard): stabilize bulkFetch inflight dedup and callback identity` (commit `22ce073`, landed 2026-04-21 — the actual commit subject differs slightly from the originally-planned wording; recorded here for traceability)
-- [ ] Phase marked complete — **blocked on Phase 1b** (residual sibling-GET; see below)
+- [x] Phase marked complete — unblocked by Phase 1b (commit `45b64b9`, landed 2026-04-22); Phase 1 + 1b together satisfy the original Phase 1 success criteria
 
 **Reviewer handoff prompt:**
 
@@ -359,12 +359,12 @@ On fresh mount: (1) the inflight map is empty (no prior-scope fetches exist, bec
 - [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — see handoff prompt below
 - [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase — GREEN, no blockers (16/16 useScopeManager tests + 14/14 integration tests green; StrictMode safety + cross-scope invariant confirmed)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — N/A (no blocking findings; three nits acknowledged but not actioned — purely optional style/defense-in-depth)
 - [ ] Documentation updated (see Documentation section — Phase 3 already covers this; Phase 1b does not require its own README update beyond what Phase 3 lands)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dashboard): skip useScopeManager inflight wipe on first mount`
-- [ ] Phase marked complete
-- [ ] Phase 1's "Phase marked complete" box can now be ticked (Phase 1 and Phase 1b together satisfy the original Phase 1 success criteria)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(dashboard): skip useScopeManager inflight wipe on first mount` (commit `45b64b9`, landed 2026-04-22)
+- [x] Phase marked complete
+- [x] Phase 1's "Phase marked complete" box can now be ticked (Phase 1 and Phase 1b together satisfy the original Phase 1 success criteria) — done at line 236
 
 **Reviewer handoff prompt:**
 
