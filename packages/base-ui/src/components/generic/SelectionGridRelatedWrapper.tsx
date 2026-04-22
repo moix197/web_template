@@ -3,10 +3,15 @@
 import { useContext, useState, useMemo, useEffect } from "react";
 import { SelectionGrid } from "./SelectionGrid";
 import { LoadingCont } from "../loaders/LoadingCont";
-import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
+import {
+    useDashboardData,
+    DashboardDataContext,
+    useCategoryStatus,
+} from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
 import { getByPath } from "@moix197/helpers";
 import { SectionBorder } from "../borders/SectionBorder";
+import { Alert, AlertDescription } from "../ui/alert";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 interface SelectionGridRelatedWrapperProps {
@@ -24,6 +29,41 @@ export function SelectionGridRelatedWrapper({
 }: SelectionGridRelatedWrapperProps) {
     const componentProps = relatedItem.componentProps || {};
     const { bulkFetch } = useContext(DashboardDataContext);
+
+    // Dev-only contract warning. `optionsCategory` is required for this
+    // component to be usable — without it the options fetch never dispatches,
+    // so the loading branch below holds indefinitely. Wrapped in useEffect so
+    // it fires once per mount / prop-change rather than on every render (which
+    // would double-fire under React StrictMode and spam on parent re-renders).
+    useEffect(() => {
+        if (
+            process.env.NODE_ENV !== "production" &&
+            !componentProps.optionsCategory
+        ) {
+            console.warn(
+                "SelectionGridRelatedWrapper: optionsCategory prop is required",
+            );
+        }
+    }, [componentProps.optionsCategory]);
+
+    // Observe the options fetch lifecycle. Filter shape mirrors the
+    // `useDashboardData(componentProps.optionsCategory, setOptions)` call
+    // below (no filters → null) so both sides read the same cache slot —
+    // key equality is the critical invariant; a mismatch returns idle forever.
+    // Empty-string fallback: when `optionsCategory` is unset, buildCacheKey
+    // produces an ":<tenantId>:" key that no fetcher ever touches, so phase
+    // stays `idle` and the loading branch holds. This is the intended failure
+    // mode for the misconfigured-parent case — the dev warn above flags it.
+    const optionsCategoryStatus = useCategoryStatus(
+        componentProps.optionsCategory ?? "",
+        null,
+    );
+
+    // `extraDataCategory` / `extraData` is NOT a blocking requirement — it is
+    // passed to `SelectionGrid` as `extraData={extraData || []}` below, so the
+    // render proceeds regardless of whether extraData has loaded or errored.
+    // Intentionally not calling `useCategoryStatus` for extraDataCategory:
+    // there is no render gate to drive from its phase.
 
     // State for options and extra data
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
@@ -151,10 +191,33 @@ export function SelectionGridRelatedWrapper({
         ? getByPath(relatedItemData?.[0], componentProps.currentItemField)
         : null;
 
-    // Show loading while data is being fetched
+    // Error branch — previously invisible. `options === null` alone could not
+    // distinguish a network failure from a pending fetch, so fetch errors
+    // surfaced as infinite spinners. The phase check exposes them.
+    if (optionsCategoryStatus.phase === "error") {
+        return (
+            <SectionBorder className="w-full">
+                <Alert variant="destructive">
+                    <AlertDescription>
+                        {optionsCategoryStatus.error}
+                    </AlertDescription>
+                </Alert>
+            </SectionBorder>
+        );
+    }
+
+    // Loading branch. `invalidated` means the cache was cleared and a re-fetch
+    // is imminent — treat identically to `loading`. `idle` covers the unset
+    // `optionsCategory` prop case and any moment before the fetch starts.
+    // `!activeSubscription` is an independent prop-derived gate (unchanged
+    // behavior from pre-migration). SelectionGrid below receives
+    // `items={options ?? []}`, which covers the one-frame window on warm-cache
+    // mounts where phase=success but `useDashboardData`'s subscription has
+    // not yet synced `setOptions`.
     if (
-        !componentProps.optionsCategory ||
-        options === null ||
+        optionsCategoryStatus.phase === "loading" ||
+        optionsCategoryStatus.phase === "idle" ||
+        optionsCategoryStatus.phase === "invalidated" ||
         !activeSubscription
     ) {
         return (
@@ -188,7 +251,7 @@ export function SelectionGridRelatedWrapper({
                     }}
                 >
                     <SelectionGrid
-                        items={options}
+                        items={options ?? []}
                         currentItemId={currentItemId}
                         currentItem={activeSubscription}
                         activeTenant={{ _id: activeTenantId }}
@@ -217,7 +280,7 @@ export function SelectionGridRelatedWrapper({
     return (
         <SectionBorder className="w-full">
             <SelectionGrid
-                items={options}
+                items={options ?? []}
                 currentItemId={currentItemId}
                 currentItem={activeSubscription}
                 activeTenant={{ _id: activeTenantId }}

@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phases 6–9 pending
+**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phases 7–9 pending
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -929,43 +929,36 @@ Note: `phase: "invalidated"` means the cache was cleared and a re-fetch is immin
 |---|---|---|
 | modify | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | Replace null-guard for `options` and `extraData` with `useCategoryStatus` phase checks; add error branch; add dev-only `console.warn` for missing `optionsCategory` |
 
-**Steps:**
+**Steps (as executed):**
 
-- [ ] Add `useCategoryStatus` import to `SelectionGridRelatedWrapper.tsx`
-- [ ] Call `useCategoryStatus(componentProps.optionsCategory ?? "", null)` — confirm idle behavior for missing prop matches the expected UI (loading state, not a crash)
-- [ ] Add dev-only `console.warn` when `optionsCategory` is falsy
-- [ ] Replace the `options === null` guard with phase checks (loading + idle + invalidated → loader; error → error display)
-- [ ] Determine whether `extraDataCategory` / `extraData` guard is a blocking condition or optional; document the decision with a code comment
-- [ ] Repeat the phase-check replacement for `extraDataCategory` if it is blocking
-- [ ] Evaluate `SimpleToggleList.tsx` line 57 at execution time; confirm empty-check semantics are intentional; annotate with "evaluated Phase 6 — intentional empty-state guard, no status migration needed"
-- [ ] Run `npx tsc --noEmit` from repo root
-- [ ] Manual test: navigate to a page using `SelectionGridRelatedWrapper`
-  - Verify loading spinner while fetch is in flight
-  - Verify data renders after fetch succeeds
-  - Verify error state renders (temporarily return 500 from `/api/getData`)
-  - Verify that removing `optionsCategory` prop shows loader (not a crash) and triggers `console.warn`
+- [x] Added `useCategoryStatus` to the existing `@moix197/dashboard` import block in `SelectionGridRelatedWrapper.tsx` alongside `useDashboardData` and `DashboardDataContext`
+- [x] Called `useCategoryStatus(componentProps.optionsCategory ?? "", null)` — the `null` filter shape matches the sibling `useDashboardData(componentProps.optionsCategory, setOptions)` call (no filters) so both read the same cache slot; verified via grep. Idle behavior for missing prop: confirmed via `buildCacheKey("", tenantId, null)` produces a key no fetcher touches, so the loading branch holds indefinitely — no crash path
+- [x] Added dev-only `console.warn` when `componentProps.optionsCategory` is falsy. Wrapped in `useEffect([componentProps.optionsCategory])` rather than render-body so it fires once per mount / prop-change instead of on every render (addresses code-reviewer observation about React StrictMode double-firing + parent re-render spam)
+- [x] Replaced the `!componentProps.optionsCategory || options === null || !activeSubscription` guard with two separate branches: (1) error branch showing `<Alert variant="destructive">` with `optionsCategoryStatus.error`; (2) loading branch for `phase === "loading" | "idle" | "invalidated"` OR `!activeSubscription`. The `!componentProps.optionsCategory` sub-condition is now folded into the `idle` phase automatically via the empty-string fallback key
+- [x] Determined `extraDataCategory` / `extraData` is NOT a blocking condition — `SelectionGrid` already receives `extraData={extraData || []}` on both render paths (PayPal-wrapped and plain), so the render proceeds with an empty extras array regardless. Documented with a code comment at the `optionsCategoryStatus` block
+- [x] Skipped the phase-check replacement for `extraDataCategory` per the non-blocking decision above
+- [x] Changed `items={options}` → `items={options ?? []}` on both `SelectionGrid` invocations (PayPal-wrapped and plain) to cover the one-frame warm-cache race where phase=success but `useDashboardData`'s `setOptions` has not yet fired (subscription runs in `useEffect`, one render after). Code-reviewer confirmed this is the correct mitigation — alternatives (reading `ctx[category]` directly) would duplicate `useDashboardData`'s resolution logic and couple the component to provider internals
+- [x] Evaluated `SimpleToggleList.tsx` line 57 — `availableValues` initializes to `[]` not `null`, so the `?.length > 0` check is an intentional empty-state render guard (not null-as-loading). Added a comment annotation pointing to Design Decision 6. No runtime change
+- [x] `npx tsc --noEmit` from `packages/base-ui`: zero new errors in touched files (`SelectionGridRelatedWrapper.tsx`, `SimpleToggleList.tsx`); all remaining errors are pre-existing in unrelated files (`QuickMenuWithIcons.tsx`, `ValuesSwitcher.tsx`, `StackedList.tsx`, `TableHover.tsx`, etc.) matching the documented Phase 2/5 baseline
+- [ ] Manual test (orchestrator to perform after sign-off): navigate to a page using `SelectionGridRelatedWrapper`; verify loading spinner, verify data renders, verify error state renders on forced 500, verify missing `optionsCategory` shows loader + dev warn
 
 **Verification:**
 
-- [ ] `useCategoryStatus` imported and used in `SelectionGridRelatedWrapper.tsx`:
-  ```bash
-  grep -n "useCategoryStatus" \
-    packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
-  ```
-- [ ] No remaining `=== null` loading guards for `options` or `extraData` in `SelectionGridRelatedWrapper.tsx`
-- [ ] Error branch present for the migrated categories
-- [ ] Dev-only `console.warn` present for missing `optionsCategory`
-- [ ] `SimpleToggleList.tsx` is unchanged — confirm with `git diff`
-- [ ] `useDashboardData` call count unchanged in both files
-- [ ] `tsc --noEmit` passes
+- [x] `useCategoryStatus` imported and used in `SelectionGridRelatedWrapper.tsx` — grep confirms three matches: import line 9, the hook call at line 54, and a comment reference at line 62
+- [x] No remaining `=== null` loading guards for `options` or `extraData` in `SelectionGridRelatedWrapper.tsx` — grep finds only one occurrence of `options === null`, inside the explanatory comment block on line 191. Zero runtime guards remain
+- [x] Error branch present — `if (optionsCategoryStatus.phase === "error")` returns `<Alert variant="destructive">` with `AlertDescription` surfacing the error message
+- [x] Dev-only `console.warn` present for missing `optionsCategory` — wrapped in `useEffect` so it fires once per mount / prop-change instead of every render
+- [x] `SimpleToggleList.tsx` has no functional changes — only a tracking comment added above the existing `availableValues?.length > 0 &&` expression; git diff shows `+5 lines, -0 lines` (pure comment addition)
+- [x] `useDashboardData` call count unchanged — 4 call sites in `SelectionGridRelatedWrapper.tsx` (lines 127, 167, 170, 180), 1 call site in `SimpleToggleList.tsx` (line 27); matches pre-Phase-6 baseline
+- [x] `tsc --noEmit` passes with no new errors — confirmed via grep of tsc output filtered to touched files: zero matches
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: idle-state behavior for missing prop, error branch visibility, invalidated → loading UI, shared-surface regression risk)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): migrate package-level loading guards to useCategoryStatus`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase — verdict GREEN. All nine criterion checks passed (idle-state behavior, error branch visibility, invalidated→loading UI, shared-surface regression risk, key-equality invariant, warm-cache race mitigation, useDashboardData count, no remaining null guards, `extraDataCategory` non-migration rationale). Three minor non-blocking observations surfaced: (a) `AlertDescription` children type — no action needed; (b) `console.warn` fires on every render — **addressed** by wrapping in `useEffect([optionsCategory])`; (c) plan file update — addressed by this edit
+- [x] Changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — the `useEffect` wrapping of the dev warn is documented in the step above and mentioned here
+- [x] Orchestrator (user) has verified and approved this phase — 2026-04-22, manual smoke "it all seems to be working fine"
+- [x] Changes committed: `refactor(dashboard): migrate package-level loading guards to useCategoryStatus`
+- [x] Phase marked complete
 
 ---
 
