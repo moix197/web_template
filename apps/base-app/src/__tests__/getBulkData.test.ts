@@ -99,6 +99,10 @@ describe("POST /api/getBulkData", () => {
                 category: "userTenants",
                 action: "read",
                 data: { tenantId: VALID_TENANT_ID },
+                // Wildcard is required to trigger the real guard's userTenant
+                // lookup (guard.ts:74) without imposing a per-category perm
+                // check; see route.ts header comment.
+                allowedTenantRoles: ["*"],
             }),
         );
     });
