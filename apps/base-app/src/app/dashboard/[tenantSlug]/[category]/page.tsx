@@ -344,34 +344,21 @@ const CategoryPage = () => {
     const [data1, setData1] = useState<any[] | null>(null);
     const [data2, setData2] = useState<any[] | null>(null);
 
-    // Always call 3 hooks (stable - no Rules of Hooks violation)
-    // useDashboardData handles empty string gracefully, provides real-time updates
-    useDashboardData(cat0 || "", setData0, false, null, {});
-    useDashboardData(cat1 || "", setData1, false, null, {});
-    useDashboardData(cat2 || "", setData2, false, null, {});
-
-    // Fetch team members if member filter is enabled
     const allowMemberFilter =
         categoryConfig?.filters?.allowFilterByMember === true;
-    useDashboardData(
-        allowMemberFilter && activeTenant?._id ? "userTenants" : "",
-        setTeamMembers,
-        false,
-        null,
-        {},
-        //{ tenantId: activeTenant?._id }
-    );
 
     // Pre-warm the always-unfiltered sibling fetches (disable-condition
-    // categories + team-members userTenants) in a single POST. Individual
-    // useDashboardData calls above read the same cache slots on mount and hit
-    // the warm cache instead of firing their own GETs. Main category is
-    // included only when the current render produces an unfiltered key that
-    // matches the bulk request — otherwise the cache key differs and the
-    // pre-warm would be a miss. ctx.bulkFetch is a no-op for already-cached
-    // or in-flight keys, so re-running this effect on filter/view changes is
-    // safe. Pre-warm is lost on tenant switch (stale reqId guard drops the
-    // result); child hooks repopulate individually on the new tenant.
+    // categories + team-members userTenants) in a single POST. The
+    // useDashboardData calls below read the same cache slots on mount; this
+    // effect MUST be declared before them so its inflight registrations land
+    // first and the sibling getAllItems calls dedup against the bulk's entries
+    // instead of firing their own GETs. Main category is included only when
+    // the current render produces an unfiltered key that matches the bulk
+    // request — otherwise the cache key differs and the pre-warm would be a
+    // miss. ctx.bulkFetch is a no-op for already-cached or in-flight keys, so
+    // re-running this effect on filter/view changes is safe. Pre-warm is lost
+    // on tenant switch (stale reqId guard drops the result); child hooks
+    // repopulate individually on the new tenant.
     const mainCategoryBulkEligible =
         !!categoryConfig &&
         currentView === "all" &&
@@ -400,6 +387,22 @@ const CategoryPage = () => {
         category,
         mainCategoryBulkEligible,
     ]);
+
+    // Always call 3 hooks (stable - no Rules of Hooks violation)
+    // useDashboardData handles empty string gracefully, provides real-time updates
+    useDashboardData(cat0 || "", setData0, false, null, {});
+    useDashboardData(cat1 || "", setData1, false, null, {});
+    useDashboardData(cat2 || "", setData2, false, null, {});
+
+    // Fetch team members if member filter is enabled
+    useDashboardData(
+        allowMemberFilter && activeTenant?._id ? "userTenants" : "",
+        setTeamMembers,
+        false,
+        null,
+        {},
+        //{ tenantId: activeTenant?._id }
+    );
 
     // Combine into object format for shouldDisableAction helper
     const relatedDataByCategory = useMemo(() => {
