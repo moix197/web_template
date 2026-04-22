@@ -189,12 +189,9 @@ function RelatedItemWithList({
         />
     ) : relatedItem?.customComponent === "SelectionGrid" ? (
         <SelectionGridRelatedWrapper
-            existingValues={relatedItem.values || []}
             relatedItemData={relatedItem.values || []}
-            category={category}
             relatedItem={relatedItem}
             activeTenantId={activeTenantId}
-            parentId={parentId}
             reloadData={reloadData}
         />
     ) : relatedItem?.customComponent === "CommentList" ? (

@@ -1,33 +1,29 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useContext, useState, useMemo, useEffect } from "react";
 import { SelectionGrid } from "./SelectionGrid";
 import { LoadingCont } from "../loaders/LoadingCont";
-import { useDashboardData } from "@moix197/dashboard";
+import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
+import type { BulkFetchRequest } from "@moix197/dashboard";
 import { getByPath } from "@moix197/helpers";
 import { SectionBorder } from "../borders/SectionBorder";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
 
 interface SelectionGridRelatedWrapperProps {
-    existingValues: any[];
     relatedItemData: any[];
-    category: string;
     relatedItem: any;
     activeTenantId: string;
-    parentId: string;
     reloadData?: () => void;
 }
 
 export function SelectionGridRelatedWrapper({
-    existingValues = [],
     relatedItemData,
-    category,
     relatedItem,
     activeTenantId,
-    parentId,
     reloadData,
 }: SelectionGridRelatedWrapperProps) {
     const componentProps = relatedItem.componentProps || {};
+    const { bulkFetch } = useContext(DashboardDataContext);
 
     // State for options and extra data
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
@@ -43,6 +39,53 @@ export function SelectionGridRelatedWrapper({
 
     const paypalClientId =
         systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
+
+    // Pre-warm all four sibling fetches in a single POST. Individual
+    // useDashboardData calls below read from the same cache slots and hit the
+    // warm cache instead of firing their own GETs. Conditional categories
+    // (optionsCategory / extraDataCategory) are only added when their props
+    // are set so the bulk request doesn't include bogus categories.
+    // extraDataFilters is serialized in the dep array to prevent re-running
+    // the effect on every render when the parent passes a new object literal
+    // with identical values — bulkFetch deduplicates via cache so no POST
+    // loop would occur, but the serialization avoids the wasted effect runs.
+    // Pre-warm is lost on tenant switch (stale reqId guard drops the result);
+    // child hooks repopulate individually on the new tenant.
+    const extraDataFiltersKey = JSON.stringify(
+        componentProps.extraDataFilters ?? null,
+    );
+    useEffect(() => {
+        const requests: BulkFetchRequest[] = [
+            { category: "system.merchantAccounts" },
+            {
+                category: "checkoutSessions",
+                filters: {
+                    status: "pending",
+                    targetModel: "Subscription",
+                    billToId: activeTenantId,
+                },
+            },
+        ];
+        if (componentProps.optionsCategory) {
+            requests.push({ category: componentProps.optionsCategory });
+        }
+        if (componentProps.extraDataCategory) {
+            requests.push({
+                category: componentProps.extraDataCategory,
+                filters: componentProps.extraDataFilters ?? undefined,
+            });
+        }
+        bulkFetch(requests);
+        // extraDataFiltersKey stands in for componentProps.extraDataFilters
+        // reference identity — see serialization note above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        bulkFetch,
+        activeTenantId,
+        componentProps.optionsCategory,
+        componentProps.extraDataCategory,
+        extraDataFiltersKey,
+    ]);
 
     useDashboardData(
         "system.merchantAccounts",
@@ -120,13 +163,6 @@ export function SelectionGridRelatedWrapper({
             </SectionBorder>
         );
     }
-
-    console.log(
-        "componentProps.optionsCategory",
-        componentProps.optionsCategory,
-    );
-    console.log("options", options);
-    console.log("activeSubscription", activeSubscription);
 
     // Use custom payload builder if provided, otherwise use default
     const defaultPayloadBuilder = (item: any, extra: any) => {
