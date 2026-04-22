@@ -10,11 +10,16 @@ import {
 } from "@moix197/base-ui";
 import { UserSessionDataContext, authSignOut } from "@moix197/auth";
 import { useTenantData } from "@moix197/workspaces";
-import { useDashboardData, DashboardDataContext } from "@moix197/dashboard";
+import {
+    useDashboardData,
+    DashboardDataContext,
+    useCategoryStatus,
+} from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
+import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 
 export default function TenantLayout({
     children,
@@ -37,15 +42,29 @@ export default function TenantLayout({
         routerRef.current = router;
     }, [router]);
 
+    // Shared filter for both the data fetch and the status read. Extracted
+    // into a single local so the two call sites cannot drift apart — a key
+    // mismatch would leave phase at `idle` forever. Loading / idle /
+    // invalidated intentionally fall through to the existing null-pass-through
+    // render (TopBar receives undefined userTenantId briefly) because the
+    // parent dashboard layout already gates children behind its own skeleton
+    // during that window. Only the error phase needs an explicit branch —
+    // otherwise a failed fetch would leave the TopBar partial and silent
+    // forever.
+    const userTenantFilter =
+        session?.user?.id && activeTenant?._id
+            ? { userId: session.user.id, tenantId: activeTenant._id }
+            : null;
+
     // Fetch the userTenant record for current user + active tenant
     useDashboardData(
         "userTenants",
         setCurrentUserTenant,
         false,
-        session?.user?.id && activeTenant?._id
-            ? { userId: session.user.id, tenantId: activeTenant._id }
-            : null,
+        userTenantFilter,
     );
+
+    const userTenantsStatus = useCategoryStatus("userTenants", userTenantFilter);
 
     const userTenantId = currentUserTenant?.[0]?._id;
 
@@ -63,6 +82,17 @@ export default function TenantLayout({
 
     // Keyboard shortcut for Command Palette (Cmd+K / Ctrl+K)
     useKeyboardShortcut("k", () => setIsPaletteOpen(true));
+
+    // Surface userTenants fetch errors instead of leaving the TopBar in a
+    // partial state (undefined userTenantId) with no feedback. Non-redirect
+    // fallback — the user stays on the same URL so a refresh can retry.
+    if (userTenantsStatus.phase === "error") {
+        return (
+            <div className="p-2 md:p-6">
+                <WorkspaceLoadErrorAlert error={userTenantsStatus.error} />
+            </div>
+        );
+    }
 
     // Extract current category and item from URL params
     const currentCategory = params?.category as string;

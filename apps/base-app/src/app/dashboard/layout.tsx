@@ -7,7 +7,11 @@ import {
   ContentAreaSkeleton,
 } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
-import { DashboardDataContext, useDashboardData } from "@moix197/dashboard";
+import {
+  DashboardDataContext,
+  useDashboardData,
+  useCategoryStatus,
+} from "@moix197/dashboard";
 import { DashboardContext, useDashboardRoot } from "@/DashboardContext";
 import {
   AuthProvider,
@@ -19,6 +23,7 @@ import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
+import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -109,10 +114,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { activeTenant, configState } = useTenantData();
 
-  // Show skeleton when config is not ready (idle or loading)
-  // DashboardContext handles tenant resolution, so we just check configState
-  const shouldShowSkeleton =
-    configState?.status === "loading" || configState?.status === "idle";
+  // Shared filter for both the data fetch and the status read. Extracted
+  // into a single local so the two call sites cannot drift apart — a key
+  // mismatch would leave phase at `idle` forever. Null (session/tenant not
+  // yet resolved) correctly maps to `idle` → skeleton via the loading
+  // condition below.
+  const userTenantFilter =
+    session?.user?.id && activeTenant?._id
+      ? { userId: session.user.id, tenantId: activeTenant._id }
+      : null;
 
   // Fetch the userTenant record (membership) for current user + active tenant
   // Note: This is different from availableTenants - this is the membership record
@@ -120,12 +130,36 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     "userTenants",
     setCurrentUserTenant,
     false,
-    session?.user?.id && activeTenant?._id
-      ? { userId: session.user.id, tenantId: activeTenant._id }
-      : null,
+    userTenantFilter,
   );
 
+  const userTenantsStatus = useCategoryStatus("userTenants", userTenantFilter);
+
+  // Show skeleton when config is not ready (idle or loading), or while the
+  // userTenants fetch has not resolved. Treat `invalidated` as loading for
+  // UI purposes — a re-fetch is imminent.
+  const shouldShowSkeleton =
+    configState?.status === "loading" ||
+    configState?.status === "idle" ||
+    userTenantsStatus.phase === "loading" ||
+    userTenantsStatus.phase === "idle" ||
+    userTenantsStatus.phase === "invalidated";
+
   const userTenantId = currentUserTenant?.[0]?._id;
+
+  // Surface userTenants fetch errors explicitly instead of leaving the layout
+  // in an infinite skeleton. Non-redirect fallback — the user stays on the
+  // same URL so they can retry with a refresh.
+  if (userTenantsStatus.phase === "error") {
+    return (
+      <div className="flex h-screen bg-primary items-center justify-center p-6">
+        <WorkspaceLoadErrorAlert
+          error={userTenantsStatus.error}
+          className="max-w-xl"
+        />
+      </div>
+    );
+  }
 
   const navItems = [
     {
