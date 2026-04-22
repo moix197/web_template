@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 // Scope partitions the in-flight and request-id maps. "regular" covers
 // tenant-scoped fetches (getAllItems / getAssignedItems). "system" covers
@@ -125,12 +125,28 @@ export function useInflightManager(): InflightManager {
         inflightSystemRef.current.delete(key);
     }, []);
 
-    return {
-        deduplicateOrRun,
-        nextRequestId,
-        isCurrentRequest,
-        isInflight,
-        clearInflight,
-        clearInflightKey,
-    };
+    // Stable identity across renders — each callback above has empty deps
+    // so the useMemo's deps never change. Without this wrap, every render
+    // produces a fresh manager object, which cascades through every
+    // `useCallback([...inflightManager])` in the provider (notably `bulkFetch`)
+    // and churns the context value's identity, causing consumer effects that
+    // depend on `ctx.bulkFetch` to re-fire on every render.
+    return useMemo<InflightManager>(
+        () => ({
+            deduplicateOrRun,
+            nextRequestId,
+            isCurrentRequest,
+            isInflight,
+            clearInflight,
+            clearInflightKey,
+        }),
+        [
+            deduplicateOrRun,
+            nextRequestId,
+            isCurrentRequest,
+            isInflight,
+            clearInflight,
+            clearInflightKey,
+        ],
+    );
 }

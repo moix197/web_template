@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { postCall } from "@moix197/base-ui";
+import type { FetchResult } from "../types/dashboard.types";
 import type { CacheManager } from "./useCacheManager";
 import type { CategoryStatusManager } from "./useCategoryStatus";
 import type { InflightManager, InflightScope } from "./useInflightManager";
@@ -49,12 +50,46 @@ type UseBulkFetchParams = {
 
 export type BulkFetchFn = (requests: BulkFetchRequest[]) => Promise<void>;
 
+// Invariant: every surviving planned request is registered in `inflightManager`
+// via `deduplicateOrRun` under the same cache key `useDataFetcher.getAllItems`
+// (or `getSystemItems`) would use. One master POST is fired; each per-planned
+// inflight-map entry is a promise view over that single master promise that
+// resolves with the per-category `FetchResult` after applying its slice. A
+// concurrent sibling `getAllItems(category)` for the same key therefore dedups
+// against the bulk's in-flight entry instead of firing its own GET.
+//
+// Identity stability: the returned `bulkFetch` callback identity is stable
+// against cache mutations — it only churns when `activeTenantId` changes.
+// `cacheManager`, `statusManager`, and `inflightManager` are read from refs at
+// call time (latest-refs pattern) rather than captured in the `useCallback`
+// closure, so a cache write (which legitimately changes `cacheManager`'s
+// identity via its internal `useMemo` deps) does not re-create `bulkFetch` and
+// does not re-fire consumer `useEffect([ctx.bulkFetch])` deps. Stale-closure
+// risk is zero: refs are read at the top of the async body before any `await`,
+// and the three managers are only ever consumed inside that body — never at
+// closure-capture time.
 export function useBulkFetch(params: UseBulkFetchParams): BulkFetchFn {
     const { activeTenantId, cacheManager, statusManager, inflightManager } =
         params;
 
+    // Direct-in-body ref updates — React permits mutating a ref during render
+    // as a synchronous snapshot. This runs on every render, before effects,
+    // so `.current` always reflects the latest manager identity by the time
+    // any caller invokes `bulkFetch`. Matches the latest-refs precedent used
+    // in `useScopeManager`.
+    const cacheManagerRef = useRef(cacheManager);
+    cacheManagerRef.current = cacheManager;
+    const statusManagerRef = useRef(statusManager);
+    statusManagerRef.current = statusManager;
+    const inflightManagerRef = useRef(inflightManager);
+    inflightManagerRef.current = inflightManager;
+
     return useCallback(
         async (requests: BulkFetchRequest[]) => {
+            const cacheManager = cacheManagerRef.current;
+            const statusManager = statusManagerRef.current;
+            const inflightManager = inflightManagerRef.current;
+
             if (!activeTenantId || requests.length === 0) return;
 
             const payload = buildBulkPayload(requests, {
@@ -65,28 +100,29 @@ export function useBulkFetch(params: UseBulkFetchParams): BulkFetchFn {
             });
             if (payload.toFetch.length === 0) return;
 
-            const response = await issueBulkRequest(
+            const masterPromise = issueBulkRequest(
                 payload.toFetch,
                 activeTenantId,
             );
 
-            processBulkResults(response, payload.toFetch, {
-                cacheManager,
-                statusManager,
-                inflightManager,
-            });
+            const registered = payload.toFetch.map((planned) =>
+                inflightManager.deduplicateOrRun(
+                    planned.cacheKey,
+                    () =>
+                        processPlannedRequest(planned, masterPromise, {
+                            cacheManager,
+                            statusManager,
+                            inflightManager,
+                        }),
+                    planned.scope,
+                ),
+            );
+
+            await Promise.all(registered);
         },
-        [activeTenantId, cacheManager, statusManager, inflightManager],
+        [activeTenantId],
     );
 }
-
-// Design note: `useBulkFetch` deliberately does NOT register per-category keys
-// in the inflight map when the POST is in flight — a single shared POST would
-// otherwise need N map entries pointing to the same promise. Consequence:
-// a concurrent `getAllItems(category)` during a bulk call WILL fire a second
-// `/api/getData` for that category. The race is bounded by the
-// `inflightManager.isCurrentRequest` guard below — the later-returning
-// response never writes to the cache if its reqId has been superseded.
 
 type PlannedRequest = {
     original: BulkFetchRequest;
@@ -189,61 +225,82 @@ async function issueBulkRequest(
     });
 }
 
-function processBulkResults(
-    response: BulkFetchResponse,
-    toFetch: PlannedRequest[],
+// Runs once per planned request; all N instances share a single master POST
+// promise. Handles: master rejection (network failure), top-level response
+// `err`, per-entry error, supersede (scope change mid-flight bumped the
+// reqId). On any failure path, dispatches `FETCH_ERROR` and returns an empty
+// `FetchResult` so siblings awaiting this inflight entry receive the same
+// shape as `runGetAllFetch` would return on error.
+async function processPlannedRequest(
+    planned: PlannedRequest,
+    masterPromise: Promise<BulkFetchResponse>,
     ctx: {
         cacheManager: CacheManager;
         statusManager: CategoryStatusManager;
         inflightManager: InflightManager;
     },
-): void {
-    if (response?.err) {
-        const message = response.err?.message || String(response.err);
-        for (const p of toFetch) {
-            ctx.statusManager.dispatch(p.cacheKey, {
-                type: "FETCH_ERROR",
-                reqId: p.reqId,
-                error: message,
-            });
-        }
-        return;
+): Promise<FetchResult<any[]>> {
+    let response: BulkFetchResponse;
+    try {
+        response = await masterPromise;
+    } catch (error) {
+        const message =
+            error instanceof Error ? error.message : String(error);
+        ctx.statusManager.dispatch(planned.cacheKey, {
+            type: "FETCH_ERROR",
+            reqId: planned.reqId,
+            error: message,
+        });
+        return { data: [], metadata: { allowed: false } };
     }
 
-    const results = response?.result?.results ?? {};
-    for (const p of toFetch) {
-        const entry = results[p.original.category];
-        if (!entry || entry.error) {
-            ctx.statusManager.dispatch(p.cacheKey, {
-                type: "FETCH_ERROR",
-                reqId: p.reqId,
-                error: entry?.error ?? "No result for category",
-            });
-            continue;
-        }
-        // Drop the write if a newer request for this category has started
-        // since our bulk call began — protects against a stale bulk
-        // overwriting a fresher single-category result.
-        if (
-            !ctx.inflightManager.isCurrentRequest(
-                p.fetchCategory,
-                Number(p.reqId),
-                p.scope,
-            )
-        ) {
-            ctx.statusManager.dispatch(p.cacheKey, {
-                type: "FETCH_ERROR",
-                reqId: p.reqId,
-                error: "superseded",
-            });
-            continue;
-        }
-        writeResultToCache(p, entry.value ?? [], ctx.cacheManager);
-        ctx.statusManager.dispatch(p.cacheKey, {
-            type: "FETCH_SUCCESS",
-            reqId: p.reqId,
+    if (response?.err) {
+        const message = response.err?.message || String(response.err);
+        ctx.statusManager.dispatch(planned.cacheKey, {
+            type: "FETCH_ERROR",
+            reqId: planned.reqId,
+            error: message,
         });
+        return { data: [], metadata: { allowed: false } };
     }
+
+    const entry = response?.result?.results?.[planned.original.category];
+    if (!entry || entry.error) {
+        ctx.statusManager.dispatch(planned.cacheKey, {
+            type: "FETCH_ERROR",
+            reqId: planned.reqId,
+            error: entry?.error ?? "No result for category",
+        });
+        return { data: [], metadata: { allowed: false } };
+    }
+
+    // Defense-in-depth against a scope change (or any external force) that
+    // legitimately bumped the counter without going through the inflight map.
+    // The inflight-map registration above normally prevents sibling `getAllItems`
+    // from bumping the counter, but `useScopeManager` clears the inflight map
+    // and bumps reqIds on tenant switch — that path still needs this guard.
+    if (
+        !ctx.inflightManager.isCurrentRequest(
+            planned.fetchCategory,
+            Number(planned.reqId),
+            planned.scope,
+        )
+    ) {
+        ctx.statusManager.dispatch(planned.cacheKey, {
+            type: "FETCH_ERROR",
+            reqId: planned.reqId,
+            error: "superseded",
+        });
+        return { data: [], metadata: { allowed: false } };
+    }
+
+    const value = entry.value ?? [];
+    writeResultToCache(planned, value, ctx.cacheManager);
+    ctx.statusManager.dispatch(planned.cacheKey, {
+        type: "FETCH_SUCCESS",
+        reqId: planned.reqId,
+    });
+    return { data: value, metadata: { allowed: !!entry.allowed } };
 }
 
 function writeResultToCache(
