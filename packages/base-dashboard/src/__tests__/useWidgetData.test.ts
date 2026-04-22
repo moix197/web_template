@@ -29,6 +29,11 @@ function makeCtx(overrides: CtxOverrides = {}): DashboardContextValue {
         config: {},
         isLoading: false,
         cacheVersion: 0,
+        // Phase 2 amendment: `useWidgetData` now reads `activeTenantId`
+        // directly (was `activeUserTenant.tenantId._id`). Fixture keeps
+        // both so other consumers rendered under the same wrapper observe
+        // the same values they would in production.
+        activeTenantId: TENANT_ID,
         activeUserTenant: { tenantId: { _id: TENANT_ID } },
         getAllItems: vi.fn().mockResolvedValue({
             data: undefined,

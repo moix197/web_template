@@ -24,6 +24,7 @@ import { useDataFetcher } from "../hooks/useDataFetcher";
 //   config: Record<string, any>;              // { [categoryName]: categoryConfig }
 //   isLoading: boolean;                       // derived from statusManager.isAnyLoading() since Phase 4
 //   cacheVersion: number;                     // bumped to force re-render on cache mutation
+//   activeTenantId: string | null;            // scope prop, normalized to null (Phase 2 amendment)
 //   activeUserTenant: any | null;             // resolved from userId + activeTenantId
 //   getAllItems: (
 //     category: string,
@@ -128,6 +129,12 @@ function DashboardDataContainer({
     // triggers this recompute.
     const isLoading = statusManager.isAnyLoading();
 
+    // Normalize the optional prop to `null` so the context value's
+    // `activeTenantId` is always a defined field (string | null). Consumer
+    // hooks (useCategoryStatus, useWidgetData) read this to build cache keys
+    // consistently with the fetcher's own `buildCacheKey(...)` calls.
+    const activeTenantIdNormalized = activeTenantId ?? null;
+
     const ctxValue = useMemo<DashboardContextValue>(
         () => ({
             ...cacheManager.dataByCategory,
@@ -135,6 +142,7 @@ function DashboardDataContainer({
             config: cacheManager.configObject,
             isLoading,
             cacheVersion: cacheManager.cacheVersion,
+            activeTenantId: activeTenantIdNormalized,
             activeUserTenant,
             getAllItems,
             getSystemItems,
@@ -157,6 +165,7 @@ function DashboardDataContainer({
             cacheManager.attachItemToFrontData,
             cacheManager.removeItemFromFrontData,
             isLoading,
+            activeTenantIdNormalized,
             activeUserTenant,
             getAllItems,
             getSystemItems,

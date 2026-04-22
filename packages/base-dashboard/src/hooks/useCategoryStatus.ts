@@ -120,6 +120,14 @@ export function useCategoryStatusManager(): CategoryStatusManager {
 // `filters` must be the exact same filter object passed to useDashboardData
 // for the same category — key equality depends on matching field names,
 // values, and the same optional `variant` segment.
+//
+// The tenant segment is read from `ctx.activeTenantId` — the provider's
+// scope prop — to match the key the fetcher builds in `useCacheManager`.
+// Using `activeUserTenant.tenantId._id` would be wrong: that value is a
+// fetch result (populated by `useScopeManager` after the userTenants fetch
+// resolves) and would leave this hook's key at `tenantId=null` for any
+// consumer watching the `userTenants` fetch itself, making it report
+// `idle` forever (the chicken-and-egg Decision 1 guards against).
 export function useCategoryStatus(
     category: string,
     filters?: Record<string, unknown> | null,
@@ -131,7 +139,11 @@ export function useCategoryStatus(
             "useCategoryStatus must be used within DashboardDataContainer",
         );
     }
-    const tenantId = ctx.activeUserTenant?.tenantId?._id ?? null;
-    const key = buildCacheKey(category, tenantId, filters ?? null, variant);
+    const key = buildCacheKey(
+        category,
+        ctx.activeTenantId,
+        filters ?? null,
+        variant,
+    );
     return ctx.getCategoryStatus(key);
 }
