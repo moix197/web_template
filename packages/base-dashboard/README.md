@@ -120,11 +120,76 @@ POST /api/getBulkData
 **Frontend behavior:**
 
 - `useBulkFetch({ activeTenantId, cacheManager, statusManager, inflightManager })` returns `(requests) => Promise<void>`.
-- For each request, the hook: (1) checks `cacheManager.getCachedData(category, filters)` — skips if present; (2) checks `inflightManager.isInflight(key)` — skips if a single-category fetch is already running; (3) dispatches `FETCH_START` to `statusManager` for the remainder.
-- One POST is fired with the surviving requests.
+- For each request, the hook: (1) checks `cacheManager.getCachedData(category, filters)` — skips if present; (2) checks `inflightManager.isInflight(key)` — skips if a single-category fetch is already running, and otherwise **registers the key in the inflight map** via `inflightManager.deduplicateOrRun(key, () => masterPromise)` before the POST is awaited, so a sibling `getAllItems` / `getSystemItems` call for the same key fired in the same commit receives the bulk's pending promise instead of firing its own request; (3) dispatches `FETCH_START` to `statusManager` for the remainder.
+- One POST is fired with the surviving requests; each surviving request is represented by its own per-category promise view registered in the inflight map, so each sibling fetcher lookup can resolve independently.
 - On success, results are written via `setCategoryData` (unfiltered), `setFilteredData` (filtered), or `setSystemCategoryData` (system.*) — matching the cache slots `getAllItems` / `getSystemItems` use — then `FETCH_SUCCESS` is dispatched per category.
 - On error, `FETCH_ERROR` is dispatched per category with the normalized message; cache is never written.
 - Cache keys come from the shared `buildCacheKey` utility so a single-category fetch after `bulkFetch` sees the populated cache and short-circuits.
+
+### Performance Patterns — Consumer-side `bulkFetch` pre-warm (Phase 5 — migration plan)
+
+**Use when:** a page or component mounts and fires multiple parallel `useDashboardData` calls for sibling categories that share a tenant scope. A single `ctx.bulkFetch([...])` pre-warms the cache in one POST; the subsequent `useDashboardData` calls read from the warm cache with zero additional network requests.
+
+**Consumer API:** call `bulkFetch` from `useContext(DashboardDataContext)` — not the barrel-exported `useBulkFetch(params)` (which is the internal provider-side factory that requires manager params and is not intended for consumer use).
+
+```typescript
+import { useContext, useEffect } from "react";
+import { DashboardDataContext } from "@moix197/dashboard";
+import type { BulkFetchRequest } from "@moix197/dashboard";
+
+function MyPage({ activeTenantId, optionsCategory }) {
+    const { bulkFetch } = useContext(DashboardDataContext);
+
+    useEffect(() => {
+        const requests: BulkFetchRequest[] = [
+            { category: "system.merchantAccounts" },
+            {
+                category: "checkoutSessions",
+                filters: { status: "pending", billToId: activeTenantId },
+            },
+        ];
+        // Conditional-category guard — skip requests for absent props so the
+        // bulk payload never contains a blank category name.
+        if (optionsCategory) requests.push({ category: optionsCategory });
+        bulkFetch(requests);
+    }, [bulkFetch, activeTenantId, optionsCategory]);
+
+    // Sibling useDashboardData calls read from the pre-warmed cache.
+    useDashboardData("system.merchantAccounts", setMerchantAccounts, false, null);
+    useDashboardData("checkoutSessions", setCheckoutSessions, false, null, {
+        status: "pending",
+        billToId: activeTenantId,
+    });
+    // ...
+}
+```
+
+**Key-equality invariant:** every `bulkFetch` request must produce the same cache key the sibling `useDashboardData` call will read from. The filter object passed to `bulkFetch` must use identical field names and value sources. `buildCacheKey` is sort-stable (`{ a: 1, b: 2 }` and `{ b: 2, a: 1 }` share a slot), and empty objects / null / undefined filters all normalize to `"none"`. A mismatched filter shape produces a different key, the pre-warm misses, and the sibling call fires its own GET as if `bulkFetch` had not run.
+
+**Unstable-filter-reference note:** if a filter object is a new literal on every parent render (common when filters come from props), serialize it in the `useEffect` dep array to prevent the effect from re-running on every render:
+
+```typescript
+const extraDataFiltersKey = JSON.stringify(
+    componentProps.extraDataFilters ?? null,
+);
+useEffect(() => {
+    // ... assemble requests using componentProps.extraDataFilters ...
+    bulkFetch(requests);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [bulkFetch, activeTenantId, extraDataFiltersKey]);
+```
+
+`bulkFetch` already deduplicates against the cache and the inflight map (a second call with an already-cached or in-flight key is a no-op), so no POST loop occurs even without serialization. Serialization prevents the redundant effect runs — a micro-optimization, not a correctness fix.
+
+**Stable identity:** `ctx.bulkFetch` is `useCallback`-wrapped with `[activeTenantId]` as its only dependency — it reads `cacheManager`, `statusManager`, and `inflightManager` from latest-refs at call time, so cache writes (which mutate `dataByCategory` and bump `cacheVersion`) do not churn its identity. A consumer `useEffect(() => { ctx.bulkFetch([...]) }, [ctx.bulkFetch, ...])` is safe: the effect re-fires only on a real tenant switch, not on every cache mutation inside the current tenant.
+
+**Inflight-dedup guarantee:** a `getAllItems` / `getSystemItems` call for the same cache key that fires while the bulk POST is pending receives the bulk's pending promise via `inflightManager.deduplicateOrRun` instead of firing its own request. Sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` therefore consume exactly zero additional GETs — the bulk POST is the only network round-trip.
+
+**When to pre-warm vs leave alone:** pre-warming pays off when a page has 3+ unfiltered-or-predictably-filtered calls on mount. A 2-call page traded for one `useEffect` + dep array + conditional guards typically adds more complexity than the network saving justifies. Filtered calls whose filter values depend on other fetches (e.g. a layout that waits for a session tenant before fetching `userTenants` with `{ userId, tenantId }`) are structurally incompatible: an unfiltered bulk request produces `category::tenant::none` while the filtered sibling reads `category::tenant::{"tenantId":"...","userId":"..."}` — different cache slots entirely.
+
+**Tenant-switch degradation:** `useScopeManager` clears the inflight map and status map on every scope change. A `bulkFetch` in flight when the user switches tenants has its result dropped by the stale-reqId guard; the pre-warm for the new tenant is lost, and child pages fetch individually on the first render after the switch. Accepted trade-off — the alternative (letting stale bulk results write into the new tenant's cache) is a cross-tenant leak.
+
+**Assigned-variant exclusion:** `bulkFetch` does not support the `::assigned::` variant slot used by `getAssignedItems`. Any consumer that reads assigned-category data (e.g. `ctx.getAssignedItems(category, filters)`) must continue to call `getAssignedItems` directly — do not include assigned-variant fetches in the bulk request.
 
 ### Consumer hook — `useCategoryStatus` (Phase 2 — migration plan)
 

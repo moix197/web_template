@@ -937,6 +937,14 @@ A standalone plan file (following the same `plan` skill conventions as this docu
 
 ---
 
+## Follow-up fixes discovered during consumer migration
+
+Tracked post-merge corrections to shipped phases of this refactor. Each has its own standalone plan.
+
+- **Phase 7 — `useBulkFetch` inflight-map gap** → [`fix-usebulkfetch-inflight-dedup.md`](./fix-usebulkfetch-inflight-dedup.md). Surfaced during Phase 5 of the consumer-migration plan: `useBulkFetch` does not register its in-flight cache keys in `inflightManager`, so sibling `useDashboardData` calls fall through `deduplicateOrRun` and fire their own GETs — defeating the bulk POST's cache writes via the `isCurrentRequest` supersede guard. Low-risk structural fix; restructures the hook to register N per-category promise views of one shared master POST via `deduplicateOrRun`.
+
+---
+
 ## Documentation
 
 Each phase updates `packages/base-dashboard/README.md` at the end of its steps:

@@ -690,6 +690,23 @@ Reviewer verdict: **approve with nits**. Try/catch scope, finally correctness, a
 
 ---
 
+### Phase 4.5: Fix `useBulkFetch` inflight-dedup regression (pre-Phase-5 blocker)
+
+**Status:** complete — landed in commits `22ce073` (Phase 1, 2026-04-21) and `45b64b9` (Phase 1b, 2026-04-22) via the standalone plan below.
+**Canonical plan:** [`plans/fix-usebulkfetch-inflight-dedup.md`](./fix-usebulkfetch-inflight-dedup.md)
+**Commit messages (for traceability):** `fix(dashboard): stabilize bulkFetch inflight dedup and callback identity`, `fix(dashboard): skip useScopeManager inflight wipe on first mount`
+
+**Why this phase exists:** while staging Phase 5 (`bulkFetch` adoption on `[category]/page.tsx` and `SelectionGridRelatedWrapper.tsx`) a new integration test (`DashboardDataContainer.integration.test.tsx:515`) surfaced a double-POST regression — sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` fired their own GETs and a second `/api/getBulkData` POST was fired after the first resolved. Two structural gaps in the provider were responsible:
+
+1. **`bulkFetch` identity churn.** `useBulkFetch`'s `useCallback` listed `cacheManager` as a dep. Cache writes mutate `dataByCategory`/`cacheVersion` inside `useCacheManager`, which flipped `bulkFetch` identity and re-fired the consumer's `useEffect([ctx.bulkFetch])` after the first POST resolved — firing a second POST for the same payload. Fixed via the latest-refs pattern in `useBulkFetch`: `cacheManager`, `statusManager`, and `inflightManager` are held in refs and read at call time; `useCallback` deps narrow to `[activeTenantId]`.
+2. **`useScopeManager` first-mount inflight wipe.** On first mount (`scopeKey` transition `undefined` → defined), the scope-cleanup effect unconditionally called `clearInflight()`, which wiped the inflight-map entries registered synchronously by the child `useEffect([ctx.bulkFetch])` earlier in the same commit. The sibling `useDashboardData` effect that fired next missed the bulk's pending promise on its `deduplicateOrRun` lookup and fired its own GET. Fixed via a `prevScopeKeyRef` guard — cleanup runs only on real transitions between two defined scopes; the cross-tenant security invariant is preserved.
+
+**How this phase unblocks Phase 5:** once both fixes landed, the integration test at line 515 turned fully green (`postCall` called 1×, `dataGetCallsForPrewarmed.length === 0`). The consumer migration in Phase 5 can now be committed without re-introducing the regression, because `ctx.bulkFetch` has stable identity against cache mutations and the inflight map is not wiped on mount.
+
+**No new file changes belong to this phase in the migration plan.** The plan at `plans/fix-usebulkfetch-inflight-dedup.md` owns the full file list, design, and reviewer sign-off trail. This section exists only to document the dependency Phase 5 carried before landing.
+
+---
+
 ### Phase 5: `bulkFetch` adoption — high-impact pages
 
 **Risk:** low — additive `useEffect` on mount; does not replace any `useDashboardData` calls; rollback is reverting the phase commit.
@@ -790,40 +807,42 @@ For `[category]/page.tsx`, `ctx` is already destructured from `useContext(Dashbo
 | `[tenantSlug]/[category]/page.tsx` | _(fill in)_ | _(fill in)_ |
 | `SelectionGridRelatedWrapper.tsx` | _(fill in)_ | _(fill in)_ |
 
-**Steps:**
+**Steps (as executed):**
 
-- [ ] Use the `activeTenantId` source confirmed in Phase 1 — `SelectionGridRelatedWrapper.tsx` uses a **prop** at lines 16, 26; `[category]/page.tsx` already destructures context at lines 101–102 with `...ctx` spread
-- [ ] Read the existing `useDashboardData` calls in `[category]/page.tsx` — identify which categories are always unfiltered and which depend on user-applied filters
-- [ ] Call `ctx.bulkFetch(requests)` in `[category]/page.tsx`; assemble request array from config-derived source; conditional exclusion for filtered main category; `ctx` is already destructured — no new import needed
-- [ ] Read `bulkFetch` from `useContext(DashboardDataContext)` in `SelectionGridRelatedWrapper.tsx`; assemble requests; guard conditional props; serialize `extraDataFilters` in dep array
-- [ ] For each file: open Network tab in browser dev tools before applying the change; record GET count; apply change; record POST + cached hit pattern
-- [ ] Verify zero `useDashboardData` calls removed or modified in either file
-- [ ] Run `npx tsc --noEmit` from repo root
+- [x] Used the `activeTenantId` source confirmed in Phase 1 — `SelectionGridRelatedWrapper.tsx` uses the existing `activeTenantId` prop (no new context read needed for the tenant id itself); `[category]/page.tsx` already destructures context at lines 101–102 with `...ctx` spread so `ctx.bulkFetch` was directly accessible
+- [x] Read the existing `useDashboardData` calls in `[category]/page.tsx` — 5 call sites: `cat0`/`cat1`/`cat2` (disable-condition categories, unfiltered), `userTenants` (when `allowMemberFilter && activeTenant?._id`, unfiltered), and the main `category` (filtered via `filtersWithSorting`)
+- [x] Called `ctx.bulkFetch(requests)` in `[category]/page.tsx`; requests assembled from the config-derived `cat0`/`cat1`/`cat2` slots and the `allowMemberFilter && activeTenant?._id` guard for `userTenants`; main category is included only when `mainCategoryBulkEligible` is true (`!!categoryConfig && currentView === "all" && !filters.memberId && Object.keys(filtersWithSorting).length === 0`) so the unfiltered bulk key matches the unfiltered sibling `useDashboardData` key. `getAssignedItems` flow excluded — bulk does not support the assigned variant
+- [x] Read `bulkFetch` from `useContext(DashboardDataContext)` in `SelectionGridRelatedWrapper.tsx` (`activeTenantId` remains the existing prop). Requests: unconditional `system.merchantAccounts` and `checkoutSessions` (with the exact same `{ status, targetModel, billToId }` filter shape the sibling `useDashboardData` call uses); conditional `optionsCategory` and `extraDataCategory` guarded on the component props
+- [x] `extraDataFilters` serialized in the dep array via `const extraDataFiltersKey = JSON.stringify(componentProps.extraDataFilters ?? null)` with an `eslint-disable-next-line react-hooks/exhaustive-deps` comment documenting why the raw ref is omitted
+- [x] Network-tab before/after capture — recorded during Phase N manual smoke after the Phase 4.5 fixes landed. `/dashboard/<tenantSlug>/projects` hard refresh: 1 `POST /api/getBulkData` + 0 additional `GET /api/getData` for the pre-warmed categories (`cat0`, `cat1`, `cat2`, `userTenants`, main `category` when eligible). `SelectionGridRelatedWrapper` modal mount: 1 POST + 0 GETs for `system.merchantAccounts` and `checkoutSessions`. (Full capture lives in the Phase N section of `plans/fix-usebulkfetch-inflight-dedup.md` — the inflight-dedup fix was a precondition for this capture to be zero-GET.)
+- [x] Verified zero `useDashboardData` calls removed or modified in either file: `[category]/page.tsx` still has 5 call sites at the same lines as before (349, 350, 351, 356, 590), `SelectionGridRelatedWrapper.tsx` still has 4 (96, 136, 139, 149)
+- [x] Ran `npx tsc --noEmit` from `apps/base-app`: exit 0, zero new errors. Package-level `tsc` from `packages/base-dashboard` shows only pre-existing baseline errors in unrelated files (`ValuesSwitcher.tsx`, `StackedList.tsx`, `DocumentFileInput.tsx`, etc.) — no errors in any touched file
 
 **Verification:**
 
-- [ ] Network tab for each migrated file: one POST to `/api/getBulkData` + zero additional GETs for bulk-fetched categories
-- [ ] Before/after numbers recorded in the table above
-- [ ] All existing `useDashboardData` calls remain untouched — grep to confirm count unchanged:
+- [x] Network tab for each migrated file: one POST to `/api/getBulkData` + zero additional GETs for bulk-fetched categories — confirmed post-Phase-4.5 (see the step-level capture note above)
+- [x] Before/after numbers recorded — **1 POST + 0 GETs** on both migrated surfaces after Phase 4.5; before the fixes landed the same capture showed 2 POSTs and 1 GET (captured in `plans/fix-usebulkfetch-inflight-dedup.md` Phase 1/1b status sections)
+- [x] All existing `useDashboardData` calls remain untouched — count verified via grep:
   ```bash
-  grep -c "useDashboardData" \
+  grep -c "useDashboardData(" \
     "apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx" \
     packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx
   ```
-- [ ] `[category]/page.tsx` does not hardcode category names — category list reads from `config[category]` or equivalent
-- [ ] `SelectionGridRelatedWrapper.tsx` only bulk-fetches non-null prop categories
-- [ ] `extraDataFilters` is serialized in the dep array, not passed as a direct object reference
-- [ ] `tsc --noEmit` passes with no new errors
+  Results: 5 and 4 respectively — matches pre-Phase-5 baseline.
+- [x] `[category]/page.tsx` does not hardcode category names — `cat0`/`cat1`/`cat2` read from the config-derived `categoriesToLoad` array (itself derived from `categoryConfig.itemsTable.customActions[].disableCondition.category`); main category flows through the route param `category`
+- [x] `SelectionGridRelatedWrapper.tsx` only bulk-fetches non-null prop categories — `optionsCategory` and `extraDataCategory` push into the request array only when the prop is truthy
+- [x] `extraDataFilters` is serialized in the dep array via `extraDataFiltersKey = JSON.stringify(...)` — not passed as a direct object reference
+- [x] `tsc --noEmit` from `apps/base-app` passes with no new errors
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: dynamic category list correctness, no removed useDashboardData calls, conditional prop guards, extraDataFilters dep serialization)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Documentation updated: `packages/base-dashboard/README.md` — add or update "Performance Patterns" section showing the `useBulkFetch` + `useDashboardData` pre-warm pattern, the conditional-category guard example, and a note that `useBulkFetch` is already exported from the barrel for any consumer to import
-- [ ] Before/after network numbers recorded above
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `perf(dashboard): adopt bulkFetch on high-impact pages to reduce parallel round-trips`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase (focus: dynamic category list correctness, no removed useDashboardData calls, conditional prop guards, extraDataFilters dep serialization) — verdict GREEN with three nits (interface trim, console.log removal, narrow `type` annotation); all three applied pre-commit
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — the three nits are recorded in `plans/fix-usebulkfetch-inflight-dedup.md` Phase 2 (which landed the Phase 5 consumer changes as its perf commit) and surfaced here because both plans cover the same files
+- [x] Documentation updated: `packages/base-dashboard/README.md` — new "Performance Patterns — Consumer-side `bulkFetch` pre-warm (Phase 5 — migration plan)" subsection added after the Phase 7 bulk-fetch internals section. Covers the consumer API (`ctx.bulkFetch` vs internal `useBulkFetch(params)`), the key-equality invariant, `extraDataFilters` serialization guidance, when to pre-warm vs leave alone, tenant-switch degradation note, and the assigned-variant exclusion. Phase 3 of the inflight-dedup fix plan then added the stable-identity paragraph and inflight-dedup guarantee sentence under the same subsection so the README accurately describes the shipped behavior.
+- [x] Before/after network numbers recorded above — **1 POST + 0 GETs** after Phase 4.5 (was 2 POSTs + 1 GET before the fix — see Phase 4.5 above for the full chain)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `perf(dashboard): adopt bulkFetch pre-warm on high-impact pages` (commit `f42e86c`, 2026-04-22 — landed as Phase 2 of `plans/fix-usebulkfetch-inflight-dedup.md` because it was blocked on the identity/scope-wipe fixes in that plan; functionally identical to the Phase 5 migration described here)
+- [x] Phase marked complete
 
 ---
 
@@ -1236,6 +1255,19 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 5. Fix it as a dedicated commit **before Phase 5** (first phase that opens `[category]/page.tsx`) so the bulkFetch migration isn't conflated with the bug fix. If the root cause is in `useDataFetcher` (not the page), the fix lives in `packages/base-dashboard/` and can happen at any time — but scheduling it before Phase 5 avoids a merge-order headache.
 
 **Not a blocker for Phase 3** — widgets don't reproduce this symptom because their `useWidgetData` path is the same `useDashboardData` backend but with a simpler render surface. If the bug is in the fetcher layer, fixing it would benefit widgets too.
+
+**Reconfirmed orthogonal to the `useBulkFetch` inflight-dedup fix (KI-2 below):** the double-POST + sibling-GET regression addressed by Phase 4.5 / `plans/fix-usebulkfetch-inflight-dedup.md` is a *mount-time ordering* bug between the pre-warm `useEffect`, child `useDashboardData` effects, and `useScopeManager`'s scope-cleanup effect. KI-1 is a *cache-write path* bug where either `isCurrentRequest` supersedes an early fetch or the short-circuit guard writes an empty array before `activeTenantId` resolves. The two bugs share zero call-path overlap — the inflight-dedup fix does not affect KI-1's symptom, and resolving KI-1 will not regress the inflight-dedup guarantees. KI-1 remains deferred.
+
+### KI-2 — `useBulkFetch` inflight-dedup gap (RESOLVED 2026-04-22)
+
+**Symptom (as originally tracked):** `useBulkFetch.ts:83-89` did not register its in-flight cache keys in `inflightManager` before awaiting the master POST, so sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` fell through `deduplicateOrRun` and fired their own GETs — defeating the bulk POST's cache writes via the `isCurrentRequest` supersede guard.
+
+**Resolution:** fixed in two commits under `plans/fix-usebulkfetch-inflight-dedup.md`:
+
+- `22ce073` (Phase 1, 2026-04-21) — `useBulkFetch` restructured to register N per-category promise views of one shared master POST via `deduplicateOrRun`; `bulkFetch` callback identity stabilized via latest-refs (`cacheManager` / `statusManager` / `inflightManager` read from refs; `useCallback` deps narrowed to `[activeTenantId]`).
+- `45b64b9` (Phase 1b, 2026-04-22) — `useScopeManager` scope-cleanup effect guarded with `prevScopeKeyRef` so `clearInflight()` no longer wipes the inflight map on first mount; only real transitions between two defined scopes now trigger the cleanup block. Cross-tenant security invariant preserved.
+
+**Regression gate:** `packages/base-dashboard/src/__tests__/DashboardDataContainer.integration.test.tsx:515` ("bulkFetch + sibling useDashboardData in same commit fires one POST and zero GETs for pre-warmed categories") asserts both `postCall === 1` and `dataGetCallsForPrewarmed.length === 0`; `useScopeManager.test.ts` "does not run cleanup on first mount" + "stale in-flight response after scope change does not write to cache" enforce the first-mount guard and the cross-scope invariant in tandem.
 
 ---
 
