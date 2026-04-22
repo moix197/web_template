@@ -1,7 +1,7 @@
 import { Tabs, TabItem, type TabsRef } from "@moix197/base-ui";
 import { ReactNode, memo, useContext, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { ArrayList } from "@moix197/dashboard";
+import { ArrayList, prefetchItemBundle } from "@moix197/dashboard";
 import { RelatedItemWithList } from "../lists/RelatedItemWithList";
 import { GeneralTab } from "./GeneralTab";
 import Link from "next/link";
@@ -71,7 +71,7 @@ const MainWithTabs = memo(function MainWithTabs({
 }: MainWithTabsProps) {
     // Use pre-loaded data from props (no hooks violation)
     const router = useRouter();
-    const { getAllItems } = useContext(DashboardDataContext);
+    const { getAllItems, bulkFetch } = useContext(DashboardDataContext);
     const prefetchRoute = useNavigationPrefetch();
     const isTouch = isTouchDevice();
 
@@ -82,16 +82,7 @@ const MainWithTabs = memo(function MainWithTabs({
 
     const handleItemPrefetch = (category: string, itemId: string) => {
         if (!category || !itemId) return;
-
-        // Prefetch main item data
-        prefetchDashboardData(getAllItems, {
-            category,
-            itemId,
-        });
-
-        // Prefetch related items that will be shown on detail page
-        // This includes items with showAtMain: true or showAtMainTop: true
-        prefetchRelatedItems(getAllItems, category, itemId, config);
+        prefetchItemBundle(bulkFetch, { category, itemId, config });
     };
 
     const relatedItemsDataMainTop =

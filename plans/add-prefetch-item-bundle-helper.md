@@ -154,15 +154,15 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
 **Steps:**
 
-- [ ] Open `packages/base-dashboard/src/components/tabs/MainWithTabs.tsx`.
+- [x] Open `packages/base-dashboard/src/components/tabs/MainWithTabs.tsx`.
 
-- [ ] At the context destructure (line ~74), add `bulkFetch` alongside the existing `getAllItems`:
+- [x] At the context destructure (line ~74), add `bulkFetch` alongside the existing `getAllItems`:
   ```ts
   const { getAllItems, bulkFetch } = useContext(DashboardDataContext);
   ```
   Keep `getAllItems` — `handleTabPrefetch` Case 2 (lines 150–173) still uses it.
 
-- [ ] Replace `handleItemPrefetch` (lines 83–95) with:
+- [x] Replace `handleItemPrefetch` (lines 83–95) with:
   ```ts
   const handleItemPrefetch = (category: string, itemId: string) => {
     if (!category || !itemId) return;
@@ -170,25 +170,25 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
   };
   ```
 
-- [ ] Add `prefetchItemBundle` to the import from `@moix197/dashboard` (or add a new import line if it is not already imported from there).
+- [x] Add `prefetchItemBundle` to the import from `@moix197/dashboard` (or add a new import line if it is not already imported from there). *Added to the existing `import { ArrayList } from "@moix197/dashboard"` line.*
 
-- [ ] **Do not remove** `prefetchDashboardData` / `prefetchRelatedItems` imports from this file — `handleTabPrefetch` Case 2 still uses them.
+- [x] **Do not remove** `prefetchDashboardData` / `prefetchRelatedItems` imports from this file — `handleTabPrefetch` Case 2 still uses them. *Verified — both remain imported from `@moix197/helpers`.*
 
 **Verification:**
-- [ ] `pnpm -w --filter @moix197/dashboard test` passes (no regressions).
-- [ ] `pnpm -w --filter @moix197/dashboard build` (or `tsc --noEmit`) completes without errors.
-- [ ] `git diff HEAD -- packages/base-dashboard/src/components/tabs/MainWithTabs.tsx | grep handleTabPrefetch` shows no changes (confirms `handleTabPrefetch` is untouched).
+- [x] `pnpm -w --filter @moix197/dashboard test` passes (no regressions). *Repo uses npm, not pnpm — ran `npm run test --workspace=@moix197/dashboard`: 170/170 passed across 12 files, including the 7 `prefetchItemBundle` cases.*
+- [x] `pnpm -w --filter @moix197/dashboard build` (or `tsc --noEmit`) completes without errors. *Ran `npx tsc --noEmit` from `packages/base-dashboard`. No new errors caused by this phase — the `MainWithTabs.tsx` implicit-any errors at lines 287/356/426 are pre-existing (they were at 296/365/435 before the 9-line shrink of `handleItemPrefetch`). All other errors are in unrelated packages/files (`ArrayList.tsx`, `RelatedItemList.tsx`, `RelatedItem.tsx`, `RelatedItemWithList.tsx`, `base-ui/*`).*
+- [x] `git diff HEAD -- packages/base-dashboard/src/components/tabs/MainWithTabs.tsx | grep handleTabPrefetch` shows no changes (confirms `handleTabPrefetch` is untouched). *Full diff contains only 3 hunks: line 4 import, line 74 destructure, lines 82–95 `handleItemPrefetch` body. `handleTabPrefetch` is not in the diff.*
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: only `handleItemPrefetch` changed, `handleTabPrefetch` untouched, `getAllItems` kept in destructure, old helper imports retained)
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase (focus: only `handleItemPrefetch` changed, `handleTabPrefetch` untouched, `getAllItems` kept in destructure, old helper imports retained)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file *No changes requested — review returned "ready to commit" with all five focus areas passing.*
 - [ ] Documentation updated (see Phase 4)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): migrate MainWithTabs handleItemPrefetch to prefetchItemBundle`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `refactor(dashboard): migrate MainWithTabs handleItemPrefetch to prefetchItemBundle`
+- [x] Phase marked complete
 
 ---
 
