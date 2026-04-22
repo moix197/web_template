@@ -50,10 +50,20 @@ export async function getBulkDataRoute(req: Request): Promise<any> {
     //   2. System path (`system.*` categories): routed to `fetchSystemCategory`
     //      below, which serves public catalogs (plans, processors) shared
     //      across all tenants. By design no per-category permission applies.
+    //
+    // `allowedTenantRoles: ["*"]` is a membership gate, not a role gate.
+    // `requireUserWithRole` only runs the userTenant lookup when tenAllowed
+    // or requiredPermissions is non-empty (guard.ts:74). Without it, userTenant
+    // is never resolved and `enforceTenantMatch` below would always throw. The
+    // wildcard accepts any tenantRole (including none) for the purposes of
+    // that internal check, but `enforceTenantMatch` still rejects non-members
+    // because `checkIfItemExistsOnDb` returns null when the user has no
+    // membership in `body.activeTenantId`.
     const { userToken, userTenant } = await requireUserWithRole({
         req,
         action: "read",
         allowedSystemRoles: ["owner", "user", "viewer"],
+        allowedTenantRoles: ["*"],
         requiredPermissions: [],
         category: "userTenants",
         data: { tenantId: body.activeTenantId },
