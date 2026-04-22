@@ -324,25 +324,25 @@ On fresh mount: (1) the inflight map is empty (no prior-scope fetches exist, bec
 
 **Steps:**
 
-- [ ] Edit `packages/base-dashboard/src/hooks/useScopeManager.ts`:
+- [x] Edit `packages/base-dashboard/src/hooks/useScopeManager.ts`:
   - Add `const prevScopeKeyRef = useRef<string | undefined>(undefined);` alongside `activeUserTenantFetchedRef` and `emittedTenantsForKeyRef`.
   - Restructure the scope-cleanup effect to the shape shown under "The fix" above.
   - Extend the comment block at lines 19-32 with: *"First-mount semantics: this effect is a no-op on first mount. The inflight map, filtered cache, status map, and `activeUserTenant` are all already at their initial values on mount, so there is nothing to clean up — and firing `clearInflight()` on mount would wipe entries that sibling child effects (notably consumer `useEffect([ctx.bulkFetch])` pre-warms) legitimately registered earlier in the same commit. Cleanup only runs when `scopeKey` transitions from one defined value to another."*
 
-- [ ] Edit `packages/base-dashboard/src/__tests__/useScopeManager.test.ts`:
+- [x] Edit `packages/base-dashboard/src/__tests__/useScopeManager.test.ts`:
   - Update the line-129 test "passes the exact preserveCategories array so cacheManager can preserve 'users' and 'tenants'" to mount with `scope-a`, then `rerender({ scopeKey: "scope-b" })`, then assert `resetOnScopeChange` was called with the preserve array. (Pattern: mirror the line-102 test's `initialProps` + `rerender` structure.)
   - Add a new test "does not run cleanup on first mount" immediately after the existing mount-based tests in the `scope-change cleanup` describe block. Assert that a single mount with `scopeKey: "scope-a"` does NOT call `clearInflight`, `resetOnScopeChange`, or `resetAll`.
 
-- [ ] Run the full integration test file and the `useScopeManager` unit tests to confirm no regressions.
+- [x] Run the full integration test file and the `useScopeManager` unit tests to confirm no regressions.
 
 **Verification:**
 
-- [ ] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx -t "bulkFetch + sibling useDashboardData in same commit"` — expected: **green** (both `postCall === 1` AND `dataGetCallsForPrewarmed.length === 0`)
-- [ ] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx` — expected: full integration file green; "scope change clears non-preserved categories" at line 271 still passes (real-transition path unchanged)
-- [ ] `cd packages/base-dashboard && npx vitest run src/__tests__/useScopeManager.test.ts` — expected: all `useScopeManager` tests pass, including the updated line-129 test and the new "does not run cleanup on first mount" test
-- [ ] `cd packages/base-dashboard && npx vitest run` — expected: full package suite green (no collateral damage in other hook tests)
-- [ ] `cd packages/base-dashboard && npx tsc --noEmit` — expected: clean
-- [ ] Cross-scope safety invariant preserved: the "stale in-flight response after scope change does not write to cache" test at `useScopeManager.test.ts:475` still passes — it uses an explicit `rerender({ scopeKey: "scope-b" })` transition, which is a real transition and still triggers the full cleanup block
+- [x] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx -t "bulkFetch + sibling useDashboardData in same commit"` — expected: **green** (both `postCall === 1` AND `dataGetCallsForPrewarmed.length === 0`) — **1/1 green**
+- [x] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx` — expected: full integration file green; "scope change clears non-preserved categories" at line 271 still passes (real-transition path unchanged) — **14/14 green**
+- [x] `cd packages/base-dashboard && npx vitest run src/__tests__/useScopeManager.test.ts` — expected: all `useScopeManager` tests pass, including the updated line-129 test and the new "does not run cleanup on first mount" test — **16/16 green**
+- [x] `cd packages/base-dashboard && npx vitest run` — expected: full package suite green (no collateral damage in other hook tests) — **163/163 green across 11 files**
+- [x] `cd packages/base-dashboard && npx tsc --noEmit` — expected: clean — **clean for files in this phase's scope; pre-existing errors in unrelated packages (`@moix197/base-ui`, `@moix197/forms`, `@moix197/notifications`, `@moix197/workspaces`) are not introduced by Phase 1b**
+- [x] Cross-scope safety invariant preserved: the "stale in-flight response after scope change does not write to cache" test at `useScopeManager.test.ts:475` still passes — it uses an explicit `rerender({ scopeKey: "scope-b" })` transition, which is a real transition and still triggers the full cleanup block
 
 **Dependencies & risks:**
 
@@ -355,10 +355,10 @@ On fresh mount: (1) the inflight map is empty (no prior-scope fetches exist, bec
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — see handoff prompt below
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — see handoff prompt below
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — GREEN, no blockers (16/16 useScopeManager tests + 14/14 integration tests green; StrictMode safety + cross-scope invariant confirmed)
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [ ] Documentation updated (see Documentation section — Phase 3 already covers this; Phase 1b does not require its own README update beyond what Phase 3 lands)
 - [ ] Orchestrator (user) has verified and approved this phase

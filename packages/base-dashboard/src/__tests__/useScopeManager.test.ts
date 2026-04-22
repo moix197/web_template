@@ -130,24 +130,58 @@ describe("useScopeManager", () => {
             const { cacheManager, inflightManager, statusManager } =
                 makeManagers();
             const preserve = Object.freeze(["users", "tenants"]);
-            renderHook(() =>
-                useScopeManager({
-                    scopeKey: "scope-a",
-                    activeTenantId: "t1",
-                    userId: undefined,
-                    categoryNames: CATEGORIES,
-                    preserveCategories: preserve,
-                    cacheManager,
-                    inflightManager,
-                    statusManager,
-                }),
+            const { rerender } = renderHook(
+                ({ scopeKey }) =>
+                    useScopeManager({
+                        scopeKey,
+                        activeTenantId: "t1",
+                        userId: undefined,
+                        categoryNames: CATEGORIES,
+                        preserveCategories: preserve,
+                        cacheManager,
+                        inflightManager,
+                        statusManager,
+                    }),
+                { initialProps: { scopeKey: "scope-a" } },
             );
+            cacheManager.resetOnScopeChange.mockClear();
+
+            rerender({ scopeKey: "scope-b" });
+
             expect(cacheManager.resetOnScopeChange).toHaveBeenCalledWith(
                 preserve,
             );
             const passed = cacheManager.resetOnScopeChange.mock.calls[0][0];
             expect(passed).toContain("users");
             expect(passed).toContain("tenants");
+        });
+
+        it("does not run cleanup on first mount (skips mount-time inflight wipe)", () => {
+            // Regression gate for Phase 1b: child effects (e.g. consumer
+            // `useEffect([ctx.bulkFetch])` pre-warms) register entries in
+            // the inflight map before this parent effect fires. On first
+            // mount there is no prior scope to abandon, so cleanup must
+            // be a no-op — otherwise it wipes the sibling-registered
+            // entries and forces redundant fetches.
+            const { cacheManager, inflightManager, statusManager } =
+                makeManagers();
+
+            renderHook(() =>
+                useScopeManager({
+                    scopeKey: "scope-a",
+                    activeTenantId: "t1",
+                    userId: undefined,
+                    categoryNames: CATEGORIES,
+                    preserveCategories: PRESERVE,
+                    cacheManager,
+                    inflightManager,
+                    statusManager,
+                }),
+            );
+
+            expect(inflightManager.clearInflight).not.toHaveBeenCalled();
+            expect(cacheManager.resetOnScopeChange).not.toHaveBeenCalled();
+            expect(statusManager.resetAll).not.toHaveBeenCalled();
         });
 
         it("resets activeUserTenant to null on scope change", async () => {
