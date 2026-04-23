@@ -78,11 +78,16 @@ const MainWithTabs = memo(function MainWithTabs({
     // Use seqId for URLs (canonical), keep itemId (_id) for data operations
     const urlItemId = existingValues?.seqId || itemId;
 
-    // Data prefetch handler for hover
-
-    const handleItemPrefetch = (category: string, itemId: string) => {
-        if (!category || !itemId) return;
-        prefetchItemBundle(bulkFetch, { category, itemId, config });
+    // Data prefetch handler for hover. Passes the full `existingValues`
+    // object (not just `itemId`) so `prefetchItemBundle` can resolve any
+    // `passedValue`-dependent related entries at hover time.
+    const handleItemPrefetch = (category: string) => {
+        if (!category || !existingValues?._id) return;
+        prefetchItemBundle(bulkFetch, {
+            category,
+            item: existingValues,
+            config,
+        });
     };
 
     const relatedItemsDataMainTop =
@@ -256,7 +261,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     ? () => {
                                           const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
-                                          handleItemPrefetch(category, itemId);
+                                          handleItemPrefetch(category);
                                       }
                                     : undefined
                             }
@@ -265,7 +270,7 @@ const MainWithTabs = memo(function MainWithTabs({
                                     ? () => {
                                           const href = `/dashboard/${tenantSlug}/${category}/${urlItemId}`;
                                           prefetchRoute(href);
-                                          handleItemPrefetch(category, itemId);
+                                          handleItemPrefetch(category);
                                       }
                                     : undefined
                             }

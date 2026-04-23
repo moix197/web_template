@@ -52,7 +52,7 @@ describe("prefetchItemBundle", () => {
 
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "p1",
+            item: { _id: "p1" },
             config,
         });
 
@@ -79,7 +79,7 @@ describe("prefetchItemBundle", () => {
 
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "p1",
+            item: { _id: "p1" },
             config,
         });
 
@@ -104,7 +104,7 @@ describe("prefetchItemBundle", () => {
 
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "p1",
+            item: { _id: "p1" },
             config,
         });
 
@@ -125,17 +125,27 @@ describe("prefetchItemBundle", () => {
     it("does not call bulkFetch when category is missing", () => {
         prefetchItemBundle(bulkFetch, {
             category: "",
-            itemId: "p1",
+            item: { _id: "p1" },
             config: makeConfig(),
         });
 
         expect(bulkFetch).not.toHaveBeenCalled();
     });
 
-    it("does not call bulkFetch when itemId is missing", () => {
+    it("does not call bulkFetch when item._id is missing", () => {
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "",
+            item: { _id: "" },
+            config: makeConfig(),
+        });
+
+        expect(bulkFetch).not.toHaveBeenCalled();
+    });
+
+    it("does not call bulkFetch when item itself is missing", () => {
+        prefetchItemBundle(bulkFetch, {
+            category: "projects",
+            item: null,
             config: makeConfig(),
         });
 
@@ -149,7 +159,7 @@ describe("prefetchItemBundle", () => {
 
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "p1",
+            item: { _id: "p1" },
             config,
         });
 
@@ -160,7 +170,7 @@ describe("prefetchItemBundle", () => {
         ]);
     });
 
-    it("excludes related entries that have passedValue set", () => {
+    it("resolves passedValue via getByPath against the list-row item", () => {
         const config = makeConfig({
             related: [
                 {
@@ -174,30 +184,135 @@ describe("prefetchItemBundle", () => {
                     showAtMain: true,
                     passedValue: "_id",
                 },
+                {
+                    name: "ownerTasks",
+                    relatedValue: "assigneeId",
+                    showAtMain: true,
+                    passedValue: "owner.userId",
+                },
             ],
         });
 
         prefetchItemBundle(bulkFetch, {
             category: "projects",
-            itemId: "p1",
+            item: { _id: "p1", owner: { userId: "u42" } },
             config,
         });
 
         expect(bulkFetch).toHaveBeenCalledTimes(1);
         const [requests] = bulkFetch.mock.calls[0];
+        expect(requests).toHaveLength(4);
+        expect(requests).toEqual(
+            expect.arrayContaining([
+                { category: "projects", filters: { _id: "p1" } },
+                { category: "tasks", filters: { projectId: "p1" } },
+                { category: "fileSystem", filters: { parentId: "p1" } },
+                {
+                    category: "ownerTasks",
+                    filters: { assigneeId: "u42" },
+                },
+            ]),
+        );
+    });
+
+    it("skips passedValue entries whose field is missing on the item (no fallback to _id)", () => {
+        const config = makeConfig({
+            related: [
+                {
+                    name: "tasks",
+                    relatedValue: "projectId",
+                    showAtMain: true,
+                },
+                {
+                    name: "ownerTasks",
+                    relatedValue: "assigneeId",
+                    showAtMain: true,
+                    passedValue: "owner.userId",
+                },
+            ],
+        });
+
+        // The list-row projection omits `owner` — a projection-coupling
+        // simulation. The helper must skip `ownerTasks` rather than fall
+        // back to `item._id`, which would produce a filter the detail
+        // page never reads.
+        prefetchItemBundle(bulkFetch, {
+            category: "projects",
+            item: { _id: "p1" },
+            config,
+        });
+
+        const [requests] = bulkFetch.mock.calls[0];
         expect(requests).toHaveLength(2);
         expect(requests).toEqual(
             expect.arrayContaining([
                 { category: "projects", filters: { _id: "p1" } },
-                {
-                    category: "tasks",
-                    filters: { projectId: "p1" },
-                },
+                { category: "tasks", filters: { projectId: "p1" } },
             ]),
         );
         expect(requests).toEqual(
             expect.not.arrayContaining([
-                expect.objectContaining({ category: "fileSystem" }),
+                expect.objectContaining({ category: "ownerTasks" }),
+            ]),
+        );
+    });
+
+    it("skips passedValue entries whose resolved value is an empty string", () => {
+        const config = makeConfig({
+            related: [
+                {
+                    name: "ownerTasks",
+                    relatedValue: "assigneeId",
+                    showAtMain: true,
+                    passedValue: "ownerId",
+                },
+            ],
+        });
+
+        prefetchItemBundle(bulkFetch, {
+            category: "projects",
+            item: { _id: "p1", ownerId: "" },
+            config,
+        });
+
+        const [requests] = bulkFetch.mock.calls[0];
+        expect(requests).toHaveLength(1);
+        expect(requests).toEqual([
+            { category: "projects", filters: { _id: "p1" } },
+        ]);
+    });
+
+    it("merges aditionalDataForFetching with a resolved passedValue filter", () => {
+        const config = makeConfig({
+            related: [
+                {
+                    name: "ownerTasks",
+                    relatedValue: "assigneeId",
+                    showAtMain: true,
+                    passedValue: "ownerId",
+                    aditionalDataForFetching: {
+                        status: { $ne: "archived" },
+                    },
+                },
+            ],
+        });
+
+        prefetchItemBundle(bulkFetch, {
+            category: "projects",
+            item: { _id: "p1", ownerId: "u42" },
+            config,
+        });
+
+        const [requests] = bulkFetch.mock.calls[0];
+        expect(requests).toEqual(
+            expect.arrayContaining([
+                {
+                    category: "ownerTasks",
+                    filters: {
+                        assigneeId: "u42",
+                        status: { $ne: "archived" },
+                    },
+                },
             ]),
         );
     });
@@ -214,7 +329,7 @@ describe("prefetchItemBundle", () => {
         expect(() =>
             prefetchItemBundle(bulkFetch, {
                 category: "projects",
-                itemId: "p1",
+                item: { _id: "p1" },
                 config,
             }),
         ).not.toThrow();

@@ -82,6 +82,12 @@ export type DashboardContextValue = {
         filters?: any,
     ) => Promise<FetchResult<any[]> | undefined>;
     getCachedData: (category: string, filter?: any) => any;
+    // Synchronous item-identity-aware read. Returns the item previously
+    // indexed under `(activeTenantId, category)` by `_id` or `seqId`, or
+    // `undefined` on miss. Populated by hover prefetches, list fetches, and
+    // bulk fetches; consumed by `useDashboardData` to bypass full-list
+    // refetches on detail-page mount.
+    getItem: (category: string, identifier: string) => any | undefined;
     updateFrontData: (
         category: string,
         id: string,
