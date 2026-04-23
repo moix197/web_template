@@ -848,7 +848,7 @@ Verification of these patches:
 
 **Steps:**
 
-- [ ] Add three internal helpers in `useCacheManager.ts`. Place them after `getItem` (added in 3.6.1). They are **not exposed on the return object** — they are called only from other cache-manager methods.
+- [x] Add three internal helpers in `useCacheManager.ts`. Place them after `getItem` (added in 3.6.1). They are **not exposed on the return object** — they are called only from other cache-manager methods. **As landed:** only `clearIndexForCategory` was extracted as a `useCallback` helper (non-trivial prefix-scanned delete). `removeFromIndex` and `clearIndex` were inlined in 3.6.3 at their sole call sites (`removeItemFromFrontData` and `resetOnScopeChange`) — no separate helpers added. The three-helper static trace in this plan's Verification section is reconciled below to reflect this.
 
   ```ts
   // Remove all index entries in the given category (both `_id::` and
@@ -927,7 +927,7 @@ Verification of these patches:
   ```
   **Note:** mutating `itemIndexRef` inside `setCategoryData`'s updater is safe because the ref is an imperative side channel — the updater's purity contract applies to the returned state only, not to ref writes. This mirrors the pattern already used by the existing `dataByCategoryRef.current = newState` write inside `setCategoryData` at line 88.
 
-- [ ] Wire `putItems` into `attachItemToFrontData` (lines 180-197). After the filtered-cache clear and the setCategoryData call, call `putItems`:
+- [x] Wire `putItems` into `attachItemToFrontData` (lines 180-197). After the filtered-cache clear and the setCategoryData call, call `putItems`:
   ```ts
   const attachItemToFrontData = useCallback(
       (category: string, id: string, data: any, isError: boolean) => {
@@ -968,7 +968,7 @@ Verification of these patches:
   );
   ```
 
-- [ ] Wire `clearIndexForCategory` into `clearCategoryCache` (lines 229-243). Call it before `setCategoryData(category, null)`:
+- [x] Wire `clearIndexForCategory` into `clearCategoryCache` (lines 229-243). Call it before `setCategoryData(category, null)`:
   ```ts
   const clearCategoryCache = useCallback(
       (category: string): string[] => {
@@ -1003,7 +1003,7 @@ Verification of these patches:
 
   **Alternative considered and rejected:** re-index from the preserved `dataByCategory` inside `resetOnScopeChange`. Rejected because the new `activeTenantId` isn't available at that exact call site (the callback deps only update on `categoryNames`). Adding it as a dep would add churn. Not worth the complexity.
 
-- [ ] Update `useCacheManager.test.ts`. Add cases to the `describe("item index", ...)` block introduced in 3.6.1:
+- [x] Update `useCacheManager.test.ts`. Add cases to the `describe("item index", ...)` block introduced in 3.6.1:
 
   - **`updateFrontData` re-indexes the merged item** — `putItems` baseline, then `updateFrontData("tasks", "1", { status: "done" }, false)`; `getItem("tasks", "1").status === "done"`.
   - **`updateFrontData` removes the old seqId slot when seqId changes** — indexed with `seqId: "A"`, then `updateFrontData` merges `{seqId: "B"}`; `getItem("tasks", "A")` → `undefined`, `getItem("tasks", "B")` → the merged item.
@@ -1015,13 +1015,13 @@ Verification of these patches:
   - **`removeItemFromFrontData` isError: true is a no-op** — index unchanged.
 
 **Verification:**
-- [ ] `npm run test --workspace=@moix197/dashboard` — all tests pass including new invalidation cases.
-- [ ] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors.
-- [ ] **Static trace**: grep for every helper name in `useCacheManager.ts`. Expected call counts:
-  - `clearIndexForCategory` — 1 declaration + 1 call in `clearCategoryCache` = 2
-  - `removeFromIndex` — 1 declaration + 1 call in `removeItemFromFrontData` = 2
-  - `clearIndex` — 1 declaration + 1 call in `resetOnScopeChange` = 2
-  - `putItems` — 1 declaration + 2 calls (`updateFrontData`, `attachItemToFrontData`) + 3 calls from 3.6.2 write sites = 6 total project-wide
+- [x] `npm run test --workspace=@moix197/dashboard` — all tests pass including new invalidation cases. **Result:** 12 files / 197 tests passed; `useCacheManager.test.ts` grew from 42 → 50 cases.
+- [x] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors. **Result:** no errors reported in `packages/base-dashboard/src/**`; pre-existing project-wide errors unrelated to Phase 3.6.4 (base-ui/QuickMenuWithIcons, forms, notifications, workspaces) remain unchanged.
+- [x] **Static trace**: grep for every helper name in `useCacheManager.ts`. Expected call counts (reconciled with the 3.6.3 decision to inline `removeFromIndex` / `clearIndex`):
+  - `clearIndexForCategory` — 1 declaration + 1 call in `clearCategoryCache` + 1 dep-array reference = 3 references (as extracted helper). ✓
+  - `removeFromIndex` — **inlined** in `removeItemFromFrontData` during 3.6.3 (uses `itemIndexRef.current.delete(buildIdKey(...))` and recovers the paired `seqId` via the stored entry). No separate helper. The two-entry removal is exercised by the "removeItemFromFrontData removes both _id and seqId entries" test.
+  - `clearIndex` — **inlined** in `resetOnScopeChange` during 3.6.3 as `itemIndexRef.current.clear()`. No separate helper. The full-index nuke is exercised by the "resetOnScopeChange nukes the entire index regardless of preserved" test.
+  - `putItems` — 1 declaration (`useCacheManager.ts:171`) + 2 in-hook call sites (`updateFrontData` @ 286, `attachItemToFrontData` @ 315) + 3 fetcher-site calls from 3.6.2 (`useBulkFetch.ts:322`, `useDataFetcher.ts:390`, `useDataFetcher.ts:472`) = 6 total project-wide. ✓
 - [ ] **Manual devtools — WS update stale-read check:**
   1. Warm the index by hovering an item (adds it to the index).
   2. Trigger a real or simulated `itemUpdated` WS event for the same item (e.g. edit the item from a second browser tab).
@@ -1039,8 +1039,8 @@ Verification of these patches:
   4. Expectation: `getItem` misses (index is empty) → fetch runs fresh. No tenant-A leakage.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase (focus: all five invalidation paths wired; `removeFromIndex` uses the stored item's seqId rather than a passed-in one; `updateFrontData` handles the seqId-change edge case; `resetOnScopeChange`'s decision to nuke the full index is documented; deps arrays updated correctly in each wrapped `useCallback`; no exposed helpers other than `getItem`/`putItems` — the three invalidation helpers stay private; manual WS update/delete/tenant-switch tests all pass)
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file

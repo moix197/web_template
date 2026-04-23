@@ -676,5 +676,145 @@ describe("useCacheManager", () => {
                 result.current.getItem("projects", "1"),
             );
         });
+
+        it("updateFrontData re-indexes the merged item", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { status: "active" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            act(() =>
+                result.current.updateFrontData(
+                    "tasks",
+                    "1",
+                    { status: "done" },
+                    false,
+                ),
+            );
+            expect(result.current.getItem("tasks", "1").status).toBe("done");
+        });
+
+        it("updateFrontData drops the old seqId slot when seqId changes", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { seqId: "A" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            act(() =>
+                result.current.updateFrontData(
+                    "tasks",
+                    "1",
+                    { seqId: "B" },
+                    false,
+                ),
+            );
+            expect(result.current.getItem("tasks", "A")).toBeUndefined();
+            const byNewSeq = result.current.getItem("tasks", "B");
+            expect(byNewSeq).toBeDefined();
+            expect(byNewSeq.seqId).toBe("B");
+            expect(byNewSeq._id).toBe("1");
+        });
+
+        it("updateFrontData is a no-op when isError is true", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { status: "active" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            const before = result.current.getItem("tasks", "1");
+            act(() =>
+                result.current.updateFrontData(
+                    "tasks",
+                    "1",
+                    { status: "done" },
+                    true,
+                ),
+            );
+            expect(result.current.getItem("tasks", "1")).toBe(before);
+        });
+
+        it("attachItemToFrontData indexes the new item by both _id and seqId", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            act(() =>
+                result.current.attachItemToFrontData(
+                    "tasks",
+                    "abc",
+                    { title: "new", seqId: "42" },
+                    false,
+                ),
+            );
+            const byId = result.current.getItem("tasks", "abc");
+            const bySeq = result.current.getItem("tasks", "42");
+            expect(byId).toBeDefined();
+            expect(byId).toBe(bySeq);
+            expect(byId._id).toBe("abc");
+        });
+
+        it("removeItemFromFrontData removes both _id and seqId entries", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { seqId: "42" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            act(() =>
+                result.current.removeItemFromFrontData("tasks", "1", false),
+            );
+            expect(result.current.getItem("tasks", "1")).toBeUndefined();
+            expect(result.current.getItem("tasks", "42")).toBeUndefined();
+        });
+
+        it("removeItemFromFrontData is a no-op when isError is true", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { seqId: "42" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            act(() =>
+                result.current.removeItemFromFrontData("tasks", "1", true),
+            );
+            expect(result.current.getItem("tasks", "1")).toBe(task);
+            expect(result.current.getItem("tasks", "42")).toBe(task);
+        });
+
+        it("clearCategoryCache removes only the target category's entries", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { seqId: "42" });
+            const project = { _id: "p1", title: "project", seqId: "99" };
+            act(() => result.current.putItems("tasks", [task]));
+            act(() => result.current.putItems("projects", [project]));
+            act(() => {
+                result.current.clearCategoryCache("tasks");
+            });
+            expect(result.current.getItem("tasks", "1")).toBeUndefined();
+            expect(result.current.getItem("tasks", "42")).toBeUndefined();
+            expect(result.current.getItem("projects", "p1")).toBe(project);
+            expect(result.current.getItem("projects", "99")).toBe(project);
+        });
+
+        it("resetOnScopeChange nukes the entire index regardless of preserved", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1", { seqId: "42" });
+            act(() => result.current.setCategoryData("tasks", [task]));
+            act(() => result.current.putItems("tasks", [task]));
+            act(() => result.current.resetOnScopeChange(["tasks"]));
+            // `dataByCategory.tasks` is preserved by the `preserved`
+            // argument but the item index is always nuked — the first
+            // read will miss and fall through to the slice path until a
+            // fetcher write re-indexes.
+            expect(result.current.dataByCategory.tasks).toHaveLength(1);
+            expect(result.current.getItem("tasks", "1")).toBeUndefined();
+            expect(result.current.getItem("tasks", "42")).toBeUndefined();
+        });
     });
 });
