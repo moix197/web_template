@@ -40,6 +40,14 @@ export function useCacheManager(
     // arrays.
     const filteredDataCacheRef = useRef<Map<string, any>>(new Map());
 
+    // Item-identity-aware cache index. Keyed by
+    // `${activeTenantId}::${category}::_id::${_id}` or
+    // `${activeTenantId}::${category}::seqId::${seqId}`. Both keys for the
+    // same item point to the same reference. System categories are NOT
+    // indexed — system data has no tenant scoping and no dashboard flow
+    // navigates it by item identity.
+    const itemIndexRef = useRef<Map<string, any>>(new Map());
+
     const categoryNames = useMemo(
         () => categories.map((c) => c.name),
         [categories],
@@ -73,6 +81,21 @@ export function useCacheManager(
             filters: Record<string, unknown> | null | undefined,
             variant?: string,
         ): CacheKey => buildCacheKeyPure(category, activeTenantId, filters, variant),
+        [activeTenantId],
+    );
+
+    // Composite-key builders for the item index. Kept inside the hook so
+    // they close over `activeTenantId` — tenant switches produce distinct
+    // keys automatically. Identity is stable per tenant so consumers that
+    // depend on these callbacks don't churn on cache mutations.
+    const buildIdKey = useCallback(
+        (category: string, id: string) =>
+            `${activeTenantId}::${category}::_id::${id}`,
+        [activeTenantId],
+    );
+    const buildSeqIdKey = useCallback(
+        (category: string, seqId: string | number) =>
+            `${activeTenantId}::${category}::seqId::${seqId}`,
         [activeTenantId],
     );
 
@@ -137,6 +160,52 @@ export function useCacheManager(
             return filteredDataCacheRef.current.get(key) || null;
         },
         [activeTenantId],
+    );
+
+    // Write-through indexer. Safe to call with an empty array or an array
+    // containing items without `_id` (those are silently skipped). seqId is
+    // only registered when truthy and not the empty string. Last-write-wins
+    // on seqId collision — two items sharing a seqId in the same
+    // (tenant, category) is a data-integrity bug; emit a dev-only warning
+    // and overwrite silently in production.
+    const putItems = useCallback(
+        (category: string, items: any[]): void => {
+            if (!category || !Array.isArray(items) || items.length === 0) return;
+            for (const item of items) {
+                if (!item || !item._id) continue;
+                const idKey = buildIdKey(category, String(item._id));
+                itemIndexRef.current.set(idKey, item);
+                const seqId = item.seqId;
+                if (seqId != null && seqId !== "") {
+                    const seqKey = buildSeqIdKey(category, String(seqId));
+                    if (process.env.NODE_ENV !== "production") {
+                        const existing = itemIndexRef.current.get(seqKey);
+                        if (existing !== undefined && existing !== item) {
+                            console.warn(
+                                `[useCacheManager] seqId collision in "${category}": items "${existing?._id}" and "${item._id}" share seqId "${seqId}". Last-write-wins.`,
+                            );
+                        }
+                    }
+                    itemIndexRef.current.set(seqKey, item);
+                }
+            }
+        },
+        [buildIdKey, buildSeqIdKey],
+    );
+
+    // Synchronous read. Tries `_id` key first, then `seqId` key. Returns
+    // undefined on miss. The `_id`-first order is deliberate: it makes the
+    // `_id` key authoritative when an `_id` string happens to collide with
+    // a different item's `seqId` in the same (tenant, category).
+    const getItem = useCallback(
+        (category: string, identifier: string): any | undefined => {
+            if (!category || identifier == null || identifier === "") return undefined;
+            const id = String(identifier);
+            const byId = itemIndexRef.current.get(buildIdKey(category, id));
+            if (byId !== undefined) return byId;
+            return itemIndexRef.current.get(buildSeqIdKey(category, id));
+        },
+        [buildIdKey, buildSeqIdKey],
     );
 
     const updateFilteredCachesForItem = useCallback(
@@ -296,6 +365,9 @@ export function useCacheManager(
             removeItemFromFrontData,
             clearCategoryCache,
             updateFilteredCachesForItem,
+            // Item-identity-aware index
+            putItems,
+            getItem,
             // Scope-change cleanup
             resetOnScopeChange,
         }),
@@ -317,6 +389,8 @@ export function useCacheManager(
             removeItemFromFrontData,
             clearCategoryCache,
             updateFilteredCachesForItem,
+            putItems,
+            getItem,
             resetOnScopeChange,
         ],
     );

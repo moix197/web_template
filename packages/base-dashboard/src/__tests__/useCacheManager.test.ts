@@ -521,4 +521,116 @@ describe("useCacheManager", () => {
             expect(result.current.cacheVersion).toBe(before + 2);
         });
     });
+
+    describe("item index", () => {
+        it("putItems indexes a single item by _id", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("1");
+            act(() => result.current.putItems("tasks", [task]));
+            expect(result.current.getItem("tasks", "1")).toBe(task);
+        });
+
+        it("putItems also indexes seqId when truthy", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("abc", { seqId: "42" });
+            act(() => result.current.putItems("tasks", [task]));
+            expect(result.current.getItem("tasks", "abc")).toBe(task);
+            expect(result.current.getItem("tasks", "42")).toBe(task);
+        });
+
+        it("putItems skips empty-string seqId", () => {
+            const warnSpy = vi
+                .spyOn(console, "warn")
+                .mockImplementation(() => {});
+            try {
+                const { result } = renderHook(() =>
+                    useCacheManager(CATEGORIES, "t1"),
+                );
+                const first = makeTask("abc", { seqId: "" });
+                const second = makeTask("xyz", { seqId: "" });
+                act(() => result.current.putItems("tasks", [first, second]));
+                expect(result.current.getItem("tasks", "abc")).toBe(first);
+                expect(result.current.getItem("tasks", "xyz")).toBe(second);
+                // Empty-string identifier is rejected by the guard in getItem.
+                expect(result.current.getItem("tasks", "")).toBeUndefined();
+                // Two items sharing seqId "" must NOT trigger a collision
+                // warning — neither should occupy a seqId slot at all.
+                expect(warnSpy).not.toHaveBeenCalled();
+            } finally {
+                warnSpy.mockRestore();
+            }
+        });
+
+        it("putItems skips items without _id", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            expect(() =>
+                act(() =>
+                    result.current.putItems("tasks", [
+                        { title: "no id" } as any,
+                    ]),
+                ),
+            ).not.toThrow();
+            // No entry was created, so no identifier lookup returns a value.
+            expect(result.current.getItem("tasks", "no id")).toBeUndefined();
+        });
+
+        it("putItems handles empty / non-array input safely", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            expect(() => {
+                act(() => result.current.putItems("tasks", []));
+                act(() => result.current.putItems("tasks", null as any));
+                act(() => result.current.putItems("", [makeTask("1")]));
+            }).not.toThrow();
+            expect(result.current.getItem("tasks", "1")).toBeUndefined();
+        });
+
+        it("getItem tries _id before seqId on overlapping identifiers", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            // Item A: _id "1" (no seqId).
+            // Item B: _id "other", seqId "1".
+            const itemA = makeTask("1");
+            const itemB = makeTask("other", { seqId: "1" });
+            act(() => result.current.putItems("tasks", [itemA, itemB]));
+            // Lookup by "1" returns itemA because the _id key is tried first.
+            expect(result.current.getItem("tasks", "1")).toBe(itemA);
+            // Lookup by "other" still returns itemB via its _id.
+            expect(result.current.getItem("tasks", "other")).toBe(itemB);
+        });
+
+        it("both keys point to the same reference", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const task = makeTask("abc", { seqId: "42" });
+            act(() => result.current.putItems("tasks", [task]));
+            expect(result.current.getItem("tasks", "abc")).toBe(
+                result.current.getItem("tasks", "42"),
+            );
+        });
+
+        it("namespaces entries by category", () => {
+            const { result } = renderHook(() =>
+                useCacheManager(CATEGORIES, "t1"),
+            );
+            const taskOne = makeTask("1");
+            const projectOne = { _id: "1", title: "project one" };
+            act(() => result.current.putItems("tasks", [taskOne]));
+            act(() => result.current.putItems("projects", [projectOne]));
+            expect(result.current.getItem("tasks", "1")).toBe(taskOne);
+            expect(result.current.getItem("projects", "1")).toBe(projectOne);
+            expect(result.current.getItem("tasks", "1")).not.toBe(
+                result.current.getItem("projects", "1"),
+            );
+        });
+    });
 });
