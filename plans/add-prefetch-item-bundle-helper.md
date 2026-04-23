@@ -285,7 +285,7 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
 **Steps:**
 
-- [ ] **[Commit 1] `prefetchItemBundle` — skip `passedValue` entries**
+- [x] **[Commit 1] `prefetchItemBundle` — skip `passedValue` entries**
 
   In `packages/base-dashboard/src/helpers/prefetchItemBundle.ts`, update the `filter` callback inside `buildRelatedRequests` (currently lines 50–52) from:
 
@@ -303,7 +303,7 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
   No other changes in this file.
 
-- [ ] **[Commit 1] Test — add case 8**
+- [x] **[Commit 1] Test — add case 8**
 
   In `packages/base-dashboard/src/__tests__/prefetchItemBundle.test.ts`, add a test case after the existing 7 using the `makeConfig({ related: [...] })` factory pattern (lines 11–37):
 
@@ -320,7 +320,7 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
   Reuse `makeBulkFetch()` and `makeConfig()` — no new factories needed.
 
-- [ ] **[Commit 2] Detail page — align `useDashboardData` cache key**
+- [x] **[Commit 2] Detail page — align `useDashboardData` cache key**
 
   In `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx`:
 
@@ -348,7 +348,7 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
   No imports change in this commit.
 
-- [ ] **[Commit 3] Detail page — mount-warm `useEffect`**
+- [x] **[Commit 3] Detail page — mount-warm `useEffect`**
 
   In the same file, add:
 
@@ -395,14 +395,14 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
   No new imports beyond `bulkFetch` added to the existing `useContext` destructure.
 
-- [ ] **Do NOT touch** `useRelatedItemsData.ts` in this phase. Cache hits from the warm-up propagate automatically through the shared `cacheManager`/`inflightManager`.
+- [x] **Do NOT touch** `useRelatedItemsData.ts` in this phase. Cache hits from the warm-up propagate automatically through the shared `cacheManager`/`inflightManager`. *Verified — no changes to that file.*
 
-- [ ] **Do NOT touch** `handleTabPrefetch` in `MainWithTabs.tsx`.
+- [x] **Do NOT touch** `handleTabPrefetch` in `MainWithTabs.tsx`. *Verified — `MainWithTabs.tsx` was not touched in Phase 3.5.*
 
 **Verification:**
-- [ ] `npm run test --workspace=@moix197/dashboard` passes. New case 8 covers `passedValue` exclusion. All 7 prior `prefetchItemBundle` cases still pass. Total count increases by 1 (171 or current + 1).
-- [ ] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to Commit 1 changes.
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` (or equivalent) — no new errors from the detail page changes (Commits 2 and 3). Pre-existing implicit-any errors in unrelated files are unchanged.
+- [x] `npm run test --workspace=@moix197/dashboard` passes. New case 8 covers `passedValue` exclusion. All 7 prior `prefetchItemBundle` cases still pass. Total count increases by 1 (171 or current + 1). *Ran after Commit 1: 8/8 prefetchItemBundle cases pass; full dashboard suite at **171/171** across 12 files (exactly the +1 predicted).*
+- [x] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to Commit 1 changes. *Confirmed — only pre-existing implicit-any errors in unrelated files (MainWithTabs.tsx, RelatedItem*.tsx) remain; none touch `prefetchItemBundle.ts` or its test.*
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` (or equivalent) — no new errors from the detail page changes (Commits 2 and 3). Pre-existing implicit-any errors in unrelated files are unchanged. *Ran `npx tsc --noEmit` from `apps/base-app` after Commit 3: exit code **0**. No errors attributable to `idFilter`, `warmableRelated`, or the mount-warm `useEffect`.*
 - [ ] **Manual devtools — cold refresh (Commit 3 targeted):**
   1. Open a `weddings` detail page (has `memberships` with `showAtMainTop + passedValue` and `fileSystem` with `showAtMain + passedValue`; use a wedding that also has a non-`passedValue` `showAtMain` related entry — confirm via the config before testing).
   2. Hard-refresh the detail page directly (no prior hover). Open DevTools → Network → filter by `Fetch/XHR`. Clear the log.
@@ -424,9 +424,9 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 - [ ] Documentation — no README update required in this phase. Phase 4 of the parent plan already owns the `packages/base-dashboard/README.md` entry for `prefetchItemBundle`. The executor of Phase 4 must expand that entry to include: (a) the `passedValue` skip rule added in Commit 1 of Phase 3.5, and (b) the detail-page mount-warm pattern added in Commit 3. Add a note to that effect in the Phase 4 steps when executing it.
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed (three commits in order):
-  - [ ] `refactor(dashboard): skip passedValue-dependent entries in prefetchItemBundle`
-  - [ ] `refactor(dashboard): align detail-page main-item fetch with hover cache key`
-  - [ ] `perf(dashboard): warm detail-page cache on mount via bulkFetch`
+  - [x] `refactor(dashboard): skip passedValue-dependent entries in prefetchItemBundle` *(650ace3)*
+  - [x] `refactor(dashboard): align detail-page main-item fetch with hover cache key` *(5a10313)*
+  - [x] `perf(dashboard): warm detail-page cache on mount via bulkFetch` *(6cf234c)*
 - [ ] Phase marked complete
 
 ---
