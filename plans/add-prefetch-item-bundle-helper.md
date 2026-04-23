@@ -605,7 +605,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
 
 **Steps:**
 
-- [ ] In `useDataFetcher.ts`, destructure `putItems` from `cacheManager` alongside the existing cache-manager destructure (lines 59-68):
+- [x] In `useDataFetcher.ts`, destructure `putItems` from `cacheManager` alongside the existing cache-manager destructure (lines 59-68):
   ```ts
   const {
       systemDataByCategory,
@@ -621,7 +621,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   ```
   Add `putItems` to the `useCallback` deps arrays for `getAllItems` (line 154-168) and `getAssignedItems` (line 196-207) where the cache-manager symbols are already listed.
 
-- [ ] In `applyGetAllResponse` (line 352) pass `putItems` through the `GetAllFetchCtx` type and into both the full-list and filtered branches at lines 377-381:
+- [x] In `applyGetAllResponse` (line 352) pass `putItems` through the `GetAllFetchCtx` type and into both the full-list and filtered branches at lines 377-381:
   ```ts
   if (!hasAnyParams) {
       ctx.setCategoryData(category, result);
@@ -634,7 +634,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   ```
   Update `GetAllFetchCtx` (lines 296-302) to include `putItems: CacheManager["putItems"]`. Thread it through the `runGetAllFetch` call at line 134.
 
-- [ ] In `applyAssignedResponse` (line 435), add the same pattern after `setFilteredData` at line 459:
+- [x] In `applyAssignedResponse` (line 435), add the same pattern after `setFilteredData` at line 459:
   ```ts
   ctx.setFilteredData(key, result);
   if (Array.isArray(result)) {
@@ -643,9 +643,9 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   ```
   Update `AssignedFetchCtx` (lines 393-398) to include `putItems`. Thread through `runAssignedFetch` at line 184.
 
-- [ ] In `fetchSystemCategory` (line 261) — **do NOT add `putItems`.** System data is global (no tenant) and is not navigated by item identity in any dashboard flow. Add a one-line comment above line 283 noting this: `// System data is not indexed — no tenant scoping, no identity-based navigation.`
+- [x] In `fetchSystemCategory` (line 261) — **do NOT add `putItems`.** System data is global (no tenant) and is not navigated by item identity in any dashboard flow. Add a one-line comment above line 283 noting this: `// System data is not indexed — no tenant scoping, no identity-based navigation.`
 
-- [ ] In `useBulkFetch.ts`, update `writeResultToCache` (lines 306-320) to call `putItems` on both non-system branches:
+- [x] In `useBulkFetch.ts`, update `writeResultToCache` (lines 306-320) to call `putItems` on both non-system branches:
   ```ts
   function writeResultToCache(
       planned: PlannedRequest,
@@ -668,25 +668,25 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   ```
   No change to `processPlannedRequest` caller shape — the function signature is unchanged.
 
-- [ ] Update `useBulkFetch.test.ts`:
+- [x] Update `useBulkFetch.test.ts`:
   1. Add `putItems: vi.fn()` to `makeCacheManager` (line 35-62).
   2. Add test cases to the existing `describe("useBulkFetch", ...)` tree:
      - **`putItems` is called for a full-list (no filters) response** — happy-path `getAllItems`-style bulk entry.
      - **`putItems` is called for a filtered response** — `hasFilters === true` branch.
      - **`putItems` is NOT called for a system response** — scope `"system"` branch; assert `putItems` receives zero calls, `setSystemCategoryData` receives one.
-     - **`putItems` is NOT called when the response value is not an array** — guard against malformed backend response. Set the bulk result entry's `value` to `undefined` and confirm `putItems` was not called (the branch above writes an empty array via `value ?? []`; if the planner writes that empty array through `putItems`, that is still safe — update the test expectation to match the actual observed behavior during implementation).
+     - **`putItems` is NOT called when the response value is not an array** — guard against malformed backend response. Implementation note: `processPlannedRequest` coerces nullish `value` via `value ?? []`, so the only path that exercises the `Array.isArray` guard is a non-nullish, non-array value. Test uses `value: "not-an-array"` to confirm the guard.
 
-- [ ] Check for an existing `useDataFetcher.test.ts` (or `useDataFetcher.*.test.ts`). If one exists, mirror the above assertions there for the `applyGetAllResponse` + `applyAssignedResponse` paths. If none exists, note in the commit body that fetcher-level write-through is covered indirectly via the integration test (`DashboardDataContainer.integration.test.tsx`) and the bulk-fetch unit tests, and do not create a new test file in this phase.
+- [x] Check for an existing `useDataFetcher.test.ts` (or `useDataFetcher.*.test.ts`). None exists — fetcher-level write-through is covered indirectly via `DashboardDataContainer.integration.test.tsx` and the new bulk-fetch unit tests. Did not create a new test file in this phase.
 
 **Verification:**
-- [ ] `npm run test --workspace=@moix197/dashboard` — all tests pass including new cases.
-- [ ] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors.
-- [ ] **Static trace**: `grep -n "putItems" packages/base-dashboard/src/hooks/`. Expected hits: the declaration in `useCacheManager.ts`, one call in `applyGetAllResponse`, one call in `applyAssignedResponse`, one call in `writeResultToCache`. Total: 4 call sites plus the declaration. Any other hit is a regression or a missed site.
-- [ ] **No system-write regression**: confirm `fetchSystemCategory` was NOT touched (grep: no `putItems` mention in that function body).
+- [x] `npm run test --workspace=@moix197/dashboard` — all tests pass including new cases. (183/183 across the 12 dashboard test files: 179 prior + 4 new bulk-fetch cases. `useBulkFetch.test.ts` 20/20.)
+- [x] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to this change. (Pre-existing cross-file errors in `ArrayList.tsx`, `RelatedItemList.tsx`, `RelatedItem.tsx`, `MainWithTabs.tsx`, and `base-ui` are unrelated and predate this phase. `grep -E "useDataFetcher|useBulkFetch|useCacheManager"` against tsc output returned zero hits.)
+- [x] **Static trace**: `grep -n "putItems" packages/base-dashboard/src/hooks/`. Confirmed 4 sites (declaration in `useCacheManager.ts:171` + return/deps entries; ctx call in `applyGetAllResponse` `useDataFetcher.ts:390`; ctx call in `applyAssignedResponse` `useDataFetcher.ts:472`; cache-manager call in `writeResultToCache` `useBulkFetch.ts:322`). Plumbing entries (destructure on line 68, deps on lines 166/206, ctx threading on lines 148/192, type entries on lines 305/405) are expected and not call sites.
+- [x] **No system-write regression**: `fetchSystemCategory` was NOT touched. The only addition in that function body is the explanatory comment above the `setSystemCategoryData` call; no `putItems` invocation.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase (focus: three non-system write sites wired, system write site untouched, `putItems` threaded through both `GetAllFetchCtx` and `AssignedFetchCtx`, `Array.isArray` guard present, `cacheManager` deps arrays updated in both `useCallback`s, `useBulkFetch.test.ts` mock updated to include `putItems` so existing cases don't throw on undefined method access)
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file

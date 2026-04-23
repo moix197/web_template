@@ -65,6 +65,7 @@ export function useDataFetcher(
         setFilteredData,
         getFilteredData,
         hasFilteredData,
+        putItems,
     } = cacheManager;
 
     const {
@@ -144,6 +145,7 @@ export function useDataFetcher(
                     {
                         setCategoryData,
                         setFilteredData,
+                        putItems,
                         nextRequestId,
                         isCurrentRequest,
                         dispatch,
@@ -161,6 +163,7 @@ export function useDataFetcher(
             getFilteredData,
             setCategoryData,
             setFilteredData,
+            putItems,
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
@@ -186,6 +189,7 @@ export function useDataFetcher(
                     { category, filters, key, activeTenantId },
                     {
                         setFilteredData,
+                        putItems,
                         nextRequestId,
                         isCurrentRequest,
                         dispatch,
@@ -199,6 +203,7 @@ export function useDataFetcher(
             hasFilteredData,
             getFilteredData,
             setFilteredData,
+            putItems,
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
@@ -280,6 +285,7 @@ async function fetchSystemCategory(
         return { data: [], metadata: { allowed: false } };
     }
     const result = response?.result?.value ?? [];
+    // System data is not indexed — no tenant scoping, no identity-based navigation.
     ctx.setSystemCategoryData(category, result);
     return { data: result, metadata: { allowed: true } };
 }
@@ -296,6 +302,7 @@ type GetAllFetchInput = {
 type GetAllFetchCtx = {
     setCategoryData: CacheManager["setCategoryData"];
     setFilteredData: CacheManager["setFilteredData"];
+    putItems: CacheManager["putItems"];
     nextRequestId: InflightManager["nextRequestId"];
     isCurrentRequest: InflightManager["isCurrentRequest"];
     dispatch: CategoryStatusManager["dispatch"];
@@ -379,6 +386,9 @@ function applyGetAllResponse(
     } else {
         ctx.setFilteredData(key, result);
     }
+    if (Array.isArray(result)) {
+        ctx.putItems(category, result);
+    }
     ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });
     return { data: result, metadata: { allowed } };
 }
@@ -392,6 +402,7 @@ type AssignedFetchInput = {
 
 type AssignedFetchCtx = {
     setFilteredData: CacheManager["setFilteredData"];
+    putItems: CacheManager["putItems"];
     nextRequestId: InflightManager["nextRequestId"];
     isCurrentRequest: InflightManager["isCurrentRequest"];
     dispatch: CategoryStatusManager["dispatch"];
@@ -457,6 +468,9 @@ function applyAssignedResponse(
     const result = response?.result?.value ?? [];
     const allowed = response?.result?.allowed ?? true;
     ctx.setFilteredData(key, result);
+    if (Array.isArray(result)) {
+        ctx.putItems(category, result);
+    }
     ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });
     return { data: result, metadata: { allowed } };
 }
