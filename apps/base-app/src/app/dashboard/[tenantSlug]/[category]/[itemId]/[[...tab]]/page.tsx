@@ -30,7 +30,7 @@ function CategoryTabs() {
 
     const [existingValues, setExistingValues] = useState<any>({});
     const { showNotification } = useNotificationActions();
-    const { config } = useContext(DashboardDataContext);
+    const { config, bulkFetch } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
 
@@ -50,6 +50,35 @@ function CategoryTabs() {
         () => config[category]?.forms?.update?.related || [],
         [config, category],
     );
+
+    // Warm the detail-page cache on mount: one bulkFetch POST covers the
+    // main item + all showAtMain/showAtMainTop related entries that do NOT
+    // depend on `passedValue`. Entries with `passedValue` resolve their
+    // filter from `parentItemData` and are left to `useRelatedItemsData`.
+    const warmableRelated = useMemo(
+        () =>
+            relatedItems
+                .filter(
+                    (r: any) =>
+                        (r?.showAtMain || r?.showAtMainTop) && !r?.passedValue,
+                )
+                .map((r: any) => ({
+                    category: r.name,
+                    filters: {
+                        [r.relatedValue]: itemId,
+                        ...(r.aditionalDataForFetching || {}),
+                    },
+                })),
+        [relatedItems, itemId],
+    );
+
+    useEffect(() => {
+        if (!category || !itemId) return;
+        void bulkFetch([
+            { category, filters: { _id: itemId } },
+            ...warmableRelated,
+        ]);
+    }, [category, itemId, warmableRelated, bulkFetch]);
 
     // Load related items data using reusable hook
     const {
