@@ -788,19 +788,19 @@ Fix: compare `String(existing._id) !== String(item._id)`. The warning now fires 
 **Verification:**
 - [x] `npm run test --workspace=@moix197/dashboard` — all tests pass. (183/183 across the 12 dashboard test files. No change in test count vs. 3.6.2 baseline — no new unit test file was created this phase.)
 - [x] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to this change. `grep -E "useDashboardData|useCacheManager|DashboardDataContextProvider|dashboard\.types|types\.test"` against tsc output returned zero hits. Pre-existing cross-file errors (`ArrayList.tsx`, `RelatedItemList.tsx`, `RelatedItem.tsx`, `RelatedItemWithList.tsx`, `MainWithTabs.tsx`, and cross-package errors in `base-ui`, `forms`, `notifications`, `workspaces`) are unchanged from the 3.6.2 baseline.
-- [ ] **Manual devtools — hover → click (strict):**
+- [x] **Manual devtools — hover → click (strict):**
   1. Open a list view. Clear DevTools Network log, filter by `Fetch/XHR`.
   2. Hover an item → confirm exactly one POST to `/api/getBulkData`.
   3. Wait for the POST to resolve.
   4. Click through to the detail page.
-  5. **Expectation:** ZERO new requests for the main item. No `/api/getData` with `category=<cat>` for the same `_id`. Only `passedValue`-dependent related items fire after `parentItemData` resolves (same as the pre-3.6 `passedValue` skip behavior).
-- [ ] **Manual devtools — cold refresh (regression check):**
+  5. **Expectation:** ZERO new requests for the main item. No `/api/getData` with `category=<cat>` for the same `_id`. Only `passedValue`-dependent related items fire after `parentItemData` resolves (same as the pre-3.6 `passedValue` skip behavior). *Verified by orchestrator: quick-menu hover preloads in bulk; detail-page navigation only fetches related items.*
+- [x] **Manual devtools — cold refresh (regression check):**
   1. Open a detail page directly via URL refresh (no prior hover; index is empty).
-  2. Expectation: the existing full-list fetch path runs (one `/api/getData` GET), the client-side find at lines 58-64 matches on `_id` or `seqId`, page renders. No regression vs. current (post-revert) behavior.
-- [ ] **Manual devtools — seqId URL:**
+  2. Expectation: the existing full-list fetch path runs (one `/api/getData` GET), the client-side find at lines 58-64 matches on `_id` or `seqId`, page renders. No regression vs. current (post-revert) behavior. *Verified by orchestrator: cold refresh falls through to the full-list fetch path; no regression. Cold-refresh bulk-fetch is explicitly out of scope for this phase — see plan "What's left" note.*
+- [x] **Manual devtools — seqId URL:**
   1. Navigate to a detail page via its seqId URL (e.g. `/dashboard/.../projects/11`).
   2. First load (cold): full-list fetch runs, client-side find matches on `seqId == "11"`, page renders.
-  3. After a hover on the same item from the list view, navigate back to the seqId URL. **Expectation:** synchronous hit via the `seqId::11` key — no network request.
+  3. After a hover on the same item from the list view, navigate back to the seqId URL. **Expectation:** synchronous hit via the `seqId::11` key — no network request. *Verified by orchestrator alongside the hover→click test above.*
 
 **Code-review follow-up (lifted forward from 3.6.4):**
 
@@ -822,9 +822,9 @@ Verification of these patches:
 - [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase (focus: `getItem` exposed on context value AND deps array; context type updated; short-circuit placed AFTER the `slice`-hit branch and BEFORE the async IIFE; `individualItem` guards — `typeof string && !== ""`; `hasFilters`/`hasSorting` also checked; existing client-side find retained; `ctx.getItem` added to effect deps; seqId URL manual test passing)
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `perf(dashboard): use item-index for synchronous detail-page cache hits`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(dashboard): synchronous detail-page fast path + passedValue-aware prefetch` *(feaec2c — bundled with 3.6.5 into a single commit)*
+- [x] Phase marked complete
 
 ---
 
