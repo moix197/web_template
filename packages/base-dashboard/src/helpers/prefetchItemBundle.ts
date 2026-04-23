@@ -44,6 +44,11 @@ function buildMainRequest(
 
 // Note: `aditionalDataForFetching` is a codebase typo — read it verbatim.
 // Correcting it would silently break every config that uses the field.
+//
+// Entries with `passedValue` are skipped: their filter value is derived
+// from `parentItemData` at render time, which hover context cannot
+// resolve. Speculating a filter here would miss the cache on the detail
+// page anyway.
 function buildRelatedRequests(
     category: string,
     itemId: string,
@@ -53,7 +58,10 @@ function buildRelatedRequests(
     if (!Array.isArray(related)) return [];
 
     return related
-        .filter((r: any) => r?.showAtMain || r?.showAtMainTop)
+        .filter(
+            (r: any) =>
+                (r?.showAtMain || r?.showAtMainTop) && !r?.passedValue,
+        )
         .map((r: any) => ({
             category: r.name,
             filters: {

@@ -160,6 +160,48 @@ describe("prefetchItemBundle", () => {
         ]);
     });
 
+    it("excludes related entries that have passedValue set", () => {
+        const config = makeConfig({
+            related: [
+                {
+                    name: "tasks",
+                    relatedValue: "projectId",
+                    showAtMain: true,
+                },
+                {
+                    name: "fileSystem",
+                    relatedValue: "parentId",
+                    showAtMain: true,
+                    passedValue: "_id",
+                },
+            ],
+        });
+
+        prefetchItemBundle(bulkFetch, {
+            category: "projects",
+            itemId: "p1",
+            config,
+        });
+
+        expect(bulkFetch).toHaveBeenCalledTimes(1);
+        const [requests] = bulkFetch.mock.calls[0];
+        expect(requests).toHaveLength(2);
+        expect(requests).toEqual(
+            expect.arrayContaining([
+                { category: "projects", filters: { _id: "p1" } },
+                {
+                    category: "tasks",
+                    filters: { projectId: "p1" },
+                },
+            ]),
+        );
+        expect(requests).toEqual(
+            expect.not.arrayContaining([
+                expect.objectContaining({ category: "fileSystem" }),
+            ]),
+        );
+    });
+
     it("swallows a malformed config and does not call bulkFetch", () => {
         const config = {
             projects: {
