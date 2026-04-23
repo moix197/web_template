@@ -27,11 +27,9 @@ const iconMap: Record<string, any> = {
 import { useNotificationActions } from "@moix197/notifications";
 import {
     shouldDisableAction,
-    prefetchDashboardData,
-    prefetchRelatedItems,
     isTouchDevice,
 } from "@moix197/helpers";
-import { DashboardDataContext } from "@moix197/dashboard";
+import { DashboardDataContext, prefetchItemBundle } from "@moix197/dashboard";
 import { shouldShowAction } from "../../helpers/shouldShowAction";
 import { useCustomActionHandler } from "../../helpers/useCustomActionHandler";
 import {
@@ -67,7 +65,7 @@ function QuickMenuWithIcons({
         activeTenantId: activeTenantId || "",
         category: category || "",
     });
-    const { getAllItems } = useContext(DashboardDataContext);
+    const { bulkFetch } = useContext(DashboardDataContext);
 
     // Detect if device supports touch (mobile/tablet) for prefetch event
     const isTouch = isTouchDevice();
@@ -156,16 +154,11 @@ function QuickMenuWithIcons({
     // Note: Route prefetch (RSC payload) is now automatic in SolidButton
     const handleItemPrefetch = () => {
         if (!category || !item?._id) return;
-
-        // Prefetch main item data
-        prefetchDashboardData(getAllItems, {
-            category: category,
+        prefetchItemBundle(bulkFetch, {
+            category,
             itemId: item._id,
+            config,
         });
-
-        // Prefetch related items that will be shown on detail page
-        // This includes items with showAtMain: true or showAtMainTop: true
-        prefetchRelatedItems(getAllItems, category, item._id, config);
     };
 
     // Build array of all possible actions (excluding edit button)
