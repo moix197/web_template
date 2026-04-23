@@ -37,13 +37,8 @@ function CategoryTabs() {
     // Extract active tab from URL (default to "general")
     const activeTab = tab?.[0] || "general";
 
-    // Align the detail-page main-item cache slot with the one `prefetchItemBundle`
-    // writes on hover (`{ _id: itemId }`). Without the 4th arg, `useDashboardData`
-    // hits the no-filter slot and re-fetches on mount.
-    const idFilter = useMemo(() => ({ _id: itemId }), [itemId]);
-
     // Load main item data
-    useDashboardData(category, setExistingValues, itemId, idFilter);
+    useDashboardData(category, setExistingValues, itemId);
 
     // Get related items config
     const relatedItems = useMemo(
