@@ -22,6 +22,7 @@ type MockCacheManager = CacheManager & {
     setCategoryData: AnyFn;
     setSystemCategoryData: AnyFn;
     setFilteredData: AnyFn;
+    putItems: AnyFn;
 };
 type MockInflightManager = InflightManager & {
     isInflight: AnyFn;
@@ -56,6 +57,8 @@ function makeCacheManager(
         removeItemFromFrontData: vi.fn(),
         clearCategoryCache: vi.fn().mockReturnValue([]),
         updateFilteredCachesForItem: vi.fn(),
+        putItems: vi.fn(),
+        getItem: vi.fn(),
         resetOnScopeChange: vi.fn(),
         ...overrides,
     } as MockCacheManager;
@@ -462,6 +465,103 @@ describe("useBulkFetch", () => {
             "plans",
             [{ _id: "plan1" }],
         );
+    });
+
+    it("putItems is called for a full-list (no filters) response", async () => {
+        const managers = makeManagers();
+        const items = [{ _id: "t1", seqId: "1" }, { _id: "t2", seqId: "2" }];
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: {
+                results: {
+                    tasks: { value: items, allowed: true },
+                },
+            },
+        });
+
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([{ category: "tasks" }]);
+        });
+
+        expect(managers.cacheManager.putItems).toHaveBeenCalledWith(
+            "tasks",
+            items,
+        );
+    });
+
+    it("putItems is called for a filtered response", async () => {
+        const managers = makeManagers();
+        const items = [{ _id: "t3", seqId: "3" }];
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: {
+                results: {
+                    tasks: { value: items, allowed: true },
+                },
+            },
+        });
+
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([
+                { category: "tasks", filters: { status: "open" } },
+            ]);
+        });
+
+        expect(managers.cacheManager.putItems).toHaveBeenCalledWith(
+            "tasks",
+            items,
+        );
+    });
+
+    it("putItems is NOT called for a system response", async () => {
+        const managers = makeManagers();
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: {
+                results: {
+                    "system.plans": {
+                        value: [{ _id: "plan1" }],
+                        allowed: true,
+                    },
+                },
+            },
+        });
+
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([{ category: "system.plans" }]);
+        });
+
+        expect(managers.cacheManager.setSystemCategoryData).toHaveBeenCalledTimes(1);
+        expect(managers.cacheManager.putItems).not.toHaveBeenCalled();
+    });
+
+    it("putItems is NOT called when the response value is not an array", async () => {
+        // `processPlannedRequest` only coerces nullish values to `[]` via `value ?? []`,
+        // so a non-array, non-nullish value (defensive case) flows through and the
+        // `Array.isArray` guard inside `writeResultToCache` is what protects `putItems`.
+        const managers = makeManagers();
+        vi.mocked(postCall).mockResolvedValue({
+            err: false,
+            result: {
+                results: {
+                    tasks: { value: "not-an-array" as any, allowed: true },
+                },
+            },
+        });
+
+        const { result } = mountHook(managers);
+
+        await act(async () => {
+            await result.current([{ category: "tasks" }]);
+        });
+
+        expect(managers.cacheManager.putItems).not.toHaveBeenCalled();
     });
 
     it("top-level response.err fails all planned categories with FETCH_ERROR", async () => {

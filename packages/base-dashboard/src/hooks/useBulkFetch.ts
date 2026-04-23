@@ -309,12 +309,16 @@ function writeResultToCache(
     cacheManager: CacheManager,
 ): void {
     if (planned.scope === "system") {
+        // System data is not indexed — no tenant scoping, no identity-based navigation.
         cacheManager.setSystemCategoryData(planned.fetchCategory, value);
         return;
     }
     if (planned.hasFilters) {
         cacheManager.setFilteredData(planned.cacheKey, value);
-        return;
+    } else {
+        cacheManager.setCategoryData(planned.fetchCategory, value);
     }
-    cacheManager.setCategoryData(planned.fetchCategory, value);
+    if (Array.isArray(value)) {
+        cacheManager.putItems(planned.fetchCategory, value);
+    }
 }
