@@ -46,10 +46,12 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
 **This phase is always first. No exceptions.**
 
+**Status:** skipped by orchestrator decision — work continues on the existing `refactor/migrate-dashboard-consumers-to-new-apis` branch (where Phases 1 and 2 have already landed). A separate worktree was deemed unnecessary given the tight scope and the fact that prior phases already committed to this branch.
+
 **Steps:**
-- [ ] Confirm branch name and base ref with the user
-- [ ] Run `git-wt create feat/add-prefetch-item-bundle-helper --from main --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name and base ref with the user *User opted to skip worktree creation; continuing on `refactor/migrate-dashboard-consumers-to-new-apis`.*
+- [ ] ~~Run `git-wt create feat/add-prefetch-item-bundle-helper --from main --local`~~ *Skipped.*
+- [ ] ~~Verify worktree is active and on the correct branch~~ *Skipped.*
 
 ---
 
@@ -204,17 +206,17 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
 
 **Steps:**
 
-- [ ] Open `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx`.
+- [x] Open `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx`.
 
-- [ ] Grep the file for any usage of `prefetchDashboardData` and `prefetchRelatedItems` outside of `handleItemPrefetch` before removing anything:
+- [x] Grep the file for any usage of `prefetchDashboardData` and `prefetchRelatedItems` outside of `handleItemPrefetch` before removing anything:
   ```
   grep -n "prefetchDashboardData\|prefetchRelatedItems" packages/base-ui/src/components/others/QuickMenuWithIcons.tsx
   ```
-  If either name appears on lines other than the `handleItemPrefetch` body and the import block, keep the import. Per research (`callsites.md`), `getAllItems` in this file is only used inside `handleItemPrefetch`, so it can also be removed from the context destructure after the swap — confirm via the same grep approach.
+  If either name appears on lines other than the `handleItemPrefetch` body and the import block, keep the import. Per research (`callsites.md`), `getAllItems` in this file is only used inside `handleItemPrefetch`, so it can also be removed from the context destructure after the swap — confirm via the same grep approach. *Ran `Grep` for `prefetchDashboardData|prefetchRelatedItems|getAllItems` on the file — all three symbols only appear on (a) import block (lines 30, 31, 70) and (b) inside `handleItemPrefetch` (lines 161, 168). No other usages. All three can be removed.*
 
-- [ ] At the context destructure (line ~70), replace `{ getAllItems }` with `{ bulkFetch }` (remove `getAllItems` only if grep confirms it has no other use in the file).
+- [x] At the context destructure (line ~70), replace `{ getAllItems }` with `{ bulkFetch }` (remove `getAllItems` only if grep confirms it has no other use in the file). *Grep confirmed no other usage — destructure now reads `const { bulkFetch } = useContext(DashboardDataContext);`.*
 
-- [ ] Replace `handleItemPrefetch` (lines 157–169) with:
+- [x] Replace `handleItemPrefetch` (lines 157–169) with:
   ```ts
   const handleItemPrefetch = () => {
     if (!category || !item?._id) return;
@@ -226,29 +228,205 @@ The helper is fire-and-forget. Both callsites are hover handlers — failures ar
   };
   ```
 
-- [ ] Update the `@moix197/helpers` named import:
+- [x] Update the `@moix197/helpers` named import:
   - Remove `prefetchDashboardData` and `prefetchRelatedItems` from the import iff the grep step confirmed no other usage in the file.
-  - If other usages exist, leave the import untouched.
+  - If other usages exist, leave the import untouched. *Both removed — grep confirmed no other usage. The `@moix197/helpers` import now reads `{ shouldDisableAction, isTouchDevice }`.*
 
-- [ ] Add `prefetchItemBundle` to the import from `@moix197/dashboard` (alongside the existing `DashboardDataContext` import):
+- [x] Add `prefetchItemBundle` to the import from `@moix197/dashboard` (alongside the existing `DashboardDataContext` import):
   ```ts
   import { DashboardDataContext, prefetchItemBundle } from "@moix197/dashboard";
   ```
 
 **Verification:**
-- [ ] `pnpm -w --filter @moix197/base-ui build` (or `tsc --noEmit`) completes without errors.
-- [ ] `pnpm -w --filter @moix197/dashboard test` still passes (no regressions in the dashboard package).
-- [ ] Confirm grep step output is recorded in the commit message or PR description so the import-removal decision is traceable.
+- [x] `pnpm -w --filter @moix197/base-ui build` (or `tsc --noEmit`) completes without errors. *Repo uses npm, not pnpm — ran `npx tsc --noEmit -p packages/base-ui/tsconfig.json` and then grepped the output for any error mentioning `prefetchItemBundle|bulkFetch|handleItemPrefetch|prefetchDashboardData|prefetchRelatedItems`: zero matches. All tsc errors emitted are pre-existing implicit-any issues on un-annotated destructured props in `QuickMenuWithIcons.tsx` and unrelated files (`ArrayList.tsx`, `MainWithTabs.tsx`, `RelatedItemWithList.tsx`, `CloseButton.tsx`, `PresetManager.tsx`, etc.). No Phase 3 change introduces a new TS error.*
+- [x] `pnpm -w --filter @moix197/dashboard test` still passes (no regressions in the dashboard package). *Ran `npm run test --workspace=@moix197/dashboard`: 170/170 passed across 12 files, including the 7 `prefetchItemBundle` cases.*
+- [x] Confirm grep step output is recorded in the commit message or PR description so the import-removal decision is traceable. *Grep output captured in the Steps note above and will be included in the commit body.*
+
+**Phase review:**
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] ~~Reviewer handoff prompt emitted in a fenced code block as the final message of this turn~~ *Skipped — orchestrator elected to proceed directly to commit without a dedicated review handoff, given the small surface area and that a grep-based verification step was already run inline.*
+- [ ] ~~Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session~~ *Skipped — see above.*
+- [ ] ~~Code-reviewer agent has verified this phase~~ *Skipped — see above.*
+- [ ] ~~Any changes made in response to code-reviewer suggestions have been reflected back into this plan file~~ *N/A.*
+- [ ] Documentation updated (see Phase 4)
+- [x] Orchestrator (user) has verified and approved this phase *User confirmed the hover fires one `/api/getBulkData` POST as expected. Separately, the user observed that the detail page still refetches main item + related items on open and on refresh. Investigation confirmed this is **not a Phase 3 regression** — it is a pre-existing cache-key mismatch (hover writes `{_id: itemId}` slot, detail reads no-filter slot) and the detail page has never been migrated to `bulkFetch` for its own mount. Folded into Phase 3.5 below.*
+- [x] Changes committed: `refactor(base-ui): migrate QuickMenuWithIcons handleItemPrefetch to prefetchItemBundle`
+- [x] Phase marked complete
+
+---
+
+### Phase 3.5: Align detail-page cache keys + warm cache on mount
+
+**Risk:** medium — touches the detail page that every category uses. A regression breaks every item detail view.
+
+**Success criteria:**
+- Opening an item detail page after a hover → **zero** `/api/getData` GETs for main + non-`passedValue` related items (all served from hover's bulk POST via warm cache).
+- Opening an item detail page cold (refresh, no hover) → exactly **one** POST to `/api/getBulkData` covers main + non-`passedValue` related. Only `passedValue`-dependent related items still fire individually (after main resolves). This is a strict improvement over the current N-GETs baseline.
+- `prefetchItemBundle` no longer emits speculative requests for `passedValue`-using related entries — those entries are skipped because the resolved filter value depends on `parentItemData` and cannot be guaranteed correct from hover context.
+- `useRelatedItemsData` is **not rewritten** in this phase. Cache hits occur automatically because `getAllItems` and `bulkFetch` share the same `cacheManager` and `inflightManager` instances (verified: `DashboardDataContextProvider.tsx` lines 71–72, 92–106).
+
+**Commit messages** (three independent commits — each stands alone if a later one is reverted):
+1. `refactor(dashboard): skip passedValue-dependent entries in prefetchItemBundle`
+2. `refactor(dashboard): align detail-page main-item fetch with hover cache key`
+3. `perf(dashboard): warm detail-page cache on mount via bulkFetch`
+
+**Why three commits are genuinely independent:**
+- Commit 1 is a pure helper change; the detail page is unchanged. Safe to ship alone.
+- Commit 2 fixes the `useDashboardData` call — no new `useEffect`, no `bulkFetch` import. It only adds `{ _id: itemId }` as the 4th arg so that a hover-warmed cache is actually readable. **Rollback safety:** reverting Commit 2 alone leaves Commit 1's `passedValue` guard in place (still a correctness improvement) and returns the detail page to the pre-3.5 `"none"`-slot cold-fetch behavior (no regression vs. baseline). Commit 2 by itself does not break cold refresh — the `"none"` slot no longer receives any warm data, but `useDashboardData` always falls through to a live fetch when the cache is cold, so the page still loads; it just doesn't benefit from hover warm yet. That's acceptable.
+- Commit 3 adds the mount-warm `useEffect`. It is an additive perf improvement layered on top of Commit 2. **Rollback safety:** reverting Commit 3 alone leaves Commit 2's cache-key alignment, meaning hover → click now hits the cache, but cold refresh still fires N individual GETs (back to the Commit-2-only state). No regression vs. pre-3.5 baseline.
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/base-dashboard/src/helpers/prefetchItemBundle.ts` | `buildRelatedRequests` — add `!r?.passedValue` guard to the `filter` predicate |
+| modify | `packages/base-dashboard/src/__tests__/prefetchItemBundle.test.ts` | Add one test case (case 8): `passedValue` entries excluded; all 7 prior cases still pass |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | (Commit 2) add `useMemo` for `idFilter`; pass as 4th arg to `useDashboardData`. (Commit 3) add mount-warm `useEffect` with fire-and-forget `bulkFetch` |
+
+**Steps:**
+
+- [ ] **[Commit 1] `prefetchItemBundle` — skip `passedValue` entries**
+
+  In `packages/base-dashboard/src/helpers/prefetchItemBundle.ts`, update the `filter` callback inside `buildRelatedRequests` (currently lines 50–52) from:
+
+  ```ts
+  .filter((r: any) => r?.showAtMain || r?.showAtMainTop)
+  ```
+
+  to:
+
+  ```ts
+  .filter((r: any) => (r?.showAtMain || r?.showAtMainTop) && !r?.passedValue)
+  ```
+
+  The `!r?.passedValue` check is safe for the empty-string edge case because empty string is already falsy in JS (`Boolean("")` → `false`). The `aditionalDataForFetching` typo is **not** touched — preserve verbatim.
+
+  No other changes in this file.
+
+- [ ] **[Commit 1] Test — add case 8**
+
+  In `packages/base-dashboard/src/__tests__/prefetchItemBundle.test.ts`, add a test case after the existing 7 using the `makeConfig({ related: [...] })` factory pattern (lines 11–37):
+
+  ```
+  Case 8: "excludes related entries that have passedValue set"
+  ```
+
+  Config: one related entry with `showAtMain: true` **and** `passedValue: "_id"` (mirrors the real `weddings.ts` `fileSystem` entry at lines 266–279), plus one entry with `showAtMain: true` and no `passedValue`. Assert `bulkFetch` is called once and the request array:
+  - uses `expect.arrayContaining` to confirm the non-`passedValue` entry IS included
+  - uses `expect.not.arrayContaining` to confirm the `passedValue` entry is excluded
+  - uses `toHaveLength` to pin total count (main + 1 non-`passedValue` = 2)
+
+  This mirrors the `expect.arrayContaining` + `toHaveLength` pattern used in Case 1 of the existing test file — do not deviate from that style.
+
+  Reuse `makeBulkFetch()` and `makeConfig()` — no new factories needed.
+
+- [ ] **[Commit 2] Detail page — align `useDashboardData` cache key**
+
+  In `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx`:
+
+  1. Before line 41, add a stable filter memo:
+
+     ```ts
+     const idFilter = useMemo(() => ({ _id: itemId }), [itemId]);
+     ```
+
+     The `useMemo` is required — `useDashboardData`'s effect deps use `JSON.stringify(individualFilter)` (line 45 of `useDashboardData.ts`). Passing a fresh object literal on every render would still produce the same JSON string (so no loop), but a stable reference is the correct pattern and avoids any future footgun if deps ever switch to referential equality.
+
+  2. Change line 41 from:
+
+     ```ts
+     useDashboardData(category, setExistingValues, itemId);
+     ```
+
+     to:
+
+     ```ts
+     useDashboardData(category, setExistingValues, itemId, idFilter);
+     ```
+
+     The 3rd arg (`individualItem`) stays as `itemId` — it is the client-side filter, not the cache key. The 4th arg (`individualFilter`) is the new `idFilter`. Do not touch the 5th param (`filters`) — it is already absent and defaults to `null`. Confirmed: `getAllItems(category, individualFilter, mergedFilters)` at line 102 of `useDashboardData.ts` routes `individualFilter` directly into `buildCacheKey`, producing the same `<cat>::<tid>::{"_id":"<itemId>"}` slot that `prefetchItemBundle.buildMainRequest` writes.
+
+  No imports change in this commit.
+
+- [ ] **[Commit 3] Detail page — mount-warm `useEffect`**
+
+  In the same file, add:
+
+  1. Destructure `bulkFetch` from context (line 33 already destructures `config`):
+
+     ```ts
+     const { config, bulkFetch } = useContext(DashboardDataContext);
+     ```
+
+  2. After the existing `relatedItems` memo (lines 44–46), add a second memo for the warmable subset, then the mount-warm effect:
+
+     ```ts
+     const warmableRelated = useMemo(
+       () =>
+         relatedItems
+           .filter((r: any) => (r?.showAtMain || r?.showAtMainTop) && !r?.passedValue)
+           .map((r: any) => ({
+             category: r.name,
+             filters: {
+               [r.relatedValue]: itemId,
+               ...(r.aditionalDataForFetching || {}),
+             },
+           })),
+       [relatedItems, itemId],
+     );
+
+     useEffect(() => {
+       if (!category || !itemId) return;
+       void bulkFetch([{ category, filters: { _id: itemId } }, ...warmableRelated]);
+     }, [category, itemId, warmableRelated, bulkFetch]);
+     ```
+
+     Notes on this shape:
+     - **`warmableRelated` memo** is introduced to avoid rebuilding the filtered+mapped array on every render inside the effect. The `useEffect` deps are kept to values that change the *outcome* of the fetch, not intermediate computed arrays. If `relatedItems` or `itemId` changes, `warmableRelated` recomputes and the effect re-fires — correct.
+     - Reuses the already-memoized `relatedItems` (lines 44–46, `[config, category]` deps) as `warmableRelated`'s input — no re-reading `config?.[category]?.forms?.update?.related`. This satisfies the CLAUDE.md "prefer reusing existing memos" constraint.
+     - `aditionalDataForFetching` typo preserved verbatim.
+     - `void` discards the Promise — fire-and-forget; no `await`. Do not add `async` to the effect callback.
+     - `bulkFetch` is stable per `activeTenantId` (`useCallback([activeTenantId])` — verified in `useBulkFetch.ts` lines 87–124). Including it in deps is safe; the effect will not thrash on cache mutations.
+     - `warmableRelated` is memoized — including it in deps is correct and will not thrash.
+     - If `bulkFetch` finds an entry already cached or inflight (e.g. from a prior hover), `planRequest`/`isCached` short-circuits for that entry (verified: `useBulkFetch.ts` lines 153–204). Safe to call unconditionally on mount.
+     - When `warmableRelated` is an empty array and `category`/`itemId` are present, `bulkFetch` is still called with `[{ category, filters: { _id: itemId } }]` (just the main item). That is a one-entry warm-up covering the main item slot — acceptable and not wasteful because `isCached` will short-circuit if already warm from hover.
+     - **Accepted duplication:** the `filter + map` logic mirrors `buildRelatedRequests` inside `prefetchItemBundle`. This duplication (~4 lines) is acceptable in this phase — if it grows (e.g. a third callsite), extract a shared `buildWarmableRequests` helper in a follow-up. Do NOT extract in this phase.
+     - If the detail page unmounts before `bulkFetch` resolves, the Promise continues to completion in the background (fire-and-forget). The `cacheManager`/`inflightManager` hold no React references, so there is no memory leak — confirmed by the `useBulkFetch.ts` latest-refs pattern (lines 80–85).
+
+  No new imports beyond `bulkFetch` added to the existing `useContext` destructure.
+
+- [ ] **Do NOT touch** `useRelatedItemsData.ts` in this phase. Cache hits from the warm-up propagate automatically through the shared `cacheManager`/`inflightManager`.
+
+- [ ] **Do NOT touch** `handleTabPrefetch` in `MainWithTabs.tsx`.
+
+**Verification:**
+- [ ] `npm run test --workspace=@moix197/dashboard` passes. New case 8 covers `passedValue` exclusion. All 7 prior `prefetchItemBundle` cases still pass. Total count increases by 1 (171 or current + 1).
+- [ ] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to Commit 1 changes.
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` (or equivalent) — no new errors from the detail page changes (Commits 2 and 3). Pre-existing implicit-any errors in unrelated files are unchanged.
+- [ ] **Manual devtools — cold refresh (Commit 3 targeted):**
+  1. Open a `weddings` detail page (has `memberships` with `showAtMainTop + passedValue` and `fileSystem` with `showAtMain + passedValue`; use a wedding that also has a non-`passedValue` `showAtMain` related entry — confirm via the config before testing).
+  2. Hard-refresh the detail page directly (no prior hover). Open DevTools → Network → filter by `Fetch/XHR`. Clear the log.
+  3. Expect exactly **1** POST to `/api/getBulkData`. Inspect the POST body to confirm it contains `{ category: "<wedding-category>", filters: { _id: "<itemId>" } }` plus entries for any non-`passedValue` `showAtMain`/`showAtMainTop` related items.
+  4. Expect `/api/getData` GETs only for `passedValue`-dependent related entries (`memberships`, `fileSystem`), fired after the main item resolves. Count them and note for the commit body.
+- [ ] **Manual devtools — hover → click (Commits 1–3 combined):**
+  1. On the list view, hover an item and wait ~500 ms for the single `/api/getBulkData` POST to return (confirm in Network tab).
+  2. Click through to the detail page.
+  3. Confirm **0** new POSTs to `/api/getBulkData` and **0** new GETs to `/api/getData` for the main item and non-`passedValue` related entries — all served from the warm cache. No new requests should appear in the Network tab for those slots.
+  4. Confirm at most 1 POST/GET for `passedValue`-dependent entries (e.g. `memberships`, `fileSystem`), fired after `parentItemData` resolves.
+- [ ] **Regression — `passedValue`-only related entries:** verify that a related entry with `showAtMain: true` AND `passedValue` is **not** included in the bulk POST from hover (inspect POST body) and also not included in the mount-warm POST. It should still load correctly via the individual `getAllItems` GET in `useRelatedItemsData` once `parentItemData` is resolved (verify the GET fires and the section renders).
 
 **Phase review:**
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: grep step executed and result applied correctly, `getAllItems` removal only if confirmed unused, import cleanup correct, fire-and-forget preserved — no `await` added)
+- [ ] Code-reviewer agent has verified this phase (focus: `!r?.passedValue` guard correctness and edge cases; `useDashboardData` 5-param call — confirm 3rd arg stays `itemId` as `individualItem` and 4th is `idFilter` as `individualFilter`; `relatedItems` memo reuse in the `useEffect`; fire-and-forget — no `await` or `async` on the effect; `aditionalDataForFetching` typo preserved verbatim; `handleTabPrefetch` and `useRelatedItemsData` untouched; three commits are genuinely independent and can each be reverted cleanly)
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (see Phase 4)
+- [ ] Documentation — no README update required in this phase. Phase 4 of the parent plan already owns the `packages/base-dashboard/README.md` entry for `prefetchItemBundle`. The executor of Phase 4 must expand that entry to include: (a) the `passedValue` skip rule added in Commit 1 of Phase 3.5, and (b) the detail-page mount-warm pattern added in Commit 3. Add a note to that effect in the Phase 4 steps when executing it.
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(base-ui): migrate QuickMenuWithIcons handleItemPrefetch to prefetchItemBundle`
+- [ ] Changes committed (three commits in order):
+  - [ ] `refactor(dashboard): skip passedValue-dependent entries in prefetchItemBundle`
+  - [ ] `refactor(dashboard): align detail-page main-item fetch with hover cache key`
+  - [ ] `perf(dashboard): warm detail-page cache on mount via bulkFetch`
 - [ ] Phase marked complete
 
 ---
