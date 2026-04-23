@@ -211,6 +211,29 @@ export function useCacheManager(
         [buildIdKey, buildSeqIdKey],
     );
 
+    // Internal: remove every index entry in the given category (both
+    // `_id::` and `seqId::` prefixes). O(n) over the map; acceptable for
+    // realistic cache sizes (~100s of items per category worst case).
+    // Not exposed on the return object — only `clearCategoryCache` uses
+    // this today.
+    const clearIndexForCategory = useCallback(
+        (category: string): void => {
+            if (!category) return;
+            const idPrefix = `${activeTenantId}::${category}::_id::`;
+            const seqPrefix = `${activeTenantId}::${category}::seqId::`;
+            const keysToDelete: string[] = [];
+            itemIndexRef.current.forEach((_, key) => {
+                if (key.startsWith(idPrefix) || key.startsWith(seqPrefix)) {
+                    keysToDelete.push(key);
+                }
+            });
+            for (const key of keysToDelete) {
+                itemIndexRef.current.delete(key);
+            }
+        },
+        [activeTenantId],
+    );
+
     const updateFilteredCachesForItem = useCallback(
         (category: string, id: string, data: any) => {
             const keysToUpdate = collectFilteredKeys(
@@ -284,13 +307,15 @@ export function useCacheManager(
             for (const key of keysToDelete) {
                 filteredDataCacheRef.current.delete(key);
             }
+            const newItem = { ...data, _id: id };
             setCategoryData(category, (curr: any[] = []) => [
-                { ...data, _id: id },
+                newItem,
                 ...(curr || []),
             ]);
+            putItems(category, [newItem]);
             incrementCacheVersion();
         },
-        [setCategoryData, incrementCacheVersion],
+        [setCategoryData, incrementCacheVersion, putItems],
     );
 
     const removeItemFromFrontData = useCallback(
@@ -352,11 +377,12 @@ export function useCacheManager(
             for (const key of keysToDelete) {
                 filteredDataCacheRef.current.delete(key);
             }
+            clearIndexForCategory(category);
             setCategoryData(category, null);
             incrementCacheVersion();
             return keysToDelete;
         },
-        [setCategoryData, incrementCacheVersion],
+        [setCategoryData, incrementCacheVersion, clearIndexForCategory],
     );
 
     // Scope-change cleanup — used today by the provider's scope effect and
