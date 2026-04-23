@@ -482,7 +482,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
 
 **Steps:**
 
-- [ ] Add the ref declaration alongside `filteredDataCacheRef` (after `useCacheManager.ts:41`):
+- [x] Add the ref declaration alongside `filteredDataCacheRef` (after `useCacheManager.ts:41`):
   ```ts
   // Keyed by `${activeTenantId}::${category}::_id::${_id}` or
   // `${activeTenantId}::${category}::seqId::${seqId}`. Both keys for the same
@@ -490,7 +490,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   const itemIndexRef = useRef<Map<string, any>>(new Map());
   ```
 
-- [ ] Add two key-building helpers **inside the hook** (not top-level — they close over `activeTenantId`). Place them near `buildCacheKey` at line 70:
+- [x] Add two key-building helpers **inside the hook** (not top-level — they close over `activeTenantId`). Place them near `buildCacheKey` at line 70:
   ```ts
   const buildIdKey = useCallback(
       (category: string, id: string) =>
@@ -504,7 +504,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   );
   ```
 
-- [ ] Add `putItems` and `getItem` methods. Place them after `getCachedData` (after line 140):
+- [x] Add `putItems` and `getItem` methods. Place them after `getCachedData` (after line 140):
   ```ts
   // Write-through indexer. Safe to call with an empty array or an array
   // containing items without `_id` (those are silently skipped).
@@ -549,7 +549,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   );
   ```
 
-- [ ] Add `putItems` and `getItem` to the `useMemo` return object (after `resetOnScopeChange` at line 300) AND to its deps array (after line 320):
+- [x] Add `putItems` and `getItem` to the `useMemo` return object (after `resetOnScopeChange` at line 300) AND to its deps array (after line 320):
   ```ts
   // In the return object:
   putItems,
@@ -559,7 +559,7 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   getItem,
   ```
 
-- [ ] Add a `describe("item index", ...)` block to `packages/base-dashboard/src/__tests__/useCacheManager.test.ts`. Mirror the existing `describe("setCategoryData", ...)` style. Cases:
+- [x] Add a `describe("item index", ...)` block to `packages/base-dashboard/src/__tests__/useCacheManager.test.ts`. Mirror the existing `describe("setCategoryData", ...)` style. Cases:
 
   1. **`putItems` indexes a single item by `_id`** — `putItems("tasks", [makeTask("1")])` → `getItem("tasks", "1")` returns the item.
   2. **`putItems` also indexes `seqId` when truthy** — item with `_id: "abc"`, `seqId: "42"` → both `getItem("tasks", "abc")` and `getItem("tasks", "42")` return the same reference.
@@ -573,13 +573,13 @@ The revert restored the working 3-arg `useDashboardData` form (full-list fetch +
   Do NOT add cross-tenant tests here — swapping tenants requires re-renders with a different `activeTenantId` prop to `useCacheManager`; that behavior is covered separately in 3.6.4 under `resetOnScopeChange`.
 
 **Verification:**
-- [ ] `npm run test --workspace=@moix197/dashboard -- useCacheManager` — all new cases pass, all existing `useCacheManager.test.ts` cases still pass.
-- [ ] `npm run test --workspace=@moix197/dashboard` — 178/178 (171 existing + 8 new — update actual count based on final case count during implementation).
-- [ ] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to this change.
+- [x] `npm run test --workspace=@moix197/dashboard -- useCacheManager` — all new cases pass, all existing `useCacheManager.test.ts` cases still pass. (40/40 in `useCacheManager.test.ts`: 32 existing + 8 new)
+- [x] `npm run test --workspace=@moix197/dashboard` — 179/179 total across the 12 dashboard test files (171 prior + 8 new item-index cases).
+- [x] `npx tsc --noEmit` from `packages/base-dashboard` — no new errors attributable to this change. (Pre-existing cross-package errors in `base-ui`, `forms`, `workspaces`, `notifications` are unrelated and predate this phase.)
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase (focus: `useCallback` deps correctness on `buildIdKey`/`buildSeqIdKey`/`putItems`/`getItem`; both methods added to `useMemo` return AND deps; falsy-seqId guard correct including empty string; no production `console.warn` noise; dev-only collision warning gated by `process.env.NODE_ENV`; 8 test cases cover the decisions)
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
