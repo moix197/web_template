@@ -618,6 +618,50 @@ describe("useCacheManager", () => {
             );
         });
 
+        it("re-indexing the same _id with a fresh object does not warn", () => {
+            const warnSpy = vi
+                .spyOn(console, "warn")
+                .mockImplementation(() => {});
+            try {
+                const { result } = renderHook(() =>
+                    useCacheManager(CATEGORIES, "t1"),
+                );
+                const first = makeTask("abc", { seqId: "42" });
+                const second = makeTask("abc", { seqId: "42", title: "updated" });
+                act(() => result.current.putItems("tasks", [first]));
+                act(() => result.current.putItems("tasks", [second]));
+                // Same logical item (same _id) re-written with a new object
+                // reference must not be treated as a seqId collision.
+                expect(warnSpy).not.toHaveBeenCalled();
+                expect(result.current.getItem("tasks", "42")).toBe(second);
+            } finally {
+                warnSpy.mockRestore();
+            }
+        });
+
+        it("warns only on a genuine seqId collision (different _id)", () => {
+            const warnSpy = vi
+                .spyOn(console, "warn")
+                .mockImplementation(() => {});
+            try {
+                const { result } = renderHook(() =>
+                    useCacheManager(CATEGORIES, "t1"),
+                );
+                const first = makeTask("abc", { seqId: "42" });
+                const second = makeTask("xyz", { seqId: "42" });
+                act(() => result.current.putItems("tasks", [first]));
+                act(() => result.current.putItems("tasks", [second]));
+                expect(warnSpy).toHaveBeenCalledTimes(1);
+                expect(warnSpy.mock.calls[0][0]).toMatch(
+                    /seqId collision.*"abc".*"xyz".*"42"/,
+                );
+                // Last-write-wins — seqId slot now points at `second`.
+                expect(result.current.getItem("tasks", "42")).toBe(second);
+            } finally {
+                warnSpy.mockRestore();
+            }
+        });
+
         it("namespaces entries by category", () => {
             const { result } = renderHook(() =>
                 useCacheManager(CATEGORIES, "t1"),

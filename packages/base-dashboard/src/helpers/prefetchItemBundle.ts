@@ -1,3 +1,4 @@
+import { getByPath } from "@moix197/helpers";
 import type { BulkFetchFn, BulkFetchRequest } from "../hooks/useBulkFetch";
 
 // Collapses a hover-prefetch for one item (main item + all `showAtMain` /
@@ -14,19 +15,26 @@ import type { BulkFetchFn, BulkFetchRequest } from "../hooks/useBulkFetch";
 // The builders are wrapped in a single try/catch so a malformed config
 // (e.g. a getter that throws on `.forms`) short-circuits the entire call
 // — no partial bulk request is sent.
+//
+// Accepts the full list-row `item` object (not just `_id`) so that
+// `passedValue`-dependent related entries can be resolved at hover time
+// via `getByPath(item, r.passedValue)`. The list-row document is
+// structurally identical to the `parentItemData` the detail page will
+// compute filters against, so resolved values produce matching cache
+// keys. See `buildRelatedRequests` for the projection-coupling caveat.
 export function prefetchItemBundle(
     bulkFetch: BulkFetchFn,
-    options: { category: string; itemId: string; config: any },
+    options: { category: string; item: any; config: any },
 ): void {
-    const { category, itemId, config } = options;
+    const { category, item, config } = options;
 
-    if (!category || !itemId) return;
+    if (!category || !item?._id) return;
 
     let mainRequest: BulkFetchRequest;
     let relatedRequests: BulkFetchRequest[];
     try {
-        mainRequest = buildMainRequest(category, itemId);
-        relatedRequests = buildRelatedRequests(category, itemId, config);
+        mainRequest = buildMainRequest(category, item._id);
+        relatedRequests = buildRelatedRequests(category, item, config);
     } catch (error) {
         console.error("prefetchItemBundle: failed to build requests", error);
         return;
@@ -45,28 +53,47 @@ function buildMainRequest(
 // Note: `aditionalDataForFetching` is a codebase typo — read it verbatim.
 // Correcting it would silently break every config that uses the field.
 //
-// Entries with `passedValue` are skipped: their filter value is derived
-// from `parentItemData` at render time, which hover context cannot
-// resolve. Speculating a filter here would miss the cache on the detail
-// page anyway.
+// `passedValue` entries are resolved against the list-row `item` via
+// `getByPath`. The list row and the detail page's `parentItemData` are
+// the same document, so the resolved value matches the filter the detail
+// page will build in `useRelatedItemsData` — cache keys align.
+//
+// **Projection-coupling caveat:** this assumes list queries return every
+// field any `passedValue` references. Today that's true in this codebase
+// (list reads return full documents). If a category ever adds a list
+// projection that drops a `passedValue`-referenced field, `getByPath`
+// returns `undefined` and we SKIP the entry rather than fall back to
+// `item._id`. Falling back would produce a cache key that doesn't match
+// what the detail page computes from the full doc, wasting the request.
+// Missing a prefetch is strictly cheaper than a stored-but-never-read
+// cache entry.
 function buildRelatedRequests(
     category: string,
-    itemId: string,
+    item: any,
     config: any,
 ): BulkFetchRequest[] {
     const related = config?.[category]?.forms?.update?.related;
     if (!Array.isArray(related)) return [];
 
-    return related
-        .filter(
-            (r: any) =>
-                (r?.showAtMain || r?.showAtMainTop) && !r?.passedValue,
-        )
-        .map((r: any) => ({
+    const requests: BulkFetchRequest[] = [];
+    for (const r of related) {
+        if (!r?.showAtMain && !r?.showAtMainTop) continue;
+
+        let filterValue: any;
+        if (r.passedValue) {
+            filterValue = getByPath(item, r.passedValue);
+            if (filterValue == null || filterValue === "") continue;
+        } else {
+            filterValue = item._id;
+        }
+
+        requests.push({
             category: r.name,
             filters: {
-                [r.relatedValue]: itemId,
+                [r.relatedValue]: filterValue,
                 ...(r.aditionalDataForFetching || {}),
             },
-        }));
+        });
+    }
+    return requests;
 }

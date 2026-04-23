@@ -150,15 +150,15 @@ function QuickMenuWithIcons({
             (field: any) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
-    // Prefetch handler for edit button (main item + related items)
+    // Prefetch handler for edit button (main item + related items).
+    // Passes the full list-row `item` (not just `_id`) so
+    // `prefetchItemBundle` can resolve any `passedValue`-dependent
+    // related entries at hover time against the same document the
+    // detail page will use as `parentItemData`.
     // Note: Route prefetch (RSC payload) is now automatic in SolidButton
     const handleItemPrefetch = () => {
         if (!category || !item?._id) return;
-        prefetchItemBundle(bulkFetch, {
-            category,
-            itemId: item._id,
-            config,
-        });
+        prefetchItemBundle(bulkFetch, { category, item, config });
     };
 
     // Build array of all possible actions (excluding edit button)

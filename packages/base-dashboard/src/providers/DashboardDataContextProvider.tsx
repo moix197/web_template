@@ -35,6 +35,7 @@ import { useDataFetcher } from "../hooks/useDataFetcher";
 //   getSystemItems: (category: string, filters?: any) => Promise<any>;
 //   getAssignedItems: (category: string, filters?: any) => Promise<any>;
 //   getCachedData: (category: string, filter?: any) => any;
+//   getItem: (category: string, identifier: string) => any | undefined;
 //   updateFrontData: (category: string, id: string, data: any, isError: boolean) => void;
 //   attachItemToFrontData: (category: string, id: string, data: any, isError: boolean) => void;
 //   removeItemFromFrontData: (category: string, id: string, isError: boolean) => void;
@@ -148,6 +149,7 @@ function DashboardDataContainer({
             getSystemItems,
             getAssignedItems,
             getCachedData: cacheManager.getCachedData,
+            getItem: cacheManager.getItem,
             updateFrontData: cacheManager.updateFrontData,
             attachItemToFrontData: cacheManager.attachItemToFrontData,
             removeItemFromFrontData: cacheManager.removeItemFromFrontData,
@@ -161,6 +163,7 @@ function DashboardDataContainer({
             cacheManager.configObject,
             cacheManager.cacheVersion,
             cacheManager.getCachedData,
+            cacheManager.getItem,
             cacheManager.updateFrontData,
             cacheManager.attachItemToFrontData,
             cacheManager.removeItemFromFrontData,

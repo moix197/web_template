@@ -180,7 +180,10 @@ export function useCacheManager(
                     const seqKey = buildSeqIdKey(category, String(seqId));
                     if (process.env.NODE_ENV !== "production") {
                         const existing = itemIndexRef.current.get(seqKey);
-                        if (existing !== undefined && existing !== item) {
+                        if (
+                            existing !== undefined &&
+                            String(existing._id) !== String(item._id)
+                        ) {
                             console.warn(
                                 `[useCacheManager] seqId collision in "${category}": items "${existing?._id}" and "${item._id}" share seqId "${seqId}". Last-write-wins.`,
                             );
@@ -238,12 +241,37 @@ export function useCacheManager(
                 const idx = list.findIndex((it: any) => it._id == id);
                 if (idx === -1) return [...list];
                 const next = list.slice();
-                next[idx] = mergeObjects(next[idx], data);
+                const oldItem = next[idx];
+                const merged = mergeObjects(oldItem, data);
+                next[idx] = merged;
+                // Keep the item index in sync with the merged reference.
+                // If seqId changed (rare; defensive), drop the stale
+                // seqId slot before re-indexing so a lookup by the old
+                // seqId can no longer return this item. Mutating the
+                // index inside the updater is safe — it's an imperative
+                // side channel, same pattern as `dataByCategoryRef`
+                // above.
+                if (
+                    oldItem?.seqId != null &&
+                    oldItem.seqId !== "" &&
+                    oldItem.seqId !== merged?.seqId
+                ) {
+                    itemIndexRef.current.delete(
+                        buildSeqIdKey(category, String(oldItem.seqId)),
+                    );
+                }
+                putItems(category, [merged]);
                 return next;
             });
             incrementCacheVersion();
         },
-        [setCategoryData, updateFilteredCachesForItem, incrementCacheVersion],
+        [
+            setCategoryData,
+            updateFilteredCachesForItem,
+            incrementCacheVersion,
+            putItems,
+            buildSeqIdKey,
+        ],
     );
 
     const attachItemToFrontData = useCallback(
@@ -286,9 +314,29 @@ export function useCacheManager(
                 const list = curr || [];
                 return list.filter((item: any) => item._id !== id);
             });
+            // Drop the item from the identity index so the synchronous
+            // detail-page fast-path in `useDashboardData` does not serve
+            // the deleted record on its next effect re-fire (which the
+            // cacheVersion bump below will trigger). Look the existing
+            // entry up by `_id` first to recover the paired `seqId`
+            // slot — callers don't pass it.
+            if (category && id != null && id !== "") {
+                const idKey = buildIdKey(category, String(id));
+                const existing = itemIndexRef.current.get(idKey);
+                itemIndexRef.current.delete(idKey);
+                if (
+                    existing &&
+                    existing.seqId != null &&
+                    existing.seqId !== ""
+                ) {
+                    itemIndexRef.current.delete(
+                        buildSeqIdKey(category, String(existing.seqId)),
+                    );
+                }
+            }
             incrementCacheVersion();
         },
-        [setCategoryData, incrementCacheVersion],
+        [setCategoryData, incrementCacheVersion, buildIdKey, buildSeqIdKey],
     );
 
     // Returns the filtered-cache keys that were removed. The caller (provider)
@@ -317,6 +365,17 @@ export function useCacheManager(
     // state update to preserve batching semantics.
     const resetOnScopeChange = useCallback(
         (preserved: readonly string[]) => {
+            // Item-index keys are namespaced by `activeTenantId`, so a
+            // tenant switch can never produce a *false* cross-tenant
+            // hit. We still nuke the whole index here to (a) prevent
+            // unbounded memory growth across many tenant switches in a
+            // long-lived SPA session and (b) avoid serving a stale
+            // entry from a prior visit to a tenant before its list
+            // refetch repopulates the index. `dataByCategory` for
+            // preserved categories survives below; the first read will
+            // miss the index, fall through to the slice path, and
+            // re-index on the next fetcher write.
+            itemIndexRef.current.clear();
             filteredDataCacheRef.current.clear();
             const preserveSet = new Set(preserved);
             setDataByCategory((prev) => {

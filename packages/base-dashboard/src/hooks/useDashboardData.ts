@@ -95,6 +95,25 @@ export function useDashboardData(
             return;
         }
 
+        // Synchronous item-index hit. Bypasses the full-list fetch entirely
+        // when the item has been indexed by a prior hover prefetch or list
+        // fetch. Falls through to the async path on miss. Only applies when
+        // `individualItem` is a non-empty string — object filters are
+        // structurally different and continue to use the filter-slot cache
+        // via the existing client-side find.
+        if (
+            typeof individualItem === "string" &&
+            individualItem !== "" &&
+            !hasFilters &&
+            !hasSorting
+        ) {
+            const indexed = ctx.getItem(category, individualItem);
+            if (indexed !== undefined) {
+                setData(indexed);
+                return;
+            }
+        }
+
         let cancelled = false;
         const currentReq = ++reqIdRef.current;
 
@@ -119,6 +138,7 @@ export function useDashboardData(
     }, [
         category,
         ctx.getAllItems,
+        ctx.getItem,
         individualItem,
         JSON.stringify(individualFilter),
         JSON.stringify(filters),
