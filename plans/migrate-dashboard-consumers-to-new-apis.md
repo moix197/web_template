@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phases 7–9 pending
+**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phases 8–9 pending. Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -1074,11 +1074,13 @@ The code-reviewer agent green-lit the phase with no blocking issues — filter k
 
 ### Phase 8: Migrate status consumers — page-level
 
-**Risk:** low-medium — page-level sites are self-contained; a regression on one page does not affect others. The `[itemId]/[[...tab]]/page.tsx` redirect fix is the most consequential change: the redirect previously fired on both not-found AND fetch errors; after this fix it fires only on confirmed not-found after a successful fetch.
+**Scope narrowed 2026-04-24:** Sites 1 (`manage/page.tsx`) and 2 (`test-paypal-payment/page.tsx`) are **excluded from this phase** — both pages are not currently in use in the product (confirmed by orchestrator). Migrating them would churn dead surface and couple their revival to a `useCategoryStatus` migration that may drift by the time they're re-enabled. If either page is reactivated later, apply the same migration pattern as Site 3 at that time. Phase 8 therefore ships with **Site 3 only** (`[itemId]/[[...tab]]/page.tsx`).
+
+**Risk:** low-medium — the remaining site is self-contained; a regression does not affect other pages. The `[itemId]/[[...tab]]/page.tsx` redirect fix is the consequential change: the redirect previously fired on both not-found AND fetch errors; after this fix it fires only on confirmed not-found after a successful fetch.
 
 **What makes the redirect change risky:** the existing behavior is a silent redirect that discards the error context — users see a redirect instead of an error message. The new behavior is visible: on error, an error message renders. This is the correct behavior, but it is a visible user-facing change. Mitigation: test both paths manually (trigger a fetch error; confirm no redirect; trigger a not-found; confirm redirect still fires).
 
-**Success criteria:** All three page-level migration sites replace null-as-loading guards with `useCategoryStatus` phase checks; `[itemId]` page redirect only fires on `phase === "success"` + not-found; error states visible; all pages compile.
+**Success criteria:** Site 3 replaces its null-as-loading guard with a `useCategoryStatus` phase check; redirect only fires on `phase === "success"` + not-found; error state is visible (no silent redirect on network failure); page compiles.
 **Commit message:** `refactor(dashboard): migrate page-level loading guards to useCategoryStatus`
 
 **Phase dependency:** Phase 8 depends on Phase 2.
@@ -1087,8 +1089,8 @@ The code-reviewer agent green-lit the phase with no blocking issues — filter k
 
 | # | File | Category | Current guard | Notes |
 |---|---|---|---|---|
-| 1 | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | `system.merchantAccounts` | `paypalClientId` derived from null-safe chain — no explicit guard, component renders without PayPal when null | Replace: show loading indicator while `phase === "loading"`; show error banner if `phase === "error"`; render PayPal section only when `phase === "success"` and `paypalClientId` is present |
-| 2 | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | `system.plans`, `system.merchantAccounts` | `if (!testPlanId \|\| !testMerchantAccountId) return <LoadingTestData>` | Replace null guard with phase check for both categories; `phase === "error"` should show error state not the "Loading test data" banner |
+| ~~1~~ | ~~`apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx`~~ | ~~`system.merchantAccounts`~~ | **Excluded** — page not in active use (2026-04-24). | Re-apply the Site 3 migration pattern if/when this page is reactivated. |
+| ~~2~~ | ~~`apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx`~~ | ~~`system.plans`, `system.merchantAccounts`~~ | **Excluded** — page not in active use (2026-04-24). | Re-apply the Site 3 migration pattern if/when this page is reactivated. |
 | 3 | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | dynamic individual item category | `if (itemId && existingValues === null) router.push(...)` | Replace with status-phase guard: redirect ONLY on `phase === "success"` + `existingValues === null` |
 
 **Site 3 redirect fix detail:**
@@ -1124,14 +1126,12 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 
 | Action | File | Description |
 |---|---|---|
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/manage/page.tsx` | Add `useCategoryStatus("system.merchantAccounts")` call; replace implicit null-derived guard with phase check; add loading and error states |
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/test-paypal-payment/page.tsx` | Add `useCategoryStatus` for both `system.plans` and `system.merchantAccounts`; replace null guard; add error state |
 | modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | Add `useCategoryStatus` for the item category; update redirect `useEffect` to gate on `phase === "success"`; add error branch |
+
+(Sites 1 and 2 — `manage/page.tsx` and `test-paypal-payment/page.tsx` — were removed from the file-change list when this phase was narrowed on 2026-04-24. See the "Scope narrowed" note at the top of this phase.)
 
 **Steps:**
 
-- [ ] Migrate `manage/page.tsx` (site 1)
-- [ ] Migrate `test-paypal-payment/page.tsx` (site 2)
 - [ ] Migrate `[itemId]/[[...tab]]/page.tsx` (site 3) — update redirect `useEffect` carefully; add error branch
 - [ ] Run `npx tsc --noEmit` from repo root
 - [ ] Manual test for site 3:
@@ -1141,12 +1141,12 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 
 **Verification:**
 
-- [ ] All 3 sites use `useCategoryStatus`
-- [ ] No remaining `=== null` data-as-loading guards at the 3 audited lines
+- [ ] Site 3 uses `useCategoryStatus` (Sites 1 and 2 excluded — see scope note)
+- [ ] No remaining `=== null` data-as-loading guard at the Site 3 audited line
 - [ ] Site 3 redirect `useEffect` contains `itemStatus.phase === "success"` guard and `itemStatus.phase` is in the dep array
-- [ ] Error states render for all 3 sites
+- [ ] Error state renders for Site 3 on simulated `/api/getData` 500
 - [ ] `tsc --noEmit` passes
-- [ ] `useDashboardData` call count unchanged in all 3 files
+- [ ] `useDashboardData` call count unchanged in Site 3 file
 
 **Phase review:**
 

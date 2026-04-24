@@ -19,7 +19,11 @@ import { useDataFetcher } from "../hooks/useDataFetcher";
 // boundary; any consumer-visible change without explicit sign-off is a bug.
 //
 // DashboardDataContext value = {
-//   [category: string]: any;                  // dynamic spread of dataByCategory
+//   readonly [category: string]: unknown;     // runtime spread of dataByCategory; typed as
+//                                             // `unknown` (not `any`) so dynamic reads force
+//                                             // narrowing and the overall type no longer
+//                                             // structurally matches React's canary
+//                                             // `ServerContextJSONValue` overload
 //   system: Record<string, any>;              // system.* data (plans, merchantAccounts, ...)
 //   config: Record<string, any>;              // { [categoryName]: categoryConfig }
 //   isLoading: boolean;                       // derived from statusManager.isAnyLoading() since Phase 4

@@ -98,11 +98,19 @@ export default function TenantLayout({
     const currentCategory = params?.category as string;
     const currentItemId = params?.itemId as string;
 
-    // Get current item from dashboard context
+    // Get current item from the typed cache API. Using `getCachedData`
+    // rather than a dynamic `dashboardContext[currentCategory]` index read
+    // so this consumer no longer depends on the context's string index
+    // signature (the signature type is `unknown`, which correctly forces
+    // narrowing — we narrow via `Array.isArray` below).
+    const cachedCategoryItems =
+        currentCategory && dashboardContext
+            ? dashboardContext.getCachedData(currentCategory)
+            : null;
     const currentItem =
-        currentItemId && currentCategory && dashboardContext?.[currentCategory]
-            ? dashboardContext[currentCategory]?.find(
-                  (item: any) => item._id === currentItemId,
+        currentItemId && Array.isArray(cachedCategoryItems)
+            ? cachedCategoryItems.find(
+                  (item: any) => item?._id === currentItemId,
               )
             : null;
 

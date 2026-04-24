@@ -399,7 +399,7 @@ All types are exported from `@moix197/dashboard` (re-exported from `src/provider
 
 | Type | Purpose |
 |---|---|
-| `DashboardContextValue` | Snapshot of the value exposed by `DashboardDataContext.Provider`. Preserves the dynamic `[category: string]: any` index signature so existing consumers keep working unchanged. |
+| `DashboardContextValue` | Snapshot of the value exposed by `DashboardDataContext.Provider`. The dynamic per-category index signature is `readonly [category: string]: unknown` — **not** `any`. Two reasons: (a) the overall type no longer structurally matches React's canary `ServerContextJSONValue` union, which previously caused IDE `useContext` overload resolution to surface ghost "Property X does not exist on type 'ServerContextJSONValue'" diagnostics; (b) dynamic reads (`ctx[someCategory]`) now return `unknown`, forcing explicit narrowing (`Array.isArray(...)`) at the call site rather than silently returning `any`. Consumers that need a specific category's cached data should prefer the typed `getCachedData(category)` method — it is the only read path that remains fully typed. |
 | `FetchResult<T>` | Standard fetcher return shape: `{ data: T; metadata: { allowed: boolean } }`. |
 | `DashboardConfig` | Shape of the `config` prop passed to `DashboardDataContainer`: `{ categories, apiEndpoints? }`. |
 | `DashboardCategoryEntry` | Element type of `DashboardConfig.categories`: `{ name: string; config: any }`. |
