@@ -1119,17 +1119,23 @@ Verification of these patches:
 
 **Steps:**
 
-- [ ] Open `packages/base-dashboard/README.md`.
-- [ ] Locate or create a "Helpers / Available Methods" section (add after the hooks section if one does not exist).
-- [ ] Add an entry for `prefetchItemBundle`:
+- [x] Open `packages/base-dashboard/README.md`.
+- [x] Locate or create a "Helpers / Available Methods" section (add after the hooks section if one does not exist). *Added a new `### Helpers — prefetchItemBundle (hover-prefetch bundling)` section positioned between the consumer-side `bulkFetch` pre-warm section and the `useCategoryStatus` consumer-hook section, which is the most contextually appropriate spot (the helper is built on top of `bulkFetch`).*
+- [x] Add an entry for `prefetchItemBundle`:
   - **Location:** `packages/base-dashboard/src/helpers/prefetchItemBundle.ts`
-  - **Signature:** `prefetchItemBundle(bulkFetch: BulkFetchFn, options: { category: string; itemId: string; config: any }): void`
-  - **Purpose:** Collapses a hover-prefetch for one item (main item + all `showAtMain`/`showAtMainTop` related items) into a single `bulkFetch` POST instead of N parallel `getAllItems` calls.
+  - **Signature:** `prefetchItemBundle(bulkFetch: BulkFetchFn, options: { category: string; item: any; config: any }): void` *(the plan originally listed `itemId: string` but the signature evolved to `item: any` in Phase 3.6.5 — the README documents the actual current shape)*
+  - **Purpose:** Collapses a hover-prefetch for one item (main item + all `showAtMain`/`showAtMainTop` related items, including `passedValue`-resolved entries) into a single `bulkFetch` POST instead of N parallel `getAllItems` calls.
   - **Fire-and-forget:** the helper is synchronous from the caller's perspective. It does not return a Promise and must not be awaited. The `bulkFetch` Promise is intentionally discarded.
   - **`aditionalDataForFetching`:** the helper reads this field verbatim (codebase typo — do not correct it).
+  - **`passedValue` resolution and projection-coupling caveat:** documented inline (lifted forward from the Phase 3.6.5 comment block in the helper source).
+- [x] Also covers deferred documentation asks from prior phases:
+  - Phase 3.6.1 phase review: "append a short paragraph about `getItem`/`putItems` during Phase 4 execution" — added as a new `#### Item-identity-aware cache index (Phase 3.6)` subsection under the internal-hooks section. Covers keying, scoping, write-through, invalidation parity, consumer contract, and the seqId-collision rule.
+  - Updated the `useCacheManager` internal-hook bullet to list `putItems` / `getItem` in its exposed methods.
+  - Added two new bullets to "Current public exports" for `prefetchItemBundle` and `ctx.getItem`.
+  - Phase 3.5's plan-file note about documenting a "detail-page mount-warm pattern" is obsolete — that commit was reverted in Phase 3.6's design pivot to the item-identity-aware cache index, and the new index section supersedes that coverage.
 
 **Verification:**
-- [ ] README renders without broken markdown (preview locally or via `npx markdown-it`).
+- [x] README renders without broken markdown. Mechanical sanity-check: heading levels consistent with surrounding sections (`###`/`####` mirrored); triple-backtick code fences closed; cross-references (`ctx.getItem`, `useCacheManager`, `prefetchItemBundle`) are plain inline-code spans. Final line count: 412 (was 344). No markdown preview available in environment but the edits mirror the existing README style exactly.
 
 **Phase review:**
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
