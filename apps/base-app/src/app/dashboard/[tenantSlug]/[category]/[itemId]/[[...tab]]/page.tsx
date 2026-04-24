@@ -2,6 +2,7 @@
 import { useNotificationActions } from "@moix197/notifications";
 import { MainWithTabs } from "@moix197/dashboard";
 import {
+    AlertBanner,
     CategoryPageHeader,
     postCall,
     SectionNavigator,
@@ -15,7 +16,11 @@ import React, {
     useCallback,
     useMemo,
 } from "react";
-import { useDashboardData, useRelatedItemsData } from "@moix197/dashboard";
+import {
+    useDashboardData,
+    useRelatedItemsData,
+    useCategoryStatus,
+} from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useRouter } from "next/navigation";
@@ -40,6 +45,13 @@ function CategoryTabs() {
     // Load main item data
     useDashboardData(category, setExistingValues, itemId);
 
+    // Phase-aware status for the item category — used to disambiguate
+    // "fetch in flight" from "fetch completed and item is absent" so the
+    // redirect below only fires on confirmed not-found (never on error).
+    // `filters` is `null` to match the null/undefined filter pair the
+    // `useDashboardData` call above sends downstream (key: `category::tenant::none`).
+    const itemStatus = useCategoryStatus(category, null);
+
     // Get related items config
     const relatedItems = useMemo(
         () => config[category]?.forms?.update?.related || [],
@@ -63,17 +75,29 @@ function CategoryTabs() {
         visitedCategories: [],
     });
 
-    // Redirect if user loses access to this item
+    // Redirect if user loses access to this item.
+    // Phase guard: only redirect when the fetch has completed successfully
+    // AND the item is confirmed absent from the loaded array. Never redirect
+    // on error — a network failure should surface an error, not silently
+    // bounce the user out. `itemStatus.phase` is included in the dep array
+    // intentionally so the effect re-runs on the `idle → loading → success`
+    // transition and fires exactly once when the success state is reached.
     useEffect(() => {
-        // Only check after initial load (when we've attempted to fetch the item)
-        // If existingValues is null/empty and we have an itemId, user lost access
-        if (itemId && existingValues === null) {
+        if (!itemId) return;
+        if (itemStatus.phase === "success" && existingValues === null) {
             console.log(
                 `[Access Removed] Redirecting from ${category}/${itemId} - no access`,
             );
             router.push(`/dashboard/${tenantSlug}/${category}`);
         }
-    }, [existingValues, itemId, category, tenantSlug, router]);
+    }, [
+        itemStatus.phase,
+        existingValues,
+        itemId,
+        category,
+        tenantSlug,
+        router,
+    ]);
 
     // Redirect to canonical seqId URL when arriving via _id
     useEffect(() => {
@@ -170,6 +194,21 @@ function CategoryTabs() {
                 : [],
         [relatedItems, getRelatedItemsAndOrderByPosition],
     );
+
+    if (itemStatus.phase === "error") {
+        return (
+            <div>
+                <AlertBanner
+                    type="error"
+                    title="Unable to load item"
+                    description={
+                        itemStatus.error ||
+                        "An error occurred while loading this item. Please try refreshing the page."
+                    }
+                />
+            </div>
+        );
+    }
 
     return (
         <div>
