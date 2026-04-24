@@ -661,6 +661,8 @@ Report back with: findings (blocking vs. nits), any plan-file fields that need u
 | `plans/fix-usebulkfetch-inflight-dedup.md` | 3 | Promoted from draft to `Status: complete` |
 | `plans/fix-usebulkfetch-inflight-dedup.draft.md` | 3 | Deleted in same commit as promotion |
 
+**Downstream unlock (for traceability):** stabilizing `ctx.bulkFetch` identity in Phase 1 was the hard prerequisite for `plans/add-prefetch-item-bundle-helper.md` (landed 2026-04-23), which extends `bulkFetch` adoption from page-level pre-warm to hover-prefetch via the `prefetchItemBundle` helper. Without the latest-refs fix here, cache writes triggered by the hover POST would churn the callback identity and defeat the dedup on the very next render.
+
 ---
 
 ## Human Summary
