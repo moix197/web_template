@@ -2,9 +2,30 @@
  * Parses filter parameters from URL and extracts sorting configuration
  * Used by API routes to build MongoDB query and sort objects
  */
+import { buildDateWindowFilter } from "./buildDateWindowFilter";
+
 export interface ParsedFiltersAndSort {
     filterQuery: Record<string, any>;
     sortObject: Record<string, 1 | -1>;
+}
+
+/**
+ * Optional category opt-in for the `_dateFilter` reserved token.
+ *
+ * When provided AND the incoming filters carry `_dateFilter=upcoming|past`,
+ * `parseFiltersAndSort` injects a `$gte`/`$lt` window clause on `dateField`
+ * (merged via `$and` to avoid clobbering any existing user date-range filter
+ * on the same field) and — if and only if the user did not supply their own
+ * `_sort`/`_order` — injects a default sort on `dateField`
+ * (`asc` for "upcoming", `desc` for "past").
+ *
+ * If `upcomingConfig` is omitted, the `_dateFilter` token is still stripped
+ * from the resulting Mongo query, but no clause is injected. This keeps the
+ * helper safe for non-opted-in categories.
+ */
+export interface UpcomingConfig {
+    dateField: string;
+    excludeStatuses?: string[];
 }
 
 /**
@@ -15,7 +36,17 @@ export interface ParsedFiltersAndSort {
  * - "number" fields → numeric exact match
  * - text fields → regex partial match (default)
  *
+ * Reserved tokens (always stripped from the resulting Mongo query):
+ * - `_sort`, `_order` — sort configuration
+ * - `_fieldTypes` — type metadata
+ * - `_dateFilter` — `"upcoming"` / `"past"` window selector (see `upcomingConfig`)
+ *
  * @param filtersParam - JSON string from URL query parameters
+ * @param upcomingConfig - Optional category opt-in for the `_dateFilter` token.
+ *                         When present and the incoming filters carry a valid
+ *                         `_dateFilter`, a date-window clause is `$and`-merged
+ *                         into `filterQuery` and (unless the user supplied
+ *                         their own sort) a default sort is injected.
  * @returns Object with MongoDB filterQuery and sortObject
  *
  * @example
@@ -29,12 +60,23 @@ export interface ParsedFiltersAndSort {
  * const filters = '{"dueAt":"2025-01-21","_fieldTypes":{"dueAt":"date"}}';
  * const { filterQuery } = parseFiltersAndSort(filters);
  * // filterQuery: { dueAt: { $gte: Date("2025-01-21"), $lt: Date("2025-01-22") } }
+ *
+ * @example
+ * // Upcoming-window opt-in
+ * const filters = '{"_dateFilter":"upcoming"}';
+ * const { filterQuery, sortObject } = parseFiltersAndSort(filters, {
+ *     dateField: "eventDate",
+ *     excludeStatuses: ["cancelled", "completed"],
+ * });
+ * // filterQuery: { $and: [{ eventDate: { $gte: <now> }, status: { $nin: [...] } }] }
+ * // sortObject:  { eventDate: 1 }
  */
 export function parseFiltersAndSort(
-    filtersParam: string | undefined | null
+    filtersParam: string | undefined | null,
+    upcomingConfig?: UpcomingConfig
 ): ParsedFiltersAndSort {
-    let filterQuery: Record<string, any> = {};
-    let sortObject: Record<string, 1 | -1> = {};
+    const filterQuery: Record<string, any> = {};
+    const sortObject: Record<string, 1 | -1> = {};
 
     if (!filtersParam) {
         return { filterQuery, sortObject };
@@ -50,19 +92,30 @@ export function parseFiltersAndSort(
         // Extract sorting parameters (_sort and _order)
         const sortField = parsedFilters._sort;
         const sortOrder = parsedFilters._order;
+        const hasUserSort =
+            typeof sortField === "string" && sortField.length > 0;
 
-        if (sortField && typeof sortField === "string") {
+        if (hasUserSort) {
             // Build MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
             sortObject[sortField] = sortOrder === "desc" ? -1 : 1;
         }
 
-        // Build MongoDB query from filters (excluding metadata and sort parameters)
+        // Extract _dateFilter token. Always strip it from the resulting query;
+        // only act when the value strictly equals "upcoming" or "past".
+        const dateFilterRaw = parsedFilters._dateFilter;
+        const dateFilterMode: "upcoming" | "past" | undefined =
+            dateFilterRaw === "upcoming" || dateFilterRaw === "past"
+                ? dateFilterRaw
+                : undefined;
+
+        // Build MongoDB query from filters (excluding metadata, sort, and reserved tokens)
         Object.keys(parsedFilters).forEach((key) => {
-            // Skip metadata and sort parameters
+            // Skip metadata, sort, and reserved tokens — these must never reach the DB
             if (
                 key === "_sort" ||
                 key === "_order" ||
-                key === "_fieldTypes"
+                key === "_fieldTypes" ||
+                key === "_dateFilter"
             )
                 return;
 
@@ -128,9 +181,69 @@ export function parseFiltersAndSort(
                 }
             }
         });
+
+        // Apply _dateFilter after the main loop so the user's other clauses
+        // are already in place and we can $and-merge without clobbering them.
+        if (dateFilterMode) {
+            applyDateFilter(
+                filterQuery,
+                sortObject,
+                dateFilterMode,
+                upcomingConfig,
+                hasUserSort
+            );
+        }
     } catch (e) {
         console.warn("Invalid filters format:", e);
     }
 
     return { filterQuery, sortObject };
+}
+
+/**
+ * Mutates `filterQuery` and `sortObject` in place to apply the `_dateFilter`
+ * window. Private to this module; callers go through `parseFiltersAndSort`.
+ *
+ * Behavior:
+ * - `upcomingConfig === undefined` → category not opted in; silent no-op.
+ * - `upcomingConfig.dateField` missing or empty → misconfigured opt-in; warn and no-op.
+ * - Otherwise: build the date-window clause and `$and`-concatenate it onto
+ *   `filterQuery.$and` (never key-spread — a user may already have a clause
+ *   on the same `dateField` via `_fieldTypes: "date"`, and a key-level merge
+ *   would silently clobber one of them). Inject the default sort only when
+ *   the caller has no user-supplied `_sort`/`_order`.
+ */
+function applyDateFilter(
+    filterQuery: Record<string, any>,
+    sortObject: Record<string, 1 | -1>,
+    mode: "upcoming" | "past",
+    upcomingConfig: UpcomingConfig | undefined,
+    hasUserSort: boolean
+): void {
+    if (upcomingConfig === undefined) return;
+
+    const { dateField, excludeStatuses } = upcomingConfig;
+
+    if (typeof dateField !== "string" || dateField.length === 0) {
+        console.warn(
+            "_dateFilter received but upcomingConfig.dateField is missing or empty — ignoring"
+        );
+        return;
+    }
+
+    const clause = buildDateWindowFilter(
+        dateField,
+        mode,
+        new Date(),
+        excludeStatuses
+    );
+
+    const existingAnd = Array.isArray(filterQuery.$and)
+        ? filterQuery.$and
+        : [];
+    filterQuery.$and = [...existingAnd, clause];
+
+    if (!hasUserSort) {
+        sortObject[dateField] = mode === "upcoming" ? 1 : -1;
+    }
 }
