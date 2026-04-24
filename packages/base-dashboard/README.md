@@ -72,6 +72,8 @@ Current public exports:
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope
 - `useCategoryStatus(category, filters?, variant?)` — consumer hook that returns the current `CategoryStatus` (`idle | loading | success | error | invalidated`) for a category without requiring callers to construct cache keys or read `tenantId` manually
+- `prefetchItemBundle(bulkFetch, { category, item, config })` — fire-and-forget hover-prefetch helper that collapses a detail-page warm-up (main item + all `showAtMain` / `showAtMainTop` related entries, including `passedValue`-resolved ones) into a single `bulkFetch` POST. See the dedicated section below.
+- `ctx.getItem(category, identifier)` — synchronous item-identity read against the cache-manager's item index (keyed by `_id` or `seqId` within a `(tenantId, category)` namespace). Returns the cached item or `undefined`. Consumed by `useDashboardData`'s detail-page fast path so a hover-warmed item renders without any additional network request.
 
 ### Bulk fetch — `/api/getBulkData` + `useBulkFetch` (Phase 7)
 
@@ -191,6 +193,62 @@ useEffect(() => {
 
 **Assigned-variant exclusion:** `bulkFetch` does not support the `::assigned::` variant slot used by `getAssignedItems`. Any consumer that reads assigned-category data (e.g. `ctx.getAssignedItems(category, filters)`) must continue to call `getAssignedItems` directly — do not include assigned-variant fetches in the bulk request.
 
+### Helpers — `prefetchItemBundle` (hover-prefetch bundling)
+
+**Use when:** a list view needs a "hover to prefetch" affordance for a single item — the user hovers on a row, and the detail page's main item plus all of its `showAtMain` / `showAtMainTop` related entries need to land in the cache before the user actually clicks.
+
+**What it does:** collapses what would otherwise be N parallel `getAllItems` GETs (one for the main item + one per `showAtMain` / `showAtMainTop` related entry) into a single POST to `/api/getBulkData`. For a category with ~6 related items this turns 7 round-trips into 1. Results are written into the same cache slots the detail page reads from, so the subsequent navigation renders with zero additional network requests for those entries.
+
+**Signature:**
+
+```typescript
+import { prefetchItemBundle } from "@moix197/dashboard";
+
+prefetchItemBundle(
+    bulkFetch: BulkFetchFn,
+    options: { category: string; item: any; config: any },
+): void;
+```
+
+**Parameters:**
+
+- `bulkFetch` — the `ctx.bulkFetch` function read from `DashboardDataContext`. Stable-identity across cache mutations (`useCallback` with `[activeTenantId]`), so it is safe to capture in a hover handler without thrashing.
+- `options.category` — the list-row's config category (e.g. `"projects"`, `"weddings"`).
+- `options.item` — the **full list-row document**, not just `_id`. Used to (a) extract `_id` for the main-item request and (b) resolve `passedValue`-dependent related entries via `getByPath(item, r.passedValue)`.
+- `options.config` — the dashboard `config` object (also read from `ctx`). The helper walks `config[category].forms.update.related` to enumerate related entries.
+
+**Fire-and-forget semantics:**
+
+The helper returns `void`, not `Promise<void>`. **Do not await it.** Hover handlers are not `async` and callers must not convert them to `async` to "properly" await this helper. The underlying `bulkFetch` Promise is intentionally discarded — `bulkFetch` itself already swallows per-entry errors and resolves cleanly on transport failure, so there is nothing useful to await. If a malformed config crashes the internal request builders, the helper logs via `console.error` and returns without firing any request (no partial bulk POST).
+
+**`passedValue` resolution at hover time:**
+
+Related entries that declare a `passedValue` are resolved against the list-row `item` via `getByPath(item, r.passedValue)`. The list row and the detail page's `parentItemData` are the same document in this codebase, so the resolved filter value matches the filter the detail page will build in `useRelatedItemsData` — cache keys align and the detail page reads from the warm cache with zero additional network requests for those entries.
+
+**Projection-coupling caveat:** this assumes list queries return every field any `passedValue` references. If a category adds a list projection that drops a `passedValue`-referenced field, `getByPath` returns `undefined` (or empty string) and the helper **skips that entry** rather than falling back to `item._id`. Falling back would produce a cache key that doesn't match what the detail page computes from the full document, wasting the bulk slot. Missing a prefetch entry is strictly cheaper than a stored-but-never-read cache entry — the detail page still falls through to an individual `getAllItems` GET for the missed entry, no regression vs. not having the prefetch at all.
+
+**`aditionalDataForFetching`:** the helper reads this field verbatim from the config. The name is a codebase typo — **do not correct it.** Correcting it would silently break every config that uses the field.
+
+**Example callsite:**
+
+```typescript
+import { useContext } from "react";
+import { DashboardDataContext, prefetchItemBundle } from "@moix197/dashboard";
+
+function QuickMenu({ category, item }) {
+    const { bulkFetch, config } = useContext(DashboardDataContext);
+
+    const handleItemPrefetch = () => {
+        if (!category || !item?._id) return;
+        prefetchItemBundle(bulkFetch, { category, item, config });
+    };
+
+    return <button onMouseEnter={handleItemPrefetch} /* … */ />;
+}
+```
+
+**Current callsites:** `packages/base-dashboard/src/components/tabs/MainWithTabs.tsx` (`handleItemPrefetch` — tab-link hover) and `packages/base-ui/src/components/others/QuickMenuWithIcons.tsx` (`handleItemPrefetch` — edit-button hover). Cache writes also land in the item-identity-aware index described under `useCacheManager` below, so the detail page's synchronous `ctx.getItem` fast path reads them without firing any additional request.
+
 ### Consumer hook — `useCategoryStatus` (Phase 2 — migration plan)
 
 **Use when:** a consumer needs to disambiguate "loading" from "errored" for a category fetch, or gate UI on the fetch lifecycle phase (e.g. redirect only on `phase === "success"` + item-not-found, not on network error).
@@ -259,11 +317,22 @@ function useRelatedItemsData(
 
 Phases 3–5 extracted the cache, request-deduplication, per-category status, and scope/tenant primitives into four focused hooks used by the provider. Phase 8 adds `useDataFetcher`, which owns the three data fetchers and the preload-system-categories effect. All five are intentionally **not** exported from `@moix197/dashboard` — the context value is still the sole public contract.
 
-- `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` consumed by `useScopeManager`.
+- `useCacheManager(categories, activeTenantId)` — owns `dataByCategory`, `systemDataByCategory`, the filtered-cache `Map`, the item-identity index `Map` (Phase 3.6), `cacheVersion`, and the synchronous `dataByCategoryRef` mirror. Exposes `setCategoryData`, `setSystemCategoryData`, `setFilteredData` / `getFilteredData` / `hasFilteredData`, `getCachedData`, `putItems` / `getItem` (see "Item-identity-aware cache index" below), `updateFrontData`, `attachItemToFrontData`, `removeItemFromFrontData`, `updateFilteredCachesForItem`, `clearCategoryCache` (returns the list of cleared filtered-cache keys so the caller can also clear their inflight entries), and the scope-change helper `resetOnScopeChange(preserved)` consumed by `useScopeManager`.
 - `useInflightManager()` — owns the regular and system inflight `Map`s plus the per-category `lastReqId` counters used by the race-condition guards. Exposes `deduplicateOrRun(key, fn, scope?)`, `nextRequestId(category, scope?)`, `isCurrentRequest(category, id, scope?)`, `clearInflight(category?)` (resets `lastReqId` for the cleared category so the race-guard starts fresh), and `clearInflightKey(key)` for single-key eviction driven by `clearCategoryCache`. `clearInflightKey` is intentionally cross-scope — regular and system cache keys use distinct namespaces so a delete against the other map is a safe no-op.
 - `useCategoryStatusManager()` — owns the per-cache-key `Map<string, CategoryStatus>` that drives the context's `isLoading` and the additive `getCategoryStatus` consumer API. Exposes `getStatus(key)` (returns `{ phase: "idle" }` for unknown keys), `dispatch(key, action)` (applies the pure `getNextState` reducer — invalid transitions such as stale-reqId `FETCH_SUCCESS` or `FETCH_SUCCESS` against an `invalidated` phase are silently dropped), `isAnyLoading()`, and `resetAll()` (wipes the map — consumed by `useScopeManager`). `getNextState` is exported alongside the hook for pure-function testing. The consumer-facing `useCategoryStatus` hook above is the public counterpart — it reads from this manager via `ctx.getCategoryStatus` without exposing `buildCacheKey` or `tenantId` to callers.
 - `useScopeManager({ scopeKey, activeTenantId, userId, categoryNames, preserveCategories, cacheManager, statusManager, inflightManager, onTenantsReady? })` — owns scope-change cleanup and the `activeUserTenant` side-effect. On every `scopeKey` transition it runs three calls **in order**: (1) `inflightManager.clearInflight()` abandons all in-flight requests for the prior scope, (2) `cacheManager.resetOnScopeChange(preserveCategories)` drops non-preserved category data while preserving `users` / `tenants`, (3) `statusManager.resetAll()` resets the status map. Step (1) must run first — without it, a response for the old tenant can arrive after the switch and write data into the new tenant's cache (cross-tenant leak, not just a correctness issue). Returns `{ activeUserTenant }`; the hook fetches it from `/api/getData` whenever `userId + activeTenantId` change, dedupes same-pair rerenders via an internal ref, and clears the state when either input goes undefined. `onTenantsReady` fires once per `scopeKey` when the `tenants` category's data is present.
 - `useDataFetcher({ activeTenantId, preserveCategories, preloadSystemCategories, cacheManager, inflightManager, statusManager })` — owns the three data fetchers (`getAllItems`, `getSystemItems`, `getAssignedItems`) and the preload-system-categories effect that fires once per `preloadSystemCategories` change. Each fetcher delegates to an out-of-component helper (`fetchSystemCategory`, `runGetAllFetch`, `runAssignedFetch`) so the `useCallback` body stays declarative and the pure helpers can be unit-tested in isolation. Reads the stable `buildCacheKey` from `useCacheManager` so dedup keys match `useBulkFetch` exactly.
+
+#### Item-identity-aware cache index (Phase 3.6)
+
+`useCacheManager` maintains a second cache — an **item index** — alongside the filtered-cache `Map`. It exists so that a detail-page consumer can read a single item synchronously without walking a full list.
+
+- **Keying:** each indexed item lives under a composite string key of the form `${activeTenantId}::${category}::_id::${_id}` and, when present, `${activeTenantId}::${category}::seqId::${seqId}`. Both keys point to the same item reference, so `ctx.getItem(category, "<_id>")` and `ctx.getItem(category, "<seqId>")` return the identical object. The prefixes prevent collision when an `_id` string happens to look like another item's `seqId`.
+- **Scoping:** tenant + category + identifier is the full namespace. **System categories are not indexed** — they have no tenant scoping and no dashboard flow navigates them by identity. Cross-tenant leakage is impossible: the `activeTenantId` segment partitions the keyspace.
+- **Write-through:** the three fetcher write paths (`useDataFetcher.applyGetAllResponse`, `useDataFetcher.applyAssignedResponse`, `useBulkFetch.writeResultToCache`) all call `cacheManager.putItems(category, items)` after the primary list/filter cache write, so every server round-trip that returns tenant-scoped items populates the index. `putItems` also runs on `attachItemToFrontData` (create) and `updateFrontData` (update) — the index stays coherent with the mutation paths.
+- **Invalidation parity:** `removeItemFromFrontData` deletes both keys, `updateFrontData` re-indexes the merged item (and evicts the old `seqId` slot if `seqId` changed), `resetOnScopeChange` clears the entire index on tenant switch, and `clearCategoryCache` prefix-scans and drops the target category's entries only. A stale or deleted item cannot be served by `getItem`.
+- **Consumer contract:** `ctx.getItem(category, identifier)` is the public read; `putItems` is internal (write sites already hold the `cacheManager` reference directly). `useDashboardData` consults `getItem` synchronously before the async `getAllItems` path when `individualItem` is a non-empty string with no filters/sorting — on hit it calls `setData(item)` and skips the fetch; on miss it falls through to the existing full-list + client-side-find path, preserving the pre-3.6 behavior as defense-in-depth. `prefetchItemBundle` is the primary write driver for this fast path via hover-prefetch.
+- **Last-write-wins on `seqId` collision:** two items sharing a `seqId` within the same `(tenant, category)` is a data-integrity bug. In `NODE_ENV !== "production"` the collision is surfaced via `console.warn` (comparing by `_id` — re-indexing the same logical item with a fresh object from a refetch is NOT a collision); production stays silent. The later write overwrites the earlier one.
 
 #### Architecture — scope-change cleanup ordering
 
