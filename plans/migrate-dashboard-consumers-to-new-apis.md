@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phases 8–9 pending. Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
+**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phase 8 complete (commit `7224fda`, signed off 2026-04-24); Phase 9 pending. Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -1132,29 +1132,29 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 
 **Steps:**
 
-- [ ] Migrate `[itemId]/[[...tab]]/page.tsx` (site 3) — update redirect `useEffect` carefully; add error branch
-- [ ] Run `npx tsc --noEmit` from repo root
-- [ ] Manual test for site 3:
-  - Navigate to a valid item — confirm it loads normally
-  - Navigate to a non-existent `itemId` (after data loads) — confirm redirect to category page fires
-  - Temporarily return 500 from `/api/getData` — confirm error message renders instead of redirect
+- [x] Migrate `[itemId]/[[...tab]]/page.tsx` (site 3) — update redirect `useEffect` carefully; add error branch
+- [x] Run `npx tsc --noEmit` from repo root — zero errors in `apps/base-app`
+- [x] Manual test for site 3 (orchestrator confirmed 2026-04-24):
+  - Navigate to a valid item — loads normally
+  - Navigate to a non-existent `itemId` (after data loads) — redirect to category page fires
+  - `/api/getData` 500 — error message renders instead of redirect
 
 **Verification:**
 
-- [ ] Site 3 uses `useCategoryStatus` (Sites 1 and 2 excluded — see scope note)
-- [ ] No remaining `=== null` data-as-loading guard at the Site 3 audited line
-- [ ] Site 3 redirect `useEffect` contains `itemStatus.phase === "success"` guard and `itemStatus.phase` is in the dep array
-- [ ] Error state renders for Site 3 on simulated `/api/getData` 500
-- [ ] `tsc --noEmit` passes
-- [ ] `useDashboardData` call count unchanged in Site 3 file
+- [x] Site 3 uses `useCategoryStatus` (Sites 1 and 2 excluded — see scope note)
+- [x] No remaining `=== null` data-as-loading guard at the Site 3 audited line — the guard is now `itemStatus.phase === "success" && existingValues === null`
+- [x] Site 3 redirect `useEffect` contains `itemStatus.phase === "success"` guard and `itemStatus.phase` is in the dep array
+- [x] Error state renders for Site 3 on simulated `/api/getData` 500 — orchestrator-verified 2026-04-24
+- [x] `tsc --noEmit` passes in `apps/base-app`
+- [x] `useDashboardData` call count unchanged in Site 3 file — still 1 call
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: site 3 redirect logic — `phase` dep re-fire is intentional, error vs not-found disambiguation, no redirect on error)
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): migrate page-level loading guards to useCategoryStatus`
-- [ ] Phase marked complete
+- [x] Code-reviewer agent has verified this phase (focus: site 3 redirect logic — `phase` dep re-fire is intentional, error vs not-found disambiguation, no redirect on error). Reviewer verdict: clean, no blockers, no majors; two optional cosmetic nits (pre-existing `seqId` useEffect deps, single-child wrapper `<div>` around AlertBanner). Cache-key equality explicitly verified by the reviewer: both the `useDashboardData(category, setExistingValues, itemId)` fetch and `useCategoryStatus(category, null)` produce key `category::activeTenantId::none`.
+- [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — both nits were classified as out-of-scope/cosmetic and accepted as-is; no code edits required
+- [x] Orchestrator (user) has verified and approved this phase (2026-04-24)
+- [x] Changes committed: `refactor(dashboard): migrate page-level loading guards to useCategoryStatus` (commit `7224fda`, 2026-04-24)
+- [x] Phase marked complete
 
 ---
 
