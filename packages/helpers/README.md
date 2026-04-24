@@ -63,3 +63,85 @@ const query: Record<string, unknown> = { tenantId };
 query.$and = [...(query.$and as unknown[] ?? []), clause];
 await Model.find(query).sort({ eventDate: 1 });
 ```
+
+---
+
+### `filterParser.ts` — `parseFiltersAndSort`
+
+Parses the JSON `filters` query parameter sent by dashboard list pages and returns a MongoDB `filterQuery` + `sortObject` ready to hand to a model query. Recognized reserved tokens are stripped from the resulting query so they never reach the DB as raw field filters.
+
+#### Signature
+
+```ts
+export interface UpcomingConfig {
+    dateField: string;
+    excludeStatuses?: string[];
+}
+
+export interface ParsedFiltersAndSort {
+    filterQuery: Record<string, any>;
+    sortObject: Record<string, 1 | -1>;
+}
+
+export function parseFiltersAndSort(
+    filtersParam: string | undefined | null,
+    upcomingConfig?: UpcomingConfig
+): ParsedFiltersAndSort;
+```
+
+#### Reserved tokens
+
+| Token | Purpose | Always stripped from `filterQuery`? |
+|---|---|---|
+| `_sort` | Sort field name | yes |
+| `_order` | `"asc"` (default) / `"desc"` | yes |
+| `_fieldTypes` | Per-key type metadata (`"date"`, `"number"`, ...) used to switch the per-field comparison | yes |
+| `_dateFilter` | `"upcoming"` / `"past"` window selector — opt-in via `upcomingConfig` | yes |
+
+Any other unknown `_`-prefixed key is treated as a regular field filter.
+
+#### `_dateFilter` behavior
+
+When `upcomingConfig` is provided AND the incoming filters carry `_dateFilter` equal to `"upcoming"` or `"past"`, `parseFiltersAndSort` delegates to [`buildDateWindowFilter`](#builddatewindowfilterts--date-window-filter-builder):
+
+| Input | Resulting clause | Default sort injection |
+|---|---|---|
+| `_dateFilter: "upcoming"` + `dateField: "eventDate"` | `{ eventDate: { $gte: now } }` `$and`-merged into `filterQuery` | `{ eventDate: 1 }` (only if user has no `_sort`) |
+| `_dateFilter: "past"` + `dateField: "eventDate"` | `{ eventDate: { $lt: now } }` `$and`-merged into `filterQuery` | `{ eventDate: -1 }` (only if user has no `_sort`) |
+| `_dateFilter: "upcoming"` + `excludeStatuses: ["cancelled", "completed"]` | Adds `status: { $nin: [...] }` to the same clause object | unchanged |
+| `_dateFilter: "all"` / arbitrary string | Token stripped; no clause; no sort change | n/a |
+| `_dateFilter` present, `upcomingConfig` omitted | Token stripped; no clause (silent — category not opted in) | n/a |
+| `_dateFilter` present, `upcomingConfig.dateField` empty | Token stripped; no clause; **`console.warn`** (misconfigured opt-in) | n/a |
+
+The clause is merged via `$and` concatenation, **not** `Object.assign` / key-spread. This preserves any user-supplied filter on the same `dateField` (e.g. a date-range token via `_fieldTypes: "date"`) — the user's clause stays at the top level of `filterQuery` and the helper's clause is appended to `$and`.
+
+`now` is computed inside `parseFiltersAndSort` at call time via `new Date()`. Tests must pin the clock with `vi.useFakeTimers()` / `vi.setSystemTime(...)` to be deterministic.
+
+#### Sort precedence
+
+If the user supplied a `_sort` (and optionally `_order`) in the incoming filters, that sort wins. The `_dateFilter`-injected default sort is applied **only** when the user did not pin a sort. Both behaviors coexist with the date-window clause — the user's sort does not suppress the filter, only the default sort.
+
+#### Example
+
+```ts
+import { parseFiltersAndSort } from "@moix197/helpers";
+
+const filtersParam = JSON.stringify({
+    _dateFilter: "upcoming",
+    title: "wedding",
+});
+
+const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
+    dateField: "eventDate",
+    excludeStatuses: ["cancelled", "completed"],
+});
+// filterQuery:
+// {
+//   title: { $regex: "wedding", $options: "i" },
+//   $and: [{
+//     eventDate: { $gte: <now> },
+//     status: { $nin: ["cancelled", "completed"] },
+//   }],
+// }
+// sortObject: { eventDate: 1 }
+```

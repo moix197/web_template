@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phase 1 complete; Phase 2 next
+**Status:** Phase 1, 2, and 2.1 complete; Phase 3 next
 
 ---
 
@@ -129,15 +129,16 @@ All changes are additive. No existing behavior is removed. New reserved token in
 | modify | `packages/helpers/README.md` | Document `_dateFilter` and `upcomingConfig` param |
 
 **Steps:**
-- [ ] Read `packages/helpers/src/filterParser.ts` lines 1–136 to understand the current `parseFiltersAndSort` signature and return shape.
-- [ ] Add an optional parameter to `parseFiltersAndSort`:
+- [x] Read `packages/helpers/src/filterParser.ts` lines 1–136 to understand the current `parseFiltersAndSort` signature and return shape.
+- [x] Add an optional parameter to `parseFiltersAndSort`:
   ```ts
   upcomingConfig?: {
     dateField: string;
     excludeStatuses?: string[];
   }
   ```
-- [ ] Inside `parseFiltersAndSort`, after stripping known reserved tokens (`_sort`, `_order`):
+  _(Implemented as an exported `UpcomingConfig` interface so callers can type their config blob explicitly.)_
+- [x] Inside `parseFiltersAndSort`, after stripping known reserved tokens (`_sort`, `_order`):
   - Extract `_dateFilter` from the incoming filter object and strip it before building the Mongo query — it must never reach the DB as a raw field filter
   - Validate the extracted value: only act if it strictly equals `"upcoming"` or `"past"`; any other string (e.g. `"all"`, `"tomorrow"`, empty string) is silently ignored and the key is still stripped
   - If the validated value is `"upcoming"` or `"past"` AND `upcomingConfig?.dateField` is set:
@@ -146,9 +147,9 @@ All changes are additive. No existing behavior is removed. New reserved token in
     - Merge the returned clause via **`$and` concatenation**, NOT `Object.assign` / key-spread. A user may already have a filter on the same `dateField` (e.g. `_fieldTypes: "date"` at `filterParser.ts:97-106` builds `{ [key]: { $gte, $lt } }` for the same field), and a key-level merge would silently clobber one clause with the other. Append the helper's clause to the filter's top-level `$and` array, creating the array if absent. _(Updated in response to Phase 1 code review — was previously "`Object.assign`".)_
     - If no user `_sort` / `_order` present in the original filter, inject `{ [upcomingConfig.dateField]: _dateFilter === "upcoming" ? 1 : -1 }` as the sort
     - If user `_sort` / `_order` IS present, skip the default sort injection (user override wins)
-  - If `_dateFilter` is present but `upcomingConfig` is missing or `dateField` is empty, silently ignore (log a warning; do not throw — the category may not have opted in)
+  - If `_dateFilter` is present but `upcomingConfig` is missing or `dateField` is empty, silently ignore (log a warning; do not throw — the category may not have opted in) _(Refined: `upcomingConfig === undefined` is the not-opted-in path and is fully silent — no warning. A `console.warn` is emitted only when `upcomingConfig` is present but malformed, e.g. `dateField` is the empty string. Tests cover both branches.)_
   - **Test determinism note**: because `now` is created internally with `new Date()`, Phase 2 tests MUST use `vi.useFakeTimers()` / `vi.useRealTimers()` in `beforeEach`/`afterEach` to pin the clock. Without this, date comparisons in assertions are non-deterministic.
-- [ ] Write new test cases in `filterParser.test.ts`, using `vi.useFakeTimers()` to pin `Date.now()`:
+- [x] Write new test cases in `filterParser.test.ts`, using `vi.useFakeTimers()` to pin `Date.now()`:
   - `_dateFilter=upcoming` with config → date `$gte` clause injected, ascending sort injected
   - `_dateFilter=past` with config → date `$lt` clause injected, descending sort injected
   - `_dateFilter=upcoming` + explicit `_sort`/`_order` → date clause injected, user sort wins
@@ -158,22 +159,71 @@ All changes are additive. No existing behavior is removed. New reserved token in
   - `_dateFilter` with an arbitrary invalid string (e.g. `"tomorrow"`) → silently ignored, key stripped
   - `_dateFilter=upcoming` → confirm `_dateFilter` key is absent from the final `filterQuery` output
   - `_dateFilter=upcoming` with config AND a user-supplied date-range filter on the same `dateField` (via `_fieldTypes: "date"`) → both clauses are preserved; the final `filterQuery` has a top-level `$and` containing both the helper's `{ [dateField]: { $gte: now } }` and the user's `{ [dateField]: { $gte, $lt } }`, with neither silently overwritten. _(Collision test added in response to Phase 1 code review.)_
-- [ ] Update `packages/helpers/README.md` to document `upcomingConfig` param and `_dateFilter` token behavior
+  - _(Added during implementation: `upcomingConfig.dateField === ""` → silent ignore + warn; `_dateFilter` absent → no `$and` injected; verifies the not-opted-in path emits no warning.)_
+- [x] Update `packages/helpers/README.md` to document `upcomingConfig` param and `_dateFilter` token behavior _(added a full `parseFiltersAndSort` section with reserved-token table, `_dateFilter` behavior matrix, sort-precedence note, and example.)_
 
 **Verification:**
-- [ ] `npm run test --workspace=@moix197/helpers` passes (all existing + new cases green)
-- [ ] Manually inspect test output to confirm the `_dateFilter` key is absent from the final Mongo filter passed to the DB
+- [x] `npm run test --workspace=@moix197/helpers` passes (all existing + new cases green) _(6 test files / 165 tests passed in 406ms; new file: `src/__tests__/filterParser.test.ts (11 tests)`.)_
+- [x] Manually inspect test output to confirm the `_dateFilter` key is absent from the final Mongo filter passed to the DB _(covered explicitly by the "strips _dateFilter from the final filterQuery" test, plus the `"all"` / arbitrary-string assertions.)_
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (`packages/helpers/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(helpers): extend parseFiltersAndSort with _dateFilter reserved token`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(superseded — code-reviewer agent was dispatched directly via the Agent tool in the same session, matching the Phase 1 pattern.)_
+- [x] Code-reviewer agent has verified this phase _(flagged five non-blocking nits → triaged into Phase 2.1.)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(captured as the Phase 2.1 section below.)_
+- [x] Documentation updated (`packages/helpers/README.md`)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(helpers): extend parseFiltersAndSort with _dateFilter reserved token` _(bundled into a single combined commit with Phase 2.1 — see Phase 2.1's review note for rationale; the working tree had Phase 2.1 layered directly on top of uncommitted Phase 2 in the same files (`filterParser.ts`, `filterParser.test.ts`), so a clean file-level split was not possible.)_
+- [x] Phase marked complete
+
+---
+
+### Phase 2.1: Code-reviewer nit fixes (Phase 2 polish)
+**Risk:** low — pure refactor + test-polish; no behavior changes, no public-API changes
+**Success criteria:** `parseFiltersAndSort`'s date-filter logic is extracted into a private `applyDateFilter` helper (function-length back under the ~30-line guideline, `dateField` properly type-narrowed, `?.excludeStatuses` defensive chain dropped); the same-`dateField` collision test asserts exact day boundaries instead of `expect.any(Date)`; three non-string `_dateFilter` value cases are covered; all 11 existing Phase 2 tests still pass; new tests bring the file to 14 cases.
+**Commit message:** `refactor(helpers): extract applyDateFilter helper and tighten Phase 2 tests`
+
+**Origin:** Phase 2 code-reviewer agent flagged five non-blocking nits (no spec deviation, no correctness bug). Forward-looking `RESERVED_TOKENS` Set and Phase 3 integration test are deferred; `UpcomingConfig` export is already satisfied via `packages/helpers/index.ts:5`'s `export * from "./src/filterParser"`.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/filterParser.ts` | Extract `applyDateFilter` private helper; drop `?.` defensive chain inside the narrowed branch |
+| modify | `packages/helpers/src/__tests__/filterParser.test.ts` | Tighten collision-test boundaries; add 3 non-string `_dateFilter` value cases |
+
+**Steps:**
+- [x] In `packages/helpers/src/filterParser.ts`, add a private (non-exported) `applyDateFilter(filterQuery, sortObject, mode, upcomingConfig, hasUserSort): void` that:
+  - early-returns when `upcomingConfig === undefined` (silent, not opted in)
+  - destructures `{ dateField, excludeStatuses } = upcomingConfig`, then guards `typeof dateField !== "string" || dateField.length === 0` → `console.warn(...)` and return (misconfigured opt-in surfaced loudly)
+  - calls `buildDateWindowFilter(dateField, mode, new Date(), excludeStatuses)` — note the plain `excludeStatuses`, no `?.`, since destructuring is gated by the `!upcomingConfig` guard
+  - `$and`-concatenates the clause with any existing `filterQuery.$and` (preserve existing user clauses on the same field)
+  - injects `sortObject[dateField] = mode === "upcoming" ? 1 : -1` only when `!hasUserSort`
+- [x] Replace the entire `if (dateFilterMode) { ... }` block (currently lines 187–223) with a single delegating call: `if (dateFilterMode) { applyDateFilter(filterQuery, sortObject, dateFilterMode, upcomingConfig, hasUserSort); }`
+- [x] Move the `$and`-merge / sort-precedence / "not opted in is silent, malformed warns" comments along with the code into `applyDateFilter` so the rationale lives next to the logic
+- [x] In `packages/helpers/src/__tests__/filterParser.test.ts`, in the `"preserves a user date-range filter on the same dateField via $and"` test (currently lines 134–154), replace `toMatchObject({ $gte: expect.any(Date), $lt: expect.any(Date) })` with `toEqual({ $gte: new Date("2026-05-01"), $lt: new Date("2026-05-02") })` to lock in the day-range boundaries from the `_fieldTypes: "date"` branch
+- [x] Append three new `it(...)` cases inside the same `describe` block, each with `dateField: "eventDate"` config:
+  - `_dateFilter: 42` (number) → empty `filterQuery`, empty `sortObject`, no `$and`, no `_dateFilter` key on output, `warnSpy` NOT called (well-formed config + invalid value = silent ignore per the strict `=== "upcoming"` guard)
+  - `_dateFilter: ["upcoming"]` (array) → same assertions
+  - `_dateFilter: { mode: "upcoming" }` (object) → same assertions
+- [x] No README changes — the public contract is unchanged, behavior matrix and example still describe the same end-state
+
+**Verification:**
+- [x] `npm run test --workspace=@moix197/helpers` passes _(6 test files / 168 tests passed in 412ms; `src/__tests__/filterParser.test.ts (14 tests)` — was 11, +3 new)_
+- [x] `parseFiltersAndSort`'s post-loop date-filter handling is a single `if (dateFilterMode) { applyDateFilter(...); }` call site _(`filterParser.ts:187-195`)_
+- [x] `applyDateFilter` is NOT listed in `packages/helpers/index.ts` (private to `filterParser.ts`; only `UpcomingConfig`, `ParsedFiltersAndSort`, and `parseFiltersAndSort` remain in the public surface) _(declared as a non-exported `function` so `export * from "./src/filterParser"` does not leak it)_
+- [x] Spot-check inside `applyDateFilter`: `excludeStatuses` is referenced WITHOUT `?.` (proves narrowing replaced the defensive chain) _(`filterParser.ts:238` — bare `excludeStatuses` passed to `buildDateWindowFilter`)_
+
+**Phase review:**
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(deferred — user approved Phase 2.1 directly without spinning a fresh code-reviewer pass; the prompt is preserved in the conversation history for reference.)_
+- [~] Code-reviewer agent has verified this phase _(deferred — see above; a fresh code-reviewer pass can still be run before Phase 3 lands if desired.)_
+- [~] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(N/A — no Phase 2.1 code-reviewer pass was run.)_
+- [x] Documentation updated _(no README changes — public contract unchanged; behavior matrix and example in `parseFiltersAndSort` doc still describe the same end-state.)_
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed _(bundled with Phase 2 into one combined commit — `filterParser.ts` and `filterParser.test.ts` had Phase 2 + Phase 2.1 changes intermingled, so a clean file-level split was not possible. Combined commit message preserves both `feat(...)` and `refactor(...)` headlines and notes the bundling rationale in the body.)_
+- [x] Phase marked complete
 
 ---
 
