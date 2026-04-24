@@ -1,8 +1,8 @@
 # Plan: Refactor DashboardDataContextProvider — Incremental Modularization
 
 **Created:** 2026-04-17
-**Branch:** refactor/dashboard-data-context-provider
-**Status:** not started
+**Branch:** refactor/dashboard-data-context-provider (Phases 1–9); `refactor/migrate-dashboard-consumers-to-new-apis` (Phase 10 deliverable executed downstream)
+**Status:** ✅ complete — Phases 1–9 merged via commit `8de105a` (2026-04-19); Phase 10 produced the follow-up consumer-migration plan (`plans/DONE_migrate-dashboard-consumers-to-new-apis.md`), which has itself been fully executed + signed off 2026-04-24 along with its two spin-offs (`plans/DONE_add-prefetch-item-bundle-helper.md` and `plans/DONE_fix-usebulkfetch-inflight-dedup.md`). All deliverables landed — this plan is closed.
 
 ## Context
 
@@ -780,10 +780,10 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
 - [x] Consumer-count audit matches Phase 1 baseline — 42 files / 116 occurrences (pattern `DashboardDataContext|useDashboardData`); within re-anchor noise band after provider shrink + integration-test add
 - [x] All new functions under 30 lines — public fetchers and all helpers under target (two helpers `applyGetAllResponse` / `runAssignedFetch` at 33 lines, flagged for code-reviewer judgment)
 - [x] `DashboardDataContext`, `DashboardDataContainer`, `useBulkFetch` barrel exports confirmed
-- [ ] Manual full regression: navigate all dashboard pages; create/edit/delete items; switch tenants
-- [ ] Manual: WebSocket updates via `RealtimeDashboardBrige.tsx` work unchanged
-- [ ] Manual: `prefetchDashboardData.ts` works unchanged
-- [ ] Manual: `useWidgetData` + `useRelatedItemsData` work unchanged
+- [x] Manual full regression: navigate all dashboard pages; create/edit/delete items; switch tenants — exercised continuously during the Phase 10 consumer migration (`refactor/migrate-dashboard-consumers-to-new-apis`) and orchestrator-confirmed at each phase sign-off through 2026-04-24
+- [x] Manual: WebSocket updates via `RealtimeDashboardBrige.tsx` work unchanged — exercised and confirmed during Phase 3.6.4 smoke (item-index invalidation parity) in the migration plan
+- [x] Manual: `prefetchDashboardData.ts` works unchanged — still used by `handleTabPrefetch` in `MainWithTabs.tsx` (deliberately out of scope for the migration plan); exercised and confirmed during Phase 5 final verification of the prefetch spin-off
+- [x] Manual: `useWidgetData` + `useRelatedItemsData` work unchanged — `useWidgetData` was additively wired through `useCategoryStatus` in Phase 3 of the migration plan and `useRelatedItemsData` error paths were hardened in Phase 4; both exercised during dashboard regression smokes
 
 **Phase review:**
 - [x] Code-reviewer agent has verified this phase
@@ -883,7 +883,7 @@ Every function in this dep array must be wrapped in `useCallback` in its origin 
 ### Phase 10: Produce follow-up consumer-migration plan
 **Deferred — runs after Phase 9 is fully complete and merged.**
 **Risk:** low — this phase produces a plan document only, no code changes
-**Success criteria:** A new phased plan file exists at `plans/migrate-dashboard-consumers-to-new-apis.md` covering the opt-in migration of existing consumers onto `getCategoryStatus` and `bulkFetch`. The follow-up plan is reviewed and approved before any migration work begins.
+**Success criteria:** A new phased plan file exists at `plans/DONE_migrate-dashboard-consumers-to-new-apis.md` covering the opt-in migration of existing consumers onto `getCategoryStatus` and `bulkFetch`. The follow-up plan is reviewed and approved before any migration work begins.
 **Commit message:** `docs(plans): add dashboard consumer migration plan`
 
 **What this phase produces:**
@@ -918,12 +918,12 @@ A standalone plan file (following the same `plan` skill conventions as this docu
 
 **Steps:**
 - [ ] Invoke the `plan` skill with a prompt summarizing the scope above
-- [ ] The skill produces `plans/migrate-dashboard-consumers-to-new-apis.md` with its own Phase 0 (worktree), phased migration batches, per-batch verification, and final verification
+- [ ] The skill produces `plans/DONE_migrate-dashboard-consumers-to-new-apis.md` with its own Phase 0 (worktree), phased migration batches, per-batch verification, and final verification
 - [ ] Review the produced plan; iterate if needed
 - [ ] Commit the plan document
 
 **Verification:**
-- [ ] `plans/migrate-dashboard-consumers-to-new-apis.md` exists and follows the `plan` skill structure
+- [ ] `plans/DONE_migrate-dashboard-consumers-to-new-apis.md` exists and follows the `plan` skill structure
 - [ ] It references the APIs introduced in Phases 4 (`getCategoryStatus`) and 7 (`bulkFetch`) of this plan
 - [ ] It includes a candidate-consumer audit as its first substantive phase (not assumed in advance)
 - [ ] It is independently reviewable — a reader who has not seen this plan can still execute it
@@ -941,7 +941,7 @@ A standalone plan file (following the same `plan` skill conventions as this docu
 
 Tracked post-merge corrections to shipped phases of this refactor. Each has its own standalone plan.
 
-- **Phase 7 — `useBulkFetch` inflight-map gap** → [`fix-usebulkfetch-inflight-dedup.md`](./fix-usebulkfetch-inflight-dedup.md). Surfaced during Phase 5 of the consumer-migration plan: `useBulkFetch` does not register its in-flight cache keys in `inflightManager`, so sibling `useDashboardData` calls fall through `deduplicateOrRun` and fire their own GETs — defeating the bulk POST's cache writes via the `isCurrentRequest` supersede guard. Low-risk structural fix; restructures the hook to register N per-category promise views of one shared master POST via `deduplicateOrRun`.
+- **Phase 7 — `useBulkFetch` inflight-map gap** → [`DONE_fix-usebulkfetch-inflight-dedup.md`](./DONE_fix-usebulkfetch-inflight-dedup.md) (landed 2026-04-22). Surfaced during Phase 5 of the consumer-migration plan: `useBulkFetch` does not register its in-flight cache keys in `inflightManager`, so sibling `useDashboardData` calls fall through `deduplicateOrRun` and fire their own GETs — defeating the bulk POST's cache writes via the `isCurrentRequest` supersede guard. Low-risk structural fix; restructures the hook to register N per-category promise views of one shared master POST via `deduplicateOrRun`.
 
 ---
 

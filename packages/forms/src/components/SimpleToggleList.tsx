@@ -58,7 +58,7 @@ function SimpleToggleList({
                     migration needed. `availableValues` initializes to `[]`
                     (never null) and an empty list is a valid terminal render —
                     show nothing. See Design Decision 6 of
-                    plans/migrate-dashboard-consumers-to-new-apis.md. */}
+                    plans/DONE_migrate-dashboard-consumers-to-new-apis.md. */}
                 {availableValues?.length > 0 &&
                     availableValues.map((item, index) => {
                         return (
