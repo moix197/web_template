@@ -99,7 +99,7 @@ const CategoryPage = () => {
     const searchParams = useSearchParams();
     const router = useRouter();
 
-    const { config, isLoading, activeUserTenant, ...ctx } =
+    const { config, isLoading, activeUserTenant, bulkFetch, ...ctx } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
@@ -355,7 +355,7 @@ const CategoryPage = () => {
     // instead of firing their own GETs. Main category is included only when
     // the current render produces an unfiltered key that matches the bulk
     // request — otherwise the cache key differs and the pre-warm would be a
-    // miss. ctx.bulkFetch is a no-op for already-cached or in-flight keys, so
+    // miss. bulkFetch is a no-op for already-cached or in-flight keys, so
     // re-running this effect on filter/view changes is safe. Pre-warm is lost
     // on tenant switch (stale reqId guard drops the result); child hooks
     // repopulate individually on the new tenant.
@@ -376,9 +376,9 @@ const CategoryPage = () => {
             requests.push({ category });
         }
         if (requests.length === 0) return;
-        ctx.bulkFetch(requests);
+        bulkFetch(requests);
     }, [
-        ctx.bulkFetch,
+        bulkFetch,
         cat0,
         cat1,
         cat2,
