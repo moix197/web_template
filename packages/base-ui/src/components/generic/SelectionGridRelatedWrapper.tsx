@@ -167,7 +167,7 @@ export function SelectionGridRelatedWrapper({
 
     // Use useDashboardData instead of fetch for options
     // Supports both "system.plans" and "plans" patterns
-    useDashboardData(componentProps.optionsCategory, setOptions);
+    useDashboardData(componentProps.optionsCategory, setOptions, false, null);
 
     // Use useDashboardData for extra data with filters
     useDashboardData(

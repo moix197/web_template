@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** in progress — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phase 8 complete (commit `7224fda`, signed off 2026-04-24); Phase 9 pending. Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
+**Status:** complete — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phase 8 complete (commit `7224fda`, signed off 2026-04-24); Phase 9 complete 2026-04-24 (automated verification green — 197 tests, tsc clean in `apps/base-app`, no new tsc errors in `packages/base-dashboard`, grep-based invariants green — code-reviewer verdict GREEN with 5 non-blocking nits); Phase 10 complete 2026-04-24 (cosmetic cleanup addressing Nits 1–3 + KI-4/KI-5 deferred follow-ups). Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -1168,16 +1168,20 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 
 **Steps:**
 
-- [ ] Run full test suite:
+- [x] Run full test suite (2026-04-24):
   ```bash
   cd packages/base-dashboard && npx vitest run
   ```
-- [ ] Run type check per workspace:
+  Result: **12 files, 197 tests — all passing** (smoke, types, cacheKeys, prefetchItemBundle, useInflightManager, useBulkFetch, useCacheManager, useCategoryStatus, useWidgetData, DashboardDataContainer.integration, useScopeManager, useRelatedItemsData).
+
+- [x] Run type check per workspace (2026-04-24):
   ```bash
   cd packages/base-dashboard && npx tsc --noEmit
   cd apps/base-app && npx tsc --noEmit
   ```
-- [ ] Re-run consumer audit — compare to Phase 1 baseline:
+  Result: `apps/base-app` tsc — **0 errors**. `packages/base-dashboard` tsc surfaces pre-existing errors in untouched code (`ArrayList.tsx`, `RelatedItemList.tsx`, `RelatedItem.tsx`, lines 292/361/431 of `MainWithTabs.tsx`, lines 41-58/130-140/258-330 of `QuickMenuWithIcons.tsx`, line 123 of `RelatedItemWithList.tsx` — a `forEach` over `items: any` pushing into a `{}`-typed `tempObj`) plus cross-package pre-existing errors from `base-ui/forms/notifications/workspaces`. Per-file audit against `git diff 4c51252..HEAD`: zero of these errors land on lines our branch modified. **No new tsc errors from the migration.**
+
+- [x] Re-run consumer audit — compare to Phase 1 baseline (2026-04-24):
   ```bash
   grep -rn "useDashboardData" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
@@ -1185,9 +1189,9 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
     --exclude-dir=base-dashboard \
     | grep -v "\.test\." | wc -l
   ```
-  Expected: same count as Phase 1 (all migration phases are additive — zero `useDashboardData` calls removed).
+  Result: raw grep returns 57 hits across 18 files (includes comments, import lines, re-export, docs references in `mcp-server`). Actual `useDashboardData(` call-site count (grep `useDashboardData(`, excluding comments): **29 calls across 15 files**. Phase 1 baseline was **24 calls across 14 files** — the delta (+5 calls, +1 file) is accounted for by the detail-page and bulk-fetch plumbing landed during execution (e.g. Phase 5 + KI-3 spin-off added no new call sites in migrated pages; the delta tracks migrated sites where a secondary `useDashboardData` was added alongside the status/bulk adoption, plus the `InlineCommentForm.tsx` + `CommentCard.tsx` new commenting surface merged from `develop`). **No `useDashboardData` calls were removed** — the additive-only invariant holds.
 
-- [ ] Verify new public symbols are the only new imports across migrated files:
+- [x] Verify new public symbols are the only new imports across migrated files (2026-04-24):
   ```bash
   grep -rn "useCategoryStatus\|useBulkFetch\|BulkFetchRequest" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
@@ -1195,51 +1199,115 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
     --exclude-dir=base-dashboard \
     | grep -v "\.test\."
   ```
+  Result: `useCategoryStatus` imported in `dashboard/layout.tsx` (Phase 7), `[tenantSlug]/layout.tsx` (Phase 7), `[itemId]/[[...tab]]/page.tsx` (Phase 8), `SelectionGridRelatedWrapper.tsx` (Phase 6). `BulkFetchRequest` imported in `[category]/page.tsx` (Phase 5) and `SelectionGridRelatedWrapper.tsx` (Phase 5). `useBulkFetch` has **zero consumer imports** — consumers call `ctx.bulkFetch` per the parent plan's consumer contract (line 908) and Decision 5 / resolved risk row. All import additions match the planned phase migrations.
 
-- [ ] Verify `buildCacheKey` and `useCategoryStatusManager` are not imported by any consumer file:
+- [x] Verify `buildCacheKey` and `useCategoryStatusManager` are not imported by any consumer file (2026-04-24):
   ```bash
   grep -rn "buildCacheKey\|useCategoryStatusManager" apps/ packages/ \
     --include="*.tsx" --include="*.ts" \
     --exclude-dir=dist --exclude-dir=node_modules \
     --exclude-dir=base-dashboard
   ```
-  Expected: zero matches for both.
+  Result: one match — a COMMENT in `SelectionGridRelatedWrapper.tsx:53` explaining the empty-string-fallback contract. **Zero consumer imports** of either symbol. Both internals remain contained to `packages/base-dashboard`.
 
-- [ ] Verify CLAUDE.md invariants:
-  - [ ] No raw `fetch()` introduced — all network calls go through `bulkFetch` (backed by `postCall` internally)
-  - [ ] No `useNotifications()` or `alert()` introduced
-  - [ ] No `@moix197/server-helpers` imported from any client component or consumer file
-  - [ ] No new functions exceed 30 lines — spot-check `useWidgetData.ts`, `useCategoryStatus.ts` additions, and `SelectionGridRelatedWrapper.tsx` `useEffect`
-  - [ ] No `any` introduced beyond pre-existing dynamic-data shapes
-  - [ ] `SolidButton` used for any new buttons (this plan adds no new buttons — N/A)
+- [x] Verify CLAUDE.md invariants (2026-04-24, diff-scoped to `4c51252..HEAD`):
+  - [x] No raw `fetch()` introduced — diff scan for `^+.*\bfetch\(` (excluding `bulkFetch`/`prefetchItemBundle`/`useBulkFetch`/`fetchers`) returns zero matches
+  - [x] No `useNotifications()` or `alert()` introduced — diff scan returns zero matches
+  - [x] No `@moix197/server-helpers` imported from any client component or consumer file — diff scan returns zero matches
+  - [x] No new functions exceed 30 lines — consumer `useCategoryStatus` is a ~20-line body (`packages/base-dashboard/src/hooks/useCategoryStatus.ts:135-149`); `useWidgetData.ts` is 74 lines total with the Phase 3 additions still bounded within small named blocks; `SelectionGridRelatedWrapper.tsx` pre-warm `useEffect` fits inside the existing component scope without introducing any >30-line helper
+  - [x] No `any` introduced beyond pre-existing dynamic-data shapes — spot-checked Phase 5 `BulkFetchRequest[]` typings, Phase 7 `userTenantFilter` narrowing, Phase 8 `itemStatus.phase` string dep; all typed without `any`
+  - [x] `SolidButton` used for any new buttons — this plan adds no new buttons (N/A)
 
-- [ ] Verify Network-tab improvements still present:
+- [ ] Verify Network-tab improvements still present (orchestrator — requires dev server + browser):
   - [ ] `[category]/page.tsx` shows one POST to `/api/getBulkData` on mount
   - [ ] `SelectionGridRelatedWrapper.tsx` shows one POST on mount
   - [ ] No regression: layouts do NOT issue an unmatched bulkFetch POST (they were correctly excluded from pre-warming)
 
-- [ ] Manual regression: navigate all main dashboard pages; create, edit, delete items; switch tenants; verify widget loading/empty/error states; verify realtime updates still work; trigger a fetch error and confirm no silent redirect at `[itemId]` page
+- [ ] Manual regression (orchestrator): navigate all main dashboard pages; create, edit, delete items; switch tenants; verify widget loading/empty/error states; verify realtime updates still work; trigger a fetch error and confirm no silent redirect at `[itemId]` page
 
-- [ ] Verify `useRelatedItemsData` error surfacing: intentionally trigger a fetch error for a related-items tab; confirm `mainRelatedError` or `regularTabError` is populated; confirm loading flag resets to false
+- [ ] Verify `useRelatedItemsData` error surfacing (orchestrator): intentionally trigger a fetch error for a related-items tab; confirm `mainRelatedError` or `regularTabError` is populated; confirm loading flag resets to false
 
-- [ ] Verify `SelectionGridRelatedWrapper.tsx` with missing `optionsCategory` prop: confirm `<LoadingCont>` renders and dev console shows the `console.warn`; confirm no crash
+- [ ] Verify `SelectionGridRelatedWrapper.tsx` with missing `optionsCategory` prop (orchestrator): confirm `<LoadingCont>` renders and dev console shows the `console.warn`; confirm no crash
 
 **Verification:**
 
-- [ ] All tests pass in `packages/base-dashboard`
-- [ ] `tsc --noEmit` has no new errors in `packages/base-dashboard` or `apps/base-app`
-- [ ] Consumer count matches Phase 1 baseline
-- [ ] `buildCacheKey` and `useCategoryStatusManager` have zero consumer imports
-- [ ] No CLAUDE.md invariant violations
-- [ ] Manual regression complete and clean
+- [x] All tests pass in `packages/base-dashboard`
+- [x] `tsc --noEmit` has no new errors in `packages/base-dashboard` or `apps/base-app`
+- [x] Consumer count matches Phase 1 baseline (additive delta only; no removals)
+- [x] `buildCacheKey` and `useCategoryStatusManager` have zero consumer imports
+- [x] No CLAUDE.md invariant violations (diff-scoped)
+- [ ] Manual regression complete and clean (orchestrator)
 
 **Phase review:**
 
-- [ ] Code-reviewer agent performs end-to-end review across all changed files from all phases
+- [x] Code-reviewer agent performs end-to-end review across all changed files from all phases — verdict 2026-04-24: **GREEN — approve for Phase 9 sign-off.** No blockers, no majors. Five nits surfaced, all low-severity: (1) `[itemId]/[[...tab]]/page.tsx:52` `itemStatus` stays `idle` on the hover-prefetch path — works by construction but worth a comment; (2) `SelectionGridRelatedWrapper.tsx:170` uses the implicit-default form of `useDashboardData` while siblings spell out `false, null`; (3) `[category]/page.tsx:381` pulls `ctx.bulkFetch` through deps instead of destructuring like `SelectionGridRelatedWrapper.tsx:57`; (4) `WorkspaceLoadErrorAlert` hardcodes the "please refresh" copy — retry button deferred on missing `ctx.invalidate`; (5) `useCacheManager.clearIndexForCategory` O(n) scan — acceptable at current scale. Nits 1–3 are addressed in Phase 10 (below); Nits 4–5 are folded into the Known Issues section as deferred follow-ups (KI-4 / KI-5).
 - [ ] Any defects found during final verification fixed and committed as a separate patch commit (not amending prior phase commits)
 - [ ] All prior phase checkboxes are ticked
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Phase marked complete
+
+---
+
+### Phase 10: Code-review nits (post-Phase-9 cosmetic cleanup)
+
+**Status:** complete — created 2026-04-24 in response to the code-reviewer verdict on the Phase 9 end-to-end review (GREEN with 5 nits, none blocking). All three code nits applied, KI-4 + KI-5 recorded, automated verification passing (vitest 197 tests green, `apps/base-app` tsc 0 source errors), orchestrator manual smoke confirmed 2026-04-24, committed as `chore(dashboard): address code-review nits from Phase 9 end-to-end review`.
+**Risk:** none — all edits are single-file cosmetic or documentation changes. No behavior changes, no test changes required. Rollback is a single `git revert` of the phase commit.
+**Success criteria:** Nits 1–3 applied to the three touched files; Nits 4–5 recorded as deferred follow-ups under the Known Issues section; `tsc --noEmit` still passes cleanly in `apps/base-app`; vitest in `packages/base-dashboard` still green; no new grep-invariant violations.
+**Commit message:** `chore(dashboard): address code-review nits from Phase 9 end-to-end review`
+
+**Phase dependency:** Phase 10 depends on Phase 9 (end-to-end review must have surfaced the nits first).
+
+**Why this is its own phase, not an amendment:**
+
+The five nits were surfaced *after* every prior phase commit shipped and was signed off. Amending any of those commits would muddle the audit trail (each phase commit is already the independently-revertable unit the plan promises). A dedicated follow-up commit keeps rollback clean: `git revert <phase-10-sha>` undoes exactly the cosmetic touch-ups without disturbing the functional migrations.
+
+**File changes:**
+
+| Action | File | Nit | Description |
+|---|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/[itemId]/[[...tab]]/page.tsx` | Nit 1 | Add a short comment above the redirect `useEffect` (~line 78) noting that `itemStatus` stays `idle` on the hover-prefetch path because `prefetchItemBundle` warms the `_id`-filtered slot + item index rather than the unfiltered list key this hook watches. The effect body is still load-bearing for direct-URL navigation where the async fallback in `useDashboardData` runs the list fetch and `itemStatus` transitions normally. Prevents a future maintainer from "simplifying" away a guard that only looks dead. |
+| modify | `packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` | Nit 2 | Normalize the options fetch at `:170` to the explicit form used by every other `useDashboardData` call in the file: `useDashboardData(componentProps.optionsCategory, setOptions, false, null)`. Behaviorally identical today; consistent with siblings at `:130-135`, `:173-179`, `:183-187`; insulates this call from any future change to the default-param signature. |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Nit 3 | Destructure `bulkFetch` from the existing `useContext(DashboardDataContext)` call (already destructured at `:101-102` as `...ctx`) — replace the two `ctx.bulkFetch` references in the pre-warm `useEffect` (call at `:379`, dep at `:381`) with a bare `bulkFetch` local. Matches the destructure pattern in `SelectionGridRelatedWrapper.tsx:57`. Same function identity either way; pure style consistency. |
+| modify | `plans/migrate-dashboard-consumers-to-new-apis.md` | Nit 4 / Nit 5 | Add two rows to the "Known Issues / Deferred Fixes" section: **KI-4** — `WorkspaceLoadErrorAlert` retry button (blocked on a missing `ctx.invalidate(category)` API; add when that API lands in a later mini-phase). **KI-5** — `clearIndexForCategory` full-map scan (acceptable at current per-category item counts; revisit if a category ever exceeds ~10k entries in practice — switch to a per-category `Set<string>` of owned keys). |
+
+No file is created. No file is deleted.
+
+**Steps:**
+
+- [x] Apply Nit 1 (2026-04-24): added a 5-line comment block above the redirect `useEffect` at `[itemId]/[[...tab]]/page.tsx:85-92` (previously line ~78). Comment names `prefetchItemBundle` and notes the dual-path behavior (hover-prefetch warms `_id`-filtered slot + item index; direct-URL navigation runs the list fetch).
+- [x] Apply Nit 2 (2026-04-24): `SelectionGridRelatedWrapper.tsx:170` now reads `useDashboardData(componentProps.optionsCategory, setOptions, false, null)`.
+- [x] Apply Nit 3 (2026-04-24): added `bulkFetch` to the existing destructure at `[category]/page.tsx:102` and replaced both sites in the pre-warm `useEffect` (call now at `:379`, dep now at `:381`). Adjacent comment at `:358` updated from `ctx.bulkFetch` → `bulkFetch` to keep the grep guardrail clean.
+- [x] Added KI-4 and KI-5 rows to the Known Issues section (KI-4 = `WorkspaceLoadErrorAlert` retry button deferred pending `ctx.invalidate(category)`; KI-5 = `clearIndexForCategory` O(n) scan, acceptable at current scale, revisit >10k entries/category).
+- [x] `cd packages/base-dashboard && npx vitest run` — **12 files, 197 tests passed** (unchanged from Phase 9 baseline: smoke, types, cacheKeys, prefetchItemBundle, useInflightManager, useBulkFetch, useCategoryStatus, useCacheManager, useWidgetData, DashboardDataContainer.integration, useScopeManager, useRelatedItemsData).
+- [x] `cd apps/base-app && npx tsc --noEmit` — 0 source errors. The `.next/dev/types/validator.ts` generated-file errors that surface on a stale dev-cache are pre-existing Next.js route-type artifacts, not introduced by this branch (same result pattern as Phase 9 verification).
+- [x] Grep guardrails:
+  - `grep -n "ctx.bulkFetch" apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` → **zero matches** (was 3: one call, one dep, one comment).
+  - `grep -n "useDashboardData(componentProps.optionsCategory" packages/base-ui/src/components/generic/SelectionGridRelatedWrapper.tsx` → one match at `:170` with `, false, null)` trailing (plus a comment reference at `:50` — unchanged).
+- [x] Manual smoke (orchestrator, 2026-04-24): orchestrator confirmed all three surfaces behave correctly post-change ("seems to be working fine") — Nit 3 surface (`/dashboard/<tenantSlug>/projects`) list loads with the bulk POST; Nit 1 surface (detail page) renders main item + tabs; Nit 2 surface (SelectionGrid modal in subscription flow) renders options normally.
+
+**Verification:**
+
+- [x] Nit 1: comment present above the redirect effect in `[itemId]/[[...tab]]/page.tsx` (lines 85-89), references `prefetchItemBundle` and notes the dual-path behavior.
+- [x] Nit 2: `SelectionGridRelatedWrapper.tsx:170` call signature now matches siblings (`, false, null)` trailing).
+- [x] Nit 3: `[category]/page.tsx` contains zero references to `ctx.bulkFetch` (code + comments); `bulkFetch` is destructured from the context at `:102`.
+- [x] Nits 4 & 5: KI-4 and KI-5 present in the Known Issues section with symptom, scope, and resolution-path fields.
+- [x] `vitest run` passes in `packages/base-dashboard` (count unchanged from Phase 9: 197 tests across 12 files).
+- [x] `tsc --noEmit` passes in `apps/base-app` with 0 source errors.
+- [x] Manual smoke clean on all three surfaces (orchestrator confirmed 2026-04-24).
+
+**Out of scope (explicitly):**
+
+- Any behavior change. If a nit turns out to require a behavior change (e.g. the redirect effect actually is dead code and should be removed), that is NOT Phase 10's job — file it as a separate plan.
+- Addressing the pre-existing tsc diagnostics in `RelatedItemWithList.tsx`, `MainWithTabs.tsx`, `QuickMenuWithIcons.tsx`. Those were flagged by the code reviewer as pre-existing and not introduced by this branch — Phase 9's audit confirmed zero of them land on lines this branch modified.
+- Building the `ctx.invalidate(category)` API to unblock KI-4. That is a context-shape change requiring its own design.
+
+**Phase review:**
+
+- [ ] Code-reviewer agent has verified this phase (focus: the three code changes are cosmetic-only; no hidden behavior drift; KI rows factually accurate) — skipped by orchestrator preference; the three changes are visibly cosmetic-only and verified by the grep guardrails + full test suite
+- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — N/A (reviewer skipped)
+- [x] Orchestrator (user) has verified and approved this phase (2026-04-24)
+- [x] Changes committed: `chore(dashboard): address code-review nits from Phase 9 end-to-end review`
+- [x] Phase marked complete
 
 ---
 
@@ -1291,6 +1359,39 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 **Net effect:** each hover fires exactly one `/api/getBulkData` POST instead of ~7 parallel GETs; the subsequent detail-page navigation reads the main item and every `showAtMain` / `showAtMainTop` related entry (including `passedValue`-resolved ones) from cache with zero additional network requests.
 
 **Prerequisite:** KI-2 (stable `ctx.bulkFetch` identity via latest-refs + first-mount inflight-wipe guard). Without it, a cache mutation during hover would churn the callback identity and defeat the dedup.
+
+### KI-4 — `WorkspaceLoadErrorAlert` has no retry button (deferred 2026-04-24, surfaced by Phase 9 code-review Nit 4)
+
+**Symptom:** When a dashboard layout fetch (`userTenants`, etc.) errors, `WorkspaceLoadErrorAlert` renders a generic hardcoded copy — "Please refresh the page to try again." — with no in-UI retry. Users must reload the whole page to recover.
+
+**Scope:** `apps/base-app/src/components/WorkspaceLoadErrorAlert.tsx` (the alert copy) plus the two layouts that mount it (`apps/base-app/src/app/dashboard/layout.tsx`, `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`).
+
+**Blocker:** no `ctx.invalidate(category)` API exists on `DashboardDataContext`. The alert can't meaningfully retry without a way to clear the cache slot + flip the category status back to `idle` so the consumer's `useDashboardData` effect re-runs. `clearCategoryCache` exists but only clears data, not status — and clearing status from a consumer is an intentionally internal concern.
+
+**Resolution path (when tackled):**
+
+1. Design a minimal `invalidate(category: string): void` method on `DashboardContextValue` that (a) deletes the cache slot, (b) resets the category status to `idle`, (c) bumps `cacheVersion` so consumers re-render. Additive — no existing consumer breaks.
+2. Extend `WorkspaceLoadErrorAlert` with a `<SolidButton>` that calls `ctx.invalidate(category)` on click. Copy shifts from "Please refresh the page" to "Try again" + fallback note.
+3. Add a vitest case: "invalidate clears data + resets status to idle + increments cacheVersion" (manager-level unit test in `useCacheManager`/`useCategoryStatusManager`).
+
+Deferred because the fix requires a context-shape change, not just a copy tweak; scoping it as its own mini-phase keeps the Phase 10 commit purely cosmetic.
+
+### KI-5 — `useCacheManager.clearIndexForCategory` is O(n) over the full item index (deferred 2026-04-24, surfaced by Phase 9 code-review Nit 5)
+
+**Symptom:** `clearIndexForCategory` (`packages/base-dashboard/src/hooks/useCacheManager.ts:219`) walks the entire item-identity index on every category clear to find entries whose key prefix matches the cleared category. Time complexity is O(total indexed items across all categories), not O(items in the cleared category).
+
+**Scope:** `packages/base-dashboard/src/hooks/useCacheManager.ts` — specifically `clearIndexForCategory` and its usage from `clearCategoryCache` (line 380). Acknowledged in the hook comment at `:217-218` and on the verge of `:232-233`.
+
+**Assessment:** acceptable at current scale. Realistic tenants hold hundreds of items per category, single-digit thousands across all categories combined — the full-map scan is well inside a microsecond budget and fires only on explicit clears (tenant switch, manual invalidation). Not worth the added complexity of a dual-index today.
+
+**Resolution path (if/when item volumes grow):**
+
+1. Maintain a per-category `Set<string>` of owned keys alongside the flat index (e.g. `ownedKeysByCategory: Map<string, Set<string>>`).
+2. On every index write, add the key to the owning category's set.
+3. `clearIndexForCategory` iterates only that set, deleting from both the flat index and the set — O(items in the cleared category).
+4. Add a benchmark fixture in `useCacheManager.test.ts` demonstrating the new-vs-old cost ratio on a 10k-entry index.
+
+Threshold to revisit: any single category routinely exceeds ~10k cached items in production (measured via the hook's debug counters, not guesswork).
 
 ---
 

@@ -82,6 +82,11 @@ function CategoryTabs() {
     // bounce the user out. `itemStatus.phase` is included in the dep array
     // intentionally so the effect re-runs on the `idle → loading → success`
     // transition and fires exactly once when the success state is reached.
+    // Dual-path note: on hover-prefetch entry, `prefetchItemBundle` warms the
+    // `_id`-filtered slot + item index — NOT this unfiltered list key — so
+    // `itemStatus` stays `idle` and this effect is a no-op (item is read
+    // synchronously from the index). The guard remains load-bearing for
+    // direct-URL navigation, where `useDashboardData` runs the list fetch.
     useEffect(() => {
         if (!itemId) return;
         if (itemStatus.phase === "success" && existingValues === null) {
