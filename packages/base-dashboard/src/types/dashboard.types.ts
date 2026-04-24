@@ -45,14 +45,25 @@ export type DashboardProps = {
 // Snapshot of the value exposed by `DashboardDataContext.Provider`.
 // Source of truth for ~55 consumer usages; matches the CONTEXT_SHAPE_SNAPSHOT
 // comment in DashboardDataContextProvider.tsx. Phase 4 widened this with
-// `getCategoryStatus`. `bulkFetch` will be added in Phase 7 — additive-only
-// changes at each phase boundary.
-//
-// The `[category: string]: any` index signature preserves the dynamic
-// data-by-category spread pattern that consumers rely on
-// (e.g. `ctx.tasks`, `ctx.projects`, etc.).
+// `getCategoryStatus`, Phase 7 added `bulkFetch` — additive-only changes at
+// each phase boundary.
 export type DashboardContextValue = {
-    [category: string]: any;
+    // Dynamic per-category cached arrays are spread into the context at
+    // runtime by DashboardDataContextProvider — each category key holds the
+    // loaded array (populated by `getAllItems` / `bulkFetch`) or `null` when
+    // the category is not yet fetched / has been cleared.
+    //
+    // Typed as `unknown` rather than `any` so that (a) the overall
+    // `DashboardContextValue` does not structurally match React's canary
+    // `ServerContextJSONValue` union — which previously caused IDE
+    // `useContext` overload resolution to mis-infer the context value,
+    // surfacing ghost "Property X does not exist on type
+    // 'ServerContextJSONValue'" diagnostics — and (b) dynamic reads
+    // (`ctx[someCategory]`) return `unknown`, forcing explicit narrowing
+    // (e.g. `Array.isArray(...)`) at the call site rather than silently
+    // handing back `any`. Consumers that need a specific category's cached
+    // data should prefer the typed `getCachedData(category)` method below.
+    readonly [category: string]: unknown;
     system: Record<string, any>;
     config: Record<string, any>;
     isLoading: boolean;
