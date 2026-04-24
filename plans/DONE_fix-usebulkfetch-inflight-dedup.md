@@ -7,7 +7,7 @@
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
 **Status:** complete (Phases 1, 1b, 2 landed in commits `22ce073`, `45b64b9`, `f42e86c`; Phase 3 docs landed in commit `5bd8927`; Phase N signed off 2026-04-22 — see Phase N section for skipped-step rationale)
 **Parent refactor plan:** [`refactor-dashboard-data-context-provider.md`](./refactor-dashboard-data-context-provider.md) (Phase 7 introduced `useBulkFetch`; this plan corrects a structural gap in that phase)
-**Consumer migration plan:** [`migrate-dashboard-consumers-to-new-apis.md`](./migrate-dashboard-consumers-to-new-apis.md) (Phase 5 is blocked on this fix landing first)
+**Consumer migration plan:** [`DONE_migrate-dashboard-consumers-to-new-apis.md`](./DONE_migrate-dashboard-consumers-to-new-apis.md) (complete 2026-04-24; Phase 5 was blocked on this fix landing first)
 
 ---
 
@@ -209,9 +209,9 @@ Additive change to a single hook: the latest-refs pattern is idiomatic React wit
 **Verification:**
 
 - [x] `cd packages/base-dashboard && npx vitest run src/__tests__/useBulkFetch.test.ts` — expected: 16 tests pass (15 existing + 1 new) — **16/16 green**
-- [ ] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx` — expected: all tests pass including the previously-failing line-515 test — **STILL FAILING** but with a different error; see "Post-fix status" below
-- [ ] `cd packages/base-dashboard && npx vitest run` — expected: full package suite green (no collateral damage)
-- [ ] `cd packages/base-dashboard && npx tsc --noEmit` — expected: clean
+- [x] `cd packages/base-dashboard && npx vitest run src/__tests__/DashboardDataContainer.integration.test.tsx` — expected: all tests pass including the previously-failing line-515 test — line-515 test turned fully green after Phase 1b landed (commit `45b64b9`, 2026-04-22) with both assertions satisfied (`postCall === 1` and `dataGetCallsForPrewarmed.length === 0`)
+- [x] `cd packages/base-dashboard && npx vitest run` — full package suite green after Phase 1b; no collateral damage; re-verified during Phase N final verification (2026-04-22)
+- [x] `cd packages/base-dashboard && npx tsc --noEmit` — clean after Phase 1 + 1b landed; re-verified during Phase N final verification
 - [x] `postCall` called exactly once in the integration test — **confirmed 1 POST** (double-POST bug fixed)
 - [x] All 15 pre-existing unit tests still pass
 - [x] New "two sync calls → one POST" unit test passes
@@ -661,7 +661,7 @@ Report back with: findings (blocking vs. nits), any plan-file fields that need u
 | `plans/fix-usebulkfetch-inflight-dedup.md` | 3 | Promoted from draft to `Status: complete` |
 | `plans/fix-usebulkfetch-inflight-dedup.draft.md` | 3 | Deleted in same commit as promotion |
 
-**Downstream unlock (for traceability):** stabilizing `ctx.bulkFetch` identity in Phase 1 was the hard prerequisite for `plans/add-prefetch-item-bundle-helper.md` (landed 2026-04-23), which extends `bulkFetch` adoption from page-level pre-warm to hover-prefetch via the `prefetchItemBundle` helper. Without the latest-refs fix here, cache writes triggered by the hover POST would churn the callback identity and defeat the dedup on the very next render.
+**Downstream unlock (for traceability):** stabilizing `ctx.bulkFetch` identity in Phase 1 was the hard prerequisite for `plans/DONE_add-prefetch-item-bundle-helper.md` (landed 2026-04-23), which extends `bulkFetch` adoption from page-level pre-warm to hover-prefetch via the `prefetchItemBundle` helper. Without the latest-refs fix here, cache writes triggered by the hover POST would churn the callback identity and defeat the dedup on the very next render.
 
 ---
 

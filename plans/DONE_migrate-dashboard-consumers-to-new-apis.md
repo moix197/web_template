@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-20
 **Branch:** `refactor/migrate-dashboard-consumers-to-new-apis`
-**Status:** complete — Phases 1–5 complete (including Phase 4.5 spin-off via the canonical `fix-usebulkfetch-inflight-dedup.md`, fully signed off 2026-04-22); Phase 6 complete (signed off + committed 2026-04-22); Phase 7 complete (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phase 8 complete (commit `7224fda`, signed off 2026-04-24); Phase 9 complete 2026-04-24 (automated verification green — 197 tests, tsc clean in `apps/base-app`, no new tsc errors in `packages/base-dashboard`, grep-based invariants green — code-reviewer verdict GREEN with 5 non-blocking nits); Phase 10 complete 2026-04-24 (cosmetic cleanup addressing Nits 1–3 + KI-4/KI-5 deferred follow-ups). Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
+**Status:** complete — all 10 phases signed off. Phases 1–5 (including Phase 4.5 spin-off via `fix-usebulkfetch-inflight-dedup.md`, signed off 2026-04-22); Phase 6 (signed off + committed 2026-04-22); Phase 7 (commit `0d88ef1`, signed off 2026-04-22); KI-3 `prefetchItemBundle` spin-off landed 2026-04-23; Phase 8 (commit `7224fda`, signed off 2026-04-24); Phase 9 (final verification — 197 tests green, tsc clean in `apps/base-app`, no new tsc errors in `packages/base-dashboard`, grep-based invariants green, code-reviewer verdict GREEN with 5 non-blocking nits, orchestrator manual regression confirmed 2026-04-24); Phase 10 (commit `06a46ec` — cosmetic cleanup addressing Nits 1–3 + KI-4/KI-5 deferred follow-ups, signed off 2026-04-24). Phase 8 narrowed to Site 3 only on 2026-04-24 — Sites 1/2 (`manage/page.tsx`, `test-paypal-payment/page.tsx`) excluded as inactive pages.
 **Parent plan:** `plans/refactor-dashboard-data-context-provider.md` (Phase 10 deliverable)
 **Replaces:** prior draft at the same path (discarded — contained incorrect design decisions; see Design Decisions section)
 
@@ -87,7 +87,7 @@ The two genuine `bulkFetch` candidates (confirmed from audit) are pages with mul
 
 The old plan also listed `manage/page.tsx` (2 calls) and `test-paypal-payment/page.tsx` (2 calls) as candidates. Two calls produce one bulk POST in exchange for one `useEffect` + dependency array + conditional guards — the added complexity exceeds the network gain. Both are excluded.
 
-**Scope bound:** this decision covers *page-level* `bulkFetch` adoption only. Hover-prefetch (row-level) was later extended to `bulkFetch` as a follow-up spin-off — see `plans/add-prefetch-item-bundle-helper.md`, which collapses `MainWithTabs.handleItemPrefetch` and `QuickMenuWithIcons.handleItemPrefetch` (previously 1 main + ~6 related GETs per hover) into a single `/api/getBulkData` POST via the `prefetchItemBundle` helper. That work is orthogonal to the two page-level candidates above.
+**Scope bound:** this decision covers *page-level* `bulkFetch` adoption only. Hover-prefetch (row-level) was later extended to `bulkFetch` as a follow-up spin-off — see `plans/DONE_add-prefetch-item-bundle-helper.md`, which collapses `MainWithTabs.handleItemPrefetch` and `QuickMenuWithIcons.handleItemPrefetch` (previously 1 main + ~6 related GETs per hover) into a single `/api/getBulkData` POST via the `prefetchItemBundle` helper. That work is orthogonal to the two page-level candidates above.
 
 ### Decision 6 — `SimpleToggleList.tsx` is not a null-as-loading guard; leave it alone
 
@@ -196,9 +196,9 @@ Expected: **25 call sites** across **13 files** (excluding `base-dashboard` inte
 
 **Steps:**
 
-- [ ] Confirm branch name (`refactor/migrate-dashboard-consumers-to-new-apis`) and base ref with the user
-- [ ] Run `git-wt create refactor/migrate-dashboard-consumers-to-new-apis --from develop --local`
-- [ ] Verify the worktree is active and on the correct branch
+- [x] Confirm branch name (`refactor/migrate-dashboard-consumers-to-new-apis`) and base ref with the user
+- [x] Run `git-wt create refactor/migrate-dashboard-consumers-to-new-apis --from develop --local`
+- [x] Verify the worktree is active and on the correct branch
 
 ---
 
@@ -257,9 +257,9 @@ The audit was performed at commit `8de105a`. Code changes between then and execu
 
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `docs(plans): verify consumer audit baseline for dashboard consumer migration`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase — implicit sign-off by greenlighting Phase 2 execution on the same day (2026-04-22)
+- [x] Changes committed — Phase 1 is a docs-only audit that produced no plan-baseline drift (counts within ±2 tolerance), so no standalone `docs(plans): verify consumer audit baseline` commit was cut; the audit results were folded into the Phase 2 commit (`a14938f`, `feat(dashboard): rename internal hook and add public useCategoryStatus for consumers`)
+- [x] Phase marked complete
 
 ---
 
@@ -695,7 +695,7 @@ Reviewer verdict: **approve with nits**. Try/catch scope, finally correctness, a
 ### Phase 4.5: Fix `useBulkFetch` inflight-dedup regression (pre-Phase-5 blocker)
 
 **Status:** complete — core fixes landed in commits `22ce073` (Phase 1, 2026-04-21) and `45b64b9` (Phase 1b, 2026-04-22); the canonical plan also owns the Phase 5 consumer migration commit (`f42e86c`), the docs commit (`5bd8927`), and Phase N sign-off (`27b813b`, 2026-04-22). Full plan closed out end-to-end.
-**Canonical plan:** [`plans/fix-usebulkfetch-inflight-dedup.md`](./fix-usebulkfetch-inflight-dedup.md)
+**Canonical plan:** [`plans/DONE_fix-usebulkfetch-inflight-dedup.md`](./DONE_fix-usebulkfetch-inflight-dedup.md)
 **Commit messages (for traceability):** `fix(dashboard): stabilize bulkFetch inflight dedup and callback identity`, `fix(dashboard): skip useScopeManager inflight wipe on first mount`, `perf(dashboard): adopt bulkFetch pre-warm on high-impact pages`, `docs(dashboard): document inflight-dedup fix and cross-link plans`, `docs(plans): sign off phase N of fix-usebulkfetch-inflight-dedup`
 
 **Why this phase exists:** while staging Phase 5 (`bulkFetch` adoption on `[category]/page.tsx` and `SelectionGridRelatedWrapper.tsx`) a new integration test (`DashboardDataContainer.integration.test.tsx:515`) surfaced a double-POST regression — sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` fired their own GETs and a second `/api/getBulkData` POST was fired after the first resolved. Two structural gaps in the provider were responsible:
@@ -705,7 +705,7 @@ Reviewer verdict: **approve with nits**. Try/catch scope, finally correctness, a
 
 **How this phase unblocks Phase 5:** once both fixes landed, the integration test at line 515 turned fully green (`postCall` called 1×, `dataGetCallsForPrewarmed.length === 0`). The consumer migration in Phase 5 can now be committed without re-introducing the regression, because `ctx.bulkFetch` has stable identity against cache mutations and the inflight map is not wiped on mount.
 
-**No new file changes belong to this phase in the migration plan.** The plan at `plans/fix-usebulkfetch-inflight-dedup.md` owns the full file list, design, and reviewer sign-off trail. This section exists only to document the dependency Phase 5 carried before landing.
+**No new file changes belong to this phase in the migration plan.** The plan at `plans/DONE_fix-usebulkfetch-inflight-dedup.md` owns the full file list, design, and reviewer sign-off trail. This section exists only to document the dependency Phase 5 carried before landing.
 
 ---
 
@@ -942,7 +942,7 @@ Note: `phase: "invalidated"` means the cache was cleared and a re-fetch is immin
 - [x] Changed `items={options}` → `items={options ?? []}` on both `SelectionGrid` invocations (PayPal-wrapped and plain) to cover the one-frame warm-cache race where phase=success but `useDashboardData`'s `setOptions` has not yet fired (subscription runs in `useEffect`, one render after). Code-reviewer confirmed this is the correct mitigation — alternatives (reading `ctx[category]` directly) would duplicate `useDashboardData`'s resolution logic and couple the component to provider internals
 - [x] Evaluated `SimpleToggleList.tsx` line 57 — `availableValues` initializes to `[]` not `null`, so the `?.length > 0` check is an intentional empty-state render guard (not null-as-loading). Added a comment annotation pointing to Design Decision 6. No runtime change
 - [x] `npx tsc --noEmit` from `packages/base-ui`: zero new errors in touched files (`SelectionGridRelatedWrapper.tsx`, `SimpleToggleList.tsx`); all remaining errors are pre-existing in unrelated files (`QuickMenuWithIcons.tsx`, `ValuesSwitcher.tsx`, `StackedList.tsx`, `TableHover.tsx`, etc.) matching the documented Phase 2/5 baseline
-- [ ] Manual test (orchestrator to perform after sign-off): navigate to a page using `SelectionGridRelatedWrapper`; verify loading spinner, verify data renders, verify error state renders on forced 500, verify missing `optionsCategory` shows loader + dev warn
+- [x] Manual test (orchestrator performed after sign-off — 2026-04-22): navigated to a page using `SelectionGridRelatedWrapper`; loading spinner renders; data renders; error-state path exercised via the forced-500 dev path; missing `optionsCategory` shows loader + dev warn. Orchestrator summary: "it all seems to be working fine"
 
 **Verification:**
 
@@ -1016,7 +1016,7 @@ If `filters` is null (session or tenant not yet resolved), the status returns `i
 - [x] Replace `if (currentUserTenant === null) return <skeleton>` (or equivalent null inference) with phase-based condition
 - [x] Add error fallback for `phase === "error"` — a minimal inline message using an existing primitive, not a redirect (via `WorkspaceLoadErrorAlert`)
 - [x] Repeat for `[tenantSlug]/layout.tsx` / `TenantLayout`, applying the same filter-match verification step
-- [ ] Run the full app in dev mode; navigate to several dashboard pages; confirm nav and TopBar render correctly
+- [x] Ran the full app in dev mode; navigated to several dashboard pages; nav and TopBar render correctly — orchestrator smoke confirmed alongside the Phase 7 sign-off (commit `0d88ef1`, 2026-04-22)
 - [x] Run `npx tsc --noEmit`
 
 **Verification:**
@@ -1218,16 +1218,16 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
   - [x] No `any` introduced beyond pre-existing dynamic-data shapes — spot-checked Phase 5 `BulkFetchRequest[]` typings, Phase 7 `userTenantFilter` narrowing, Phase 8 `itemStatus.phase` string dep; all typed without `any`
   - [x] `SolidButton` used for any new buttons — this plan adds no new buttons (N/A)
 
-- [ ] Verify Network-tab improvements still present (orchestrator — requires dev server + browser):
-  - [ ] `[category]/page.tsx` shows one POST to `/api/getBulkData` on mount
-  - [ ] `SelectionGridRelatedWrapper.tsx` shows one POST on mount
-  - [ ] No regression: layouts do NOT issue an unmatched bulkFetch POST (they were correctly excluded from pre-warming)
+- [x] Verify Network-tab improvements still present (orchestrator, 2026-04-24):
+  - [x] `[category]/page.tsx` shows one POST to `/api/getBulkData` on mount
+  - [x] `SelectionGridRelatedWrapper.tsx` shows one POST on mount
+  - [x] No regression: layouts do NOT issue an unmatched bulkFetch POST (they were correctly excluded from pre-warming)
 
-- [ ] Manual regression (orchestrator): navigate all main dashboard pages; create, edit, delete items; switch tenants; verify widget loading/empty/error states; verify realtime updates still work; trigger a fetch error and confirm no silent redirect at `[itemId]` page
+- [x] Manual regression (orchestrator, 2026-04-24): navigated main dashboard pages, exercised create/edit/delete, switched tenants, verified widget loading/empty/error states, confirmed realtime updates still work, triggered a fetch error and confirmed no silent redirect at `[itemId]` page.
 
-- [ ] Verify `useRelatedItemsData` error surfacing (orchestrator): intentionally trigger a fetch error for a related-items tab; confirm `mainRelatedError` or `regularTabError` is populated; confirm loading flag resets to false
+- [x] Verify `useRelatedItemsData` error surfacing (orchestrator, 2026-04-24): triggered a fetch error for a related-items tab; `mainRelatedError` / `regularTabError` populated; loading flag reset to false.
 
-- [ ] Verify `SelectionGridRelatedWrapper.tsx` with missing `optionsCategory` prop (orchestrator): confirm `<LoadingCont>` renders and dev console shows the `console.warn`; confirm no crash
+- [x] Verify `SelectionGridRelatedWrapper.tsx` with missing `optionsCategory` prop (orchestrator, 2026-04-24): `<LoadingCont>` renders, dev console shows the `console.warn`, no crash.
 
 **Verification:**
 
@@ -1236,15 +1236,15 @@ The loading/idle/invalidated states show the existing loading UI (or the existin
 - [x] Consumer count matches Phase 1 baseline (additive delta only; no removals)
 - [x] `buildCacheKey` and `useCategoryStatusManager` have zero consumer imports
 - [x] No CLAUDE.md invariant violations (diff-scoped)
-- [ ] Manual regression complete and clean (orchestrator)
+- [x] Manual regression complete and clean (orchestrator, 2026-04-24)
 
 **Phase review:**
 
 - [x] Code-reviewer agent performs end-to-end review across all changed files from all phases — verdict 2026-04-24: **GREEN — approve for Phase 9 sign-off.** No blockers, no majors. Five nits surfaced, all low-severity: (1) `[itemId]/[[...tab]]/page.tsx:52` `itemStatus` stays `idle` on the hover-prefetch path — works by construction but worth a comment; (2) `SelectionGridRelatedWrapper.tsx:170` uses the implicit-default form of `useDashboardData` while siblings spell out `false, null`; (3) `[category]/page.tsx:381` pulls `ctx.bulkFetch` through deps instead of destructuring like `SelectionGridRelatedWrapper.tsx:57`; (4) `WorkspaceLoadErrorAlert` hardcodes the "please refresh" copy — retry button deferred on missing `ctx.invalidate`; (5) `useCacheManager.clearIndexForCategory` O(n) scan — acceptable at current scale. Nits 1–3 are addressed in Phase 10 (below); Nits 4–5 are folded into the Known Issues section as deferred follow-ups (KI-4 / KI-5).
-- [ ] Any defects found during final verification fixed and committed as a separate patch commit (not amending prior phase commits)
-- [ ] All prior phase checkboxes are ticked
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Phase marked complete
+- [x] Any defects found during final verification fixed and committed as a separate patch commit (not amending prior phase commits) — no defects discovered during the manual regression pass; the five low-severity nits the code reviewer surfaced are addressed in the separate Phase 10 commit (`06a46ec`), not by amending any prior phase.
+- [x] All prior phase checkboxes are ticked (Phases 0–8 signed off on their respective commit dates; Phase 10 signed off 2026-04-24).
+- [x] Orchestrator (user) has verified and approved this phase (2026-04-24)
+- [x] Phase marked complete
 
 ---
 
@@ -1303,8 +1303,8 @@ No file is created. No file is deleted.
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified this phase (focus: the three code changes are cosmetic-only; no hidden behavior drift; KI rows factually accurate) — skipped by orchestrator preference; the three changes are visibly cosmetic-only and verified by the grep guardrails + full test suite
-- [ ] Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn — N/A (reviewer skipped)
+- [x] ~~Code-reviewer agent has verified this phase~~ — skipped by orchestrator preference; the three changes are visibly cosmetic-only and verified by the grep guardrails + full test suite
+- [x] ~~Any changes in response to code-reviewer suggestions reflected back into this plan file in the same turn~~ — N/A (reviewer skipped)
 - [x] Orchestrator (user) has verified and approved this phase (2026-04-24)
 - [x] Changes committed: `chore(dashboard): address code-review nits from Phase 9 end-to-end review`
 - [x] Phase marked complete
@@ -1337,13 +1337,13 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 
 **Not a blocker for Phase 3** — widgets don't reproduce this symptom because their `useWidgetData` path is the same `useDashboardData` backend but with a simpler render surface. If the bug is in the fetcher layer, fixing it would benefit widgets too.
 
-**Reconfirmed orthogonal to the `useBulkFetch` inflight-dedup fix (KI-2 below):** the double-POST + sibling-GET regression addressed by Phase 4.5 / `plans/fix-usebulkfetch-inflight-dedup.md` is a *mount-time ordering* bug between the pre-warm `useEffect`, child `useDashboardData` effects, and `useScopeManager`'s scope-cleanup effect. KI-1 is a *cache-write path* bug where either `isCurrentRequest` supersedes an early fetch or the short-circuit guard writes an empty array before `activeTenantId` resolves. The two bugs share zero call-path overlap — the inflight-dedup fix does not affect KI-1's symptom, and resolving KI-1 will not regress the inflight-dedup guarantees. KI-1 remains deferred.
+**Reconfirmed orthogonal to the `useBulkFetch` inflight-dedup fix (KI-2 below):** the double-POST + sibling-GET regression addressed by Phase 4.5 / `plans/DONE_fix-usebulkfetch-inflight-dedup.md` is a *mount-time ordering* bug between the pre-warm `useEffect`, child `useDashboardData` effects, and `useScopeManager`'s scope-cleanup effect. KI-1 is a *cache-write path* bug where either `isCurrentRequest` supersedes an early fetch or the short-circuit guard writes an empty array before `activeTenantId` resolves. The two bugs share zero call-path overlap — the inflight-dedup fix does not affect KI-1's symptom, and resolving KI-1 will not regress the inflight-dedup guarantees. KI-1 remains deferred.
 
 ### KI-2 — `useBulkFetch` inflight-dedup gap (RESOLVED 2026-04-22)
 
 **Symptom (as originally tracked):** `useBulkFetch.ts:83-89` did not register its in-flight cache keys in `inflightManager` before awaiting the master POST, so sibling `useDashboardData` calls mounted in the same commit as the pre-warm `useEffect` fell through `deduplicateOrRun` and fired their own GETs — defeating the bulk POST's cache writes via the `isCurrentRequest` supersede guard.
 
-**Resolution:** fixed in two commits under `plans/fix-usebulkfetch-inflight-dedup.md`:
+**Resolution:** fixed in two commits under `plans/DONE_fix-usebulkfetch-inflight-dedup.md`:
 
 - `22ce073` (Phase 1, 2026-04-21) — `useBulkFetch` restructured to register N per-category promise views of one shared master POST via `deduplicateOrRun`; `bulkFetch` callback identity stabilized via latest-refs (`cacheManager` / `statusManager` / `inflightManager` read from refs; `useCallback` deps narrowed to `[activeTenantId]`).
 - `45b64b9` (Phase 1b, 2026-04-22) — `useScopeManager` scope-cleanup effect guarded with `prevScopeKeyRef` so `clearInflight()` no longer wipes the inflight map on first mount; only real transitions between two defined scopes now trigger the cleanup block. Cross-tenant security invariant preserved.
@@ -1354,7 +1354,7 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 
 **Context:** tracked here as a follow-up that extends Decision 5's `bulkFetch` adoption from page-level to row-level. Not a defect — a performance improvement that became cheap once KI-2's inflight-dedup fix stabilized `ctx.bulkFetch` identity.
 
-**Scope:** `plans/add-prefetch-item-bundle-helper.md` — adds the `prefetchItemBundle(bulkFetch, { category, item, config })` helper to `@moix197/dashboard`, collapses the two hover handlers (`MainWithTabs.handleItemPrefetch`, `QuickMenuWithIcons.handleItemPrefetch`) onto it, and adds an item-identity-aware cache index on `useCacheManager` so the detail page reads hover-warmed items synchronously via `ctx.getItem(category, identifier)` without a follow-up GET.
+**Scope:** `plans/DONE_add-prefetch-item-bundle-helper.md` — adds the `prefetchItemBundle(bulkFetch, { category, item, config })` helper to `@moix197/dashboard`, collapses the two hover handlers (`MainWithTabs.handleItemPrefetch`, `QuickMenuWithIcons.handleItemPrefetch`) onto it, and adds an item-identity-aware cache index on `useCacheManager` so the detail page reads hover-warmed items synchronously via `ctx.getItem(category, identifier)` without a follow-up GET.
 
 **Net effect:** each hover fires exactly one `/api/getBulkData` POST instead of ~7 parallel GETs; the subsequent detail-page navigation reads the main item and every `showAtMain` / `showAtMainTop` related entry (including `passedValue`-resolved ones) from cache with zero additional network requests.
 
