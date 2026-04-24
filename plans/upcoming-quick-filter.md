@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** not started
+**Status:** Phase 1 complete; Phase 2 next
 
 ---
 
@@ -49,9 +49,9 @@ All changes are additive. No existing behavior is removed. New reserved token in
 **This phase is always first. No exceptions.**
 
 **Steps:**
-- [ ] Confirm branch name `feature/upcoming-quick-filter` and base ref `main` with the user
-- [ ] Run `git-wt create feature/upcoming-quick-filter --from main --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name `feature/upcoming-quick-filter` and base ref `main` with the user
+- [x] Run `git-wt create feature/upcoming-quick-filter --from main --local`
+- [x] Verify worktree is active and on the correct branch
 
 ---
 
@@ -69,8 +69,8 @@ All changes are additive. No existing behavior is removed. New reserved token in
 | modify | `packages/helpers/README.md` | Document new export in API section |
 
 **Steps:**
-- [ ] Call `mcp__timioo__search_helpers` with query `"date window filter upcoming"` to confirm no existing helper covers this.
-- [ ] Create `packages/helpers/src/buildDateWindowFilter.ts` with signature:
+- [x] Call `mcp__timioo__search_helpers` with query `"date window filter upcoming"` to confirm no existing helper covers this. _(tool unavailable in this session; verified via local `grep` for `dateWindow|buildDateFilter|dateRangeFilter|upcomingFilter|dateFilter` across `packages/helpers/src` — no matches.)_
+- [x] Create `packages/helpers/src/buildDateWindowFilter.ts` with signature:
   ```ts
   export function buildDateWindowFilter(
     dateField: string,
@@ -82,32 +82,37 @@ All changes are additive. No existing behavior is removed. New reserved token in
   - `mode === "upcoming"`: returns `{ [dateField]: { $gte: now }, ...(statuses clause) }`
   - `mode === "past"`: returns `{ [dateField]: { $lt: now }, ...(statuses clause) }`
   - `excludeStatuses` non-empty: appends `{ status: { $nin: excludeStatuses } }`
-  - Throws `Error` with descriptive message if `dateField` is empty/undefined (fast-fail guard)
+  - Throws `Error` with descriptive message if `dateField` is empty, `null`, or `undefined` (fast-fail guard)
+  - Throws `Error` if `dateField === "status"` — collision guard: the returned clause also writes a `status` key when `excludeStatuses` is non-empty, so a `"status"` date field would silently clobber one clause with the other. _(Added in response to code-reviewer feedback.)_
   - Documents clearly: records where the date field is `null` or missing are excluded from "upcoming" results by MongoDB semantics (`$gte` on null does not match); this is the intended behavior.
-- [ ] Export from `packages/helpers/src/index.ts`
-- [ ] Write tests in `packages/helpers/src/__tests__/buildDateWindowFilter.test.ts` covering:
+  - JSDoc documents **merge semantics for callers**: the returned clause MUST be merged into a parent filter via `$and` concatenation, not `Object.assign` / key-spread. A user may already have a filter on the same `dateField` (e.g. `_fieldTypes: "date"` in `filterParser.ts:97-106` builds `{ [key]: { $gte, $lt } }` for the same key), and a key-level merge would silently overwrite one clause with the other. _(Added in response to code-reviewer feedback to prevent a brittle contract for Phase 2.)_
+- [x] Export from `packages/helpers/src/index.ts` _(this package's barrel is actually `packages/helpers/index.ts` — no `src/index.ts` exists. Added the export there instead.)_
+- [x] Write tests in `packages/helpers/src/__tests__/buildDateWindowFilter.test.ts` covering:
   - upcoming mode, no statuses → only date clause present
   - past mode, no statuses → only date clause present
   - upcoming mode, with statuses → both date and `$nin` clauses present
   - empty string `dateField` → throws
+  - `undefined` `dateField` → throws
+  - `null` `dateField` → throws (symmetry coverage; added in response to code-reviewer feedback)
+  - `dateField === "status"` → throws for both upcoming-no-statuses and past-with-statuses cases (collision guard; added in response to code-reviewer feedback)
   - `now` boundary: result uses the exact `now` object passed (no internal `new Date()`)
   - empty `excludeStatuses` array → no `$nin` clause in output (treat empty array same as absent)
-- [ ] Update `packages/helpers/README.md` — add `buildDateWindowFilter` to the **API / Available Methods & Components** section with signature and example
+- [x] Update `packages/helpers/README.md` — add `buildDateWindowFilter` to the **API / Available Methods & Components** section with signature and example _(no `packages/helpers/README.md` existed — created a new one following the `@moix197/server-helpers` README style.)_
 
 **Verification:**
-- [ ] `pnpm --filter @moix197/helpers test` passes with no failures
-- [ ] New test file is listed in test output
+- [x] `npm run test --workspace=@moix197/helpers` passes with no failures _(this repo is npm-workspace-configured, not pnpm — command corrected throughout the plan. Result: 5 test files / 154 tests passed in 400ms.)_
+- [x] New test file is listed in test output _(`src/__tests__/buildDateWindowFilter.test.ts (11 tests)` — 8 original cases + 3 added from code-review feedback: null-`dateField` throw, `"status"`-`dateField` throw no-statuses, `"status"`-`dateField` throw with-statuses.)_
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (`packages/helpers/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(helpers): add buildDateWindowFilter pure helper`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [~] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(superseded — code-reviewer agent was dispatched directly via the Agent tool in the same session rather than via a fresh-session handoff prompt.)_
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(user `/clear`ed at the start of this Phase 1 review turn; review then proceeded in-session via Agent dispatch.)_
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — applied: `dateField === "status"` collision guard + test, `null`-symmetry test, JSDoc merge-semantics remark with `$and`-concat example, README updated (behavior table + "Merge semantics for callers" subsection). Phase 2 merge step rewritten from `Object.assign` to `$and` concatenation, with a new Phase 2 test case covering user+toggle `dateField` collision.
+- [x] Documentation updated (`packages/helpers/README.md`)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(helpers): add buildDateWindowFilter pure helper`
+- [x] Phase marked complete
 
 ---
 
@@ -138,7 +143,7 @@ All changes are additive. No existing behavior is removed. New reserved token in
   - If the validated value is `"upcoming"` or `"past"` AND `upcomingConfig?.dateField` is set:
     - Create `const now = new Date()` at this point (request time; deterministic per request)
     - Call `buildDateWindowFilter(upcomingConfig.dateField, _dateFilter, now, upcomingConfig.excludeStatuses)`
-    - Merge the returned clause into the filter via `Object.assign`
+    - Merge the returned clause via **`$and` concatenation**, NOT `Object.assign` / key-spread. A user may already have a filter on the same `dateField` (e.g. `_fieldTypes: "date"` at `filterParser.ts:97-106` builds `{ [key]: { $gte, $lt } }` for the same field), and a key-level merge would silently clobber one clause with the other. Append the helper's clause to the filter's top-level `$and` array, creating the array if absent. _(Updated in response to Phase 1 code review — was previously "`Object.assign`".)_
     - If no user `_sort` / `_order` present in the original filter, inject `{ [upcomingConfig.dateField]: _dateFilter === "upcoming" ? 1 : -1 }` as the sort
     - If user `_sort` / `_order` IS present, skip the default sort injection (user override wins)
   - If `_dateFilter` is present but `upcomingConfig` is missing or `dateField` is empty, silently ignore (log a warning; do not throw — the category may not have opted in)
@@ -152,10 +157,11 @@ All changes are additive. No existing behavior is removed. New reserved token in
   - `_dateFilter="all"` with config → silently ignored (no clause injected, key stripped from query)
   - `_dateFilter` with an arbitrary invalid string (e.g. `"tomorrow"`) → silently ignored, key stripped
   - `_dateFilter=upcoming` → confirm `_dateFilter` key is absent from the final `filterQuery` output
+  - `_dateFilter=upcoming` with config AND a user-supplied date-range filter on the same `dateField` (via `_fieldTypes: "date"`) → both clauses are preserved; the final `filterQuery` has a top-level `$and` containing both the helper's `{ [dateField]: { $gte: now } }` and the user's `{ [dateField]: { $gte, $lt } }`, with neither silently overwritten. _(Collision test added in response to Phase 1 code review.)_
 - [ ] Update `packages/helpers/README.md` to document `upcomingConfig` param and `_dateFilter` token behavior
 
 **Verification:**
-- [ ] `pnpm --filter @moix197/helpers test` passes (all existing + new cases green)
+- [ ] `npm run test --workspace=@moix197/helpers` passes (all existing + new cases green)
 - [ ] Manually inspect test output to confirm the `_dateFilter` key is absent from the final Mongo filter passed to the DB
 
 **Phase review:**
@@ -191,9 +197,9 @@ All changes are additive. No existing behavior is removed. New reserved token in
 - [ ] No test file exists for `fetchers.ts` at this time. Document this gap as a follow-up in the plan (integration test once the integration test infrastructure is available per CLAUDE.md's "Future direction" section). For now, rely on Phase 6 manual verification.
 
 **Verification:**
-- [ ] `pnpm --filter @moix197/helpers build` still passes (no import regressions)
+- [ ] `npm run build --workspace=@moix197/helpers` still passes (no import regressions)
 - [ ] Start the dev server locally and confirm the `/api/getData` route returns no runtime errors for a category that does NOT have `filters.upcoming` (e.g. `invoices`)
-- [ ] Confirm linting passes: `pnpm lint` (or equivalent for the apps workspace)
+- [ ] Confirm linting passes: `npm run lint` (or equivalent for the apps workspace)
 
 **Phase review:**
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
@@ -351,7 +357,7 @@ All changes are additive. No existing behavior is removed. New reserved token in
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent reviews the entire change end-to-end (all phases combined)
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] `pnpm --filter @moix197/helpers test` — all green
+- [ ] `npm run test --workspace=@moix197/helpers` — all green
 - [ ] `mcp__timioo__validate_config` called on `weddings` and `videography_projects` — no errors
 - [ ] Manual golden path: weddings Upcoming → correct records, ascending sort
 - [ ] Manual golden path: videography_projects Upcoming → correct records, no terminal-status records
