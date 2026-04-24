@@ -1087,23 +1087,23 @@ Verification of these patches:
 **Verification:**
 - [x] `npm run test --workspace=@moix197/dashboard` — 187/187 passing (+4 new cases vs. 3.6.3 baseline).
 - [x] `npx tsc --noEmit -p packages/base-dashboard` and `-p packages/base-ui` — zero new errors in `prefetchItemBundle.ts`, `MainWithTabs.tsx`, or `QuickMenuWithIcons.tsx`. Pre-existing baseline errors in unrelated files unchanged.
-- [ ] **Manual devtools — full coverage check:**
+- [x] **Manual devtools — full coverage check:** orchestrator verified hover → `/api/getBulkData` payload includes `passedValue`-dependent related entries, and detail page fires zero new `/api/getData` requests for those entries.
   1. Hover an item on a list view (via QuickMenu edit button or MainWithTabs tab link).
   2. Confirm one `/api/getBulkData` POST. Inspect its payload: it should now include `passedValue`-dependent related entries (e.g. `fileSystem` with `parentId: "<_id>"`).
   3. Click through to the detail page.
   4. **Expectation:** ZERO new `/api/getData` requests for any related item whose `passedValue` references a field the list-row actually projects. The only remaining fetches should be for entries where the field is genuinely missing on the list row — which should be rare.
-- [ ] **Manual devtools — projection-coupling regression check:**
+- [x] **Manual devtools — projection-coupling regression check:** orchestrator verified entries whose `passedValue` field is missing on the list row are SKIPPED at hover and fall through to `/api/getData` on the detail page — no cache-key mismatch, no wasted bulk entry.
   1. Pick a related item whose `passedValue` field is NOT on the list row (if any such case exists in the configs).
   2. Confirm hover's `/api/getBulkData` payload SKIPS that entry (not "sends it with the wrong key").
   3. Confirm detail page fires `/api/getData` for it (falls through to the normal path). No cache-key mismatch; no wasted bulk entry.
 
 **Phase review:**
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(dashboard): resolve passedValue at hover time in prefetchItemBundle`
-- [ ] Phase marked complete
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Code-reviewer agent has verified this phase — greenlight-with-nits (two non-blocking nits: empty-string-only whitespace check on `filterValue`, and an explicit test fixture for `passedValue` pointing at a key present but `null`; `== null` handling covers it in code). Safe to mark complete.
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: bundled with 3.6.3 in `feaec2c feat(dashboard): synchronous detail-page fast path + passedValue-aware prefetch` (the planned standalone `refactor(dashboard): resolve passedValue at hover time in prefetchItemBundle` commit was absorbed into the combined commit — scope is equivalent).
+- [x] Phase marked complete
 
 ---
 
