@@ -87,6 +87,8 @@ The two genuine `bulkFetch` candidates (confirmed from audit) are pages with mul
 
 The old plan also listed `manage/page.tsx` (2 calls) and `test-paypal-payment/page.tsx` (2 calls) as candidates. Two calls produce one bulk POST in exchange for one `useEffect` + dependency array + conditional guards — the added complexity exceeds the network gain. Both are excluded.
 
+**Scope bound:** this decision covers *page-level* `bulkFetch` adoption only. Hover-prefetch (row-level) was later extended to `bulkFetch` as a follow-up spin-off — see `plans/add-prefetch-item-bundle-helper.md`, which collapses `MainWithTabs.handleItemPrefetch` and `QuickMenuWithIcons.handleItemPrefetch` (previously 1 main + ~6 related GETs per hover) into a single `/api/getBulkData` POST via the `prefetchItemBundle` helper. That work is orthogonal to the two page-level candidates above.
+
 ### Decision 6 — `SimpleToggleList.tsx` is not a null-as-loading guard; leave it alone
 
 `packages/forms/src/components/SimpleToggleList.tsx` line 57 renders `availableValues?.length > 0` as a rendering condition, not a loading guard. The component does not show a spinner when `availableValues` is empty — it simply renders nothing. That is intentional empty-state semantics, not a misuse of `null` as a loading signal. Leave this component unchanged.
@@ -1280,6 +1282,16 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 
 **Regression gate:** `packages/base-dashboard/src/__tests__/DashboardDataContainer.integration.test.tsx:515` ("bulkFetch + sibling useDashboardData in same commit fires one POST and zero GETs for pre-warmed categories") asserts both `postCall === 1` and `dataGetCallsForPrewarmed.length === 0`; `useScopeManager.test.ts` "does not run cleanup on first mount" + "stale in-flight response after scope change does not write to cache" enforce the first-mount guard and the cross-scope invariant in tandem.
 
+### KI-3 — Hover-prefetch bundling spin-off (`prefetchItemBundle`) (LANDED 2026-04-23)
+
+**Context:** tracked here as a follow-up that extends Decision 5's `bulkFetch` adoption from page-level to row-level. Not a defect — a performance improvement that became cheap once KI-2's inflight-dedup fix stabilized `ctx.bulkFetch` identity.
+
+**Scope:** `plans/add-prefetch-item-bundle-helper.md` — adds the `prefetchItemBundle(bulkFetch, { category, item, config })` helper to `@moix197/dashboard`, collapses the two hover handlers (`MainWithTabs.handleItemPrefetch`, `QuickMenuWithIcons.handleItemPrefetch`) onto it, and adds an item-identity-aware cache index on `useCacheManager` so the detail page reads hover-warmed items synchronously via `ctx.getItem(category, identifier)` without a follow-up GET.
+
+**Net effect:** each hover fires exactly one `/api/getBulkData` POST instead of ~7 parallel GETs; the subsequent detail-page navigation reads the main item and every `showAtMain` / `showAtMainTop` related entry (including `passedValue`-resolved ones) from cache with zero additional network requests.
+
+**Prerequisite:** KI-2 (stable `ctx.bulkFetch` identity via latest-refs + first-mount inflight-wipe guard). Without it, a cache mutation during hover would churn the callback identity and defeat the dedup.
+
 ---
 
 ## Documentation mapping
@@ -1291,6 +1303,7 @@ Surfaced during this plan's execution but **not** caused by it — tracked here 
 | `useWidgetData` error branch now reachable | `packages/base-dashboard/README.md` — update `useWidgetData` description; note that `status: "error"` is now returned on fetch errors |
 | `useRelatedItemsData` additive error fields | `packages/base-dashboard/README.md` — update return-type table with `mainRelatedError` and `regularTabError`; note the group-level isolation semantics |
 | `bulkFetch` usage pattern | `packages/base-dashboard/README.md` — add or update "Performance Patterns" section with the `useBulkFetch` + `useDashboardData` pre-warm pattern, the conditional-category guard example, the `extraDataFilters` serialization note, and a note that `useBulkFetch` is already barrel-exported and available to any consumer without additional setup |
+| `prefetchItemBundle` helper + item-identity cache index (KI-3 spin-off) | `packages/base-dashboard/README.md` — covered by the spin-off plan (`plans/add-prefetch-item-bundle-helper.md` Phase 4, commit `b5f5ab8`). Adds the "Helpers — `prefetchItemBundle`" section, a `ctx.getItem` entry in the API list, and an "Item-identity-aware cache index (Phase 3.6)" subsection under `useCacheManager` docs |
 
 ---
 

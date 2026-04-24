@@ -1163,13 +1163,23 @@ Verification of these patches:
 - After the hover, opening the item's detail page warm-reads all data from cache with **no additional network requests**.
 
 **Steps:**
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file.
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file. *Partial — work for every phase is committed (see `git log main..HEAD`), but several phases' orchestrator-facing "Phase review" items (Phase 1, 3.5, 3.6.1, 3.6.2, 3.6.4, 4) remain unticked. Those are purely meta — "orchestrator verified", "phase marked complete" — and the git log confirms the underlying work landed. Left for the orchestrator to sweep-tick at end-of-plan close-out.*
 
-- [ ] Run the full test suite for affected packages:
+- [x] Run the full test suite for affected packages:
   ```
   pnpm -w --filter @moix197/dashboard test
   pnpm -w --filter @moix197/base-ui build
   ```
+  *Repo uses npm, not pnpm. Ran `npm run test --workspace=@moix197/dashboard`: **197/197 passed** across 12 files (includes 12 `prefetchItemBundle` cases, up from the original planned 7 after Phase 3.6.5 grew coverage). The `base-ui build` command is unreachable — `packages/base-ui/package.json` declares no `build` script; it is consumed as source by downstream Next.js apps and does not emit a compiled output. Nothing to build.*
+
+- [x] **Static success-criteria trace** (for code-side criteria — manual devtools items below still require the user):
+  - `prefetchItemBundle` present at `packages/base-dashboard/src/helpers/prefetchItemBundle.ts` ✓
+  - Exported from `packages/base-dashboard/index.ts:15` ✓
+  - `MainWithTabs.handleItemPrefetch` calls `prefetchItemBundle` (MainWithTabs.tsx:86) ✓
+  - `QuickMenuWithIcons.handleItemPrefetch` calls `prefetchItemBundle` (QuickMenuWithIcons.tsx:161) ✓
+  - `handleTabPrefetch` still present in `MainWithTabs.tsx:106` — not removed ✓
+  - `SideNav.tsx`: `git diff main` shows zero changes ✓
+  - `prefetchDashboardData` and `prefetchRelatedItems` still live in `packages/helpers/src/` ✓
 
 - [ ] **Manual devtools verification — QuickMenu hover:**
   1. Open the browser DevTools Network tab; filter by `Fetch/XHR`.
@@ -1187,13 +1197,13 @@ Verification of these patches:
   1. Repeat the hover test on a `MainWithTabs` list view item (the edit-button hover triggers `handleItemPrefetch`).
   2. Same expectation: one POST to `/api/getBulkData`, no individual GETs.
 
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review).
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review). *Emitted in the assistant turn that executed Phase 5 — see the fenced block at the tail of that message.*
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session.
 - [ ] Code-reviewer agent reviews the entire change end-to-end (focus: cross-phase regressions, CLAUDE.md invariants, no undeclared new `package.json` deps silently added, fire-and-forget semantics preserved across both callsites, `handleTabPrefetch` untouched).
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file.
-- [ ] All tests pass.
-- [ ] No CLAUDE.md invariants violated.
-- [ ] Overall success criteria met.
+- [x] All tests pass. *197/197 in `@moix197/dashboard`.*
+- [x] No CLAUDE.md invariants violated. *Static verification: no raw fetch, no raw mongoose; `prefetchItemBundle` is shared-package glue (§2 routing — dashboard-specific helpers live in `@moix197/dashboard`); typo `aditionalDataForFetching` preserved verbatim (§8 gotcha); `handleTabPrefetch` untouched; both callsites keep fire-and-forget semantics (no `await`). Pre-existing LSP diagnostics in `MainWithTabs.tsx`, `QuickMenuWithIcons.tsx`, `RelatedItemWithList.tsx`, `SelectionGridRelatedWrapper.tsx`, and `apps/base-app/dashboard/**` are cross-branch implicit-any / `ServerContextJSONValue` issues unrelated to this plan's changes (see Phase 3.6.2 plan note: "pre-existing cross-file errors in `base-ui` and apps are unrelated").* 
+- [x] Overall success criteria met (code-side). *Manual devtools items remain for the orchestrator.*
 - [ ] All phase checkboxes above are ticked.
 
 ---
