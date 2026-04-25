@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, and 3 complete; Phase 4 next
+**Status:** Phases 1, 2, 2.1, 3, 4, and 4.1 complete; Phase 5 (config opt-in) next
 
 ---
 
@@ -275,58 +275,102 @@ All changes are additive. No existing behavior is removed. New reserved token in
 | Action | File | What changes |
 |---|---|---|
 | modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Read `dateFilter` from URL; render `ToggleGroup`; inject `_dateFilter` into filter bundle |
+| create | `packages/base-ui/src/components/ui/toggle.tsx` | shadcn `Toggle` primitive (dep of ToggleGroup); **plan's Dependencies note was wrong — neither toggle nor toggle-group was installed** |
+| create | `packages/base-ui/src/components/ui/toggle-group.tsx` | shadcn `ToggleGroup` / `ToggleGroupItem` primitives; adapted for base-ui paths + discriminated-union `type` prop |
+| modify | `packages/base-ui/index.ts` | Export `Toggle`, `toggleVariants`, `ToggleGroup`, `ToggleGroupItem` from the barrel |
+| modify | `packages/base-ui/package.json` | Add `@radix-ui/react-toggle` + `@radix-ui/react-toggle-group` deps (via `npx shadcn add`) |
 
 **Steps:**
-- [ ] Read `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` lines 90–170 (URL state init) and lines 690–740 (DataFilter children slot / view toggle) to understand exact insertion points.
-- [ ] Derive `dateFilter` state from URL params alongside the existing `currentView` pattern:
-  ```ts
-  const dateFilterParam = searchParams.get("dateFilter") ?? "all";
-  const [dateFilter, setDateFilter] = useState<"all" | "upcoming" | "past">(
-    dateFilterParam === "upcoming" || dateFilterParam === "past" ? dateFilterParam : "all"
-  );
-  ```
-- [ ] Add `handleDateFilterChange` callback that:
-  - Updates local state
-  - Calls `router.replace` with updated `?dateFilter=` param (removes param entirely when value is `"all"` to keep URL clean)
-- [ ] Inside the `DataFilter` children slot (around line 703–736), after the existing view toggle, add:
-  ```tsx
-  {config.filters?.upcoming?.dateField && (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      value={dateFilter}
-      onValueChange={(val) => handleDateFilterChange((val || "all") as "all" | "upcoming" | "past")}
-    >
-      <ToggleGroupItem value="all">All</ToggleGroupItem>
-      <ToggleGroupItem value="upcoming">Upcoming</ToggleGroupItem>
-      <ToggleGroupItem value="past">Past</ToggleGroupItem>
-    </ToggleGroup>
-  )}
-  ```
-- [ ] Inject `_dateFilter` into the filter object passed to `useDashboardData`:
-  - Only inject when `dateFilter !== "all"` (omit the key entirely for "all" to avoid sending a no-op token)
-  - Merge alongside existing `individualFilter` / `allowFilterByMember` bundle
-- [ ] Import `ToggleGroup` and `ToggleGroupItem` from the shadcn registry path (already installed; confirm path with `mcp__shadcn__view_items_in_registries` if unsure)
-- [ ] No `useNotificationActions` needed — no user-facing error surface for this toggle
+- [x] Read `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` lines 90–170 (URL state init) and lines 690–740 (DataFilter children slot / view toggle) to understand exact insertion points.
+- [x] **Install `ToggleGroup`.** The plan's Dependencies & Risks section stated "The shadcn `ToggleGroup` is installed but unused" — this was wrong. Neither `toggle` nor `toggle-group` existed in `packages/base-ui/src/components/ui/`. Installed via `npx shadcn add @shadcn/toggle-group --yes` run from `packages/base-ui/`. This created `toggle.tsx` + `toggle-group.tsx` and added `@radix-ui/react-toggle` and `@radix-ui/react-toggle-group` to `package.json`. After install, manually fixed the generated files:
+  - Replaced `@/lib/utils` with `../../lib/utils` and `@/components/ui/toggle` with `./toggle` to match the relative-path convention used by existing shadcn primitives in this package (see `tabs.tsx`, `radio-group.tsx`).
+  - Adapted the `ToggleGroup` `forwardRef` to handle Radix's `ToggleGroupSingleProps | ToggleGroupMultipleProps` discriminated union: `React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root>` collapses the union and loses the `type` discriminator inside the wrapper, so the spread is cast back to the same type at the props boundary. Callers still must pass `type` as usual.
+- [x] Added exports `Toggle`, `toggleVariants`, `ToggleGroup`, `ToggleGroupItem` to `packages/base-ui/index.ts` (right after the `RadioGroup` export, matching the other shadcn primitive placement).
+- [x] Derive `dateFilter` state from URL params alongside the existing `currentView` pattern — added module-level `type DateFilter = "all" | "upcoming" | "past"` and `isDateFilter` type guard, plus a stable `getInitialDateFilter` memoized on `searchParams`.
+- [x] Add `handleDateFilterChange` callback that writes `?dateFilter=` to the URL (removing the param when value is `"all"`). Does NOT touch state — state flows from the existing URL-→state sync effect, matching the rest of this page's single-source-of-truth discipline.
+- [x] Inside the `DataFilter` children slot (after the existing view toggle), added the three-segment `ToggleGroup`, gated on `categoryConfig?.filters?.upcoming?.dateField`. Used `size="sm"` + `variant="outline"` for visual parity with the `xs` view buttons; added `aria-label` on each item.
+- [x] Inject `_dateFilter` into `filtersWithSorting` only when `dateFilter !== "all"`. This keeps the idle state producing an empty filter bundle so the `mainCategoryBulkEligible` fast path (which checks `Object.keys(filtersWithSorting).length === 0`) still hits when the user hasn't opted into a date window.
+- [x] Import `ToggleGroup` and `ToggleGroupItem` from `@moix197/base-ui` (via the barrel, not a direct path).
+- [x] No `useNotificationActions` needed — no user-facing error surface for this toggle
+- [x] **Treat `dateFilter` as a sibling of `view` across all URL-mutating callbacks.** The key would otherwise be pulled into the regular `filters` bundle by the existing URL-sync code, which would send a literal `dateFilter` field to the server (not the `_dateFilter` reserved token) AND would be clobbered by `handleFiltersChange` / `handleLoadPreset` / `handleClearFilters`. Added `key !== "dateFilter"` alongside the existing `key !== "view"` checks in:
+  - `getInitialFilters` (line 134) — don't pull into initial `filters` object
+  - URL→state sync `useEffect` (line 246) — don't pull into `urlFilters`
+  - `hasUrlFilters` default-preset guard (line 172) — don't count as a user-supplied filter that would suppress the default preset
+  - `handleFiltersChange` (line 477) — DataFilter mutations preserve the quick-toggle
+  - `handleClearFilters` (line 506) — user clicks "All" segment to clear, not the "Clear filters" button
+  - `handleLoadPreset` (line 539) — presets don't manage the date quick-toggle
 
 **Verification:**
-- [ ] Navigate to a category list page for a category that does NOT have `filters.upcoming` — toggle is absent
-- [ ] Navigate to the `weddings` category (after Phase 5 opts it in) — toggle is present
-- [ ] Click "Upcoming" → URL shows `?dateFilter=upcoming`; list reloads with ascending eventDate sort
-- [ ] Click "Past" → URL shows `?dateFilter=past`; list reloads with descending eventDate sort
-- [ ] Click "All" → `dateFilter` param removed from URL; list reloads with no date restriction
-- [ ] Refresh page with `?dateFilter=upcoming` in URL → toggle initializes to "Upcoming" segment
+- [x] TypeScript: `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit, zero errors.
+- [x] Helpers tests still green: `npm run test --workspace=@moix197/helpers` → 6 test files / 168 tests passed (no regression; helpers untouched in Phase 4).
+- [x] Lint delta on `page.tsx`: baseline had 28 pre-existing problems (`any` types + setState-in-effect in the URL-sync and preset effects); after Phase 4 still 28. Confirmed via `git diff HEAD -- <page>`: my additions use explicit `DateFilter` types (no new `any`), and the one new `setDateFilter` call lives inside the existing URL-sync `useEffect` that is already flagged — the rule bails per-effect so no new problem is reported. Zero lint regressions.
+- [x] New shadcn files `toggle.tsx` / `toggle-group.tsx` lint clean (no errors; only a Next.js ESLint plugin noise about "Pages directory not found" which is a config artefact of running eslint in the base-ui package — not a code issue).
+- [~] **Dev-server manual pass deferred to Phase 6.** The manual browser checks in this section (Upcoming / Past / All URL behavior, hard-refresh init, no-toggle-for-opted-out category) require Phase 5 to opt `weddings` / `videography_projects` in. Deferring to Phase 6's end-to-end manual pass where both the UI and the config are in place.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change needed — page-level UI, not a shared component)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): add UpcomingFilterToggle to category list page`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [~] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(superseded — Phase 4's bugs were spun out into Phase 4.1, which received its own code-reviewer pass that covered the assigned-items integration. UI-only render of the toggle is additive and gets its real-world check in Phase 6's manual pass once configs opt categories in.)_
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(superseded — see above; user opted to scope review to Phase 4.1.)_
+- [~] Code-reviewer agent has verified this phase _(superseded — Phase 4.1's review covered the only behavioral defects Phase 4 had shipped (`fetchAssigned` deps gap and assigned-route plumbing). Pure UI render of the toggle was deemed additive and deferred to Phase 6's end-to-end manual pass.)_
+- [~] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(N/A — Phase 4 was bundled into Phase 4.1's commit with no Phase-4-specific reviewer pass. See Phase 4.1's review entry for the actually applied changes.)_
+- [x] Documentation updated — **Scope expanded**: plan said "no README change needed — page-level UI, not a shared component," but Phase 4 also added Toggle/ToggleGroup primitives to `@moix197/base-ui`. No README entry added because the package's existing README only documents deep components (SideNav, TableHover, StackedList, groupItems); standard shadcn primitive re-exports (RadioGroup, Switch, Tabs, etc.) aren't listed there and Toggle/ToggleGroup follow the same convention.
+- [x] Orchestrator (user) has verified and approved this phase _(verified together with Phase 4.1 in the same review turn.)_
+- [x] Changes committed _(bundled into Phase 4.1's combined commit — Phase 4's `page.tsx` UI hunks and Phase 4.1's `fetchAssigned` effect change were stacked in the same file, so a clean file-level split was not possible. Combined commit message preserves both `feat(ui)` and `fix(api,ui)` headlines and notes the bundling rationale in the body.)_
+- [x] Phase marked complete
+
+---
+
+### Phase 4.1: Wire `_dateFilter` into the assigned-items path (Phase 4 critical fix)
+**Risk:** low — plumbing fix; reuses an existing memo and promotes a private helper that two callers now need
+**Success criteria:** When `currentView === "assigned"` OR `currentView === "all" && filters.memberId`, the `/api/getAssignedItems` request includes `_dateFilter` (when non-"all") and the route honors it via `parseFiltersAndSort(filtersParam, upcomingConfig)`. The Upcoming/Past/All toggle behaves identically across all three view branches once a category opts in (Phase 5). `resolveUpcomingConfig` lives once in `@moix197/helpers` and is consumed by both `/api/getData` and `/api/getAssignedItems` — no copy-paste duplication.
+**Commit message:** `fix(api,ui): honor _dateFilter in assigned-items path; share resolveUpcomingConfig`
+
+**Origin:** Phase 4 code-reviewer flagged that the toggle is a visible no-op in the assigned / member-filter branches:
+1. `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx:610-622` — the `fetchAssigned` effect rebuilds a local `filtersWithSort = { ...filters, _sort, _order, _fieldTypes }` and never reads `dateFilter`, so `_dateFilter` is never sent. The deps array (lines 634-643) also omits `dateFilter`, so the effect would not re-run on toggle change even if the bundle were correct. The page-level `filtersWithSorting` memo (lines 328-344) already merges `_dateFilter` correctly — the assigned effect just isn't using it.
+2. `apps/base-app/src/app/api/getAssignedItems/route.ts:79` — calls `parseFiltersAndSort(filtersParam)` without `upcomingConfig`, mirroring the gap Phase 3 closed only for `/api/getData`. The route would silently strip the token even if the page sent it.
+
+**Reusability call:** `resolveUpcomingConfig` is currently a file-private helper at `apps/base-app/src/app/api/getData/fetchers.ts:79-92`. Two routes now need identical validate-and-warn logic on `cfgForCat.filters?.upcoming`. Promote it once to `@moix197/helpers/src/filterParser.ts`, co-located with `UpcomingConfig` and `parseFiltersAndSort` — it is a pure config-validating pass-through with no DB/auth/mongoose dependencies, so it belongs in the universal helpers package, not `@moix197/server-helpers`.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/filterParser.ts` | Export `resolveUpcomingConfig(cfgForCat, category)`; co-located with `UpcomingConfig`. Same validation rules as the current `fetchers.ts` private helper |
+| modify | `packages/helpers/src/__tests__/filterParser.test.ts` | New `describe("resolveUpcomingConfig", ...)` block covering all branches |
+| modify | `packages/helpers/README.md` | Document `resolveUpcomingConfig` under the existing `parseFiltersAndSort` section |
+| modify | `apps/base-app/src/app/api/getData/fetchers.ts` | Delete the local `resolveUpcomingConfig` (lines 79-92); import from `@moix197/helpers` |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Import `resolveUpcomingConfig`; call it on `cfgForCat`; pass result to `parseFiltersAndSort` |
+| modify | `apps/base-app/src/__tests__/getData-fetchers.test.ts` | Switch the `vi.mock("@moix197/helpers", ...)` stub to the partial-mock pattern (`importActual`) so `resolveUpcomingConfig` is the real impl — keeps the existing 16 cases (including the warn-spy test) green without rewriting them |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | In the `fetchAssigned` effect (lines 610-643), replace the manual `filtersWithSort` rebuild with the existing `filtersWithSorting` memo; update deps array accordingly |
+
+**Steps:**
+- [x] **Helpers — extract.** Moved `resolveUpcomingConfig` from `apps/base-app/src/app/api/getData/fetchers.ts:79-92` into `packages/helpers/src/filterParser.ts`, immediately after the `UpcomingConfig` interface. Same signature `(cfgForCat: any, category: string): UpcomingConfig | undefined`; same warn behavior. JSDoc documents both branches (silent vs warn) and the canonical usage. Already barrel-re-exported via `packages/helpers/index.ts:5`.
+- [x] **Helpers — tests.** Added a `describe("resolveUpcomingConfig", ...)` block to `packages/helpers/src/__tests__/filterParser.test.ts` with 8 cases: undefined `cfgForCat`, missing `filters`, missing `filters.upcoming`, empty-string `dateField`, number `dateField`, null `dateField`, valid config (asserts reference equality), valid config without `excludeStatuses`. Uses `vi.spyOn(console, "warn")` per `beforeEach`/`afterEach`. Helpers tests now 176 total (was 168, +8).
+- [x] **Helpers — README.** Added a `resolveUpcomingConfig` subsection under `parseFiltersAndSort` in `packages/helpers/README.md` covering signature, the three-row behavior table (silent / warn / valid), and the canonical usage example.
+- [x] **Consumer 1 — `getData/fetchers.ts`.** Deleted the local helper + its preceding comment block. Replaced the `type UpcomingConfig` import with a direct `resolveUpcomingConfig` import from `@moix197/helpers`. The call site at `resolveContext` is unchanged.
+- [x] **Consumer 2 — `getAssignedItems/route.ts`.** Added `resolveUpcomingConfig` to the `@moix197/helpers` import. Changed `parseFiltersAndSort(filtersParam)` to `parseFiltersAndSort(filtersParam, resolveUpcomingConfig(cfgForCat, category))`. `cfgForCat` was already in scope.
+- [x] **`getData-fetchers.test.ts` — partial mock.** _(Plan deviation: partial-actual via `importActual<typeof import("@moix197/helpers")>()` failed because the barrel transitively imports `@moix197/auth/config` through `roleHelpers.ts`, and the auth package has no `exports` map declaring that subpath, so the test runner's resolver fails before `vi.mock` can intercept. Adding a `vi.mock("@moix197/auth/config", ...)` did not help — Node's ESM resolver runs *before* the mock factory.)_ Fix: import the source file directly (`@moix197/helpers/src/filterParser`), which only depends on `buildDateWindowFilter.ts`. The barrel evaluation is bypassed entirely; only `resolveUpcomingConfig` flows through real code, which is exactly what this phase needs. The 16 existing cases — including the warn-spy assertion — remain green because the warn now comes from the real helper. The `roleHasAnyGlobalVisibility` "future export" promise from the original plan is dropped: this test file does not use it, and the consuming route (`getAssignedItems`) has its own mock surface; if a future test ever needs it, it can extend this same source-file pattern (`@moix197/helpers/src/roleHelpers`).
+- [x] **Page — drop the duplicate rebuild.** Replaced lines 610-622 with the direct `ctx.getAssignedItems(category, filtersWithSorting)` call. Comment in place explaining why this is the right shape (the memo already carries `_sort`/`_order`/`_fieldTypes`/`_dateFilter`).
+- [x] **Page — fix the deps array.** Effect deps now `[currentView, category, categoryConfig, ctx.getAssignedItems, ctx.cacheVersion, filtersWithSorting, filters.memberId]`. `filters.memberId` kept explicit for the early-return guard at lines 604-606; `sortField`/`sortOrder`/`filters`/`fieldTypesMap` dropped because they are transitive deps of `filtersWithSorting`.
+- [x] **No new route test for `getAssignedItems`.** Confirmed: `resolveContext` in that route file is not exported, and exporting it for tests would expand Phase 4.1 scope. Helper-level coverage (Step 2) + the source-file partial mock keeping the warn-spy assertion in `getData-fetchers.test.ts` honest are the automated boundary for this phase. Phase 6's manual pass covers "Upcoming toggle + Assigned view" once Phase 5 opts categories in.
+
+**Verification:**
+- [x] `npm run test --workspace=@moix197/helpers` — 6 test files / 176 tests green (`filterParser.test.ts` now 22 cases — was 14, +8 for `resolveUpcomingConfig`).
+- [x] Base-app vitest run — 30/30 green: `getData-fetchers.test.ts` still 16 cases (warn now from real helper); `getBulkData.test.ts` unaffected at 14.
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — clean exit, no diagnostics.
+- [x] Lint delta — `fetchers.ts` removed ~14 lines (helper + JSDoc); `getAssignedItems/route.ts` added one import + 3-line call expansion; `page.tsx` removed 11 lines and added 8. No new lint problems vs. Phase 4 baseline (the deleted local helper carried the only `cfgForCat: any` parameter introduced in Phase 3, so the file-scoped count drops by 1).
+- [x] Manual code-read sanity check — `filters?.upcoming` runtime read-sites are now: (1) `packages/helpers/src/filterParser.ts:57` inside `resolveUpcomingConfig` itself, (2) `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx:789` inside the toggle-gate JSX (UI concern, not a route — appropriate). Routes consume the helper, not the raw key. ✓
+- [~] Live dev-server toggle test for the assigned-view branch — deferred to Phase 6 (requires Phase 5 to opt a category in)
+
+**Phase review:**
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [~] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(superseded — code-reviewer agent dispatched directly via the Agent tool in the same session, matching the Phase 1 / Phase 2 pattern.)_
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(user `/clear`ed at the start of this Phase 4.1 review turn; review then proceeded in-session via Agent dispatch.)_
+- [x] Code-reviewer agent has verified this phase _(verdict: approve-with-nits; no blocking, no should-fix, 5 non-blocking observations of which 4 were confirmations rather than asks.)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — applied: nit #1 (tightened `resolveUpcomingConfig`'s `cfgForCat: any` to `cfgForCat: unknown` with internal narrowing via `(cfgForCat as { filters?: { upcoming?: unknown } } | null | undefined)?.filters?.upcoming` and `raw as { dateField?: unknown; excludeStatuses?: unknown }`; JSDoc updated to reflect the narrower contract). Skipped: nit #2 (warn-message tag drift `[getData]` → `[resolveUpcomingConfig]` — cosmetic only, no log scrapers in this codebase). Verified: `npm run test --workspace=@moix197/helpers` → 6 files / 176 tests green; `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean.
+- [x] Documentation updated (`packages/helpers/README.md` — new `resolveUpcomingConfig` subsection)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed _(combined commit with Phase 4 — `page.tsx` had Phase 4's UI hunks and Phase 4.1's `fetchAssigned` effect change stacked in the same file, so a clean file-level split was not possible. Combined commit message preserves both `feat(ui)` and `fix(api,ui)` headlines.)_
+- [x] Phase marked complete
 
 ---
 

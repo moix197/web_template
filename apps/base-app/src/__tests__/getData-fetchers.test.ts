@@ -40,13 +40,23 @@ vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
     })),
 }));
 
-vi.mock("@moix197/helpers", () => ({
-    buildDataScopeFilter: vi.fn((_cfg, _ut, _tok, filter) => filter ?? {}),
-    parseFiltersAndSort: vi.fn((_filters) => ({
-        filterQuery: {},
-        sortObject: {},
-    })),
-}));
+// Partial mock: stub the DB-touching / query-building helpers, but keep
+// `resolveUpcomingConfig` as its real implementation so the warn-spy
+// assertions below exercise real code. Importing the *source file*
+// (`filterParser.ts`) bypasses the barrel and avoids loading
+// `roleHelpers.ts`, which transitively requires `@moix197/auth/config`
+// (a subpath the test runner cannot resolve via the `@moix197/` alias).
+vi.mock("@moix197/helpers", async () => {
+    const filterParser = await import("@moix197/helpers/src/filterParser");
+    return {
+        ...filterParser,
+        buildDataScopeFilter: vi.fn((_cfg, _ut, _tok, filter) => filter ?? {}),
+        parseFiltersAndSort: vi.fn(() => ({
+            filterQuery: {},
+            sortObject: {},
+        })),
+    };
+});
 
 vi.mock("@moix197/helpers/src/arrayFiltering", () => ({
     filterNestedArrays: vi.fn((data) => data),

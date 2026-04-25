@@ -9,6 +9,7 @@ import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSear
 import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
+import { ToggleGroup, ToggleGroupItem } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
@@ -16,6 +17,11 @@ import { useNotificationActions } from "@moix197/notifications";
 // Shallow-equal for plain string-keyed objects. Used to short-circuit
 // state writes when the URL-derived value is identical to current state,
 // preventing a render/URL-sync feedback loop with DataFilter.
+type DateFilter = "all" | "upcoming" | "past";
+
+const isDateFilter = (v: string | null | undefined): v is DateFilter =>
+    v === "all" || v === "upcoming" || v === "past";
+
 function shallowEqualRecord(
     a: Record<string, any>,
     b: Record<string, any>,
@@ -131,8 +137,8 @@ const CategoryPage = () => {
         // Priority 1: Read from URL params
         const urlFilters: Record<string, any> = {};
         searchParams.forEach((value, key) => {
-            if (key !== "view") {
-                // Exclude view param
+            if (key !== "view" && key !== "dateFilter") {
+                // Exclude view + dateFilter (top-level toggles, not regular filters)
                 urlFilters[key] = value;
             }
         });
@@ -146,10 +152,22 @@ const CategoryPage = () => {
         return getLocalStorage<Record<string, any>>(filtersStorageKey, {});
     }, [searchParams, filtersStorageKey]);
 
+    // dateFilter is a top-level URL-driven quick-toggle, sibling of view —
+    // not part of the regular `filters` bundle. Stored as its own state so
+    // an unknown URL value falls back to "all" and the toggle stays in
+    // sync with searchParams across navigation.
+    const getInitialDateFilter = useCallback((): DateFilter => {
+        const v = searchParams.get("dateFilter");
+        return isDateFilter(v) ? v : "all";
+    }, [searchParams]);
+
     // State management
     const [currentView, setCurrentView] = useState(getInitialView());
     const [filters, setFilters] =
         useState<Record<string, any>>(getInitialFilters());
+    const [dateFilter, setDateFilter] = useState<DateFilter>(
+        getInitialDateFilter(),
+    );
     const [sortField, setSortField] = useState<string>("");
     const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
     const [data, setData] = useState<any[] | null>(null);
@@ -169,7 +187,11 @@ const CategoryPage = () => {
     useEffect(() => {
         // Only run once on mount
         const hasUrlFilters = Array.from(searchParams.keys()).some(
-            (key) => key !== "view" && key !== "_sort" && key !== "_order",
+            (key) =>
+                key !== "view" &&
+                key !== "_sort" &&
+                key !== "_order" &&
+                key !== "dateFilter",
         );
 
         // If URL already has filters, don't override with default preset
@@ -221,13 +243,17 @@ const CategoryPage = () => {
         const urlFilters: Record<string, any> = {};
         let urlSortField = "";
         let urlSortOrder: "asc" | "desc" = "asc";
+        const rawDateFilter = searchParams.get("dateFilter");
+        const urlDateFilter: DateFilter = isDateFilter(rawDateFilter)
+            ? rawDateFilter
+            : "all";
 
         searchParams.forEach((value, key) => {
             if (key === "_sort") {
                 urlSortField = value;
             } else if (key === "_order") {
                 urlSortOrder = value === "desc" ? "desc" : "asc";
-            } else if (key !== "view") {
+            } else if (key !== "view" && key !== "dateFilter") {
                 urlFilters[key] = value;
             }
         });
@@ -244,6 +270,7 @@ const CategoryPage = () => {
         });
         setSortField((prev) => (prev === urlSortField ? prev : urlSortField));
         setSortOrder((prev) => (prev === urlSortOrder ? prev : urlSortOrder));
+        setDateFilter((prev) => (prev === urlDateFilter ? prev : urlDateFilter));
 
         // Persist to localStorage only when something changed
         if (didChange) {
@@ -307,8 +334,14 @@ const CategoryPage = () => {
         if (fieldTypesMap) {
             merged._fieldTypes = fieldTypesMap;
         }
+        // _dateFilter is the server-side reserved token consumed by
+        // parseFiltersAndSort. Only inject for non-"all" so an idle toggle
+        // produces no key (preserves bulk-fetch eligibility / cache key).
+        if (dateFilter !== "all") {
+            merged._dateFilter = dateFilter;
+        }
         return merged;
-    }, [filters, sortField, sortOrder, fieldTypesMap]);
+    }, [filters, sortField, sortOrder, fieldTypesMap, dateFilter]);
 
     // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
     // Supports both single object and array of disableCondition
@@ -441,9 +474,10 @@ const CategoryPage = () => {
             const currentSort = params.get("_sort");
             const currentOrder = params.get("_order");
 
-            // Remove all existing filter params (keep view)
+            // Remove all existing filter params (keep view + dateFilter —
+            // dateFilter is a top-level toggle, not part of DataFilter)
             Array.from(params.keys()).forEach((key) => {
-                if (key !== "view") params.delete(key);
+                if (key !== "view" && key !== "dateFilter") params.delete(key);
             });
 
             // Re-add sorting if it existed
@@ -469,9 +503,10 @@ const CategoryPage = () => {
         // Only update URL - state will be synced from URL by effect
         const params = new URLSearchParams(searchParams.toString());
 
-        // Remove all filter and sort params from URL (keep view)
+        // Remove all filter and sort params from URL (keep view + dateFilter —
+        // dateFilter is a top-level toggle; user clicks "All" segment to clear)
         Array.from(params.keys()).forEach((key) => {
-            if (key !== "view") params.delete(key);
+            if (key !== "view" && key !== "dateFilter") params.delete(key);
         });
 
         replaceIfChanged(params);
@@ -501,9 +536,10 @@ const CategoryPage = () => {
             // Build URL with preset filters and sorting
             const params = new URLSearchParams(searchParams.toString());
 
-            // Clear existing filters and sorting (keep view)
+            // Clear existing filters and sorting (keep view + dateFilter —
+            // presets only manage filters/sort, not the date quick-toggle)
             Array.from(params.keys()).forEach((key) => {
-                if (key !== "view") params.delete(key);
+                if (key !== "view" && key !== "dateFilter") params.delete(key);
             });
 
             // Add preset filters
@@ -540,6 +576,24 @@ const CategoryPage = () => {
         [viewStorageKey, searchParams, replaceIfChanged],
     );
 
+    // Handle date-filter quick-toggle. URL is the single source of truth;
+    // the URL-sync effect updates `dateFilter` state on the next render.
+    // "all" removes the param entirely to keep URLs clean and to keep the
+    // bulk-fetch eligibility check (which inspects filtersWithSorting key
+    // count) on the unfiltered fast path.
+    const handleDateFilterChange = useCallback(
+        (next: DateFilter) => {
+            const params = new URLSearchParams(searchParams.toString());
+            if (next === "all") {
+                params.delete("dateFilter");
+            } else {
+                params.set("dateFilter", next);
+            }
+            replaceIfChanged(params);
+        },
+        [searchParams, replaceIfChanged],
+    );
+
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
     useEffect(() => {
         if (!categoryConfig || !categoryConfig?.views?.enabled) return;
@@ -554,20 +608,16 @@ const CategoryPage = () => {
         if (!useAssignedItems) return;
 
         const fetchAssigned = async () => {
-            const filtersWithSort = { ...filters };
-            if (sortField) {
-                filtersWithSort._sort = sortField;
-                filtersWithSort._order = sortOrder;
-            }
-            if (fieldTypesMap) {
-                filtersWithSort._fieldTypes = fieldTypesMap;
-            }
+            // Reuse filtersWithSorting (memoized at the top of the component) so
+            // the assigned-items request carries the same _sort / _order /
+            // _fieldTypes / _dateFilter bundle as the all-view request. This
+            // makes the Upcoming/Past quick-filter take effect in the assigned
+            // and member-filter branches too, not just the unfiltered all view.
             const { data } = await ctx.getAssignedItems(
                 category,
-                filtersWithSort,
+                filtersWithSorting,
             );
 
-            // Update appropriate state based on current view
             if (currentView === "assigned") {
                 setAssignedData(data || []);
             } else {
@@ -583,9 +633,8 @@ const CategoryPage = () => {
         categoryConfig,
         ctx.getAssignedItems,
         ctx.cacheVersion,
-        filters,
-        sortField,
-        sortOrder,
+        filtersWithSorting,
+        filters.memberId,
     ]);
 
     // Use filters in dashboard data hook (only for "all" view WITHOUT member filter)
@@ -733,6 +782,42 @@ const CategoryPage = () => {
                                             {config[category]?.data?.pluralName}
                                         </SolidButton>
                                     </>
+                                )}
+                                {/* Upcoming/Past quick-filter — only rendered
+                                    for categories that opted in via
+                                    config.filters.upcoming.dateField. */}
+                                {categoryConfig?.filters?.upcoming
+                                    ?.dateField && (
+                                    <ToggleGroup
+                                        type="single"
+                                        variant="outline"
+                                        size="sm"
+                                        value={dateFilter}
+                                        onValueChange={(val: string) =>
+                                            handleDateFilterChange(
+                                                isDateFilter(val) ? val : "all",
+                                            )
+                                        }
+                                    >
+                                        <ToggleGroupItem
+                                            value="all"
+                                            aria-label="Show all"
+                                        >
+                                            All
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem
+                                            value="upcoming"
+                                            aria-label="Show upcoming"
+                                        >
+                                            Upcoming
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem
+                                            value="past"
+                                            aria-label="Show past"
+                                        >
+                                            Past
+                                        </ToggleGroupItem>
+                                    </ToggleGroup>
                                 )}
                             </div>
                         </DataFilter>

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { parseFiltersAndSort } from "../filterParser";
+import { parseFiltersAndSort, resolveUpcomingConfig } from "../filterParser";
 
 describe("parseFiltersAndSort — _dateFilter token (Phase 2)", () => {
     const FIXED_NOW = new Date("2026-04-24T12:00:00.000Z");
@@ -208,6 +208,98 @@ describe("parseFiltersAndSort — _dateFilter token (Phase 2)", () => {
         expect(filterQuery).not.toHaveProperty("$and");
         expect(filterQuery).not.toHaveProperty("_dateFilter");
         expect(sortObject).toEqual({});
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe("resolveUpcomingConfig", () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+        warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        warnSpy.mockRestore();
+    });
+
+    it("returns undefined silently when cfgForCat is undefined", () => {
+        expect(resolveUpcomingConfig(undefined, "weddings")).toBeUndefined();
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it("returns undefined silently when cfgForCat.filters is absent", () => {
+        expect(
+            resolveUpcomingConfig({ data: { model: "Wedding" } }, "weddings"),
+        ).toBeUndefined();
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it("returns undefined silently when filters.upcoming is absent (not opted in)", () => {
+        expect(
+            resolveUpcomingConfig(
+                { filters: { allowFilterByMember: true } },
+                "videography_projects",
+            ),
+        ).toBeUndefined();
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it("returns undefined and warns when dateField is an empty string", () => {
+        expect(
+            resolveUpcomingConfig(
+                { filters: { upcoming: { dateField: "" } } },
+                "weddings",
+            ),
+        ).toBeUndefined();
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+    });
+
+    it("returns undefined and warns when dateField is a number", () => {
+        expect(
+            resolveUpcomingConfig(
+                { filters: { upcoming: { dateField: 42 } } },
+                "weddings",
+            ),
+        ).toBeUndefined();
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+    });
+
+    it("returns undefined and warns when dateField is null", () => {
+        expect(
+            resolveUpcomingConfig(
+                { filters: { upcoming: { dateField: null } } },
+                "weddings",
+            ),
+        ).toBeUndefined();
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+    });
+
+    it("returns the upcoming config object when valid (reference equality)", () => {
+        const upcoming = {
+            dateField: "eventDate",
+            excludeStatuses: ["cancelled", "completed"],
+        };
+        const result = resolveUpcomingConfig(
+            { filters: { upcoming } },
+            "videography_projects",
+        );
+
+        // Pass-through: returns the same object reference, no copy
+        expect(result).toBe(upcoming);
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it("returns the upcoming config object when valid without excludeStatuses", () => {
+        const result = resolveUpcomingConfig(
+            { filters: { upcoming: { dateField: "eventDate" } } },
+            "weddings",
+        );
+
+        expect(result).toEqual({ dateField: "eventDate" });
         expect(warnSpy).not.toHaveBeenCalled();
     });
 });

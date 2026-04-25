@@ -29,6 +29,48 @@ export interface UpcomingConfig {
 }
 
 /**
+ * Reads `cfgForCat.filters?.upcoming` and validates it before forwarding to
+ * `parseFiltersAndSort`.
+ *
+ * Returns `undefined` in two cases:
+ * - **Not opted in** — `cfgForCat.filters.upcoming` is absent. Silent return.
+ * - **Malformed opt-in** — `dateField` is missing, empty, or not a string.
+ *   Emits `console.warn` (the misconfiguration is surfaced loudly on every
+ *   request to the affected category) and returns `undefined` so callers
+ *   never inject a Mongo query keyed on `undefined`. `applyDateFilter` would
+ *   also no-op on the same condition, but guarding upstream surfaces the
+ *   problem earlier and keeps the warn close to the route, not the parser.
+ *
+ * Canonical usage:
+ * ```ts
+ * parseFiltersAndSort(filtersParam, resolveUpcomingConfig(cfgForCat, category))
+ * ```
+ *
+ * @param cfgForCat - The category config blob (from `getConfigByCategory`).
+ *                    Typed as `unknown` because configs flow through loosely
+ *                    typed channels and this helper validates the read-site
+ *                    shape itself; narrowing happens internally.
+ * @param category - Category name; used only for the warn message.
+ */
+export function resolveUpcomingConfig(
+    cfgForCat: unknown,
+    category: string,
+): UpcomingConfig | undefined {
+    const raw = (cfgForCat as { filters?: { upcoming?: unknown } } | null | undefined)
+        ?.filters?.upcoming as
+        | { dateField?: unknown; excludeStatuses?: unknown }
+        | undefined;
+    if (!raw) return undefined;
+    if (typeof raw.dateField !== "string" || raw.dateField.length === 0) {
+        console.warn(
+            `[resolveUpcomingConfig] Category "${category}" has filters.upcoming but no valid dateField — ignoring.`,
+        );
+        return undefined;
+    }
+    return raw as UpcomingConfig;
+}
+
+/**
  * Centralized filter and sort parsing for API routes
  *
  * Supports type-aware filtering via optional `_fieldTypes` metadata:
