@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, and 5 complete; Phase 6 (end-to-end verification) next
+**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, and 5 complete; Phase 5.1 (persist `dateFilter` to localStorage) next, then Phase 5.2 (rework toggle into a SolidButton-driven dropdown), then Phase 6 (end-to-end verification)
 
 ---
 
@@ -431,6 +431,125 @@ All changes are additive. No existing behavior is removed. New reserved token in
 
 ---
 
+### Phase 5.1: Persist `dateFilter` to localStorage (mirror the `view` toggle)
+**Risk:** low — additive read/write of a new tenant-scoped localStorage key; no API or schema change
+**Success criteria:** When a user picks "Upcoming" or "Past" on a category, navigates to a different category, and comes back, the toggle is restored from localStorage. URL remains the source of truth on cold-load (any explicit `?dateFilter=…` param wins over the stored value); localStorage is the fallback when the URL has no `dateFilter`. Behavior matches the existing `view` toggle's persistence pattern exactly. The `view`-toggle code path is unchanged.
+**Commit message:** `feat(ui): persist dateFilter to localStorage per tenant + category`
+
+**Origin:** User-reported UX gap during the Phase 5 review turn. The Phase 4 implementation made `dateFilter` URL-only state, but every other "quick toggle" on this page (`view`, `filters`, `sorting`) is also persisted to a tenant-scoped localStorage slot so the choice survives category navigation. The discovered precedent at `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`:
+- key declaration `viewStorageKey = tenant_${activeTenant?._id}_category_view_${category}` at line 121
+- init-time read with URL-first / localStorage-second / `"all"`-default at line 132
+- URL→state sync writes localStorage at line 182
+- explicit-action write inside `handleViewChange` at line 568
+
+This phase mirrors that pattern for `dateFilter` one-for-one. No new helper, no new abstraction — direct `getLocalStorage` / `setLocalStorage` calls from `@moix197/helpers`, exactly like `view` does today.
+
+**Scope decision (surfaced for transparency):**
+- Key format: `tenant_${activeTenant?._id}_category_dateFilter_${category}` — **tenant-scoped only, no `userTenantId`**, matching the `view` / `filters` / `sorting` precedent. The user's verbal description was "per tenant and user" but the actual codebase precedent is tenant-only for sibling toggles (only `defaultPreset` at line 124 adds `user_${userTenantId}`). Sticking to the `view` precedent for symmetry. If per-user-tenant scoping is required later, extending the key is a one-line change.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Add `dateFilterStorageKey`; read in `getInitialDateFilter`; write in the URL→state sync effect when URL has `dateFilter`; write eagerly in `handleDateFilterChange` |
+
+**Steps:**
+- [ ] Read `page.tsx` lines 115-185 to confirm the exact structure of the `view`-toggle persistence (storage-key declaration block, `getInitialView` memo, URL-sync effect's view branch, `handleViewChange` callback). The implementation MUST be a direct mirror — every dateFilter touchpoint sits next to its `view` counterpart, in the same shape, with the same dependencies.
+- [ ] Add `const dateFilterStorageKey = ` `` `tenant_${activeTenant?._id}_category_dateFilter_${category}` `` immediately after `viewStorageKey` (current line 121), preserving the by-purpose grouping (view → filters → sorting → dateFilter).
+- [ ] Update `getInitialDateFilter` (current lines ~155-162) to read URL first, then `getLocalStorage<string>(dateFilterStorageKey, "all")`, then `"all"` literal. Apply the `isDateFilter` type guard on BOTH the URL value and the localStorage value — a stale localStorage value from a future schema change must not crash. Add `dateFilterStorageKey` to the `useCallback` dep array.
+- [ ] In the URL→state sync effect (current lines ~240-287, the same effect that writes `viewStorageKey` at line 182), after the existing `setDateFilter(...)` call, write `setLocalStorage(dateFilterStorageKey, urlDateFilter)` — mirroring the placement and conditional shape of `setLocalStorage(viewStorageKey, urlView)` at line 182. Add `dateFilterStorageKey` to the effect's dep array.
+- [ ] In `handleDateFilterChange` (current handler that writes `?dateFilter=` to the URL), call `setLocalStorage(dateFilterStorageKey, value)` BEFORE the URL replace, mirroring `handleViewChange`'s line-568 pattern. This guarantees the persisted value is updated even if the URL replace is debounced or deferred. Add `dateFilterStorageKey` to the callback's dep array.
+- [ ] Confirm the existing `searchParams.get("dateFilter")` precedence rule still holds: a cold-load URL with `?dateFilter=upcoming` beats a localStorage value of `"past"`. This is implicitly tested in Phase 6's hard-refresh edge case.
+- [ ] Confirm `dateFilter` continues to be excluded from the regular `filters` bundle alongside `view` (the `key !== "dateFilter"` guards added in Phase 4 at lines 134, 172, 246, 477, 506, 539). No new exclusions needed — the localStorage slot is its own key, not part of the filters object.
+
+**Verification:**
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [ ] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched, but verify the type re-exports still link)
+- [ ] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-4 baseline of 28
+- [ ] Manual code-read sanity: every `view`-related localStorage touchpoint has an adjacent `dateFilter` sibling, with the same structure (declaration / init-read / sync-write / handler-write)
+- [~] Live dev-server check (set "Upcoming" → navigate to invoices → navigate back → toggle restored) — deferred to Phase 6's end-to-end manual pass
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Documentation updated (no README change needed — direct in-page persistence, no new shared abstraction)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(ui): persist dateFilter to localStorage per tenant + category`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5.2: Rework date toggle into a `DropdownButton` with active-item highlight
+**Risk:** low — visual/component swap only; the URL state, the `_dateFilter` token wire-through, and the localStorage persistence (Phase 5.1) all stay identical
+**Success criteria:** The "Upcoming / Past / All" three-segment `ToggleGroup` is replaced by a single `DropdownButton` (the existing component at `packages/base-ui/src/components/dropdowns/DropdownButton.tsx`, exported from `@moix197/base-ui`). The trigger shows a filter icon + a label that reflects the current selection (e.g. `Date: Upcoming`). The menu lists three items (`All`, `Upcoming`, `Past`); the currently-selected item is highlighted with the `bg-sidenav-active` design token, mirroring the workspace-switcher precedent at `packages/base-ui/src/components/nav/SideNav.tsx:227-239`. All Phase 4 / 5.1 behavior — URL writes, localStorage persistence, `_dateFilter` token plumbing — is preserved unchanged. The `view` toggle JSX is not touched.
+**Commit message:** `feat(ui): replace date ToggleGroup with DropdownButton + active-item highlight`
+
+**Origin:** User-reported visual + invariant gap during the Phase 5 review turn:
+1. The current `ToggleGroup` rendered at `page.tsx:786-821` uses raw shadcn `Toggle` primitives (`@moix197/base-ui`'s `ToggleGroup` / `ToggleGroupItem`, themselves wrappers around `@radix-ui/react-toggle-group`'s `<button>` elements). This conflicts with the CLAUDE.md invariant "Always use SolidButton for all buttons. Do not use raw `<button>` unless implementing the SolidButton component itself."
+2. Visually, the segments have no background fill in the unselected state and don't match the rest of the page's button language.
+
+The fix: reuse `DropdownButton`, the existing dropdown-button component already in `@moix197/base-ui` (no install needed). Its `DropdownAction` interface (`packages/base-ui/src/components/dropdowns/DropdownButton.tsx:14-28`) exposes `icon`, `label`, `onClick`, and — critically — `className`, which the component concatenates onto the rendered `DropdownMenuItem` at line 137-139. That gives us the per-item `bg-sidenav-active` slot we need without modifying the component.
+
+**Scope decisions (surfaced for transparency):**
+- **Active-item indicator**: `bg-sidenav-active` className passed via `DropdownAction.className` for the currently-selected item, undefined for the others. The conditional `dateFilter === value ? "bg-sidenav-active" : ""` is computed inline against the URL-driven `dateFilter` React state — single source of truth, no extra state.
+- **Trigger label**: `Date: ${labelFor(dateFilter)}` where `labelFor` is a small in-file lookup mapping `"all" | "upcoming" | "past"` → `"All" | "Upcoming" | "Past"`. The user's verbal example was `SORT` but this control is semantically a date filter, not a sort — defaulting to `Date:`. **User can redirect** during Phase 5.2 review to `Sort:`, `Filter:`, or any literal.
+- **Trigger icon**: `FaFilter` from `@react-icons/all-files/fa/FaFilter`, passed via `triggerIcon`. **User can redirect.**
+- **`DropdownButton` internal-trigger note**: `DropdownButton` itself uses a raw `<button>` for its trigger (line 111-119) rather than `SolidButton`. This is a pre-existing condition in the shared component; reusing `DropdownButton` here inherits it. Decision (orchestrator-approved during the Phase 5.2 design turn): **leave it.** The CLAUDE.md invariant targets app-level code; refactoring `DropdownButton`'s trigger to compose `SolidButton` would touch every existing caller and is outside Phase 5.2's scope. Logged in the Follow-up candidates table as a separate cleanup.
+- **Disposition of `Toggle` / `ToggleGroup` exports in `@moix197/base-ui`**: leave the package barrel exports in place. Phase 4 added these as standard shadcn primitives; removing them is dead-code cleanup outside this phase's scope and they may be reused by future features. If removal is desired, it can be a one-line Follow-up.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Replace the `ToggleGroup` block at lines 786-821 with a `DropdownButton`; swap imports (drop `ToggleGroup` / `ToggleGroupItem`, add `DropdownButton` / `DropdownAction` type, add `FaFilter`) |
+
+**Steps:**
+- [ ] Read `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:30-186` to confirm the public prop shape (`items`, `triggerIcon`, `triggerLabel`, `className`, `popoverText`) and the per-item className concatenation at lines 137-139.
+- [ ] Read `packages/base-ui/src/components/nav/SideNav.tsx:227-239` to confirm the `bg-sidenav-active` className is the correct active-item token (defined in `apps/base-app/src/app/globals.css` lines 40 & 83).
+- [ ] In `page.tsx`:
+  - [ ] Remove the `ToggleGroup` / `ToggleGroupItem` imports from the `@moix197/base-ui` import block (grep within the file first to confirm no other usage on this page; remove only if the only reference is the date toggle).
+  - [ ] Add `DropdownButton` and the `DropdownAction` type to the same `@moix197/base-ui` import block.
+  - [ ] Add `FaFilter` import from `@react-icons/all-files/fa/FaFilter`.
+- [ ] Build the `dateFilterItems: DropdownAction[]` array inline (or via a small `useMemo` keyed on `dateFilter`) with three entries:
+  ```ts
+  { label: "All",      onClick: () => handleDateFilterChange("all"),      className: dateFilter === "all"      ? "bg-sidenav-active" : "" },
+  { label: "Upcoming", onClick: () => handleDateFilterChange("upcoming"), className: dateFilter === "upcoming" ? "bg-sidenav-active" : "" },
+  { label: "Past",     onClick: () => handleDateFilterChange("past"),     className: dateFilter === "past"     ? "bg-sidenav-active" : "" },
+  ```
+- [ ] Add a small `labelFor` map (inline lookup or `Record<DateFilter, string>` constant declared at module scope alongside the existing `DateFilter` type) → `{ all: "All", upcoming: "Upcoming", past: "Past" }`. Keeps the trigger label a single readable expression.
+- [ ] Replace the JSX at lines 786-821 (the entire `ToggleGroup` block, gate-and-all) with:
+  ```tsx
+  {categoryConfig?.filters?.upcoming?.dateField && (
+      <DropdownButton
+          items={dateFilterItems}
+          triggerIcon={<FaFilter className="h-4 w-4" />}
+          triggerLabel={`Date: ${labelFor[dateFilter]}`}
+          popoverText="Filter by date"
+      />
+  )}
+  ```
+- [ ] Confirm Phase 4's `key !== "dateFilter"` URL-sync exclusions (lines 134, 172, 246, 477, 506, 539) are unchanged — this phase does not touch state shape, only rendering.
+- [ ] Confirm Phase 4 / 5.1's `handleDateFilterChange` callback is unchanged — this phase only swaps WHAT calls it, not WHEN.
+
+**Verification:**
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [ ] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched)
+- [ ] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-5.1 baseline
+- [ ] Manual code-read sanity: no `<ToggleGroup>` / `<ToggleGroupItem>` references remain in `page.tsx` (grep within the file). The rendered button language now matches the workspace switcher's `bg-sidenav-active` precedent for the active item.
+- [~] Live dev-server check (open weddings list → trigger renders as a single rounded button with `FaFilter` icon + `Date: All` → click → menu opens with three items, `All` highlighted with `bg-sidenav-active` → click `Upcoming` → trigger label updates, URL gets `?dateFilter=upcoming`, localStorage persists per Phase 5.1, `Upcoming` is now the highlighted item) — deferred to Phase 6's end-to-end manual pass
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Documentation updated (no README change needed — page-level UI swap only; the new components are existing exports from `@moix197/base-ui`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(ui): replace date ToggleGroup with DropdownButton + active-item highlight`
+- [ ] Phase marked complete
+
+---
+
 ### Phase 6 (Final): End-to-end verification
 **This phase runs after all other phases are complete.**
 
@@ -479,6 +598,7 @@ These were explicitly deferred to avoid scope creep:
 | Nullable date field behavior UI | — | Mongo `$gte` excludes `null`/missing dates silently; could add a UI note for users if customer raises confusion. |
 | `videography_projects` shared status constant | — | Phase 5 reviewer nit (non-blocking, future-proofing): extract `["cancelled","completed"]` to a shared constant referenced from `excludeStatuses` (line 54) AND the form `options` arrays at lines 263-268 / 744-749 to prevent drift if a status is renamed. Today's parity is exact-case-sensitive across the schema enum and all three sites; deferred per CLAUDE.md "don't add abstractions beyond what the task requires". |
 | `Project` model compound index `(tenantId, eventDate, status)` | `eventDate` | Phase 5 reviewer nit (non-blocking, future-proofing): the current `(tenantId, eventDate)` compound serves the Upcoming query with `status: { $nin }` as a residual filter. Adding `status` to the compound would tighten the plan further. Defer until "Upcoming" list latency over large completed-project history surfaces in profiling. |
+| `DropdownButton` trigger uses raw `<button>` | — | Phase 5.2 design note (non-blocking): `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:111-119` renders its trigger as a raw `<button>` rather than composing `SolidButton`. CLAUDE.md "Always use SolidButton for all buttons" arguably extends to shared components too. Refactor would touch every existing `DropdownButton` caller — out of scope for the date-toggle work. Cleanup candidate when the next round of base-ui standardization happens. |
 
 ---
 
