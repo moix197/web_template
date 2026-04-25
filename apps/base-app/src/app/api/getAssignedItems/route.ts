@@ -10,7 +10,12 @@ import {
     mergeVisibilityConfig,
     VisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
-import { buildDataScopeFilter, parseFiltersAndSort, roleHasAnyGlobalVisibility } from "@moix197/helpers";
+import {
+    buildDataScopeFilter,
+    parseFiltersAndSort,
+    resolveUpcomingConfig,
+    roleHasAnyGlobalVisibility,
+} from "@moix197/helpers";
 
 // IMPORTANT: getAssignedItems uses the actual data category (not "userTenants") as the
 // requireUserWithRole `category` parameter — unlike write routes. Read routes
@@ -76,7 +81,10 @@ function resolveContext(
         };
     }
 
-    const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam);
+    const { filterQuery, sortObject } = parseFiltersAndSort(
+        filtersParam,
+        resolveUpcomingConfig(cfgForCat, category),
+    );
 
     // Extract memberId from filters — handled separately as membership scope; must not
     // interfere with the DB data filter passed to getDataFromDb

@@ -15,7 +15,7 @@ import {
 import {
     buildDataScopeFilter,
     parseFiltersAndSort,
-    type UpcomingConfig,
+    resolveUpcomingConfig,
 } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
@@ -69,26 +69,6 @@ export interface ResolvedContext {
     visibilityConfig: any;
     filterQuery: Record<string, any>;
     sortObject: Record<string, any>;
-}
-
-// Reads `cfgForCat.filters?.upcoming` and validates it before forwarding to
-// `parseFiltersAndSort`. A malformed opt-in (missing or non-string `dateField`)
-// is downgraded to `undefined` with a warning so we never inject a Mongo query
-// keyed on `undefined` — `buildDateWindowFilter` would also throw, but guarding
-// here keeps the loud failure on the server side without producing a 500.
-function resolveUpcomingConfig(
-    cfgForCat: any,
-    category: string,
-): UpcomingConfig | undefined {
-    const raw = cfgForCat?.filters?.upcoming;
-    if (!raw) return undefined;
-    if (typeof raw.dateField !== "string" || raw.dateField.length === 0) {
-        console.warn(
-            `[getData] Category "${category}" has filters.upcoming but no valid dateField — ignoring.`,
-        );
-        return undefined;
-    }
-    return raw as UpcomingConfig;
 }
 
 export function resolveContext(

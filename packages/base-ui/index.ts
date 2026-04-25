@@ -33,6 +33,8 @@ export { Spinner } from "./src/components/ui/spinner";
 export { Skeleton } from "./src/components/ui/skeleton";
 export { Switch } from "./src/components/ui/switch";
 export { RadioGroup, RadioGroupItem } from "./src/components/ui/radio-group";
+export { Toggle, toggleVariants } from "./src/components/ui/toggle";
+export { ToggleGroup, ToggleGroupItem } from "./src/components/ui/toggle-group";
 export { Toaster } from "./src/components/ui/sonner";
 export {
     Select as ShadcnSelect,

@@ -145,3 +145,39 @@ const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
 // }
 // sortObject: { eventDate: 1 }
 ```
+
+---
+
+### `filterParser.ts` — `resolveUpcomingConfig`
+
+Validates and forwards a category config's `filters.upcoming` opt-in. Use it on every route that consumes `parseFiltersAndSort`'s `upcomingConfig` parameter so the validation + warn behavior stays consistent across `/api/getData`, `/api/getAssignedItems`, and any future list endpoint.
+
+#### Signature
+
+```ts
+export function resolveUpcomingConfig(
+    cfgForCat: any,
+    category: string,
+): UpcomingConfig | undefined;
+```
+
+#### Behavior
+
+| Input | Returns | Warns? |
+|---|---|---|
+| `cfgForCat` undefined / no `filters` / no `filters.upcoming` (not opted in) | `undefined` | no |
+| `filters.upcoming.dateField` is missing, empty string, or non-string (malformed opt-in) | `undefined` | **yes** — `console.warn` includes the category name |
+| `filters.upcoming` valid (`dateField` is a non-empty string) | the original config object (reference equality) | no |
+
+The warn-on-malformed branch surfaces a misconfigured category on every request so the failure mode cannot hide. `parseFiltersAndSort`'s internal date-filter handler also no-ops on the same condition; this helper makes the failure visible at the route layer without producing a 500.
+
+#### Canonical usage
+
+```ts
+import { parseFiltersAndSort, resolveUpcomingConfig } from "@moix197/helpers";
+
+const { filterQuery, sortObject } = parseFiltersAndSort(
+    filtersParam,
+    resolveUpcomingConfig(cfgForCat, category),
+);
+```
