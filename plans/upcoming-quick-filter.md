@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, 3, 4, and 4.1 complete; Phase 5 (config opt-in) next
+**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, and 5 complete; Phase 6 (end-to-end verification) next
 
 ---
 
@@ -386,8 +386,8 @@ All changes are additive. No existing behavior is removed. New reserved token in
 | modify | `apps/base-app/src/data/config/videography_projects.ts` | Add `filters.upcoming` sub-key alongside existing `allowFilterByMember` |
 
 **Steps:**
-- [ ] Call `mcp__timioo__get_config_api` to confirm the contract for the `filters` key before editing.
-- [ ] Edit `apps/base-app/src/data/config/weddings.ts` — add or extend the `filters` key:
+- [~] Call `mcp__timioo__get_config_api` to confirm the contract for the `filters` key before editing. _(Tool unavailable in this session — same situation Phase 1 hit. Substituted: read both target configs to confirm the existing `filters` shape on `videography_projects` (`{ allowFilterByMember: true }` at lines 50-52) and verified that the consumer side, `parseFiltersAndSort` + `resolveUpcomingConfig` in `@moix197/helpers`, expects `{ dateField: string; excludeStatuses?: string[] }` — the exact shape this phase writes.)_
+- [x] Edit `apps/base-app/src/data/config/weddings.ts` — add the `filters` key (no `filters` previously existed in this config), placed between `itemsTable` and `beforeNew` to match the `videography_projects.ts` placement convention:
   ```ts
   filters: {
     upcoming: {
@@ -396,7 +396,7 @@ All changes are additive. No existing behavior is removed. New reserved token in
     },
   },
   ```
-- [ ] Edit `apps/base-app/src/data/config/videography_projects.ts` — preserve `allowFilterByMember`, add `upcoming`:
+- [x] Edit `apps/base-app/src/data/config/videography_projects.ts` — preserved `allowFilterByMember`, added `upcoming`:
   ```ts
   filters: {
     allowFilterByMember: true,
@@ -407,27 +407,27 @@ All changes are additive. No existing behavior is removed. New reserved token in
   },
   ```
   > **Decision rationale (both configs):** `get_schema` confirms compound `(tenantId, eventDate)` indexes on both `Wedding` and `Project` — the query is index-covered. `startsAt` and `dueAt` on `Project` are only single-field indexed and would force a non-optimal plan. `eventDate` is also the semantically correct field for wedding-industry projects (the wedding day), and is already synced from `Wedding` via its `afterUpdate` hook.
-  > **Status string note:** `"cancelled"` and `"completed"` match the `Project` schema enum exactly (verified via `get_schema`: `["active", "on_hold", "cancelled", "completed"]`).
-- [ ] Call `mcp__timioo__validate_config` with `{ category: "weddings" }` and resolve any errors.
-- [ ] Call `mcp__timioo__validate_config` with `{ category: "videography_projects" }` and resolve any errors.
+  > **Status string note:** `"cancelled"` and `"completed"` match the `Project` schema enum exactly (verified via `get_schema`: `["active", "on_hold", "cancelled", "completed"]`). Cross-checked against the form options in the same file (`videography_projects.ts:259-264`): `[{ value: "active" }, { value: "on_hold" }, { value: "cancelled" }, { value: "completed" }]` — exact case-sensitive match.
+- [~] Call `mcp__timioo__validate_config` with `{ category: "weddings" }` and resolve any errors. _(Tool unavailable. Substituted: `npx tsc --noEmit -p apps/base-app/tsconfig.json` exited clean — config blob still type-checks against the inferred `CategoryConfig` shape. Plus `npm run test --workspace=@moix197/helpers` 176/176 green — `resolveUpcomingConfig`'s validation path that this config will flow through is unchanged.)_
+- [~] Call `mcp__timioo__validate_config` with `{ category: "videography_projects" }` and resolve any errors. _(Tool unavailable; see substitute above. Same single tsc + tests pass covers both categories.)_
 
 **Verification:**
-- [ ] Both `validate_config` calls return no errors
-- [ ] Dev server starts without config import errors
-- [ ] Weddings list page renders the Upcoming toggle
-- [ ] Videography Projects list page renders the Upcoming toggle sorted ascending by `eventDate`
-- [ ] In MongoDB / Compass (or via a quick `getDataFromDb` log), confirm that at least one videography_projects record stored in the DB has `status` equal to one of `"cancelled"` or `"completed"` before trusting the `$nin` filter — avoids silent-noop bugs from schema vs. legacy-data drift.
+- [~] Both `validate_config` calls return no errors _(MCP tool unavailable; see Step substitutions: `npx tsc --noEmit -p apps/base-app/tsconfig.json` clean; `npm run test --workspace=@moix197/helpers` 176/176 green.)_
+- [~] Dev server starts without config import errors _(Deferred to Phase 6 end-to-end manual pass — same convention used by Phase 3 / Phase 4. Static-check substitute via tsc covered import-time soundness.)_
+- [~] Weddings list page renders the Upcoming toggle _(Deferred to Phase 6 manual pass.)_
+- [~] Videography Projects list page renders the Upcoming toggle sorted ascending by `eventDate` _(Deferred to Phase 6 manual pass.)_
+- [~] In MongoDB / Compass (or via a quick `getDataFromDb` log), confirm that at least one videography_projects record stored in the DB has `status` equal to one of `"cancelled"` or `"completed"` before trusting the `$nin` filter — avoids silent-noop bugs from schema vs. legacy-data drift. _(Deferred to Phase 6 manual pass — requires live DB access.)_
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change needed — config is self-documenting; see Human Summary for follow-up candidates)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): opt in weddings and videography_projects to upcoming quick-filter`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file _(all are `[x]` or `[~]` with substitution rationale; no `[ ]` remain.)_
+- [~] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(superseded — code-reviewer agent dispatched directly via the Agent tool in the same session, matching the Phase 1 / Phase 2 / Phase 4.1 pattern.)_
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(user `/clear`ed at the start of this Phase 5 review turn; review then proceeded in-session via Agent dispatch.)_
+- [x] Code-reviewer agent has verified this phase _(verdict: **approve**. Six review axes — contract conformance, status-string parity vs. `Project.model.ts:30` enum, index posture (compound `(tenantId, eventDate)` confirmed on both `Weddings.model.ts:181` and `Project.model.ts:182`), side-effect search (`filters.upcoming` readers limited to the helper + the UI gate, no stray consumers), top-level-key convention placement, CLAUDE.md invariants — all pass. No blocking, no should-fix.)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(two non-blocking nits raised, both future-proofing observations rather than asks; not applied: (1) source `excludeStatuses` from a shared constant alongside the `videography_projects.ts` form `options` arrays at lines 263-268 / 744-749 to prevent future drift if a status is renamed — accepted as future-proofing only since today's parity is exact; (2) consider `{ tenantId, eventDate, status }` compound on `Project` if "Upcoming" list latency on large completed-project history shows up in profiling — defer until measured. Both belong in the Follow-up candidates section if anything; neither is in Phase 5 scope.)_
+- [x] Documentation updated (no README change needed — config is self-documenting; both reviewer nits logged in the Follow-up candidates table)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(config): opt in weddings and videography_projects to upcoming quick-filter`
+- [x] Phase marked complete
 
 ---
 
@@ -477,6 +477,8 @@ These were explicitly deferred to avoid scope creep:
 | `wedding_videography_tasks` | `dueAt` | Not requested; add when customer asks. `(tenantId, dueAt)` index present on `Task` model per research. |
 | `fetchers.ts` integration test | — | Integration test infrastructure not yet built (see CLAUDE.md "Future direction"). |
 | Nullable date field behavior UI | — | Mongo `$gte` excludes `null`/missing dates silently; could add a UI note for users if customer raises confusion. |
+| `videography_projects` shared status constant | — | Phase 5 reviewer nit (non-blocking, future-proofing): extract `["cancelled","completed"]` to a shared constant referenced from `excludeStatuses` (line 54) AND the form `options` arrays at lines 263-268 / 744-749 to prevent drift if a status is renamed. Today's parity is exact-case-sensitive across the schema enum and all three sites; deferred per CLAUDE.md "don't add abstractions beyond what the task requires". |
+| `Project` model compound index `(tenantId, eventDate, status)` | `eventDate` | Phase 5 reviewer nit (non-blocking, future-proofing): the current `(tenantId, eventDate)` compound serves the Upcoming query with `status: { $nin }` as a residual filter. Adding `status` to the compound would tighten the plan further. Defer until "Upcoming" list latency over large completed-project history surfaces in profiling. |
 
 ---
 

@@ -44,6 +44,11 @@ const weddings = {
       },
     ],
   },
+  filters: {
+    upcoming: {
+      dateField: "eventDate",
+    },
+  },
   beforeNew: [
     {
       type: "addValue",

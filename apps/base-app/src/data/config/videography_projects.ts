@@ -49,6 +49,10 @@ const videography_projects = {
   },
   filters: {
     allowFilterByMember: true,
+    upcoming: {
+      dateField: "eventDate",
+      excludeStatuses: ["cancelled", "completed"],
+    },
   },
   beforeNew: [
     {
