@@ -88,6 +88,7 @@ import {
     parseFiltersAndSort,
 } from "@moix197/helpers";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { getConfigByCategory } from "@/data/config/configs";
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -157,7 +158,7 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}");
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
         expect(buildDataScopeFilter).toHaveBeenCalled();
         expect(ctx.filterQuery).toEqual({ status: "open", scope: "own" });
         expect(ctx.sortObject).toEqual({ createdAt: -1 });
@@ -178,6 +179,69 @@ describe("resolveContext", () => {
         );
 
         expect(ctx.select.split(" ").sort()).toEqual(["_id", "a", "b"]);
+    });
+
+    it("forwards cfgForCat.filters.upcoming to parseFiltersAndSort", () => {
+        const upcomingConfig = {
+            dateField: "eventDate",
+            excludeStatuses: ["cancelled", "completed"],
+        };
+        (getConfigByCategory as any).mockReturnValueOnce({
+            weddings: {
+                data: { model: "Wedding" },
+                filters: { upcoming: upcomingConfig },
+            },
+        });
+
+        resolveContext(
+            { category: "weddings", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        expect(parseFiltersAndSort).toHaveBeenCalledWith(
+            "{}",
+            upcomingConfig,
+        );
+    });
+
+    it("downgrades a malformed filters.upcoming (empty dateField) to undefined and warns", () => {
+        const warnSpy = vi
+            .spyOn(console, "warn")
+            .mockImplementation(() => {});
+        (getConfigByCategory as any).mockReturnValueOnce({
+            weddings: {
+                data: { model: "Wedding" },
+                filters: { upcoming: { dateField: "" } },
+            },
+        });
+
+        resolveContext(
+            { category: "weddings", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        warnSpy.mockRestore();
+    });
+
+    it("passes undefined upcomingConfig (silently) when filters.upcoming is absent", () => {
+        const warnSpy = vi
+            .spyOn(console, "warn")
+            .mockImplementation(() => {});
+
+        resolveContext(
+            { category: "tasks", filters: "{}", parentCategory: "" },
+            userTenant,
+            userToken,
+        );
+
+        expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined);
+        expect(warnSpy).not.toHaveBeenCalled();
+        warnSpy.mockRestore();
     });
 });
 

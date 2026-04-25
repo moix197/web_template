@@ -12,7 +12,11 @@ import {
     VisibilityContext,
     prepareVisibilityContext,
 } from "@moix197/helpers/src/visibilitySystem";
-import { buildDataScopeFilter, parseFiltersAndSort } from "@moix197/helpers";
+import {
+    buildDataScopeFilter,
+    parseFiltersAndSort,
+    type UpcomingConfig,
+} from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 
@@ -67,6 +71,26 @@ export interface ResolvedContext {
     sortObject: Record<string, any>;
 }
 
+// Reads `cfgForCat.filters?.upcoming` and validates it before forwarding to
+// `parseFiltersAndSort`. A malformed opt-in (missing or non-string `dateField`)
+// is downgraded to `undefined` with a warning so we never inject a Mongo query
+// keyed on `undefined` — `buildDateWindowFilter` would also throw, but guarding
+// here keeps the loud failure on the server side without producing a 500.
+function resolveUpcomingConfig(
+    cfgForCat: any,
+    category: string,
+): UpcomingConfig | undefined {
+    const raw = cfgForCat?.filters?.upcoming;
+    if (!raw) return undefined;
+    if (typeof raw.dateField !== "string" || raw.dateField.length === 0) {
+        console.warn(
+            `[getData] Category "${category}" has filters.upcoming but no valid dateField — ignoring.`,
+        );
+        return undefined;
+    }
+    return raw as UpcomingConfig;
+}
+
 export function resolveContext(
     params: Record<string, string>,
     userTenant: any,
@@ -102,7 +126,11 @@ export function resolveContext(
         userToken,
     );
 
-    let { filterQuery, sortObject } = parseFiltersAndSort(filters);
+    const upcomingConfig = resolveUpcomingConfig(cfgForCat, category);
+    let { filterQuery, sortObject } = parseFiltersAndSort(
+        filters,
+        upcomingConfig,
+    );
 
     // ============================================
     // Layer 5: Data Scope Enforcement
@@ -331,7 +359,11 @@ async function fetchDefault(params: FetchDataParams) {
         ...filterQuery,
     };
 
-    // Enforce config-level defaultFilters using $and so clients cannot override them
+    // Enforce config-level defaultFilters using $and so clients cannot override them.
+    // The `_dateFilter` token (handled inside parseFiltersAndSort) also merges via
+    // $and on `filterQuery`, so a config-level `defaultFilters` clause and a client-
+    // sent `_dateFilter` clause on the same field are additive (intersected), not
+    // conflicting — the more restrictive view wins, which is the intended posture.
     const defaultFilters = cfgForCat?.defaultFilters ?? {};
     const hasDefaults = Object.keys(defaultFilters).length > 0;
     const finalFilter = hasDefaults

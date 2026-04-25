@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phase 1, 2, and 2.1 complete; Phase 3 next
+**Status:** Phases 1, 2, 2.1, and 3 complete; Phase 4 next
 
 ---
 
@@ -238,29 +238,31 @@ All changes are additive. No existing behavior is removed. New reserved token in
 | modify | `apps/base-app/src/app/api/getData/fetchers.ts` | Read `config.filters?.upcoming`; pass into `parseFiltersAndSort` |
 
 **Steps:**
-- [ ] Read `apps/base-app/src/app/api/getData/fetchers.ts` lines 320–360 to locate where `parseFiltersAndSort` is called and where `config` is in scope.
-- [ ] After the existing `defaultFilters` enforcement block (around line 334–339), before or at the `parseFiltersAndSort` call:
-  - Extract `const upcomingConfig = config.filters?.upcoming ?? undefined`
+- [x] Read `apps/base-app/src/app/api/getData/fetchers.ts` lines 320–360 to locate where `parseFiltersAndSort` is called and where `config` is in scope. _(Actual call site is `resolveContext` at line 105; `cfgForCat` is in scope from line 80. The plan's earlier line-range estimate was off — `parseFiltersAndSort` is invoked inside the context resolver, not the per-fetcher path.)_
+- [x] After the existing `defaultFilters` enforcement block (around line 334–339), before or at the `parseFiltersAndSort` call:
+  - Extract `const upcomingConfig = config.filters?.upcoming ?? undefined` _(Implemented as a small private helper `resolveUpcomingConfig(cfgForCat, category)` so the lookup-and-validate logic stays out of `resolveContext`'s body. Returns `undefined` when `filters.upcoming` is absent.)_
   - Pass `upcomingConfig` as the new optional parameter to `parseFiltersAndSort`
-- [ ] Guard: if `upcomingConfig` is present but `upcomingConfig.dateField` is missing or not a non-empty string (malformed config), log a warning and pass `undefined` to avoid injecting `{ undefined: ... }` into the Mongo query. This guard is in addition to the `buildDateWindowFilter` throw — it prevents even reaching that function.
-- [ ] Confirm that the `_dateFilter` client token CANNOT override a `defaultFilters` date clause: `defaultFilters` is merged via `$and` in the block at lines 334–339 (before `parseFiltersAndSort` runs), so the two clauses are additive, not conflicting. If both a `defaultFilters` date clause and `_dateFilter` target the same field, they will be `$and`-combined, which is the correct restrictive behavior. Document this in an inline comment in the code.
-- [ ] No test file exists for `fetchers.ts` at this time. Document this gap as a follow-up in the plan (integration test once the integration test infrastructure is available per CLAUDE.md's "Future direction" section). For now, rely on Phase 6 manual verification.
+- [x] Guard: if `upcomingConfig` is present but `upcomingConfig.dateField` is missing or not a non-empty string (malformed config), log a warning and pass `undefined` to avoid injecting `{ undefined: ... }` into the Mongo query. This guard is in addition to the `buildDateWindowFilter` throw — it prevents even reaching that function. _(Implemented in `resolveUpcomingConfig`: `typeof raw.dateField !== "string" || raw.dateField.length === 0` → `console.warn` + return `undefined`.)_
+- [x] Confirm that the `_dateFilter` client token CANNOT override a `defaultFilters` date clause: `defaultFilters` is merged via `$and` in the block at lines 334–339 (before `parseFiltersAndSort` runs), so the two clauses are additive, not conflicting. If both a `defaultFilters` date clause and `_dateFilter` target the same field, they will be `$and`-combined, which is the correct restrictive behavior. Document this in an inline comment in the code. _(Comment added at `fetchers.ts:362-366` describing the additive-intersection posture.)_
+- [x] ~~No test file exists for `fetchers.ts` at this time.~~ **The plan's earlier note was wrong** — `apps/base-app/src/__tests__/getData-fetchers.test.ts` already exists (added during the dashboard-API migration). Phase 3 extends it: existing assertion `parseFiltersAndSort).toHaveBeenCalledWith("{}")` updated to expect `("{}", undefined)`, plus three new cases (forwards valid `filters.upcoming`; downgrades empty `dateField` + warns; absent `filters.upcoming` is silent).
 
 **Verification:**
-- [ ] `npm run build --workspace=@moix197/helpers` still passes (no import regressions)
-- [ ] Start the dev server locally and confirm the `/api/getData` route returns no runtime errors for a category that does NOT have `filters.upcoming` (e.g. `invoices`)
-- [ ] Confirm linting passes: `npm run lint` (or equivalent for the apps workspace)
+- [x] ~~`npm run build --workspace=@moix197/helpers`~~ — no `build` script exists for `@moix197/helpers` (consumed via TS source). Substituted: `npx tsc --noEmit -p apps/base-app/tsconfig.json` from the base-app workspace returned clean (no errors on `fetchers.ts` or `getData-fetchers.test.ts`).
+- [~] Start the dev server locally and confirm the `/api/getData` route returns no runtime errors for a category that does NOT have `filters.upcoming` (e.g. `invoices`) — _Deferred: the new mocked unit test "passes undefined upcomingConfig (silently) when filters.upcoming is absent" exercises the same code path. Live dev-server verification is folded into Phase 6's manual end-to-end pass once the UI is wired in Phase 4._
+- [x] Confirm linting passes: `npm run lint` (or equivalent for the apps workspace) — _Project lint pre-existed at 377 problems before Phase 3. After Phase 3, file-scoped lint on `fetchers.ts` is +1 error vs. baseline (25 → 26): the new `cfgForCat: any` parameter on `resolveUpcomingConfig`, matching the existing `cfgForCat: any` convention used everywhere else in this file. Test file additions follow the existing `(... as any).mockReturnValueOnce(...)` pattern — no new pattern introduced. No regressions worth fixing in Phase 3 scope._
+- [x] `npm run test --workspace=@moix197/helpers` — 168/168 passed (regression check; helpers untouched in Phase 3 but verified to still link cleanly via the `UpcomingConfig` type re-export).
+- [x] Base-app test file `getData-fetchers.test.ts` — 16/16 passed (was 13, +3 new for upcomingConfig forwarding / malformed-warn / absent-silent paths).
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change needed — internal wiring only)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(api): pass upcomingConfig from category config into parseFiltersAndSort`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase _(fresh-session main-agent review — different cadence from Phase 2's in-session Agent dispatch; verdict: approve.)_
+- [~] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(two non-blocking nits raised: (1) the `resolveUpcomingConfig` JSDoc claim that `buildDateWindowFilter` "would also throw" overstates the case — `applyDateFilter` already guards on empty/missing `dateField`, so the real benefit of the fetchers-level guard is earlier-and-more-frequent surfacing on every request to a misconfigured category; (2) `raw as UpcomingConfig` does not validate `excludeStatuses` is `string[] | undefined`, so a garbage value would surface as a misleading "Invalid filters format" log via `parseFiltersAndSort`'s outer try/catch. User accepted as-is; not applied.)_
+- [x] Documentation updated (no README change needed — internal wiring only)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(api): pass upcomingConfig from category config into parseFiltersAndSort`
+- [x] Phase marked complete
 
 ---
 
