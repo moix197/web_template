@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, and 5 complete; Phase 5.1 (persist `dateFilter` to localStorage) next, then Phase 5.2 (rework toggle into a SolidButton-driven dropdown), then Phase 6 (end-to-end verification)
+**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, 5, and 5.1 complete; Phase 5.2 (rework toggle into a SolidButton-driven dropdown) next, then Phase 6 (end-to-end verification)
 
 ---
 
@@ -453,30 +453,30 @@ This phase mirrors that pattern for `dateFilter` one-for-one. No new helper, no 
 | modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Add `dateFilterStorageKey`; read in `getInitialDateFilter`; write in the URL→state sync effect when URL has `dateFilter`; write eagerly in `handleDateFilterChange` |
 
 **Steps:**
-- [ ] Read `page.tsx` lines 115-185 to confirm the exact structure of the `view`-toggle persistence (storage-key declaration block, `getInitialView` memo, URL-sync effect's view branch, `handleViewChange` callback). The implementation MUST be a direct mirror — every dateFilter touchpoint sits next to its `view` counterpart, in the same shape, with the same dependencies.
-- [ ] Add `const dateFilterStorageKey = ` `` `tenant_${activeTenant?._id}_category_dateFilter_${category}` `` immediately after `viewStorageKey` (current line 121), preserving the by-purpose grouping (view → filters → sorting → dateFilter).
-- [ ] Update `getInitialDateFilter` (current lines ~155-162) to read URL first, then `getLocalStorage<string>(dateFilterStorageKey, "all")`, then `"all"` literal. Apply the `isDateFilter` type guard on BOTH the URL value and the localStorage value — a stale localStorage value from a future schema change must not crash. Add `dateFilterStorageKey` to the `useCallback` dep array.
-- [ ] In the URL→state sync effect (current lines ~240-287, the same effect that writes `viewStorageKey` at line 182), after the existing `setDateFilter(...)` call, write `setLocalStorage(dateFilterStorageKey, urlDateFilter)` — mirroring the placement and conditional shape of `setLocalStorage(viewStorageKey, urlView)` at line 182. Add `dateFilterStorageKey` to the effect's dep array.
-- [ ] In `handleDateFilterChange` (current handler that writes `?dateFilter=` to the URL), call `setLocalStorage(dateFilterStorageKey, value)` BEFORE the URL replace, mirroring `handleViewChange`'s line-568 pattern. This guarantees the persisted value is updated even if the URL replace is debounced or deferred. Add `dateFilterStorageKey` to the callback's dep array.
-- [ ] Confirm the existing `searchParams.get("dateFilter")` precedence rule still holds: a cold-load URL with `?dateFilter=upcoming` beats a localStorage value of `"past"`. This is implicitly tested in Phase 6's hard-refresh edge case.
-- [ ] Confirm `dateFilter` continues to be excluded from the regular `filters` bundle alongside `view` (the `key !== "dateFilter"` guards added in Phase 4 at lines 134, 172, 246, 477, 506, 539). No new exclusions needed — the localStorage slot is its own key, not part of the filters object.
+- [x] Read `page.tsx` lines 115-185 to confirm the exact structure of the `view`-toggle persistence (storage-key declaration block, `getInitialView` memo, URL-sync effect's view branch, `handleViewChange` callback). The implementation MUST be a direct mirror — every dateFilter touchpoint sits next to its `view` counterpart, in the same shape, with the same dependencies.
+- [x] Add `const dateFilterStorageKey = ` `` `tenant_${activeTenant?._id}_category_dateFilter_${category}` `` immediately after `viewStorageKey` (current line 121), preserving the by-purpose grouping (view → filters → sorting → dateFilter). _Inserted directly after `viewStorageKey` (now line 122)._
+- [x] Update `getInitialDateFilter` (current lines ~155-162) to read URL first, then `getLocalStorage<string>(dateFilterStorageKey, "all")`, then `"all"` literal. Apply the `isDateFilter` type guard on BOTH the URL value and the localStorage value — a stale localStorage value from a future schema change must not crash. Add `dateFilterStorageKey` to the `useCallback` dep array.
+- [x] In the URL→state sync effect (current lines ~240-287, the same effect that writes `viewStorageKey` at line 182), after the existing `setDateFilter(...)` call, write `setLocalStorage(dateFilterStorageKey, urlDateFilter)` — mirroring the placement and conditional shape of `setLocalStorage(viewStorageKey, urlView)` at line 182. Add `dateFilterStorageKey` to the effect's dep array. _Mirrored the `didChange` pattern used for `filters` (introduced a `dateFilterChanged` flag set inside the `setDateFilter` updater) to keep the write strictly conditional and avoid redundant localStorage writes on every `searchParams` tick._
+- [x] In `handleDateFilterChange` (current handler that writes `?dateFilter=` to the URL), call `setLocalStorage(dateFilterStorageKey, value)` BEFORE the URL replace, mirroring `handleViewChange`'s line-568 pattern. This guarantees the persisted value is updated even if the URL replace is debounced or deferred. Add `dateFilterStorageKey` to the callback's dep array.
+- [x] Confirm the existing `searchParams.get("dateFilter")` precedence rule still holds: a cold-load URL with `?dateFilter=upcoming` beats a localStorage value of `"past"`. This is implicitly tested in Phase 6's hard-refresh edge case. _`getInitialDateFilter` returns the URL value first when `isDateFilter(urlValue)` is true; localStorage is only consulted when the URL is absent or invalid._
+- [x] Confirm `dateFilter` continues to be excluded from the regular `filters` bundle alongside `view` (the `key !== "dateFilter"` guards added in Phase 4 at lines 134, 172, 246, 477, 506, 539). No new exclusions needed — the localStorage slot is its own key, not part of the filters object. _Verified: existing `key !== "dateFilter"` guards untouched._
 
 **Verification:**
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
-- [ ] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched, but verify the type re-exports still link)
-- [ ] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-4 baseline of 28
-- [ ] Manual code-read sanity: every `view`-related localStorage touchpoint has an adjacent `dateFilter` sibling, with the same structure (declaration / init-read / sync-write / handler-write)
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [x] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched, but verify the type re-exports still link). _All 6 test files / 176 tests pass._
+- [x] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-4 baseline of 28. _`npx eslint` reports `28 problems (26 errors, 2 warnings)` — exact match._
+- [x] Manual code-read sanity: every `view`-related localStorage touchpoint has an adjacent `dateFilter` sibling, with the same structure (declaration / init-read / sync-write / handler-write).
 - [~] Live dev-server check (set "Upcoming" → navigate to invoices → navigate back → toggle restored) — deferred to Phase 6's end-to-end manual pass
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change needed — direct in-page persistence, no new shared abstraction)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): persist dateFilter to localStorage per tenant + category`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern) _(in-session Agent dispatch)_
+- [x] Code-reviewer agent has verified this phase _(approved with no blocking issues; 3 non-blocking nits — N1 wasted `useCallback`, N2 missing comment on `dateFilterChanged` synchronous-updater pattern, N5 `tenant_undefined_…` key when `activeTenant` is undefined — all pre-existing across the four sibling toggles, deferred to a future cross-toggle cleanup)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(no code changes; nits logged as a follow-up candidate)_
+- [x] Documentation updated (no README change needed — direct in-page persistence, no new shared abstraction)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(ui): persist dateFilter to localStorage per tenant + category`
+- [x] Phase marked complete
 
 ---
 
@@ -599,6 +599,7 @@ These were explicitly deferred to avoid scope creep:
 | `videography_projects` shared status constant | — | Phase 5 reviewer nit (non-blocking, future-proofing): extract `["cancelled","completed"]` to a shared constant referenced from `excludeStatuses` (line 54) AND the form `options` arrays at lines 263-268 / 744-749 to prevent drift if a status is renamed. Today's parity is exact-case-sensitive across the schema enum and all three sites; deferred per CLAUDE.md "don't add abstractions beyond what the task requires". |
 | `Project` model compound index `(tenantId, eventDate, status)` | `eventDate` | Phase 5 reviewer nit (non-blocking, future-proofing): the current `(tenantId, eventDate)` compound serves the Upcoming query with `status: { $nin }` as a residual filter. Adding `status` to the compound would tighten the plan further. Defer until "Upcoming" list latency over large completed-project history surfaces in profiling. |
 | `DropdownButton` trigger uses raw `<button>` | — | Phase 5.2 design note (non-blocking): `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:111-119` renders its trigger as a raw `<button>` rather than composing `SolidButton`. CLAUDE.md "Always use SolidButton for all buttons" arguably extends to shared components too. Refactor would touch every existing `DropdownButton` caller — out of scope for the date-toggle work. Cleanup candidate when the next round of base-ui standardization happens. |
+| Cross-toggle storage cleanup on `[category]/page.tsx` | — | Phase 5.1 reviewer nits (all non-blocking, all pre-existing across the four sibling toggles `view`/`filters`/`sorting`/`dateFilter`): **N1** `getInitial*` `useCallback` wrappers are wasted (only invoked once at mount); **N2** the `didChange` / `dateFilterChanged` flag pattern relies on synchronous `setState`-updater invocation without a comment naming the assumption; **N5** when `activeTenant?._id` is undefined on first render the storage keys become literal `tenant_undefined_…` strings, risking cross-tenant pollution. Bundle into a single cross-toggle cleanup (or a small `useTenantToggleStorage` extraction) rather than touching one slot in isolation. |
 
 ---
 

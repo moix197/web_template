@@ -119,6 +119,7 @@ const CategoryPage = () => {
 
     // LocalStorage keys for persistence (tenant-specific and category-specific)
     const viewStorageKey = `tenant_${activeTenant?._id}_category_view_${category}`;
+    const dateFilterStorageKey = `tenant_${activeTenant?._id}_category_dateFilter_${category}`;
     const filtersStorageKey = `tenant_${activeTenant?._id}_category_filters_${category}`;
     const sortingStorageKey = `tenant_${activeTenant?._id}_category_sorting_${category}`;
     const defaultPresetKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_defaultPreset`;
@@ -155,11 +156,15 @@ const CategoryPage = () => {
     // dateFilter is a top-level URL-driven quick-toggle, sibling of view —
     // not part of the regular `filters` bundle. Stored as its own state so
     // an unknown URL value falls back to "all" and the toggle stays in
-    // sync with searchParams across navigation.
+    // sync with searchParams across navigation. URL wins on cold-load;
+    // localStorage is the fallback so the choice survives category nav.
     const getInitialDateFilter = useCallback((): DateFilter => {
-        const v = searchParams.get("dateFilter");
-        return isDateFilter(v) ? v : "all";
-    }, [searchParams]);
+        const urlValue = searchParams.get("dateFilter");
+        if (isDateFilter(urlValue)) return urlValue;
+
+        const stored = getLocalStorage<string>(dateFilterStorageKey, "all");
+        return isDateFilter(stored) ? stored : "all";
+    }, [searchParams, dateFilterStorageKey]);
 
     // State management
     const [currentView, setCurrentView] = useState(getInitialView());
@@ -263,6 +268,7 @@ const CategoryPage = () => {
         // time `searchParams` changes, which feeds DataFilter's prop->state
         // mirror effect and loops back into router.push.
         let didChange = false;
+        let dateFilterChanged = false;
         setFilters((prev) => {
             if (shallowEqualRecord(prev, urlFilters)) return prev;
             didChange = true;
@@ -270,11 +276,18 @@ const CategoryPage = () => {
         });
         setSortField((prev) => (prev === urlSortField ? prev : urlSortField));
         setSortOrder((prev) => (prev === urlSortOrder ? prev : urlSortOrder));
-        setDateFilter((prev) => (prev === urlDateFilter ? prev : urlDateFilter));
+        setDateFilter((prev) => {
+            if (prev === urlDateFilter) return prev;
+            dateFilterChanged = true;
+            return urlDateFilter;
+        });
 
         // Persist to localStorage only when something changed
         if (didChange) {
             setLocalStorage(filtersStorageKey, urlFilters);
+        }
+        if (dateFilterChanged) {
+            setLocalStorage(dateFilterStorageKey, urlDateFilter);
         }
         if (urlSortField) {
             setLocalStorage(sortingStorageKey, {
@@ -284,7 +297,7 @@ const CategoryPage = () => {
         } else {
             setLocalStorage(sortingStorageKey, { field: "", order: "asc" });
         }
-    }, [searchParams, filtersStorageKey, sortingStorageKey]);
+    }, [searchParams, filtersStorageKey, dateFilterStorageKey, sortingStorageKey]);
 
     // Generate filter fields from table configuration (before any conditional returns)
     const filterFields = useMemo(() => {
@@ -583,6 +596,8 @@ const CategoryPage = () => {
     // count) on the unfiltered fast path.
     const handleDateFilterChange = useCallback(
         (next: DateFilter) => {
+            setLocalStorage(dateFilterStorageKey, next);
+
             const params = new URLSearchParams(searchParams.toString());
             if (next === "all") {
                 params.delete("dateFilter");
@@ -591,7 +606,7 @@ const CategoryPage = () => {
             }
             replaceIfChanged(params);
         },
-        [searchParams, replaceIfChanged],
+        [dateFilterStorageKey, searchParams, replaceIfChanged],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
