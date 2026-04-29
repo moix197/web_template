@@ -247,3 +247,36 @@ const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
 //   { groupKey: "Other", items: [...], isEmpty: false },  // if any null status
 // ]
 ```
+
+---
+
+## SolidButton
+
+The platform's standard button. Always prefer `SolidButton` over a raw `<button>` element in app-level code (CLAUDE.md invariant).
+
+### Composing with Radix `asChild` triggers
+
+`SolidButton` forwards unknown props to its inner `<Button>` (which itself forwards to the shadcn `Button`). This means it can be used as the child of any Radix trigger that injects ARIA / data-state attributes via `asChild`:
+
+```tsx
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  SolidButton,
+} from "@moix197/base-ui";
+
+<DropdownMenu>
+  <DropdownMenuTrigger asChild>
+    <SolidButton size="xs">Open menu</SolidButton>
+  </DropdownMenuTrigger>
+  <DropdownMenuContent>
+    <DropdownMenuItem onClick={...}>Item</DropdownMenuItem>
+  </DropdownMenuContent>
+</DropdownMenu>
+```
+
+Radix injects `aria-expanded`, `aria-controls`, `aria-haspopup`, and `data-state` onto the trigger when it opens/closes. With `asChild`, those props arrive at `SolidButton`, are captured by its `...rest` spread, and flow through to the underlying `<button>` — so screen readers and `data-state="open"` styling work as expected without any wrapper.
+
+This pattern also works for `PopoverTrigger`, `TooltipTrigger`, `DialogTrigger`, and any other Radix trigger that uses `asChild`.
