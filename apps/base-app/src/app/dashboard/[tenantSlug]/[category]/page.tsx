@@ -2,6 +2,9 @@
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
+import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
+import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
+import { FaUser } from "@react-icons/all-files/fa/FaUser";
 import { useDashboardData } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
@@ -9,7 +12,12 @@ import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSear
 import { CategoryPageHeader, DataFilter } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
-import { ToggleGroup, ToggleGroupItem } from "@moix197/base-ui";
+import {
+    DropdownMenu,
+    DropdownMenuTrigger,
+    DropdownMenuContent,
+    DropdownMenuItem,
+} from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
@@ -21,6 +29,12 @@ type DateFilter = "all" | "upcoming" | "past";
 
 const isDateFilter = (v: string | null | undefined): v is DateFilter =>
     v === "all" || v === "upcoming" || v === "past";
+
+const dateFilterLabel: Record<DateFilter, string> = {
+    all: "All",
+    upcoming: "Upcoming",
+    past: "Past",
+};
 
 function shallowEqualRecord(
     a: Record<string, any>,
@@ -765,74 +779,117 @@ const CategoryPage = () => {
                             }
                         >
                             <div className="flex gap-2 items-center flex-wrap">
-                                {/* View Toggle */}
+                                {/* View toggle — single dropdown that switches
+                                    between "all" and "assigned". Trigger icon
+                                    + compact label change with the active view
+                                    so the current state is visible at a glance.
+                                    Menu items use the full pluralName for
+                                    clarity when picking. */}
                                 {categoryConfig?.views?.enabled && (
-                                    <>
-                                        <SolidButton
-                                            size={"xs"}
-                                            className={`${
-                                                currentView == "all"
-                                                    ? "bg-third text-secondary dark:text-secondary dark:hover:text-secondary/80 "
-                                                    : "bg-primary dark:bg-primary text-secondary dark:text-secondary dark:hover:text-secondary/80 "
-                                            }`}
-                                            onClick={() =>
-                                                handleViewChange("all")
-                                            }
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <SolidButton size="xs">
+                                                <span className="flex items-center">
+                                                    {currentView ===
+                                                    "assigned" ? (
+                                                        <FaUser className="h-4 w-4 mr-2" />
+                                                    ) : (
+                                                        <FaUsers className="h-4 w-4 mr-2" />
+                                                    )}
+                                                    {currentView === "assigned"
+                                                        ? "Mine"
+                                                        : "All"}
+                                                </span>
+                                            </SolidButton>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="start"
+                                            className="bg-primary border-gray-hover"
                                         >
-                                            All{" "}
-                                            {config[category]?.data?.pluralName}
-                                        </SolidButton>
-                                        <SolidButton
-                                            size={"xs"}
-                                            className={`${
-                                                currentView == "assigned"
-                                                    ? "bg-third text-secondary dark:text-secondary dark:hover:text-secondary/80 "
-                                                    : "bg-primary dark:bg-primary text-secondary dark:text-secondary dark:hover:text-secondary/80 "
-                                            }`}
-                                            onClick={() =>
-                                                handleViewChange("assigned")
-                                            }
-                                        >
-                                            My{" "}
-                                            {config[category]?.data?.pluralName}
-                                        </SolidButton>
-                                    </>
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    handleViewChange("all")
+                                                }
+                                                className={`cursor-pointer ${
+                                                    currentView === "all"
+                                                        ? "bg-sidenav-active"
+                                                        : ""
+                                                }`}
+                                            >
+                                                <FaUsers className="h-4 w-4 mr-2" />
+                                                All{" "}
+                                                {
+                                                    config[category]?.data
+                                                        ?.pluralName
+                                                }
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                                onClick={() =>
+                                                    handleViewChange(
+                                                        "assigned",
+                                                    )
+                                                }
+                                                className={`cursor-pointer ${
+                                                    currentView === "assigned"
+                                                        ? "bg-sidenav-active"
+                                                        : ""
+                                                }`}
+                                            >
+                                                <FaUser className="h-4 w-4 mr-2" />
+                                                My{" "}
+                                                {
+                                                    config[category]?.data
+                                                        ?.pluralName
+                                                }
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 )}
                                 {/* Upcoming/Past quick-filter — only rendered
                                     for categories that opted in via
-                                    config.filters.upcoming.dateField. */}
+                                    config.filters.upcoming.dateField. Built
+                                    from raw DropdownMenu primitives + SolidButton
+                                    so the trigger uses our standard button
+                                    component (per CLAUDE.md SolidButton invariant)
+                                    rather than DropdownButton's raw <button>. */}
                                 {categoryConfig?.filters?.upcoming
                                     ?.dateField && (
-                                    <ToggleGroup
-                                        type="single"
-                                        variant="outline"
-                                        size="sm"
-                                        value={dateFilter}
-                                        onValueChange={(val: string) =>
-                                            handleDateFilterChange(
-                                                isDateFilter(val) ? val : "all",
-                                            )
-                                        }
-                                    >
-                                        <ToggleGroupItem
-                                            value="all"
-                                            aria-label="Show all"
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <SolidButton size="xs">
+                                                <span className="flex items-center">
+                                                    <FaCalendarDay className="h-4 w-4 mr-2" />
+                                                    {dateFilterLabel[dateFilter]}
+                                                </span>
+                                            </SolidButton>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="end"
+                                            className="bg-primary border-gray-hover"
                                         >
-                                            All
-                                        </ToggleGroupItem>
-                                        <ToggleGroupItem
-                                            value="upcoming"
-                                            aria-label="Show upcoming"
-                                        >
-                                            Upcoming
-                                        </ToggleGroupItem>
-                                        <ToggleGroupItem
-                                            value="past"
-                                            aria-label="Show past"
-                                        >
-                                            Past
-                                        </ToggleGroupItem>
-                                    </ToggleGroup>
+                                            {(
+                                                Object.keys(
+                                                    dateFilterLabel,
+                                                ) as DateFilter[]
+                                            ).map((value) => (
+                                                <DropdownMenuItem
+                                                    key={value}
+                                                    onClick={() =>
+                                                        handleDateFilterChange(
+                                                            value,
+                                                        )
+                                                    }
+                                                    className={`cursor-pointer ${
+                                                        dateFilter === value
+                                                            ? "bg-sidenav-active"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    {dateFilterLabel[value]}
+                                                </DropdownMenuItem>
+                                            ))}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 )}
                             </div>
                         </DataFilter>

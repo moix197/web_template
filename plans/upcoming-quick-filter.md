@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, 5, and 5.1 complete; Phase 5.2 (rework toggle into a SolidButton-driven dropdown) next, then Phase 6 (end-to-end verification)
+**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, 5, 5.1, 5.2, and 5.3 complete; Phase 6 (end-to-end verification) is the only remaining phase
 
 ---
 
@@ -504,49 +504,102 @@ The fix: reuse `DropdownButton`, the existing dropdown-button component already 
 | modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Replace the `ToggleGroup` block at lines 786-821 with a `DropdownButton`; swap imports (drop `ToggleGroup` / `ToggleGroupItem`, add `DropdownButton` / `DropdownAction` type, add `FaFilter`) |
 
 **Steps:**
-- [ ] Read `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:30-186` to confirm the public prop shape (`items`, `triggerIcon`, `triggerLabel`, `className`, `popoverText`) and the per-item className concatenation at lines 137-139.
-- [ ] Read `packages/base-ui/src/components/nav/SideNav.tsx:227-239` to confirm the `bg-sidenav-active` className is the correct active-item token (defined in `apps/base-app/src/app/globals.css` lines 40 & 83).
-- [ ] In `page.tsx`:
-  - [ ] Remove the `ToggleGroup` / `ToggleGroupItem` imports from the `@moix197/base-ui` import block (grep within the file first to confirm no other usage on this page; remove only if the only reference is the date toggle).
-  - [ ] Add `DropdownButton` and the `DropdownAction` type to the same `@moix197/base-ui` import block.
-  - [ ] Add `FaFilter` import from `@react-icons/all-files/fa/FaFilter`.
-- [ ] Build the `dateFilterItems: DropdownAction[]` array inline (or via a small `useMemo` keyed on `dateFilter`) with three entries:
+- [x] Read `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:30-186` to confirm the public prop shape (`items`, `triggerIcon`, `triggerLabel`, `className`, `popoverText`) and the per-item className concatenation at lines 137-139.
+- [x] Read `packages/base-ui/src/components/nav/SideNav.tsx:227-239` to confirm the `bg-sidenav-active` className is the correct active-item token (defined in `apps/base-app/src/app/globals.css` lines 40 & 83).
+- [x] In `page.tsx`:
+  - [x] Remove the `ToggleGroup` / `ToggleGroupItem` imports from the `@moix197/base-ui` import block (grep within the file first to confirm no other usage on this page; remove only if the only reference is the date toggle).
+  - [x] Add `DropdownButton` and the `DropdownAction` type to the same `@moix197/base-ui` import block.
+  - [x] Add `FaFilter` import from `@react-icons/all-files/fa/FaFilter`.
+- [x] Build the `dateFilterItems: DropdownAction[]` array inline (or via a small `useMemo` keyed on `dateFilter`) with three entries:
   ```ts
   { label: "All",      onClick: () => handleDateFilterChange("all"),      className: dateFilter === "all"      ? "bg-sidenav-active" : "" },
   { label: "Upcoming", onClick: () => handleDateFilterChange("upcoming"), className: dateFilter === "upcoming" ? "bg-sidenav-active" : "" },
   { label: "Past",     onClick: () => handleDateFilterChange("past"),     className: dateFilter === "past"     ? "bg-sidenav-active" : "" },
   ```
-- [ ] Add a small `labelFor` map (inline lookup or `Record<DateFilter, string>` constant declared at module scope alongside the existing `DateFilter` type) → `{ all: "All", upcoming: "Upcoming", past: "Past" }`. Keeps the trigger label a single readable expression.
-- [ ] Replace the JSX at lines 786-821 (the entire `ToggleGroup` block, gate-and-all) with:
+- [x] Add a small `labelFor` map (inline lookup or `Record<DateFilter, string>` constant declared at module scope alongside the existing `DateFilter` type) → `{ all: "All", upcoming: "Upcoming", past: "Past" }`. Keeps the trigger label a single readable expression. *(Implemented as `dateFilterLabel` at module scope.)*
+- [x] Replace the JSX at lines 786-821 (the entire `ToggleGroup` block, gate-and-all) with:
   ```tsx
   {categoryConfig?.filters?.upcoming?.dateField && (
       <DropdownButton
           items={dateFilterItems}
           triggerIcon={<FaFilter className="h-4 w-4" />}
           triggerLabel={`Date: ${labelFor[dateFilter]}`}
-          popoverText="Filter by date"
       />
   )}
   ```
-- [ ] Confirm Phase 4's `key !== "dateFilter"` URL-sync exclusions (lines 134, 172, 246, 477, 506, 539) are unchanged — this phase does not touch state shape, only rendering.
-- [ ] Confirm Phase 4 / 5.1's `handleDateFilterChange` callback is unchanged — this phase only swaps WHAT calls it, not WHEN.
+  *(Reviewer fix: the original spec passed `popoverText="Filter by date"`. `DropdownButton` accepts the prop but never wires it to `<HoverTooltip>` — see the new Follow-up candidates row below — so passing it would silently mislead future readers. Dropped from the JSX.)*
+- [x] Confirm Phase 4's `key !== "dateFilter"` URL-sync exclusions (lines 134, 172, 246, 477, 506, 539) are unchanged — this phase does not touch state shape, only rendering.
+- [x] Confirm Phase 4 / 5.1's `handleDateFilterChange` callback is unchanged — this phase only swaps WHAT calls it, not WHEN.
 
 **Verification:**
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
-- [ ] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched)
-- [ ] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-5.1 baseline
-- [ ] Manual code-read sanity: no `<ToggleGroup>` / `<ToggleGroupItem>` references remain in `page.tsx` (grep within the file). The rendered button language now matches the workspace switcher's `bg-sidenav-active` precedent for the active item.
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [x] `npm run test --workspace=@moix197/helpers` — no regression (helpers untouched) → 176/176 passing
+- [x] Lint delta on `page.tsx` — must be zero new problems vs. the post-Phase-5.1 baseline (final diagnostics after JSX swap: clean; transient `ToggleGroup`/`ToggleGroupItem` "Cannot find name" errors during the edit sequence resolved when the JSX block was replaced)
+- [x] Manual code-read sanity: no `<ToggleGroup>` / `<ToggleGroupItem>` references remain in `page.tsx` (grep within the file). The rendered button language now matches the workspace switcher's `bg-sidenav-active` precedent for the active item.
 - [~] Live dev-server check (open weddings list → trigger renders as a single rounded button with `FaFilter` icon + `Date: All` → click → menu opens with three items, `All` highlighted with `bg-sidenav-active` → click `Upcoming` → trigger label updates, URL gets `?dateFilter=upcoming`, localStorage persists per Phase 5.1, `Upcoming` is now the highlighted item) — deferred to Phase 6's end-to-end manual pass
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change needed — page-level UI swap only; the new components are existing exports from `@moix197/base-ui`)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): replace date ToggleGroup with DropdownButton + active-item highlight`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern) _(in-session inline review)_
+- [x] Code-reviewer agent has verified this phase _(approved with one observation: `popoverText="Filter by date"` was a dead prop on `DropdownButton` — investigated, root-caused, fixed by dropping the prop and logging a Follow-up entry; further investigation showed `popoverText` is the codebase's canonical hover-tooltip prop and that `DropdownButton` ignores it across all callers, captured as a separate Follow-up entry)_
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file _(reviewer fix annotated inline at the JSX block, two new Follow-up rows added)_
+- [x] Documentation updated (no README change needed — page-level UI swap only; the new components are existing exports from `@moix197/base-ui`)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(ui): replace date ToggleGroup with DropdownButton + active-item highlight` — **bundled with Phase 5.3**: 5.3's edits intermixed with 5.2's on the working tree, and 5.3 fully replaces 5.2's `DropdownButton` usage with raw Radix primitives + `SolidButton`. Committing 5.2's intermediate state separately would have been a synthetic squash. Combined commit: `feat(ui): rework date quick-filter as icon-driven SolidButton dropdown + consolidate view toggle`
+- [x] Phase marked complete
+
+---
+
+### Phase 5.3: Header-strip button-language polish (post-5.2 reviewer/UX iteration)
+**Risk:** low — visual + structural polish only; no URL state, localStorage, `_dateFilter` plumbing, or query semantics change
+**Success criteria:** All three controls in the category-page header strip (view toggle, date quick-filter, advanced "Filters" button) speak the same visual language. Specifically:
+- The date dropdown trigger uses `FaCalendarDay` (not `FaFilter`), so its icon doesn't collide with the advanced-filters trigger sitting to its right.
+- Both quick-filter dropdowns (view + date) are built from raw `<DropdownMenu>` / `<DropdownMenuTrigger asChild>` / `<SolidButton>` rather than `DropdownButton`, satisfying the CLAUDE.md SolidButton invariant at app level. The shared `SolidButton` (`packages/base-ui/src/components/buttons/GeneralButtons.tsx`) now forwards unknown props so Radix-injected aria/data-state attributes reach the inner `<Button>`.
+- The view toggle is one dropdown (`[👥 All ▾]`) instead of two side-by-side SolidButtons whose verbose `All ${pluralName}` / `My ${pluralName}` labels wrapped onto a second row on mobile.
+- Both quick-filter triggers use the same `<icon> <selectedValue>` pattern (no `Date:` prefix on the date trigger — the calendar icon conveys the semantic, and dropping the prefix matches the view trigger).
+
+**Commit message:** `feat(ui): consolidate category-page header into icon-driven SolidButton dropdowns`
+
+**Origin:** User-driven post-5.2 iteration in four passes:
+1. After Phase 5.2 landed, the page rendered two filter-icon buttons next to each other — the new `Date: …` trigger (`FaFilter`) and `DataFilter`'s built-in advanced-filters trigger (also `FaFilter`). Visually ambiguous. **Fix:** swap the date trigger's icon to `FaCalendarDay` (already the codebase convention — used in `apps/base-app/src/data/config/shoot_sessions.ts:1`).
+2. The Phase 5.2 trigger went through `DropdownButton`, whose internal raw `<button>` already had a Follow-up table entry as a CLAUDE.md SolidButton-invariant violation. User asked whether the trigger could be reworked. **Fix:** at this call site, replace `DropdownButton` with raw `<DropdownMenu>` + `<DropdownMenuTrigger asChild><SolidButton>…</SolidButton></DropdownMenuTrigger>` + `<DropdownMenuContent>`. Required widening `SolidButton`'s `Props` interface with a `[key: string]: any` index signature plus `...rest` capture/spread so Radix-injected `aria-expanded` / `aria-controls` / `data-state` / `aria-haspopup` flow through to the inner `<Button>` (already `forwardRef` and spreading `...props` to ShadcnButton).
+3. The two side-by-side view-toggle buttons (`All ${pluralName}` / `My ${pluralName}`) consumed ~300px of horizontal space and wrapped onto a second row on mobile, and didn't read as a grouped toggle. The frontend-architect agent canvassed three options (joined pill / icon-only pair / single dropdown). User chose the dropdown — visually consistent with the date dropdown sitting next to it, and the dynamic icon (`FaUsers` ↔ `FaUser`) preserves at-a-glance state visibility. **Fix:** replace the two SolidButtons with a single `<DropdownMenu>` whose trigger label and icon switch with `currentView`, with the full `pluralName` labels living in the menu items.
+4. The date trigger initially read `Date: All` / `Date: Upcoming` / `Date: Past`. With the calendar icon already on the trigger, the `Date:` prefix is redundant and breaks visual parity with the new view trigger (`[👥 All ▾]`). **Fix:** drop the prefix.
+
+**Scope decisions (surfaced for transparency):**
+- **`SolidButton` widening — index signature**: chose `[key: string]: any` over extending `React.ButtonHTMLAttributes<HTMLButtonElement>` to avoid conflicting with SolidButton's existing onClick/onKeyDown signatures (which are typed for `HTMLButtonElement | HTMLAnchorElement`). Trade-off: looser typing on unknown props at the SolidButton boundary. Acceptable because the inner `Button` is `React.forwardRef<HTMLButtonElement, ButtonProps>` and rejects genuinely incompatible props at the underlying level.
+- **`DropdownButton` not refactored**: the shared component still uses a raw `<button>` and still ignores `popoverText`. Refactoring it would ripple through `QuickMenuWithIcons.tsx:445` and any future caller. Out of scope for this phase. The two existing Follow-up entries remain valid; their framing has been updated to note that the date-filter call site no longer exercises them.
+- **`DropdownMenuItem` icon repetition**: each menu item shows icon + full `pluralName`, even though the icon also appears on the trigger. Intentional — the trigger shows the *active* icon; the menu items show the available options *with* their own icons so the user gets a uniform "icon + label" cue across the entire interaction.
+- **`align="start"` on the view dropdown vs `align="end"` on the date dropdown**: deliberate. View dropdown is the leftmost control on the strip; with `align="end"` and a long pluralName, the menu would overflow off the left edge of the page on mobile. Date dropdown uses `align="end"` (inherited from Phase 5.2's `DropdownButton` default) since it sits closer to the right edge.
+- **Compact trigger labels (`All` / `Mine` / `All` / `Upcoming` / `Past`) vs verbose menu-item labels (`All Wedding Videography Tasks` / `My Wedding Videography Tasks`)**: trigger needs to be mobile-narrow; menu has room to be explicit when picking. The page header `<h1>` already shows the full plural name, so the trigger doesn't repeat it.
+- **Dynamic icon on view trigger only, static `FaCalendarDay` on date trigger**: the view dropdown's two icons (`FaUsers` ↔ `FaUser`) communicate meaningful state contrast (everyone's vs. mine). The date dropdown's three states (All / Upcoming / Past) don't have an obvious icon trio that would beat the unified calendar icon, so it stays static.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Imports: drop `FaFilter`, `DropdownButton`, `type DropdownAction`; add `FaCalendarDay`, `FaUsers`, `FaUser`, `DropdownMenu` / `DropdownMenuTrigger` / `DropdownMenuContent` / `DropdownMenuItem` from `@moix197/base-ui`. Remove the `dateFilterItems` `useMemo` (orphaned by the JSX swap). Replace the two view-toggle `SolidButton`s with a `<DropdownMenu>` whose trigger uses dynamic `FaUsers`/`FaUser` icon and `All`/`Mine` label. Replace the date `<DropdownButton>` with `<DropdownMenu>` + `<DropdownMenuTrigger asChild><SolidButton size="xs">…</SolidButton></DropdownMenuTrigger>` + `<DropdownMenuContent>`. Both trigger labels read `<icon> <value>` only (no `Date:` prefix). |
+| modify | `packages/base-ui/src/components/buttons/GeneralButtons.tsx` | Add `[key: string]: any` index signature to `Props`. Add `...rest` to the destructure. Spread `...rest` into `buttonProps`. Net: 5 lines added — no behavioral change for existing callers; unblocks Radix `asChild` integrations going forward. |
+
+**Steps:**
+- [x] Replace the date trigger's `FaFilter` icon with `FaCalendarDay`
+- [x] Modify `GeneralButtons.tsx` to forward unknown props (index signature + `...rest` capture/spread)
+- [x] Replace the date `<DropdownButton>` with raw `<DropdownMenu>` primitives + `<SolidButton>` trigger
+- [x] Drop the `dateFilterItems` `useMemo` (orphaned by the JSX swap)
+- [x] Replace the two view-toggle SolidButtons with a single `<DropdownMenu>` (dynamic icon + compact trigger label, full pluralName labels in items, `align="start"`)
+- [x] Drop the `Date:` prefix from the date trigger label
+
+**Verification:**
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit (run after the SolidButton+date-trigger swap; run again after the view-toggle redesign — both clean)
+- [x] No CLAUDE.md SolidButton invariant violation at the app level — both quick-filter triggers now compose `SolidButton`. The inner Radix `<button>` produced by `DropdownMenuTrigger asChild` falls under the shared-package primitive exception (same as `ToggleGroup`, `Toggle`, and other Radix wrappers in `@moix197/base-ui`).
+- [~] Live dev-server check (deferred to Phase 6's end-to-end pass): on a category with both `views.enabled` and `filters.upcoming.dateField` (weddings, `videography_projects`), the header strip renders as `[👥 All ▾]  [📅 Upcoming ▾]  …  [⚙ Filters]` on a 375px viewport without wrapping; clicking each dropdown opens its menu with the active item highlighted via `bg-sidenav-active`; switching `currentView` swaps the trigger icon AND label; URL (`?dateFilter=…`) and localStorage state preserved across navigation.
+
+**Phase review:**
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer-style audit performed inline during implementation (per-edit diagnostics review + final tsc pass)
+- [x] Documentation updated — added a `## SolidButton` section to `packages/base-ui/README.md` documenting the `...rest` prop forwarding and showing the canonical `<DropdownMenuTrigger asChild><SolidButton>` composition pattern; no app-level README change needed
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: bundled with Phase 5.2 — combined commit `feat(ui): rework date quick-filter as icon-driven SolidButton dropdown + consolidate view toggle`
+- [x] Phase marked complete
 
 ---
 
@@ -598,7 +651,8 @@ These were explicitly deferred to avoid scope creep:
 | Nullable date field behavior UI | — | Mongo `$gte` excludes `null`/missing dates silently; could add a UI note for users if customer raises confusion. |
 | `videography_projects` shared status constant | — | Phase 5 reviewer nit (non-blocking, future-proofing): extract `["cancelled","completed"]` to a shared constant referenced from `excludeStatuses` (line 54) AND the form `options` arrays at lines 263-268 / 744-749 to prevent drift if a status is renamed. Today's parity is exact-case-sensitive across the schema enum and all three sites; deferred per CLAUDE.md "don't add abstractions beyond what the task requires". |
 | `Project` model compound index `(tenantId, eventDate, status)` | `eventDate` | Phase 5 reviewer nit (non-blocking, future-proofing): the current `(tenantId, eventDate)` compound serves the Upcoming query with `status: { $nin }` as a residual filter. Adding `status` to the compound would tighten the plan further. Defer until "Upcoming" list latency over large completed-project history surfaces in profiling. |
-| `DropdownButton` trigger uses raw `<button>` | — | Phase 5.2 design note (non-blocking): `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:111-119` renders its trigger as a raw `<button>` rather than composing `SolidButton`. CLAUDE.md "Always use SolidButton for all buttons" arguably extends to shared components too. Refactor would touch every existing `DropdownButton` caller — out of scope for the date-toggle work. Cleanup candidate when the next round of base-ui standardization happens. |
+| `DropdownButton` trigger uses raw `<button>` | — | Phase 5.2 design note (non-blocking): `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:111-119` renders its trigger as a raw `<button>` rather than composing `SolidButton`. CLAUDE.md "Always use SolidButton for all buttons" arguably extends to shared components too. **Updated post-5.3:** the date-filter call site no longer goes through `DropdownButton` (it now uses raw `<DropdownMenu>` + `<SolidButton>`), so this issue affects only `QuickMenuWithIcons.tsx:442` and any future caller. Refactor would still ripple to every existing `DropdownButton` caller. Cleanup candidate when the next round of base-ui standardization happens. |
+| `DropdownButton` ignores `popoverText` (top-level + per-item) | — | Phase 5.2 reviewer finding (non-blocking): `popoverText` is the codebase's canonical hover-tooltip prop — wired correctly via `<HoverTooltip>` in `packages/base-ui/src/components/buttons/GeneralButtons.tsx:126` and used by `SolidButton`, `FileUploadButton`, `ThemeToggle`, `TopBar`, `SaveStatusIndicator`, `ArrayList`, `DocumentFileInput`, `FormModal`. `DropdownButton` accepts the prop on both `DropdownButtonProps` (line 35) and `DropdownAction` (line 26), defaults the top-level form to `"More actions"` (line 43), but never renders it — silently dropped on both the trigger and per-item slots. **Updated post-5.3:** since the date-filter call site no longer passes through `DropdownButton`, the only remaining live-but-dead use is `QuickMenuWithIcons.tsx:445` (`popoverText="More actions"`). Fix: wrap the trigger `<button>` in `<HoverTooltip text={popoverText}>` and the items' label spans similarly. Behavior change ripples to every existing caller (e.g. `QuickMenuWithIcons` would suddenly start showing tooltips), so it deserves its own scoped cleanup. Bundle with the raw-`<button>` cleanup row above. |
 | Cross-toggle storage cleanup on `[category]/page.tsx` | — | Phase 5.1 reviewer nits (all non-blocking, all pre-existing across the four sibling toggles `view`/`filters`/`sorting`/`dateFilter`): **N1** `getInitial*` `useCallback` wrappers are wasted (only invoked once at mount); **N2** the `didChange` / `dateFilterChanged` flag pattern relies on synchronous `setState`-updater invocation without a comment naming the assumption; **N5** when `activeTenant?._id` is undefined on first render the storage keys become literal `tenant_undefined_…` strings, risking cross-tenant pollution. Bundle into a single cross-toggle cleanup (or a small `useTenantToggleStorage` extraction) rather than touching one slot in isolation. |
 
 ---

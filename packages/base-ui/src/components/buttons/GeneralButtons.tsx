@@ -41,6 +41,9 @@ interface Props {
     ) => void | Promise<void> | null;
     onTouchStart?: (e: React.TouchEvent<HTMLElement>) => void;
     onTouchEnd?: (e: React.TouchEvent<HTMLElement>) => void;
+    // Forward unknown props (e.g., aria-* and data-* injected by Radix `asChild`
+    // triggers like DropdownMenuTrigger) to the inner <Button>.
+    [key: string]: any;
 }
 
 const SolidButton = ({
@@ -69,6 +72,7 @@ const SolidButton = ({
     onTouchEnd = undefined,
     title,
     ref,
+    ...rest
 }: Props) => {
     const [isLocalLoading, setIsLocalLoading] = useState(false);
     const [isConfirmationModalOpen, setIsConfirmationModalOpen] =
@@ -119,6 +123,7 @@ const SolidButton = ({
         disabled: disabled || isLoading,
         ref,
         "aria-busy": isLoading || undefined,
+        ...rest,
     };
 
     // Extract button content with all internal functionality
