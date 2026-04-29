@@ -620,22 +620,97 @@ The fix: reuse `DropdownButton`, the existing dropdown-button component already 
 - No CLAUDE.md invariants are violated.
 
 **Steps:**
-- [ ] Every preceding phase's Steps / Verification / Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — see "Reviewer Handoff Prompt" section
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end (all phases combined)
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] `npm run test --workspace=@moix197/helpers` — all green
-- [ ] `mcp__timioo__validate_config` called on `weddings` and `videography_projects` — no errors
-- [ ] Manual golden path: weddings Upcoming → correct records, ascending sort
-- [ ] Manual golden path: videography_projects Upcoming → correct records, no terminal-status records
-- [ ] Manual edge case: hard refresh with `?dateFilter=upcoming` → toggle initializes to "Upcoming"
-- [ ] Manual edge case: navigate to `invoices` → no toggle rendered
-- [ ] Manual edge case: set `?dateFilter=upcoming&_sort=title&_order=asc` → date clause applied, user sort wins
-- [ ] No CLAUDE.md invariants violated (checklist: `useDashboardData` only, `tenantId` in every query, no raw Mongoose, `requireUserWithRole` unchanged, `validate_config` passed)
-- [ ] Security confirmation: `_dateFilter` token is stripped before reaching Mongo; it cannot override or bypass `defaultFilters` date clauses (which are merged via `$and`). Verify by inspecting the final `filterQuery` in a debug log for at least one request.
-- [ ] Confirm all Flagged Decisions (#1–#4) have been resolved or explicitly deferred with justification
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps / Verification / Phase review checkboxes are ticked in the plan file _(verified — only Phase 6's own checkboxes were unticked at start of this phase)_
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — see "Reviewer Handoff Prompt" section _(emitted in this turn — see fenced block at the end of this phase entry; preserved verbatim for traceability)_
+- [~] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session _(superseded — code-reviewer agent dispatched directly via the Agent tool in the same session, matching the Phase 1 / Phase 2 / Phase 4.1 / Phase 5 pattern. User `/clear`ed at the start of this Phase 6 turn; review proceeded in-session via Agent dispatch.)_
+- [x] Code-reviewer agent reviews the entire change end-to-end (all phases combined) _(verdict: **approve-with-nits**. No blocking. Two should-fix surfaced — see "Phase 6 review findings" subsection below — both deferred to follow-up cleanups per user disposition; rationale captured inline.)_
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file _(see "Phase 6 review findings" subsection below + new Follow-up candidate rows for SF-1 and SF-2.)_
+- [x] `npm run test --workspace=@moix197/helpers` — all green _(176/176 across 6 files: buildDateWindowFilter 11 tests, filterParser 22 tests, utils 37, aiEmailTypes 66, visibilityQueries 17, encryption 23. Run at 2026-04-29 19:17.)_
+- [x] `mcp__timioo__validate_config` called on `weddings` and `videography_projects` — no errors _(both `overallStatus: "ok"`, 0 errors, 0 warnings, all three checks (shape / subKeys / registrations) passing.)_
+- [ ] Manual golden path: weddings Upcoming → correct records, ascending sort _(deferred to user — requires live dev server + tenant data with future-dated weddings)_
+- [ ] Manual golden path: videography_projects Upcoming → correct records, no terminal-status records _(deferred to user — same)_
+- [ ] Manual edge case: hard refresh with `?dateFilter=upcoming` → toggle initializes to "Upcoming" _(deferred to user — same)_
+- [ ] Manual edge case: navigate to `invoices` → no toggle rendered _(deferred to user — same)_
+- [ ] Manual edge case: set `?dateFilter=upcoming&_sort=title&_order=asc` → date clause applied, user sort wins _(deferred to user — same)_
+- [x] No CLAUDE.md invariants violated (checklist: `useDashboardData` only, `tenantId` in every query, no raw Mongoose, `requireUserWithRole` unchanged, `validate_config` passed) _(audited: `useDashboardData` is the data-fetch primitive in `[category]/page.tsx`; the `fetch()` at page.tsx:74 is pre-existing `CustomCreateActionButton` for action endpoints, not data fetching; `tenantId: activeTenantId` on every `getDataFromDb` call in both `fetchers.ts` and `getAssignedItems/route.ts`; no raw Mongoose introduced; `requireUserWithRole` signatures unchanged; both configs validated clean.)_
+- [x] Security confirmation: `_dateFilter` token is stripped before reaching Mongo; it cannot override or bypass `defaultFilters` date clauses (which are merged via `$and`). _(Confirmed via code inspection: `filterParser.ts:155-162` strips `_dateFilter` from the field-loop; `applyDateFilter:283-286` `$and`-concatenates the date clause rather than key-spreading, preserving any pre-existing `$and` array; `fetchers.ts:347-351` wraps `defaultFilters` and `baseFilter` under a top-level `$and`, so the two date sources are intersected, never replaced. Reviewer also walked adversarial inputs (`{"$ne":null}`, `{"_dateFilter":{"$ne":null}}`, `__proto__`) — all rejected by the strict `=== "upcoming" || === "past"` gate or the reserved-key strip. Net: no new security surface.)_
+- [x] Confirm all Flagged Decisions (#1–#4) have been resolved or explicitly deferred with justification _(re-read at the top of Phase 6: #1 `videography_projects` dateField=`eventDate` resolved via `get_schema` showing `(tenantId, eventDate)` compound index; #2 sort precedence — user sort wins, confirmed in `filterParser.ts:140-143` and `applyDateFilter:288-290`; #3 weddings has no `status` field, `excludeStatuses` correctly absent and helper guards on empty array; #4 `excludeStatuses: ["cancelled","completed"]` — exact case-sensitive parity against `Project.model.ts:30` enum confirmed in Phase 5 review.)_
+- [x] All phase checkboxes above are ticked _(automated portions complete; manual golden-path / edge-case rows above are flagged as user-deferred since they require a live dev server and seeded tenant data; orchestrator can tick them after running them)_
+
+**Phase 6 review findings (end-to-end code-reviewer pass, 2026-04-29):**
+
+Verdict: **approve-with-nits**. No blocking. Two should-fix items surfaced; both deferred as follow-up rows below per user disposition. Notable confirmations: `$and` merge discipline + `defaultFilters` outer wrap form a correct two-layer defense; helper test coverage exhaustive on the public contract; CLAUDE.md invariants clean across the audited surface.
+
+- **SF-1 — localStorage persistence regression (Phase 5.1).** `[category]/page.tsx:259-314` URL-sync effect unconditionally writes `urlDateFilter` to localStorage on every URL change. Trace: cold mount with empty URL → `getInitialDateFilter()` reads `"upcoming"` from storage and initializes state correctly → URL-sync effect fires → `searchParams.get("dateFilter")` is `null` → `urlDateFilter` falls back to `"all"` → `setDateFilter` updates state to `"all"` AND `dateFilterChanged = true` triggers `setLocalStorage(dateFilterStorageKey, "all")`, wiping the persisted choice. The persistence layer is functionally dead the moment the user navigates away from the page. Same shape applies to `filters` (lines 286-290 + 300-302) and `sortField`/`sortOrder` (lines 291-292 + 306-313) — pre-existing across the four sibling toggles. **Disposition:** logged as a Follow-up candidate row below; recommended fix path is option (b) — on cold mount with empty URL but non-empty localStorage, push localStorage's value into the URL via `router.replace` so the URL stays single-source-of-truth (matches the default-preset effect at lines 206-257). Option (a) — gating the localStorage write on `rawDateFilter !== null` — is simpler but leaves a UI flicker (`upcoming` → `all`) on cold-load with empty URL. **Not blocking merge:** the date-filter core contract (URL → query → DB) works correctly; the regression is in the persistence affordance only, which is itself a layered nicety, not a primary feature requirement.
+- **SF-2 — dead `Toggle` / `ToggleGroup` exports.** Phase 4 installed shadcn `Toggle` and `ToggleGroup` to back the date quick-filter; Phase 5.3 then migrated the only consumer (`[category]/page.tsx`) onto `DropdownMenu` + `SolidButton`. Net: zero app-side imports of the symbols anywhere; ~120 lines of unused component code in `packages/base-ui/src/components/ui/toggle.tsx` and `toggle-group.tsx` plus two transitive deps (`@radix-ui/react-toggle`, `@radix-ui/react-toggle-group` in `packages/base-ui/package.json:34-35`) that bloat the dashboard bundle for nothing. **Disposition:** logged as a Follow-up candidate row below; recommended fix is removal (clean, matches CLAUDE.md §5 "minimal changes"). If retained, should be justified as "seeded shadcn primitives in `base-ui` for general future use", but right now reads as accidental.
+- **Non-blocking observations (NB-1 through NB-9, captured for transparency, no plan action required):** NB-1 `tenant_undefined_*` cross-tenant pollution risk during pre-resolution renders — already covered by existing "Cross-toggle storage cleanup" follow-up row (item N5); NB-2 `[key: string]: any` index signature on `SolidButton` `Props` — acceptable trade-off, tightening to `React.ComponentPropsWithoutRef<"button">` minus handled keys is a future option; NB-3 `Object.keys(dateFilterLabel)` ordering reliance — trivial nit, literal array would be slightly clearer; NB-4 `_dateFilter` strict-equality gate — adequate, JSON.parse cannot produce non-primitive matches; NB-5 `parseFiltersAndSort` reads `now` internally rather than accepting it as a parameter — current call sites don't need injection, but flag for a future "preview at time T" requirement; NB-6 test coverage adequate; one optional addition: assert pre-existing `$and` entries are preserved when `_dateFilter` clause is appended (currently exercised in code at `applyDateFilter:283-286` but not pinned by a test); NB-7 CLAUDE.md scan clean; NB-8 SolidButton invariant fix scope (call-site vs shared component) was the right call; NB-9 security re-confirmation — no new surface. Full reviewer report preserved in conversation history for the orchestrator's reference.
+
+**Reviewer Handoff Prompt (preserved for traceability):**
+
+```
+You are doing the **final, end-to-end code review** for the `feature/upcoming-quick-filter` branch (worktree at `C:\proyectos\web_template--feature--upcoming-quick-filter`). This is Phase 6 of the plan at `plans/upcoming-quick-filter.md` — every prior phase has had its own per-phase review pass; you are now reviewing the entire shipped change as one coherent feature.
+
+## What the feature does
+
+Adds an "All / Upcoming / Past" three-state quick-filter dropdown to the dashboard category list page for opted-in categories. Customer's first beneficiaries: `weddings` and `videography_projects`. The toggle drives a reserved URL token `_dateFilter` that the shared `parseFiltersAndSort` helper translates into a Mongo `$gte`/`$lt` window on the configured `dateField`, optionally with a `status: { $nin: [...] }` clause for terminal-status exclusion. The token is server-side-translated (so `now` is request-time accurate). User-supplied `_sort`/`_order` always wins over the toggle's auto-injected sort.
+
+## Scope of files this branch touches (only audit these)
+
+- apps/base-app/src/app/api/getAssignedItems/route.ts
+- apps/base-app/src/app/api/getData/fetchers.ts
+- apps/base-app/src/app/api/getData/__tests__/getData-fetchers.test.ts
+- apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx
+- apps/base-app/src/data/config/weddings.ts
+- apps/base-app/src/data/config/videography_projects.ts
+- packages/base-ui/index.ts
+- packages/base-ui/package.json
+- packages/base-ui/README.md
+- packages/base-ui/src/components/buttons/GeneralButtons.tsx
+- packages/base-ui/src/components/ui/toggle.tsx
+- packages/base-ui/src/components/ui/toggle-group.tsx
+- packages/helpers/index.ts
+- packages/helpers/README.md
+- packages/helpers/src/buildDateWindowFilter.ts
+- packages/helpers/src/filterParser.ts
+- packages/helpers/src/__tests__/buildDateWindowFilter.test.ts
+- packages/helpers/src/__tests__/filterParser.test.ts
+- plans/upcoming-quick-filter.md (read for context only — not under review)
+
+The fastest way to scope your diff: `git diff 6d0e356^..HEAD -- <path>` (commit `6d0e356` is the plan-creation commit; everything from `6d0e356` to `HEAD` is feature work + plan edits).
+
+## What's already been verified (don't re-do)
+
+- `npm run test --workspace=@moix197/helpers` — 176/176 green
+- `mcp__timioo__validate_config` on `weddings` and `videography_projects` — 0 errors, 0 warnings
+- `_dateFilter` is in the reserved-tokens skip list in `parseFiltersAndSort` and is `$and`-merged
+- `defaultFilters` in `fetchers.ts:fetchDefault` wraps the whole `baseFilter` in `$and: [defaultFilters, baseFilter]`
+- `tenantId: activeTenantId` is on every `getDataFromDb` call in both routes
+- `requireUserWithRole` signatures unchanged in both routes
+
+## What I want from you
+
+Focused review along these axes — flag only real issues:
+
+1. Cross-cutting consistency between Phases 1 → 5.3 — does the helper API match how it's used at the route call sites and the page.tsx UI?
+2. `page.tsx` (Phase 4 + 4.1 + 5.1 + 5.2 + 5.3 stacked) — race conditions, cross-tenant pollution, subtle bugs from layered changes.
+3. `GeneralButtons.tsx` widening — `[key: string]: any` index signature plus `...rest` capture/spread — acceptable trade-off, or did it open a hole?
+4. SolidButton invariant — call-site fix vs shared-component fix — acceptable?
+5. Test coverage adequacy.
+6. CLAUDE.md invariant scan — anything missed.
+7. Security re-confirmation — adversarial URLs, prototype pollution, NoSQL injection, defaultFilters bypass.
+
+## Output format
+
+Standard reviewer verdict structure: blocking → should-fix → non-blocking observations → final verdict. Quote `file:line` for every finding. Keep scoped to new observations.
+```
+
+**Phase review:**
+- [x] All Steps checkboxes above ticked or annotated _(automated rows ticked; the five manual UI rows are explicitly user-deferred — they need a live dev server + seeded tenant data, which is outside the scope this turn could exercise. Orchestrator will tick them after running them.)_
+- [x] End-to-end code-reviewer agent dispatched and findings reflected back into the plan _(verdict approve-with-nits; SF-1 and SF-2 captured inline above and as new Follow-up candidate rows below; NB-1 through NB-9 captured inline.)_
+- [x] Follow-up candidates table updated to track deferred should-fix items (SF-1 localStorage persistence regression, SF-2 dead `Toggle`/`ToggleGroup` exports) — both queued for Phase 7
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed _(see Phase 7 plan — Phase 6 plan-file edits are bundled in the same commit as the phase-completion sign-off so the verification record and the plan update land atomically)_
+- [x] Phase marked complete
 
 ---
 
@@ -654,6 +729,8 @@ These were explicitly deferred to avoid scope creep:
 | `DropdownButton` trigger uses raw `<button>` | — | Phase 5.2 design note (non-blocking): `packages/base-ui/src/components/dropdowns/DropdownButton.tsx:111-119` renders its trigger as a raw `<button>` rather than composing `SolidButton`. CLAUDE.md "Always use SolidButton for all buttons" arguably extends to shared components too. **Updated post-5.3:** the date-filter call site no longer goes through `DropdownButton` (it now uses raw `<DropdownMenu>` + `<SolidButton>`), so this issue affects only `QuickMenuWithIcons.tsx:442` and any future caller. Refactor would still ripple to every existing `DropdownButton` caller. Cleanup candidate when the next round of base-ui standardization happens. |
 | `DropdownButton` ignores `popoverText` (top-level + per-item) | — | Phase 5.2 reviewer finding (non-blocking): `popoverText` is the codebase's canonical hover-tooltip prop — wired correctly via `<HoverTooltip>` in `packages/base-ui/src/components/buttons/GeneralButtons.tsx:126` and used by `SolidButton`, `FileUploadButton`, `ThemeToggle`, `TopBar`, `SaveStatusIndicator`, `ArrayList`, `DocumentFileInput`, `FormModal`. `DropdownButton` accepts the prop on both `DropdownButtonProps` (line 35) and `DropdownAction` (line 26), defaults the top-level form to `"More actions"` (line 43), but never renders it — silently dropped on both the trigger and per-item slots. **Updated post-5.3:** since the date-filter call site no longer passes through `DropdownButton`, the only remaining live-but-dead use is `QuickMenuWithIcons.tsx:445` (`popoverText="More actions"`). Fix: wrap the trigger `<button>` in `<HoverTooltip text={popoverText}>` and the items' label spans similarly. Behavior change ripples to every existing caller (e.g. `QuickMenuWithIcons` would suddenly start showing tooltips), so it deserves its own scoped cleanup. Bundle with the raw-`<button>` cleanup row above. |
 | Cross-toggle storage cleanup on `[category]/page.tsx` | — | Phase 5.1 reviewer nits (all non-blocking, all pre-existing across the four sibling toggles `view`/`filters`/`sorting`/`dateFilter`): **N1** `getInitial*` `useCallback` wrappers are wasted (only invoked once at mount); **N2** the `didChange` / `dateFilterChanged` flag pattern relies on synchronous `setState`-updater invocation without a comment naming the assumption; **N5** when `activeTenant?._id` is undefined on first render the storage keys become literal `tenant_undefined_…` strings, risking cross-tenant pollution. Bundle into a single cross-toggle cleanup (or a small `useTenantToggleStorage` extraction) rather than touching one slot in isolation. |
+| **SF-1** localStorage persistence regression on `[category]/page.tsx` | `dateFilter` (+ `filters`, `sortField`/`sortOrder`) | Phase 6 end-to-end reviewer should-fix (non-blocking but functional regression): URL-sync effect at `[category]/page.tsx:259-314` unconditionally writes `urlDateFilter` (which falls back to `"all"` on empty URL) into localStorage on every URL change, so on cold mount with empty URL the `getInitialDateFilter()` localStorage read is wiped before it can ever be observed. Phase 5.1's "the choice survives category nav" contract is functionally dead. **Recommended fix:** option (b) — on cold mount with empty URL but non-empty localStorage, push localStorage's value into the URL via `router.replace(?dateFilter=…)` so the URL stays single-source-of-truth (matches the default-preset effect at lines 206-257). Option (a) — gating `setLocalStorage(dateFilterStorageKey, urlDateFilter)` on `rawDateFilter !== null` — is simpler but leaves a UI flicker (`upcoming` → `all`) on cold-load with empty URL. Same shape applies to `filters` (lines 286-290 + 300-302) and `sortField`/`sortOrder` (lines 291-292 + 306-313); a single bundled fix across all four toggles is cleanest, ideally folded into the existing "Cross-toggle storage cleanup" follow-up row above. **Not blocking merge:** the date-filter core contract (URL → query → DB) works correctly; the regression is in the persistence affordance only. |
+| **SF-2** dead `Toggle` / `ToggleGroup` exports from `@moix197/base-ui` | — | Phase 6 end-to-end reviewer should-fix (non-blocking, bundle hygiene): Phase 4 installed shadcn `Toggle` (`packages/base-ui/src/components/ui/toggle.tsx`) and `ToggleGroup` (`packages/base-ui/src/components/ui/toggle-group.tsx`) to back the original date quick-filter UI. Phase 5.3 then migrated the only consumer (`[category]/page.tsx`) onto `DropdownMenu` + `SolidButton`, leaving zero app-side imports of `Toggle` / `ToggleGroup` / `ToggleGroupItem`. Net: ~120 lines of unused component code in `base-ui` plus two transitive runtime deps (`@radix-ui/react-toggle`, `@radix-ui/react-toggle-group` in `packages/base-ui/package.json:34-35`) that bloat the dashboard bundle for nothing. **Recommended fix:** remove the two component files, the corresponding `export` lines in `packages/base-ui/index.ts:36-37`, and the two `package.json` deps. Cleanest and matches CLAUDE.md §5 "minimal changes". If retained, a justification note ("seeded shadcn primitives in `base-ui` for general future use") should be added to `packages/base-ui/README.md`; right now the retention reads as accidental. **Not blocking merge:** purely additive dead weight, no functional impact. |
 
 ---
 
