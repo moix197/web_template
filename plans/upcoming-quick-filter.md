@@ -714,6 +714,140 @@ Standard reviewer verdict structure: blocking → should-fix → non-blocking ob
 
 ---
 
+### Phase 7: Resolve Phase-6 deferred should-fixes (SF-1 + SF-2)
+**This phase runs after Phase 6 has signed off.**
+
+**Risk:** low — both fixes are localized and well-understood from the end-to-end review.
+- **7.1** is a behavioral fix on a single React component file (`page.tsx`); the new restore effect mirrors the existing default-preset effect at lines 206-257 (proven precedent in the same file).
+- **7.2** is a deletion + dependency removal; zero non-self imports of the affected symbols across the monorepo (verified during Phase 6 research).
+
+**Overall success criteria:**
+- After picking "Upcoming" on `/weddings`, navigating to a different category, and coming back to `/weddings` with no URL params: the toggle reads "Upcoming" AND the URL becomes `?dateFilter=upcoming` (URL stays single-source-of-truth).
+- After picking "Upcoming" then later picking "All": localStorage is updated to `"all"` (or the slot is cleared); subsequent cold mounts with no URL params land on "All", with no `?dateFilter=…` injected.
+- `Toggle`, `ToggleGroup`, `ToggleGroupItem` symbols are no longer exported from `@moix197/base-ui`; the two component files are deleted; `@radix-ui/react-toggle` and `@radix-ui/react-toggle-group` are removed from `packages/base-ui/package.json`; `package-lock.json` reflects the deduplication.
+- `npx tsc --noEmit -p apps/base-app/tsconfig.json` clean.
+- `npm run test --workspace=@moix197/helpers` still 176/176.
+- `npx tsc --noEmit -p packages/base-ui/tsconfig.json` clean (the Toggle removals don't break any internal references).
+- No CLAUDE.md invariants violated.
+- Existing user-facing behavior on the toggle (URL writes via `handleDateFilterChange`, server-side query, sort precedence) unchanged.
+
+---
+
+#### Phase 7.1: Fix SF-1 — restore localStorage persistence by handing off to URL on cold mount
+**Risk:** low
+**Success criteria:** Persisted `dateFilter` choice survives category navigation; URL stays single-source-of-truth across the lifecycle. The URL-sync effect no longer wipes localStorage on the cold-mount empty-URL → "all" fallback. Sibling toggles (`filters`, `sort`) optionally get the same fix in this phase or stay deferred — see "Scope decision" below.
+**Commit message:** `fix(ui): restore dateFilter localStorage persistence via cold-mount URL hand-off`
+
+**Origin:** Phase 6 end-to-end code-reviewer should-fix SF-1. The Phase 5.1 implementation correctly persists on toggle clicks (handler at `page.tsx:611-624`, line 613 writes localStorage) but the URL-sync effect at `page.tsx:299-305` writes localStorage unconditionally when `dateFilterChanged === true`, including the cold-mount case where `searchParams.get("dateFilter")` is `null` and `urlDateFilter` falls back to `"all"`. Net: cold mount with empty URL but populated localStorage → state initializes to `"upcoming"` from `getInitialDateFilter()` → URL-sync effect immediately sets state to `"all"` AND wipes localStorage to `"all"` → user sees "All" instead of their persisted "Upcoming". Phase 5.1's contract ("the choice survives category nav") is functionally dead.
+
+**Scope decision (surfaced for transparency):**
+- **Fix strategy: option (b) per reviewer recommendation — push localStorage value into URL on cold mount via `router.replace(?dateFilter=…)`.** This makes URL the single source of truth; the existing URL-sync effect's localStorage write becomes correct (it only ever fires when URL has a non-null value, so it correctly mirrors the user's intent). Option (a) (gate the localStorage write on `rawDateFilter !== null`) is rejected because it leaves a UI flicker (`upcoming` → `all`) on cold-load — state and localStorage agree but the visible toggle still flips because the URL-sync effect's `setDateFilter("all")` runs.
+- **Drop the redundant URL-sync localStorage write.** With option (b) handling cold mount and the handler at line 613 handling toggle clicks, the URL-sync effect's `setLocalStorage(dateFilterStorageKey, urlDateFilter)` at lines 303-305 is redundant. Removing it eliminates the regression vector entirely. The URL-sync effect becomes purely URL → state.
+- **Sibling toggles (`filters`, `sort`)**: same shape, same bug, but **not in scope for 7.1**. Reasoning: 7.1 must stay focused on the SF-1 reviewer-flagged regression. The sibling toggles are pre-existing (predate this branch) and already have a logged "Cross-toggle storage cleanup" follow-up row covering N1/N2/N5 — adding the SF-1 fix to the sibling toggles arguably belongs there. Leaving them out keeps 7.1 small, atomically reviewable, and easy to revert if needed. The cross-toggle cleanup row will be updated to note that the same pattern from 7.1 applies to `filters` and `sort`.
+- **Storage `"all"` semantics**: when the user picks "All" via the dropdown, the handler (line 616-617) deletes the URL param. The handler also writes `setLocalStorage(dateFilterStorageKey, "all")` at line 613 — so localStorage records the explicit "All" choice. On the next cold mount, the new restore effect must NOT push `?dateFilter=all` into the URL because (a) `"all"` is the default and `?dateFilter=all` adds noise, and (b) the URL-clean-on-`all` policy is the intentional UX from Phase 4. **Restore effect therefore early-exits when localStorage value is `"all"` or absent.**
+- **Race with the existing default-preset mount effect (lines 206-257)**: that effect runs in parallel and may also call `router.replace`. Both effects guard on "URL has no relevant params"; both call `replaceIfChanged` which is idempotent. Verified during research that the default-preset effect's URL-builder excludes `dateFilter` (line 210-213), so the two effects touch disjoint URL keys. Safe to coexist.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | (1) Add a one-time mount effect (sibling to the default-preset effect at lines 206-257) that reads `dateFilterStorageKey` from localStorage; if the value is a valid `DateFilter` other than `"all"` AND the URL has no `dateFilter` param, calls `router.replace` with the param injected. (2) Remove the redundant `setLocalStorage(dateFilterStorageKey, urlDateFilter)` write from the URL-sync effect (current lines 303-305) and drop the `dateFilterChanged` flag if it's no longer needed. (3) Update the inline JSDoc / comment block at lines 170-174 to reflect the new lifecycle (handler writes localStorage; cold-mount restore effect pushes to URL; URL-sync effect is now URL→state only). |
+
+**Steps:**
+- [ ] Read `page.tsx` lines 175-181 (`getInitialDateFilter`), 259-314 (URL-sync effect), 605-624 (`handleDateFilterChange`), and 206-257 (default-preset mount effect — the precedent for the new restore effect).
+- [ ] Add the cold-mount restore effect immediately after the default-preset effect (around line 258, before the URL-sync effect). Shape:
+  ```ts
+  useEffect(() => {
+      const stored = getLocalStorage<string>(dateFilterStorageKey, "all");
+      if (!isDateFilter(stored) || stored === "all") return;
+      const urlValue = searchParams.get("dateFilter");
+      if (urlValue !== null) return; // URL wins on cold-load
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("dateFilter", stored);
+      router.replace(`?${params.toString()}`, { scroll: false });
+  }, []); // run once on mount
+  ```
+  Empty dep array (one-shot, like the default-preset effect). Comment must explain the URL-as-single-source-of-truth policy and link the Phase 7.1 origin.
+- [ ] Remove the `setLocalStorage(dateFilterStorageKey, urlDateFilter)` block at current lines 303-305.
+- [ ] Remove the `dateFilterChanged` flag and its setter inside the `setDateFilter` updater (current lines 285, 293-297) — no longer needed once the localStorage write it gated is gone. Restore the `setDateFilter` updater to the simple shape used for `setSortField` / `setSortOrder` at lines 291-292.
+- [ ] Update the comment at lines 170-174 to reflect the new lifecycle.
+- [ ] Trigger `npx tsc --noEmit -p apps/base-app/tsconfig.json` to confirm types still resolve.
+
+**Verification:**
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [ ] `npx eslint apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — no new problems vs. post-Phase-6 baseline (28 problems / 26 errors / 2 warnings)
+- [ ] `npm run test --workspace=@moix197/helpers` — still 176/176 (helpers untouched, but confirm no transitive break)
+- [ ] Manual code-read sanity: handler write + restore effect + URL-sync read form a complete and minimal three-touchpoint persistence model; no fourth write site
+- [~] Live dev-server check (pick Upcoming → navigate to /contacts → navigate to /weddings → toggle reads "Upcoming" AND URL is `?dateFilter=upcoming`; pick All → navigate away → return → toggle reads "All" AND URL has no `dateFilter` param) — defer to Phase 7.2 / end-of-phase manual pass
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Documentation updated (no README change expected — local lifecycle change in a single page component; in-file comment is the documentation)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(ui): restore dateFilter localStorage persistence via cold-mount URL hand-off`
+- [ ] Phase marked complete
+
+---
+
+#### Phase 7.2: Fix SF-2 — remove dead `Toggle` / `ToggleGroup` exports + deps
+**Risk:** low (mechanical removal; zero non-self imports verified)
+**Success criteria:** `Toggle`, `toggleVariants`, `ToggleGroup`, `ToggleGroupItem` no longer exported from `@moix197/base-ui`. The two component files are deleted. `@radix-ui/react-toggle` and `@radix-ui/react-toggle-group` are removed from `packages/base-ui/package.json`. `package-lock.json` reflects the dedup. Bundle size of `apps/base-app` shrinks by the corresponding amount (not measured; assumed by removal of the deps).
+**Commit message:** `chore(base-ui): remove unused Toggle and ToggleGroup primitives + radix deps`
+
+**Origin:** Phase 6 end-to-end code-reviewer should-fix SF-2. Phase 4 installed shadcn `Toggle`/`ToggleGroup` to back the original date quick-filter UI; Phase 5.3 migrated the only consumer (`[category]/page.tsx`) onto `DropdownMenu` + `SolidButton`. Net: zero app-side imports of the symbols anywhere; ~120 lines of unused component code in `base-ui` plus two transitive runtime deps shipping for nothing.
+
+**Scope decision (surfaced for transparency):**
+- **Removal over retention.** No current consumer; no clear future-feature dependency. CLAUDE.md §5 "minimal changes" favors removal. If a later feature needs `Toggle`/`ToggleGroup`, `mcp__shadcn__get_add_command_for_items` is one command away.
+- **Confirm zero non-self imports first.** Phase 6 research already verified this (grep on `import.*\b(Toggle|ToggleGroup|ToggleGroupItem)\b.*from ["']@moix197/base-ui` → no matches). Re-run the grep at the start of 7.2 in case any commit between Phase 6 sign-off and Phase 7.2 touched a consumer.
+- **Lockfile regeneration.** `npm install` (or `npm install --package-lock-only`) must be run after the `package.json` edit so `package-lock.json` reflects the dedup. Skipping this leaves the lockfile out of sync with the manifest, which CI and other consumers will catch.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| delete | `packages/base-ui/src/components/ui/toggle.tsx` | Whole file (~43 lines) |
+| delete | `packages/base-ui/src/components/ui/toggle-group.tsx` | Whole file (~71 lines) |
+| modify | `packages/base-ui/index.ts` | Remove the two `export` lines (current lines 36-37: `export { Toggle, toggleVariants } from "./src/components/ui/toggle"` and `export { ToggleGroup, ToggleGroupItem } from "./src/components/ui/toggle-group"`) |
+| modify | `packages/base-ui/package.json` | Remove `@radix-ui/react-toggle` and `@radix-ui/react-toggle-group` from `dependencies` (current lines 34-35) |
+| modify | `package-lock.json` | Regenerated by `npm install` to reflect the dedup |
+
+**Steps:**
+- [ ] Re-verify zero non-self imports: `grep -r "Toggle, ToggleGroup, ToggleGroupItem, toggleVariants" --include="*.ts" --include="*.tsx" .` and confirm only the two source files and `index.ts` match.
+- [ ] Delete `packages/base-ui/src/components/ui/toggle.tsx`.
+- [ ] Delete `packages/base-ui/src/components/ui/toggle-group.tsx`.
+- [ ] Edit `packages/base-ui/index.ts` to remove the two `export` lines (current lines 36-37). Preserve the surrounding `RadioGroup` (line 35) and `Toaster` (line 38) exports unchanged.
+- [ ] Edit `packages/base-ui/package.json` to remove `@radix-ui/react-toggle` and `@radix-ui/react-toggle-group` from `dependencies`.
+- [ ] Run `npm install --package-lock-only` from the repo root to regenerate `package-lock.json` without triggering a full install.
+- [ ] Trigger `npx tsc --noEmit` on both `packages/base-ui` and `apps/base-app` to confirm no transitive breakage.
+
+**Verification:**
+- [ ] `grep -r "from \"@moix197/base-ui\".*Toggle" --include="*.ts" --include="*.tsx"` returns no matches outside the deleted files
+- [ ] `npx tsc --noEmit -p packages/base-ui/tsconfig.json` → clean exit
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [ ] `npm run test --workspace=@moix197/helpers` — 176/176 (sanity, ensures the package-lock regeneration didn't disturb test infra)
+- [ ] `git diff --stat` shows two file deletions plus three file modifications (index.ts, package.json, package-lock.json) — no surprise edits
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern) — review can be lightweight given the mechanical nature
+- [ ] Code-reviewer agent has verified this phase (or skipped with justification, given the trivial scope)
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Documentation updated — no README change needed; the components were never publicly documented in `packages/base-ui/README.md`. Verify by searching the README for `Toggle`/`ToggleGroup` and confirming no mention.
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `chore(base-ui): remove unused Toggle and ToggleGroup primitives + radix deps`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7 (final): roll-up + Follow-up table cleanup
+**Steps:**
+- [ ] After 7.1 and 7.2 land, edit the Follow-up candidates table to mark the SF-1 and SF-2 rows as **resolved in Phase 7** (or remove them, since they are no longer deferred). Keep a short trailing note pointing at the resolution commits for traceability.
+- [ ] Update the existing "Cross-toggle storage cleanup" row to add a forward-reference: "Phase 7.1 applied the URL-as-single-source-of-truth pattern to `dateFilter`; sibling toggles (`view`/`filters`/`sort`) still use the older write-from-URL-sync pattern and inherit the same regression shape — extend the 7.1 pattern when this row is taken on."
+- [ ] Mark Phase 7 (the parent) complete in this section.
+
+---
+
 ## Follow-up candidates (out of v1 scope)
 
 These were explicitly deferred to avoid scope creep:
