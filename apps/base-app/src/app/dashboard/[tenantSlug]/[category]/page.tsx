@@ -490,14 +490,33 @@ const CategoryPage = () => {
         setData(newData);
     }, []);
 
-    // Navigate to a new query string only when it actually differs from
-    // the current URL. Uses replace (not push) so filter/sort/view changes
-    // don't pollute browser history. Both behaviors together also break
-    // any residual router.push -> RSC refetch -> URL-sync feedback cycles.
+    // Navigate to a new query string only when it semantically differs
+    // from the current URL. Uses replace (not push) so filter/sort/view
+    // changes don't pollute browser history. Both behaviors together
+    // also break any residual router.push -> RSC refetch -> URL-sync
+    // feedback cycles.
+    //
+    // The semantic comparison (sorted-entries equality, not raw-string
+    // equality) skips a class of no-op rewrites: DataFilter's debounced
+    // `onFiltersChange` fires once 500ms after mount with the URL-derived
+    // `initialFilters`, and `handleFiltersChange` rebuilds the URL by
+    // stripping every key except `view`/`dateFilter` and re-appending
+    // filter params last — which moves them to the end of the query
+    // string. Without this guard, every cold mount with non-empty
+    // filters triggers a `router.replace`, which propagates a new
+    // `searchParams` reference into every downstream effect (URL-sync,
+    // view URL-sync, bulk-fetch eligibility) for a strictly identical
+    // set of params, producing a visible network-tab "reload" without
+    // any actual state change.
     const replaceIfChanged = useCallback(
         (params: URLSearchParams) => {
             const next = params.toString();
             if (next === searchParams.toString()) return;
+            const nextSorted = new URLSearchParams(next);
+            nextSorted.sort();
+            const currentSorted = new URLSearchParams(searchParams.toString());
+            currentSorted.sort();
+            if (nextSorted.toString() === currentSorted.toString()) return;
             router.replace(next ? `?${next}` : "?", { scroll: false });
         },
         [router, searchParams],
