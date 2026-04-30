@@ -718,7 +718,7 @@ Standard reviewer verdict structure: blocking → should-fix → non-blocking ob
 **This phase runs after Phase 6 has signed off.**
 
 **Risk:** low — both fixes are localized and well-understood from the end-to-end review.
-- **7.1** is a behavioral fix on a single React component file (`page.tsx`); the new restore effect mirrors the existing default-preset effect at lines 206-257 (proven precedent in the same file).
+- **7.1** is a behavioral fix that extends the established `view`/`filters`/`sort` persistence pattern to `dateFilter`. Two narrow files: `page.tsx` (URL-sync gate + handler `setDateFilter`) and `layout.tsx` (sidebar `buildCategoryHref` injection). No new architecture; the affordance reuses what already exists for `view`.
 - **7.2** is a deletion + dependency removal; zero non-self imports of the affected symbols across the monorepo (verified during Phase 6 research).
 
 **Overall success criteria:**
@@ -733,61 +733,53 @@ Standard reviewer verdict structure: blocking → should-fix → non-blocking ob
 
 ---
 
-#### Phase 7.1: Fix SF-1 — restore localStorage persistence by handing off to URL on cold mount
+#### Phase 7.1: Fix SF-1 — extend `buildCategoryHref` + view-pattern persistence for `dateFilter`
 **Risk:** low
-**Success criteria:** Persisted `dateFilter` choice survives category navigation; URL stays single-source-of-truth across the lifecycle. The URL-sync effect no longer wipes localStorage on the cold-mount empty-URL → "all" fallback. Sibling toggles (`filters`, `sort`) optionally get the same fix in this phase or stay deferred — see "Scope decision" below.
-**Commit message:** `fix(ui): restore dateFilter localStorage persistence via cold-mount URL hand-off`
+**Success criteria:** Persisted `dateFilter` choice survives category navigation. The URL-sync effect no longer wipes localStorage on the cold-mount empty-URL → "all" fallback. The sidebar nav arrives at the category with the correct URL on first paint (same affordance the codebase already provides for `view`/`filters`/`sort`), so there is no visible "all items → filtered" flash.
+**Commit message:** `fix(ui): persist dateFilter via buildCategoryHref + view-pattern URL-sync`
 
-**Origin:** Phase 6 end-to-end code-reviewer should-fix SF-1. The Phase 5.1 implementation correctly persists on toggle clicks (handler at `page.tsx:611-624`, line 613 writes localStorage) but the URL-sync effect at `page.tsx:299-305` writes localStorage unconditionally when `dateFilterChanged === true`, including the cold-mount case where `searchParams.get("dateFilter")` is `null` and `urlDateFilter` falls back to `"all"`. Net: cold mount with empty URL but populated localStorage → state initializes to `"upcoming"` from `getInitialDateFilter()` → URL-sync effect immediately sets state to `"all"` AND wipes localStorage to `"all"` → user sees "All" instead of their persisted "Upcoming". Phase 5.1's contract ("the choice survives category nav") is functionally dead.
+**Origin:** Phase 6 end-to-end code-reviewer should-fix SF-1, plus the orchestrator-flagged flash on cold mount. The Phase 5.1 implementation correctly persists on toggle clicks but the URL-sync effect wrote localStorage unconditionally when state changed, including the cold-mount case where `searchParams.get("dateFilter")` is `null` and `urlDateFilter` falls back to `"all"` → wipes the persisted slot. Net: Phase 5.1's contract ("the choice survives category nav") was functionally dead. A separate flash regression manifested whenever localStorage held a non-default value: render 1 had `dateFilter` initialized correctly, but the URL-sync effect's null-URL fallback to `"all"` briefly flipped state on the next render, which let `useDashboardData` enter its `!hasFilters` branch and surface the cached unfiltered slice before the filtered fetch landed.
 
 **Scope decision (surfaced for transparency):**
-- **Fix strategy: option (b) per reviewer recommendation — push localStorage value into URL on cold mount via `router.replace(?dateFilter=…)`.** This makes URL the single source of truth; the existing URL-sync effect's localStorage write becomes correct (it only ever fires when URL has a non-null value, so it correctly mirrors the user's intent). Option (a) (gate the localStorage write on `rawDateFilter !== null`) is rejected because it leaves a UI flicker (`upcoming` → `all`) on cold-load — state and localStorage agree but the visible toggle still flips because the URL-sync effect's `setDateFilter("all")` runs.
-- **Drop the redundant URL-sync localStorage write.** With option (b) handling cold mount and the handler at line 613 handling toggle clicks, the URL-sync effect's `setLocalStorage(dateFilterStorageKey, urlDateFilter)` at lines 303-305 is redundant. Removing it eliminates the regression vector entirely. The URL-sync effect becomes purely URL → state.
-- **Sibling toggles (`filters`, `sort`)**: same shape, same bug, but **not in scope for 7.1**. Reasoning: 7.1 must stay focused on the SF-1 reviewer-flagged regression. The sibling toggles are pre-existing (predate this branch) and already have a logged "Cross-toggle storage cleanup" follow-up row covering N1/N2/N5 — adding the SF-1 fix to the sibling toggles arguably belongs there. Leaving them out keeps 7.1 small, atomically reviewable, and easy to revert if needed. The cross-toggle cleanup row will be updated to note that the same pattern from 7.1 applies to `filters` and `sort`.
-- **Storage `"all"` semantics**: when the user picks "All" via the dropdown, the handler (line 616-617) deletes the URL param. The handler also writes `setLocalStorage(dateFilterStorageKey, "all")` at line 613 — so localStorage records the explicit "All" choice. On the next cold mount, the new restore effect must NOT push `?dateFilter=all` into the URL because (a) `"all"` is the default and `?dateFilter=all` adds noise, and (b) the URL-clean-on-`all` policy is the intentional UX from Phase 4. **Restore effect therefore early-exits when localStorage value is `"all"` or absent.**
-- **Race with the existing default-preset mount effect (lines 206-257)**: that effect runs in parallel and may also call `router.replace`. Both effects guard on "URL has no relevant params"; both call `replaceIfChanged` which is idempotent. Verified during research that the default-preset effect's URL-builder excludes `dateFilter` (line 210-213), so the two effects touch disjoint URL keys. Safe to coexist.
+- **Reuse the established `view`/`filters`/`sort` persistence pattern, not invent a new one.** The codebase already solves "URL is correct on first paint" by injecting persisted localStorage values into sidebar nav `href`s via `buildCategoryHref` in `apps/base-app/src/app/dashboard/layout.tsx`. Click handlers set state synchronously and write URL + localStorage. URL-sync effects only mirror when the URL has an explicit value (no fallback). Extending this pattern to `dateFilter` is a tiny change — a few lines in two files — and means there is no need for a `router.replace` mount-init effect at all. (Earlier exploration in this phase added a merged mount-init effect that composed the default-preset URL contribution with a localStorage-driven `dateFilter` restore via `router.replace`; it was reverted once the orchestrator pointed out that `view`/`filters`/`sort` were already covered by `buildCategoryHref` and dateFilter just needed to ride that affordance.)
+- **What was actually broken (SF-1) is purely the URL-sync effect's null-URL behavior.** The fix is: don't fall back to `"all"` on null, don't write localStorage on null. That alone closes SF-1 and (combined with the click handler change below) eliminates the flash. The `buildCategoryHref` extension below makes the URL correct on the very first paint when the user navigates via the sidebar — same affordance `view`/`filters`/`sort` already get.
+- **Click handler must `setDateFilter(next)` directly (mirror `handleViewChange`).** With the URL-sync's null-URL no-op, clicking "All" (which deletes the URL param) cannot mirror the new value back into state via URL-sync. The handler therefore owns the state write, exactly as `handleViewChange` does at the matching call site.
+- **Sibling toggles (`filters`, `sort`)**: same null-URL-fallback shape, same bug, but **not in scope for 7.1**. Reasoning: 7.1 must stay focused on the SF-1 reviewer-flagged regression. The cross-toggle cleanup row already exists (covers N1/N2/N5); it will be updated to forward-reference the 7.1 fix shape.
+- **Default-preset effect is left untouched.** It composes preset filters/sort into the URL on cold mount via `router.replace`; preset is independent of `dateFilter`. The orchestrator-explored "merge preset and dateFilter restore into one effect to avoid `router.replace` race" path was abandoned once `buildCategoryHref` made the in-page restore effect unnecessary.
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | (1) Add a one-time mount effect (sibling to the default-preset effect at lines 206-257) that reads `dateFilterStorageKey` from localStorage; if the value is a valid `DateFilter` other than `"all"` AND the URL has no `dateFilter` param, calls `router.replace` with the param injected. (2) Remove the redundant `setLocalStorage(dateFilterStorageKey, urlDateFilter)` write from the URL-sync effect (current lines 303-305) and drop the `dateFilterChanged` flag if it's no longer needed. (3) Update the inline JSDoc / comment block at lines 170-174 to reflect the new lifecycle (handler writes localStorage; cold-mount restore effect pushes to URL; URL-sync effect is now URL→state only). |
+| modify | `apps/base-app/src/app/dashboard/layout.tsx` | Read `dateFilterStorageKey` once at the top of `buildCategoryHref` and append `dateFilter=<value>` to the result URL when the saved value is a non-default. Append in both the default-preset path and the no-default-preset path (dateFilter is independent of preset). Mirrors how `view`/`filters`/`sort` are already injected. |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | (1) URL-sync effect: drop the `urlDateFilter` "all" fallback variable, drop the `dateFilterChanged` flag, drop the unconditional `setDateFilter`. Replace with a guarded block — `if (isDateFilter(rawDateFilter)) { setDateFilter(...); setLocalStorage(...) }`. Keep `dateFilterStorageKey` in the dep array. (2) `handleDateFilterChange`: prepend `setDateFilter(next)` so the next render already has the new value (mirrors `handleViewChange`). (3) Update the JSDoc comment block on `getInitialDateFilter` to describe the now-simpler lifecycle and reference `buildCategoryHref`. |
 
 **Steps:**
-- [ ] Read `page.tsx` lines 175-181 (`getInitialDateFilter`), 259-314 (URL-sync effect), 605-624 (`handleDateFilterChange`), and 206-257 (default-preset mount effect — the precedent for the new restore effect).
-- [ ] Add the cold-mount restore effect immediately after the default-preset effect (around line 258, before the URL-sync effect). Shape:
-  ```ts
-  useEffect(() => {
-      const stored = getLocalStorage<string>(dateFilterStorageKey, "all");
-      if (!isDateFilter(stored) || stored === "all") return;
-      const urlValue = searchParams.get("dateFilter");
-      if (urlValue !== null) return; // URL wins on cold-load
-      const params = new URLSearchParams(searchParams.toString());
-      params.set("dateFilter", stored);
-      router.replace(`?${params.toString()}`, { scroll: false });
-  }, []); // run once on mount
-  ```
-  Empty dep array (one-shot, like the default-preset effect). Comment must explain the URL-as-single-source-of-truth policy and link the Phase 7.1 origin.
-- [ ] Remove the `setLocalStorage(dateFilterStorageKey, urlDateFilter)` block at current lines 303-305.
-- [ ] Remove the `dateFilterChanged` flag and its setter inside the `setDateFilter` updater (current lines 285, 293-297) — no longer needed once the localStorage write it gated is gone. Restore the `setDateFilter` updater to the simple shape used for `setSortField` / `setSortOrder` at lines 291-292.
-- [ ] Update the comment at lines 170-174 to reflect the new lifecycle.
-- [ ] Trigger `npx tsc --noEmit -p apps/base-app/tsconfig.json` to confirm types still resolve.
+- [x] Read `page.tsx` (`getInitialDateFilter`, URL-sync effect, `handleDateFilterChange`) and the matching `view` call sites for one-for-one parity.
+- [x] Read `layout.tsx` `buildCategoryHref` to confirm the existing `view`/`filters`/`sort` injection pattern.
+- [x] In `page.tsx` URL-sync: gate the `dateFilter` mirror + localStorage write on `isDateFilter(rawDateFilter)`. Drop the fallback variable and flag.
+- [x] In `page.tsx` `handleDateFilterChange`: add `setDateFilter(next)` as the first statement.
+- [x] In `layout.tsx` `buildCategoryHref`: read `dateFilterStorageKey` once; append `dateFilter` to params in both the default-preset branch and the no-default-preset branch.
+- [x] Update the comment block on `getInitialDateFilter`.
+- [x] Trigger `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean.
 
 **Verification:**
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
-- [ ] `npx eslint apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — no new problems vs. post-Phase-6 baseline (28 problems / 26 errors / 2 warnings)
-- [ ] `npm run test --workspace=@moix197/helpers` — still 176/176 (helpers untouched, but confirm no transitive break)
-- [ ] Manual code-read sanity: handler write + restore effect + URL-sync read form a complete and minimal three-touchpoint persistence model; no fourth write site
-- [~] Live dev-server check (pick Upcoming → navigate to /contacts → navigate to /weddings → toggle reads "Upcoming" AND URL is `?dateFilter=upcoming`; pick All → navigate away → return → toggle reads "All" AND URL has no `dateFilter` param) — defer to Phase 7.2 / end-of-phase manual pass
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` → clean exit
+- [x] `npx eslint apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` → 28 problems / 26 errors / 2 warnings — exactly matches post-Phase-6 baseline
+- [x] `npx eslint apps/base-app/src/app/dashboard/layout.tsx` → 6 problems / 5 errors / 1 warning — exactly matches the pre-change baseline (verified via `git stash` + re-lint)
+- [x] `npm run test --workspace=@moix197/helpers` → 176/176 (helpers untouched)
+- [x] Manual code-read sanity: `buildCategoryHref` (URL pre-populated for nav clicks) + `getInitialDateFilter` (URL or localStorage) + URL-sync (no-op on null URL) + click handler (sync state write) form a coherent persistence model that matches `view` exactly
+- [~] Live dev-server check (pick Upcoming → navigate to /contacts → navigate to /weddings → toggle reads "Upcoming" AND URL is `?dateFilter=upcoming` from the nav click, no flash; pick All → navigate away → return → toggle reads "All" AND URL has no `dateFilter` param) — orchestrator confirmed the flash is gone after the URL-sync gate fix; full regression pass deferred to end-of-phase manual
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (or in-session Agent dispatch per the established pattern)
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Documentation updated (no README change expected — local lifecycle change in a single page component; in-file comment is the documentation)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted via Agent dispatch (initial implementation) — review found M1 (race in the merged-effect approach) + S2 (manual-URL-edit gap) + nits; the merged-effect approach was subsequently abandoned in favor of the `buildCategoryHref` extension once the orchestrator flagged the cold-mount flash and the unnecessary divergence from the established pattern
+- [x] Documentation updated (no README change expected — local lifecycle change in two files; in-file comments document the new touchpoints)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(ui): restore dateFilter localStorage persistence via cold-mount URL hand-off`
+- [ ] Changes committed: `fix(ui): persist dateFilter via buildCategoryHref + view-pattern URL-sync`
 - [ ] Phase marked complete
+
+**Side-fix landed in a separate commit (pre-existing, surfaced during 7.1 verification):**
+- `replaceIfChanged` (`page.tsx`) compared raw query strings, so any handler that rebuilt the URL by stripping all keys and re-appending filter params last (e.g. `handleFiltersChange`) produced a string-different-but-semantically-identical URL. Cold mount with non-empty filters then triggered a no-op `router.replace` 500 ms after mount (DataFilter's debounced `onFiltersChange` flushes the URL-derived `initialFilters`), which propagated a new `searchParams` reference into every downstream effect — visible as a "reload" in the network tab. Pre-existing — not introduced by 7.1, but trivially reproduced while testing dateFilter persistence and trivially fixed while the lifecycle was paged in. Fix: compare sorted-entries equality (`URLSearchParams(...).sort()`), so an order-only difference is treated as a no-op. Affects all five callers (view/filters/sort/preset/dateFilter) symmetrically; no behavior change beyond skipping the spurious replace. Commit: `fix(ui): treat order-only param differences as no-ops in replaceIfChanged`.
 
 ---
 

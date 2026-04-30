@@ -168,10 +168,15 @@ const CategoryPage = () => {
     }, [searchParams, filtersStorageKey]);
 
     // dateFilter is a top-level URL-driven quick-toggle, sibling of view —
-    // not part of the regular `filters` bundle. Stored as its own state so
-    // an unknown URL value falls back to "all" and the toggle stays in
-    // sync with searchParams across navigation. URL wins on cold-load;
-    // localStorage is the fallback so the choice survives category nav.
+    // not part of the regular `filters` bundle. Mirrors the view pattern
+    // exactly: sidebar nav hrefs are pre-populated from localStorage by
+    // `buildCategoryHref` in `app/dashboard/layout.tsx`, so the URL
+    // arrives with `?dateFilter=…` on the first paint when applicable.
+    // State is initialized from URL (priority) or localStorage (fallback);
+    // the URL-sync effect only mirrors when the URL has an explicit valid
+    // value (no "all" fallback that would clobber the persisted slot or
+    // briefly flip state during a transition); the click handler sets
+    // state synchronously and writes both localStorage and the URL.
     const getInitialDateFilter = useCallback((): DateFilter => {
         const urlValue = searchParams.get("dateFilter");
         if (isDateFilter(urlValue)) return urlValue;
@@ -263,9 +268,6 @@ const CategoryPage = () => {
         let urlSortField = "";
         let urlSortOrder: "asc" | "desc" = "asc";
         const rawDateFilter = searchParams.get("dateFilter");
-        const urlDateFilter: DateFilter = isDateFilter(rawDateFilter)
-            ? rawDateFilter
-            : "all";
 
         searchParams.forEach((value, key) => {
             if (key === "_sort") {
@@ -282,7 +284,6 @@ const CategoryPage = () => {
         // time `searchParams` changes, which feeds DataFilter's prop->state
         // mirror effect and loops back into router.push.
         let didChange = false;
-        let dateFilterChanged = false;
         setFilters((prev) => {
             if (shallowEqualRecord(prev, urlFilters)) return prev;
             didChange = true;
@@ -290,18 +291,29 @@ const CategoryPage = () => {
         });
         setSortField((prev) => (prev === urlSortField ? prev : urlSortField));
         setSortOrder((prev) => (prev === urlSortOrder ? prev : urlSortOrder));
-        setDateFilter((prev) => {
-            if (prev === urlDateFilter) return prev;
-            dateFilterChanged = true;
-            return urlDateFilter;
-        });
 
-        // Persist to localStorage only when something changed
+        // dateFilter: only mirror URL → state (and persist) when the URL
+        // has a valid explicit param. Falling back to "all" on a null URL
+        // would clobber the localStorage-initialized state in scenarios
+        // where the URL is briefly empty — sidebar nav arrives with the
+        // dateFilter param via `buildCategoryHref`, but a stale-closure
+        // re-run of this effect, a manual address-bar edit that strips
+        // the param, or a transient render between state setters could
+        // otherwise let `useDashboardData` enter its `!hasFilters`
+        // branch and surface the cached unfiltered slice (visible flash).
+        // View's URL-sync at the top of this component follows the same
+        // null-URL no-op pattern; the click handler at
+        // `handleDateFilterChange` keeps state in sync for user clicks.
+        if (isDateFilter(rawDateFilter)) {
+            setDateFilter((prev) =>
+                prev === rawDateFilter ? prev : rawDateFilter,
+            );
+            setLocalStorage(dateFilterStorageKey, rawDateFilter);
+        }
+
+        // Persist to localStorage only when something changed.
         if (didChange) {
             setLocalStorage(filtersStorageKey, urlFilters);
-        }
-        if (dateFilterChanged) {
-            setLocalStorage(dateFilterStorageKey, urlDateFilter);
         }
         if (urlSortField) {
             setLocalStorage(sortingStorageKey, {
@@ -603,13 +615,17 @@ const CategoryPage = () => {
         [viewStorageKey, searchParams, replaceIfChanged],
     );
 
-    // Handle date-filter quick-toggle. URL is the single source of truth;
-    // the URL-sync effect updates `dateFilter` state on the next render.
-    // "all" removes the param entirely to keep URLs clean and to keep the
-    // bulk-fetch eligibility check (which inspects filtersWithSorting key
-    // count) on the unfiltered fast path.
+    // Handle date-filter quick-toggle. Sets state synchronously (mirrors
+    // the `view` toggle pattern at `handleViewChange`) so the next render
+    // already has the new value — the URL-sync effect's null-URL no-op
+    // means it cannot mirror "all" back into state for the
+    // delete-param case, so the handler must update state itself.
+    // "all" removes the URL param entirely to keep URLs clean and to keep
+    // the bulk-fetch eligibility check (which inspects filtersWithSorting
+    // key count) on the unfiltered fast path.
     const handleDateFilterChange = useCallback(
         (next: DateFilter) => {
+            setDateFilter(next);
             setLocalStorage(dateFilterStorageKey, next);
 
             const params = new URLSearchParams(searchParams.toString());

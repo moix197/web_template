@@ -36,6 +36,18 @@ function buildCategoryHref(
 
   const params = new URLSearchParams();
 
+  // dateFilter is a top-level toggle (sibling of view), independent of
+  // default preset. Read once and append below to whichever URL we
+  // build, so sidebar nav arrives with the correct URL on first paint —
+  // same affordance as view/filters/sort.
+  const dateFilterStorageKey = `tenant_${tenantId}_category_dateFilter_${category}`;
+  const savedDateFilter = getLocalStorage<string>(dateFilterStorageKey, "all");
+  const appendDateFilterIfSet = (p: URLSearchParams) => {
+    if (savedDateFilter && savedDateFilter !== "all") {
+      p.set("dateFilter", savedDateFilter);
+    }
+  };
+
   // Check for default preset first
   const defaultPresetKey = `tenant_${tenantId}_user_${userTenantId}_category_${category}_defaultPreset`;
   const defaultPresetId = getLocalStorage<string>(defaultPresetKey, null);
@@ -58,6 +70,8 @@ function buildCategoryHref(
         params.set("_sort", cachedPreset.sortField);
         params.set("_order", cachedPreset.sortOrder || "asc");
       }
+
+      appendDateFilterIfSet(params);
 
       const queryString = params.toString();
       return `/dashboard/${tenantSlug}/${category}${
@@ -99,6 +113,8 @@ function buildCategoryHref(
     params.set("_sort", savedSorting.field);
     params.set("_order", savedSorting.order);
   }
+
+  appendDateFilterIfSet(params);
 
   const queryString = params.toString();
   return `/dashboard/${tenantSlug}/${category}${
