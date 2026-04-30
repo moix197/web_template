@@ -774,9 +774,9 @@ Standard reviewer verdict structure: blocking → should-fix → non-blocking ob
 - [x] All Steps and Verification checkboxes above ticked in the plan file
 - [x] Reviewer handoff prompt emitted via Agent dispatch (initial implementation) — review found M1 (race in the merged-effect approach) + S2 (manual-URL-edit gap) + nits; the merged-effect approach was subsequently abandoned in favor of the `buildCategoryHref` extension once the orchestrator flagged the cold-mount flash and the unnecessary divergence from the established pattern
 - [x] Documentation updated (no README change expected — local lifecycle change in two files; in-file comments document the new touchpoints)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(ui): persist dateFilter via buildCategoryHref + view-pattern URL-sync`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(ui): persist dateFilter via buildCategoryHref + view-pattern URL-sync` (commit `8a449ba`); the side-fix landed as `fix(ui): treat order-only param differences as no-ops in replaceIfChanged` (commit `80f7808`)
+- [x] Phase marked complete
 
 **Side-fix landed in a separate commit (pre-existing, surfaced during 7.1 verification):**
 - `replaceIfChanged` (`page.tsx`) compared raw query strings, so any handler that rebuilt the URL by stripping all keys and re-appending filter params last (e.g. `handleFiltersChange`) produced a string-different-but-semantically-identical URL. Cold mount with non-empty filters then triggered a no-op `router.replace` 500 ms after mount (DataFilter's debounced `onFiltersChange` flushes the URL-derived `initialFilters`), which propagated a new `searchParams` reference into every downstream effect — visible as a "reload" in the network tab. Pre-existing — not introduced by 7.1, but trivially reproduced while testing dateFilter persistence and trivially fixed while the lifecycle was paged in. Fix: compare sorted-entries equality (`URLSearchParams(...).sort()`), so an order-only difference is treated as a no-op. Affects all five callers (view/filters/sort/preset/dateFilter) symmetrically; no behavior change beyond skipping the spurious replace. Commit: `fix(ui): treat order-only param differences as no-ops in replaceIfChanged`.
