@@ -2,3 +2,23 @@ export { apiHandler } from "./src/api/handlers/handler";
 export { UserFacingError } from "./src/api/handlers/UserFacingError";
 export { sanitizeDbError } from "./src/api/handlers/sanitizeDbError";
 export { resolveErrorStatus } from "./src/api/handlers/resolveErrorStatus";
+
+// Middleware framework
+export {
+    getRequestContext,
+    tryGetRequestContext,
+    runWithRequestContext,
+} from "./src/middleware/context";
+export { runMiddlewareChain } from "./src/middleware/runner";
+export type { RunMiddlewareChainArgs } from "./src/middleware/runner";
+export { requestId } from "./src/middleware/builtin/requestId";
+export { bodyParse } from "./src/middleware/builtin/bodyParse";
+export type {
+    RequestContext,
+    MiddlewareModule,
+    RouteConfig,
+    AuthConfig,
+    PermissionsResolver,
+    TenantIdResolver,
+    TenantRolesResolver,
+} from "./src/middleware/types";
