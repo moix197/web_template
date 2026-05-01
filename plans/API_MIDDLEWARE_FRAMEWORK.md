@@ -153,8 +153,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `packages/next-server/README.md` | Add "Middleware Framework" section: exported primitives, `RequestContext` fields, ALS usage, edge-runtime caveat |
 
 **Steps:**
-- [ ] Create `packages/next-server/src/middleware/` directory
-- [ ] Write `types.ts`: define `RequestContext` (requestId, method, req, body, searchParams, startedAt, userToken, userTenant, tenantId, userTenantId, roles, state: Map), `MiddlewareModule<TConfig>` (name, before?, after?, error?), `RouteConfig` (auth?, rateLimit?, usageLimit?, audit?, observability?), `AuthConfig`:
+- [x] Create `packages/next-server/src/middleware/` directory
+- [x] Write `types.ts`: define `RequestContext` (requestId, method, req, body, searchParams, startedAt, userToken, userTenant, tenantId, userTenantId, roles, state: Map), `MiddlewareModule<TConfig>` (name, before?, after?, error?), `RouteConfig` (auth?, rateLimit?, usageLimit?, audit?, observability?), `AuthConfig`:
   ```ts
   type PermissionsResolver = "body.category" | "query.category" | ((ctx: RequestContext) => string[]);
   type TenantIdResolver    = "body.tenantId" | "query.tenantId" | ((ctx: RequestContext) => string | undefined);
@@ -173,8 +173,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
   }
   ```
   `secret` and `models` are injected deps that `requireUserWithRole` requires; they live on `AuthConfig` so the auth module in `packages/web_auth` stays pure and the app wires in the app-specific values via `customApiHandler` (see Phase 4). String shorthands on `permissionsFrom`/`tenantIdFrom` are convenience aliases for single-path resolution; function resolvers are required for conditional logic (e.g. `/create`'s `category === "tenants"` empty-permission case and its `body.activeTenant._id ?? body.data.tenantId` fallback).
-- [ ] Write `context.ts`: single `AsyncLocalStorage<RequestContext>` instance; `runWithRequestContext(ctx, fn)` enters the store; `getRequestContext()` throws `Error("getRequestContext() called outside request scope")` if store is empty; `tryGetRequestContext()` returns `undefined` rather than throwing
-- [ ] Write `runner.ts`:
+- [x] Write `context.ts`: single `AsyncLocalStorage<RequestContext>` instance; `runWithRequestContext(ctx, fn)` enters the store; `getRequestContext()` throws `Error("getRequestContext() called outside request scope")` if store is empty; `tryGetRequestContext()` returns `undefined` rather than throwing
+- [x] Write `runner.ts`:
   - Accept `modules: MiddlewareModule[]`, `configs: Record<string, unknown>`, `handler: (req, ctx) => Promise<any>`, `req: Request`
   - Build initial `RequestContext` (populate `method`, `req`, `searchParams`, `startedAt`, `state = new Map()`)
   - Call `runWithRequestContext(ctx, async () => { ... })` wrapping the entire chain
@@ -182,28 +182,28 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
   - On no throw: call handler, capture result, reverse after pass
   - Error pass: reverse `for (module of modules) { try { await module.error?.(ctx, err, cfg) } catch (e2) { /* re-throw e2, not e */ throw e2 } }` — document: error hooks that throw propagate directly; they are not caught again
   - Return handler result
-- [ ] Write `builtin/requestId.ts`: `before` sets `ctx.requestId = crypto.randomUUID()`; `after` mutates response headers via `res.result?.headers?.set("X-Request-Id", ctx.requestId)` if result is a `Response`, otherwise no-op
-- [ ] Write `builtin/bodyParse.ts`:
+- [x] Write `builtin/requestId.ts`: `before` sets `ctx.requestId = crypto.randomUUID()`; `after` mutates response headers via `res.result?.headers?.set("X-Request-Id", ctx.requestId)` if result is a `Response`, otherwise no-op
+- [x] Write `builtin/bodyParse.ts`:
   - `before`: check `content-type` header; if `multipart/form-data` or missing → `ctx.body = null`, return; if `content-length === "0"` → `ctx.body = null`, return; try `ctx.body = await req.clone().json()` catch all → `ctx.body = null` (do not throw — non-JSON bodies on non-migrated routes must not crash)
-- [ ] Write test files (full case list in the plan's earlier draft; key cases: ordering, short-circuit, ALS-across-await, body-parsed-once, multipart null, malformed-JSON null)
-- [ ] Export new symbols from `packages/next-server/index.ts`
-- [ ] Update `packages/next-server/README.md` with Middleware Framework section: exported functions, `RequestContext` shape, ALS usage pattern, note that edge-runtime routes must opt out
+- [x] Write test files (full case list in the plan's earlier draft; key cases: ordering, short-circuit, ALS-across-await, body-parsed-once, multipart null, malformed-JSON null)
+- [x] Export new symbols from `packages/next-server/index.ts`
+- [x] Update `packages/next-server/README.md` with Middleware Framework section: exported functions, `RequestContext` shape, ALS usage pattern, note that edge-runtime routes must opt out
 
 **Verification:**
-- [ ] `vitest run packages/next-server` — all tests pass
-- [ ] No existing tests broken
-- [ ] `tsc --noEmit` clean in `packages/next-server` and `apps/base-app`
+- [x] `vitest run packages/next-server` — all tests pass (55 tests across 5 files; 38 new for the middleware framework)
+- [x] No existing tests broken (pre-existing payment integration test failures verified to exist on parent commit `cd9b715` independently of this phase)
+- [x] `tsc --noEmit` clean in `packages/next-server` and `apps/base-app`
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted
-- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: AsyncLocalStorage propagation across awaits and between module hooks; body-parsed-once contract — verify `req.clone()` does not consume the original `req` so un-migrated handlers calling `req.json()` still work; error short-circuit ordering — confirm no `after` runs after a `before` throw; secondary-exception behavior when an `error` hook itself throws; `bodyParse` null-safety on zero-length and multipart bodies)
-- [ ] Any reviewer-driven changes reflected in this plan file
-- [ ] Documentation updated (`packages/next-server/README.md`)
-- [ ] Orchestrator approved
-- [ ] Changes committed: `feat(next-server): add request-context primitive and middleware runner`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted
+- [x] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [x] Code-reviewer agent has verified this phase (focus: AsyncLocalStorage propagation across awaits and between module hooks; body-parsed-once contract — verify `req.clone()` does not consume the original `req` so un-migrated handlers calling `req.json()` still work; error short-circuit ordering — confirm no `after` runs after a `before` throw; secondary-exception behavior when an `error` hook itself throws; `bodyParse` null-safety on zero-length and multipart bodies)
+- [x] Any reviewer-driven changes reflected in this plan file (review fixes H1, N1, N2, M1/M2, M4/H2, L2, L5; M3 deferred to Phase 3 with note added there; `RunMiddlewareChainArgs` exported from package entry; new tests for content-type variants and literal-`null` contract)
+- [x] Documentation updated (`packages/next-server/README.md`)
+- [x] Orchestrator approved
+- [x] Changes committed: `feat(next-server): add request-context primitive and middleware runner`
+- [x] Phase marked complete
 
 ---
 
@@ -229,6 +229,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Add test: with `MIDDLEWARE_ENABLED=false` set, a route with a populated `routeConfig` does NOT run the chain — kill switch verified
 - [ ] Add test: with no `routeConfig`, module list is `[]` — no `before` hooks fire, `getRequestContext()` inside handler throws (ALS not entered) — zero-behavior-change verified
 - [ ] Verify body parsed by `bodyParse` does not interfere with handlers that call `await req.json()` themselves (covered by Phase 2 clone contract; smoke-assert here)
+- [ ] **Rework `requestId` header injection** (carried over from Phase 2 review — finding M3): the current `requestId.after` only stamps `X-Request-Id` when the handler returns a `Response` directly, which is rare. Plain-object handlers (the common case) lose the header because `apiHandler` builds the `NextResponse` after `customApiHandler` returns. Fix in this phase by either (a) reading `tryGetRequestContext()` inside `apiHandler` and stamping the header there uniformly, or (b) having `requestId.after` write `ctx.state.set("requestId", id)` and having `customApiHandler` stamp the header on the wrapped response before returning. Option (a) is cleaner — the runner has already entered ALS by the time `apiHandler` runs because we're inside the runner's callback.
 
 **Verification:**
 - [ ] `vitest run` — full monorepo test suite green

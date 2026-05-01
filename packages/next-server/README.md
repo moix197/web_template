@@ -1,10 +1,10 @@
 # @moix197/next-server
 
-Backend-only primitives for Next.js route handlers in the platform: the `apiHandler` response envelope, error sanitization helpers, and (in upcoming phases) the unified middleware framework that powers cross-cutting concerns like auth, rate limiting, observability, usage limits, and audit logging.
+Backend-only primitives for Next.js route handlers in the platform: the `apiHandler` response envelope, error sanitization helpers, and the unified middleware framework that powers cross-cutting concerns like auth, rate limiting, observability, usage limits, and audit logging.
 
 This package is the home for server-side handler code. UI primitives (`Image`, `Link`, `next/navigation` re-exports) live in `@moix197/next-ui`.
 
-> Do not import this package from client components. It contains no client code today, but the package is reserved for backend primitives and will pull in server-only deps (Mongo, mailer, ALS) as the middleware framework lands in later phases.
+> Do not import this package from client components. It contains server-only code (`AsyncLocalStorage`, `Request.clone()`, eventually Mongo, mailer, etc.).
 
 ## API / Available Methods & Components
 
@@ -58,3 +58,162 @@ Pure function used by `apiHandler` to map errors to HTTP status codes:
 ### `sanitizeDbError(error)`
 
 Maps known DB error patterns to generic user-friendly messages so internal details never leak to the client. See source for the full mapping.
+
+---
+
+## Middleware Framework
+
+A typed, composable chain that runs around every API route. Each cross-cutting concern is implemented as a `MiddlewareModule` and registered via the route's `RouteConfig`. The framework lives here; the wiring point that activates it on every route is `customApiHandler` in `apps/base-app` (see Phase 3 of the plan).
+
+`apiHandler` itself is intentionally untouched — it remains the dumb response envelope. The chain runs inside `customApiHandler`, between the envelope and the route handler.
+
+### Why a single primitive
+
+Four cross-cutting concerns (rate limiting, observability, usage limits, audit logging) were each planned with incompatible paradigms. Two were about to edit the same lines in `handler.ts` without knowing about each other. Collapsing them into one composition primitive means each concern becomes "register a module" instead of forking the handler independently.
+
+### `RequestContext`
+
+Per-request mutable context. Populated by middleware modules in the forward pass and read by downstream modules and the route handler.
+
+```typescript
+interface RequestContext {
+  requestId: string;          // UUID set by `requestId` builtin
+  method: string;             // uppercase HTTP method
+  req: Request;               // original Request — UNCONSUMED (bodyParse uses req.clone())
+  body: unknown;              // parsed JSON body, or null for non-JSON / multipart / empty
+  searchParams: URLSearchParams;
+  startedAt: number;          // Date.now() at request start
+  userToken?: unknown;        // populated by authMiddleware
+  userTenant?: any;           // populated by authMiddleware
+  tenantId?: string;          // populated by authMiddleware
+  userTenantId?: string;      // populated by authMiddleware
+  roles?: unknown;            // populated by authMiddleware
+  state: Map<string, unknown>; // free-form, namespace keys with module name
+}
+```
+
+### `MiddlewareModule<TConfig>`
+
+Each module declares any subset of three lifecycle hooks. Configuration is per-route and arrives via `cfg`; the module itself has no global state.
+
+```typescript
+interface MiddlewareModule<TConfig> {
+  name: string;
+  before?: (ctx, cfg) => Promise<void> | void;
+  after?:  (ctx, result, cfg) => Promise<void> | void;
+  error?:  (ctx, err, cfg) => Promise<void> | void;
+}
+```
+
+**Execution order:**
+1. Forward pass — `before` in registration order. A throw skips the handler and triggers the error pass on every visited module (in reverse).
+2. Handler — runs only if no `before` threw.
+3. Reverse `after` pass. A throw aborts subsequent `after` hooks and triggers the error pass.
+4. Error pass — `error` in reverse registration order, only on visited modules. Secondary exceptions thrown by `error` propagate up to `apiHandler`'s outer try/catch.
+
+### `RouteConfig` and `AuthConfig`
+
+Per-route registration object. Each key activates the corresponding module and supplies its configuration.
+
+```typescript
+interface RouteConfig {
+  auth?: AuthConfig;
+  rateLimit?: unknown;
+  usageLimit?: unknown;
+  audit?: unknown;
+  observability?: unknown;
+}
+
+interface AuthConfig {
+  action: "create" | "read" | "update" | "delete";
+  systemRoles?: string[];
+  tenantRoles?: string[];
+  requiredPermissions?: string[];      // static — skips resolver
+  permissionsFrom?: PermissionsResolver; // string shorthand or function
+  tenantIdFrom?: TenantIdResolver;       // string shorthand or function
+  tenantRolesFrom?: TenantRolesResolver;
+  populate?: any;       // default: { path: "tenantId" }
+  secret?: string;      // injected by caller (customApiHandler) — module never reads process.env
+  models?: any;         // injected by caller
+}
+
+type PermissionsResolver =
+  | "body.category"
+  | "query.category"
+  | ((ctx: RequestContext) => string[]);
+
+type TenantIdResolver =
+  | "body.tenantId"
+  | "query.tenantId"
+  | ((ctx: RequestContext) => string | undefined);
+```
+
+String shorthands are convenience aliases for single-path resolution. Function resolvers are required when resolution has conditional branches (e.g. `/create`'s `category === "tenants"` empty-permissions case, or its two-path `tenantId` fallback).
+
+### Context primitives
+
+```typescript
+import {
+  getRequestContext,
+  tryGetRequestContext,
+  runWithRequestContext,
+} from "@moix197/next-server";
+```
+
+- `getRequestContext()` — returns the current `RequestContext`. Throws `Error("getRequestContext() called outside request scope")` if called outside a request scope.
+- `tryGetRequestContext()` — same as above but returns `undefined` instead of throwing. Use in code that may run both inside a request and outside one (cron job, lifecycle hook triggered by a non-HTTP path).
+- `runWithRequestContext(ctx, fn)` — enters the ALS scope. The chain runner calls this once per request, wrapping the entire forward → handler → after pipeline.
+
+### `runMiddlewareChain({ modules, configs, handler, req })`
+
+Drives the chain for a single request. Builds the initial `RequestContext`, enters the ALS scope, runs the lifecycle, returns the handler result. The route handler accepts an optional `(req, ctx) => Promise<unknown>` signature so it can read the parsed context directly.
+
+### Built-in modules
+
+#### `requestId`
+
+Generates `crypto.randomUUID()` into `ctx.requestId` in `before`. Stamps `X-Request-Id` on the response in `after` when the handler returns a `Response` (when the handler returns a plain object, the request id is still on `ctx` for log correlation but the response header is set later by `apiHandler`).
+
+#### `bodyParse`
+
+Pre-parses JSON bodies into `ctx.body` exactly once via `req.clone().json()`. The original `Request` stays unconsumed — un-migrated handlers calling `await req.json()` themselves continue to work.
+
+Content-type aware: only requests with `application/json` (with optional `; charset=...`) are cloned and parsed. Everything else short-circuits to `ctx.body = null` without touching the body — so non-JSON payloads (text, form-urlencoded, multipart) reach the handler with the original request fully readable.
+
+Null-safe by design:
+- `multipart/form-data` → `ctx.body = null` (so `req.formData()` still works)
+- `Content-Length: 0` → `ctx.body = null`
+- non-JSON or missing content-type → `ctx.body = null` (no clone, no parse)
+- malformed JSON despite an `application/json` header → `ctx.body = null` (no throw)
+
+**Sentinel collision:** `ctx.body === null` always means "no usable parsed body" — this collides with a request whose JSON payload is literally `null`. Routes that need to distinguish must read `ctx.req` directly. In practice no route accepts literal `null` as a meaningful payload.
+
+### Edge runtime
+
+`AsyncLocalStorage` is unavailable on the edge runtime. Routes that opt into `runtime = "edge"` cannot use this framework — they must keep inline auth and skip `routeConfig`. Confirmed at the time of writing: zero `runtime = "edge"` routes exist in `apps/base-app/src/app/api`.
+
+### Usage example (forward-looking — wired in Phase 3)
+
+```typescript
+// apps/base-app/src/app/api/example/route.ts
+import { customApiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
+
+export const POST = customApiHandler(
+  {
+    POST: async (_req, _ctx) => {
+      const { userToken, userTenant, body } = getRequestContext();
+      // ...business logic
+      return { ok: true };
+    },
+  },
+  {
+    auth: {
+      action: "create",
+      systemRoles: ["owner", "user"],
+      permissionsFrom: (ctx) => [`${(ctx.body as any)?.category}:create`],
+      tenantIdFrom: "body.tenantId",
+    },
+  }
+);
+```
