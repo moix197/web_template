@@ -1,0 +1,615 @@
+# Plan: Unified API Middleware Framework
+
+**Created:** 2026-04-30
+**Branch:** `feat/api-middleware-framework`
+**Status:** not started
+
+## Context
+
+Four cross-cutting concerns — rate limiting, observability, usage limits, and audit logging — are each scheduled to land in API routes, but the existing plans approach them with incompatible paradigms. `RATE_LIMIT_PACKAGE.md` and `OBSERVABILITY_PLAN.md` both extend `apiHandler` in `handler.ts`, unaware of each other. `LIMITS_IMPLEMENTATION_PLAN.md` scatters explicit calls across three routes. `AUDIT_LOG_IMPLEMENTATION_PLAN.md` injects context at the DB-helper layer. If all four land independently they will produce merge conflicts at `handler.ts`, undefined chain ordering, and no shared request-context primitive.
+
+The fix is a single composition primitive that all four concerns plug into. Two structural prerequisites must land first:
+
+1. **A correctly-scoped home for the framework.** Today `packages/next-ui` exports both UI re-exports (`Image`, `Link`, `usePathname`) AND backend handler code (`apiHandler`, `UserFacingError`, `sanitizeDbError`, `resolveErrorStatus`). The backend code does not belong in a UI package. Phase 1 carves it out into a new `@moix197/next-server` package; the new framework is born in the right home from day one. The 14 backend import sites currently using `@moix197/next-ui` are migrated to `@moix197/next-server`; the 4 UI import sites stay on `@moix197/next-ui`.
+
+2. **A real migration of all live routes.** The four cross-cutting concerns are useless if only the pilot route uses the framework. Phases 6–8 migrate every active API route group-by-group (body-derived writes, query-derived reads, bespoke), so by the end of this plan the framework is the universal pattern. Routes that genuinely cannot fit the resolver model are documented as exceptions and keep inline auth.
+
+The natural mount point is `customApiHandler` (`apps/base-app/src/lib/customApiHandler.ts:33`) — it already wraps every route and injects per-app setup (`setupAuth`, `setupFileExplorer`, `setupMailer`). `apiHandler` itself stays as the dumb response envelope and is not touched (it just moves packages).
+
+Auth (`requireUserWithRole`) joins the chain as an opt-in module because write routes derive `requiredPermissions` from `req.body.category`, meaning body must be parsed before auth can run. Parsing body once via `req.clone().json()` satisfies this without breaking handlers that still call `req.json()` themselves. Migration is opt-in only: no `auth` key in `RouteConfig` means no auth module runs; existing inline auth keeps working until each route is migrated in Phases 5–8.
+
+`AuthConfig` fields `permissionsFrom` and `tenantIdFrom` accept either a shorthand string (`"body.category"`, `"query.tenantId"`) or a function resolver `(ctx: RequestContext) => string | string[]`. Function resolvers are required when the resolution logic has conditional branches — e.g. `/create` uses `(ctx) => ctx.body?.activeTenant?._id ?? ctx.body?.data?.tenantId` for `tenantIdFrom` and `(ctx) => ctx.body?.category === "tenants" ? [] : [\`${ctx.body.category}:create\`]` for `permissionsFrom`. String shorthands are a convenience for the simple single-path cases. Both forms are first-class in the type; no implicit fallback exists.
+
+## Risk: medium
+
+The framework is pure infra — no DB model changes, no config category changes, no RBAC changes. Risk is concentrated in three places: (1) the package carve-out causing import errors if any of the 14 import sites is missed, (2) body re-read correctness via `req.clone()` for routes that opt into `bodyParse`, and (3) the auth-in-middleware path producing subtly different behavior from today's inline `resolveAuth()` helpers — particularly for `/create`'s two-path `tenantId` fallback and the `tenants`-category empty-permissions special case. The route migration phases (6–8) repeat the parity-baseline pattern proven in Phase 5; each route's pre/post response must be byte-for-byte identical.
+
+## Dependencies & Risks
+
+- **Package carve-out completeness**: Phase 1 must update all 14 backend import sites in a single commit. Any missed import becomes a TypeScript error since the symbol no longer exports from `@moix197/next-ui`. Mitigation: grep for `from "@moix197/next-ui"` before committing; the only remaining references must import `Image`, `Link`, or `usePathname`. Backwards-compat re-export from `next-ui` is **not** added — clean break is enforced so future code does not regress to the old import path.
+- **`req.clone()` in Next.js 15+**: The Web Streams spec mandates that `clone()` on an unconsumed `Request` works. However, there are known footguns: (a) if `Content-Length: 0` is present and the body has already been started, `clone()` may produce an empty body; (b) `req.text()` calls downstream after `bodyParse` will still work (the original `req` is unconsumed), but `req.json()` calls in un-migrated handlers must also continue to work — verify this in the Phase 2 `bodyParse` test suite before Phase 3 lands. **Mitigation**: catch `req.clone().json()` errors in `bodyParse` and set `ctx.body = null` rather than throwing, to avoid crashing non-JSON routes.
+- **Phase 3 regression risk — `bodyParse` default chain scope**: The default chain for routes that do not pass `routeConfig` is `[]` — no modules. `requestId` and `bodyParse` are only added when a caller explicitly registers them, or when a `routeConfig` key (e.g. `auth`) triggers module assembly. This eliminates the concern that `bodyParse` fires on routes that previously had no body-parsing. Routes without a `routeConfig` receive `req` exactly as today. **Kill switch**: `MIDDLEWARE_ENABLED=false` env var bypasses the runner entirely for any route — even those with a `routeConfig`. Single-env-var emergency rollback without redeploy.
+- **`OBSERVABILITY_PLAN.md` ALS conflict**: That plan defines its own `runWithContext` / `AsyncLocalStorage`. If it lands before this framework, the two ALS stores will coexist silently with no error — just wrong context in one of them. Coordinate: this framework lands first; OBSERVABILITY_PLAN is edited in Phase 9 to remove its own `runWithContext` definition.
+- **`error` hook re-throw**: `apiHandler`'s outer try/catch catches anything that escapes `customApiHandler`. If a middleware `error` hook itself throws, that secondary exception propagates out of the runner and is caught by `apiHandler`, which wraps it in the standard `{ err: true, message }` envelope. The runner must not suppress secondary exceptions silently.
+- **`enforced` field**: The `requireUserWithRole` return includes `enforced: { system, tenant, action }`. This field is currently unused by all routes. Store it as `ctx.state.set("auth.enforced", enforced)` — do not promote it to a top-level `RequestContext` field, to avoid interface churn before it has a consumer.
+- **Edge runtime**: Zero `runtime = "edge"` routes confirmed via grep. `AsyncLocalStorage` is safe. New routes adding edge runtime must opt out of the framework — document in the Phase 2 README.
+- **Multipart routes**: `/upload` and `/import` (and any others using `multipart/form-data`) must not have body pre-parsed. `bodyParse` detects `content-type: multipart/form-data` and sets `ctx.body = null`, leaving `req` unconsumed. Verify in Phase 2 tests.
+- **Bespoke routes (Phase 8)**: Some routes have auth shapes that are too specific to express as a resolver function (e.g. payment webhooks with HMAC verification, magic-link endpoints with custom token lookup). These remain on inline auth. The plan documents which routes are exempt rather than forcing a square peg into a round hole.
+
+## Phases
+
+---
+
+### Phase 0: Create worktree
+
+**This phase is always first. No exceptions.**
+
+Use the `git-wt` skill to create a worktree for this plan's branch.
+
+**Steps:**
+- [ ] Confirm branch name `feat/api-middleware-framework` and base ref `develop` with the user
+- [ ] Run `git-wt create feat/api-middleware-framework --from develop --local`
+- [ ] Verify worktree is active and on the correct branch
+
+---
+
+### Phase 1: Carve out `@moix197/next-server` package
+
+**Risk:** medium
+**Success criteria:** A new package `@moix197/next-server` exists at `packages/next-server/` and exports the backend handler code that previously lived in `@moix197/next-ui`. `packages/next-ui/index.ts` no longer exports any backend symbols (only `Image`, `Link`, and `next/navigation` re-exports remain). All 14 backend import sites are updated to import from `@moix197/next-server`. TypeScript build is clean across the monorepo. All existing tests remain green. No runtime behavior change.
+**Commit message:** `refactor(packages): carve out @moix197/next-server from next-ui`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/next-server/package.json` | Modeled on `packages/next-ui/package.json`. `name: "@moix197/next-server"`, `type: "module"`, `main: "index.ts"`. Drop React/Image deps; keep `next` peer dep |
+| create | `packages/next-server/tsconfig.json` | Mirror `packages/next-ui/tsconfig.json` (server context — no `jsx` setting needed) |
+| create | `packages/next-server/README.md` | Stub describing the package as the home for backend handler primitives and the future middleware framework |
+| create | `packages/next-server/index.ts` | Re-export `apiHandler`, `UserFacingError`, `sanitizeDbError`, `resolveErrorStatus` from `./src/...` |
+| move   | `packages/next-ui/src/api/handlers/handler.ts` → `packages/next-server/src/api/handlers/handler.ts` | Code unchanged; new location |
+| move   | `packages/next-ui/src/api/handlers/UserFacingError.ts` → `packages/next-server/src/api/handlers/UserFacingError.ts` | Code unchanged |
+| move   | `packages/next-ui/src/api/handlers/sanitizeDbError.ts` → `packages/next-server/src/api/handlers/sanitizeDbError.ts` | Code unchanged |
+| move   | `packages/next-ui/src/api/handlers/resolveErrorStatus.ts` → `packages/next-server/src/api/handlers/resolveErrorStatus.ts` | Code unchanged |
+| modify | `packages/next-ui/index.ts` | Remove `export * from "./src/api/handlers/handler"` and `export { UserFacingError } from "./src/api/handlers/UserFacingError"`. Keep `Image`, `Link`, `next/navigation` re-exports |
+| delete | `packages/next-ui/src/api/` (entire subtree) | Code moved to `next-server`; old location removed |
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | `import { apiHandler } from "@moix197/next-server"` (was `next-ui`) |
+| modify | `apps/base-app/src/app/api/bulkUpdate/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/fileSystem/delete/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/auth/send-magic-link/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/acceptinvite/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/delete/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/generateWorkspaceInvite/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/getFilteredConfigs/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/global/data/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/update/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/pdf/extract-and-update/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/src/app/api/tenantSwitch/route.ts` | `UserFacingError` import path |
+| modify | `apps/base-app/package.json` | Add `"@moix197/next-server": "*"` to dependencies |
+| modify | `packages/next-ui/README.md` | Note that backend handler primitives have moved to `@moix197/next-server` |
+
+**Steps:**
+- [ ] Create `packages/next-server/` directory; populate `package.json`, `tsconfig.json`, `README.md`, and empty `index.ts`
+- [ ] Verify pnpm workspace globbing picks up the new package — run `pnpm install` from repo root and confirm no errors
+- [ ] Move the four backend handler files from `packages/next-ui/src/api/handlers/` to `packages/next-server/src/api/handlers/` (use `git mv` to preserve history)
+- [ ] Populate `packages/next-server/index.ts`:
+  ```ts
+  export { apiHandler } from "./src/api/handlers/handler";
+  export { UserFacingError } from "./src/api/handlers/UserFacingError";
+  export { sanitizeDbError } from "./src/api/handlers/sanitizeDbError";
+  export { resolveErrorStatus } from "./src/api/handlers/resolveErrorStatus";
+  ```
+- [ ] Trim `packages/next-ui/index.ts` to UI exports only:
+  ```ts
+  export { Image } from "./src/components/images";
+  export { Link } from "./src/components/link";
+  export * from "next/navigation";
+  ```
+- [ ] Delete `packages/next-ui/src/api/` directory entirely
+- [ ] Add `"@moix197/next-server": "*"` to `apps/base-app/package.json` dependencies
+- [ ] Update the 14 backend import sites — change `from "@moix197/next-ui"` to `from "@moix197/next-server"` for `apiHandler` and `UserFacingError` imports. The 4 UI import sites (`Image`, `Link`, `usePathname`) stay on `@moix197/next-ui`.
+- [ ] Run `pnpm install` again to refresh the lockfile
+- [ ] Update `packages/next-ui/README.md` to note the move; add a one-line section at the top of `packages/next-server/README.md` explaining the package's purpose
+- [ ] Final grep: `grep -rn "from \"@moix197/next-ui\"" apps packages` — every remaining match must be a UI import (`Image`, `Link`, `usePathname`); no backend symbols leaked
+
+**Verification:**
+- [ ] `pnpm tsc --noEmit` clean across the entire monorepo (catches any missed import)
+- [ ] `vitest run` — full monorepo test suite green
+- [ ] Manually smoke-test `GET /api/getData`, `POST /api/create` in dev — response envelopes unchanged (no behavior change expected; this is a pure rename)
+- [ ] `git log --stat` shows the four handler files as renames, not delete+create (preserves blame)
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted as the final message of this turn
+- [ ] Orchestrator cleared context and pasted handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: completeness of import-site sweep — confirm grep result is clean; package.json dependencies correct in `apps/base-app`; `packages/next-ui/index.ts` no longer exports any backend symbol; `git mv` was used so blame is preserved on the four moved files)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation updated (`packages/next-server/README.md` + note in `packages/next-ui/README.md`)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `refactor(packages): carve out @moix197/next-server from next-ui`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: Framework primitives in `packages/next-server`
+
+**Risk:** low
+**Success criteria:** New `packages/next-server/src/middleware/` tree exists and is fully tested. `vitest run packages/next-server` passes with coverage of: runner chain ordering (forward before, reverse after, reverse error), error short-circuit (no after hooks fire after a before throws), ALS propagation across an `await` boundary, body-parsed-once (two downstream reads of `ctx.body` return the same object), `bodyParse` content-type detection (JSON parses, multipart sets null, no body sets null), `requestId` UUID format + `X-Request-Id` header, and default empty-chain behavior (no `routeConfig` → no modules run). `apiHandler` is not modified.
+**Commit message:** `feat(next-server): add request-context primitive and middleware runner`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/next-server/src/middleware/types.ts` | `RequestContext`, `MiddlewareModule<TConfig>`, `RouteConfig`, `AuthConfig` type definitions |
+| create | `packages/next-server/src/middleware/context.ts` | `AsyncLocalStorage<RequestContext>`, `getRequestContext()`, `tryGetRequestContext()`, `runWithRequestContext()` |
+| create | `packages/next-server/src/middleware/runner.ts` | Chain executor: forward before-loop, handler call, reverse after-loop, reverse error-loop on throws |
+| create | `packages/next-server/src/middleware/builtin/requestId.ts` | `MiddlewareModule` — `before` generates `crypto.randomUUID()` into `ctx.requestId`; `after` sets `X-Request-Id` response header |
+| create | `packages/next-server/src/middleware/builtin/bodyParse.ts` | `MiddlewareModule` — content-type-aware `req.clone().json()` → `ctx.body`; null for multipart and zero-length bodies |
+| modify | `packages/next-server/index.ts` | Export `getRequestContext`, `tryGetRequestContext`, `runWithRequestContext`, `RequestContext`, `MiddlewareModule`, `RouteConfig`, `AuthConfig`, `runMiddlewareChain` |
+| create | `packages/next-server/src/__tests__/middleware.runner.test.ts` | Runner ordering, short-circuit, error-loop, re-throw behavior |
+| create | `packages/next-server/src/__tests__/middleware.context.test.ts` | ALS get/try, propagation across await, missing-store behavior |
+| create | `packages/next-server/src/__tests__/middleware.bodyParse.test.ts` | JSON parse, multipart null, no-body null, parsed-once contract, `Content-Length: 0` edge case |
+| modify | `packages/next-server/README.md` | Add "Middleware Framework" section: exported primitives, `RequestContext` fields, ALS usage, edge-runtime caveat |
+
+**Steps:**
+- [ ] Create `packages/next-server/src/middleware/` directory
+- [ ] Write `types.ts`: define `RequestContext` (requestId, method, req, body, searchParams, startedAt, userToken, userTenant, tenantId, userTenantId, roles, state: Map), `MiddlewareModule<TConfig>` (name, before?, after?, error?), `RouteConfig` (auth?, rateLimit?, usageLimit?, audit?, observability?), `AuthConfig`:
+  ```ts
+  type PermissionsResolver = "body.category" | "query.category" | ((ctx: RequestContext) => string[]);
+  type TenantIdResolver    = "body.tenantId" | "query.tenantId" | ((ctx: RequestContext) => string | undefined);
+  type TenantRolesResolver = (ctx: RequestContext) => string[];
+  type AuthConfig = {
+    action: "create" | "read" | "update" | "delete";
+    systemRoles?: string[];
+    tenantRoles?: string[];
+    requiredPermissions?: string[];               // static array — skips resolver entirely
+    permissionsFrom?: PermissionsResolver;        // string shorthand or function
+    tenantIdFrom?: TenantIdResolver;              // string shorthand or function
+    tenantRolesFrom?: TenantRolesResolver;
+    populate?: any;        // default applied by module: { path: "tenantId" } — required for userTenant.tenantId.industry
+    secret?: string;       // injected dep — caller (customApiHandler) is responsible for wiring; module never reads process.env
+    models?: any;          // injected dep — caller wires (e.g. basicModels)
+  }
+  ```
+  `secret` and `models` are injected deps that `requireUserWithRole` requires; they live on `AuthConfig` so the auth module in `packages/web_auth` stays pure and the app wires in the app-specific values via `customApiHandler` (see Phase 4). String shorthands on `permissionsFrom`/`tenantIdFrom` are convenience aliases for single-path resolution; function resolvers are required for conditional logic (e.g. `/create`'s `category === "tenants"` empty-permission case and its `body.activeTenant._id ?? body.data.tenantId` fallback).
+- [ ] Write `context.ts`: single `AsyncLocalStorage<RequestContext>` instance; `runWithRequestContext(ctx, fn)` enters the store; `getRequestContext()` throws `Error("getRequestContext() called outside request scope")` if store is empty; `tryGetRequestContext()` returns `undefined` rather than throwing
+- [ ] Write `runner.ts`:
+  - Accept `modules: MiddlewareModule[]`, `configs: Record<string, unknown>`, `handler: (req, ctx) => Promise<any>`, `req: Request`
+  - Build initial `RequestContext` (populate `method`, `req`, `searchParams`, `startedAt`, `state = new Map()`)
+  - Call `runWithRequestContext(ctx, async () => { ... })` wrapping the entire chain
+  - Forward pass: `for (module of modules) await module.before?.(ctx, cfg)` — on throw, break and enter error pass
+  - On no throw: call handler, capture result, reverse after pass
+  - Error pass: reverse `for (module of modules) { try { await module.error?.(ctx, err, cfg) } catch (e2) { /* re-throw e2, not e */ throw e2 } }` — document: error hooks that throw propagate directly; they are not caught again
+  - Return handler result
+- [ ] Write `builtin/requestId.ts`: `before` sets `ctx.requestId = crypto.randomUUID()`; `after` mutates response headers via `res.result?.headers?.set("X-Request-Id", ctx.requestId)` if result is a `Response`, otherwise no-op
+- [ ] Write `builtin/bodyParse.ts`:
+  - `before`: check `content-type` header; if `multipart/form-data` or missing → `ctx.body = null`, return; if `content-length === "0"` → `ctx.body = null`, return; try `ctx.body = await req.clone().json()` catch all → `ctx.body = null` (do not throw — non-JSON bodies on non-migrated routes must not crash)
+- [ ] Write test files (full case list in the plan's earlier draft; key cases: ordering, short-circuit, ALS-across-await, body-parsed-once, multipart null, malformed-JSON null)
+- [ ] Export new symbols from `packages/next-server/index.ts`
+- [ ] Update `packages/next-server/README.md` with Middleware Framework section: exported functions, `RequestContext` shape, ALS usage pattern, note that edge-runtime routes must opt out
+
+**Verification:**
+- [ ] `vitest run packages/next-server` — all tests pass
+- [ ] No existing tests broken
+- [ ] `tsc --noEmit` clean in `packages/next-server` and `apps/base-app`
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: AsyncLocalStorage propagation across awaits and between module hooks; body-parsed-once contract — verify `req.clone()` does not consume the original `req` so un-migrated handlers calling `req.json()` still work; error short-circuit ordering — confirm no `after` runs after a `before` throw; secondary-exception behavior when an `error` hook itself throws; `bodyParse` null-safety on zero-length and multipart bodies)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation updated (`packages/next-server/README.md`)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(next-server): add request-context primitive and middleware runner`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: Extend `customApiHandler` (zero-behavior-change for existing routes)
+
+**Risk:** medium
+**Success criteria:** `customApiHandler` accepts an optional `routeConfig?: RouteConfig` second argument. When `routeConfig` is absent or `{}`, the middleware chain is `[]` — no modules run, no body is pre-parsed. Existing handlers that do not pass `routeConfig` receive `req` exactly as today and their response envelopes are byte-for-byte identical to pre-migration. When `routeConfig` keys are present, the runner assembles the module list from them. Handlers may optionally accept `(req, ctx) => Promise<any>` to access parsed context. The `MIDDLEWARE_ENABLED` kill switch (`process.env.MIDDLEWARE_ENABLED === "false"`) bypasses the runner entirely for any route. Existing test suite green.
+
+**IMPORTANT — zero-behavior-change guarantee:** The default chain is `[]`, not `[requestId, bodyParse]`. `bodyParse` and `requestId` are opt-in and only included automatically when at least one configured module is present (e.g. `routeConfig.auth`); they are prepended to the module list at that point.
+
+**Commit message:** `feat(base-app): extend customApiHandler with optional middleware chain`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | Add `routeConfig?: RouteConfig` param; build module list from `routeConfig` keys; prepend `requestId`+`bodyParse` only when other modules are present; run chain via `runMiddlewareChain` from `@moix197/next-server`; support `(req, ctx)` handler signature alongside legacy `(req)`; add `MIDDLEWARE_ENABLED` kill switch |
+
+**Steps:**
+- [ ] Add `routeConfig?: RouteConfig` parameter to `customApiHandler`
+- [ ] Build module list dynamically: start with `[]`; if any `routeConfig` key is present and non-null, prepend `[requestId, bodyParse]` and then append further modules in order (auth → rateLimit → usageLimit → audit → observability) — in Phase 3 only `requestId`/`bodyParse` exist, so the most that can be assembled is `[requestId, bodyParse]`
+- [ ] Wrap per-method handler calls: if handler accepts 2 arguments (`handler.length >= 2`), call `handler(req, ctx)`; otherwise call `handler(req)` as today — this allows gradual migration without a flag
+- [ ] Add kill switch: `if (process.env.MIDDLEWARE_ENABLED === "false") { /* skip runner entirely, call handler(req) directly, routeConfig ignored */ return handler(req) }`
+- [ ] Add test: with `MIDDLEWARE_ENABLED=false` set, a route with a populated `routeConfig` does NOT run the chain — kill switch verified
+- [ ] Add test: with no `routeConfig`, module list is `[]` — no `before` hooks fire, `getRequestContext()` inside handler throws (ALS not entered) — zero-behavior-change verified
+- [ ] Verify body parsed by `bodyParse` does not interfere with handlers that call `await req.json()` themselves (covered by Phase 2 clone contract; smoke-assert here)
+
+**Verification:**
+- [ ] `vitest run` — full monorepo test suite green
+- [ ] Manually smoke-test `GET /api/getData`, `POST /api/create`, `GET /api/health` in dev — response envelopes and status codes unchanged
+- [ ] With `MIDDLEWARE_ENABLED=false`, same routes return same responses
+- [ ] TypeScript build clean in `apps/base-app`
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: zero-behavior-change guarantee for existing routes; handler arity detection logic correctness; `MIDDLEWARE_ENABLED` kill switch short-circuits before ANY module runs including `requestId`/`bodyParse`; default chain is `[]` not `[requestId, bodyParse]`; `requestId`+`bodyParse` only prepended when at least one configured module is present)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation updated (`packages/next-server/README.md` — note `customApiHandler` integration point)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(base-app): extend customApiHandler with optional middleware chain`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: `authMiddleware` module
+
+**Risk:** medium
+**Success criteria:** `packages/web_auth/src/server/middleware/authMiddleware.ts` implements `MiddlewareModule<AuthConfig>`. Its `before` hook resolves `requiredPermissions` and `tenantId` via the resolver fields on `AuthConfig` (string shorthand or function), calls `requireUserWithRole` from `packages/web_auth/src/server/guard.ts` with the same parameter shape as today's per-route `resolveAuth()` helpers, and projects `{ userToken, userTenant, roles }` onto `ctx`. Auth throws propagate to the error chain. Unit tests cover all failure cases with mocked `requireUserWithRole`. The module is exported from `packages/web_auth/index.ts` (the package's existing root-level entry; `src/index.ts` does not exist and is not created), imported by `apps/base-app/src/lib/customApiHandler.ts`, and activated when `routeConfig.auth` is truthy. Tests live in `packages/web_auth/src/__tests__/` per CLAUDE.md.
+
+**Why `packages/web_auth`, not `apps/base-app`:** CLAUDE.md is explicit — tests live in `packages/<pkg>/src/__tests__/`. Auth logic belongs in the auth package. `requireUserWithRole` already accepts `models` and `secret` as injected deps (see `guard.ts:28-30`); the middleware follows the same DI pattern, receiving them via `AuthConfig`.
+
+**Commit message:** `feat(web_auth): add authMiddleware module for opt-in route auth`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/web_auth/src/server/middleware/authMiddleware.ts` | `MiddlewareModule<AuthConfig>` implementation — resolves permissions/tenantId via string shorthand or function resolver, calls `requireUserWithRole` with `secret`/`models` injected via `cfg` (no `process.env` reads inside the package — caller is responsible), projects onto `ctx`, stores `enforced` in `ctx.state` |
+| create | `packages/web_auth/src/__tests__/authMiddleware.test.ts` | Unit tests with mocked `requireUserWithRole` — all resolver variants, all failure cases |
+| modify | `packages/web_auth/index.ts` | Add export: `export { authMiddleware } from "./src/server/middleware/authMiddleware"` (existing root-level entry — do not create a `src/index.ts`) |
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | Import `authMiddleware` from `@moix197/auth`; wire `models: basicModels` and `secret: process.env.NEXTAUTH_SECRET!` as defaults into the `AuthConfig` before passing to the module, so call sites that omit them still work |
+
+**Steps:**
+- [ ] Write `packages/web_auth/src/server/middleware/authMiddleware.ts`:
+  - `name: "auth"`
+  - `before(ctx, cfg: AuthConfig)`:
+    - Resolve `requiredPermissions`:
+      - if `cfg.permissionsFrom` is `"body.category"` → `[\`${(ctx.body as any)?.category}:${cfg.action}\`]`
+      - if `cfg.permissionsFrom` is `"query.category"` → `[\`${ctx.searchParams.get("category")}:${cfg.action}\`]`
+      - if `cfg.permissionsFrom` is a function → call `cfg.permissionsFrom(ctx)`
+      - if `cfg.requiredPermissions` is provided directly → use as-is
+      - default: `[]` (no permission check)
+    - Resolve `tenantId`:
+      - if `cfg.tenantIdFrom` is `"body.tenantId"` → `(ctx.body as any)?.tenantId`
+      - if `cfg.tenantIdFrom` is `"query.tenantId"` → `ctx.searchParams.get("tenantId") ?? undefined`
+      - if `cfg.tenantIdFrom` is a function → call `cfg.tenantIdFrom(ctx)` — supports multi-path fallback
+      - default: `undefined`
+    - Resolve `allowedSystemRoles`: `cfg.systemRoles ?? []`
+    - Resolve `allowedTenantRoles`: if `cfg.tenantRolesFrom` is a function → call it with ctx; else `cfg.tenantRoles ?? []`
+    - Call `requireUserWithRole({ req: ctx.req, category: "userTenants", secret: cfg.secret, populate: cfg.populate ?? { path: "tenantId" }, models: cfg.models, action: cfg.action, allowedSystemRoles, allowedTenantRoles, requiredPermissions, data: tenantId ? { tenantId } : {} })` — **do not fork guard logic; call it unchanged. `category: "userTenants"` is always this literal string per CLAUDE.md invariant. The module never reads `process.env` directly — `secret` and `models` MUST be wired by the caller (`customApiHandler` defaults them in the app).**
+    - Project result onto ctx: `ctx.userToken = userToken; ctx.userTenant = userTenant; ctx.roles = roles; ctx.tenantId = String(userTenant.tenantId?._id ?? tenantId); ctx.userTenantId = String(userTenant._id)`
+    - Stash `enforced`: `ctx.state.set("auth.enforced", enforced)` — not a top-level ctx field
+    - Any throw from `requireUserWithRole` propagates naturally to the error chain — no catch, no wrapping
+- [ ] Write `packages/web_auth/src/__tests__/authMiddleware.test.ts`:
+  - Valid auth → `ctx.userToken`, `ctx.userTenant`, `ctx.roles`, `ctx.userTenantId` populated; `enforced` on `ctx.state`
+  - Missing token / wrong role / missing permission → propagation
+  - Missing `tenantId` (resolver returns undefined) → `data: {}` passed
+  - `permissionsFrom` string shorthand `"body.category"` and `"query.category"`
+  - `permissionsFrom` function resolver (covers `/create`'s tenants-empty-array case)
+  - `tenantIdFrom` function resolver with fallback (`activeTenant._id ?? data.tenantId`)
+  - `requiredPermissions: []` (explicit empty array) → no permission check
+  - `enforced` stored in `ctx.state` under key `"auth.enforced"`, not on root ctx
+  - `category: "userTenants"` always passed regardless of route's actual category
+  - `populate: { path: "tenantId" }` default applied when `cfg.populate` unset
+- [ ] Register in `customApiHandler`: in the module-assembly block, `if (routeConfig?.auth) append authMiddleware after bodyParse`. Apply defaults: merge `{ secret: process.env.NEXTAUTH_SECRET!, models: basicModels }` into `routeConfig.auth` before passing it as the module config
+- [ ] Verify `packages/web_auth/index.ts` exports `authMiddleware` (existing root-level entry — do not create `src/index.ts`)
+
+**Verification:**
+- [ ] `vitest run packages/web_auth` — all authMiddleware tests pass
+- [ ] TypeScript build clean in `packages/web_auth` and `apps/base-app`
+- [ ] Auth failure surfaces same HTTP status codes as today's inline `resolveAuth()`
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: auth bypass risk; parity with existing `requireUserWithRole` call sites; `enforced` stored on state not on top-level ctx; `category: "userTenants"` invariant preserved; `populate: { path: "tenantId" }` default applied; `secret`/`models` injected correctly so the package is process-env-free; test location is `packages/web_auth/src/__tests__/`)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation updated (`packages/next-server/README.md` — `AuthConfig` shape, resolver variants, opt-in pattern)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(web_auth): add authMiddleware module for opt-in route auth`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Pilot route — `/api/create`
+
+**Risk:** medium
+**Success criteria:** `apps/base-app/src/app/api/create/route.ts` no longer contains a local `resolveAuth()` helper. Auth is performed by `authMiddleware` via `routeConfig.auth`. The handler reads `userToken`, `userTenant`, and `body` exclusively from `getRequestContext()`. Response envelope and HTTP status codes for valid auth, invalid auth, missing permissions, and missing tenant are byte-for-byte identical to a captured pre-migration baseline. Manual exercise of the create flow in dev succeeds. The route is measurably thinner — the `resolveAuth` block (~18 lines) is replaced by a `routeConfig` object (~10 lines), satisfying the CLAUDE.md "routes should remain thin" invariant.
+**Commit message:** `feat(base-app): migrate /api/create to middleware auth (pilot)`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/api/create/route.ts` | Remove local `resolveAuth()` (lines 101–118); pass `routeConfig.auth` to `customApiHandler`; handler reads context via `getRequestContext()` |
+
+**Steps:**
+- [ ] Capture pre-migration baseline: exact response body + status for (a) valid create, (b) invalid token, (c) valid token wrong permission, (d) valid token missing tenantId
+- [ ] Remove the `resolveAuth()` function block (lines 101–118)
+- [ ] Pass `routeConfig` to `customApiHandler` — function resolvers replicate the exact conditional logic from the removed helper:
+  ```ts
+  customApiHandler(handlers, {
+    auth: {
+      action: "create",
+      systemRoles: ["owner", "user", "viewer"],
+      populate: { path: "tenantId" },
+      tenantIdFrom: (ctx) =>
+        ctx.body?.activeTenant?._id ?? ctx.body?.data?.tenantId,
+      permissionsFrom: (ctx) =>
+        ctx.body?.category === "tenants"
+          ? []
+          : [`${ctx.body?.category}:create`],
+    }
+  })
+  ```
+  `secret` and `models` omitted — `customApiHandler` applies defaults.
+- [ ] Update handler body: replace `const { userToken, userTenant } = await resolveAuth(req)` with `const { userToken, userTenant, body } = getRequestContext()`
+- [ ] Diff resolved values against the pre-migration baseline for at least two category values and both tenantId paths
+
+**Verification:**
+- [ ] Response envelope for all four baseline scenarios matches pre-migration exactly
+- [ ] Manual dev smoke test: end-to-end create
+- [ ] `vitest run` — full suite green
+- [ ] `tsc --noEmit` clean
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: faithfulness of `AuthConfig` to pre-migration `resolveAuth()`; `populate: { path: "tenantId" }` present; `getRequestContext()` called inside handler scope; no residual `resolveAuth` references)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation: no README change needed (route-level migration; framework docs already updated)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(base-app): migrate /api/create to middleware auth (pilot)`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Migrate body-derived routes
+
+**Risk:** medium
+**Success criteria:** `/api/update`, `/api/delete`, `/api/bulkUpdate` no longer contain local `resolveAuth()` helpers. Each route uses `routeConfig.auth` with function resolvers matching its current inline auth shape. Response baselines for each route remain byte-for-byte stable. The pattern from Phase 5 is repeated mechanically; any deviation (e.g. `bulkUpdate` accepting an array body and needing per-item permissions) is documented in the phase notes.
+**Commit message:** `feat(base-app): migrate body-derived routes to middleware auth`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/api/update/route.ts` | Remove `resolveAuth()`; add `routeConfig.auth` with body-derived resolvers; handler reads context |
+| modify | `apps/base-app/src/app/api/delete/route.ts` | Same pattern |
+| modify | `apps/base-app/src/app/api/bulkUpdate/route.ts` | Same pattern; if bulk auth requires per-item checks, document and either keep inline or extend `permissionsFrom` to return a multi-permission array |
+
+**Steps:**
+- [ ] Audit each of the three routes: capture the exact `requireUserWithRole` arguments, the `tenantId` source path (may differ — `/update` uses `body.activeTenant._id`, `/delete` may use a different shape), the `requiredPermissions` derivation, and any `allowedTenantRoles`. Save baseline responses for valid + invalid auth per route
+- [ ] Migrate `/api/update` first — closest analog to `/create`. `permissionsFrom: (ctx) => [\`${ctx.body?.category}:update\`]`, `tenantIdFrom: (ctx) => ctx.body?.activeTenant?._id ?? ctx.body?.data?.tenantId` (verify against actual route)
+- [ ] Migrate `/api/delete` — `permissionsFrom: (ctx) => [\`${ctx.body?.category}:delete\`]`, tenantId resolver matching the route's actual source path
+- [ ] Migrate `/api/bulkUpdate` — confirm whether bulk operations need per-item permission checks. If a single category-level permission suffices, use the same pattern. If not, return inline auth as a documented exception and note in Phase 8's bespoke list
+- [ ] Per route: diff resolved values against captured baseline for at least two category values
+- [ ] After all three are migrated, run a smoke test that exercises a write, an update, and a delete in sequence — verifies multi-route stability
+
+**Verification:**
+- [ ] Response envelopes for all three routes match pre-migration baselines for valid + invalid auth
+- [ ] Manual dev smoke test: update + delete + bulk-update flows work
+- [ ] `vitest run` — full suite green
+- [ ] `tsc --noEmit` clean
+- [ ] No `resolveAuth` function remains in any of the three files
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: per-route faithfulness — each `AuthConfig` matches the exact shape of the removed `resolveAuth`; `bulkUpdate` permission semantics are correctly preserved; no route silently accepts a request that would have been rejected pre-migration)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation: no README change (route-level migrations)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(base-app): migrate body-derived routes to middleware auth`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Migrate query-derived routes
+
+**Risk:** medium
+**Success criteria:** `/api/getData`, `/api/getBulkData`, `/api/getAssignedItems`, `/api/getFilteredConfigs`, `/api/global/data` use `routeConfig.auth` with `permissionsFrom: "query.category"` and `tenantIdFrom: "query.tenantId"` (or function resolvers if the route reads from a non-standard query key). Response baselines stable. Inline `resolveAuth` helpers removed from each route.
+**Commit message:** `feat(base-app): migrate query-derived read routes to middleware auth`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/api/getData/route.ts` | Replace inline auth with `routeConfig.auth` (string shorthands likely sufficient) |
+| modify | `apps/base-app/src/app/api/getBulkData/route.ts` | Same pattern |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Same pattern |
+| modify | `apps/base-app/src/app/api/getFilteredConfigs/route.ts` | Same pattern |
+| modify | `apps/base-app/src/app/api/global/data/route.ts` | Same pattern; verify `global` namespacing does not require special handling |
+
+**Steps:**
+- [ ] Audit each route's current auth call site. Capture: query parameter names used for `category` and `tenantId`, any non-standard parameters, baseline responses for valid + invalid auth
+- [ ] Per route, prefer string shorthands first: `permissionsFrom: "query.category"`, `tenantIdFrom: "query.tenantId"`. Fall back to function resolver only if the route reads from a different query key or has conditional logic
+- [ ] Migrate one route at a time, starting with `/api/getData` (highest-traffic). Diff baseline after each migration before proceeding
+- [ ] For `/api/global/data`: confirm whether the "global" namespace requires bypassing the per-tenant filter. If so, a function resolver may need to set `tenantId` explicitly to a global sentinel rather than reading from query
+- [ ] After all five are migrated, run a smoke test that exercises a read against each route
+
+**Verification:**
+- [ ] All five routes return baseline-equivalent responses for valid + invalid auth
+- [ ] Manual dev smoke test: dashboard loads correctly (hits multiple of these routes)
+- [ ] `vitest run` — full suite green
+- [ ] `tsc --noEmit` clean
+- [ ] No `resolveAuth` function remains in any of the five files
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: query-key faithfulness — does the migrated config read the same query parameter the route used pre-migration; `/api/global/data` global-namespace handling correct; read-route response envelopes match pre-migration exactly including pagination/cursor fields)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation: no README change
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(base-app): migrate query-derived read routes to middleware auth`
+- [ ] Phase marked complete
+
+---
+
+### Phase 8: Migrate bespoke routes (or document exemptions)
+
+**Risk:** medium-high
+**Success criteria:** Each bespoke route is either migrated to `routeConfig.auth` with a function resolver, or explicitly documented as exempt with a justification (e.g. payment webhooks using HMAC signature verification, magic-link routes using single-use token lookup). The plan section below captures the per-route decision so future readers know why each exemption exists. No bespoke route silently keeps inline auth without an exemption note.
+**Commit message:** `feat(base-app): migrate bespoke routes to middleware auth (with documented exemptions)`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify (or document) | `apps/base-app/src/app/api/tenantSwitch/route.ts` | Likely migrate-able; auth is per-user, no category lookup |
+| modify (or document) | `apps/base-app/src/app/api/acceptinvite/route.ts` | Likely migrate-able with function resolver — invite token is in body |
+| modify (or document) | `apps/base-app/src/app/api/generateWorkspaceInvite/route.ts` | Migrate-able; conditional `allowedTenantRoles` from `body.category` becomes a function resolver |
+| document exempt | `apps/base-app/src/app/api/auth/send-magic-link/route.ts` | Likely exempt — magic-link is the auth bootstrap; cannot require `requireUserWithRole` |
+| modify (or document) | `apps/base-app/src/app/api/fileSystem/delete/route.ts` | Audit and decide |
+| modify (or document) | `apps/base-app/src/app/api/pdf/extract-and-update/route.ts` | Audit and decide |
+
+**Steps:**
+- [ ] Audit each of the six routes: read the current auth shape, identify any logic that cannot be expressed as a pure resolver (HMAC verification, custom token lookup, multi-step auth flow)
+- [ ] For each route, decide: **migrate** (function resolver), **partial migrate** (use middleware for the auth pieces that fit, keep inline supplemental checks), or **exempt** (stay inline with a comment block explaining why)
+- [ ] For migrated routes: capture baseline, apply `routeConfig.auth`, diff against baseline as in Phases 5–7
+- [ ] For exempt routes: add a comment at the top of the route file with the format:
+  ```ts
+  // Auth not migrated to middleware — <reason>.
+  // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
+  ```
+- [ ] Update this plan file's Phase 8 entry to record the final decision per route (migrated / partial / exempt + reason)
+
+**Verification:**
+- [ ] Each route is either fully migrated (no `resolveAuth` remains) or has the exemption comment block
+- [ ] Manual smoke test of each route's primary use case
+- [ ] `vitest run` — full suite green
+- [ ] `tsc --noEmit` clean
+- [ ] Final grep: `grep -rn "resolveAuth\|requireUserWithRole" apps/base-app/src/app/api` — every remaining hit must be either inside `customApiHandler`, inside a documented exempt route, or removed entirely
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: bespoke-route faithfulness — auth checks that previously fired must still fire, even on partial-migrated routes; exemption comments are honest about why; no route silently downgrades from "auth required" to "auth optional"; payment webhook signature verification still runs before any business logic)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation: update `packages/next-server/README.md` with a "When to keep inline auth" note based on the exemptions documented here
+- [ ] Orchestrator approved
+- [ ] Changes committed: `feat(base-app): migrate bespoke routes to middleware auth (with documented exemptions)`
+- [ ] Phase marked complete
+
+---
+
+### Phase 9: Hand-off to feature plans
+
+**Risk:** low
+**Success criteria:** Each of the four existing cross-cutting feature plans is edited to align with the framework. OBSERVABILITY_PLAN no longer defines its own `runWithContext`. RATE_LIMIT_PACKAGE references `customApiHandler` not `apiHandler`. LIMITS_IMPLEMENTATION_PLAN's explicit route calls become a `usageLimit` module `before` hook. AUDIT_LOG_IMPLEMENTATION_PLAN reads `getRequestContext()` from ALS instead of accepting an explicit `auditContext` argument. No feature implementation occurs in this phase — only plan edits.
+**Commit message:** `docs(plans): align cross-cutting feature plans with middleware framework`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `plans/OBSERVABILITY_PLAN.md` | Remove `runWithContext` / own ALS definition; replace with reference to `getRequestContext()` from `@moix197/next-server`; update coupling point from `apiHandler` to `customApiHandler` |
+| modify | `plans/RATE_LIMIT_PACKAGE.md` | Change coupling point from `apiHandler(handlers, { rateLimit })` to `customApiHandler(handlers, { rateLimit })`; update any `UserFacingError` import paths to `@moix197/next-server` |
+| modify | `plans/LIMITS_IMPLEMENTATION_PLAN.md` | Change explicit `checkSubscriptionLimits()` calls in `acceptinvite`, `generateWorkspaceInvite`, `create` to a `usageLimit` module `before` hook registered via `routeConfig.usageLimit`; retain `trackUsage` lifecycle hook as-is |
+| modify | `plans/AUDIT_LOG_IMPLEMENTATION_PLAN.md` | Change `auditContext?: AuditContext` injection signature on DB helpers to instead read `tryGetRequestContext()` from `@moix197/next-server` inside `packages/db/server/crud.ts`; note call sites are unchanged |
+
+**Steps:**
+- [ ] Edit `OBSERVABILITY_PLAN.md`: replace own `runWithContext`/ALS with reference to framework's `getRequestContext()` from `@moix197/next-server`; module is a `MiddlewareModule` triplet registered via `routeConfig.observability`
+- [ ] Edit `RATE_LIMIT_PACKAGE.md`: update `apiHandler` references to `customApiHandler`; update any imports referenced in the plan from `@moix197/next-ui` to `@moix197/next-server`
+- [ ] Edit `LIMITS_IMPLEMENTATION_PLAN.md`: replace explicit `checkSubscriptionLimits()` call sites with a `usageLimit` module; retain `trackUsage` config lifecycle hook
+- [ ] Edit `AUDIT_LOG_IMPLEMENTATION_PLAN.md`: remove `auditContext` from DB helper signatures; use `tryGetRequestContext()` inside `crud.ts` with graceful skip when context absent
+
+**Verification:**
+- [ ] All four plan files are consistent with the framework's `RouteConfig` shape
+- [ ] No plan still references a separate `runWithContext` or a second ALS definition
+- [ ] No plan still modifies `packages/next-server/src/api/handlers/handler.ts` directly
+- [ ] No plan still references `@moix197/next-ui` for backend imports
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Reviewer handoff prompt emitted
+- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [ ] Code-reviewer agent has verified this phase (focus: consistency of `RouteConfig` references across all four plans; no plan still extends `handler.ts`; audit-log `tryGetRequestContext()` graceful fallback for lifecycle-hook call sites)
+- [ ] Any reviewer-driven changes reflected in this plan file
+- [ ] Documentation: N/A (plan files are the documentation)
+- [ ] Orchestrator approved
+- [ ] Changes committed: `docs(plans): align cross-cutting feature plans with middleware framework`
+- [ ] Phase marked complete
+
+---
+
+### Phase 10: Final Verification
+
+**This phase runs after all other phases are complete.**
+
+**Overall success criteria:**
+- `@moix197/next-server` package exists and houses both legacy handler primitives and the middleware framework
+- `@moix197/next-ui` exports only UI primitives (`Image`, `Link`, `next/navigation` re-exports)
+- `customApiHandler` runs the middleware chain for all routes without behavior regression
+- `authMiddleware` is opt-in, parity-correct with the pre-migration `resolveAuth()` pattern
+- All migrate-able routes use `routeConfig.auth` (Phases 5–7 complete; Phase 8 either migrated or exempted with documented reason)
+- All four cross-cutting feature plans reference the framework's primitives consistently
+- No CLAUDE.md invariants violated across any phase
+
+**Steps:**
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in this plan file
+- [ ] `vitest run` — full monorepo test suite green
+- [ ] `tsc --noEmit` clean across `packages/next-server`, `packages/next-ui`, `packages/web_auth`, and `apps/base-app`
+- [ ] Manually exercise the golden path in dev: login → create → update → read → delete → verify each step's `userToken`/`userTenant`/`body` available via `getRequestContext()`
+- [ ] Manually exercise an auth-failure path on each route group: expired token / wrong permission → verify 401/403 with correct envelope
+- [ ] Verify `MIDDLEWARE_ENABLED=false` kill switch bypasses runner and returns same responses across all migrated routes
+- [ ] Confirm zero `runtime = "edge"` routes exist (`grep -r "runtime.*edge" apps/base-app/src/app/api`)
+- [ ] Confirm grep clean: `grep -rn "from \"@moix197/next-ui\"" apps packages` returns only UI imports (`Image`, `Link`, `usePathname`)
+- [ ] Confirm grep clean: `grep -rn "function resolveAuth" apps/base-app/src/app/api` returns only documented exempt routes from Phase 8
+- [ ] No CLAUDE.md invariants violated: `requireUserWithRole` always uses `category: "userTenants"`, `populate: { path: "tenantId" }` always present, no raw `fetch()` for dashboard data, no direct Mongoose calls, `authMiddleware` tests live in `packages/web_auth/src/__tests__/`
+- [ ] Reviewer handoff prompt emitted (scoped to full end-to-end review, listing Phases 1–9)
+- [ ] Orchestrator cleared context and pasted the final handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end (focus: cross-phase ALS consistency; no second ALS store introduced; `category: "userTenants"` invariant preserved across all migrated routes; `populate` default applied; package-boundary cleanliness — `next-ui` is UI-only, `next-server` is server-only, no cross-imports; exempt routes from Phase 8 have honest justifications)
+- [ ] Any final reviewer feedback reflected in relevant phase plan entries
+- [ ] Feature tested manually — golden path + edge cases per route group
+- [ ] Overall success criteria met
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `@moix197/next-server` package purpose | `packages/next-server/README.md` (Phase 1) |
+| `@moix197/next-ui` shrinkage to UI-only | Note in `packages/next-ui/README.md` (Phase 1) |
+| Middleware framework primitives (`RequestContext`, `MiddlewareModule`, `getRequestContext`, runner) | `packages/next-server/README.md` — "Middleware Framework" section (Phase 2) |
+| `AuthConfig` opt-in pattern, resolver variants, `customApiHandler` integration | `packages/next-server/README.md` — "Auth Middleware" subsection (Phase 4) |
+| Edge-runtime opt-out requirement | `packages/next-server/README.md` — note in Middleware Framework section (Phase 2) |
+| Kill switch `MIDDLEWARE_ENABLED` | `packages/next-server/README.md` — "Deployment / Kill Switch" note (Phase 3) |
+| When to keep inline auth (bespoke route exemptions) | `packages/next-server/README.md` — added in Phase 8 |
+| Cross-cutting feature plan alignment | Updated in each plan file as part of Phase 9 (no separate README) |
+
+Documentation is added as a step within each relevant phase, not as a separate phase.
+
+## Human Summary
+
+**What and why:** Four cross-cutting concerns (rate limiting, observability, usage limits, audit logging) were each planned with incompatible paradigms. Two were about to edit the same lines in `handler.ts` without knowing about each other. This plan lands a single composition primitive — a typed middleware chain on `customApiHandler` backed by `AsyncLocalStorage` — so all four concerns can collapse to "register a module" instead of each forking the handler independently. The framework lives in a new `@moix197/next-server` package because backend handler code does not belong in `@moix197/next-ui`. All migrate-able routes are migrated as part of this plan so the framework is the universal pattern, not a one-off pilot.
+
+**How the phases connect:**
+- Phase 0 opens the worktree.
+- Phase 1 carves `@moix197/next-server` out of `@moix197/next-ui` so the framework has a properly-scoped home from day one.
+- Phase 2 builds the framework primitives in `packages/next-server` — pure infrastructure, fully tested.
+- Phase 3 wires the framework into `customApiHandler` with a zero-behavior-change default chain (`[]`) and a kill switch.
+- Phase 4 implements `authMiddleware` — the first real module, opt-in only, calling `requireUserWithRole` unchanged.
+- Phase 5 proves the contract on `/api/create`.
+- Phase 6 sweeps the body-derived write routes (`/update`, `/delete`, `/bulkUpdate`).
+- Phase 7 sweeps the query-derived read routes (`/getData` and friends).
+- Phase 8 handles bespoke routes — migrate where possible, document exemptions where not.
+- Phase 9 edits the four feature plans to use the framework instead of their individual paradigms.
+- Phase 10 verifies end-to-end.
+
+**End state:** `@moix197/next-ui` is UI-only. `@moix197/next-server` houses both legacy handler primitives and the middleware framework. Every migrate-able route uses `routeConfig.auth`; bespoke exemptions are documented. The four feature plans now plug into the framework as registered modules instead of forking `handler.ts` independently.
+
+**Key trade-offs:**
+- `customApiHandler` as mount point (not `apiHandler`) keeps the envelope dumb and limits scope to the app layer, at the cost of the framework not being portable across different apps without copying `customApiHandler`.
+- `req.clone().json()` for body parsing is correct in Next.js 15+ but has a narrow failure mode on `Content-Length: 0` — mitigated by null-safe catch in `bodyParse`.
+- Default chain is `[]` (not `[requestId, bodyParse]`) — Phase 3 is a provably zero-behavior-change drop, at the cost of `requestId` not being injected automatically for routes that never adopt `routeConfig`.
+- Function resolvers and string shorthands coexist on `AuthConfig` — function resolvers are first-class, required for conditional logic; string shorthands are ergonomic aliases.
+- `authMiddleware` lives in `packages/web_auth`, not `apps/base-app` — matches CLAUDE.md package routing, makes unit testing possible inside the package, and respects the DI pattern established by `requireUserWithRole`. App-layer defaults (`basicModels`, `NEXTAUTH_SECRET`) are wired in `customApiHandler`, not in the package.
+- Phase 1 is a clean break — no backwards-compat re-export from `next-ui` for backend symbols. This forces the import sweep to be complete and prevents future regressions to the wrong import path.
+- Bespoke route exemptions in Phase 8 are intentional — payment webhooks and magic-link bootstrap genuinely cannot fit a pure resolver model. Forcing them into the framework would invent a fake auth shape; documenting the exemption is more honest.

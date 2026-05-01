@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-24
 **Branch:** feature/upcoming-quick-filter
-**Status:** Phases 1, 2, 2.1, 3, 4, 4.1, 5, 5.1, 5.2, and 5.3 complete; Phase 6 (end-to-end verification) is the only remaining phase
+**Status:** ✅ complete — Phases 1–6 done; Phase 7 (deferred-fix roll-up: SF-1 dateFilter persistence, SF-2 Toggle/ToggleGroup dead-export removal) closed via commits `42619e7`, `d63fe16`, `d9e951c`. All deliverables landed.
 
 ---
 
