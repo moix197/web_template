@@ -168,6 +168,18 @@ import {
 
 Drives the chain for a single request. Builds the initial `RequestContext`, enters the ALS scope, runs the lifecycle, returns the handler result. The route handler accepts an optional `(req, ctx) => Promise<unknown>` signature so it can read the parsed context directly.
 
+### `composeMiddleware({ dispatch, routeConfig })`
+
+Higher-level composer that wires the chain into a route handler. It returns a `(req: Request) => Promise<Response>` function that:
+
+- Bypasses the chain entirely when `process.env.MIDDLEWARE_ENABLED === "false"` — single-env-var emergency rollback without redeploy.
+- Bypasses the chain when `routeConfig` is omitted or has no populated keys — preserves exact pre-framework behavior for un-migrated routes.
+- Otherwise prepends `[requestId, bodyParse]`, runs the chain around `dispatch`, and converts any chain-level throw (e.g., a future `authMiddleware` rejecting a request) into the standard `{ err: true, message }` envelope with `X-Request-Id` stamped on it.
+
+Why `dispatch` runs *inside* the chain (and not the other way around): `dispatch` is typically the result of `apiHandler(handlers)`, which always returns a `Response`. When that `Response` is the runner's handler result, `requestId.after` stamps `X-Request-Id` uniformly — no `apiHandler` modification needed.
+
+`composeMiddleware` is consumed by `customApiHandler` in `apps/base-app`; route files do not call it directly.
+
 ### Built-in modules
 
 #### `requestId`
@@ -192,7 +204,25 @@ Null-safe by design:
 
 `AsyncLocalStorage` is unavailable on the edge runtime. Routes that opt into `runtime = "edge"` cannot use this framework — they must keep inline auth and skip `routeConfig`. Confirmed at the time of writing: zero `runtime = "edge"` routes exist in `apps/base-app/src/app/api`.
 
-### Usage example (forward-looking — wired in Phase 3)
+### `customApiHandler` integration (apps/base-app)
+
+`apps/base-app/src/lib/customApiHandler.ts` is the wiring point that activates this framework on every route. It accepts an optional second `routeConfig` argument:
+
+```typescript
+customApiHandler(handlers, routeConfig?)
+```
+
+Behavior:
+
+- **No `routeConfig`** → chain is skipped entirely. Routes behave exactly as before — no ALS scope, no body pre-parse, no module hooks. This is the zero-behavior-change default that makes the package carve-out and framework rollout safe to land before any route migration.
+- **`routeConfig` with at least one populated key** → chain runs. `[requestId, bodyParse]` are prepended; configured modules (`auth`, `rateLimit`, `usageLimit`, `audit`, `observability`) are appended in canonical order as they ship.
+- **Handler arity** — handlers may declare either `(req)` (legacy) or `(req, ctx)` (new). Arity is detected via `fn.length`. New-style handlers receive the per-request `RequestContext`; legacy handlers are invoked unchanged. Routes with `(req, ctx)` running on the kill-switch / no-routeConfig path receive `undefined` for `ctx`.
+
+### Deployment / Kill switch
+
+`MIDDLEWARE_ENABLED=false` (process env) bypasses the runner entirely on every route, including `requestId` and `bodyParse`. Use as a single-env-var emergency rollback if the framework misbehaves in production — no redeploy required. Any other value (including unset, `"true"`, `"0"`, `"1"`) leaves the framework on.
+
+### Usage example
 
 ```typescript
 // apps/base-app/src/app/api/example/route.ts
