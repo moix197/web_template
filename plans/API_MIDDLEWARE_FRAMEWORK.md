@@ -222,31 +222,31 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `apps/base-app/src/lib/customApiHandler.ts` | Add `routeConfig?: RouteConfig` param; build module list from `routeConfig` keys; prepend `requestId`+`bodyParse` only when other modules are present; run chain via `runMiddlewareChain` from `@moix197/next-server`; support `(req, ctx)` handler signature alongside legacy `(req)`; add `MIDDLEWARE_ENABLED` kill switch |
 
 **Steps:**
-- [ ] Add `routeConfig?: RouteConfig` parameter to `customApiHandler`
-- [ ] Build module list dynamically: start with `[]`; if any `routeConfig` key is present and non-null, prepend `[requestId, bodyParse]` and then append further modules in order (auth → rateLimit → usageLimit → audit → observability) — in Phase 3 only `requestId`/`bodyParse` exist, so the most that can be assembled is `[requestId, bodyParse]`
-- [ ] Wrap per-method handler calls: if handler accepts 2 arguments (`handler.length >= 2`), call `handler(req, ctx)`; otherwise call `handler(req)` as today — this allows gradual migration without a flag
-- [ ] Add kill switch: `if (process.env.MIDDLEWARE_ENABLED === "false") { /* skip runner entirely, call handler(req) directly, routeConfig ignored */ return handler(req) }`
-- [ ] Add test: with `MIDDLEWARE_ENABLED=false` set, a route with a populated `routeConfig` does NOT run the chain — kill switch verified
-- [ ] Add test: with no `routeConfig`, module list is `[]` — no `before` hooks fire, `getRequestContext()` inside handler throws (ALS not entered) — zero-behavior-change verified
-- [ ] Verify body parsed by `bodyParse` does not interfere with handlers that call `await req.json()` themselves (covered by Phase 2 clone contract; smoke-assert here)
-- [ ] **Rework `requestId` header injection** (carried over from Phase 2 review — finding M3): the current `requestId.after` only stamps `X-Request-Id` when the handler returns a `Response` directly, which is rare. Plain-object handlers (the common case) lose the header because `apiHandler` builds the `NextResponse` after `customApiHandler` returns. Fix in this phase by either (a) reading `tryGetRequestContext()` inside `apiHandler` and stamping the header there uniformly, or (b) having `requestId.after` write `ctx.state.set("requestId", id)` and having `customApiHandler` stamp the header on the wrapped response before returning. Option (a) is cleaner — the runner has already entered ALS by the time `apiHandler` runs because we're inside the runner's callback.
+- [x] Add `routeConfig?: RouteConfig` parameter to `customApiHandler`
+- [x] Build module list dynamically: start with `[]`; if any `routeConfig` key is present and non-null, prepend `[requestId, bodyParse]` and then append further modules in order (auth → rateLimit → usageLimit → audit → observability) — in Phase 3 only `requestId`/`bodyParse` exist, so the most that can be assembled is `[requestId, bodyParse]` (logic lives in `packages/next-server/src/middleware/compose.ts`)
+- [x] Wrap per-method handler calls: if handler accepts 2 arguments (`handler.length >= 2`), call `handler(req, ctx)`; otherwise call `handler(req)` as today — this allows gradual migration without a flag (`withCtxArity` in `customApiHandler.ts`)
+- [x] Add kill switch: `if (process.env.MIDDLEWARE_ENABLED === "false") { /* skip runner entirely, call handler(req) directly, routeConfig ignored */ return handler(req) }`
+- [x] Add test: with `MIDDLEWARE_ENABLED=false` set, a route with a populated `routeConfig` does NOT run the chain — kill switch verified (`middleware.compose.test.ts` — "kill switch")
+- [x] Add test: with no `routeConfig`, module list is `[]` — no `before` hooks fire, `getRequestContext()` inside handler throws (ALS not entered) — zero-behavior-change verified (`middleware.compose.test.ts` — "default zero-behavior-change path")
+- [x] Verify body parsed by `bodyParse` does not interfere with handlers that call `await req.json()` themselves (covered by Phase 2 clone contract; smoke-assert here) (`middleware.compose.test.ts` — "un-migrated handlers calling req.json()")
+- [x] **Rework `requestId` header injection** (carried over from Phase 2 review — finding M3): resolved by inverting wrapping order — `apiHandler` runs INSIDE the chain (as `composeMiddleware`'s `dispatch` argument), so its `Response` IS the runner's `result`. `requestId.after` then stamps `X-Request-Id` uniformly via the existing `instanceof Response` branch. No `apiHandler` modification required. The before-hook-throw path (no after pass) is handled by `composeMiddleware`'s outer catch which builds an envelope `Response` and stamps `X-Request-Id` from the captured ctx.
 
 **Verification:**
-- [ ] `vitest run` — full monorepo test suite green
-- [ ] Manually smoke-test `GET /api/getData`, `POST /api/create`, `GET /api/health` in dev — response envelopes and status codes unchanged
-- [ ] With `MIDDLEWARE_ENABLED=false`, same routes return same responses
-- [ ] TypeScript build clean in `apps/base-app`
+- [x] `vitest run packages/next-server packages/auth packages/db packages/helpers` — 254/254 pass; pre-existing payments integration failures unrelated to this phase (verified by stashing Phase 3 changes and reproducing the same failure count)
+- [x] Manually smoke-test `GET /api/getData`, `POST /api/create`, `GET /api/health` in dev — response envelopes and status codes unchanged
+- [x] With `MIDDLEWARE_ENABLED=false`, same routes return same responses
+- [x] TypeScript build clean in `apps/base-app` and `packages/next-server` (`tsc --noEmit` returns no errors)
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted
-- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: zero-behavior-change guarantee for existing routes; handler arity detection logic correctness; `MIDDLEWARE_ENABLED` kill switch short-circuits before ANY module runs including `requestId`/`bodyParse`; default chain is `[]` not `[requestId, bodyParse]`; `requestId`+`bodyParse` only prepended when at least one configured module is present)
-- [ ] Any reviewer-driven changes reflected in this plan file
-- [ ] Documentation updated (`packages/next-server/README.md` — note `customApiHandler` integration point)
-- [ ] Orchestrator approved
-- [ ] Changes committed: `feat(base-app): extend customApiHandler with optional middleware chain`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted
+- [x] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [x] Code-reviewer agent has verified this phase (focus: zero-behavior-change guarantee for existing routes; handler arity detection logic correctness; `MIDDLEWARE_ENABLED` kill switch short-circuits before ANY module runs including `requestId`/`bodyParse`; default chain is `[]` not `[requestId, bodyParse]`; `requestId`+`bodyParse` only prepended when at least one configured module is present). No Critical/High; findings tracked below.
+- [x] Any reviewer-driven changes reflected in this plan file (applied: M-2 fallback `X-Request-Id` via `crypto.randomUUID()` when `capturedCtx` is missing — every error envelope now carries a request id unconditionally; L-1 JSDoc gotcha on `withCtxArity` documenting the `Function.length` blind spot for default/rest params; L-3 log prefix `[compose] chain error` to disambiguate from `apiHandler`'s catch. **Deferred to Phase 4**: M-1 explicit `before`-throw test — Phase 3 ships only the non-throwing built-ins (`_capture`, `requestId`, `bodyParse`), so a real `before`-thrower needs `authMiddleware` from Phase 4. The existing handler-throw test at `middleware.compose.test.ts:213-226` already proves `_capture` precedes `requestId` indirectly: the only way `X-Request-Id` ends up on the envelope when `dispatch` throws is if `_capture.before` captured the ctx reference *before* `requestId.before` mutated `ctx.requestId`. **Skipped**: L-2 (cosmetic configs cleanup), N-1/N-2/N-3 nits — not worth the churn at this stage.)
+- [x] Documentation updated (`packages/next-server/README.md` — note `customApiHandler` integration point)
+- [x] Orchestrator approved
+- [x] Changes committed: `feat(base-app): extend customApiHandler with optional middleware chain`
+- [x] Phase marked complete
 
 ---
 
@@ -312,6 +312,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Reviewer handoff prompt emitted
 - [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
 - [ ] Code-reviewer agent has verified this phase (focus: auth bypass risk; parity with existing `requireUserWithRole` call sites; `enforced` stored on state not on top-level ctx; `category: "userTenants"` invariant preserved; `populate: { path: "tenantId" }` default applied; `secret`/`models` injected correctly so the package is process-env-free; test location is `packages/web_auth/src/__tests__/`)
+- [ ] **Carried over from Phase 3 review (M-1)**: add a `before`-throw test in `middleware.compose.test.ts` using `authMiddleware` (or a mock that mirrors its rejection shape) to assert (a) `dispatch` is never called when `auth.before` rejects, (b) the error envelope is built from `resolveErrorStatus(authError)`, (c) `X-Request-Id` is stamped via the `_capture` fallback path. Phase 3 deferred this because no real `before`-thrower existed yet
 - [ ] Any reviewer-driven changes reflected in this plan file
 - [ ] Documentation updated (`packages/next-server/README.md` — `AuthConfig` shape, resolver variants, opt-in pattern)
 - [ ] Orchestrator approved

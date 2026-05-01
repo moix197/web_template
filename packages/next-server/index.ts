@@ -11,6 +11,8 @@ export {
 } from "./src/middleware/context";
 export { runMiddlewareChain } from "./src/middleware/runner";
 export type { RunMiddlewareChainArgs } from "./src/middleware/runner";
+export { composeMiddleware } from "./src/middleware/compose";
+export type { ComposeMiddlewareArgs } from "./src/middleware/compose";
 export { requestId } from "./src/middleware/builtin/requestId";
 export { bodyParse } from "./src/middleware/builtin/bodyParse";
 export type {
