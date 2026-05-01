@@ -216,6 +216,31 @@ SubscriptionSchema.index(
     { unique: true, partialFilterExpression: { status: "active" } },
 );
 
+// ==================== WebhookEvent ====================
+// Mirrors apps/base-app/src/data/models/WebhookEvent.model.ts. The unique
+// index drives event-level dedup in paypalWebhookHandler — replay tests
+// rely on the 11000 duplicate-key error fired by this index.
+
+const WebhookEventSchema = new Schema(
+    {
+        tenantId: { type: Types.ObjectId, ref: "Tenant", required: true, index: true },
+        provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
+        providerEventId: { type: String, required: true },
+        eventType: { type: String, required: true },
+        processedAt: { type: Date, required: true, default: Date.now },
+        resultStatus: {
+            type: String,
+            enum: ["processing", "success", "failed", "already_processed"],
+            default: "processing",
+        },
+    },
+    { timestamps: true },
+);
+WebhookEventSchema.index(
+    { tenantId: 1, provider: 1, providerEventId: 1 },
+    { unique: true },
+);
+
 // ==================== Model registration ====================
 
 function getOrCreate(name: string, schema: Schema) {
@@ -249,6 +274,7 @@ const CheckoutSessionModel = getOrCreate("CheckoutSession", CheckoutSessionSchem
 const TenantModel = getOrCreate("Tenant", TenantSchema);
 const PlanModel = getOrCreate("Plan", PlanSchema);
 const SubscriptionModel = getOrCreate("Subscription", SubscriptionSchema);
+const WebhookEventModel = getOrCreate("WebhookEvent", WebhookEventSchema);
 
 /**
  * The models map passed to DB functions as the `models` parameter.
@@ -263,6 +289,7 @@ export const paymentModels = {
     tenants: TenantModel,
     plans: PlanModel,
     subscriptions: SubscriptionModel,
+    webhookEvents: WebhookEventModel,
 };
 
 export {
@@ -273,4 +300,5 @@ export {
     TenantModel,
     PlanModel,
     SubscriptionModel,
+    WebhookEventModel,
 };
