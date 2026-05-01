@@ -1,5 +1,5 @@
 // lib/apiHandlerWithSetup.ts
-import { apiHandler } from "@moix197/next-ui";
+import { apiHandler } from "@moix197/next-server";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";

@@ -27,6 +27,7 @@
         "@moix197/data-importer": "*",
         "@moix197/forms": "*",
         "@moix197/next-ui": "*",
+        "@moix197/next-server": "*",
         "@moix197/validation": "*",
         "autoprefixer": "^10.4.19",
         "next": "16.2.1",
