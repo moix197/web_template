@@ -2,7 +2,7 @@ import { basicConfigs } from "@/data/config/configs";
 import { basicModels } from "@/data/models/models";
 import { updateItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-ui";
+import { UserFacingError } from "@moix197/next-server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { requireUserWithRole } from "@moix197/web_auth";
 

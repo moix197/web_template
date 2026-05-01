@@ -1,0 +1,28 @@
+{
+  "name": "@moix197/next-server",
+  "type": "module",
+  "version": "0.0.1",
+  "description": "Backend handler primitives for Next.js routes",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "private": true,
+  "scripts": {
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moix197/web_template.git"
+  },
+  "peerDependencies": {
+    "next": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vitest": "^4.0.18"
+  }
+}

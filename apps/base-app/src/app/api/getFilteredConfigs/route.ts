@@ -1,5 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-ui";
+import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import { requireUserWithRole, filterConfigsForUser } from "@moix197/web_auth";

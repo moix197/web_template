@@ -1,5 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-ui";
+import { UserFacingError } from "@moix197/next-server";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";

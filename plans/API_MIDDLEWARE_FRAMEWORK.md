@@ -64,6 +64,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 |---|---|---|
 | create | `packages/next-server/package.json` | Modeled on `packages/next-ui/package.json`. `name: "@moix197/next-server"`, `type: "module"`, `main: "index.ts"`. Drop React/Image deps; keep `next` peer dep |
 | create | `packages/next-server/tsconfig.json` | Mirror `packages/next-ui/tsconfig.json` (server context — no `jsx` setting needed) |
+| create | `packages/next-server/vitest.config.ts` | Vitest config so `vitest run` resolves the moved tests under `src/__tests__/` (mirrors how `next-ui` was previously tested via the root config; explicit local config is clearer for the new package) |
 | create | `packages/next-server/README.md` | Stub describing the package as the home for backend handler primitives and the future middleware framework |
 | create | `packages/next-server/index.ts` | Re-export `apiHandler`, `UserFacingError`, `sanitizeDbError`, `resolveErrorStatus` from `./src/...` |
 | move   | `packages/next-ui/src/api/handlers/handler.ts` → `packages/next-server/src/api/handlers/handler.ts` | Code unchanged; new location |
@@ -90,7 +91,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 - [ ] Create `packages/next-server/` directory; populate `package.json`, `tsconfig.json`, `README.md`, and empty `index.ts`
-- [ ] Verify pnpm workspace globbing picks up the new package — run `pnpm install` from repo root and confirm no errors
+- [ ] Verify npm workspace globbing picks up the new package — run `npm install` from repo root and confirm no errors
 - [ ] Move the four backend handler files from `packages/next-ui/src/api/handlers/` to `packages/next-server/src/api/handlers/` (use `git mv` to preserve history)
 - [ ] Populate `packages/next-server/index.ts`:
   ```ts
@@ -108,12 +109,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Delete `packages/next-ui/src/api/` directory entirely
 - [ ] Add `"@moix197/next-server": "*"` to `apps/base-app/package.json` dependencies
 - [ ] Update the 14 backend import sites — change `from "@moix197/next-ui"` to `from "@moix197/next-server"` for `apiHandler` and `UserFacingError` imports. The 4 UI import sites (`Image`, `Link`, `usePathname`) stay on `@moix197/next-ui`.
-- [ ] Run `pnpm install` again to refresh the lockfile
+- [ ] Run `npm install` again to refresh the lockfile
 - [ ] Update `packages/next-ui/README.md` to note the move; add a one-line section at the top of `packages/next-server/README.md` explaining the package's purpose
 - [ ] Final grep: `grep -rn "from \"@moix197/next-ui\"" apps packages` — every remaining match must be a UI import (`Image`, `Link`, `usePathname`); no backend symbols leaked
 
 **Verification:**
-- [ ] `pnpm tsc --noEmit` clean across the entire monorepo (catches any missed import)
+- [ ] `npx tsc --noEmit` clean across the entire monorepo (catches any missed import)
 - [ ] `vitest run` — full monorepo test suite green
 - [ ] Manually smoke-test `GET /api/getData`, `POST /api/create` in dev — response envelopes unchanged (no behavior change expected; this is a pure rename)
 - [ ] `git log --stat` shows the four handler files as renames, not delete+create (preserves blame)
