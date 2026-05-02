@@ -2,7 +2,7 @@
 
 **Created:** 2026-04-30
 **Branch:** `feat/api-middleware-framework`
-**Status:** not started
+**Status:** Phases 0–4 complete; Phase 5 next
 
 ## Context
 
@@ -263,19 +263,24 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | Action | File | What changes |
 |---|---|---|
 | create | `packages/web_auth/src/server/middleware/authMiddleware.ts` | `MiddlewareModule<AuthConfig>` implementation — resolves permissions/tenantId via string shorthand or function resolver, calls `requireUserWithRole` with `secret`/`models` injected via `cfg` (no `process.env` reads inside the package — caller is responsible), projects onto `ctx`, stores `enforced` in `ctx.state` |
-| create | `packages/web_auth/src/__tests__/authMiddleware.test.ts` | Unit tests with mocked `requireUserWithRole` — all resolver variants, all failure cases |
+| create | `packages/web_auth/src/__tests__/authMiddleware.test.ts` | Unit tests (25) with mocked `requireUserWithRole` — all resolver variants, projection contract, CLAUDE.md invariants, DI wiring, all failure cases |
+| create | `packages/web_auth/vitest.config.ts` | Local vitest config (mirrors other packages) so `vitest run packages/web_auth` resolves the new tests |
+| modify | `packages/web_auth/package.json` | Add `@moix197/next-server: "*"` dep (for `AuthConfig` / `MiddlewareModule` types); add `vitest` devDep; replace placeholder `test` script with `vitest run` |
 | modify | `packages/web_auth/index.ts` | Add export: `export { authMiddleware } from "./src/server/middleware/authMiddleware"` (existing root-level entry — do not create a `src/index.ts`) |
-| modify | `apps/base-app/src/lib/customApiHandler.ts` | Import `authMiddleware` from `@moix197/auth`; wire `models: basicModels` and `secret: process.env.NEXTAUTH_SECRET!` as defaults into the `AuthConfig` before passing to the module, so call sites that omit them still work |
+| modify | `packages/next-server/src/middleware/compose.ts` | Extend `ComposeMiddlewareArgs` with `extraModules?: MiddlewareModule[]`; thread through `buildModuleList` so caller-supplied modules append after `[requestId, bodyParse]`. Inverts the would-be package dependency: `next-server` no longer needs to know about `authMiddleware` (lives in `@moix197/auth`) |
+| modify | `packages/next-server/README.md` | Add `authMiddleware` subsection (resolver semantics table, projection rules, CLAUDE.md invariants, DI pattern, failure path); update `composeMiddleware` signature to document `extraModules` |
+| modify | `packages/next-server/src/__tests__/middleware.compose.test.ts` | Add Phase 3 carryover (M-1) before-throw test block (3 tests) — asserts (a) `dispatch` never called on `before`-throw, (b) envelope built via `resolveErrorStatus`, (c) `X-Request-Id` stamped via `_capture` fallback |
+| modify | `apps/base-app/src/lib/customApiHandler.ts` | Import `authMiddleware` from `@moix197/web_auth`; add `withAuthDefaults` (merges `secret: NEXTAUTH_SECRET` + `models: basicModels` defaults; caller wins) and `buildExtraModules` (per-route module list + augmented config); pass to `composeMiddleware` via `extraModules` |
 
 **Steps:**
-- [ ] Write `packages/web_auth/src/server/middleware/authMiddleware.ts`:
+- [x] Write `packages/web_auth/src/server/middleware/authMiddleware.ts`:
   - `name: "auth"`
   - `before(ctx, cfg: AuthConfig)`:
     - Resolve `requiredPermissions`:
       - if `cfg.permissionsFrom` is `"body.category"` → `[\`${(ctx.body as any)?.category}:${cfg.action}\`]`
       - if `cfg.permissionsFrom` is `"query.category"` → `[\`${ctx.searchParams.get("category")}:${cfg.action}\`]`
       - if `cfg.permissionsFrom` is a function → call `cfg.permissionsFrom(ctx)`
-      - if `cfg.requiredPermissions` is provided directly → use as-is
+      - if `cfg.requiredPermissions` is provided directly → use as-is (priority over `permissionsFrom`)
       - default: `[]` (no permission check)
     - Resolve `tenantId`:
       - if `cfg.tenantIdFrom` is `"body.tenantId"` → `(ctx.body as any)?.tenantId`
@@ -288,36 +293,44 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
     - Project result onto ctx: `ctx.userToken = userToken; ctx.userTenant = userTenant; ctx.roles = roles; ctx.tenantId = String(userTenant.tenantId?._id ?? tenantId); ctx.userTenantId = String(userTenant._id)`
     - Stash `enforced`: `ctx.state.set("auth.enforced", enforced)` — not a top-level ctx field
     - Any throw from `requireUserWithRole` propagates naturally to the error chain — no catch, no wrapping
-- [ ] Write `packages/web_auth/src/__tests__/authMiddleware.test.ts`:
+- [x] Write `packages/web_auth/src/__tests__/authMiddleware.test.ts` (25 tests):
   - Valid auth → `ctx.userToken`, `ctx.userTenant`, `ctx.roles`, `ctx.userTenantId` populated; `enforced` on `ctx.state`
-  - Missing token / wrong role / missing permission → propagation
-  - Missing `tenantId` (resolver returns undefined) → `data: {}` passed
+  - Missing token / wrong role / missing permission → propagation; ctx left un-projected on failure
+  - Missing `tenantId` (resolver returns undefined) → `data: {}` passed (key absent, not `{ tenantId: undefined }`)
   - `permissionsFrom` string shorthand `"body.category"` and `"query.category"`
-  - `permissionsFrom` function resolver (covers `/create`'s tenants-empty-array case)
-  - `tenantIdFrom` function resolver with fallback (`activeTenant._id ?? data.tenantId`)
-  - `requiredPermissions: []` (explicit empty array) → no permission check
-  - `enforced` stored in `ctx.state` under key `"auth.enforced"`, not on root ctx
+  - `permissionsFrom` function resolver (covers `/create`'s tenants-empty-array case, both branches)
+  - `tenantIdFrom` function resolver with fallback (`activeTenant._id ?? data.tenantId`, both paths)
+  - Static `requiredPermissions` wins over `permissionsFrom`
+  - Default (no resolver, no static) → `requiredPermissions: []`
+  - `enforced` stored in `ctx.state` under key `"auth.enforced"`, NOT on root ctx
   - `category: "userTenants"` always passed regardless of route's actual category
-  - `populate: { path: "tenantId" }` default applied when `cfg.populate` unset
-- [ ] Register in `customApiHandler`: in the module-assembly block, `if (routeConfig?.auth) append authMiddleware after bodyParse`. Apply defaults: merge `{ secret: process.env.NEXTAUTH_SECRET!, models: basicModels }` into `routeConfig.auth` before passing it as the module config
-- [ ] Verify `packages/web_auth/index.ts` exports `authMiddleware` (existing root-level entry — do not create `src/index.ts`)
+  - `populate: { path: "tenantId" }` default applied when `cfg.populate` unset; caller-supplied populate honored when set
+  - Module never reads `process.env` (forwards `secret: undefined` when caller omits, lets guard's default kick in)
+  - Defensive: throws when `cfg` is missing (and does NOT call the guard)
+  - `tenantRolesFrom` function takes precedence over static `tenantRoles`; both default to `[]` when neither set
+  - Falls back to resolved tenantId when `userTenant.tenantId` is not populated by the guard
+- [x] Register in `customApiHandler`: implemented as `buildExtraModules(routeConfig)` in `apps/base-app/src/lib/customApiHandler.ts` — when `routeConfig?.auth` is set, merge `{ secret: process.env.NEXTAUTH_SECRET, models: basicModels }` defaults (caller wins), append `authMiddleware` to `extraModules`, and pass to `composeMiddleware({ dispatch, routeConfig, extraModules })`. Future modules attach via the same pattern.
+- [x] Extend `composeMiddleware` to accept `extraModules?: MiddlewareModule[]` so configured modules from the host app can be appended after the built-ins without `next-server` having to import concrete modules from `@moix197/auth` (would invert the package dependency)
+- [x] Verify `packages/web_auth/index.ts` exports `authMiddleware` (existing root-level entry — do not create `src/index.ts`)
+- [x] **Carryover from Phase 3 review (M-1)**: added `before`-throw test block in `middleware.compose.test.ts` (3 tests) using a rejecting `extraModules` entry — asserts (a) `dispatch` never called, (b) error envelope built with correct status, (c) `X-Request-Id` stamped via `_capture` fallback path
 
 **Verification:**
-- [ ] `vitest run packages/web_auth` — all authMiddleware tests pass
-- [ ] TypeScript build clean in `packages/web_auth` and `apps/base-app`
-- [ ] Auth failure surfaces same HTTP status codes as today's inline `resolveAuth()`
+- [x] `vitest run packages/web_auth` — all 25 authMiddleware tests pass
+- [x] `vitest run packages/next-server packages/web_auth packages/db packages/helpers` — 282/282 pass (pre-existing payments integration failures verified to be unrelated to this phase, same as Phases 2 and 3)
+- [x] TypeScript build clean in `apps/base-app` and `packages/next-server` (`tsc --noEmit` returns no errors). `packages/web_auth` has no local tsconfig — typechecking happens transitively through its consumers (apps/base-app + packages/next-server), both clean.
+- [x] Auth failure surfaces unchanged — module forwards `requireUserWithRole`'s thrown errors verbatim to the chain runner's error pass, which `composeMiddleware`'s outer catch converts to the same `{ err: true, message }` envelope `apiHandler` would have produced. HTTP status codes flow through `resolveErrorStatus` exactly as before.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted
-- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: auth bypass risk; parity with existing `requireUserWithRole` call sites; `enforced` stored on state not on top-level ctx; `category: "userTenants"` invariant preserved; `populate: { path: "tenantId" }` default applied; `secret`/`models` injected correctly so the package is process-env-free; test location is `packages/web_auth/src/__tests__/`)
-- [ ] **Carried over from Phase 3 review (M-1)**: add a `before`-throw test in `middleware.compose.test.ts` using `authMiddleware` (or a mock that mirrors its rejection shape) to assert (a) `dispatch` is never called when `auth.before` rejects, (b) the error envelope is built from `resolveErrorStatus(authError)`, (c) `X-Request-Id` is stamped via the `_capture` fallback path. Phase 3 deferred this because no real `before`-thrower existed yet
-- [ ] Any reviewer-driven changes reflected in this plan file
-- [ ] Documentation updated (`packages/next-server/README.md` — `AuthConfig` shape, resolver variants, opt-in pattern)
-- [ ] Orchestrator approved
-- [ ] Changes committed: `feat(web_auth): add authMiddleware module for opt-in route auth`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted
+- [x] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [x] Code-reviewer agent has verified this phase (focus: auth bypass risk; parity with existing `requireUserWithRole` call sites; `enforced` stored on state not on top-level ctx; `category: "userTenants"` invariant preserved; `populate: { path: "tenantId" }` default applied; `secret`/`models` injected correctly so the package is process-env-free; test location is `packages/web_auth/src/__tests__/`). Verdict: APPROVE WITH FIXES — no Critical/High; M-1 and M-2 applied (see below); L-1..L-4 + N-1..N-3 deferred / skipped.
+- [x] **Carried over from Phase 3 review (M-1)**: added `before`-throw test block in `middleware.compose.test.ts` using a rejecting `extraModules` entry (mirrors `authMiddleware`'s rejection shape) — asserts (a) `dispatch` is never called when `auth.before` rejects, (b) the error envelope is built from `resolveErrorStatus(authError)`, (c) `X-Request-Id` is stamped via the `_capture` fallback path. Phase 3 deferred this because no real `before`-thrower existed yet; Phase 4's `extraModules` API made it natural to land alongside the auth wiring.
+- [x] Any reviewer-driven changes reflected in this plan file (applied: **M-1** `withAuthDefaults` now throws when both `process.env.NEXTAUTH_SECRET` and `auth.secret` are missing — turns silent deployment misconfig into a loud failure on the first auth-protected request, while still keeping the package process-env-free; **M-2** strengthened the carryover before-throw test #3 — it now captures `ctx.requestId` from inside the rejecting module's `before` and asserts the response header equals that captured value, proving `_capture` precedes `requestId` in registration order rather than relying on the `crypto.randomUUID()` fallback's UUID shape. **Deferred / skipped**: L-1 (`MiddlewareModule<any>[]` style), L-2 (`extraModules` no-op-with-side-effects footgun — defensive `cfg` throw in `authMiddleware` covers the current case), L-3 (`query.tenantId` empty-string symmetry — observable behavior identical via `tenantId ? { tenantId } : {}`), L-4 (`body.category` numeric-input permissive fallback — the system/tenant-roles gates above still apply, and the change is *less* permissive than pre-migration `${undefined}:create` behavior), N-1..N-3 cosmetic.)
+- [x] Documentation updated (`packages/next-server/README.md` — `AuthConfig` shape, resolver variants, opt-in pattern)
+- [x] Orchestrator approved
+- [x] Changes committed: `feat(web_auth): add authMiddleware module for opt-in route auth`
+- [x] Phase marked complete
 
 ---
 

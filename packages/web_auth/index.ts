@@ -9,6 +9,7 @@ export {
 export { createAuth } from "./src/server/createAuth";
 export { requireUserWithRole } from "./src/server/guard";
 export { filterConfigsForUser } from "./src/server/configFilter";
+export { authMiddleware } from "./src/server/middleware/authMiddleware";
 
 // v5 decoupling wrappers — consumers must use these instead of importing from next-auth/* directly
 export { getAuthToken } from "./src/server/token";

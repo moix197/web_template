@@ -4,7 +4,14 @@ import {
     composeMiddleware,
     tryGetRequestContext,
 } from "@moix197/next-server";
-import type { RequestContext, RouteConfig } from "@moix197/next-server";
+import type {
+    AuthConfig,
+    MiddlewareModule,
+    RequestContext,
+    RouteConfig,
+} from "@moix197/next-server";
+import { authMiddleware } from "@moix197/web_auth";
+import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";
@@ -81,6 +88,65 @@ function withCtxArity(handlers: Handlers): {
 }
 
 /**
+ * Applies app-layer defaults to the per-route `AuthConfig` so the
+ * `@moix197/web_auth` package never has to read `process.env` or
+ * import `basicModels` directly. The package stays pure; the
+ * environment wiring lives at the app boundary.
+ *
+ * User-supplied values win — passing `secret` or `models` explicitly
+ * (e.g. in a test rig) overrides the defaults.
+ *
+ * Why throw here: if `NEXTAUTH_SECRET` is missing AND the caller did
+ * not supply a secret, the guard ultimately receives `undefined` and
+ * `getAuthToken` silently produces `null`, which surfaces downstream
+ * as an opaque "missing system permissions" error. Failing loud at
+ * the wiring boundary turns deployment misconfig into an obvious
+ * startup failure on the first auth-protected request.
+ */
+function withAuthDefaults(auth: AuthConfig): AuthConfig {
+    const envSecret = process.env.NEXTAUTH_SECRET;
+    if (!envSecret && !auth.secret) {
+        throw new Error(
+            "NEXTAUTH_SECRET is not set and no `secret` was supplied to routeConfig.auth"
+        );
+    }
+    return {
+        secret: envSecret,
+        models: basicModels,
+        ...auth,
+    };
+}
+
+/**
+ * Builds the per-route module list and merges per-module defaults into
+ * `routeConfig`. The module list is appended after the built-ins
+ * (`requestId`, `bodyParse`) inside `composeMiddleware`, in canonical
+ * order: auth → rateLimit → usageLimit → audit → observability.
+ *
+ * Future phases (rate limiting, observability, etc.) extend this
+ * function with additional `if (routeConfig.X)` blocks — each registers
+ * its module and merges any app-layer defaults its module needs.
+ */
+function buildExtraModules(routeConfig?: RouteConfig): {
+    extraModules: MiddlewareModule<any>[];
+    augmentedConfig: RouteConfig | undefined;
+} {
+    if (!routeConfig) {
+        return { extraModules: [], augmentedConfig: routeConfig };
+    }
+
+    const extraModules: MiddlewareModule<any>[] = [];
+    const augmentedConfig: RouteConfig = { ...routeConfig };
+
+    if (routeConfig.auth) {
+        augmentedConfig.auth = withAuthDefaults(routeConfig.auth);
+        extraModules.push(authMiddleware);
+    }
+
+    return { extraModules, augmentedConfig };
+}
+
+/**
  * Wraps Next.js route handlers with the platform's response envelope
  * (`apiHandler`), per-app setup (`ensureConfigSetup`), and — when
  * `routeConfig` is provided — the unified middleware chain.
@@ -96,7 +162,12 @@ function customApiHandler(
     routeConfig?: RouteConfig
 ) {
     const dispatch = apiHandler(withCtxArity(handlers));
-    const composed = composeMiddleware({ dispatch, routeConfig });
+    const { extraModules, augmentedConfig } = buildExtraModules(routeConfig);
+    const composed = composeMiddleware({
+        dispatch,
+        routeConfig: augmentedConfig,
+        extraModules,
+    });
 
     return async function (req: Request) {
         ensureConfigSetup();

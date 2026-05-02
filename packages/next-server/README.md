@@ -168,17 +168,50 @@ import {
 
 Drives the chain for a single request. Builds the initial `RequestContext`, enters the ALS scope, runs the lifecycle, returns the handler result. The route handler accepts an optional `(req, ctx) => Promise<unknown>` signature so it can read the parsed context directly.
 
-### `composeMiddleware({ dispatch, routeConfig })`
+### `composeMiddleware({ dispatch, routeConfig, extraModules })`
 
 Higher-level composer that wires the chain into a route handler. It returns a `(req: Request) => Promise<Response>` function that:
 
 - Bypasses the chain entirely when `process.env.MIDDLEWARE_ENABLED === "false"` — single-env-var emergency rollback without redeploy.
 - Bypasses the chain when `routeConfig` is omitted or has no populated keys — preserves exact pre-framework behavior for un-migrated routes.
-- Otherwise prepends `[requestId, bodyParse]`, runs the chain around `dispatch`, and converts any chain-level throw (e.g., a future `authMiddleware` rejecting a request) into the standard `{ err: true, message }` envelope with `X-Request-Id` stamped on it.
+- Otherwise prepends `[requestId, bodyParse]`, appends `extraModules` (host-app-supplied configured modules — e.g. `authMiddleware` from `@moix197/web_auth`) in registration order, runs the chain around `dispatch`, and converts any chain-level throw into the standard `{ err: true, message }` envelope with `X-Request-Id` stamped on it.
+
+`next-server` does not import concrete modules like `authMiddleware` (that would invert the package dependency). Instead, the host app passes them via `extraModules` and the runner looks each module's config up by `module.name` against `routeConfig` (e.g. `authMiddleware.name === "auth"` reads `routeConfig.auth`).
 
 Why `dispatch` runs *inside* the chain (and not the other way around): `dispatch` is typically the result of `apiHandler(handlers)`, which always returns a `Response`. When that `Response` is the runner's handler result, `requestId.after` stamps `X-Request-Id` uniformly — no `apiHandler` modification needed.
 
 `composeMiddleware` is consumed by `customApiHandler` in `apps/base-app`; route files do not call it directly.
+
+### `authMiddleware` (lives in `@moix197/web_auth`)
+
+The auth module is opt-in: it runs only when a route registers `routeConfig.auth`. It does NOT live in this package — it belongs to `@moix197/web_auth` so the auth logic stays alongside `requireUserWithRole` and the rest of the auth surface. `next-server` exposes the `AuthConfig` and `MiddlewareModule` types that the module consumes; the host app (`customApiHandler`) imports `authMiddleware` and passes it to `composeMiddleware` via `extraModules`.
+
+**Resolver semantics (in priority order, top wins):**
+
+| `AuthConfig` field | Effect |
+|---|---|
+| `requiredPermissions` (array) | Static list. Skips `permissionsFrom` entirely. |
+| `permissionsFrom: "body.category"` | Builds `[`${ctx.body.category}:${action}`]`. Empty string / missing category → `[]`. |
+| `permissionsFrom: "query.category"` | Builds `[`${ctx.searchParams.get("category")}:${action}`]`. Empty / missing → `[]`. |
+| `permissionsFrom: (ctx) => string[]` | Function resolver. Required for conditional logic (e.g. `category === "tenants"` empty-array case). |
+
+`tenantIdFrom` follows the same shape: string shorthands (`"body.tenantId"` / `"query.tenantId"`) for the simple case, function resolver for fallback logic (e.g. `body.activeTenant._id ?? body.data.tenantId`).
+
+**Projection onto `ctx` after a successful guard call:**
+- `ctx.userToken`, `ctx.userTenant`, `ctx.roles` — direct from `requireUserWithRole` return.
+- `ctx.userTenantId` — `String(userTenant._id)`.
+- `ctx.tenantId` — `String(userTenant.tenantId._id)` if populated, else falls back to the resolved request-time tenantId.
+- `ctx.state.set("auth.enforced", enforced)` — informational only. Not promoted to a top-level `ctx` field until a real consumer needs it.
+
+**Invariants (CLAUDE.md):**
+- `category: "userTenants"` is always passed to `requireUserWithRole`, regardless of the route's actual category. The category being permission-checked lives in `requiredPermissions` (e.g. `"tasks:create"`).
+- `populate: { path: "tenantId" }` is the default. Every permission check needs `userTenant.tenantId.industry`; without `populate`, that field is undefined and the check silently fails.
+
+**Dependency injection (`secret` and `models`):**
+The package never reads `process.env` or imports `basicModels`. The host app's `customApiHandler` merges defaults (`secret: process.env.NEXTAUTH_SECRET`, `models: basicModels`) into `AuthConfig` before passing it to the chain. Caller-supplied values win — useful for tests or special-purpose routes.
+
+**Failure path:**
+Any throw from `requireUserWithRole` (missing token, wrong role, insufficient permissions) propagates to the chain runner's error pass and surfaces as the standard `{ err: true, message }` envelope via `composeMiddleware`'s outer catch. `dispatch` (the `apiHandler`-wrapped handler) is never called when auth rejects. `X-Request-Id` is stamped on the error envelope via the `_capture` fallback path.
 
 ### Built-in modules
 
