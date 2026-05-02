@@ -1,9 +1,8 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, addItemsWithTransaction, connectToDatabase } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { broadcastRealtimeEvent, getByPath } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
@@ -18,8 +17,10 @@ type DeleteBody = {
     activeTenant?: { _id?: string };
 };
 
-async function deleteDataRoute(req: Request): Promise<any> {
-    const body = (await req.json()) as DeleteBody;
+async function deleteDataRoute(): Promise<any> {
+    const ctx = getRequestContext();
+    const body = ctx.body as DeleteBody;
+    const { userToken, userTenant } = ctx;
 
     // Normalize ID field - accept id, _id, or itemId
     const itemId = body.id || body._id || body.itemId;
@@ -27,8 +28,6 @@ async function deleteDataRoute(req: Request): Promise<any> {
     if (!itemId) {
         throw new UserFacingError("Item ID is required (provide id, _id, or itemId)");
     }
-
-    const { userTenant, userToken } = await resolveAuth(req, body);
 
     const activeTenantConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
     const cfgForCat = activeTenantConfigs[body.category];
@@ -65,18 +64,6 @@ async function deleteDataRoute(req: Request): Promise<any> {
 }
 
 // --- File-local helpers ---
-
-async function resolveAuth(req: Request, body: DeleteBody) {
-    return requireUserWithRole({
-        req,
-        action: "delete",
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: [`${body.category}:delete`],
-        category: "userTenants",
-        data: { tenantId: body?.activeTenant?._id },
-        populate: { path: "tenantId" },
-    });
-}
 
 function buildHookBroadcastCallback(activeTenantConfigs: any, webhookTenantId: string) {
     return async (args: {
@@ -216,4 +203,15 @@ async function runDeleteLifecycle({
     }
 }
 
-export const POST = apiHandler({ POST: deleteDataRoute });
+export const POST = apiHandler(
+    { POST: deleteDataRoute },
+    {
+        auth: {
+            action: "delete",
+            systemRoles: ["owner", "user"],
+            permissionsFrom: "body.category",
+            tenantIdFrom: (ctx) =>
+                (ctx.body as DeleteBody | null)?.activeTenant?._id,
+        },
+    },
+);

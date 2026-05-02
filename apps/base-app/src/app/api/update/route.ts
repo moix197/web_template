@@ -1,5 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
   updateItemFromDb,
@@ -9,7 +9,6 @@ import {
   connectToDatabase,
 } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
@@ -32,9 +31,10 @@ interface UpdateRequestBody {
 
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
-async function updateDataRoute(req: Request): Promise<any> {
-  const body = (await req.json()) as UpdateRequestBody;
-  const { userToken, userTenant } = await resolveAuth(req, body);
+async function updateDataRoute(): Promise<any> {
+  const ctx = getRequestContext();
+  const body = ctx.body as UpdateRequestBody;
+  const { userToken, userTenant } = ctx;
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
   const {
     activeTenantConfigs,
@@ -71,19 +71,6 @@ async function updateDataRoute(req: Request): Promise<any> {
     patch: validatedValues,
   });
   return { message: `${body.category} item UPDATED successfully` };
-}
-
-// IMPORTANT: update intentionally omits `models` from requireUserWithRole — do NOT add it
-async function resolveAuth(req: Request, body: UpdateRequestBody) {
-  return requireUserWithRole({
-    req,
-    action: "update",
-    allowedSystemRoles: ["owner", "user"],
-    requiredPermissions: [`${body.category}:update`],
-    category: "userTenants",
-    data: { tenantId: body?.activeTenant?._id },
-    populate: { path: "tenantId" },
-  });
 }
 
 async function resolveContext(
@@ -525,4 +512,15 @@ function convertArraysToDotNotation(
   return result;
 }
 
-export const POST = apiHandler({ POST: updateDataRoute });
+export const POST = apiHandler(
+  { POST: updateDataRoute },
+  {
+    auth: {
+      action: "update",
+      systemRoles: ["owner", "user"],
+      permissionsFrom: "body.category",
+      tenantIdFrom: (ctx) =>
+        (ctx.body as UpdateRequestBody | null)?.activeTenant?._id,
+    },
+  },
+);

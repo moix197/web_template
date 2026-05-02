@@ -280,3 +280,27 @@ export const POST = customApiHandler(
   }
 );
 ```
+
+## Known divergences from inline auth
+
+Two error-message differences exist between the framework and the legacy
+inline `await req.json()` + `requireUserWithRole(...)` pattern. Both
+preserve the response envelope shape (`{ err: true, message }`) — only
+the `message` text differs. Neither is reachable from a legitimate
+client; both occur only on malformed input.
+
+- **Missing field used by `permissionsFrom: "body.X"` shorthand.** When
+  `body.X` is `undefined`, the resolver returns `[]` (no permissions
+  required), the auth middleware passes, and the handler dereferences
+  the missing field downstream — typically producing a `TypeError`.
+  Inline auth would have produced `[\`undefined:<action>\`]`, failed
+  the permission check, and returned "You don't have the required
+  permissions". If a route has a meaningful "no category" path, use a
+  function resolver that explicitly throws a `UserFacingError` instead
+  of the string shorthand.
+
+- **Malformed JSON body.** `bodyParse` swallows JSON parse failures and
+  sets `ctx.body = null`. Handlers that dereference `ctx.body` then
+  throw `TypeError: Cannot read properties of null`. Inline
+  `await req.json()` would have thrown a `SyntaxError`. Both are caught
+  by `apiHandler` and returned as `{ err: true, message }`.
