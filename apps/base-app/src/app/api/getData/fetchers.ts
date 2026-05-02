@@ -69,6 +69,8 @@ export interface ResolvedContext {
     visibilityConfig: any;
     filterQuery: Record<string, any>;
     sortObject: Record<string, any>;
+    limit: number | undefined;
+    skip: number | undefined;
 }
 
 export function resolveContext(
@@ -107,10 +109,9 @@ export function resolveContext(
     );
 
     const upcomingConfig = resolveUpcomingConfig(cfgForCat, category);
-    let { filterQuery, sortObject } = parseFiltersAndSort(
-        filters,
-        upcomingConfig,
-    );
+    const parsed = parseFiltersAndSort(filters, upcomingConfig);
+    const { sortObject, limit, skip } = parsed;
+    let filterQuery = parsed.filterQuery;
 
     // ============================================
     // Layer 5: Data Scope Enforcement
@@ -134,6 +135,8 @@ export function resolveContext(
         visibilityConfig,
         filterQuery,
         sortObject,
+        limit,
+        skip,
     };
 }
 
@@ -153,6 +156,8 @@ export interface FetchDataParams {
     sortObject: Record<string, any>;
     visibilityContext: VisibilityContext | undefined;
     visibilityConfig: any;
+    limit: number | undefined;
+    skip: number | undefined;
 }
 
 export type DataFetcher = (params: FetchDataParams) => Promise<any>;
@@ -182,6 +187,8 @@ async function fetchSubscriptions(params: FetchDataParams) {
         visibilityContext,
         visibilityConfig,
         sortObject,
+        limit,
+        skip,
     } = params;
     const finalData = JSON.parse(filters);
     const userOrOwner =
@@ -197,6 +204,8 @@ async function fetchSubscriptions(params: FetchDataParams) {
         visibilityContext,
         visibilityConfig,
         sort: sortObject,
+        limit,
+        skip,
     });
 }
 
@@ -211,6 +220,8 @@ async function fetchCheckoutSessions(params: FetchDataParams) {
         visibilityContext,
         visibilityConfig,
         sortObject,
+        limit,
+        skip,
     } = params;
     const finalData = JSON.parse(filters);
     const userOrOwner =
@@ -226,11 +237,14 @@ async function fetchCheckoutSessions(params: FetchDataParams) {
         visibilityContext,
         visibilityConfig,
         sort: sortObject,
+        limit,
+        skip,
     });
 }
 
 async function fetchFileSystem(params: FetchDataParams) {
-    const { filters, activeTenantId, data, select, userTenant } = params;
+    const { filters, activeTenantId, data, select, userTenant, limit, skip } =
+        params;
     const finalData = filters ? JSON.parse(filters) : {};
     const { parentCategory, parentItemId, ...otherFilters } = finalData;
 
@@ -242,6 +256,8 @@ async function fetchFileSystem(params: FetchDataParams) {
             activeTenantId,
             select,
             userTenant,
+            limit,
+            skip,
         });
     }
 
@@ -254,6 +270,8 @@ async function fetchFileSystem(params: FetchDataParams) {
         },
         models: basicModels,
         select,
+        limit,
+        skip,
     });
 }
 
@@ -268,6 +286,8 @@ async function fetchFileSystemWithParent({
     activeTenantId,
     select,
     userTenant,
+    limit,
+    skip,
 }: {
     parentCategory: string;
     parentItemId: string;
@@ -275,6 +295,8 @@ async function fetchFileSystemWithParent({
     activeTenantId: string;
     select: string;
     userTenant: any;
+    limit: number | undefined;
+    skip: number | undefined;
 }) {
     try {
         // Step 1: Check if parent item exists
@@ -313,6 +335,8 @@ async function fetchFileSystemWithParent({
             },
             models: basicModels,
             select,
+            limit,
+            skip,
         });
     } catch (error) {
         console.error("FileSystem access check error:", error);
@@ -331,6 +355,8 @@ async function fetchDefault(params: FetchDataParams) {
         visibilityContext,
         visibilityConfig,
         sortObject,
+        limit,
+        skip,
     } = params;
 
     const baseFilter = {
@@ -360,6 +386,8 @@ async function fetchDefault(params: FetchDataParams) {
         visibilityConfig,
         categoryConfig: cfgForCat,
         sort: sortObject,
+        limit,
+        skip,
     });
 }
 
@@ -495,6 +523,8 @@ export async function fetchCategoryData(
         sortObject: ctx.sortObject,
         visibilityContext: ctx.visibilityContext,
         visibilityConfig: ctx.visibilityConfig,
+        limit: ctx.limit,
+        skip: ctx.skip,
     });
 
     dataFromDb = await applyArrayFiltering(
