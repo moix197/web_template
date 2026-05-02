@@ -38,6 +38,21 @@ export interface ComposeMiddlewareArgs {
     dispatch: (req: Request) => Promise<Response>;
     /** Per-route config. Omit or pass `{}` for zero-behavior-change. */
     routeConfig?: RouteConfig;
+    /**
+     * Configured modules supplied by the host app, appended in
+     * registration order after the built-ins (`requestId`, `bodyParse`).
+     *
+     * `next-server` cannot import concrete modules like `authMiddleware`
+     * (that would invert the package dependency — auth lives in
+     * `@moix197/auth`, not in this package). Instead, the host app
+     * (`customApiHandler`) decides which configured modules to attach
+     * based on `routeConfig` keys and passes them here.
+     *
+     * Each module's `cfg` is looked up by its `name` against
+     * `routeConfig` (e.g. an `authMiddleware` named `"auth"` reads its
+     * config from `routeConfig.auth`).
+     */
+    extraModules?: MiddlewareModule<any>[];
 }
 
 /**
@@ -49,6 +64,7 @@ export interface ComposeMiddlewareArgs {
 export function composeMiddleware({
     dispatch,
     routeConfig,
+    extraModules,
 }: ComposeMiddlewareArgs): (req: Request) => Promise<Response> {
     return async (req: Request) => {
         // Kill switch — bypass the framework entirely. Even when a
@@ -59,7 +75,7 @@ export function composeMiddleware({
             return dispatch(req);
         }
 
-        const modules = buildModuleList(routeConfig);
+        const modules = buildModuleList(routeConfig, extraModules);
 
         // Default zero-behavior-change path: no `routeConfig` keys
         // populated → no modules → no ALS scope, no chain runner.
@@ -122,14 +138,25 @@ export function composeMiddleware({
  * the runner is then bypassed entirely, preserving exact pre-framework
  * behavior for un-migrated routes.
  *
- * Returns `[requestId, bodyParse, ...configured]` otherwise. The two
+ * Returns `[requestId, bodyParse, ...extraModules]` otherwise. The two
  * built-ins are prepended so every routed-via-framework request gets a
- * request id and a parsed body. Configured modules are appended in a
- * canonical order (auth → rateLimit → usageLimit → audit → observability)
- * — Phase 3 ships only the built-ins; the configured slots become live
- * as their modules land in later phases.
+ * request id and a parsed body. Host-app-supplied configured modules
+ * (`extraModules`) are appended in caller-registration order, which by
+ * convention follows the canonical sequence:
+ * auth → rateLimit → usageLimit → audit → observability.
+ *
+ * Activation rule (preserved from Phase 3): the chain runs whenever any
+ * `routeConfig` key is populated, regardless of whether a module is
+ * registered for it. This means a `routeConfig` with only future-Phase
+ * keys (e.g. `rateLimit` before its module ships) still gets
+ * `requestId`/`bodyParse` — but no behavior past those built-ins. The
+ * trade-off keeps the existing Phase 3 contract stable while letting
+ * downstream phases register their modules incrementally.
  */
-function buildModuleList(routeConfig?: RouteConfig): MiddlewareModule<any>[] {
+function buildModuleList(
+    routeConfig?: RouteConfig,
+    extraModules?: MiddlewareModule<any>[]
+): MiddlewareModule<any>[] {
     if (!routeConfig) return [];
 
     const hasConfiguredModule =
@@ -141,13 +168,7 @@ function buildModuleList(routeConfig?: RouteConfig): MiddlewareModule<any>[] {
 
     if (!hasConfiguredModule) return [];
 
-    return [requestId, bodyParse];
-    // Phase 4+: append additional modules here as they ship, e.g.:
-    //   if (routeConfig.auth)        modules.push(authMiddleware);
-    //   if (routeConfig.rateLimit)   modules.push(rateLimitMiddleware);
-    //   if (routeConfig.usageLimit)  modules.push(usageLimitMiddleware);
-    //   if (routeConfig.audit)       modules.push(auditMiddleware);
-    //   if (routeConfig.observability) modules.push(observabilityMiddleware);
+    return [requestId, bodyParse, ...(extraModules ?? [])];
 }
 
 /**

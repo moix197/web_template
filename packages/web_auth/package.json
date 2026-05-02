@@ -5,7 +5,7 @@
     "description": "Authentication package for different projects",
     "main": "index.ts",
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "test": "vitest run"
     },
     "author": "",
     "publishConfig": {
@@ -19,6 +19,10 @@
         "react": "*",
         "react-dom": "*",
         "@moix197/base-ui": "*",
+        "@moix197/next-server": "*",
         "next-auth": "5.0.0-beta.30"
+    },
+    "devDependencies": {
+        "vitest": "^4.0.18"
     }
 }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { composeMiddleware } from "../middleware/compose";
 import { tryGetRequestContext } from "../middleware/context";
-import type { RouteConfig } from "../middleware/types";
+import type { MiddlewareModule, RouteConfig } from "../middleware/types";
 
 function makeRequest(
     url = "https://example.com/api/test",
@@ -235,6 +235,98 @@ describe("composeMiddleware — error envelope on chain throws", () => {
         });
         await wrapped(makeRequest());
         expect(dispatch).toHaveBeenCalledOnce();
+    });
+});
+
+describe("composeMiddleware — before-hook throws (Phase 3 carryover M-1)", () => {
+    /**
+     * Phase 3's review (finding M-1) deferred this test to Phase 4
+     * because no real `before`-thrower existed yet. The arrival of
+     * `authMiddleware` (and any future module that rejects in `before`)
+     * makes this path live in production. The assertions cover the
+     * three guarantees of the auth-rejection contract:
+     *
+     *   (a) `dispatch` is never called when an `extraModules` entry's
+     *       `before` rejects — the auth check must short-circuit the
+     *       chain before any business logic runs.
+     *   (b) The error envelope is built from `resolveErrorStatus`
+     *       applied to the actual rejection (not the dispatch's value).
+     *   (c) `X-Request-Id` is still stamped via the `_capture` fallback
+     *       path — the runner's `after` pass does not run on a
+     *       `before`-throw, so the normal `requestId.after` path is
+     *       skipped. The capture module must observe the ctx mutation
+     *       made by `requestId.before` even when a later module throws.
+     */
+    function makeRejectingModule(message: string): MiddlewareModule {
+        return {
+            name: "authStub",
+            async before() {
+                throw new Error(message);
+            },
+        };
+    }
+
+    it("never calls dispatch when an extraModules.before rejects", async () => {
+        const dispatch = vi.fn(async (_req: Request) => {
+            return new Response("{}");
+        });
+        const wrapped = composeMiddleware({
+            dispatch,
+            routeConfig: { auth: { action: "create" } },
+            extraModules: [makeRejectingModule("unauthorized")],
+        });
+
+        await wrapped(makeRequest());
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("returns an error envelope built from the rejection", async () => {
+        const dispatch = dispatchStub();
+        const wrapped = composeMiddleware({
+            dispatch,
+            routeConfig: { auth: { action: "create" } },
+            extraModules: [makeRejectingModule("forbidden")],
+        });
+
+        const res = await wrapped(makeRequest());
+        expect(res.status).toBe(500);
+        const json = await res.json();
+        expect(json).toMatchObject({ err: true });
+        expect(typeof json.message).toBe("string");
+    });
+
+    it("stamps X-Request-Id on the envelope via the _capture fallback path", async () => {
+        // Strengthened (review fix M-2): rather than asserting any
+        // UUID-shaped header (which would also pass via the
+        // `crypto.randomUUID()` fallback in compose.ts:123), this test
+        // captures the `ctx.requestId` value INSIDE the rejecting
+        // module's `before` — which runs after `_capture.before` and
+        // after `requestId.before` mutates `ctx.requestId`. Asserting
+        // header value equality with the captured id proves both:
+        //   (a) `_capture` precedes `requestId` in registration order
+        //       so the captured ctx reference observes the mutation,
+        //   (b) the before-throw envelope path picks up that captured
+        //       value (not the `crypto.randomUUID()` fallback).
+        let observedId: string | undefined;
+        const observingRejecter: MiddlewareModule = {
+            name: "authStub",
+            async before(ctx) {
+                observedId = ctx.requestId;
+                throw new Error("unauthenticated");
+            },
+        };
+        const dispatch = dispatchStub();
+        const wrapped = composeMiddleware({
+            dispatch,
+            routeConfig: { auth: { action: "create" } },
+            extraModules: [observingRejecter],
+        });
+
+        const res = await wrapped(makeRequest());
+        expect(observedId).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+        );
+        expect(res.headers.get("X-Request-Id")).toBe(observedId);
     });
 });
 
