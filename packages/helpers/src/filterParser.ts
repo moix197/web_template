@@ -7,6 +7,20 @@ import { buildDateWindowFilter } from "./buildDateWindowFilter";
 export interface ParsedFiltersAndSort {
     filterQuery: Record<string, any>;
     sortObject: Record<string, 1 | -1>;
+    /**
+     * Page size extracted from the reserved `_limit` token.
+     * `undefined` when the token is absent, `NaN`, `<= 0`, or otherwise invalid.
+     * Stripped from `filterQuery` so it never reaches Mongo as a raw field.
+     */
+    limit?: number;
+    /**
+     * Page offset extracted from the reserved `_offset` token.
+     * `undefined` when the token is absent, `NaN`, negative, or otherwise invalid.
+     * `0` is valid and means "first page" — preserved verbatim so callers know
+     * the page position even though the DB layer treats it as a no-op.
+     * Stripped from `filterQuery` so it never reaches Mongo as a raw field.
+     */
+    skip?: number;
 }
 
 /**
@@ -82,6 +96,10 @@ export function resolveUpcomingConfig(
  * - `_sort`, `_order` — sort configuration
  * - `_fieldTypes` — type metadata
  * - `_dateFilter` — `"upcoming"` / `"past"` window selector (see `upcomingConfig`)
+ * - `_limit`, `_offset` — URL-driven pagination; surfaced as `limit` / `skip`
+ *   on the return value. Coercion: `_limit` must parse to an integer `> 0`
+ *   (otherwise `undefined`); `_offset` must parse to an integer `>= 0`
+ *   (otherwise `undefined` — `0` is a valid first-page marker).
  *
  * @param filtersParam - JSON string from URL query parameters
  * @param upcomingConfig - Optional category opt-in for the `_dateFilter` token.
@@ -119,6 +137,8 @@ export function parseFiltersAndSort(
 ): ParsedFiltersAndSort {
     const filterQuery: Record<string, any> = {};
     const sortObject: Record<string, 1 | -1> = {};
+    let limit: number | undefined;
+    let skip: number | undefined;
 
     if (!filtersParam) {
         return { filterQuery, sortObject };
@@ -142,6 +162,25 @@ export function parseFiltersAndSort(
             sortObject[sortField] = sortOrder === "desc" ? -1 : 1;
         }
 
+        // Extract pagination tokens (_limit and _offset). Coerce via parseInt
+        // (string or number input both work — parseInt stringifies its arg).
+        // Invalid / out-of-range values fall through as undefined so the DB
+        // layer's no-op guard treats the call as un-paginated.
+        const limitRaw = parsedFilters._limit;
+        if (limitRaw !== undefined) {
+            const parsedLimit = parseInt(limitRaw, 10);
+            if (!Number.isNaN(parsedLimit) && parsedLimit > 0) {
+                limit = parsedLimit;
+            }
+        }
+        const offsetRaw = parsedFilters._offset;
+        if (offsetRaw !== undefined) {
+            const parsedOffset = parseInt(offsetRaw, 10);
+            if (!Number.isNaN(parsedOffset) && parsedOffset >= 0) {
+                skip = parsedOffset;
+            }
+        }
+
         // Extract _dateFilter token. Always strip it from the resulting query;
         // only act when the value strictly equals "upcoming" or "past".
         const dateFilterRaw = parsedFilters._dateFilter;
@@ -157,7 +196,9 @@ export function parseFiltersAndSort(
                 key === "_sort" ||
                 key === "_order" ||
                 key === "_fieldTypes" ||
-                key === "_dateFilter"
+                key === "_dateFilter" ||
+                key === "_limit" ||
+                key === "_offset"
             )
                 return;
 
@@ -239,7 +280,7 @@ export function parseFiltersAndSort(
         console.warn("Invalid filters format:", e);
     }
 
-    return { filterQuery, sortObject };
+    return { filterQuery, sortObject, limit, skip };
 }
 
 /**
