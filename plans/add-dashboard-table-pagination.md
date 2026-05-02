@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-01
 **Branch:** feature/dashboard-table-pagination
-**Status:** not started
+**Status:** in progress — Phase 2 complete
 
 ## Context
 
@@ -109,17 +109,17 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
 - Neither field is ever forwarded to `filterQuery`.
 
 **Steps:**
-- [ ] Open `packages/helpers/src/filterParser.ts`.
-- [ ] Extend `ParsedFiltersAndSort` at lines 7–10 to include `limit?: number` and `skip?: number`.
-- [ ] After the `_sort`/`_order` extraction block (lines 135–136), add extraction for `_limit` and `_offset` from the raw filter object.
-- [ ] Apply coercion per the rules above.
-- [ ] Add `"_limit"` and `"_offset"` to the exclusion list at lines 156–161.
-- [ ] Add `limit` and `skip` to the return statement.
-- [ ] Run `pnpm tsc --noEmit` inside `packages/helpers` to confirm no type errors.
-- [ ] Confirm all existing callers of `parseFiltersAndSort` compile without change (they destructure only what they use; new fields are additive).
+- [x] Open `packages/helpers/src/filterParser.ts`.
+- [x] Extend `ParsedFiltersAndSort` at lines 7–10 to include `limit?: number` and `skip?: number`.
+- [x] After the `_sort`/`_order` extraction block (lines 135–136), add extraction for `_limit` and `_offset` from the raw filter object.
+- [x] Apply coercion per the rules above.
+- [x] Add `"_limit"` and `"_offset"` to the exclusion list at lines 156–161.
+- [x] Add `limit` and `skip` to the return statement.
+- [x] Run `pnpm tsc --noEmit` inside `packages/helpers` to confirm no type errors. *(Note: same as Phase 1 — `packages/helpers` has no local tsconfig; ran `npx tsc --noEmit` from `apps/base-app`, the consuming app — exit 0.)*
+- [x] Confirm all existing callers of `parseFiltersAndSort` compile without change (they destructure only what they use; new fields are additive).
 
 **Verification:**
-- [ ] Write unit tests in `packages/helpers/src/__tests__/filterParser.pagination.test.ts`:
+- [x] Write unit tests in `packages/helpers/src/__tests__/filterParser.pagination.test.ts`:
   - `"_limit/_offset absent: limit and skip are undefined on result"` — no `_limit`/`_offset` in input → both undefined in output.
   - `"_limit=10: limit is 10, not present in filterQuery"` — assert `result.limit === 10` and `"_limit"` not in `result.filterQuery`.
   - `"_offset=20: skip is 20, not present in filterQuery"` — assert `result.skip === 20` and `"_offset"` not in `result.filterQuery`.
@@ -128,20 +128,23 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
   - `"_limit=abc: limit is undefined (NaN coercion)"`.
   - `"_offset=0: skip is 0 (valid first-page marker)"`.
   - `"_offset=-1: skip is undefined (negative coerced away)"`.
+  - `"_offset=xyz: skip is undefined (NaN coercion)"` *(added — symmetric with `_limit=abc`)*.
   - `"both _limit and _offset present: both returned and both stripped from filterQuery"`.
-  - `"existing _sort/_order/_dateFilter/_fieldTypes behavior unchanged"` — regression guard.
-- [ ] Run `pnpm vitest run` inside `packages/helpers` — all tests green.
+  - `"string-form _limit/_offset (URL params arrive as strings) coerce identically"` *(added — pins the parseInt-on-string contract for URL-shaped input)*.
+  - `"existing _sort/_order/_fieldTypes behavior unchanged when pagination tokens are absent"` — regression guard.
+  - `"existing _dateFilter behavior unchanged when pagination tokens are present"` *(added — second regression guard for the `_dateFilter` opt-in path)*.
+- [x] Run `pnpm vitest run` inside `packages/helpers` — all tests green. *(7 files, 189 tests passed, 13 new in `filterParser.pagination.test.ts`.)*
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: coercion edge cases, exclusion list completeness, return type extension)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Plan file updated to reflect any reviewer-driven changes
-- [ ] Documentation updated: add `_limit`/`_offset` token documentation to `packages/helpers/README.md` under the `parseFiltersAndSort` section
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(helpers): extract _limit/_offset as reserved tokens in parseFiltersAndSort`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: coercion edge cases, exclusion list completeness, return type extension)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — verdict: **approve** (clean, no nits, no blockers). One non-blocking stylistic question only: the early-return path at `filterParser.ts:143–145` omits `limit`/`skip` from the returned literal vs the main return at line 283 which lists all four fields. Reviewer explicitly noted "leaving as-is is also fine" — TS treats missing optional properties identically to `undefined` for consumer checks. No code changes required.
+- [x] Plan file updated to reflect any reviewer-driven changes *(no reviewer-driven changes — clean approve)*
+- [x] Documentation updated: add `_limit`/`_offset` token documentation to `packages/helpers/README.md` under the `parseFiltersAndSort` section
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `feat(helpers): extract _limit/_offset as reserved tokens in parseFiltersAndSort`
+- [x] Phase marked complete
 
 ---
 
