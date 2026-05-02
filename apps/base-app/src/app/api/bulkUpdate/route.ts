@@ -1,8 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { bulkUpdateDocuments } from "@moix197/db/utils/crud";
@@ -16,14 +15,15 @@ interface BulkUpdateRequestBody {
     activeTenant?: { _id?: string };
 }
 
-async function bulkUpdateDataRoute(req: Request): Promise<any> {
-    const body = (await req.json()) as BulkUpdateRequestBody;
+async function bulkUpdateDataRoute(): Promise<any> {
+    const ctx = getRequestContext();
+    const body = ctx.body as BulkUpdateRequestBody;
+    const { userToken, userTenant } = ctx;
 
     if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
         throw new UserFacingError("Invalid request: 'ids' must be a non-empty array");
     }
 
-    const { userTenant, userToken } = await resolveAuth(req, body);
     const { cfgForCat, validatedValues, model } = resolveContext(body, userToken, userTenant);
     const result = await runBulkUpdateLifecycle({ body, userTenant, validatedValues, model });
 
@@ -32,18 +32,6 @@ async function bulkUpdateDataRoute(req: Request): Promise<any> {
         modifiedCount: result.modifiedCount,
         matchedCount: result.matchedCount,
     };
-}
-
-async function resolveAuth(req: Request, body: BulkUpdateRequestBody) {
-    return requireUserWithRole({
-        req,
-        action: "update",
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: [`${body.category}:update`],
-        category: "userTenants",
-        data: { tenantId: body?.activeTenant?._id },
-        populate: { path: "tenantId" },
-    });
 }
 
 function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant: any) {
@@ -111,4 +99,15 @@ async function runBulkUpdateLifecycle({
     return result;
 }
 
-export const POST = apiHandler({ POST: bulkUpdateDataRoute });
+export const POST = apiHandler(
+    { POST: bulkUpdateDataRoute },
+    {
+        auth: {
+            action: "update",
+            systemRoles: ["owner", "user"],
+            permissionsFrom: "body.category",
+            tenantIdFrom: (ctx) =>
+                (ctx.body as BulkUpdateRequestBody | null)?.activeTenant?._id,
+        },
+    },
+);

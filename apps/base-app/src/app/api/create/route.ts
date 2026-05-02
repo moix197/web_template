@@ -331,7 +331,6 @@ export const POST = apiHandler(
     auth: {
       action: "create",
       systemRoles: ["owner", "user", "viewer"],
-      populate: { path: "tenantId" },
       tenantIdFrom: (ctx) => {
         const b = ctx.body as CreateRequestBody | null;
         return (

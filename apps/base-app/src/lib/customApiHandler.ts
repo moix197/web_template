@@ -102,6 +102,13 @@ function withCtxArity(handlers: Handlers): {
  * as an opaque "missing system permissions" error. Failing loud at
  * the wiring boundary turns deployment misconfig into an obvious
  * startup failure on the first auth-protected request.
+ *
+ * Why inject `models: basicModels` unconditionally: legacy routes
+ * (e.g. /api/update) historically omitted `models` from
+ * `requireUserWithRole` and relied on the package-level
+ * `config.basicModels` default wired by `setupAuth`. Both paths must
+ * resolve to the same registry — never inject a different `models`
+ * here, or membership checks for those routes will silently diverge.
  */
 function withAuthDefaults(auth: AuthConfig): AuthConfig {
     const envSecret = process.env.NEXTAUTH_SECRET;
