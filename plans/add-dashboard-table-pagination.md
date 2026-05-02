@@ -1,0 +1,573 @@
+# Plan: Dashboard Table Pagination via Reserved `_limit`/`_offset` Tokens
+
+**Created:** 2026-05-01
+**Branch:** feature/dashboard-table-pagination
+**Status:** not started
+
+## Context
+
+Dashboard category tables currently fetch the entire tenant-scoped collection on every load. There is no `limit` or `skip` anywhere in the stack — confirmed across `findDocuments`, `getDataFromDb`, `/api/getData`, and `useDashboardData`. As categories grow into the hundreds of records, this wastes bandwidth and slows every render cycle.
+
+The fix is intentionally minimal: `_limit` and `_offset` are treated as reserved filter tokens, exactly like the existing `_dateFilter`, `_sort`, and `_order` tokens. The existing pipeline already plumbs reserved tokens from URL params → `filtersWithSorting` → `useDashboardData` → API → `parseFiltersAndSort` → `getDataFromDb`, with zero hook contract change and automatic cache partitioning via `buildCacheKey`. Adding `_limit`/`_offset` rides those exact rails. No new metadata envelope, no `countDocuments`, no new hook signatures, no new components. `hasMore` is derived client-side via length inference: `displayData.length < pageSize` implies there are no further pages. The one edge case (total items is an exact multiple of `pageSize`) produces a single wasted round-trip that returns an empty array, triggering an automatic snap-back — acceptable and far cheaper than a `countDocuments` per request.
+
+## Risk: medium
+
+This plan touches four distinct layers: the DB utility, the helpers filter parser, two API surface areas, and the category page UI. Each individual change is small and additive — no existing call sites are broken, no API contracts are altered, and the hook layer is completely untouched. Risk is elevated to medium rather than low because a mistake in `findDocuments` (e.g., emitting `.skip(0)` or `.limit(undefined)` on the no-arg path) would silently alter query behavior for every existing call site in the platform. The pilot-category gate in Phase 6 mitigates production exposure: pagination is opt-in via `itemsTable.pageSize` in config, and the index-check requirement prevents trading payload bloat for full-collection scans.
+
+## Dependencies & Risks
+
+- **Index requirement**: every pilot category MUST have a compound index on `tenantId` + the default sort field before `pageSize` is added to its config. Querying with `skip` on an unindexed collection is slower than no pagination at all.
+- **Exact-multiple edge case**: when the total document count is an exact multiple of `pageSize`, the final page will show `pageSize` items and `hasMore` will be `true`. The user clicks Next, receives an empty array, and snaps back one page. Known and accepted UX trade-off.
+- **`_offset` reset discipline**: every handler that changes filters, sort, or date range must reset `_offset` to `0`. Missing a reset causes the user to land mid-collection after a filter change.
+- **`initialLimit` orthogonality**: `itemsTable.initialLimit` is the existing `TableHover` client-side slice size and is unrelated to URL-driven pagination. These must not be conflated.
+- **Reserved token exclusion list**: `_limit` and `_offset` must be added to the URL-sync effect exclusion list in `page.tsx` (lines 277–278) or they will be treated as user-facing filter state and written back into URL params incorrectly.
+- **`getAssignedItems` parity**: the `getAssignedItems` route uses the same `parseFiltersAndSort` → `getDataFromDb` path and must receive the same forwarding changes as `getData/fetchers.ts`.
+
+---
+
+## Phases
+
+### Phase 0: Create worktree
+
+**Risk:** none
+**Success criteria:** worktree exists at the correct path, branch `feature/dashboard-table-pagination` is checked out, and the dev server starts cleanly inside it.
+
+**Steps:**
+- [ ] Invoke the `git-wt` skill: `git-wt create feature/dashboard-table-pagination --from develop --local`
+- [ ] Confirm the worktree directory is created and the branch is tracking `develop`
+- [ ] Verify the dev server starts inside the worktree without errors before touching any code
+
+**Phase review:**
+- [ ] All Steps checkboxes ticked
+- [ ] Orchestrator approval before proceeding to Phase 1
+- [ ] Phase marked complete
+
+---
+
+### Phase 1: DB layer (`@moix197/db`)
+
+**Risk:** low
+**Success criteria:** `findDocuments` accepts optional `limit` and `skip`; when both are absent the Mongoose chain is byte-identical to the current chain (no `.skip(0)`, no `.limit(undefined)` appended); when provided they are appended in the correct order (`.skip` before `.limit`); existing call sites compile with zero changes; unit tests pass.
+
+**Commit message:** `feat(db): add optional limit/skip to findDocuments and getDataFromDb`
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/db/utils/crud.ts` | Extend `findDocuments` props to accept `limit?: number` and `skip?: number`. Append `.skip(skip)` then `.limit(limit)` to the chain only when each value is defined and greater than zero. Guard must be `value !== undefined && value > 0` — not a falsy check — so `skip: 0` (first page) is correctly treated as a no-op. |
+| modify | `packages/db/server/crud.ts` | Extend `GetDataFromDbProps` (lines 19–31) with `limit?: number` and `skip?: number`. Forward both from `getDataFromDb` into the `findDocuments` call at line 119. |
+
+**Steps:**
+- [ ] Open `packages/db/utils/crud.ts`. Locate the `findDocuments` function signature (lines 64–78) and its Mongoose chain (lines 72–77).
+- [ ] Add `limit?: number` and `skip?: number` to the props type or destructured params.
+- [ ] Append conditional chain calls: `if (skip !== undefined && skip > 0) query = query.skip(skip); if (limit !== undefined && limit > 0) query = query.limit(limit);` — using intermediate variable to preserve chain readability.
+- [ ] Confirm by inspection that a call with no `limit`/`skip` arguments produces the same chain as today: `.find(query).sort(sort).select(select).populate(populate).lean()` with no additional chained calls.
+- [ ] Open `packages/db/server/crud.ts`. Locate `GetDataFromDbProps` (lines 19–31) and add `limit?: number` and `skip?: number`.
+- [ ] In `getDataFromDb` at line 119, forward `limit` and `skip` into the `findDocuments` call.
+- [ ] Run `pnpm tsc --noEmit` inside `packages/db` to confirm no type errors.
+
+**Verification:**
+- [ ] Write unit tests in `packages/db/src/__tests__/findDocuments.pagination.test.ts`:
+  - `"no-arg call produces identical chain (no skip/limit appended)"` — spy on the Mongoose query object and assert `.skip` and `.limit` were never called.
+  - `"limit only: chain includes .limit(N), no .skip"` — assert `.limit` called with correct value, `.skip` not called.
+  - `"skip only: chain includes .skip(N), no .limit"` — assert `.skip` called with correct value, `.limit` not called.
+  - `"skip + limit: .skip called before .limit"` — assert both called, in order.
+  - `"skip:0 is treated as no-op (not forwarded to chain)"` — assert `.skip` not called when `skip === 0`.
+  - `"limit:0 is treated as no-op (not forwarded to chain)"` — assert `.limit` not called when `limit === 0`.
+- [ ] Run `pnpm vitest run` inside `packages/db` — all tests green.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: chain order correctness, no-arg byte-identity guarantee, `skip:0` no-op guard)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to reflect any reviewer-driven changes
+- [ ] Documentation updated: add `limit` and `skip` params to the `findDocuments` and `getDataFromDb` entries in `packages/db/README.md`
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(db): add optional limit/skip to findDocuments and getDataFromDb`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: Helpers layer (`@moix197/helpers`)
+
+**Risk:** low
+**Success criteria:** `parseFiltersAndSort` extracts `_limit` and `_offset` from the raw filter blob, strips them from the `filterQuery` forwarded to Mongo, coerces them to safe integers, returns them as typed fields on `ParsedFiltersAndSort`; all existing callers compile without changes; unit tests pass.
+
+**Commit message:** `feat(helpers): extract _limit/_offset as reserved tokens in parseFiltersAndSort`
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/filterParser.ts` | Extend `ParsedFiltersAndSort` return type (lines 7–10) with `limit?: number` and `skip?: number`. In the body, extract `_limit` and `_offset` from the filter blob alongside `_sort`/`_order` (after lines 135–136). Add `"_limit"` and `"_offset"` to the exclusion list (lines 156–161) so they are stripped from `filterQuery`. Apply coercion rules below. |
+
+**Coercion rules (non-negotiable):**
+- `_limit`: `parseInt(raw, 10)` → if `NaN` or `<= 0` → `undefined`; otherwise the parsed integer.
+- `_offset`: `parseInt(raw, 10)` → if `NaN` or `< 0` → `undefined`; `0` is valid (first page; no-op at DB layer per Phase 1 guard, but returned as `0` so callers know the page position).
+- Neither field is ever forwarded to `filterQuery`.
+
+**Steps:**
+- [ ] Open `packages/helpers/src/filterParser.ts`.
+- [ ] Extend `ParsedFiltersAndSort` at lines 7–10 to include `limit?: number` and `skip?: number`.
+- [ ] After the `_sort`/`_order` extraction block (lines 135–136), add extraction for `_limit` and `_offset` from the raw filter object.
+- [ ] Apply coercion per the rules above.
+- [ ] Add `"_limit"` and `"_offset"` to the exclusion list at lines 156–161.
+- [ ] Add `limit` and `skip` to the return statement.
+- [ ] Run `pnpm tsc --noEmit` inside `packages/helpers` to confirm no type errors.
+- [ ] Confirm all existing callers of `parseFiltersAndSort` compile without change (they destructure only what they use; new fields are additive).
+
+**Verification:**
+- [ ] Write unit tests in `packages/helpers/src/__tests__/filterParser.pagination.test.ts`:
+  - `"_limit/_offset absent: limit and skip are undefined on result"` — no `_limit`/`_offset` in input → both undefined in output.
+  - `"_limit=10: limit is 10, not present in filterQuery"` — assert `result.limit === 10` and `"_limit"` not in `result.filterQuery`.
+  - `"_offset=20: skip is 20, not present in filterQuery"` — assert `result.skip === 20` and `"_offset"` not in `result.filterQuery`.
+  - `"_limit=0: limit is undefined (coerced away)"`.
+  - `"_limit=-5: limit is undefined (coerced away)"`.
+  - `"_limit=abc: limit is undefined (NaN coercion)"`.
+  - `"_offset=0: skip is 0 (valid first-page marker)"`.
+  - `"_offset=-1: skip is undefined (negative coerced away)"`.
+  - `"both _limit and _offset present: both returned and both stripped from filterQuery"`.
+  - `"existing _sort/_order/_dateFilter/_fieldTypes behavior unchanged"` — regression guard.
+- [ ] Run `pnpm vitest run` inside `packages/helpers` — all tests green.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: coercion edge cases, exclusion list completeness, return type extension)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to reflect any reviewer-driven changes
+- [ ] Documentation updated: add `_limit`/`_offset` token documentation to `packages/helpers/README.md` under the `parseFiltersAndSort` section
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(helpers): extract _limit/_offset as reserved tokens in parseFiltersAndSort`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: API layer (`getData` fetchers + `getAssignedItems`)
+
+**Risk:** low
+**Success criteria:** every fetcher in `getData/fetchers.ts` and the `getAssignedItems` route forward `limit` and `skip` from `parseFiltersAndSort` into their `getDataFromDb` calls; no new try/catch blocks introduced; `apiHandler` throw pattern preserved; existing call sites without `_limit`/`_offset` in the URL are unaffected.
+
+**Commit message:** `feat(api): forward limit/skip from parseFiltersAndSort into getDataFromDb`
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/api/getData/fetchers.ts` | Destructure `limit` and `skip` from the `parseFiltersAndSort` result in `resolveContext` (lines 110–113). Forward both into every `getDataFromDb` call: `fetchSubscriptions` (line 191), `fetchCheckoutSessions` (line 220), `fetchFileSystem` (line 248), `fetchFileSystemWithParent` (line 306), `fetchDefault` (line 353). |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Destructure `limit` and `skip` from the `parseFiltersAndSort` result (lines 84–87). Forward both into the `getDataFromDb` call at line 191. |
+
+**Steps:**
+- [ ] Open `apps/base-app/src/app/api/getData/fetchers.ts`.
+- [ ] In `resolveContext`, locate the `parseFiltersAndSort` call (lines 110–113). Add `limit` and `skip` to the destructured result.
+- [ ] Locate `fetchSubscriptions` at line 191. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [ ] Locate `fetchCheckoutSessions` at line 220. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [ ] Locate `fetchFileSystem` at line 248. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [ ] Locate `fetchFileSystemWithParent` at line 306. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [ ] Locate `fetchDefault` at line 353. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [ ] Open `apps/base-app/src/app/api/getAssignedItems/route.ts`.
+- [ ] Locate `parseFiltersAndSort` at lines 84–87. Add `limit` and `skip` to the destructured result.
+- [ ] Locate `getDataFromDb` at line 191. Add `limit` and `skip` to the call object.
+- [ ] Confirm no `try/catch` blocks have been added and all error paths still `throw new Error(...)` per the `apiHandler` invariant.
+- [ ] Run `pnpm tsc --noEmit` across the `apps/base-app` package to confirm no type errors.
+- [ ] Verify by local test request: call `/api/getData?category=someCategory` without `_limit`/`_offset` in the URL — response is identical to pre-change behavior (no `limit`/`skip` forwarded to DB, full collection returned).
+
+**Verification:**
+- [ ] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=0` — confirm only 5 documents returned.
+- [ ] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=5` — confirm next 5 documents returned (different set).
+- [ ] Confirm `tenantId` is still present in all `getDataFromDb` filter objects (not stripped by the reserved token exclusion).
+- [ ] Confirm `_limit` and `_offset` do NOT appear in the Mongo `filterQuery` (verified via DB query log or test double).
+
+**Test coverage rationale:**
+This phase has no automated tests because per CLAUDE.md, "Tests currently exist only in `packages/`, not in `apps/`" — and these two routes live in `apps/base-app/`. CLAUDE.md flags `tests/integration/` (real-DB integration tests) as deferred future work, not yet implemented. Forwarding correctness is covered by:
+- Phase 1 unit tests proving `findDocuments` honors `limit`/`skip` arguments.
+- Phase 2 unit tests proving `parseFiltersAndSort` extracts and strips the tokens correctly.
+- The two manual smoke tests above, exercising the full URL → DB path against a dev database.
+
+If `tests/integration/` is bootstrapped during or after this plan, the natural follow-up is an integration test that hits both endpoints with `_limit`/`_offset` in the URL and asserts the Mongo query receives the expected `skip`/`limit` and that `tenantId` remains in the filter. That work is **out of scope for this plan** but recorded here as the canonical follow-up.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: all five fetchers updated, `getAssignedItems` parity, no try/catch added, tenantId still in filter)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to reflect any reviewer-driven changes
+- [ ] Documentation updated: update `apps/base-app/README.md` to note that `_limit` and `_offset` are now recognized reserved query params in `/api/getData` and `/api/getAssignedItems`
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(api): forward limit/skip from parseFiltersAndSort into getDataFromDb`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: Pagination helpers + UI layer
+
+**Risk:** medium
+**Success criteria:** Pure pagination math (offset parsing, NaN/negative clamping, prev-offset arithmetic, hasMore inference) lives in `@moix197/helpers` and is fully unit-tested. The category page imports those helpers, renders Prev/Next controls only when `categoryConfig?.itemsTable?.pageSize` is truthy, tracks page state via `_offset` in URL params, resets offset to `0` on every filter/sort/date-range change, excludes `_limit`/`_offset` from the URL-sync effect, snaps back one page on empty response, uses `SolidButton` for all controls, and leaves the data-fetching hook untouched.
+
+**Commit message:** `feat(dashboard): URL-driven pagination — helpers package + prev/next UI controls`
+
+**Two-part rationale:**
+The page-level math (offset parsing, NaN handling, clamp-at-zero, snap-back arithmetic) has real edge cases (negative input, non-numeric input, exact-multiple boundary). Burying it inline in `page.tsx` makes it untestable per the project's `apps/`-has-no-test-infra constraint. Extracting the pure functions to `@moix197/helpers` (universal, safe in frontend and backend per CLAUDE.md) gives us proper unit-test coverage of the edge cases AND aligns with CLAUDE.md's "Small focused functions" rule. The UI consumes the helpers and stays declarative.
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/helpers/src/pagination.ts` | New file. Exports `parsePageOffset(raw: string \| null): number` (parses `_offset` URL param; NaN, negative, missing → `0`) and `previousOffset(currentOffset: number, pageSize: number): number` (returns `Math.max(0, currentOffset - pageSize)` for both Prev-button and snap-back logic). |
+| modify | `packages/helpers/src/index.ts` | Re-export the two new helpers so consumers can import from `@moix197/helpers`. |
+| create | `packages/helpers/src/__tests__/pagination.test.ts` | Unit tests covering every edge case enumerated below. |
+| modify | `packages/helpers/README.md` | Document the two new helpers under a new "Pagination" subsection. |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Five targeted edits described below. Imports `parsePageOffset` and `previousOffset` from `@moix197/helpers`. |
+
+**Part A — Pagination helpers (`packages/helpers/src/pagination.ts`):**
+
+Two pure functions:
+
+```ts
+export function parsePageOffset(raw: string | null): number {
+  if (raw === null) return 0;
+  const parsed = parseInt(raw, 10);
+  if (Number.isNaN(parsed) || parsed < 0) return 0;
+  return parsed;
+}
+
+export function previousOffset(currentOffset: number, pageSize: number): number {
+  return Math.max(0, currentOffset - pageSize);
+}
+```
+
+Test cases (in `packages/helpers/src/__tests__/pagination.test.ts`):
+
+- `"parsePageOffset: null → 0"`
+- `"parsePageOffset: '0' → 0"`
+- `"parsePageOffset: '25' → 25"`
+- `"parsePageOffset: '-5' → 0"` (negative coerced)
+- `"parsePageOffset: 'abc' → 0"` (NaN coerced)
+- `"parsePageOffset: '' → 0"` (empty string)
+- `"parsePageOffset: '25.7' → 25"` (parseInt truncates)
+- `"previousOffset: (0, 25) → 0"` (already at start, clamped)
+- `"previousOffset: (25, 25) → 0"`
+- `"previousOffset: (50, 25) → 25"`
+- `"previousOffset: (10, 25) → 0"` (clamp on underflow)
+- `"previousOffset: handles non-multiple positions"` (e.g., `(30, 25) → 5`)
+
+**Part B — The five page-level edits (in order):**
+
+**Edit 1 — derived page position from URL (consumes `parsePageOffset`):**
+`const currentOffset = parsePageOffset(searchParams.get("_offset"));`. This is **not** a `useState` — it is a derived value from the URL, exactly like `_sort` and `_order` are derived today.
+
+**Edit 2 — `filtersWithSorting` merge (lines 367–383):**
+When `categoryConfig?.itemsTable?.pageSize` is truthy, add `_limit: String(pageSize)` and `_offset: String(currentOffset)` to the `filtersWithSorting` object. When `pageSize` is falsy (no pagination configured), neither key is added and behavior is identical to today.
+
+**Edit 3 — offset reset in existing handlers:**
+- `handleSortChange` (lines 574–583): set `_offset` to `"0"` on the params before calling `replaceIfChanged` (reset on sort change).
+- `handleDateFilterChange` (lines 645–659): same — reset `_offset` to `"0"`.
+- `handleFiltersChange` (lines 526–558): at line 555, ensure the `params` object includes `_offset: "0"` (reset on any filter change).
+
+**Edit 4 — URL-sync effect exclusion (lines 266–326):**
+Add `"_limit"` and `"_offset"` to the exclusion list at lines 277–278 alongside the existing `view`, `dateFilter`, `_sort`, `_order` exclusions. Prevents the sync effect from treating pagination tokens as user-visible filter state.
+
+**Edit 5 — Prev/Next render (after `</TableHover>`, near line 952), consuming `previousOffset`:**
+Render only when `categoryConfig?.itemsTable?.pageSize` is truthy. Use `SolidButton` for both controls (CLAUDE.md invariant — never raw `<button>`). Use the existing `replaceIfChanged` URL-write helper that the rest of the page already uses.
+
+- Previous: `disabled={currentOffset === 0}`. On click, `replaceIfChanged(params with _offset = previousOffset(currentOffset, pageSize))`.
+- Next: `disabled={!hasMore}` where `hasMore = displayData.length === pageSize`. On click, `replaceIfChanged(params with _offset = currentOffset + pageSize)`.
+
+**Empty-response snap-back behavior:**
+Add a `useEffect` keyed on `displayData.length` and `currentOffset`: if `displayData.length === 0 && currentOffset > 0`, call `replaceIfChanged` with `_offset = previousOffset(currentOffset, pageSize)`. Handles the exact-multiple edge case without user intervention.
+
+**Steps:**
+
+*Helpers package first:*
+- [ ] Create `packages/helpers/src/pagination.ts` with `parsePageOffset` and `previousOffset`.
+- [ ] Add re-exports to `packages/helpers/src/index.ts`.
+- [ ] Write `packages/helpers/src/__tests__/pagination.test.ts` covering all 12 test cases enumerated above.
+- [ ] Run `pnpm vitest run` inside `packages/helpers` — all tests green.
+- [ ] Run `pnpm tsc --noEmit` inside `packages/helpers` — no type errors.
+
+*Then UI:*
+- [ ] Open `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`.
+- [ ] Add import: `import { parsePageOffset, previousOffset } from "@moix197/helpers";`.
+- [ ] Implement Edit 1: derive `currentOffset` via `parsePageOffset(searchParams.get("_offset"))`.
+- [ ] Implement Edit 2: extend `filtersWithSorting` merge to include `_limit`/`_offset` when `pageSize` is configured.
+- [ ] Implement Edit 3: reset `_offset: "0"` in `handleSortChange`, `handleDateFilterChange`, and `handleFiltersChange`.
+- [ ] Implement Edit 4: add `"_limit"` and `"_offset"` to the URL-sync effect exclusion list.
+- [ ] Implement Edit 5: add Prev/Next render block using `SolidButton`, consuming `previousOffset` for the Prev button click handler.
+- [ ] Add the empty-response snap-back `useEffect` (also consuming `previousOffset`).
+- [ ] Confirm `useDashboardData` call site is unchanged (hook invariant preserved).
+- [ ] Run `pnpm tsc --noEmit` inside `apps/base-app` — no type errors.
+- [ ] Run dev server and navigate to a category with `pageSize` configured (temporarily wire `pageSize: 5` into one config locally to smoke-test before Phase 5/6 land).
+
+**Verification:**
+
+*Automated (helpers package):*
+- [ ] All 12 test cases in `packages/helpers/src/__tests__/pagination.test.ts` pass.
+- [ ] `pnpm vitest run` across `packages/helpers` is green.
+
+*Manual (page UI — apps/ has no automated test infra per CLAUDE.md):*
+- [ ] Prev/Next buttons absent for categories without `itemsTable.pageSize`.
+- [ ] Prev/Next buttons appear for a category with `itemsTable.pageSize` set.
+- [ ] Previous button disabled on page 0 (offset 0).
+- [ ] Clicking Next advances offset by `pageSize`, URL updates, new data loads.
+- [ ] Clicking Previous decrements offset by `pageSize`, URL updates, previous data loads.
+- [ ] Changing sort resets offset to 0 and loads from the first page.
+- [ ] Changing a filter resets offset to 0 and loads from the first page.
+- [ ] Changing date range resets offset to 0 and loads from the first page.
+- [ ] Navigating directly to a URL with `_offset=N` loads the correct page.
+- [ ] Empty-response snap-back: manually craft a URL where `_offset` exceeds total items — confirm automatic snap-back occurs (this is the exact-multiple edge case in action).
+- [ ] `SolidButton` is used for both controls — no raw `<button>` elements (grep `page.tsx` for `<button` and confirm zero new occurrences).
+- [ ] `useDashboardData` is the only data-fetching path — grep for `fetch(` and confirm zero new occurrences.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] All 12 helper tests pass
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: helper purity / no DOM dependency, reset discipline in all three handlers, snap-back effect, SolidButton invariant, hook unchanged)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to reflect any reviewer-driven changes
+- [ ] Documentation updated: `packages/helpers/README.md` (new Pagination subsection) AND `apps/base-app/README.md` (URL-driven pagination behavior + `pageSize` config key)
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(dashboard): URL-driven pagination — helpers package + prev/next UI controls`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Config schema (`itemsTable.pageSize`)
+
+**Risk:** low
+**Success criteria:** `itemsTable.pageSize?: number` is a recognized optional field in the config schema; `validate_config` passes on a representative config after the schema edit; no existing configs are broken.
+
+**Commit message:** `feat(config): add optional pageSize to itemsTable schema`
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | Config schema type / `itemsTable` definition (location TBD via `get_config_api`) | Add `pageSize?: number` as an optional field to the `itemsTable` sub-object. |
+
+**Steps:**
+- [ ] Call `mcp__timioo__get_config_api { key: "itemsTable" }` to retrieve the authoritative `itemsTable` contract. Read the result carefully before touching any file.
+- [ ] Identify the TypeScript type definition file and the runtime validation object for `itemsTable` from the `get_config_api` response.
+- [ ] Add `pageSize?: number` to the `itemsTable` type definition.
+- [ ] Add `pageSize` to the runtime validation schema with type `number`, optional, minimum value `1`.
+- [ ] Do NOT add `pageSize` to any existing config file at this stage — opt-in happens in Phase 6.
+- [ ] Call `mcp__timioo__validate_config` on a representative config that uses `itemsTable` (e.g., one of the 37 that already has `itemsTable.values`) to confirm the schema change does not break existing configs.
+- [ ] Run `pnpm tsc --noEmit` — no type errors.
+
+**Verification:**
+- [ ] `validate_config` passes on at least one existing `itemsTable` config.
+- [ ] `validate_config` passes when `pageSize: 20` is added to a test config object.
+- [ ] `validate_config` fails (correctly) when `pageSize: 0` or `pageSize: -1` is supplied (below minimum).
+- [ ] All 37 existing configs that use `itemsTable` are unaffected (confirmed by `validate_config` or `pnpm tsc`).
+
+**Test coverage rationale:**
+`validate_config` is the canonical test mechanism for config-schema changes per CLAUDE.md ("Always call `validate_config` after editing a config file or any of its registration touchpoints"). If the `itemsTable` schema lives in a package that already has unit tests (discovered via `get_config_api` in the first step), add a unit test asserting `pageSize: 0` and `pageSize: -1` are rejected and `pageSize: 25` is accepted. If the schema lives in `apps/`, rely solely on `validate_config` per the project's apps-have-no-tests posture.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] `get_config_api` was called before any file edit (mandatory — do not skip)
+- [ ] `validate_config` was called after the schema edit (mandatory — do not skip)
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: schema contract adherence, minimum value guard, no existing config breakage)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to reflect any reviewer-driven changes
+- [ ] Documentation updated: add `pageSize` to the `itemsTable` section in the relevant package README and in `apps/base-app/README.md`
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(config): add optional pageSize to itemsTable schema`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Pilot opt-in
+
+**Risk:** medium
+**Success criteria:** at least one category config has `itemsTable.pageSize` set; that category's Mongo model has a confirmed compound index on `tenantId` + the default sort field; pagination is verified end-to-end in a dev environment against real data; categories without `pageSize` are confirmed unaffected.
+
+**Commit message:** `feat(config): enable pagination for pilot categories [list categories here]`
+
+**Pilot categories:** TBD — the user selects which categories to pilot at this phase. Do not proceed with Phase 6 without that decision. Likely candidates from the original draft: `bookings`/`appointments`, `contacts`/`clients`, `invoices`/`transactions` — but data-volume context belongs to the user.
+
+**Index-check gate (mandatory for every pilot category):**
+
+For each candidate category:
+1. Call `mcp__timioo__get_schema { model: "<modelName>" }` to retrieve the current indexes.
+2. Inspect the index list for a compound index covering `tenantId` + the default sort field (typically `createdAt` or `_id`).
+3. If the compound index exists: proceed to add `pageSize` to the category's config.
+4. If the compound index is absent: either add the index to the model before enabling pagination, OR exclude the category from the pilot. Do not enable pagination on an unindexed collection.
+
+**File changes (per pilot category):**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/<category>.ts` | Add `pageSize: <N>` inside the `itemsTable` sub-object. Suggested starting value: `25`. |
+| modify (conditional) | `packages/db/models/<modelName>.ts` | Add compound index on `{ tenantId: 1, <sortField>: -1 }` if absent. Every new model index must follow the invariant: compound index on `tenantId` + primary query field. |
+
+**Steps:**
+- [ ] Confirm pilot category list with user before writing any code.
+- [ ] For each pilot category, call `mcp__timioo__get_schema` to inspect indexes.
+- [ ] For each pilot category with a missing index: add the compound index to the model and verify with `pnpm tsc --noEmit`.
+- [ ] For each pilot category, add `pageSize: 25` (or user-specified value) to its `itemsTable` config.
+- [ ] Call `mcp__timioo__validate_config { category: "<pilotCategory>" }` for each pilot config edit.
+- [ ] Start dev server and manually navigate to each pilot category.
+- [ ] Confirm Prev/Next controls appear.
+- [ ] Confirm data paginates correctly across multiple pages with real tenant data.
+- [ ] Navigate to a non-pilot category and confirm it is entirely unaffected (no Prev/Next, full collection load).
+
+**Verification:**
+- [ ] `validate_config` passes for every pilot category config.
+- [ ] Compound index confirmed (or added) for every pilot model.
+- [ ] End-to-end pagination verified in dev with real data for each pilot category.
+- [ ] Non-pilot categories confirmed unaffected.
+- [ ] No full-collection scan observed (check query explain plan or server logs for pilot categories).
+
+**Test coverage rationale:**
+This phase enables the feature on real configs — `validate_config` per pilot category is the automated guardrail. The substantive logic is already covered by Phase 1 (DB chain), Phase 2 (parser), and Phase 4 (pagination helpers + manual UI verification). The index-check gate is verified by `get_schema` output inspection. End-to-end behavior with real data is verified manually since `tests/integration/` (real-DB integration tests) is not yet implemented per CLAUDE.md.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] Pilot category list confirmed with user before implementation
+- [ ] Index-check gate executed for every pilot category
+- [ ] `validate_config` called for every modified config
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: index gate, config correctness, non-pilot categories unaffected)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Plan file updated to list the actual pilot categories and their `pageSize` values
+- [ ] Documentation updated: update `apps/base-app/README.md` to document which categories have pagination enabled and their page sizes
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `feat(config): enable pagination for pilot categories [list]`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Final Verification
+
+**Risk:** none
+**Overall success criteria:** A user opens a pilot category, sees Prev/Next, paginates through real data without errors; opens a non-pilot category and sees identical-to-today behavior; copies a paginated URL into a new tab and lands on the correct page; all monorepo tests pass; no CLAUDE.md invariants violated.
+
+**Steps:**
+
+**End-to-end reviewer handoff (do this BEFORE the regression sweep, on a fresh context):**
+- [ ] Confirm every preceding phase's Steps / Verification / Phase review checkboxes are ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review across all phases)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end (cross-phase regressions, CLAUDE.md invariant violations)
+- [ ] Any changes made in response to the final review have been reflected back into this plan file
+
+**Automated test inventory (must all be green):**
+- [ ] `packages/db/src/__tests__/findDocuments.pagination.test.ts` — 6 tests (Phase 1)
+- [ ] `packages/helpers/src/__tests__/filterParser.pagination.test.ts` — 10 tests (Phase 2)
+- [ ] `packages/helpers/src/__tests__/pagination.test.ts` — 12 tests (Phase 4)
+- [ ] (Optional, if schema lives in a tested package) Schema unit tests for `pageSize` validation (Phase 5)
+- [ ] `mcp__timioo__validate_config` passes on every modified config and on representative non-modified configs (Phases 5 + 6)
+- [ ] `pnpm tsc --noEmit` across the entire monorepo — zero errors
+- [ ] `pnpm vitest run` across all packages — zero failures
+
+**Known automated-test gaps (deliberate, recorded for follow-up):**
+- API-route forwarding correctness (Phase 3) — covered indirectly by Phase 1 + Phase 2 unit tests and by manual smoke. Direct integration tests deferred until `tests/integration/` infra exists per CLAUDE.md.
+- Page UI behavior (Phase 4 part B) — covered by manual verification only; pure pagination math is fully tested in `packages/helpers`. RTL infra for `apps/` is not in scope per CLAUDE.md.
+
+**Regression sweep — existing features that must be unaffected:**
+- [ ] Navigate to a category using `itemsTable.initialLimit` (e.g., `videography_projects`) — confirm the existing Show All / initial-limit behavior is completely unchanged. `initialLimit` is `TableHover`'s client-side slice; `pageSize` is URL-driven server pagination. They are orthogonal and must not interfere.
+- [ ] Open `ArrayList.tsx` — confirm it is unmodified and renders correctly.
+- [ ] Open `RecentItemsWidget.tsx` — confirm it is unmodified and renders correctly.
+- [ ] Navigate to a category that uses `getAssignedItems` — confirm pagination works there too if `pageSize` is configured, and that non-paginated behavior is unchanged if not.
+
+**CLAUDE.md invariants spot-check:**
+- [ ] `SolidButton` is used for Prev and Next — search `page.tsx` for `<button` and confirm none were introduced.
+- [ ] `apiHandler` throw pattern — search `fetchers.ts` and `getAssignedItems/route.ts` for `try/catch` blocks — confirm none were added.
+- [ ] `tenantId` scoping — call a paginated endpoint and confirm `tenantId` is present in the Mongo query (not stripped by the reserved token exclusion). Verify via server logs or a test double.
+- [ ] `useDashboardData` is the only data-fetching path in `page.tsx` — search for `fetch(` in the file and confirm none were added.
+- [ ] `useNotificationActions()` — confirm `useNotifications()` was not introduced anywhere in the touched files.
+
+**Cross-browser / URL integrity check:**
+- [ ] Copy a paginated URL (with `_offset=25`) and paste it into a new tab — confirm the correct page loads without flash or snap-back.
+- [ ] Hard-reload a paginated URL — confirm the page loads correctly.
+- [ ] Browser back button from a paginated page — confirm offset is restored from browser history via the URL.
+
+**Performance sanity:**
+- [ ] Confirm `/api/getData` response time for a paginated request is lower than a full-collection request for a pilot category with >50 documents.
+
+**Final cleanup:**
+- [ ] Update plan status to `complete` in this file.
+- [ ] Run `pnpm tsc --noEmit` across the entire monorepo — zero errors.
+- [ ] Run `pnpm vitest run` across all packages — zero failures.
+- [ ] Merge via `git-wt merge feature/dashboard-table-pagination --into develop`.
+
+**Phase review:**
+- [ ] All Steps checkboxes ticked
+- [ ] Overall success criteria met
+- [ ] No CLAUDE.md invariants violated
+- [ ] Orchestrator sign-off on complete regression sweep
+- [ ] Plan status updated to `complete`
+- [ ] Phase marked complete
+
+---
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `findDocuments` `limit`/`skip` params | `packages/db/README.md` — `findDocuments` and `getDataFromDb` API entries |
+| `parseFiltersAndSort` `_limit`/`_offset` tokens | `packages/helpers/README.md` — `parseFiltersAndSort` section |
+| `parsePageOffset` / `previousOffset` helpers | `packages/helpers/README.md` — new "Pagination" subsection |
+| `/api/getData` and `/api/getAssignedItems` reserved params | `apps/base-app/README.md` — API section |
+| URL-driven pagination behavior and Prev/Next controls | `apps/base-app/README.md` — Category page section |
+| `itemsTable.pageSize` config field | `apps/base-app/README.md` — Config schema section; relevant package README for the config type definition |
+| Pilot category enablement | `apps/base-app/README.md` — Pagination pilot section listing enabled categories and page sizes |
+
+---
+
+## Reused functions / utilities
+
+| Existing | Why we reuse it |
+|---|---|
+| `parsePageOffset` / `previousOffset` (`packages/helpers/src/pagination.ts`) | New in Phase 4 — pure pagination math, fully unit-tested. Imported by the category page so the page itself stays declarative and the edge cases (NaN, negative, exact-multiple) are covered by the helpers' tests. |
+| `parseFiltersAndSort` (`packages/helpers/src/filterParser.ts`) | Canonical reserved-token consumer — extend, don't replace |
+| `findDocuments` (`packages/db/utils/crud.ts`) | Single call site for all reads — additive change |
+| `getDataFromDb` (`packages/db/server/crud.ts`) | Already the only DB read path — no new API needed |
+| `useDashboardData` (`packages/base-dashboard/src/hooks/useDashboardData.ts`) | Already accepts arbitrary `filters`; `_limit`/`_offset` ride this — zero changes |
+| `buildCacheKey` (`packages/base-dashboard/src/utils/cacheKeys.ts`) | Auto-partitions on filter blob — pages get distinct cache slots for free |
+| `replaceIfChanged` (page.tsx URL state) | Existing URL-write helper — Prev/Next reuse it, just like `handleFiltersChange` does |
+| `SolidButton` (`@moix197/base-ui`) | CLAUDE.md invariant; existing toolbar already uses it |
+| `mcp__timioo__get_config_api` / `validate_config` / `get_schema` | Mandatory MCP tools per CLAUDE.md — used in Phases 5 and 6 |
+
+---
+
+## Human Summary
+
+<!-- This section is for humans only — Claude should write it but not use it for execution. -->
+
+### What we're building and why
+
+Dashboard category pages today load every record for the tenant on first paint. That's fine for a category with 30 invoices and painful for one with 800. This plan gives each table a Prev/Next button pair backed by URL state, so the page only fetches a single page of records at a time. The mechanism reuses an existing pattern in the codebase — reserved filter tokens like `_sort` and `_dateFilter` — by adding two more (`_limit` and `_offset`) that ride the same rails from URL → API → MongoDB. Pagination is opt-in per category via one new config field, so categories that don't need it stay exactly as they are today.
+
+### What each phase accomplishes (plain language)
+
+- **Phase 0 — Worktree.** Create an isolated branch+folder via `git-wt` so this work doesn't bleed into other in-flight changes. Nothing functional happens here; it's just the starting line.
+
+- **Phase 1 — DB layer.** Teach the lowest-level Mongo helper (`findDocuments`) how to skip and limit results when asked. Critical detail: when nobody asks, the database query has to look exactly the same as it does today, so we can't accidentally regress every other read in the platform. Backed by unit tests that pin down the chain order.
+
+- **Phase 2 — Filter parser.** The `parseFiltersAndSort` helper already understands special tokens like `_sort`. We teach it two more — `_limit` and `_offset` — pull them out of the URL filter blob, sanitize them (ignore garbage like `-1`, `abc`, `0`), and strip them so they never reach Mongo as a real filter field.
+
+- **Phase 3 — API routes.** Wire the parsed `limit`/`skip` values through both API routes that read data (`/api/getData` and `/api/getAssignedItems`). This is the connecting tissue between the parser and the DB layer — purely additive forwarding, no response shape change, no try/catch added.
+
+- **Phase 4 — Pagination helpers + UI.** Extract the small but edge-case-heavy pagination math (parsing the `_offset` URL param, clamping out garbage like `-1` and `abc`, computing the previous-offset for both the Prev button and snap-back) into `@moix197/helpers` with a full unit-test suite (12 cases). Then in the category page, import those helpers and add Prev/Next controls — render them only when the category opts in, derive the current page from the URL (so refresh and back-button just work), reset to page 0 whenever filters/sort/date-range change, and snap back automatically if the user lands on an empty page past the end. The page itself stays declarative; all the testable logic lives in the helpers package.
+
+- **Phase 5 — Config schema.** Add one new optional field — `itemsTable.pageSize` — to the platform's config contract. This is the on/off switch a category author uses to enable pagination. Schema validation (`validate_config`) confirms nothing else breaks.
+
+- **Phase 6 — Pilot opt-in.** Pick a small number of high-volume categories (TBD with the user — likely invoices/contacts/bookings), confirm each one has the right database index to make `skip` cheap, and turn on pagination by setting `pageSize: 25` in their configs. The index check is non-negotiable: paginating an unindexed collection makes things slower, not faster.
+
+- **Phase 7 — Final verification.** Walk the full regression list: confirm non-pilot categories look identical, the existing "Show All" toggle on `videography_projects` is untouched, other table consumers (`ArrayList`, `RecentItemsWidget`) are unaffected, and CLAUDE.md invariants (SolidButton, apiHandler throw, tenantId scoping) all hold.
+
+### What it looks like when done
+
+Most category pages look identical to today — no Prev/Next, full collection load. The pilot categories grow a small Prev/Next pair under the table, the URL gains a `_offset=25` param when you click Next, and the underlying `/api/getData` request returns 25 records instead of 800. Refreshing or sharing a paginated URL lands on the right page. Filtering or sorting silently resets to page 0. Nobody touches the hook layer, no new component is added, and no response envelope changes.
+
+### Trade-offs called out during planning
+
+- **No `countDocuments` per request.** `hasMore` is inferred from response length: if the page comes back with fewer records than `pageSize`, that's the last page. The cost is a single wasted round-trip in the exact-multiple edge case (total = N × pageSize) — the user clicks Next once, sees nothing, and the page automatically snaps back. Cheaper than running a count query on every paginated read.
+- **No `mode` enum on the config.** Just one optional `pageSize` number. If we ever want a different pagination style (load-more-with-accumulation, infinite scroll), we add it as a separate feature without breaking this one.
+- **No new component.** Prev/Next render inline in `page.tsx`. Avoids a `PagerControls` abstraction that would have one consumer.
+- **Hook layer untouched.** `useDashboardData` already accepts arbitrary filters and stringifies them for cache keys, so per-page caching just works without any contract change.
