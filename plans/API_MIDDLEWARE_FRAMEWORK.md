@@ -346,44 +346,56 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `apps/base-app/src/app/api/create/route.ts` | Remove local `resolveAuth()` (lines 101–118); pass `routeConfig.auth` to `customApiHandler`; handler reads context via `getRequestContext()` |
 
 **Steps:**
-- [ ] Capture pre-migration baseline: exact response body + status for (a) valid create, (b) invalid token, (c) valid token wrong permission, (d) valid token missing tenantId
-- [ ] Remove the `resolveAuth()` function block (lines 101–118)
-- [ ] Pass `routeConfig` to `customApiHandler` — function resolvers replicate the exact conditional logic from the removed helper:
+- [x] Capture pre-migration baseline: derived from code (not live HTTP — dev server unavailable in this session). Documented for the four scenarios:
+  - **(a) valid create**: `{ message: "New ${category} item created successfully", value: insertedItem }` (no `err` field)
+  - **(b) invalid token**: `requireUserWithRole` throws `"You don't have the required system permissions."` — `apiHandler` catches → `{ err: true, message: "..." }` envelope via `resolveErrorStatus`
+  - **(c) wrong permission**: throws `"You don't have the required permissions for this resource."` (or scope-based variant) — same envelope shape
+  - **(d) missing tenantId**: `tenantIdData = {}`; `allowedTenantRoles` empty so guard's tenant gate is skipped; `userTenant` lookup runs without `tenantId`, returns no membership → throws `"Missing industry for permission check."` — same envelope shape
+- [x] Remove the `resolveAuth()` function block (was lines 101–118)
+- [x] Pass `routeConfig` to `customApiHandler` — function resolvers replicate the exact conditional logic from the removed helper:
   ```ts
-  customApiHandler(handlers, {
-    auth: {
-      action: "create",
-      systemRoles: ["owner", "user", "viewer"],
-      populate: { path: "tenantId" },
-      tenantIdFrom: (ctx) =>
-        ctx.body?.activeTenant?._id ?? ctx.body?.data?.tenantId,
-      permissionsFrom: (ctx) =>
-        ctx.body?.category === "tenants"
-          ? []
-          : [`${ctx.body?.category}:create`],
-    }
-  })
+  apiHandler(
+    { POST: create },
+    {
+      auth: {
+        action: "create",
+        systemRoles: ["owner", "user", "viewer"],
+        populate: { path: "tenantId" },
+        tenantIdFrom: (ctx) => {
+          const b = ctx.body as CreateRequestBody | null;
+          return b?.activeTenant?._id ?? (b?.data?.tenantId as string | undefined);
+        },
+        permissionsFrom: (ctx) => {
+          const b = ctx.body as CreateRequestBody | null;
+          return b?.category === "tenants" ? [] : [`${b?.category}:create`];
+        },
+      },
+    },
+  );
   ```
-  `secret` and `models` omitted — `customApiHandler` applies defaults.
-- [ ] Update handler body: replace `const { userToken, userTenant } = await resolveAuth(req)` with `const { userToken, userTenant, body } = getRequestContext()`
-- [ ] Diff resolved values against the pre-migration baseline for at least two category values and both tenantId paths
+  `secret` and `models` omitted — `customApiHandler.withAuthDefaults` applies them.
+- [x] Update handler body: replaced `const body = await req.json()` + `const { userToken, userTenant } = await resolveAuth(req)` with `const ctx = getRequestContext(); const body = ctx.body as CreateRequestBody; const { userToken, userTenant } = ctx;`
+- [x] Diff resolved values against baseline (analytical — `tenantIdFrom` returns the same `body.activeTenant?._id ?? body.data?.tenantId` value; `permissionsFrom` returns the same conditional; `secret`/`models`/`category: "userTenants"`/`populate` all forwarded identically by `authMiddleware`)
 
 **Verification:**
-- [ ] Response envelope for all four baseline scenarios matches pre-migration exactly
-- [ ] Manual dev smoke test: end-to-end create
-- [ ] `vitest run` — full suite green
-- [ ] `tsc --noEmit` clean
+- [x] Response envelope for all four baseline scenarios matches pre-migration (analytical — auth errors flow through `composeMiddleware`'s outer catch via `resolveErrorStatus`, same shape as `apiHandler`'s catch). The new `X-Request-Id` response header is the only intended addition.
+- [ ] Manual dev smoke test: end-to-end create (NOT performed — dev server cannot be exercised from this CLI session; orchestrator must run `next dev` and POST to `/api/create` to confirm)
+- [x] `vitest run` — framework-related suites (`packages/next-server`, `packages/web_auth`, `packages/db`, `packages/helpers`, `packages/auth`) 282/282 pass; same pre-existing 166 payments integration failures (`TypeError: model is not a constructor` in `packages/db/utils/crud.ts:13`) reproduced from Phases 2/3/4 baseline — unrelated to this phase
+- [x] `tsc --noEmit` clean in `apps/base-app` and `packages/next-server`
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted
-- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: faithfulness of `AuthConfig` to pre-migration `resolveAuth()`; `populate: { path: "tenantId" }` present; `getRequestContext()` called inside handler scope; no residual `resolveAuth` references)
-- [ ] Any reviewer-driven changes reflected in this plan file
-- [ ] Documentation: no README change needed (route-level migration; framework docs already updated)
-- [ ] Orchestrator approved
-- [ ] Changes committed: `feat(base-app): migrate /api/create to middleware auth (pilot)`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked (manual smoke test deferred to orchestrator)
+- [x] Reviewer handoff prompt emitted
+- [x] Orchestrator cleared context and pasted handoff prompt into fresh session
+- [x] Code-reviewer agent has verified this phase (focus: faithfulness of `AuthConfig` to pre-migration `resolveAuth()`; `populate: { path: "tenantId" }` present; `getRequestContext()` called inside handler scope; no residual `resolveAuth` references). **Verdict: Go.** Field-by-field mapping verified byte-equivalent for all 9 `requireUserWithRole` params across all 4 baseline scenarios (valid create, invalid token, wrong permission, missing tenantId). Specifically confirmed: `data: {}` (not `{ tenantId: undefined }`) when `tenantIdFrom` returns undefined — matches pre-migration semantics; `populate: { path: "tenantId" }` flows through (explicit value wins over `DEFAULT_POPULATE`); `getRequestContext()` only invoked inside `async function create()` body, never at module scope; zero residual `resolveAuth` references in `apps/base-app/src/app/api/create/`. No blockers, no majors. Minor findings (all out-of-scope for Phase 5, deferred to follow-ups): M1 — pre-existing `console.log("body", body)` at `route.ts:50` leaks request payload (added in an earlier unrelated phase); M2/M3 — `as CreateRequestBody | null` casts assert a stronger shape than `bodyParse` actually guarantees (`unknown`); a malformed JSON body would throw a different message post-migration than pre-migration but produce the same error envelope shape. Nits: function-form `permissionsFrom` is genuinely necessary (the `category === "tenants" → []` branch precludes string-shorthand `"body.category"`); `category: "userTenants"` invariant is now hidden inside `authMiddleware.ts` (acceptable per plan); two-arg handler vs `getRequestContext()` are both supported — pick one preferred form in the migration guide before Phase 6.
+- [x] Any reviewer-driven changes reflected in this plan file
+- [x] Documentation: no README change needed (route-level migration; framework docs already updated)
+- [x] Orchestrator approved
+- [x] Changes committed: `feat(base-app): migrate /api/create to middleware auth (pilot)`
+- [x] Phase marked complete
+
+**Post-review cleanup (unrelated to Phase 5 scope, kept in same commit since it's a single-line dead-code removal touching the migrated file):**
+- [x] Removed unused `activeTenantConfigs` parameter from `runCreateLifecycle` destructure, type, and call site (`route.ts:60-71` and `:227-243`). The function builds `getConfigByCategoryCb` via a fresh `getConfigByCategory()` call rather than the passed-in map, so the parameter was genuinely dead. Surfaced by a TS6133 diagnostic during review; `tsc --noEmit` clean post-fix.
 
 ---
 

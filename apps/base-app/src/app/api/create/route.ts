@@ -9,7 +9,7 @@ import {
 } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { getRequestContext } from "@moix197/next-server";
 import { broadcastRealtimeEvent, assertTenantActive } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import {
@@ -43,10 +43,11 @@ interface CreateResponse {
 
 const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
-async function create(req: Request): Promise<CreateResponse> {
-  const body = (await req.json()) as CreateRequestBody;
+async function create(): Promise<CreateResponse> {
+  const ctx = getRequestContext();
+  const body = ctx.body as CreateRequestBody;
+  const { userToken, userTenant } = ctx;
   console.log("body", body);
-  const { userToken, userTenant } = await resolveAuth(req, body);
   assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
   const {
     activeTenantConfigs,
@@ -64,7 +65,6 @@ async function create(req: Request): Promise<CreateResponse> {
     userToken,
     userTenant,
     cfgForCat,
-    activeTenantConfigs,
     validatedValues,
     tenantId,
     broadcastCallback,
@@ -96,25 +96,6 @@ async function create(req: Request): Promise<CreateResponse> {
     message: `New ${body.category} item created successfully`,
     value: insertedItem,
   };
-}
-
-async function resolveAuth(req: Request, body: CreateRequestBody) {
-  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
-  const tenantIdData: { tenantId?: string } = activeTenantId
-    ? { tenantId: activeTenantId as string }
-    : {};
-  return requireUserWithRole({
-    req,
-    allowedSystemRoles: ["owner", "user", "viewer"],
-    requiredPermissions:
-      body?.category === "tenants" ? [] : [`${body?.category}:create`],
-    models: basicModels,
-    action: "create",
-    category: "userTenants",
-    data: { ...tenantIdData },
-    secret: process.env.NEXTAUTH_SECRET!,
-    populate: { path: "tenantId" },
-  });
 }
 
 async function resolveContext(
@@ -248,7 +229,6 @@ async function runCreateLifecycle({
   userToken,
   userTenant,
   cfgForCat,
-  activeTenantConfigs,
   validatedValues,
   tenantId,
   broadcastCallback,
@@ -257,7 +237,6 @@ async function runCreateLifecycle({
   userToken: any;
   userTenant: any;
   cfgForCat: any;
-  activeTenantConfigs: any;
   validatedValues: any;
   tenantId: any;
   broadcastCallback: any;
@@ -346,4 +325,24 @@ async function runCreateLifecycle({
   }
 }
 
-export const POST = apiHandler({ POST: create });
+export const POST = apiHandler(
+  { POST: create },
+  {
+    auth: {
+      action: "create",
+      systemRoles: ["owner", "user", "viewer"],
+      populate: { path: "tenantId" },
+      tenantIdFrom: (ctx) => {
+        const b = ctx.body as CreateRequestBody | null;
+        return (
+          b?.activeTenant?._id ??
+          (b?.data?.tenantId as string | undefined)
+        );
+      },
+      permissionsFrom: (ctx) => {
+        const b = ctx.body as CreateRequestBody | null;
+        return b?.category === "tenants" ? [] : [`${b?.category}:create`];
+      },
+    },
+  },
+);
