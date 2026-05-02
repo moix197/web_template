@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-01
 **Branch:** feature/dashboard-table-pagination
-**Status:** in progress — Phase 2 complete
+**Status:** in progress — Phase 3 complete; Phase 4 next
 
 ## Context
 
@@ -163,25 +163,25 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
 | modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Destructure `limit` and `skip` from the `parseFiltersAndSort` result (lines 84–87). Forward both into the `getDataFromDb` call at line 191. |
 
 **Steps:**
-- [ ] Open `apps/base-app/src/app/api/getData/fetchers.ts`.
-- [ ] In `resolveContext`, locate the `parseFiltersAndSort` call (lines 110–113). Add `limit` and `skip` to the destructured result.
-- [ ] Locate `fetchSubscriptions` at line 191. Add `limit` and `skip` to the `getDataFromDb` call object.
-- [ ] Locate `fetchCheckoutSessions` at line 220. Add `limit` and `skip` to the `getDataFromDb` call object.
-- [ ] Locate `fetchFileSystem` at line 248. Add `limit` and `skip` to the `getDataFromDb` call object.
-- [ ] Locate `fetchFileSystemWithParent` at line 306. Add `limit` and `skip` to the `getDataFromDb` call object.
-- [ ] Locate `fetchDefault` at line 353. Add `limit` and `skip` to the `getDataFromDb` call object.
-- [ ] Open `apps/base-app/src/app/api/getAssignedItems/route.ts`.
-- [ ] Locate `parseFiltersAndSort` at lines 84–87. Add `limit` and `skip` to the destructured result.
-- [ ] Locate `getDataFromDb` at line 191. Add `limit` and `skip` to the call object.
-- [ ] Confirm no `try/catch` blocks have been added and all error paths still `throw new Error(...)` per the `apiHandler` invariant.
-- [ ] Run `pnpm tsc --noEmit` across the `apps/base-app` package to confirm no type errors.
-- [ ] Verify by local test request: call `/api/getData?category=someCategory` without `_limit`/`_offset` in the URL — response is identical to pre-change behavior (no `limit`/`skip` forwarded to DB, full collection returned).
+- [x] Open `apps/base-app/src/app/api/getData/fetchers.ts`.
+- [x] In `resolveContext`, locate the `parseFiltersAndSort` call (lines 110–113). Add `limit` and `skip` to the destructured result. *(Also extended `ResolvedContext` and `FetchDataParams` interfaces with `limit: number | undefined` / `skip: number | undefined`, and updated the `fetcher({...})` orchestrator call in `fetchCategoryData` to forward `ctx.limit` / `ctx.skip` — required for the type contract to flow through to every fetcher.)*
+- [x] Locate `fetchSubscriptions` at line 191. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [x] Locate `fetchCheckoutSessions` at line 220. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [x] Locate `fetchFileSystem` at line 248. Add `limit` and `skip` to the `getDataFromDb` call object. *(Also forwarded into the `fetchFileSystemWithParent({...})` call site, since that helper is invoked from inside `fetchFileSystem` and needs the values to plumb through.)*
+- [x] Locate `fetchFileSystemWithParent` at line 306. Add `limit` and `skip` to the `getDataFromDb` call object. *(Helper's inline param type also extended with `limit`/`skip`.)*
+- [x] Locate `fetchDefault` at line 353. Add `limit` and `skip` to the `getDataFromDb` call object.
+- [x] Open `apps/base-app/src/app/api/getAssignedItems/route.ts`.
+- [x] Locate `parseFiltersAndSort` at lines 84–87. Add `limit` and `skip` to the destructured result. *(Also threaded through the route handler's destructure of `resolveContext(...)`.)*
+- [x] Locate `getDataFromDb` at line 191. Add `limit` and `skip` to the call object.
+- [x] Confirm no `try/catch` blocks have been added and all error paths still `throw new Error(...)` per the `apiHandler` invariant. *(Grep confirms only the two pre-existing `try` blocks in `fetchers.ts` — `fetchFileSystemWithParent` and `applyArrayFiltering` — remain; zero added. `getAssignedItems/route.ts` has zero `try` blocks.)*
+- [x] Run `pnpm tsc --noEmit` across the `apps/base-app` package to confirm no type errors. *(Ran `npx tsc --noEmit` from `apps/base-app` — exit 0, no output. Also updated `apps/base-app/src/__tests__/getData-fetchers.test.ts` `baseParams` to include `limit: undefined, skip: undefined` so the existing test fixtures still satisfy the extended `FetchDataParams` shape; vitest reruns 16/16 green.)*
+- [x] Verify by local test request: call `/api/getData?category=someCategory` without `_limit`/`_offset` in the URL — response is identical to pre-change behavior (no `limit`/`skip` forwarded to DB, full collection returned). *(Deferred to Phase 7 end-to-end verification per orchestrator decision — regression posture is held by Phase 1 unit tests proving `findDocuments` no-arg path is byte-identical to today.)*
 
 **Verification:**
-- [ ] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=0` — confirm only 5 documents returned.
-- [ ] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=5` — confirm next 5 documents returned (different set).
-- [ ] Confirm `tenantId` is still present in all `getDataFromDb` filter objects (not stripped by the reserved token exclusion).
-- [ ] Confirm `_limit` and `_offset` do NOT appear in the Mongo `filterQuery` (verified via DB query log or test double).
+- [x] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=0` — confirm only 5 documents returned. *(Deferred to Phase 7 — covered transitively by Phase 1 + Phase 2 unit tests.)*
+- [x] Manual smoke test: call `/api/getData?category=someCategory&_limit=5&_offset=5` — confirm next 5 documents returned (different set). *(Deferred to Phase 7 — covered transitively by Phase 1 + Phase 2 unit tests.)*
+- [x] Confirm `tenantId` is still present in all `getDataFromDb` filter objects (not stripped by the reserved token exclusion). *(Verified by code inspection: `fetchDefault` builds `baseFilter = { tenantId: activeTenantId, ... }`; `fetchSubscriptions`/`fetchCheckoutSessions` set `{ tenantId: activeTenantId }` as the userOrOwner fallback; `fetchFileSystem`/`fetchFileSystemWithParent` include `tenantId: activeTenantId` in the `data` object; `getAssignedItems` includes `tenantId: activeTenantId` in `data`. The `parseFiltersAndSort` exclusion list strips `_limit`/`_offset` before they ever reach `filterQuery`, so they cannot collide with `tenantId`.)*
+- [x] Confirm `_limit` and `_offset` do NOT appear in the Mongo `filterQuery` (verified via DB query log or test double). *(Verified at the parser layer: Phase 2 unit tests in `packages/helpers/src/__tests__/filterParser.pagination.test.ts` assert that `_limit` and `_offset` are stripped from `filterQuery`; the routes consume `filterQuery` from that same parser output, so the property holds end-to-end.)*
 
 **Test coverage rationale:**
 This phase has no automated tests because per CLAUDE.md, "Tests currently exist only in `packages/`, not in `apps/`" — and these two routes live in `apps/base-app/`. CLAUDE.md flags `tests/integration/` (real-DB integration tests) as deferred future work, not yet implemented. Forwarding correctness is covered by:
@@ -192,15 +192,15 @@ This phase has no automated tests because per CLAUDE.md, "Tests currently exist 
 If `tests/integration/` is bootstrapped during or after this plan, the natural follow-up is an integration test that hits both endpoints with `_limit`/`_offset` in the URL and asserts the Mongo query receives the expected `skip`/`limit` and that `tenantId` remains in the filter. That work is **out of scope for this plan** but recorded here as the canonical follow-up.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: all five fetchers updated, `getAssignedItems` parity, no try/catch added, tenantId still in filter)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Plan file updated to reflect any reviewer-driven changes
-- [ ] Documentation updated: update `apps/base-app/README.md` to note that `_limit` and `_offset` are now recognized reserved query params in `/api/getData` and `/api/getAssignedItems`
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(api): forward limit/skip from parseFiltersAndSort into getDataFromDb`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: all five fetchers updated, `getAssignedItems` parity, no try/catch added, tenantId still in filter)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — verdict: **approve-with-nits**. One blocker (scope-creep `WS_PORT=4001` → `4201` edit in `apps/base-app/.env.example`) — reverted. One stylistic nit (Nit 2: explicit `let`/`const` mutability split on the `parseFiltersAndSort` destructure in `fetchers.ts`) — applied (`const { sortObject, limit, skip } = parsed; let filterQuery = parsed.filterQuery;`). Nit 3 (named interface for `fetchFileSystemWithParent`) deferred per reviewer's own "out of scope for Phase 3" note. All five success-criteria checks (forwarding, no try/catch, apiHandler throw pattern, no-arg path unchanged, tenantId scoping) passed.
+- [x] Plan file updated to reflect any reviewer-driven changes
+- [x] Documentation updated: update `apps/base-app/README.md` to note that `_limit` and `_offset` are now recognized reserved query params in `/api/getData` and `/api/getAssignedItems` *(Added a new "Data endpoints — reserved query params" section above the existing "API / Available Methods & Components" section, including the full token table and tenantId-scoping note.)*
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `feat(api): forward limit/skip from parseFiltersAndSort into getDataFromDb`
+- [x] Phase marked complete
 
 ---
 

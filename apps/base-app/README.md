@@ -44,6 +44,20 @@ iOS pins the launch URL at install time — a user who installs while on `/dashb
 - **Already installed**: Banner is suppressed via `matchMedia("(display-mode: standalone)")`.
 - **Dismissed**: Banner is hidden; dismissal is persisted in `localStorage` under `pwa_install_dismissed:<tenantSlug>`, so dismissing on one tenant does not silence others. `localStorage` access is wrapped in `try/catch` to survive Safari private mode and sandboxed iframes.
 
+## Data endpoints — reserved query params
+
+`/api/getData` and `/api/getAssignedItems` recognize a small set of reserved tokens inside the JSON-encoded `filters` query param. These are extracted by `parseFiltersAndSort` (`@moix197/helpers`), stripped from the Mongo `filterQuery`, and applied to the read.
+
+| Token | Meaning | Coercion |
+|---|---|---|
+| `_sort` / `_order` | Sort field + direction (`asc` / `desc`) | string |
+| `_dateFilter` | Date-range clause merged via `$and` on the configured field | object |
+| `_fieldTypes` | Per-field type hints used during filter coercion | object |
+| `_limit` | Max documents returned (forwarded to `getDataFromDb` as `.limit(N)`) | `parseInt`; `NaN` / `<= 0` → ignored |
+| `_offset` | Documents skipped (forwarded to `getDataFromDb` as `.skip(N)`) | `parseInt`; `NaN` / `< 0` → ignored; `0` is a valid first-page marker |
+
+`_limit` and `_offset` never reach Mongo as filter fields; they only ride through to the DB pagination chain. `tenantId` scoping is unaffected — it is applied separately by each route. Categories that do not opt into pagination (no `itemsTable.pageSize` in their config) simply never send the tokens, and behavior is identical to today.
+
 ## API / Available Methods & Components
 
 ### Hooks
