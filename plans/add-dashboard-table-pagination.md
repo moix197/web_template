@@ -59,31 +59,31 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
 | modify | `packages/db/server/crud.ts` | Extend `GetDataFromDbProps` (lines 19–31) with `limit?: number` and `skip?: number`. Forward both from `getDataFromDb` into the `findDocuments` call at line 119. |
 
 **Steps:**
-- [ ] Open `packages/db/utils/crud.ts`. Locate the `findDocuments` function signature (lines 64–78) and its Mongoose chain (lines 72–77).
-- [ ] Add `limit?: number` and `skip?: number` to the props type or destructured params.
-- [ ] Append conditional chain calls: `if (skip !== undefined && skip > 0) query = query.skip(skip); if (limit !== undefined && limit > 0) query = query.limit(limit);` — using intermediate variable to preserve chain readability.
-- [ ] Confirm by inspection that a call with no `limit`/`skip` arguments produces the same chain as today: `.find(query).sort(sort).select(select).populate(populate).lean()` with no additional chained calls.
-- [ ] Open `packages/db/server/crud.ts`. Locate `GetDataFromDbProps` (lines 19–31) and add `limit?: number` and `skip?: number`.
-- [ ] In `getDataFromDb` at line 119, forward `limit` and `skip` into the `findDocuments` call.
-- [ ] Run `pnpm tsc --noEmit` inside `packages/db` to confirm no type errors.
+- [x] Open `packages/db/utils/crud.ts`. Locate the `findDocuments` function signature (lines 64–78) and its Mongoose chain (lines 72–77).
+- [x] Add `limit?: number` and `skip?: number` to the props type or destructured params.
+- [x] Append conditional chain calls: `if (skip !== undefined && skip > 0) query = query.skip(skip); if (limit !== undefined && limit > 0) query = query.limit(limit);` — using intermediate variable to preserve chain readability.
+- [x] Confirm by inspection that a call with no `limit`/`skip` arguments produces the same chain as today: `.find(query).sort(sort).select(select).populate(populate).lean()` with no additional chained calls.
+- [x] Open `packages/db/server/crud.ts`. Locate `GetDataFromDbProps` (lines 19–31) and add `limit?: number` and `skip?: number`.
+- [x] In `getDataFromDb` at line 119, forward `limit` and `skip` into the `findDocuments` call.
+- [x] Run `pnpm tsc --noEmit` inside `packages/db` to confirm no type errors. *(Note: `packages/db` has no local tsconfig; ran `npx tsc --noEmit` from `apps/base-app`, the consuming app — exit 0.)*
 
 **Verification:**
-- [ ] Write unit tests in `packages/db/src/__tests__/findDocuments.pagination.test.ts`:
+- [x] Write unit tests in `packages/db/src/__tests__/findDocuments.pagination.test.ts`:
   - `"no-arg call produces identical chain (no skip/limit appended)"` — spy on the Mongoose query object and assert `.skip` and `.limit` were never called.
   - `"limit only: chain includes .limit(N), no .skip"` — assert `.limit` called with correct value, `.skip` not called.
   - `"skip only: chain includes .skip(N), no .limit"` — assert `.skip` called with correct value, `.limit` not called.
   - `"skip + limit: .skip called before .limit"` — assert both called, in order.
   - `"skip:0 is treated as no-op (not forwarded to chain)"` — assert `.skip` not called when `skip === 0`.
   - `"limit:0 is treated as no-op (not forwarded to chain)"` — assert `.limit` not called when `limit === 0`.
-- [ ] Run `pnpm vitest run` inside `packages/db` — all tests green.
+- [x] Run `pnpm vitest run` inside `packages/db` — all tests green. *(2 files, 12 tests passed.)*
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: chain order correctness, no-arg byte-identity guarantee, `skip:0` no-op guard)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Plan file updated to reflect any reviewer-driven changes
-- [ ] Documentation updated: add `limit` and `skip` params to the `findDocuments` and `getDataFromDb` entries in `packages/db/README.md`
+- [x] All Steps and Verification checkboxes ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: chain order correctness, no-arg byte-identity guarantee, `skip:0` no-op guard)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — verdict: approve-with-nits. Applied nits 2 (chain-purity assertions in `"limit only"` / `"skip only"` tests), 3 (`toHaveBeenCalledTimes(1)` in `"skip + limit"` test), and 4 (inline doc comments on `GetDataFromDbProps.limit/.skip`). Deferred nit 1 (param order ergonomics → options-object refactor) as a follow-up. Reviewer's Finding 1 ("scope creep") was a false positive — they diffed against `main` instead of `develop`; actual diff vs `develop` is +6/+6 in the two `crud.ts` files exactly per the plan.
+- [x] Plan file updated to reflect any reviewer-driven changes
+- [x] Documentation updated: add `limit` and `skip` params to the `findDocuments` and `getDataFromDb` entries in `packages/db/README.md`
 - [ ] Orchestrator approval before commit
 - [ ] Changes committed: `feat(db): add optional limit/skip to findDocuments and getDataFromDb`
 - [ ] Phase marked complete
