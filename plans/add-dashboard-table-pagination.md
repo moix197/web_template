@@ -84,9 +84,9 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
 - [x] Code-reviewer agent has verified this phase — verdict: approve-with-nits. Applied nits 2 (chain-purity assertions in `"limit only"` / `"skip only"` tests), 3 (`toHaveBeenCalledTimes(1)` in `"skip + limit"` test), and 4 (inline doc comments on `GetDataFromDbProps.limit/.skip`). Deferred nit 1 (param order ergonomics → options-object refactor) as a follow-up. Reviewer's Finding 1 ("scope creep") was a false positive — they diffed against `main` instead of `develop`; actual diff vs `develop` is +6/+6 in the two `crud.ts` files exactly per the plan.
 - [x] Plan file updated to reflect any reviewer-driven changes
 - [x] Documentation updated: add `limit` and `skip` params to the `findDocuments` and `getDataFromDb` entries in `packages/db/README.md`
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(db): add optional limit/skip to findDocuments and getDataFromDb`
-- [ ] Phase marked complete
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `feat(db): add optional limit/skip to findDocuments and getDataFromDb` (commit 8f08e29)
+- [x] Phase marked complete
 
 ---
 
