@@ -28,6 +28,8 @@ export interface GetDataFromDbProps {
     visibilityConfig?: VisibilityConfig;
     categoryConfig?: any;
     sort?: Record<string, 1 | -1>; // MongoDB sort object: { field: 1 } for asc, { field: -1 } for desc
+    limit?: number; // Maximum docs to return; only applied when > 0 (omit or 0 = no limit). Note: Mongo's native .limit(0) means "no limit", so 0 is treated as a no-op here for safety.
+    skip?: number; // Documents to skip; only applied when > 0 (0 is a valid first-page no-op).
 }
 
 async function getDataFromDb({
@@ -41,6 +43,8 @@ async function getDataFromDb({
     visibilityConfig,
     categoryConfig,
     sort = {},
+    limit,
+    skip,
 }: GetDataFromDbProps) {
     let filter = {};
     if (data) {
@@ -122,6 +126,8 @@ async function getDataFromDb({
         sort,
         select,
         populate,
+        limit,
+        skip,
     );
 
     if (!dataFromDb) {

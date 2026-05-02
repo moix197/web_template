@@ -66,13 +66,17 @@ async function findDocuments(
     query = {},
     sort = {},
     select?: string | string[],
-    populate?: any
+    populate?: any,
+    limit?: number,
+    skip?: number
 ) {
     await connectToDatabase();
     let q = model.find(query);
     if (sort && Object.keys(sort).length) q = q.sort(sort);
     if (select) q = q.select(Array.isArray(select) ? select.join(" ") : select);
     if (populate) q = q.populate(populate);
+    if (skip !== undefined && skip > 0) q = q.skip(skip);
+    if (limit !== undefined && limit > 0) q = q.limit(limit);
 
     return await q.lean(); // return plain objects
 }
