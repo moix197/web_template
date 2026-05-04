@@ -1,8 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { getUserMemberships } from "@moix197/helpers/src/membershipOperations";
@@ -16,22 +15,6 @@ import {
     resolveUpcomingConfig,
     roleHasAnyGlobalVisibility,
 } from "@moix197/helpers";
-
-// IMPORTANT: getAssignedItems uses the actual data category (not "userTenants") as the
-// requireUserWithRole `category` parameter — unlike write routes. Read routes
-// do not write to userTenants; they read data scoped by tenantId. See CLAUDE.md §3.
-async function resolveAuth(req: Request, params: { category: string; activeTenantId: string }) {
-    const { category, activeTenantId } = params;
-    return requireUserWithRole({
-        req,
-        action: "read",
-        allowedSystemRoles: ["owner", "user", "viewer"],
-        requiredPermissions: [`${category}:read`],
-        category: category,
-        data: { tenantId: activeTenantId },
-        populate: { path: "tenantId" },
-    });
-}
 
 function resolveContext(
     params: { category: string; filtersParam: string | null },
@@ -104,17 +87,17 @@ function resolveContext(
     };
 }
 
-async function getAssignedItemsRoute(req: Request): Promise<any> {
-    const { searchParams } = new URL(req.url);
-    const category = searchParams.get("category");
-    const activeTenantId = searchParams.get("activeTenantId");
-    const filtersParam = searchParams.get("filters");
+async function getAssignedItemsRoute(): Promise<any> {
+    const ctx = getRequestContext();
+    const { userToken, userTenant } = ctx;
+    const category = ctx.searchParams.get("category");
+    const activeTenantId = ctx.searchParams.get("activeTenantId");
+    const filtersParam = ctx.searchParams.get("filters");
 
     if (!category || !activeTenantId) {
         throw new UserFacingError("Missing required parameters: category, activeTenantId");
     }
 
-    const { userToken, userTenant } = await resolveAuth(req, { category, activeTenantId });
     const {
         cfgForCat,
         readAllowed,
@@ -211,4 +194,18 @@ async function getAssignedItemsRoute(req: Request): Promise<any> {
     };
 }
 
-export const GET = apiHandler({ GET: getAssignedItemsRoute });
+export const GET = apiHandler(
+    { GET: getAssignedItemsRoute },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner", "user", "viewer"],
+            permissionsFrom: (ctx) => {
+                const cat = ctx.searchParams.get("category");
+                return cat ? [`${cat}:read`] : [];
+            },
+            tenantIdFrom: (ctx) =>
+                ctx.searchParams.get("activeTenantId") ?? undefined,
+        },
+    },
+);

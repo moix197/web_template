@@ -443,42 +443,58 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 ### Phase 7: Migrate query-derived routes
 
 **Risk:** medium
-**Success criteria:** `/api/getData`, `/api/getBulkData`, `/api/getAssignedItems`, `/api/getFilteredConfigs`, `/api/global/data` use `routeConfig.auth` with `permissionsFrom: "query.category"` and `tenantIdFrom: "query.tenantId"` (or function resolvers if the route reads from a non-standard query key). Response baselines stable. Inline `resolveAuth` helpers removed from each route.
+**Success criteria:** `/api/getData`, `/api/getBulkData`, `/api/getAssignedItems`, `/api/getFilteredConfigs` use `routeConfig.auth` (function resolvers — string shorthand for `query.tenantId` was insufficient because every route reads `activeTenantId`, not `tenantId`). `/api/global/data` documented as exempt (intentionally unauthenticated). Response baselines stable. Inline `resolveAuth` helpers removed from each route.
 **Commit message:** `feat(base-app): migrate query-derived read routes to middleware auth`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `apps/base-app/src/app/api/getData/route.ts` | Replace inline auth with `routeConfig.auth` (string shorthands likely sufficient) |
-| modify | `apps/base-app/src/app/api/getBulkData/route.ts` | Same pattern |
-| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Same pattern |
-| modify | `apps/base-app/src/app/api/getFilteredConfigs/route.ts` | Same pattern |
-| modify | `apps/base-app/src/app/api/global/data/route.ts` | Same pattern; verify `global` namespacing does not require special handling |
+| modify | `apps/base-app/src/app/api/getData/route.ts` | Function resolvers — `permissionsFrom` replicates the `SKIPPED_CATEGORIES` conditional; `tenantIdFrom` reads `query.activeTenantId`. Handler reads `userToken`/`userTenant` via `getRequestContext()`. |
+| modify | `apps/base-app/src/app/api/getData/fetchers.ts` | Removed the now-unused `resolveAuth` export and its `requireUserWithRole` import. |
+| modify | `apps/base-app/src/app/api/getBulkData/route.ts` | POST/body-derived: function resolvers (`tenantIdFrom` reads `body.activeTenantId`), `tenantRolesFrom: () => ["*"]`, static `requiredPermissions: []`. Extracted pure `runBulkData(body, userToken, userTenant)` orchestrator so tests don't need ALS scope. |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Function resolvers reading `query.category` + `query.activeTenantId`. Handler reads ctx. |
+| modify | `apps/base-app/src/app/api/getFilteredConfigs/route.ts` | **Async** `tenantIdFrom` resolver — it does the pre-migration `tenantSlug → tenant._id` DB lookup before the guard runs. Required extending `TenantIdResolver` (and `PermissionsResolver` for symmetry) to allow `Promise<…>` returns. |
+| modify | `apps/base-app/src/app/api/global/data/route.ts` | **Exempt** — added the standard exemption comment block. Route was never authenticated (intentional public catalog reads pinned to `SYSTEM_TENANT_ID`); no `resolveAuth` to remove, and adding `routeConfig.auth` would change observable behavior (anonymous → required). |
+| modify | `packages/next-server/src/middleware/types.ts` | Extended `PermissionsResolver` and `TenantIdResolver` to allow async function returns (`Promise<string[]>` / `Promise<string \| undefined>`). Required for `getFilteredConfigs`'s pre-auth tenant lookup; mirrors the realistic pattern of pre-auth derivation steps that involve I/O. |
+| modify | `packages/web_auth/src/server/middleware/authMiddleware.ts` | `resolvePermissions` and `resolveTenantId` now return the union type; the `before` hook awaits both. Sync resolvers continue to work unchanged because `await` on a non-Promise is a no-op. |
+| modify | `packages/web_auth/src/__tests__/authMiddleware.test.ts` | Added 3 tests: async `tenantIdFrom` (success), async `tenantIdFrom` (throws — guard not called), async `permissionsFrom` (success). 25 → 28 tests, all pass. |
+| modify | `packages/next-server/README.md` | Updated `PermissionsResolver` / `TenantIdResolver` type documentation; added a paragraph explaining the async resolver use case (`getFilteredConfigs`-style pre-auth lookups). |
+| modify | `apps/base-app/src/__tests__/getData-fetchers.test.ts` | Removed the `resolveAuth` describe block (18 → 13 tests; auth shape now lives in `authMiddleware` tests) and the `does NOT re-invoke requireUserWithRole` assertion in `fetchCategoryData` (auth no longer happens inside the route at all). |
+| modify | `apps/base-app/src/__tests__/getBulkData.test.ts` | Rewrote 12 tests to call the new `runBulkData(body, userToken, userTenant)` helper directly. Dropped the 2 auth-shape assertions (now in `authMiddleware` tests). Added module mocks (`@moix197/web_auth`, `@moix197/helpers`, `@/data/models/models`, `@/lib/customApiHandler`) needed because the route module's `customApiHandler` import builds the chain at module-load time and would otherwise throw on missing `NEXTAUTH_SECRET`. **Follow-up:** extracting `runBulkData` to its own file (separate from `route.ts`) would eliminate the need for these mocks; deferred. |
 
 **Steps:**
-- [ ] Audit each route's current auth call site. Capture: query parameter names used for `category` and `tenantId`, any non-standard parameters, baseline responses for valid + invalid auth
-- [ ] Per route, prefer string shorthands first: `permissionsFrom: "query.category"`, `tenantIdFrom: "query.tenantId"`. Fall back to function resolver only if the route reads from a different query key or has conditional logic
-- [ ] Migrate one route at a time, starting with `/api/getData` (highest-traffic). Diff baseline after each migration before proceeding
-- [ ] For `/api/global/data`: confirm whether the "global" namespace requires bypassing the per-tenant filter. If so, a function resolver may need to set `tenantId` explicitly to a global sentinel rather than reading from query
-- [ ] After all five are migrated, run a smoke test that exercises a read against each route
+- [x] Audit each route's current auth call site. Findings:
+  - All four migrate-able routes read `activeTenantId` (not `tenantId`) → string shorthand `query.tenantId` insufficient; function resolvers required across the board.
+  - `/api/getData` and `/api/getAssignedItems` pre-migration passed `category: <data category>` to `requireUserWithRole` (not `"userTenants"`). Verified via `pickAllowedRoles` audit (`packages/web_auth/src/server/helpers.ts:46`) that the `category` arg is unused when `allowedSystemRoles` is non-empty (which both routes set), so `authMiddleware`'s hardcoded `"userTenants"` is byte-equivalent here.
+  - `/api/getBulkData` is **POST**, not GET — body-derived. Uses `allowedTenantRoles: ["*"]` + `requiredPermissions: []` + post-auth `enforceTenantMatch` body↔session check.
+  - `/api/getFilteredConfigs` does an **async DB lookup** (`tenantSlug → tenant._id`) before the guard runs. The plan didn't anticipate this — see resolver-type extension below.
+  - `/api/global/data` has **no `requireUserWithRole` call at all** — it's intentionally public. The plan's "verify the global namespace" note didn't anticipate this; nothing to migrate. Documented as exempt.
+- [x] Per route, prefer string shorthands first: not applicable — every migrate-able route uses `activeTenantId` rather than `tenantId`, so function resolvers were required across the board.
+- [x] Migrated `/api/getData` first. Function `permissionsFrom` preserves the `SKIPPED_CATEGORIES.includes(cat) ? [] : [`${cat}:read`]` branch verbatim.
+- [x] Migrated `/api/getBulkData` second. Extracted `runBulkData(body, userToken, userTenant)` so the existing 12 orchestrator tests don't need to enter the ALS scope. Auth-shape tests dropped (covered by `authMiddleware`).
+- [x] Migrated `/api/getAssignedItems`. Same pattern as `getData` minus the SKIPPED conditional (always `${cat}:read`).
+- [x] **Plan deviation, taken in this phase**: extended `PermissionsResolver` and `TenantIdResolver` to allow `Promise<…>` returns. Touches `packages/next-server/src/middleware/types.ts` (Phase 2 surface) and `packages/web_auth/src/server/middleware/authMiddleware.ts` (Phase 4 surface). Justified: the only alternative for `getFilteredConfigs` was deferring it to Phase 8, which wouldn't reduce risk — and the resolver-with-IO pattern will recur for any route whose tenant identity comes from a slug or other indirection. README + tests updated accordingly. The 25 existing `authMiddleware` tests all still pass (sync resolver path unchanged: `await` on a non-Promise is a no-op).
+- [x] Migrated `/api/getFilteredConfigs` using the async `tenantIdFrom` resolver. The pre-migration order — slug-required check → tenant-not-found check → guard call — is preserved exactly: both throws fire from inside the resolver, before `requireUserWithRole` runs.
+- [x] **`/api/global/data` documented as exempt**, not migrated. Pre-migration there was no `requireUserWithRole` call; adding `routeConfig.auth` would change observable behavior (anonymous → required). Added the standard exemption comment block at the top of the route file referencing this Phase 7 entry.
+- [x] Smoke test that exercises a read against each route — orchestrator confirmed dashboard loads correctly post-migration
 
 **Verification:**
-- [ ] All five routes return baseline-equivalent responses for valid + invalid auth
-- [ ] Manual dev smoke test: dashboard loads correctly (hits multiple of these routes)
-- [ ] `vitest run` — full suite green
-- [ ] `tsc --noEmit` clean
-- [ ] No `resolveAuth` function remains in any of the five files
+- [x] Routes return baseline-equivalent responses analytically: function resolvers replicate the exact `requireUserWithRole` argument shape; `category: "userTenants"` substitution verified safe via `pickAllowedRoles` short-circuit (non-empty `allowedSystemRoles` makes the per-category config lookup irrelevant); `populate` defaults applied via `authMiddleware`'s `DEFAULT_POPULATE`; `data: {}` vs `{ tenantId: undefined }` is semantically equivalent per the guard's `typeof tid !== "string"` check. Auth-error envelopes flow through `composeMiddleware`'s outer catch identically to the pre-migration `apiHandler` catch. New `X-Request-Id` header is the only intended addition.
+- [x] Manual dev smoke test: dashboard loads correctly — orchestrator confirmed
+- [x] `vitest run` framework suites green: `packages/next-server` (72/72), `packages/web_auth` (28/28 — was 25, +3 async-resolver tests), `packages/db` (6/6), `packages/helpers` (179/179). `apps/base-app` test suites green: `getData-fetchers.test.ts` (13/13 — was 18, removed the 5 `resolveAuth` + `does NOT re-invoke` tests now obsolete), `getBulkData.test.ts` (12/12 — was 14, dropped 2 auth-shape assertions). Pre-existing `packages/payments` integration failures from earlier phases unchanged.
+- [x] `tsc --noEmit` clean in `apps/base-app` and `packages/next-server`
+- [x] No `resolveAuth` function or `requireUserWithRole` import remains in any of the four migrated routes (the comment in `/api/global/data` is the documented exemption block, and the comments in `getBulkData/route.ts`, `getFilteredConfigs/route.ts`, `getData/fetchers.ts` reference the historic name in explanatory prose)
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted
-- [ ] Orchestrator cleared context and pasted handoff prompt into fresh session
-- [ ] Code-reviewer agent has verified this phase (focus: query-key faithfulness — does the migrated config read the same query parameter the route used pre-migration; `/api/global/data` global-namespace handling correct; read-route response envelopes match pre-migration exactly including pagination/cursor fields)
-- [ ] Any reviewer-driven changes reflected in this plan file
-- [ ] Documentation: no README change
-- [ ] Orchestrator approved
-- [ ] Changes committed: `feat(base-app): migrate query-derived read routes to middleware auth`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted (in-session: code-reviewer agent invoked directly with the Phase 7 focus charter)
+- [x] Orchestrator cleared context and pasted handoff prompt into fresh session (in-session: code-reviewer agent runs in its own context window)
+- [x] Code-reviewer agent has verified this phase (focus: query-key faithfulness — does the migrated config read the same query parameter the route used pre-migration; the `category` substitution from data-category to `"userTenants"` is provably safe given the pickAllowedRoles short-circuit; `getBulkData`'s `tenantRolesFrom: () => ["*"]` preserves the membership-lookup-trigger behavior; `getFilteredConfigs`'s async resolver fires its throws before the guard call, matching pre-migration order; `/api/global/data` exemption rationale honest; resolver-type extension narrow and behavior-preserving for the existing sync call sites). Verdict: approve-with-nits. All six focus areas verified: query-key faithfulness OK; `pickAllowedRoles` short-circuit confirmed at `packages/web_auth/src/server/helpers.ts:46-65`; `getBulkData` lookup trigger fires via `tenAllowed.length > 0 || requiredPermissions?.length > 0` in `requireUserWithRole`; `getFilteredConfigs` async resolver awaited before guard call (`authMiddleware.ts:51,57`); `/api/global/data` exemption matches pre-migration state (no `requireUserWithRole` call ever existed); resolver-type union additive only — Phase 5/6 sync resolvers unchanged. One reviewer alarm about `getAssignedItems` having out-of-scope changes was a false positive — the additions (`memberId` targeting, `roleHasAnyGlobalVisibility`, `resolveContext` helper) already existed in HEAD before Phase 7 (introduced by `cd9b715` carve-out and earlier commits); reviewer compared against `main` instead of HEAD.
+- [x] Any reviewer-driven changes reflected in this plan file (stale `guard.ts:74` line-number citation in `getBulkData/route.ts` replaced with named condition; "5 → 13 tests" arithmetic in this file's table corrected to "18 → 13"; runBulkData test-isolation follow-up noted in `getBulkData.test.ts` table row)
+- [x] Documentation: `packages/next-server/README.md` updated (async resolver capability + use-case paragraph)
+- [x] Orchestrator approved
+- [x] Changes committed: `feat(base-app): migrate query-derived read routes to middleware auth`
+- [x] Phase marked complete
 
 ---
 

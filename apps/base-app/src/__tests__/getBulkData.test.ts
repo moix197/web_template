@@ -3,15 +3,31 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ============================================
 // Module-level mocks
 // ============================================
-// The route delegates to two collaborators: `requireUserWithRole` (auth) and
-// `fetchCategoryData` (the Phase 6 orchestrator). Both are stubbed at module
-// scope so the route's orchestration — tenant check, enumeration cap,
-// Promise.allSettled fan-out, error normalization — is exercised in isolation.
-// End-to-end correctness of the fetcher path is proven by getData-fetchers.test.ts.
+// The route's orchestration (tenant check, enumeration cap,
+// Promise.allSettled fan-out, error normalization) is exercised through
+// the pure `runBulkData(body, userToken, userTenant)` helper so tests do
+// not need to enter the ALS scope. Auth is no longer the route's
+// responsibility — it runs in `authMiddleware` (covered by
+// `packages/web_auth/src/__tests__/authMiddleware.test.ts`). The auth
+// shape registered via `routeConfig.auth` is exercised end-to-end by
+// `composeMiddleware`'s suite.
 
+// Stub @moix197/web_auth to short-circuit the deep import chain that the
+// route's transitive dependency on `customApiHandler` pulls in (guard →
+// config → @moix197/auth/config). The real auth surface is exercised via
+// the authMiddleware tests; this test only needs the orchestrator path.
 vi.mock("@moix197/web_auth", () => ({
-    requireUserWithRole: vi.fn(),
+    authMiddleware: { name: "auth", before: vi.fn() },
 }));
+
+// `@moix197/helpers` barrel transitively imports `roleHelpers.ts` which
+// requires the `@moix197/auth/config` subpath the test alias cannot
+// resolve. Source the surface from `filterParser` directly to keep the
+// helpers symbols importable without dragging the role helpers in.
+vi.mock("@moix197/helpers", async () => {
+    const filterParser = await import("@moix197/helpers/src/filterParser");
+    return { ...filterParser };
+});
 
 vi.mock("../app/api/getData/fetchers", () => ({
     fetchCategoryData: vi.fn(),
@@ -21,16 +37,29 @@ vi.mock("../app/api/global/data/route", () => ({
     fetchSystemCategory: vi.fn(async () => [{ _id: "sys-1" }]),
 }));
 
-// setupAuth/setupFileExplorer/setupMailer are invoked by customApiHandler; we
-// short-circuit them so the test doesn't drag in mongo/mailer modules.
+// setupAuth/setupFileExplorer/setupMailer are invoked by customApiHandler
+// the first time a route is invoked; short-circuit them so the test
+// doesn't drag in mongo/mailer modules.
 vi.mock("@/config/setupAuth", () => ({ setupAuth: vi.fn() }));
 vi.mock("@/config/setupFileExplorer", () => ({ setupFileExplorer: vi.fn() }));
 vi.mock("@/config/setupMailer", () => ({ setupMailer: vi.fn() }));
 
-import { requireUserWithRole } from "@moix197/web_auth";
+// Models barrel transitively loads every Mongoose model. `customApiHandler`
+// imports it so it can inject `basicModels` into the auth defaults; in
+// this test the auth path is mocked away, so an empty registry suffices.
+vi.mock("@/data/models/models", () => ({ basicModels: {} }));
+
+// The exported HTTP handler (`POST = customApiHandler(...)`) builds the
+// middleware chain at module import time and would call `withAuthDefaults`,
+// which throws when `NEXTAUTH_SECRET` is unset. The test only exercises
+// `runBulkData` directly, so stub `customApiHandler` to a no-op factory.
+vi.mock("@/lib/customApiHandler", () => ({
+    customApiHandler: () => () => Promise.resolve(new Response()),
+}));
+
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import { fetchSystemCategory } from "../app/api/global/data/route";
-import { getBulkDataRoute } from "../app/api/getBulkData/route";
+import { runBulkData } from "../app/api/getBulkData/route";
 
 const VALID_TENANT_ID = "tenant1";
 
@@ -42,20 +71,8 @@ const VALID_USER_TENANT = {
 
 const VALID_USER_TOKEN = { id: "u1", role: "user" };
 
-function buildRequest(body: unknown) {
-    return new Request("http://x/api/getBulkData", {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: { "content-type": "application/json" },
-    });
-}
-
 beforeEach(() => {
     vi.clearAllMocks();
-    (requireUserWithRole as any).mockResolvedValue({
-        userToken: VALID_USER_TOKEN,
-        userTenant: VALID_USER_TENANT,
-    });
     (fetchCategoryData as any).mockImplementation(async ({ category }: any) => ({
         value: [{ _id: `${category}-1` }],
         allowed: true,
@@ -63,14 +80,16 @@ beforeEach(() => {
     }));
 });
 
-describe("POST /api/getBulkData", () => {
+describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
     it("returns data for multiple categories in a single response", async () => {
-        const req = buildRequest({
-            requests: [{ category: "tasks" }, { category: "projects" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "tasks" }, { category: "projects" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(Object.keys(result.results).sort()).toEqual(["projects", "tasks"]);
         expect(result.results.tasks).toEqual({
@@ -79,32 +98,6 @@ describe("POST /api/getBulkData", () => {
         });
         expect(result.results.projects.allowed).toBe(true);
         expect(fetchCategoryData).toHaveBeenCalledTimes(2);
-    });
-
-    it("invokes requireUserWithRole ONCE regardless of request count", async () => {
-        const req = buildRequest({
-            requests: [
-                { category: "tasks" },
-                { category: "projects" },
-                { category: "invoices" },
-            ],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await getBulkDataRoute(req);
-
-        expect(requireUserWithRole).toHaveBeenCalledTimes(1);
-        expect(requireUserWithRole).toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "userTenants",
-                action: "read",
-                data: { tenantId: VALID_TENANT_ID },
-                // Wildcard is required to trigger the real guard's userTenant
-                // lookup (guard.ts:74) without imposing a per-category perm
-                // check; see route.ts header comment.
-                allowedTenantRoles: ["*"],
-            }),
-        );
     });
 
     it("per-category failure does not block other categories (Promise.allSettled)", async () => {
@@ -119,12 +112,14 @@ describe("POST /api/getBulkData", () => {
             },
         );
 
-        const req = buildRequest({
-            requests: [{ category: "tasks" }, { category: "projects" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "tasks" }, { category: "projects" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(result.results.tasks).toEqual({
             value: [],
@@ -135,12 +130,14 @@ describe("POST /api/getBulkData", () => {
     });
 
     it("routes system.* entries to fetchSystemCategory — NOT fetchCategoryData (SYSTEM_TENANT_ID scope)", async () => {
-        const req = buildRequest({
-            requests: [{ category: "system.plans" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await getBulkDataRoute(req);
+        await runBulkData(
+            {
+                requests: [{ category: "system.plans" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(fetchSystemCategory).toHaveBeenCalledTimes(1);
         expect(fetchSystemCategory).toHaveBeenCalledWith("plans");
@@ -148,15 +145,17 @@ describe("POST /api/getBulkData", () => {
     });
 
     it("does not call the tenant-scoped fetcher for system.* even when mixed with tenant entries", async () => {
-        const req = buildRequest({
-            requests: [
-                { category: "system.plans" },
-                { category: "tasks" },
-            ],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await getBulkDataRoute(req);
+        await runBulkData(
+            {
+                requests: [
+                    { category: "system.plans" },
+                    { category: "tasks" },
+                ],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(fetchSystemCategory).toHaveBeenCalledTimes(1);
         expect(fetchSystemCategory).toHaveBeenCalledWith("plans");
@@ -170,12 +169,14 @@ describe("POST /api/getBulkData", () => {
             new Error("Invalid category provided"),
         );
 
-        const req = buildRequest({
-            requests: [{ category: "system.notAllowed" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "system.notAllowed" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(result.results["system.notAllowed"]).toEqual({
             value: [],
@@ -185,12 +186,14 @@ describe("POST /api/getBulkData", () => {
     });
 
     it("surfaces system.* results under the request's original key", async () => {
-        const req = buildRequest({
-            requests: [{ category: "system.plans" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "system.plans" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(Object.keys(result.results)).toEqual(["system.plans"]);
         expect(result.results["system.plans"].allowed).toBe(true);
@@ -208,34 +211,28 @@ describe("POST /api/getBulkData", () => {
             message: "No readable fields for tasks",
         }));
 
-        const req = buildRequest({
-            requests: [{ category: "tasks" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "tasks" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
         expect(result.results.tasks).toEqual({ value: [], allowed: false });
     });
 
-    it("rejects unauthenticated requests (requireUserWithRole throws)", async () => {
-        (requireUserWithRole as any).mockRejectedValue(new Error("Not authorized"));
-
-        const req = buildRequest({
-            requests: [{ category: "tasks" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await expect(getBulkDataRoute(req)).rejects.toThrow("Not authorized");
-        expect(fetchCategoryData).not.toHaveBeenCalled();
-    });
-
     it("rejects requests whose activeTenantId differs from the session tenantId", async () => {
-        const req = buildRequest({
-            requests: [{ category: "tasks" }],
-            activeTenantId: "some-other-tenant",
-        });
-
-        await expect(getBulkDataRoute(req)).rejects.toThrow("Forbidden");
+        await expect(
+            runBulkData(
+                {
+                    requests: [{ category: "tasks" }],
+                    activeTenantId: "some-other-tenant",
+                },
+                VALID_USER_TOKEN,
+                VALID_USER_TENANT,
+            ),
+        ).rejects.toThrow("Forbidden");
         expect(fetchCategoryData).not.toHaveBeenCalled();
     });
 
@@ -244,13 +241,13 @@ describe("POST /api/getBulkData", () => {
             category: `cat${i}`,
         }));
 
-        const req = buildRequest({
-            requests,
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await expect(getBulkDataRoute(req)).rejects.toThrow(/maximum of 20/);
-        expect(requireUserWithRole).not.toHaveBeenCalled();
+        await expect(
+            runBulkData(
+                { requests, activeTenantId: VALID_TENANT_ID },
+                VALID_USER_TOKEN,
+                VALID_USER_TENANT,
+            ),
+        ).rejects.toThrow(/maximum of 20/);
         expect(fetchCategoryData).not.toHaveBeenCalled();
     });
 
@@ -264,12 +261,14 @@ describe("POST /api/getBulkData", () => {
             },
         );
 
-        const req = buildRequest({
-            requests: [{ category: "tasks" }, { category: "projects" }],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        const { result } = await getBulkDataRoute(req);
+        const { result } = await runBulkData(
+            {
+                requests: [{ category: "tasks" }, { category: "projects" }],
+                activeTenantId: VALID_TENANT_ID,
+            },
+            VALID_USER_TOKEN,
+            VALID_USER_TENANT,
+        );
 
         expect(result.results.tasks.error).toBe("Not authorized");
         expect(result.results.tasks.value).toEqual([]);
@@ -277,17 +276,22 @@ describe("POST /api/getBulkData", () => {
     });
 
     it("rejects empty requests array", async () => {
-        const req = buildRequest({
-            requests: [],
-            activeTenantId: VALID_TENANT_ID,
-        });
-
-        await expect(getBulkDataRoute(req)).rejects.toThrow(/non-empty/);
+        await expect(
+            runBulkData(
+                { requests: [], activeTenantId: VALID_TENANT_ID },
+                VALID_USER_TOKEN,
+                VALID_USER_TENANT,
+            ),
+        ).rejects.toThrow(/non-empty/);
     });
 
     it("rejects request missing activeTenantId", async () => {
-        const req = buildRequest({ requests: [{ category: "tasks" }] });
-
-        await expect(getBulkDataRoute(req)).rejects.toThrow(/activeTenantId/);
+        await expect(
+            runBulkData(
+                { requests: [{ category: "tasks" }] } as any,
+                VALID_USER_TOKEN,
+                VALID_USER_TENANT,
+            ),
+        ).rejects.toThrow(/activeTenantId/);
     });
 });

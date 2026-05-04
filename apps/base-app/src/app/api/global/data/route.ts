@@ -1,3 +1,11 @@
+// Auth not migrated to middleware — this route is intentionally
+// unauthenticated. It serves a fixed allow-list of public catalog
+// categories (plans, paymentMethods, merchantAccounts) pinned to
+// `process.env.SYSTEM_TENANT_ID`. Pre-migration there was no
+// `requireUserWithRole` call to remove; adding `routeConfig.auth` would
+// change observable behavior (anonymous reads → auth required), which
+// is out of scope for Phase 7. See plans/API_MIDDLEWARE_FRAMEWORK.md
+// Phase 7 entry for the full rationale.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";

@@ -1,7 +1,7 @@
 // Idempotency N/A — read endpoint. Safe to retry; no state mutation.
 // Rate limit: consider IP-based throttling if publicly exposed.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { getRequestContext } from "@moix197/next-server";
 import { fetchCategoryData } from "../getData/fetchers";
 import { fetchSystemCategory } from "../global/data/route";
 
@@ -30,50 +30,52 @@ export interface BulkDataResponse {
     results: Record<string, BulkDataResultEntry>;
 }
 
-export async function getBulkDataRoute(req: Request): Promise<any> {
-    const body = (await req.json()) as BulkDataRequestBody;
-
+// Pure orchestrator — exported so the route's validation, fan-out, and
+// error-normalization behavior can be exercised without entering the ALS
+// scope. Auth is the caller's responsibility: pre-migration the route
+// inlined `requireUserWithRole`; post-migration the auth runs in
+// `authMiddleware` (registered via `routeConfig.auth` below) and projects
+// `userToken`/`userTenant` onto `RequestContext` before the handler runs.
+//
+// Two-layer permission model — neither path enforces a per-category
+// `${cat}:read` permission at the top-level auth (`requiredPermissions: []`)
+// because the bulk request spans many categories and rejecting the whole
+// batch on one missing permission would defeat the purpose:
+//   1. Tenant-scoped path (regular categories): `fetchCategoryData` calls
+//      `allowedFieldsForAction` per category. If the role has no readable
+//      fields, it returns `{ allowed: false, value: [] }` without issuing
+//      a DB query. This is the per-category authorization gate.
+//   2. System path (`system.*` categories): routed to `fetchSystemCategory`,
+//      which serves public catalogs (plans, processors) shared across all
+//      tenants. By design no per-category permission applies.
+//
+// `allowedTenantRoles: ["*"]` (set via `tenantRolesFrom` below) is a
+// membership gate, not a role gate. `requireUserWithRole` only runs the
+// userTenant lookup when its `tenAllowed.length > 0 || requiredPermissions?.length > 0`
+// guard fires. Without it, userTenant is never resolved and
+// `enforceTenantMatch` would always throw. The wildcard accepts any
+// tenantRole (including none) for that internal check, but
+// `enforceTenantMatch` still rejects non-members because
+// `checkIfItemExistsOnDb` returns null when the user has no membership in
+// `body.activeTenantId`.
+export async function runBulkData(
+    body: BulkDataRequestBody,
+    userToken: unknown,
+    userTenant: any,
+): Promise<{ result: BulkDataResponse }> {
     validateRequestShape(body);
-
-    // Single auth call establishes session authority for all fetches. The
-    // session-resolved userTenant.tenantId is the authoritative tenantId —
-    // body.activeTenantId is only accepted after it matches this value.
-    //
-    // Two-layer permission model — neither path enforces a per-category
-    // `${cat}:read` permission at this top-level call (requiredPermissions: [])
-    // because the bulk request spans many categories and rejecting the whole
-    // batch on one missing permission would defeat the purpose:
-    //   1. Tenant-scoped path (regular categories): `fetchCategoryData` calls
-    //      `allowedFieldsForAction` per category. If the role has no readable
-    //      fields, it returns `{ allowed: false, value: [] }` without issuing
-    //      a DB query. This is the per-category authorization gate.
-    //   2. System path (`system.*` categories): routed to `fetchSystemCategory`
-    //      below, which serves public catalogs (plans, processors) shared
-    //      across all tenants. By design no per-category permission applies.
-    //
-    // `allowedTenantRoles: ["*"]` is a membership gate, not a role gate.
-    // `requireUserWithRole` only runs the userTenant lookup when tenAllowed
-    // or requiredPermissions is non-empty (guard.ts:74). Without it, userTenant
-    // is never resolved and `enforceTenantMatch` below would always throw. The
-    // wildcard accepts any tenantRole (including none) for the purposes of
-    // that internal check, but `enforceTenantMatch` still rejects non-members
-    // because `checkIfItemExistsOnDb` returns null when the user has no
-    // membership in `body.activeTenantId`.
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        action: "read",
-        allowedSystemRoles: ["owner", "user", "viewer"],
-        allowedTenantRoles: ["*"],
-        requiredPermissions: [],
-        category: "userTenants",
-        data: { tenantId: body.activeTenantId },
-        populate: { path: "tenantId" },
-    });
-
     enforceTenantMatch(body, userTenant);
-
     const results = await fetchAllCategories(body, userToken, userTenant);
     return { result: { results } };
+}
+
+export async function getBulkDataRoute(): Promise<any> {
+    const ctx = getRequestContext();
+    return runBulkData(
+        ctx.body as BulkDataRequestBody,
+        ctx.userToken,
+        ctx.userTenant,
+    );
 }
 
 function validateRequestShape(body: BulkDataRequestBody): void {
@@ -188,4 +190,18 @@ function isPermissionError(message: string): boolean {
     );
 }
 
-export const POST = apiHandler({ POST: getBulkDataRoute });
+export const POST = apiHandler(
+    { POST: getBulkDataRoute },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner", "user", "viewer"],
+            // Wildcard membership gate — required to trigger the guard's
+            // userTenant lookup without imposing a per-category perm check.
+            tenantRolesFrom: () => ["*"],
+            requiredPermissions: [],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as BulkDataRequestBody | null)?.activeTenantId,
+        },
+    },
+);
