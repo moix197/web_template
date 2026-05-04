@@ -1,9 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { fetchCategoryData, resolveAuth } from "./fetchers";
+import { getRequestContext } from "@moix197/next-server";
+import { fetchCategoryData, SKIPPED_CATEGORIES } from "./fetchers";
 
-async function getDataRoute(req: Request): Promise<any> {
-    const { searchParams } = new URL(req.url);
-    const paramsObject = Object.fromEntries(searchParams.entries());
+async function getDataRoute(): Promise<any> {
+    const ctx = getRequestContext();
+    const { userToken, userTenant } = ctx;
+    const paramsObject = Object.fromEntries(ctx.searchParams.entries());
     const {
         category,
         data,
@@ -23,8 +25,6 @@ async function getDataRoute(req: Request): Promise<any> {
         };
     }
 
-    const { userToken, userTenant } = await resolveAuth(req, paramsObject);
-
     const { value, allowed, message } = await fetchCategoryData({
         category,
         data,
@@ -39,4 +39,21 @@ async function getDataRoute(req: Request): Promise<any> {
     return { result: { message, value, allowed } };
 }
 
-export const GET = apiHandler({ GET: getDataRoute });
+export const GET = apiHandler(
+    { GET: getDataRoute },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner", "user", "viewer"],
+            permissionsFrom: (ctx) => {
+                const cat = ctx.searchParams.get("category");
+                if (!cat) return [];
+                return SKIPPED_CATEGORIES.includes(cat)
+                    ? []
+                    : [`${cat}:read`];
+            },
+            tenantIdFrom: (ctx) =>
+                ctx.searchParams.get("activeTenantId") ?? undefined,
+        },
+    },
+);

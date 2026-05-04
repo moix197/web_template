@@ -47,8 +47,8 @@ export const authMiddleware: MiddlewareModule<AuthConfig> = {
             throw new Error("authMiddleware requires AuthConfig");
         }
 
-        const requiredPermissions = resolvePermissions(ctx, cfg);
-        const tenantId = resolveTenantId(ctx, cfg);
+        const requiredPermissions = await resolvePermissions(ctx, cfg);
+        const tenantId = await resolveTenantId(ctx, cfg);
         const allowedSystemRoles = cfg.systemRoles ?? [];
         const allowedTenantRoles = cfg.tenantRolesFrom
             ? cfg.tenantRolesFrom(ctx)
@@ -100,7 +100,7 @@ export const authMiddleware: MiddlewareModule<AuthConfig> = {
 function resolvePermissions(
     ctx: RequestContext,
     cfg: AuthConfig
-): string[] {
+): string[] | Promise<string[]> {
     // Static list wins over resolver — useful for routes whose
     // permissions don't depend on request data.
     if (cfg.requiredPermissions !== undefined) {
@@ -125,7 +125,7 @@ function resolvePermissions(
 function resolveTenantId(
     ctx: RequestContext,
     cfg: AuthConfig
-): string | undefined {
+): string | undefined | Promise<string | undefined> {
     const resolver = cfg.tenantIdFrom;
     if (resolver === undefined) return undefined;
     if (typeof resolver === "function") return resolver(ctx);

@@ -114,12 +114,14 @@ export interface MiddlewareModule<TConfig = unknown> {
 export type PermissionsResolver =
     | "body.category"
     | "query.category"
-    | ((ctx: RequestContext) => string[]);
+    | ((ctx: RequestContext) => string[] | Promise<string[]>);
 
 export type TenantIdResolver =
     | "body.tenantId"
     | "query.tenantId"
-    | ((ctx: RequestContext) => string | undefined);
+    | ((
+          ctx: RequestContext
+      ) => string | undefined | Promise<string | undefined>);
 
 export type TenantRolesResolver = (ctx: RequestContext) => string[];
 

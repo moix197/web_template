@@ -290,6 +290,25 @@ describe("authMiddleware — permission resolvers", () => {
         );
     });
 
+    it("permissionsFrom: async function — awaits a Promise<string[]> return", async () => {
+        const ctx = makeCtx();
+        const resolver = async (): Promise<string[]> =>
+            Promise.resolve(["projects:read", "tasks:read"]);
+
+        await authMiddleware.before!(ctx, {
+            action: "read",
+            permissionsFrom: resolver,
+            secret: "shh",
+            models: {},
+        });
+
+        expect(guardMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                requiredPermissions: ["projects:read", "tasks:read"],
+            })
+        );
+    });
+
     it("default (no resolver, no static list) results in empty permissions", async () => {
         const ctx = makeCtx();
         await authMiddleware.before!(ctx, {
@@ -398,6 +417,52 @@ describe("authMiddleware — tenantId resolvers", () => {
         expect(guardMock).toHaveBeenCalledWith(
             expect.objectContaining({ data: {} })
         );
+    });
+
+    it("tenantIdFrom: async function — awaits a Promise<string> return", async () => {
+        // Real-world case: /api/getFilteredConfigs resolves a tenantSlug
+        // query param to tenant._id via a DB lookup before auth runs.
+        const ctx = makeCtx({
+            searchParams: new URLSearchParams("tenantSlug=acme"),
+        });
+        const resolver = async (
+            c: RequestContext
+        ): Promise<string | undefined> => {
+            const slug = c.searchParams.get("tenantSlug");
+            // Simulate async tenant lookup.
+            return Promise.resolve(slug ? `tenant-id-for-${slug}` : undefined);
+        };
+
+        await authMiddleware.before!(ctx, {
+            action: "read",
+            tenantIdFrom: resolver,
+            secret: "shh",
+            models: {},
+        });
+
+        expect(guardMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: { tenantId: "tenant-id-for-acme" },
+            })
+        );
+    });
+
+    it("tenantIdFrom: async function — propagates a thrown error to the chain", async () => {
+        const ctx = makeCtx();
+        const resolver = async (): Promise<string | undefined> => {
+            throw new Error("Tenant not found");
+        };
+
+        await expect(
+            authMiddleware.before!(ctx, {
+                action: "read",
+                tenantIdFrom: resolver,
+                secret: "shh",
+                models: {},
+            })
+        ).rejects.toThrow("Tenant not found");
+
+        expect(guardMock).not.toHaveBeenCalled();
     });
 });
 

@@ -4,7 +4,6 @@ import {
     checkIfItemExistsOnDb,
     getTenantsForUser,
 } from "@moix197/db/server";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
@@ -26,32 +25,6 @@ export const SKIPPED_CATEGORIES = [
     "userTenants",*/
     //"invites",
 ];
-
-// ============================================
-// Auth
-// ============================================
-// IMPORTANT: getData uses the actual data category (not "userTenants") as the
-// requireUserWithRole `category` parameter — unlike write routes. Read routes
-// do not write to userTenants; they read data scoped by tenantId. See CLAUDE.md §3.
-export async function resolveAuth(
-    req: Request,
-    params: Record<string, string>,
-) {
-    const { category, activeTenantId } = params;
-    return requireUserWithRole({
-        req,
-        action: "read",
-        allowedSystemRoles: ["owner", "user", "viewer"],
-        requiredPermissions: SKIPPED_CATEGORIES.includes(category)
-            ? []
-            : [`${category}:read`],
-        category: category,
-        data: { tenantId: activeTenantId },
-        populate: {
-            path: "tenantId",
-        },
-    });
-}
 
 // ============================================
 // Context resolution (per-category permissions, filters, scope)

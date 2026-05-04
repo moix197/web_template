@@ -140,15 +140,17 @@ interface AuthConfig {
 type PermissionsResolver =
   | "body.category"
   | "query.category"
-  | ((ctx: RequestContext) => string[]);
+  | ((ctx: RequestContext) => string[] | Promise<string[]>);
 
 type TenantIdResolver =
   | "body.tenantId"
   | "query.tenantId"
-  | ((ctx: RequestContext) => string | undefined);
+  | ((ctx: RequestContext) => string | undefined | Promise<string | undefined>);
 ```
 
 String shorthands are convenience aliases for single-path resolution. Function resolvers are required when resolution has conditional branches (e.g. `/create`'s `category === "tenants"` empty-permissions case, or its two-path `tenantId` fallback).
+
+Function resolvers may return synchronously or asynchronously. The async variant supports cases like `/api/getFilteredConfigs`, where the route resolves a `tenantSlug` query param to a `tenant._id` via a DB lookup before auth runs. A throw from an async resolver propagates to the chain's error pass exactly like a guard rejection.
 
 ### Context primitives
 

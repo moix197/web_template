@@ -14,17 +14,6 @@ vi.mock("@moix197/db/server", () => ({
     getTenantsForUser: vi.fn(async () => [{ _id: "t1" }]),
 }));
 
-vi.mock("@moix197/web_auth", () => ({
-    requireUserWithRole: vi.fn(async () => ({
-        userToken: { id: "u1", role: "user" },
-        userTenant: {
-            _id: "ut1",
-            role: "member",
-            tenantId: { _id: "tenant1", industry: "weddings" },
-        },
-    })),
-}));
-
 vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
     checkUpdatePermission: vi.fn(async () => true),
 }));
@@ -82,7 +71,6 @@ vi.mock("@/data/roles/utils", () => ({
 
 // Import after mocks so the module picks them up
 import {
-    resolveAuth,
     resolveContext,
     fetchCategoryData,
     applyArrayFiltering,
@@ -91,7 +79,6 @@ import {
     fetchDefault,
 } from "../app/api/getData/fetchers";
 
-import { requireUserWithRole } from "@moix197/web_auth";
 import { getDataFromDb } from "@moix197/db/server";
 import {
     buildDataScopeFilter,
@@ -102,41 +89,6 @@ import { getConfigByCategory } from "@/data/config/configs";
 
 beforeEach(() => {
     vi.clearAllMocks();
-});
-
-// ============================================
-// resolveAuth
-// ============================================
-describe("resolveAuth", () => {
-    it("passes category + activeTenantId to requireUserWithRole with read action", async () => {
-        await resolveAuth(new Request("http://x/y"), {
-            category: "tasks",
-            activeTenantId: "tenant1",
-        });
-
-        expect(requireUserWithRole).toHaveBeenCalledTimes(1);
-        expect(requireUserWithRole).toHaveBeenCalledWith(
-            expect.objectContaining({
-                action: "read",
-                category: "tasks",
-                allowedSystemRoles: ["owner", "user", "viewer"],
-                requiredPermissions: ["tasks:read"],
-                data: { tenantId: "tenant1" },
-                populate: { path: "tenantId" },
-            }),
-        );
-    });
-
-    it("skips the permission requirement for SKIPPED_CATEGORIES", async () => {
-        await resolveAuth(new Request("http://x/y"), {
-            category: SKIPPED_CATEGORIES[0],
-            activeTenantId: "tenant1",
-        });
-
-        expect(requireUserWithRole).toHaveBeenCalledWith(
-            expect.objectContaining({ requiredPermissions: [] }),
-        );
-    });
 });
 
 // ============================================
@@ -369,18 +321,6 @@ describe("fetchCategoryData", () => {
         });
         // Must short-circuit before issuing any DB call
         expect(getDataFromDb).not.toHaveBeenCalled();
-    });
-
-    it("does NOT re-invoke requireUserWithRole — auth is the caller's responsibility", async () => {
-        await fetchCategoryData({
-            category: "tasks",
-            activeTenantId: "tenant1",
-            filters: "{}",
-            userToken,
-            userTenant,
-        });
-
-        expect(requireUserWithRole).not.toHaveBeenCalled();
     });
 
     it("routes SKIPPED_CATEGORIES past the permission gate", async () => {

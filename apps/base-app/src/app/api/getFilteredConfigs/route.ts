@@ -1,8 +1,8 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole, filterConfigsForUser } from "@moix197/web_auth";
+import { filterConfigsForUser } from "@moix197/web_auth";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
 
@@ -11,38 +11,9 @@ import { checkIfItemExistsOnDb } from "@moix197/db/server/crud";
  * Returns only the fields and actions the user is allowed to see/perform
  * Registry stays server-side only - never exposed to client
  */
-async function getFilteredConfigs(req: Request): Promise<any> {
-    // Get tenantSlug from query params
-    const { searchParams } = new URL(req.url);
-    const tenantSlug = searchParams.get("tenantSlug");
-
-    if (!tenantSlug) {
-        throw new UserFacingError("Tenant slug is required");
-    }
-
-    // Look up tenant by slug
-    const tenant = await checkIfItemExistsOnDb({
-        category: "tenants",
-        data: { slug: tenantSlug },
-        models: basicModels,
-    });
-
-    if (!tenant) {
-        throw new UserFacingError("Tenant not found", 404);
-    }
-
-    // Authenticate user - same pattern as update/create routes
-    const { userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: ["userTenants:read"], // No specific permission needed to get configs
-        category: "userTenants",
-        data: { tenantId: tenant._id.toString() },
-        models: basicModels,
-        populate: {
-            path: "tenantId",
-        },
-    });
+async function getFilteredConfigs(): Promise<any> {
+    const ctx = getRequestContext();
+    const { userTenant } = ctx;
 
     if (!userTenant) {
         throw new UserFacingError(
@@ -78,4 +49,35 @@ async function getFilteredConfigs(req: Request): Promise<any> {
     };
 }
 
-export const GET = apiHandler({ GET: getFilteredConfigs });
+export const GET = apiHandler(
+    { GET: getFilteredConfigs },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["userTenants:read"],
+            // Async resolver: the route's pre-migration shape did a
+            // tenantSlug → tenant._id DB lookup before calling the
+            // guard. Moving it into the resolver preserves the same
+            // pre-auth ordering — the throw on missing slug / unknown
+            // tenant fires before `requireUserWithRole` runs, just as
+            // before. Errors flow through `composeMiddleware`'s outer
+            // catch as the standard `{ err: true, message }` envelope.
+            tenantIdFrom: async (ctx) => {
+                const tenantSlug = ctx.searchParams.get("tenantSlug");
+                if (!tenantSlug) {
+                    throw new UserFacingError("Tenant slug is required");
+                }
+                const tenant = await checkIfItemExistsOnDb({
+                    category: "tenants",
+                    data: { slug: tenantSlug },
+                    models: basicModels,
+                });
+                if (!tenant) {
+                    throw new UserFacingError("Tenant not found", 404);
+                }
+                return tenant._id.toString();
+            },
+        },
+    },
+);
