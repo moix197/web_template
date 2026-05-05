@@ -3,6 +3,7 @@ export * from "./src/realtimeBroadcast";
 export * from "./src/customActionHelpers";
 export * from "./src/dataScopeHelpers";
 export * from "./src/filterParser";
+export * from "./src/pagination";
 export * from "./src/buildDateWindowFilter";
 export * from "./src/filterHelpers";
 export * from "./src/configCache";

@@ -58,6 +58,28 @@ iOS pins the launch URL at install time — a user who installs while on `/dashb
 
 `_limit` and `_offset` never reach Mongo as filter fields; they only ride through to the DB pagination chain. `tenantId` scoping is unaffected — it is applied separately by each route. Categories that do not opt into pagination (no `itemsTable.pageSize` in their config) simply never send the tokens, and behavior is identical to today.
 
+## Dashboard category page — URL-driven pagination
+
+Category pages (`src/app/dashboard/[tenantSlug]/[category]/page.tsx`) render Prev / Next controls under the table when the category opts in via `itemsTable.pageSize`. Pagination state lives in the URL as `_offset`, exactly like `_sort` / `_order` / `dateFilter` already do — refresh, deep-linking, and browser back/forward all "just work" with no client-side cache.
+
+### Opting in
+
+Set `itemsTable.pageSize: <N>` on the category config. `N` is the number of records fetched per request (suggested starting value: `25`). Categories without `pageSize` do not render the controls and continue to load the full collection per the previous behavior.
+
+### Behavior
+
+- **`currentOffset`** is derived per render via `parsePageOffset(searchParams.get("_offset"))` (`@moix197/helpers`). Garbage input (`-1`, `abc`, missing) coerces to `0`.
+- **`filtersWithSorting`** injects `_limit` / `_offset` only when `pageSize` is configured, so non-paginated categories keep their existing bulk-fetch eligibility and cache key shape.
+- **Prev** is disabled at offset `0` and uses `previousOffset(currentOffset, pageSize)` (clamps at zero) for both the click handler and the snap-back effect.
+- **Next** is disabled when the response length is `< pageSize` (a short page is the last page — `hasMore` is inferred, no `countDocuments` per request).
+- **Reset discipline**: every handler that changes filter state (`handleFiltersChange`), sort (`handleSortChange`), or the date-range quick-toggle (`handleDateFilterChange`) sets `_offset` back to `"0"`. Without this, a user who sorts on page 3 would land mid-collection.
+- **URL-sync exclusion**: `_limit` / `_offset` are excluded from `urlFilters` in the URL-sync effect alongside `view` and `dateFilter`, so they never leak into user-facing filter state.
+- **Empty-response snap-back**: when the response is empty and `currentOffset > 0` (the exact-multiple edge case, or a manually crafted out-of-range URL), a `useEffect` rewrites `_offset` to `previousOffset(currentOffset, pageSize)` so the user always sees data.
+
+### `initialLimit` is orthogonal
+
+`itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior on `videography_projects`, etc.). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
+
 ## API / Available Methods & Components
 
 ### Hooks
