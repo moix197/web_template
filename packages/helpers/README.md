@@ -201,3 +201,58 @@ const { filterQuery, sortObject } = parseFiltersAndSort(
     resolveUpcomingConfig(cfgForCat, category),
 );
 ```
+
+---
+
+### `pagination.ts` — Pagination
+
+Pure pagination math used by URL-driven Prev/Next controls. Both functions are universal (safe in frontend and backend) and have zero React/DOM/Mongo dependencies.
+
+#### `parsePageOffset(raw)`
+
+Coerces the `_offset` URL param to a safe non-negative integer for use as the current page position.
+
+```ts
+export function parsePageOffset(raw: string | null): number;
+```
+
+| Input | Returns |
+|---|---|
+| `null` (param absent) | `0` |
+| `"0"` | `0` |
+| `"25"` | `25` |
+| `"25.7"` | `25` (parseInt truncates) |
+| `"-5"` | `0` (negative coerced) |
+| `"abc"` / `""` | `0` (NaN / empty coerced) |
+
+#### `previousOffset(currentOffset, pageSize)`
+
+Returns the offset for the previous page, clamped at zero. Powers both the Prev button and the empty-response snap-back effect.
+
+```ts
+export function previousOffset(currentOffset: number, pageSize: number): number;
+```
+
+| Inputs | Returns |
+|---|---|
+| `(0, 25)` | `0` (already at start) |
+| `(25, 25)` | `0` |
+| `(50, 25)` | `25` |
+| `(10, 25)` | `0` (clamp on underflow) |
+| `(30, 25)` | `5` (non-multiple position) |
+
+#### Canonical usage
+
+```ts
+import { parsePageOffset, previousOffset } from "@moix197/helpers";
+
+const currentOffset = parsePageOffset(searchParams.get("_offset"));
+const pageSize = categoryConfig?.itemsTable?.pageSize;
+
+// Prev button click handler
+const prevHandler = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("_offset", String(previousOffset(currentOffset, pageSize)));
+    router.replace(`?${params.toString()}`);
+};
+```

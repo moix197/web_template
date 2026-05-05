@@ -19,7 +19,12 @@ import {
     DropdownMenuItem,
 } from "@moix197/base-ui";
 import { useTenantData } from "@moix197/workspaces";
-import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import {
+    setLocalStorage,
+    getLocalStorage,
+    parsePageOffset,
+    previousOffset,
+} from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 
 // Shallow-equal for plain string-keyed objects. Used to short-circuit
@@ -274,7 +279,16 @@ const CategoryPage = () => {
                 urlSortField = value;
             } else if (key === "_order") {
                 urlSortOrder = value === "desc" ? "desc" : "asc";
-            } else if (key !== "view" && key !== "dateFilter") {
+            } else if (
+                key !== "view" &&
+                key !== "dateFilter" &&
+                key !== "_limit" &&
+                key !== "_offset"
+            ) {
+                // _limit/_offset are URL-driven pagination tokens consumed
+                // by `currentOffset` derivation + `filtersWithSorting`.
+                // Excluded here so they do not leak into user-facing
+                // filter state and trigger an extra URL write.
                 urlFilters[key] = value;
             }
         });
@@ -363,6 +377,15 @@ const CategoryPage = () => {
         return Object.keys(types).length > 0 ? types : null;
     }, [filterFields]);
 
+    // URL-driven pagination — opt-in via `itemsTable.pageSize`. `pageSize`
+    // is undefined for non-paginated categories (existing behavior, full
+    // collection load). `currentOffset` is derived from the `_offset` URL
+    // param exactly like `_sort`/`_order` are derived today; refresh and
+    // browser back/forward "just work" because page position lives in the
+    // URL, not React state.
+    const pageSize = categoryConfig?.itemsTable?.pageSize;
+    const currentOffset = parsePageOffset(searchParams.get("_offset"));
+
     // Merge sorting and field type metadata into filters for API calls
     const filtersWithSorting = useMemo(() => {
         const merged = { ...filters };
@@ -379,8 +402,24 @@ const CategoryPage = () => {
         if (dateFilter !== "all") {
             merged._dateFilter = dateFilter;
         }
+        // _limit/_offset are reserved tokens consumed by parseFiltersAndSort.
+        // Only inject when the category opts in via `itemsTable.pageSize`,
+        // so non-paginated categories keep their existing bulk-fetch
+        // eligibility and cache key shape.
+        if (pageSize) {
+            merged._limit = String(pageSize);
+            merged._offset = String(currentOffset);
+        }
         return merged;
-    }, [filters, sortField, sortOrder, fieldTypesMap, dateFilter]);
+    }, [
+        filters,
+        sortField,
+        sortOrder,
+        fieldTypesMap,
+        dateFilter,
+        pageSize,
+        currentOffset,
+    ]);
 
     // Extract categories needed for disable conditions (similar to MainWithTabs pattern)
     // Supports both single object and array of disableCondition
@@ -552,6 +591,9 @@ const CategoryPage = () => {
                 }
             });
 
+            // Filter change always resets pagination to the first page.
+            params.set("_offset", "0");
+
             replaceIfChanged(params);
         },
         [searchParams, replaceIfChanged],
@@ -577,6 +619,8 @@ const CategoryPage = () => {
             const params = new URLSearchParams(searchParams.toString());
             params.set("_sort", field);
             params.set("_order", order);
+            // Sort change always resets pagination to the first page.
+            params.set("_offset", "0");
             replaceIfChanged(params);
         },
         [searchParams, replaceIfChanged],
@@ -653,6 +697,8 @@ const CategoryPage = () => {
             } else {
                 params.set("dateFilter", next);
             }
+            // Date-range change always resets pagination to the first page.
+            params.set("_offset", "0");
             replaceIfChanged(params);
         },
         [dateFilterStorageKey, searchParams, replaceIfChanged],
@@ -715,6 +761,27 @@ const CategoryPage = () => {
 
     // Determine which data to display
     const displayData = currentView === "assigned" ? assignedData : data;
+
+    // Empty-response snap-back. When pagination is enabled and the user
+    // lands on a page past the end of the collection (the exact-multiple
+    // edge case, or a manually crafted URL with `_offset` beyond the
+    // total), the request returns an empty array. Step back one page so
+    // the user always sees data instead of a blank screen.
+    useEffect(() => {
+        if (!pageSize) return;
+        if (
+            Array.isArray(displayData) &&
+            displayData.length === 0 &&
+            currentOffset > 0
+        ) {
+            const params = new URLSearchParams(searchParams.toString());
+            params.set(
+                "_offset",
+                String(previousOffset(currentOffset, pageSize)),
+            );
+            replaceIfChanged(params);
+        }
+    }, [pageSize, displayData, currentOffset, searchParams, replaceIfChanged]);
 
     if (!config || !categoryConfig) return <div>There&apos;s nothing here</div>;
 
@@ -950,6 +1017,59 @@ const CategoryPage = () => {
                     onSortChange={handleSortChange}
                     initialLimit={config[category]?.itemsTable?.initialLimit}
                 ></TableHover>
+
+                {/* URL-driven Prev/Next pagination — opt-in per category
+                    via `itemsTable.pageSize`. `hasMore` is inferred from
+                    response length: a short page is the last page. The
+                    exact-multiple edge case (total === N * pageSize)
+                    returns an empty page and is handled by the snap-back
+                    useEffect above. Both controls write `_offset` via
+                    `replaceIfChanged`; `currentOffset` re-derives from
+                    the URL on the next render. */}
+                {pageSize ? (
+                    <div className="flex justify-center gap-2 mt-4">
+                        <SolidButton
+                            className="w-auto"
+                            disabled={currentOffset === 0}
+                            onClick={() => {
+                                const params = new URLSearchParams(
+                                    searchParams.toString(),
+                                );
+                                params.set(
+                                    "_offset",
+                                    String(
+                                        previousOffset(
+                                            currentOffset,
+                                            pageSize,
+                                        ),
+                                    ),
+                                );
+                                replaceIfChanged(params);
+                            }}
+                        >
+                            Previous
+                        </SolidButton>
+                        <SolidButton
+                            className="w-auto"
+                            disabled={
+                                !Array.isArray(displayData) ||
+                                displayData.length < pageSize
+                            }
+                            onClick={() => {
+                                const params = new URLSearchParams(
+                                    searchParams.toString(),
+                                );
+                                params.set(
+                                    "_offset",
+                                    String(currentOffset + pageSize),
+                                );
+                                replaceIfChanged(params);
+                            }}
+                        >
+                            Next
+                        </SolidButton>
+                    </div>
+                ) : null}
             </div>
         </>
     );
