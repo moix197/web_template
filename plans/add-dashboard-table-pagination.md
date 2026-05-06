@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-01
 **Branch:** feature/dashboard-table-pagination
-**Status:** in progress — Phase 4 complete; Phase 5 next
+**Status:** in progress — Phase 5 complete; Phase 6 next
 
 ## Context
 
@@ -384,9 +384,9 @@ The meta-schema is itself unit-tested (`configMetaSchema.test.ts`) for integrity
 - [x] Code-reviewer agent has verified this phase — verdict: **approve-with-nits** (no blockers). All 10 focus areas verified PASS: single-line scope, no TS type touch, no validator expansion, schema entry shape conformant, integrity tests 23/23 green, `tsc --noEmit` clean, no `pageSize:` opt-in leaked into any config (Phase 6 boundary preserved), consumer-side gate verified inert at `page.tsx:386, 409–412, 771, 1029`, README/contract docs consistent. Two non-blocking nits applied (see below); third nit (generalize `checkSubKeys` to walk all top-level keys' sub-keys) deferred per reviewer's own "out of scope, defer until a second consumer needs it" recommendation.
 - [x] Plan file updated to reflect any reviewer-driven changes — Nit 1 applied: appended *"Set to a positive integer (e.g. 25); falsy values are ignored."* to the new sub-key's `description` in `categoryConfigMetaSchema.ts:135`. Nit 2 applied: tightened the "consumer-side guard handles negatives" claim above to clarify that negative integers are truthy in JS and are actually rejected at the helper-layer coercion (Phase 2), not at the consumer-side `if (pageSize)` gate. Re-ran `npx vitest run src/__tests__/configMetaSchema.test.ts` from `apps/mcp-server` post-nit — 23/23 still green.
 - [x] Documentation updated: `apps/base-app/README.md` already documents `pageSize` (Phase 4); `apps/mcp-server/src/data/categoryConfigMetaSchema.ts`'s `description` field on the new sub-key entry is the canonical contract documentation
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(config): add optional pageSize to itemsTable schema`
-- [ ] Phase marked complete
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `feat(config): add optional pageSize to itemsTable schema` (commit 36d948f)
+- [x] Phase marked complete
 
 ---
 
