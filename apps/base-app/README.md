@@ -70,6 +70,7 @@ Set `itemsTable.pageSize: <N>` on the category config. `N` is the number of reco
 
 - **`currentOffset`** is derived per render via `parsePageOffset(searchParams.get("_offset"))` (`@moix197/helpers`). Garbage input (`-1`, `abc`, missing) coerces to `0`.
 - **`filtersWithSorting`** injects `_limit` / `_offset` only when `pageSize` is configured, so non-paginated categories keep their existing bulk-fetch eligibility and cache key shape.
+- **Single-page categories hide both controls.** The render is gated on `showPagerControls = !!pageSize && (currentOffset > 0 || (Array.isArray(displayData) && displayData.length === pageSize))`. If the user is on page 0 and the response is shorter than `pageSize` (everything fits in one page) the controls are not rendered at all — no greyed-out Prev/Next pair under tiny tables. If the user has paginated past page 0, Prev stays reachable even on a short final page so they can navigate back.
 - **Prev** is disabled at offset `0` and uses `previousOffset(currentOffset, pageSize)` (clamps at zero) for both the click handler and the snap-back effect.
 - **Next** is disabled when the response length is `< pageSize` (a short page is the last page — `hasMore` is inferred, no `countDocuments` per request).
 - **Reset discipline**: every handler that changes filter state (`handleFiltersChange`), sort (`handleSortChange`), or the date-range quick-toggle (`handleDateFilterChange`) sets `_offset` back to `"0"`. Without this, a user who sorts on page 3 would land mid-collection.
@@ -79,6 +80,21 @@ Set `itemsTable.pageSize: <N>` on the category config. `N` is the number of reco
 ### `initialLimit` is orthogonal
 
 `itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior on `videography_projects`, etc.). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
+
+### Pagination pilot — enabled categories
+
+URL-driven pagination is opt-in. The categories below are the current pilot (set via `itemsTable.pageSize`):
+
+| Category | Mongo model | `pageSize` | Notes |
+|---|---|---|---|
+| `videography_projects` | `Project` (`projects`) | `10` | Carries `initialLimit: 15` alongside `pageSize: 10`. The two are orthogonal: `initialLimit` is `TableHover`'s client-side slice; `pageSize` drives the server round-trip. Both can coexist. |
+| `wedding_videography_tasks` | `Task` (`tasks`) | `10` | No `initialLimit`. Pure server pagination. |
+
+Both pilot models pass the index-check gate: every realistic dashboard query filters by `tenantId`, and both models have multiple compound indexes leading with `tenantId` (`Project`: 7 compound indexes; `Task`: 12 compound indexes plus a field-level `tenantId` index). Neither config sets an explicit `itemsTable.sort`, so `parseFiltersAndSort` returns `sortObject: {}` when `_sort` is absent — Mongo resolves that against any of the available `tenantId`-prefixed compound indexes, so paginated reads will not full-scan.
+
+Categories outside this list continue to load the full tenant-scoped collection on every render, exactly as they did before this feature shipped. Add a new category to the pilot by setting `itemsTable.pageSize: <N>` in its config, after first confirming via `mcp__timioo__get_schema` that its Mongo model has a compound index leading with `tenantId`.
+
+> **Adding `itemsTable.sort` to a pilot category requires re-running the index-check against the new sort field.** The current pilot reasoning relies on `parseFiltersAndSort` returning `sortObject: {}` when `_sort` is absent, which lets Mongo's planner pick any usable `tenantId`-prefixed compound index. Once a category opts in to a specific sort field, the planner is constrained to indexes that cover `{ tenantId, <sortField> }` — confirm one exists before merging.
 
 ## API / Available Methods & Components
 

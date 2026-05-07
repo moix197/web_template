@@ -762,6 +762,19 @@ const CategoryPage = () => {
     // Determine which data to display
     const displayData = currentView === "assigned" ? assignedData : data;
 
+    // Hide Prev/Next when the entire collection fits in a single page (offset
+    // is 0 AND the response is shorter than pageSize). Render the controls
+    // when the user has navigated past page 0 — Prev must remain reachable
+    // even on a short final page — or when the current page is full and
+    // there might be more. The `>=` (rather than `===`) is defensive: Mongo's
+    // `.limit(pageSize)` cannot return more rows than asked, so today the two
+    // are equivalent, but `>=` keeps the controls visible if a future change
+    // ever returns more.
+    const showPagerControls =
+        !!pageSize &&
+        (currentOffset > 0 ||
+            (Array.isArray(displayData) && displayData.length >= pageSize));
+
     // Empty-response snap-back. When pagination is enabled and the user
     // lands on a page past the end of the collection (the exact-multiple
     // edge case, or a manually crafted URL with `_offset` beyond the
@@ -1025,8 +1038,10 @@ const CategoryPage = () => {
                     returns an empty page and is handled by the snap-back
                     useEffect above. Both controls write `_offset` via
                     `replaceIfChanged`; `currentOffset` re-derives from
-                    the URL on the next render. */}
-                {pageSize ? (
+                    the URL on the next render. Render is gated on
+                    `showPagerControls` so single-page categories don't
+                    show two greyed-out buttons. */}
+                {showPagerControls ? (
                     <div className="flex justify-center gap-2 mt-4">
                         <SolidButton
                             className="w-auto"
