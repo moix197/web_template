@@ -22,6 +22,7 @@ const videography_projects = {
   },
   itemsTable: {
     initialLimit: 15,
+    pageSize: 10,
     values: [
       { key: "title", value: "title" },
       { key: "client", value: "clientDisplay.name" },
