@@ -539,34 +539,34 @@ The `displayDataLength: number | null` shape is intentional. The caller has `dis
 - `"shouldShowPagerControls: paginated, page > 0, length 0 → true"` (out-of-range URL — controls visible while snap-back fires)
 
 **Steps:**
-- [ ] Append `shouldShowPagerControls` to `packages/helpers/src/pagination.ts`.
-- [ ] Add the re-export to `packages/helpers/index.ts` (the package's actual entry point — there is no `src/index.ts`).
-- [ ] Append the `describe("shouldShowPagerControls")` block to `packages/helpers/src/__tests__/pagination.test.ts` covering all 9 cases above.
-- [ ] Run `npx vitest run` from `packages/helpers` — all tests green (12 pre-existing + 9 new = 21).
-- [ ] Run `npx tsc --noEmit` from `apps/base-app` — exit 0.
-- [ ] Open `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`. Extend the existing `@moix197/helpers` import to include `shouldShowPagerControls`.
-- [ ] Replace the inline expression at lines 770–773 with the helper call described above.
-- [ ] Run `npx tsc --noEmit` from `apps/base-app` again post-edit — exit 0.
+- [x] Append `shouldShowPagerControls` to `packages/helpers/src/pagination.ts`.
+- [x] Add the re-export to `packages/helpers/index.ts` (the package's actual entry point — there is no `src/index.ts`). _(Already covered by `export * from "./src/pagination"` — no change needed.)_
+- [x] Append the `describe("shouldShowPagerControls")` block to `packages/helpers/src/__tests__/pagination.test.ts` covering all 9 cases above.
+- [x] Run `npx vitest run` from `packages/helpers` — all tests green (12 pre-existing + 9 new = 21).
+- [x] Run `npx tsc --noEmit` from `apps/base-app` — exit 0.
+- [x] Open `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`. Extend the existing `@moix197/helpers` import to include `shouldShowPagerControls`.
+- [x] Replace the inline expression at lines 770–773 with the helper call described above.
+- [x] Run `npx tsc --noEmit` from `apps/base-app` again post-edit — exit 0.
 
 **Verification:**
-- [ ] All 8 new test cases pass.
-- [ ] All pre-existing pagination tests (12) still pass.
-- [ ] `git diff HEAD` on `page.tsx` shows ONLY the import line extension and the four-line replacement at the previous `showPagerControls` site — no other lines touched.
-- [ ] Render gate at `page.tsx:1041` (`{showPagerControls ? (...)}`) is unchanged.
-- [ ] Snap-back useEffect at `page.tsx:780–794` is unchanged (gate stays on `pageSize`, not `showPagerControls`).
-- [ ] No new `<button>` introduced (CLAUDE.md invariant — applies even though we are not touching the JSX).
+- [x] All 9 new test cases pass.
+- [x] All pre-existing pagination tests (12) still pass.
+- [x] `git diff HEAD` on `page.tsx` shows ONLY the import line extension and the helper-call replacement at the previous `showPagerControls` site — no other lines touched.
+- [x] Render gate at `page.tsx:1041` (`{showPagerControls ? (...)}`) is unchanged.
+- [x] Snap-back useEffect at `page.tsx:780–794` is unchanged (gate stays on `pageSize`, not `showPagerControls`).
+- [x] No new `<button>` introduced (CLAUDE.md invariant — applies even though we are not touching the JSX).
 
 **Test coverage rationale:**
 This phase exists specifically because the user-memory rule "Plans must enumerate automated test coverage per phase — extract testable logic to `packages/helpers`, never accept manual-only for testable code" was violated by the Phase 6 amendment. The function is pure, the test cases are enumerated above, and they live in the same file as `parsePageOffset` / `previousOffset` for cohesion. No manual UI verification is added — this is a pure refactor with byte-equivalent runtime behavior, and the existing Phase 7 manual sweep covers the consumer side.
 
 **Phase review:**
-- [ ] All Steps and Verification checkboxes ticked
-- [ ] All 21 pagination helper tests pass (12 existing + 9 new)
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: helper purity / no DOM dependency, byte-equivalent behavior at the call site, mid-fetch `null`-length contract documented, tests cover all 9 enumerated cases)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Plan file updated to reflect any reviewer-driven changes
-- [ ] Documentation updated: `packages/helpers/README.md` Pagination subsection lists `shouldShowPagerControls`
+- [x] All Steps and Verification checkboxes ticked
+- [x] All 21 pagination helper tests pass (12 existing + 9 new) *(reviewer re-ran `npx vitest run` from `packages/helpers` — 8 files / 210 tests green; phase-specific count `npx vitest run src/__tests__/pagination.test.ts` → 21 green.)*
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: helper purity / no DOM dependency, byte-equivalent behavior at the call site, mid-fetch `null`-length contract documented, tests cover all 9 enumerated cases) *(Workflow collapsed for this phase — implementation turn closed before this review run. Handoff was emitted as the Agent-tool prompt to the code-reviewer in the orchestrator's first turn after `/clear`; substance preserved.)*
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session *(User invoked `/clear`; orchestrator dispatched the code-reviewer agent in the first turn after the clear, in a fresh agent context.)*
+- [x] Code-reviewer agent has verified this phase — verdict: **approve** (clean, no blockers). Findings #1–#7 all "good" — helper signature/ordering/JSDoc match spec, all 9 test cases present and accurate (incl. defensive `>=` and snap-back-firing `length 0`), call-site bridge `Array.isArray(displayData) ? displayData.length : null` is byte-equivalent to the prior inline expression across every reachable input (9-row truth-table walk-through performed by reviewer), snap-back useEffect at `page.tsx:780–794` untouched and gate stays on `pageSize` not `showPagerControls`, JSX render gate at `page.tsx:1041` unchanged, all five `useDashboardData(...)` invocations byte-identical to develop, no new `fetch(` or `<button` introduced. Verification: `npx vitest run` from `packages/helpers` 210/210 green, phase-specific 21/21, `npx tsc --noEmit` from `apps/base-app` exit 0, scope check shows exactly the 5 expected files (`+138/−28`). One non-blocking cosmetic nit (Finding #8) on the README truth-table "Why" cells — deferred (see next bullet).
+- [x] Plan file updated to reflect any reviewer-driven changes — Finding #8 (cosmetic): reviewer suggested the README truth-table "Why" cells could mention the offset-branch short-circuit explicitly to mirror the helper's control flow. Deferred per reviewer's own "cosmetic only — not blocking" framing. Rationale: the current user-scenario phrasing ("Final short page — Prev must reach back" / "Out-of-range URL — controls visible while snap-back fires") is more actionable for consumers reading the README, while control-flow mirroring already lives in the helper's JSDoc at `pagination.ts:23-32` where a source reader will look.
+- [x] Documentation updated: `packages/helpers/README.md` Pagination subsection lists `shouldShowPagerControls` (signature block + truth table + canonical-usage extension at lines 244–271 / 285–291).
 - [ ] Orchestrator approval before commit
 - [ ] Changes committed: `refactor(helpers): extract shouldShowPagerControls + unit tests`
 - [ ] Phase marked complete

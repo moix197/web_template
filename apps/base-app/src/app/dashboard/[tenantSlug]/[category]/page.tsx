@@ -24,6 +24,7 @@ import {
     getLocalStorage,
     parsePageOffset,
     previousOffset,
+    shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 
@@ -762,18 +763,14 @@ const CategoryPage = () => {
     // Determine which data to display
     const displayData = currentView === "assigned" ? assignedData : data;
 
-    // Hide Prev/Next when the entire collection fits in a single page (offset
-    // is 0 AND the response is shorter than pageSize). Render the controls
-    // when the user has navigated past page 0 — Prev must remain reachable
-    // even on a short final page — or when the current page is full and
-    // there might be more. The `>=` (rather than `===`) is defensive: Mongo's
-    // `.limit(pageSize)` cannot return more rows than asked, so today the two
-    // are equivalent, but `>=` keeps the controls visible if a future change
-    // ever returns more.
-    const showPagerControls =
-        !!pageSize &&
-        (currentOffset > 0 ||
-            (Array.isArray(displayData) && displayData.length >= pageSize));
+    // Hide-rule for the Prev/Next pager controls — see
+    // `shouldShowPagerControls` in `@moix197/helpers/pagination` for the
+    // full contract and unit tests.
+    const showPagerControls = shouldShowPagerControls(
+        pageSize,
+        currentOffset,
+        Array.isArray(displayData) ? displayData.length : null,
+    );
 
     // Empty-response snap-back. When pagination is enabled and the user
     // lands on a page past the end of the collection (the exact-multiple

@@ -241,10 +241,40 @@ export function previousOffset(currentOffset: number, pageSize: number): number;
 | `(10, 25)` | `0` (clamp on underflow) |
 | `(30, 25)` | `5` (non-multiple position) |
 
+#### `shouldShowPagerControls(pageSize, currentOffset, displayDataLength)`
+
+Decides whether the Prev/Next pager controls should be visible. Pure boolean of the three inputs — extracted from the dashboard category page so the hide-rule is unit-testable.
+
+```ts
+export function shouldShowPagerControls(
+    pageSize: number | undefined,
+    currentOffset: number,
+    displayDataLength: number | null,
+): boolean;
+```
+
+| Inputs | Returns | Why |
+|---|---|---|
+| `(undefined, *, *)` | `false` | Non-paginated category — no controls |
+| `(0, *, *)` | `false` | `0` is falsy, treated as not configured |
+| `(25, 0, 10)` | `false` | Single-page case — entire collection fits |
+| `(25, 0, 25)` | `true` | Full first page, might be more |
+| `(25, 0, 30)` | `true` | Defensive `>=` branch (over-full) |
+| `(25, 0, null)` | `false` | Initial mid-fetch — avoid pre-data flash |
+| `(25, 50, 7)` | `true` | Final short page — Prev must reach back |
+| `(25, 50, 25)` | `true` | Full mid-collection page |
+| `(25, 50, 0)` | `true` | Out-of-range URL — controls visible while snap-back fires |
+
+The `displayDataLength: null` branch represents the mid-fetch state where `displayData` is `null`. On page 0 it resolves to "not full" (controls hidden); past page 0 the offset alone keeps controls visible. The `>=` (rather than `===`) is defensive — Mongo's `.limit(pageSize)` cannot return more rows than asked today, but `>=` keeps controls visible if a future change ever does.
+
 #### Canonical usage
 
 ```ts
-import { parsePageOffset, previousOffset } from "@moix197/helpers";
+import {
+    parsePageOffset,
+    previousOffset,
+    shouldShowPagerControls,
+} from "@moix197/helpers";
 
 const currentOffset = parsePageOffset(searchParams.get("_offset"));
 const pageSize = categoryConfig?.itemsTable?.pageSize;
@@ -255,4 +285,11 @@ const prevHandler = () => {
     params.set("_offset", String(previousOffset(currentOffset, pageSize)));
     router.replace(`?${params.toString()}`);
 };
+
+// Render gate
+const showPagerControls = shouldShowPagerControls(
+    pageSize,
+    currentOffset,
+    Array.isArray(displayData) ? displayData.length : null,
+);
 ```
