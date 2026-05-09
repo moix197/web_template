@@ -457,9 +457,9 @@ This phase enables the feature on real configs — `validate_config` per pilot c
 - [x] Code-reviewer agent has verified this phase — verdict: **approve-with-nits** (no blockers). Verified: pilot configs are minimal single-line additions, both pass `validate_config` (`overallStatus: ok`), both models pass the index-check gate (Project: 7 compound indexes; Task: 12 + field-level `tenantId`), `showPagerControls` derivation is correct across all 8 enumerated cases (mid-fetch, page-0 fresh nav, exact-multiple boundary, out-of-range URL), snap-back useEffect is byte-identical to its Phase 4 commit (gate stays on `pageSize`, not `showPagerControls`), hook order unaffected, both Prev/Next remain `<SolidButton>`, `tsc --noEmit` exit 0. Actionable nits applied in this commit: (a) `usedByCount: 0 → 2` for `pageSize` in the meta-schema; (b) `displayData.length === pageSize` → `>=` (defensive — Mongo's `.limit(pageSize)` cannot return more, but `>=` keeps controls visible if a future change ever does); (c) README sentence added: adding `itemsTable.sort` to a pilot category requires re-running the index-check against the new sort field; (d) this contradictory checkbox line itself rewritten. Reviewer Finding #11 (extract `showPagerControls` to `@moix197/helpers` with unit tests) deferred to **Phase 6.5** per orchestrator decision — separate refactor commit.
 - [x] Plan file updated to list the actual pilot categories and their `pageSize` values
 - [x] Documentation updated: `apps/base-app/README.md` "Pagination pilot — enabled categories" subsection lists both pilots, their models, page sizes, and notes the index-gate verification (plus the `itemsTable.sort` re-check warning added per reviewer Finding #10)
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(config): enable pagination pilot — videography_projects + wedding_videography_tasks (pageSize: 10)`
-- [ ] Phase marked complete
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `feat(config): enable pagination pilot — videography_projects + wedding_videography_tasks (pageSize: 10)` (commit e531339)
+- [x] Phase marked complete
 
 **Phase 6 amendment — single-page hide rule (added 2026-05-06 at user request):**
 
@@ -567,9 +567,9 @@ This phase exists specifically because the user-memory rule "Plans must enumerat
 - [x] Code-reviewer agent has verified this phase — verdict: **approve** (clean, no blockers). Findings #1–#7 all "good" — helper signature/ordering/JSDoc match spec, all 9 test cases present and accurate (incl. defensive `>=` and snap-back-firing `length 0`), call-site bridge `Array.isArray(displayData) ? displayData.length : null` is byte-equivalent to the prior inline expression across every reachable input (9-row truth-table walk-through performed by reviewer), snap-back useEffect at `page.tsx:780–794` untouched and gate stays on `pageSize` not `showPagerControls`, JSX render gate at `page.tsx:1041` unchanged, all five `useDashboardData(...)` invocations byte-identical to develop, no new `fetch(` or `<button` introduced. Verification: `npx vitest run` from `packages/helpers` 210/210 green, phase-specific 21/21, `npx tsc --noEmit` from `apps/base-app` exit 0, scope check shows exactly the 5 expected files (`+138/−28`). One non-blocking cosmetic nit (Finding #8) on the README truth-table "Why" cells — deferred (see next bullet).
 - [x] Plan file updated to reflect any reviewer-driven changes — Finding #8 (cosmetic): reviewer suggested the README truth-table "Why" cells could mention the offset-branch short-circuit explicitly to mirror the helper's control flow. Deferred per reviewer's own "cosmetic only — not blocking" framing. Rationale: the current user-scenario phrasing ("Final short page — Prev must reach back" / "Out-of-range URL — controls visible while snap-back fires") is more actionable for consumers reading the README, while control-flow mirroring already lives in the helper's JSDoc at `pagination.ts:23-32` where a source reader will look.
 - [x] Documentation updated: `packages/helpers/README.md` Pagination subsection lists `shouldShowPagerControls` (signature block + truth table + canonical-usage extension at lines 244–271 / 285–291).
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `refactor(helpers): extract shouldShowPagerControls + unit tests`
-- [ ] Phase marked complete
+- [x] Orchestrator approval before commit
+- [x] Changes committed: `refactor(helpers): extract shouldShowPagerControls + unit tests` (commit b949472)
+- [x] Phase marked complete
 
 ---
 
