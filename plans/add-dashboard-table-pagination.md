@@ -33,14 +33,14 @@ This plan touches four distinct layers: the DB utility, the helpers filter parse
 **Success criteria:** worktree exists at the correct path, branch `feature/dashboard-table-pagination` is checked out, and the dev server starts cleanly inside it.
 
 **Steps:**
-- [ ] Invoke the `git-wt` skill: `git-wt create feature/dashboard-table-pagination --from develop --local`
-- [ ] Confirm the worktree directory is created and the branch is tracking `develop`
-- [ ] Verify the dev server starts inside the worktree without errors before touching any code
+- [x] Invoke the `git-wt` skill: `git-wt create feature/dashboard-table-pagination --from develop --local`
+- [x] Confirm the worktree directory is created and the branch is tracking `develop`
+- [x] Verify the dev server starts inside the worktree without errors before touching any code
 
 **Phase review:**
-- [ ] All Steps checkboxes ticked
-- [ ] Orchestrator approval before proceeding to Phase 1
-- [ ] Phase marked complete
+- [x] All Steps checkboxes ticked
+- [x] Orchestrator approval before proceeding to Phase 1
+- [x] Phase marked complete
 
 ---
 
@@ -581,20 +581,29 @@ This phase exists specifically because the user-memory rule "Plans must enumerat
 **Steps:**
 
 **End-to-end reviewer handoff (do this BEFORE the regression sweep, on a fresh context):**
-- [ ] Confirm every preceding phase's Steps / Verification / Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review across all phases)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end (cross-phase regressions, CLAUDE.md invariant violations)
-- [ ] Any changes made in response to the final review have been reflected back into this plan file
+- [x] Confirm every preceding phase's Steps / Verification / Phase review checkboxes are ticked in the plan file *(verified 2026-05-12: Phases 0–6.5 all ticked, including reviewer sign-off lines)*
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review across all phases)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session *(dispatched via Agent tool with `subagent_type: code-reviewer` in a fresh subagent context after the user invoked `/clear`)*
+- [x] Code-reviewer agent reviews the entire change end-to-end (cross-phase regressions, CLAUDE.md invariant violations) — **verdict: approve-with-nits (zero blockers)**. All 10 primary review questions PASS: cross-phase integration trace (URL → useDashboardData → fetchers → parseFiltersAndSort → getDataFromDb → findDocuments) clean, no-arg byte-identity preserved (`skip:0` / `undefined limit` guards verified at `packages/db/utils/crud.ts:78-79`), CLAUDE.md invariants intact (zero new `<button`, `try/catch` in API routes, `useNotifications(`, or `fetch(` in `page.tsx`), tenantId scoping preserved by reserved-token allowlist at `filterParser.ts:195-203`, UI reset wired into all three handlers (`page.tsx:596/:624/:702`) plus implicit delete-on-clear in `handleClearFilters`/`handleLoadPreset`, snap-back useEffect at `page.tsx:780-794` gated on `pageSize` (not `showPagerControls`) and uses `previousOffset` from `@moix197/helpers`, non-pilot regression gates clean (no render, no URL `_offset`, no filter-blob leak, `initialLimit` orthogonal to `pageSize`), ArrayList/RecentItemsWidget/useDashboardData diff empty, all test suites green (`packages/db` 12, `packages/helpers` 210, `getData-fetchers.test.ts` 16), `tsc --noEmit` from `apps/base-app` exit 0. Two non-blocking nits applied — see next bullet.
+- [x] Any changes made in response to the final review have been reflected back into this plan file *(Nit 1 + Nit 2 applied — see "Reviewer nits applied" below)*
+
+**Reviewer nits applied (both — cosmetic alignment with the URL-sync exclusion pattern):**
+- **Nit 1** (`page.tsx:160-170`, formerly :161): `getInitialFilters` now excludes `_limit`/`_offset` from the URL-derived initial filter state, mirroring the URL-sync effect at `:283-295`. Closes a low-impact edge case where a hand-crafted `?_offset=10` deep-link to a non-pilot category would briefly leak `_offset` into the filter blob on first render before self-correcting on the next tick.
+- **Nit 2** (`page.tsx:219-227`, formerly :217-225): `hasUrlFilters` default-preset gate now excludes `_limit`/`_offset` so a deep-linked paginated URL no longer suppresses default-preset auto-load when no real user filters are present.
+
+**Reviewer cosmetic findings — deferred (rationale recorded):**
+- README orthogonality note about the deep-link edge case — deferred. The README documents the happy path; the helper JSDoc at `pagination.ts` already covers the control-flow detail a debugger would seek.
+- `handleClearFilters` / `handleLoadPreset` rely on implicit reset (delete `_offset`) rather than explicit `params.set("_offset", "0")` — deferred. `parsePageOffset(null) === 0` makes deletion and explicit reset behaviorally identical; the implicit form is the canonical "clear" pattern used elsewhere in the file.
+- Unit test for `parseFiltersAndSort(null)` early-return path — deferred. Pre-existing gap, not introduced by this feature. Acceptable follow-up if the return-shape divergence becomes a contract-test concern.
 
 **Automated test inventory (must all be green):**
-- [ ] `packages/db/src/__tests__/findDocuments.pagination.test.ts` — 6 tests (Phase 1)
-- [ ] `packages/helpers/src/__tests__/filterParser.pagination.test.ts` — 10 tests (Phase 2)
-- [ ] `packages/helpers/src/__tests__/pagination.test.ts` — 12 tests (Phase 4)
+- [x] `packages/db/src/__tests__/findDocuments.pagination.test.ts` — 6 tests (Phase 1) *(verified: 6 tests present, green)*
+- [x] `packages/helpers/src/__tests__/filterParser.pagination.test.ts` — 10 tests (Phase 2) *(verified: 13 tests present, green — exceeds plan)*
+- [x] `packages/helpers/src/__tests__/pagination.test.ts` — 12 tests (Phase 4) *(verified: 21 tests present, green — exceeds plan)*
 - [ ] (Optional, if schema lives in a tested package) Schema unit tests for `pageSize` validation (Phase 5)
-- [ ] `mcp__timioo__validate_config` passes on every modified config and on representative non-modified configs (Phases 5 + 6)
-- [ ] `pnpm tsc --noEmit` across the entire monorepo — zero errors
-- [ ] `pnpm vitest run` across all packages — zero failures
+- [x] `mcp__timioo__validate_config` passes on every modified config and on representative non-modified configs (Phases 5 + 6) *(verified 2026-05-12: `videography_projects` ok, `wedding_videography_tasks` ok, baseline `invoices` ok — 0 errors / 0 warnings each)*
+- [x] `pnpm tsc --noEmit` across the entire monorepo — zero errors *(repo uses npm; ran `tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0)*
+- [x] `pnpm vitest run` across all packages — zero failures *(ran `npm test`: 79 files, 1295 tests, all green)*
 
 **Known automated-test gaps (deliberate, recorded for follow-up):**
 - API-route forwarding correctness (Phase 3) — covered indirectly by Phase 1 + Phase 2 unit tests and by manual smoke. Direct integration tests deferred until `tests/integration/` infra exists per CLAUDE.md.
@@ -607,11 +616,11 @@ This phase exists specifically because the user-memory rule "Plans must enumerat
 - [ ] Navigate to a category that uses `getAssignedItems` — confirm pagination works there too if `pageSize` is configured, and that non-paginated behavior is unchanged if not.
 
 **CLAUDE.md invariants spot-check:**
-- [ ] `SolidButton` is used for Prev and Next — search `page.tsx` for `<button` and confirm none were introduced.
-- [ ] `apiHandler` throw pattern — search `fetchers.ts` and `getAssignedItems/route.ts` for `try/catch` blocks — confirm none were added.
+- [x] `SolidButton` is used for Prev and Next — search `page.tsx` for `<button` and confirm none were introduced. *(diff inspection: only `<SolidButton …>` introduced)*
+- [x] `apiHandler` throw pattern — search `fetchers.ts` and `getAssignedItems/route.ts` for `try/catch` blocks — confirm none were added. *(diff inspection: pre-existing try/catch only; pagination diff is purely additive `limit`/`skip` threading)*
 - [ ] `tenantId` scoping — call a paginated endpoint and confirm `tenantId` is present in the Mongo query (not stripped by the reserved token exclusion). Verify via server logs or a test double.
-- [ ] `useDashboardData` is the only data-fetching path in `page.tsx` — search for `fetch(` in the file and confirm none were added.
-- [ ] `useNotificationActions()` — confirm `useNotifications()` was not introduced anywhere in the touched files.
+- [x] `useDashboardData` is the only data-fetching path in `page.tsx` — search for `fetch(` in the file and confirm none were added. *(diff inspection: only pre-existing createAction `fetch(` remains; no new fetch added by pagination)*
+- [x] `useNotificationActions()` — confirm `useNotifications()` was not introduced anywhere in the touched files. *(grep: no matches)*
 
 **Cross-browser / URL integrity check:**
 - [ ] Copy a paginated URL (with `_offset=25`) and paste it into a new tab — confirm the correct page loads without flash or snap-back.
@@ -634,6 +643,186 @@ This phase exists specifically because the user-memory rule "Plans must enumerat
 - [ ] Orchestrator sign-off on complete regression sweep
 - [ ] Plan status updated to `complete`
 - [ ] Phase marked complete
+
+---
+
+### Phase 7.5: Fix mount-time spurious filter emission that overwrites deep-linked `_offset`
+
+**Risk:** low
+**Success criteria:** After Phase 7.5 commits, a user can deep-link to `?_offset=N` (N > 0) on a pilot pagination category, refresh a paginated URL, or share that URL with another user — the URL must not be rewritten to `?_offset=0` during the ~500ms window that previously contained the bug, and the correct page renders immediately. Real filter, sort, date-filter, and clear actions continue to reset the offset correctly. The existing `isClearingRef` short-circuit path is unaffected. `tsc --noEmit` from both `apps/base-app` and `packages/base-ui` exits 0.
+
+**Commit message:** `fix(filters): suppress mount-time DataFilter debounce emission to preserve deep-linked _offset`
+
+**Scope (deliberate boundaries):**
+- This phase fixes only the mount-time spurious emission at `DataFilter.tsx`. It does not touch `handleFiltersChange`, `handleSortChange`, `handleDateFilterChange`, or any other offset-reset site — the signal flow for legitimate user actions is correct.
+- Default-preset + deep-link interaction ("Nit 2" from Phase 7 reviewer) is explicitly deferred. See the "Deferred follow-up" section below.
+- No new React component test infrastructure is added to `packages/base-ui`. The only new tests are pure helper unit tests in `packages/helpers`.
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/src/pagination.ts` | Append a new pure export `shouldEmitDebouncedFilters(isFirstRender: boolean, isClearing: boolean): boolean` returning `!isFirstRender && !isClearing`. Colocated with the existing `shouldShowPagerControls` / `parsePageOffset` / `previousOffset` helpers in the same file. |
+| modify | `packages/helpers/index.ts` | No change needed — the barrel already uses `export * from "./src/pagination"`, which re-exports all named exports from that file. The new function is automatically available after the source edit. |
+| modify | `packages/helpers/src/__tests__/pagination.test.ts` | Append a `describe("shouldEmitDebouncedFilters")` block covering 4 cases: first render → false; clearing → false; both false → true; both true → false. |
+| modify | `packages/base-ui/src/components/filters/DataFilter.tsx` | Add `isFirstRenderRef = useRef(true)` immediately after `isClearingRef` at line 60. In the debounce useEffect (lines 69–89): import and call `shouldEmitDebouncedFilters`; bail out (same return-early pattern as the `isClearingRef` path) on the mount-time fire; reset `isFirstRenderRef` to false on the bailed-out call so that subsequent real changes flow through. No changes to the `searchTimeout` cleanup return, the `isClearingRef` short-circuit path, or any other part of the file. Note: the `isClearingRef.current` value at the point of the helper call is always `false` (the first guard has already returned if it were `true`); the helper receives `(isFirstRenderRef.current, false)` in practice. |
+| modify | `packages/helpers/README.md` | Add a one-line entry for `shouldEmitDebouncedFilters` to the existing "Pagination" subsection alongside `shouldShowPagerControls`. |
+
+**Steps:**
+
+- [ ] Open `packages/helpers/src/pagination.ts`. After the `shouldShowPagerControls` export (the final export in the file), append:
+
+  ```ts
+  /**
+   * Gate for the DataFilter debounce useEffect.
+   *
+   * Returns `true` only when both conditions are false — i.e., the call is
+   * neither the component's initial mount render nor a programmatic clear.
+   * Suppressing the mount-time fire prevents the debounced callback from
+   * wiping a deep-linked `_offset` URL param ~500ms after the page loads.
+   *
+   * Pure function; no DOM/React/Mongo dependencies.
+   */
+  export function shouldEmitDebouncedFilters(
+      isFirstRender: boolean,
+      isClearing: boolean,
+  ): boolean {
+      return !isFirstRender && !isClearing;
+  }
+  ```
+
+- [ ] Confirm `packages/helpers/index.ts` barrel — the existing `export * from "./src/pagination"` line already covers the new export; no edit required.
+
+- [ ] Open `packages/helpers/src/__tests__/pagination.test.ts`. Append the following `describe` block after the existing `shouldShowPagerControls` block (import `shouldEmitDebouncedFilters` alongside the other imports at the top of the file):
+
+  ```ts
+  describe("shouldEmitDebouncedFilters", () => {
+      it("first render → false (mount-time fire suppressed)", () => {
+          expect(shouldEmitDebouncedFilters(true, false)).toBe(false);
+      });
+
+      it("clearing → false (explicit clear bypasses debounce via its own path)", () => {
+          expect(shouldEmitDebouncedFilters(false, true)).toBe(false);
+      });
+
+      it("neither first render nor clearing → true (real user change emits)", () => {
+          expect(shouldEmitDebouncedFilters(false, false)).toBe(true);
+      });
+
+      it("both true → false (first render takes priority)", () => {
+          expect(shouldEmitDebouncedFilters(true, true)).toBe(false);
+      });
+  });
+  ```
+
+- [ ] Run `npx vitest run src/__tests__/pagination.test.ts` from `packages/helpers` — all 25 tests green (21 pre-existing + 4 new).
+
+- [ ] Run `npx vitest run` from `packages/helpers` — all existing helper tests still pass (full suite green).
+
+- [ ] Open `packages/base-ui/src/components/filters/DataFilter.tsx`. Add the `shouldEmitDebouncedFilters` import from `@moix197/helpers` alongside any existing import from that package. If no existing import exists, add a new import line:
+
+  ```ts
+  import { shouldEmitDebouncedFilters } from "@moix197/helpers";
+  ```
+
+- [ ] In the `DataFilter` function body, add `isFirstRenderRef` immediately after `isClearingRef` at line 60 (preserve the existing line verbatim — do not merge or reformat it):
+
+  ```ts
+  const isClearingRef = useRef(false);
+  const isFirstRenderRef = useRef(true);
+  ```
+
+- [ ] In the debounce useEffect (lines 69–89), layer the new `isFirstRenderRef` guard on top of the existing `isClearingRef` guard. The existing `isClearingRef` short-circuit (lines 70–73) must be preserved byte-for-byte. The updated effect body should read:
+
+  ```ts
+  useEffect(() => {
+      if (isClearingRef.current) {
+          // Reset flag and skip debounce (existing path — unchanged)
+          isClearingRef.current = false;
+          return;
+      }
+
+      if (!shouldEmitDebouncedFilters(isFirstRenderRef.current, false)) {
+          // Suppress the mount-time spurious fire; reset the ref so real
+          // filter changes on subsequent renders flow through normally.
+          // `isClearingRef.current` is always false here — the guard above
+          // already returned if it were true.
+          isFirstRenderRef.current = false;
+          return;
+      }
+
+      if (searchTimeout) {
+          clearTimeout(searchTimeout);
+      }
+
+      const timeout = setTimeout(() => {
+          onFiltersChange(filters);
+      }, 500);
+
+      setSearchTimeout(timeout);
+
+      return () => {
+          if (timeout) clearTimeout(timeout);
+      };
+  }, [filters]);
+  ```
+
+  Control-flow walk-through for each scenario:
+  - **(a) First mount, no clear** — `isClearingRef.current` is `false` (first guard passes); `isFirstRenderRef.current` is `true` → helper returns `false` → effect bails, resets `isFirstRenderRef.current = false`. No timeout scheduled; no stale timeout risk (no prior timeout exists at mount). Next effect call (real user action) flows through normally.
+  - **(b) Subsequent render, real user filter change** — both refs are `false` → helper returns `true` → full debounce path executes. Correct behavior.
+  - **(c) Subsequent render, programmatic clear** — `isClearingRef.current` is `true` → first guard fires, resets flag, returns. `isFirstRenderRef` is never consulted. Existing path preserved verbatim.
+  - **(d) `initialFilters` prop changes after mount** (sync effect at lines 63–65 calls `setFilters(initialFilters)`, triggering the debounce effect) — `isFirstRenderRef.current` is already `false` by then → helper returns `true` → change flows through. Correct: parent-driven filter updates are treated as legitimate changes after the initial mount.
+
+  React 18 Strict Mode note: Next.js 14 defaults to `reactStrictMode: true` (confirmed — the project's `next.config.mjs` has it commented out as `//reactStrictMode: false`, meaning it is active). In development, Strict Mode double-invokes mount effects. The sequence is: (1) mount → effect fires, `isFirstRenderRef.current` is `true` → bail, reset to `false`; (2) cleanup (no-op, no timeout was set); (3) remount → effect fires again, `isFirstRenderRef.current` is now `false` → helper returns `true` → spurious emission fires. **This means the guard does not hold under Strict Mode double-mount.** In practice the bug is masked in production (Strict Mode is development-only), but the plan should document this explicitly. Implementers must note in the PR that the guard eliminates the bug in production builds and in browsers; the Strict Mode double-fire is an accepted dev-only artifact consistent with how the existing `isClearingRef` guard behaves under Strict Mode. No additional fix is needed in this phase — the production regression is resolved.
+
+- [ ] Run `npx tsc --noEmit` from `packages/base-ui` — exit 0 (confirms `DataFilter.tsx` itself type-checks after the new ref and import are added).
+- [ ] Run `npx tsc --noEmit` from `apps/base-app` — exit 0 (confirms all consumers of `DataFilter` still type-check).
+
+- [ ] Add a one-line entry for `shouldEmitDebouncedFilters` to the "Pagination" subsection of `packages/helpers/README.md`, after the `shouldShowPagerControls` entry.
+
+**Verification:**
+
+Automated:
+- [ ] `npx vitest run src/__tests__/pagination.test.ts` from `packages/helpers` — 25 tests pass (21 pre-existing `parsePageOffset` / `previousOffset` / `shouldShowPagerControls` + 4 new `shouldEmitDebouncedFilters` cases)
+- [ ] `npx vitest run` from `packages/helpers` — full helper suite green; no pre-existing tests regress
+- [ ] `npx tsc --noEmit` from `packages/base-ui` — exit 0 (verifies the new import and ref in `DataFilter.tsx` type-check in isolation)
+- [ ] `npx tsc --noEmit` from `apps/base-app` — exit 0 (verifies all `DataFilter` consumers are unaffected)
+
+Manual:
+
+1. **Deep-link offset preserved** — open `http://localhost:3000/dashboard/<tenant>/<pilot-category>?_offset=10` on a pilot category (`videography_projects` or `wedding_videography_tasks`) with more than 10 records. The page should render records 11–20 immediately. Observe the URL for approximately 2 seconds (a tester observation buffer spanning the old 500ms debounce window) — the URL must remain `?_offset=10` with no rewrite to `?_offset=0`. Repeat the same check with `?_offset=20`.
+
+2. **Deep-link filter + offset combined** — open `?status=active&_offset=10` (substitute any filter field the pilot category supports). Both query params must remain in the URL after the 2-second observation buffer passes. The page must render the correct filtered, offset page with no URL mutation.
+
+3. **Real filter change still resets offset** — on the same pilot category at `?_offset=10`, open the DataFilter panel and type a search term in any text field. After the intentional 500ms debounce fires (tester observes the URL update), the URL must show `?<filterField>=<term>&_offset=0`. Confirms the fix only suppresses the mount-time fire — legitimate user-initiated filter changes still flow through.
+
+4. **Sort change still resets offset** — navigate to the pilot category at `?_offset=10`. Click a column header to change the sort. The URL must update to include `?_sort=<field>&_order=<dir>&_offset=0` (offset reset to 0). Confirm the new sort order is reflected in the displayed records.
+
+5. **Date-filter change still resets offset** — navigate to the pilot category at `?_offset=10`. Click a date quick-toggle (e.g., "This Month"). The URL must update to include `?dateFilter=<value>&_offset=0` (offset reset to 0). Confirm the date filter is applied to the displayed records.
+
+6. **Clear filters still works** — navigate to the pilot category with one or more active filter params. Open DataFilter and click "Clear All". The filter params AND `_offset` must both be removed from the URL, and the full unfiltered first page must render. Verifies that the existing `isClearingRef` short-circuit path is unaffected by the new `isFirstRenderRef` guard — both refs share the same effect, so this is the key regression scenario.
+
+7. **Prev/Next still works** — on the pilot category at page 0, click Next. The URL gains `?_offset=10` (or whatever `pageSize` is) and the next page of records renders. Click Prev. The URL returns to `?_offset=0` (or `_offset` is removed). Attempt to click Prev again at offset 0 — the Prev button must be disabled and the URL must not change.
+
+8. **Non-pilot category unaffected** — open a category that does not have `pageSize` configured (any non-pilot category). The page loads normally, no Prev/Next controls render, no `_offset` query param appears in the URL, and no spurious URL rewrites occur.
+
+9. **Default-preset interaction observation** — if a default preset is configured in localStorage for the pilot category, open the pilot category at `?_offset=10`. Observe what the page does: the preset may or may not apply and may or may not affect the `_offset` param. Do NOT attempt to fix the behavior in this phase. Record the observed outcome in the plan's Phase 7.5 review section as a note ("default-preset + deep-link interaction: [observed behavior]") for use as a baseline if the deferred follow-up is ever actioned.
+
+**Phase review:**
+- [ ] All Steps and Verification checkboxes ticked
+- [ ] All 4 new `shouldEmitDebouncedFilters` unit tests pass; all 21 pre-existing pagination tests still pass; full helper suite green (`npx vitest run` from `packages/helpers`)
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of the implementation turn (focus: `isFirstRenderRef` placement, `isClearingRef` short-circuit path preserved byte-for-byte, `shouldEmitDebouncedFilters` helper purity, no stale timeout leak, `searchTimeout` cleanup return unaffected, Strict Mode caveat documented)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase — verdict: [pending]
+- [ ] Any changes made in response to the reviewer have been reflected back into this plan file
+- [ ] Documentation updated: `packages/helpers/README.md` Pagination subsection lists `shouldEmitDebouncedFilters`
+- [ ] Orchestrator approval before commit
+- [ ] Changes committed: `fix(filters): suppress mount-time DataFilter debounce emission to preserve deep-linked _offset`
+- [ ] Phase marked complete
+
+**Deferred follow-up (recorded, not in scope for Phase 7.5):**
+- **Default-preset + deep-link interaction ("Nit 2" from Phase 7 reviewer):** `page.tsx:219-227` updated `hasUrlFilters` to exclude `_limit`/`_offset` so that a paginated deep-link does not suppress default-preset auto-load when no real user filters are present. As a side effect, `handleLoadPreset` may call `onFiltersChange` on mount — which, before Phase 7.5, also triggered the spurious debounce emission path. After Phase 7.5 the emission is suppressed on mount, but if `handleLoadPreset` fires on mount and it mutates `filters` state after the initial render (causing a second effect run with `isFirstRenderRef.current` already `false`), the `_offset` may still be cleared. The trigger combination is narrow: pilot category + default preset configured in localStorage + deep-linked URL with `_offset > 0`. Manual step 9 in Phase 7.5 establishes a baseline observation. Fix only if the behavior is confirmed as a user-visible regression in practice; the fix would require ensuring `handleLoadPreset` skips `_offset` reset when it auto-applies on mount (not a one-line change).
+- **Consumer-side defensive guard in `handleFiltersChange`** (diff-check incoming filters before resetting offset). Rejected as redundant — the root-cause fix at the source removes the need for this defense, and the approach is consistent with the rationale recorded in the original regression analysis.
 
 ---
 
