@@ -158,8 +158,16 @@ const CategoryPage = () => {
         // Priority 1: Read from URL params
         const urlFilters: Record<string, any> = {};
         searchParams.forEach((value, key) => {
-            if (key !== "view" && key !== "dateFilter") {
-                // Exclude view + dateFilter (top-level toggles, not regular filters)
+            if (
+                key !== "view" &&
+                key !== "dateFilter" &&
+                key !== "_limit" &&
+                key !== "_offset"
+            ) {
+                // Exclude view + dateFilter (top-level toggles) and
+                // _limit/_offset (URL-driven pagination tokens consumed by
+                // `currentOffset` derivation + `filtersWithSorting`) so they
+                // do not leak into user-facing filter state.
                 urlFilters[key] = value;
             }
         });
@@ -221,7 +229,9 @@ const CategoryPage = () => {
                 key !== "view" &&
                 key !== "_sort" &&
                 key !== "_order" &&
-                key !== "dateFilter",
+                key !== "dateFilter" &&
+                key !== "_limit" &&
+                key !== "_offset",
         );
 
         // If URL already has filters, don't override with default preset
