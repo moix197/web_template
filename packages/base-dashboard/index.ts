@@ -15,3 +15,11 @@ export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";
+export { useUrlState } from "./src/hooks/useUrlState";
+export type {
+    UrlParamKind,
+    UrlParamSpec,
+    UrlParamSpecMap,
+    ValuesFromSpec,
+    UseUrlStateReturn,
+} from "./src/hooks/useUrlState";
