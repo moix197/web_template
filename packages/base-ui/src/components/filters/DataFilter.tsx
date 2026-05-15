@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
@@ -30,11 +30,13 @@ interface PresetManagerConfig {
 
 interface DataFilterProps {
     fields: FilterField[];
-    onFiltersChange: (filters: Record<string, any>) => void;
+    /** Controlled filters value — the parent owns this state (typically via `useUrlState`). */
+    filters: Record<string, any>;
+    /** Called with the field name and new value on every input change. Debouncing is the parent's responsibility. */
+    onFilterChange: (name: string, value: any) => void;
     onClearFilters: () => void;
     className?: string;
     children?: React.ReactNode;
-    initialFilters?: Record<string, any>;
     presetManager?: PresetManagerConfig;
     renderCustomFilters?: (
         handleFilterChange: (name: string, value: any) => void,
@@ -44,49 +46,15 @@ interface DataFilterProps {
 
 function DataFilter({
     fields,
-    onFiltersChange,
+    filters,
+    onFilterChange,
     onClearFilters,
     className = "",
     children,
-    initialFilters = {},
     presetManager,
     renderCustomFilters,
 }: DataFilterProps) {
-    const [filters, setFilters] = useState<Record<string, any>>(initialFilters);
     const [isExpanded, setIsExpanded] = useState(false);
-    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
-        null
-    );
-    const isClearingRef = useRef(false);
-
-    // Sync internal state when initialFilters prop changes (e.g., category navigation)
-    useEffect(() => {
-        setFilters(initialFilters);
-    }, [initialFilters]);
-
-    // Debounced filter application (500ms delay)
-    // Skip debounce when explicitly clearing filters
-    useEffect(() => {
-        if (isClearingRef.current) {
-            // Reset flag and skip debounce
-            isClearingRef.current = false;
-            return;
-        }
-
-        if (searchTimeout) {
-            clearTimeout(searchTimeout);
-        }
-
-        const timeout = setTimeout(() => {
-            onFiltersChange(filters);
-        }, 500);
-
-        setSearchTimeout(timeout);
-
-        return () => {
-            if (timeout) clearTimeout(timeout);
-        };
-    }, [filters]);
 
     const hasActiveFilters = useMemo(() => {
         return Object.values(filters).some(
@@ -95,25 +63,10 @@ function DataFilter({
     }, [filters]);
 
     const handleFilterChange = (fieldName: string, value: any) => {
-        setFilters((prev) => ({
-            ...prev,
-            [fieldName]: value,
-        }));
+        onFilterChange(fieldName, value);
     };
 
     const handleClearFilters = () => {
-        // Set flag to skip debounced effect
-        isClearingRef.current = true;
-
-        // Clear any pending debounced updates
-        if (searchTimeout) {
-            clearTimeout(searchTimeout);
-            setSearchTimeout(null);
-        }
-
-        // Immediately clear filters (no debounce)
-        setFilters({});
-        onFiltersChange({});
         onClearFilters();
     };
 

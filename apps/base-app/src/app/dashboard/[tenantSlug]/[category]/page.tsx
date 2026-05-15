@@ -1,11 +1,12 @@
 "use client";
-import { useParams, useSearchParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 import { FaUser } from "@react-icons/all-files/fa/FaUser";
 import { useDashboardData } from "@moix197/dashboard";
+import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
 import InputSelectSearchable from "@moix197/forms/src/components/InputSelectSearchable";
@@ -22,15 +23,11 @@ import { useTenantData } from "@moix197/workspaces";
 import {
     setLocalStorage,
     getLocalStorage,
-    parsePageOffset,
     previousOffset,
     shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 
-// Shallow-equal for plain string-keyed objects. Used to short-circuit
-// state writes when the URL-derived value is identical to current state,
-// preventing a render/URL-sync feedback loop with DataFilter.
 type DateFilter = "all" | "upcoming" | "past";
 
 const isDateFilter = (v: string | null | undefined): v is DateFilter =>
@@ -41,19 +38,6 @@ const dateFilterLabel: Record<DateFilter, string> = {
     upcoming: "Upcoming",
     past: "Past",
 };
-
-function shallowEqualRecord(
-    a: Record<string, any>,
-    b: Record<string, any>,
-): boolean {
-    const ak = Object.keys(a);
-    const bk = Object.keys(b);
-    if (ak.length !== bk.length) return false;
-    for (const k of ak) {
-        if (a[k] !== b[k]) return false;
-    }
-    return true;
-}
 
 function CreateActionButton({
     createAction,
@@ -122,9 +106,6 @@ const CategoryPage = () => {
     const { category } = useParams() as {
         category: string;
     };
-    const searchParams = useSearchParams();
-    const router = useRouter();
-
     const { config, isLoading, activeUserTenant, bulkFetch, ...ctx } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -141,214 +122,88 @@ const CategoryPage = () => {
     const viewStorageKey = `tenant_${activeTenant?._id}_category_view_${category}`;
     const dateFilterStorageKey = `tenant_${activeTenant?._id}_category_dateFilter_${category}`;
     const filtersStorageKey = `tenant_${activeTenant?._id}_category_filters_${category}`;
-    const sortingStorageKey = `tenant_${activeTenant?._id}_category_sorting_${category}`;
+    const sortFieldStorageKey = `tenant_${activeTenant?._id}_category_sortField_${category}`;
+    const sortOrderStorageKey = `tenant_${activeTenant?._id}_category_sortOrder_${category}`;
     const defaultPresetKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_defaultPreset`;
 
-    // Initialize view from URL (priority) or localStorage (fallback)
-    const getInitialView = useCallback(() => {
-        const urlView = searchParams.get("view");
-        if (urlView) return urlView;
+    // ---------------------------------------------------------------------------
+    // URL state — single source of truth for all six managed params
+    // ---------------------------------------------------------------------------
+    const url = useUrlState({
+        filters: {
+            kind: "record",
+            reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
+            resetOnChange: ["_offset"],
+            debounce: 500,
+            localStorage: { key: filtersStorageKey },
+        },
+        _sort: {
+            kind: "string",
+            default: "",
+            resetOnChange: ["_offset"],
+            localStorage: { key: sortFieldStorageKey },
+        },
+        _order: {
+            kind: "enum",
+            values: ["asc", "desc"],
+            default: "asc",
+            resetOnChange: ["_offset"],
+            localStorage: { key: sortOrderStorageKey },
+        },
+        dateFilter: {
+            kind: "enum",
+            values: ["all", "upcoming", "past"],
+            default: "all",
+            localStorage: { key: dateFilterStorageKey },
+        },
+        view: {
+            kind: "string",
+            default: "all",
+            localStorage: { key: viewStorageKey },
+        },
+        _offset: {
+            kind: "int",
+            default: 0,
+            min: 0,
+            urlKey: "_offset",
+        },
+    });
 
-        // Fallback to localStorage
-        return getLocalStorage<string>(viewStorageKey, "all");
-    }, [searchParams, viewStorageKey]);
+    // Convenience aliases for readability
+    const filters = url.values.filters;
+    const sortField = url.values._sort;
+    const sortOrder = url.values._order as "asc" | "desc";
+    const dateFilter = url.values.dateFilter as DateFilter;
+    const currentView = url.values.view;
+    const currentOffset = url.values._offset;
 
-    // Initialize filters from URL (priority) or localStorage (fallback)
-    const getInitialFilters = useCallback(() => {
-        // Priority 1: Read from URL params
-        const urlFilters: Record<string, any> = {};
-        searchParams.forEach((value, key) => {
-            if (
-                key !== "view" &&
-                key !== "dateFilter" &&
-                key !== "_limit" &&
-                key !== "_offset"
-            ) {
-                // Exclude view + dateFilter (top-level toggles) and
-                // _limit/_offset (URL-driven pagination tokens consumed by
-                // `currentOffset` derivation + `filtersWithSorting`) so they
-                // do not leak into user-facing filter state.
-                urlFilters[key] = value;
-            }
-        });
-
-        // If URL has filter params, use them
-        if (Object.keys(urlFilters).length > 0) {
-            return urlFilters;
-        }
-
-        // Priority 2: Fallback to localStorage
-        return getLocalStorage<Record<string, any>>(filtersStorageKey, {});
-    }, [searchParams, filtersStorageKey]);
-
-    // dateFilter is a top-level URL-driven quick-toggle, sibling of view —
-    // not part of the regular `filters` bundle. Mirrors the view pattern
-    // exactly: sidebar nav hrefs are pre-populated from localStorage by
-    // `buildCategoryHref` in `app/dashboard/layout.tsx`, so the URL
-    // arrives with `?dateFilter=…` on the first paint when applicable.
-    // State is initialized from URL (priority) or localStorage (fallback);
-    // the URL-sync effect only mirrors when the URL has an explicit valid
-    // value (no "all" fallback that would clobber the persisted slot or
-    // briefly flip state during a transition); the click handler sets
-    // state synchronously and writes both localStorage and the URL.
-    const getInitialDateFilter = useCallback((): DateFilter => {
-        const urlValue = searchParams.get("dateFilter");
-        if (isDateFilter(urlValue)) return urlValue;
-
-        const stored = getLocalStorage<string>(dateFilterStorageKey, "all");
-        return isDateFilter(stored) ? stored : "all";
-    }, [searchParams, dateFilterStorageKey]);
-
-    // State management
-    const [currentView, setCurrentView] = useState(getInitialView());
-    const [filters, setFilters] =
-        useState<Record<string, any>>(getInitialFilters());
-    const [dateFilter, setDateFilter] = useState<DateFilter>(
-        getInitialDateFilter(),
-    );
-    const [sortField, setSortField] = useState<string>("");
-    const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+    // State for server-fetched data (not URL-derived)
     const [data, setData] = useState<any[] | null>(null);
     const [assignedData, setAssignedData] = useState<any[] | null>(null);
     const [teamMembers, setTeamMembers] = useState<any[]>([]);
 
-    // Sync view with URL changes
+    // Load default preset on mount if no URL-managed params are present.
+    // Uses `hasAnyManagedParam` from `useUrlState` so that ANY managed param
+    // (including `_offset`, `view`, `sort`, `order`, `dateFilter`) causes the
+    // preset to be skipped — preventing the original deep-link regression.
     useEffect(() => {
-        const urlView = searchParams.get("view");
-        if (urlView && urlView !== currentView) {
-            setCurrentView(urlView);
-            setLocalStorage(viewStorageKey, urlView);
-        }
-    }, [searchParams, currentView, viewStorageKey]);
-
-    // Load default preset on mount if no URL filters are present
-    useEffect(() => {
-        // Only run once on mount
-        const hasUrlFilters = Array.from(searchParams.keys()).some(
-            (key) =>
-                key !== "view" &&
-                key !== "_sort" &&
-                key !== "_order" &&
-                key !== "dateFilter" &&
-                key !== "_limit" &&
-                key !== "_offset",
-        );
-
-        // If URL already has filters, don't override with default preset
-        if (hasUrlFilters) return;
+        if (url.hasAnyManagedParam) return;
 
         // Check for default preset
         const defaultPresetId = getLocalStorage<string>(defaultPresetKey, null);
         if (!defaultPresetId) return;
 
-        // Load presets from dashboard data context
-        // We need to wait for presets to be loaded via useDashboardData in PresetManager
-        // For now, we'll load from a cached preset in localStorage if available
         const cachedPresetKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_preset_${defaultPresetId}`;
         const cachedPreset = getLocalStorage<any>(cachedPresetKey, null);
 
         if (cachedPreset) {
-            // Apply cached default preset
-            setFilters(cachedPreset.filters || {});
-            setSortField(cachedPreset.sortField || "");
-            setSortOrder(cachedPreset.sortOrder || "asc");
-
-            // Update URL to reflect default preset
-            const params = new URLSearchParams();
-
-            // Add filters
-            Object.keys(cachedPreset.filters || {}).forEach((key) => {
-                const value = cachedPreset.filters[key];
-                if (value && value.toString().trim() !== "") {
-                    params.set(key, value);
-                }
+            url.applyBulk({
+                filters: cachedPreset.filters || {},
+                _sort: cachedPreset.sortField || "",
+                _order: cachedPreset.sortOrder || "asc",
             });
-
-            // Add sorting if present
-            if (cachedPreset.sortField) {
-                params.set("_sort", cachedPreset.sortField);
-                params.set("_order", cachedPreset.sortOrder || "asc");
-            }
-
-            const queryString = params.toString();
-            if (queryString) {
-                router.replace(`?${queryString}`, { scroll: false });
-            }
         }
-    }, []); // Empty deps - only run once on mount
-
-    // Sync state from URL - URL is the single source of truth
-    // This is the ONLY place where filters/sorting state is updated from URL
-    useEffect(() => {
-        const urlFilters: Record<string, any> = {};
-        let urlSortField = "";
-        let urlSortOrder: "asc" | "desc" = "asc";
-        const rawDateFilter = searchParams.get("dateFilter");
-
-        searchParams.forEach((value, key) => {
-            if (key === "_sort") {
-                urlSortField = value;
-            } else if (key === "_order") {
-                urlSortOrder = value === "desc" ? "desc" : "asc";
-            } else if (
-                key !== "view" &&
-                key !== "dateFilter" &&
-                key !== "_limit" &&
-                key !== "_offset"
-            ) {
-                // _limit/_offset are URL-driven pagination tokens consumed
-                // by `currentOffset` derivation + `filtersWithSorting`.
-                // Excluded here so they do not leak into user-facing
-                // filter state and trigger an extra URL write.
-                urlFilters[key] = value;
-            }
-        });
-
-        // Sync state from URL — only when values actually changed.
-        // Unconditional setState would create new object identities every
-        // time `searchParams` changes, which feeds DataFilter's prop->state
-        // mirror effect and loops back into router.push.
-        let didChange = false;
-        setFilters((prev) => {
-            if (shallowEqualRecord(prev, urlFilters)) return prev;
-            didChange = true;
-            return urlFilters;
-        });
-        setSortField((prev) => (prev === urlSortField ? prev : urlSortField));
-        setSortOrder((prev) => (prev === urlSortOrder ? prev : urlSortOrder));
-
-        // dateFilter: only mirror URL → state (and persist) when the URL
-        // has a valid explicit param. Falling back to "all" on a null URL
-        // would clobber the localStorage-initialized state in scenarios
-        // where the URL is briefly empty — sidebar nav arrives with the
-        // dateFilter param via `buildCategoryHref`, but a stale-closure
-        // re-run of this effect, a manual address-bar edit that strips
-        // the param, or a transient render between state setters could
-        // otherwise let `useDashboardData` enter its `!hasFilters`
-        // branch and surface the cached unfiltered slice (visible flash).
-        // View's URL-sync at the top of this component follows the same
-        // null-URL no-op pattern; the click handler at
-        // `handleDateFilterChange` keeps state in sync for user clicks.
-        if (isDateFilter(rawDateFilter)) {
-            setDateFilter((prev) =>
-                prev === rawDateFilter ? prev : rawDateFilter,
-            );
-            setLocalStorage(dateFilterStorageKey, rawDateFilter);
-        }
-
-        // Persist to localStorage only when something changed.
-        if (didChange) {
-            setLocalStorage(filtersStorageKey, urlFilters);
-        }
-        if (urlSortField) {
-            setLocalStorage(sortingStorageKey, {
-                field: urlSortField,
-                order: urlSortOrder,
-            });
-        } else {
-            setLocalStorage(sortingStorageKey, { field: "", order: "asc" });
-        }
-    }, [searchParams, filtersStorageKey, dateFilterStorageKey, sortingStorageKey]);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps — runs once on mount only
 
     // Generate filter fields from table configuration (before any conditional returns)
     const filterFields = useMemo(() => {
@@ -390,12 +245,9 @@ const CategoryPage = () => {
 
     // URL-driven pagination — opt-in via `itemsTable.pageSize`. `pageSize`
     // is undefined for non-paginated categories (existing behavior, full
-    // collection load). `currentOffset` is derived from the `_offset` URL
-    // param exactly like `_sort`/`_order` are derived today; refresh and
-    // browser back/forward "just work" because page position lives in the
-    // URL, not React state.
+    // collection load). `currentOffset` re-derives from the URL on every
+    // render via `useUrlState`; refresh and browser back/forward "just work".
     const pageSize = categoryConfig?.itemsTable?.pageSize;
-    const currentOffset = parsePageOffset(searchParams.get("_offset"));
 
     // Merge sorting and field type metadata into filters for API calls
     const filtersWithSorting = useMemo(() => {
@@ -523,7 +375,6 @@ const CategoryPage = () => {
         false,
         null,
         {},
-        //{ tenantId: activeTenant?._id }
     );
 
     // Combine into object format for shouldDisableAction helper
@@ -540,179 +391,47 @@ const CategoryPage = () => {
         setData(newData);
     }, []);
 
-    // Navigate to a new query string only when it semantically differs
-    // from the current URL. Uses replace (not push) so filter/sort/view
-    // changes don't pollute browser history. Both behaviors together
-    // also break any residual router.push -> RSC refetch -> URL-sync
-    // feedback cycles.
-    //
-    // The semantic comparison (sorted-entries equality, not raw-string
-    // equality) skips a class of no-op rewrites: DataFilter's debounced
-    // `onFiltersChange` fires once 500ms after mount with the URL-derived
-    // `initialFilters`, and `handleFiltersChange` rebuilds the URL by
-    // stripping every key except `view`/`dateFilter` and re-appending
-    // filter params last — which moves them to the end of the query
-    // string. Without this guard, every cold mount with non-empty
-    // filters triggers a `router.replace`, which propagates a new
-    // `searchParams` reference into every downstream effect (URL-sync,
-    // view URL-sync, bulk-fetch eligibility) for a strictly identical
-    // set of params, producing a visible network-tab "reload" without
-    // any actual state change.
-    const replaceIfChanged = useCallback(
-        (params: URLSearchParams) => {
-            const next = params.toString();
-            if (next === searchParams.toString()) return;
-            const nextSorted = new URLSearchParams(next);
-            nextSorted.sort();
-            const currentSorted = new URLSearchParams(searchParams.toString());
-            currentSorted.sort();
-            if (nextSorted.toString() === currentSorted.toString()) return;
-            router.replace(next ? `?${next}` : "?", { scroll: false });
-        },
-        [router, searchParams],
-    );
-
-    // All useCallback hooks must be before conditional returns
-    const handleFiltersChange = useCallback(
-        (newFilters: Record<string, any>) => {
-            // Only update URL - state will be synced from URL by effect
-            const params = new URLSearchParams(searchParams.toString());
-
-            // Preserve current sorting
-            const currentSort = params.get("_sort");
-            const currentOrder = params.get("_order");
-
-            // Remove all existing filter params (keep view + dateFilter —
-            // dateFilter is a top-level toggle, not part of DataFilter)
-            Array.from(params.keys()).forEach((key) => {
-                if (key !== "view" && key !== "dateFilter") params.delete(key);
-            });
-
-            // Re-add sorting if it existed
-            if (currentSort) {
-                params.set("_sort", currentSort);
-                params.set("_order", currentOrder || "asc");
-            }
-
-            // Add new filter params (only non-empty values)
-            Object.keys(newFilters).forEach((key) => {
-                const value = newFilters[key];
-                if (value && value.toString().trim() !== "") {
-                    params.set(key, value);
-                }
-            });
-
-            // Filter change always resets pagination to the first page.
-            params.set("_offset", "0");
-
-            replaceIfChanged(params);
-        },
-        [searchParams, replaceIfChanged],
-    );
-
-    const handleClearFilters = useCallback(() => {
-        // Only update URL - state will be synced from URL by effect
-        const params = new URLSearchParams(searchParams.toString());
-
-        // Remove all filter and sort params from URL (keep view + dateFilter —
-        // dateFilter is a top-level toggle; user clicks "All" segment to clear)
-        Array.from(params.keys()).forEach((key) => {
-            if (key !== "view" && key !== "dateFilter") params.delete(key);
-        });
-
-        replaceIfChanged(params);
-    }, [searchParams, replaceIfChanged]);
-
-    // Handle sort changes
-    const handleSortChange = useCallback(
-        (field: string, order: "asc" | "desc") => {
-            // Only update URL - state will be synced from URL by effect
-            const params = new URLSearchParams(searchParams.toString());
-            params.set("_sort", field);
-            params.set("_order", order);
-            // Sort change always resets pagination to the first page.
-            params.set("_offset", "0");
-            replaceIfChanged(params);
-        },
-        [searchParams, replaceIfChanged],
-    );
-
-    // Handle preset loading
+    // Handle preset loading — delegates URL writes to url.applyBulk so
+    // the single router.replace authority invariant is preserved.
     const handleLoadPreset = useCallback(
         (preset: any) => {
-            // Only update URL - state will be synced from URL by effect
-            // If this is the default preset, store its ID
             if (preset.isDefault) {
                 setLocalStorage(defaultPresetKey, preset._id);
             }
-
-            // Build URL with preset filters and sorting
-            const params = new URLSearchParams(searchParams.toString());
-
-            // Clear existing filters and sorting (keep view + dateFilter —
-            // presets only manage filters/sort, not the date quick-toggle)
-            Array.from(params.keys()).forEach((key) => {
-                if (key !== "view" && key !== "dateFilter") params.delete(key);
+            url.applyBulk({
+                filters: preset.filters || {},
+                _sort: preset.sortField || "",
+                _order: preset.sortOrder || "asc",
             });
-
-            // Add preset filters
-            Object.keys(preset.filters || {}).forEach((key) => {
-                const value = preset.filters[key];
-                if (value && value.toString().trim() !== "") {
-                    params.set(key, value);
-                }
-            });
-
-            // Add sorting if present
-            if (preset.sortField) {
-                params.set("_sort", preset.sortField);
-                params.set("_order", preset.sortOrder || "asc");
-            }
-
-            replaceIfChanged(params);
         },
-        [defaultPresetKey, searchParams, replaceIfChanged],
+        [defaultPresetKey, url.applyBulk],
     );
 
-    // Handle view changes with localStorage persistence
+    // Handle view changes with localStorage persistence.
+    // `url.set` handles the URL write and localStorage write-back (view has
+    // a localStorage config in the spec).
     const handleViewChange = useCallback(
         (view: string) => {
-            setCurrentView(view);
-            setLocalStorage(viewStorageKey, view);
-
-            // Preserve existing filters and sorting when changing view
-            const params = new URLSearchParams(searchParams.toString());
-            params.set("view", view);
-
-            replaceIfChanged(params);
+            url.set("view", view);
         },
-        [viewStorageKey, searchParams, replaceIfChanged],
+        [url.set],
     );
 
-    // Handle date-filter quick-toggle. Sets state synchronously (mirrors
-    // the `view` toggle pattern at `handleViewChange`) so the next render
-    // already has the new value — the URL-sync effect's null-URL no-op
-    // means it cannot mirror "all" back into state for the
-    // delete-param case, so the handler must update state itself.
-    // "all" removes the URL param entirely to keep URLs clean and to keep
-    // the bulk-fetch eligibility check (which inspects filtersWithSorting
-    // key count) on the unfiltered fast path.
+    // Handle date-filter quick-toggle. "all" removes the URL param entirely
+    // to keep URLs clean and preserve bulk-fetch eligibility. The hook's
+    // write layer removes keys whose value equals the empty/default string;
+    // for enum params the "all" default is removed by passing "" which causes
+    // the urlKey to be deleted (matching current behavior).
     const handleDateFilterChange = useCallback(
         (next: DateFilter) => {
-            setDateFilter(next);
             setLocalStorage(dateFilterStorageKey, next);
-
-            const params = new URLSearchParams(searchParams.toString());
             if (next === "all") {
-                params.delete("dateFilter");
+                url.set("dateFilter", "");
             } else {
-                params.set("dateFilter", next);
+                url.set("dateFilter", next);
             }
-            // Date-range change always resets pagination to the first page.
-            params.set("_offset", "0");
-            replaceIfChanged(params);
         },
-        [dateFilterStorageKey, searchParams, replaceIfChanged],
+        [dateFilterStorageKey, url.set],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
@@ -794,14 +513,9 @@ const CategoryPage = () => {
             displayData.length === 0 &&
             currentOffset > 0
         ) {
-            const params = new URLSearchParams(searchParams.toString());
-            params.set(
-                "_offset",
-                String(previousOffset(currentOffset, pageSize)),
-            );
-            replaceIfChanged(params);
+            url.set("_offset", previousOffset(currentOffset, pageSize));
         }
-    }, [pageSize, displayData, currentOffset, searchParams, replaceIfChanged]);
+    }, [pageSize, displayData, currentOffset, url.set]);
 
     if (!config || !categoryConfig) return <div>There&apos;s nothing here</div>;
 
@@ -856,10 +570,12 @@ const CategoryPage = () => {
                     {filterFields.length > 0 && (
                         <DataFilter
                             fields={filterFields}
-                            onFiltersChange={handleFiltersChange}
-                            onClearFilters={handleClearFilters}
+                            filters={filters}
+                            onFilterChange={(name, value) =>
+                                url.setFilter(name, value)
+                            }
+                            onClearFilters={() => url.clearFilters()}
                             className="mb-4"
-                            initialFilters={filters}
                             presetManager={
                                 userTenantId
                                     ? {
@@ -1034,7 +750,9 @@ const CategoryPage = () => {
                     currentSortOrder={sortOrder}
                     isLoading={isLoading}
                     isRelated={false}
-                    onSortChange={handleSortChange}
+                    onSortChange={(field: string, order: "asc" | "desc") =>
+                        url.applyBulk({ _sort: field, _order: order })
+                    }
                     initialLimit={config[category]?.itemsTable?.initialLimit}
                 ></TableHover>
 
@@ -1044,30 +762,21 @@ const CategoryPage = () => {
                     exact-multiple edge case (total === N * pageSize)
                     returns an empty page and is handled by the snap-back
                     useEffect above. Both controls write `_offset` via
-                    `replaceIfChanged`; `currentOffset` re-derives from
-                    the URL on the next render. Render is gated on
-                    `showPagerControls` so single-page categories don't
-                    show two greyed-out buttons. */}
+                    `url.set`; `currentOffset` re-derives from the URL on
+                    the next render. Render is gated on `showPagerControls`
+                    so single-page categories don't show two greyed-out
+                    buttons. */}
                 {showPagerControls ? (
                     <div className="flex justify-center gap-2 mt-4">
                         <SolidButton
                             className="w-auto"
                             disabled={currentOffset === 0}
-                            onClick={() => {
-                                const params = new URLSearchParams(
-                                    searchParams.toString(),
-                                );
-                                params.set(
+                            onClick={() =>
+                                url.set(
                                     "_offset",
-                                    String(
-                                        previousOffset(
-                                            currentOffset,
-                                            pageSize,
-                                        ),
-                                    ),
-                                );
-                                replaceIfChanged(params);
-                            }}
+                                    previousOffset(currentOffset, pageSize),
+                                )
+                            }
                         >
                             Previous
                         </SolidButton>
@@ -1077,16 +786,12 @@ const CategoryPage = () => {
                                 !Array.isArray(displayData) ||
                                 displayData.length < pageSize
                             }
-                            onClick={() => {
-                                const params = new URLSearchParams(
-                                    searchParams.toString(),
-                                );
-                                params.set(
+                            onClick={() =>
+                                url.set(
                                     "_offset",
-                                    String(currentOffset + pageSize),
-                                );
-                                replaceIfChanged(params);
-                            }}
+                                    currentOffset + pageSize,
+                                )
+                            }
                         >
                             Next
                         </SolidButton>
