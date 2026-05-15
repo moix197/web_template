@@ -47,9 +47,9 @@ The framework is pure infra — no DB model changes, no config category changes,
 Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
-- [ ] Confirm branch name `feat/api-middleware-framework` and base ref `develop` with the user
-- [ ] Run `git-wt create feat/api-middleware-framework --from develop --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name `feat/api-middleware-framework` and base ref `develop` with the user
+- [x] Run `git-wt create feat/api-middleware-framework --from develop --local`
+- [x] Verify worktree is active and on the correct branch
 
 ---
 
