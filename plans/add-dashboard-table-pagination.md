@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-01
 **Branch:** feature/dashboard-table-pagination
-**Status:** in progress — Phases 0–7 implementation + reviewer pass complete (manual regression sweep + Final Verification pending); Phase 7.5 rewritten 2026-05-14 as 7.5a/7.5b (useUrlState hook extraction + page.tsx & DataFilter migration) after the original `isFirstRenderRef` approach (`e0a2dc8`) was reverted for failing under React Strict Mode
+**Status:** in progress — Phases 0–7 implementation + reviewer pass complete (manual regression sweep + Final Verification pending); Phase 7.5 delegated 2026-05-15 to its own standalone plan at `plans/dashboard-url-state-hook.md` (extracted from the previous 7.5a/7.5b spec after the original `isFirstRenderRef` approach `e0a2dc8` was reverted for failing under React Strict Mode)
 
 ## Context
 
@@ -648,234 +648,11 @@ This phase exists specifically because the user-memory rule "Plans must enumerat
 
 ### Phase 7.5: Replace component-local debounce with URL-as-source-of-truth via `useUrlState` hook
 
-**Status:** supersedes the originally-planned `isFirstRenderRef` guard (commit `e0a2dc8`, reverted 2026-05-14 via `git reset --hard HEAD~1`). The reverted approach failed in dev because the call site mutated the ref it read, so the check was not idempotent under React 18 Strict Mode double-invoke. The replacement eliminates the entire class of "spurious URL rewrite on mount" bug by removing component-local URL-mirroring state, not by adding another guard.
+**Status:** delegated to standalone plan — see [`plans/dashboard-url-state-hook.md`](./dashboard-url-state-hook.md).
 
-**Risk:** medium — touches the hot path of the dashboard category page (`apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx`) and the shared `@moix197/base-ui` `DataFilter` component. Mitigation: split into 7.5a (extract hook in isolation, fully unit-tested) and 7.5b (migrate consumers). Each sub-phase is reviewable independently and reversible.
+This phase was rewritten on 2026-05-14 as 7.5a (extract `useUrlState` hook in `@moix197/dashboard`) + 7.5b (migrate `page.tsx` + `DataFilter`) after the original `isFirstRenderRef` approach (`e0a2dc8`) was reverted for failing under React Strict Mode. On 2026-05-15 the rewritten content was extracted into its own standalone plan so it can be tracked, reviewed, and executed independently of the rest of the pagination work. The standalone plan is the source of truth for the hook contract, the ~33-case test inventory, the consumer migration, and the manual Strict Mode regression scenarios.
 
-**Overall success criteria** (verified after Phase 7.5b lands):
-1. **Deep-link preservation under dev (Strict Mode active):** Opening `?_offset=N` (N > 0) on a pilot pagination category does not rewrite the URL to `?_offset=0` at any point — not on first mount, not on the Strict Mode double-mount, not after the previously-buggy ~500ms window. Same for combined deep links (`?status=active&_offset=10`, `?_sort=createdAt&_order=desc&_offset=10`).
-2. **`resetOn` cascade preserved:** Changing filters, sort, order, or dateFilter still resets `_offset=0` — but this is declared once in the hook spec, not copy-pasted into four handler callbacks.
-3. **localStorage hydration follows the deep-link rule:** If the URL has ANY hook-managed param (`filters`/`sort`/`order`/`dateFilter`/`view`/`_offset`/`_limit`), localStorage is skipped entirely. Bare `/dashboard/<tenant>/<category>` still hydrates from localStorage so the "remember my preferences" UX keeps working for non-deep-link navigations.
-4. **Strict Mode idempotency:** Rendering the hook inside `<React.StrictMode>` produces zero spurious `router.replace` calls. Verified by a dedicated unit test.
-5. **Architectural invariant:** A `git grep` for `router.replace`/`router.push` inside `apps/base-app/src/app/dashboard` shows writes only from the new hook's setters, the Prev/Next click handlers, and the snap-back `useEffect`. The four `handleFiltersChange`/`handleSortChange`/`handleDateFilterChange`/`handleClearFilters` callbacks are gone. `DataFilter` no longer has internal `filters` state, sync effect, or debounce effect.
-6. **TypeScript clean:** `npx tsc --noEmit` from `apps/base-app` exits 0; `packages/base-dashboard` exits 0; `packages/base-ui` introduces zero new errors relative to the baseline at commit `38abaab`.
-
-**Why the original approach was wrong** (decision record, preserved so we don't make the same mistake twice):
-
-`DataFilter` owned a local copy of `filters` state that mirrored its `initialFilters` prop, and used a `useEffect` with dep `[filters]` to schedule a 500ms debounced call to `onFiltersChange`. That effect could not distinguish four causes of state change: (a) mount initialization with `initialFilters`, (b) React 18 Strict Mode remount, (c) parent re-rendering and passing a new `initialFilters` reference, (d) actual user keystrokes in a text input. Cases (a)–(c) are spurious; only (d) should emit. The original Phase 7.5 added a stateful flag (`isFirstRenderRef`) to mask case (a). The flag worked in production builds (mount effects fire once) but failed in dev because Strict Mode's mount → cleanup → re-mount sequence preserves `useRef` values across the double-invoke. The first invocation read `true` and flipped to `false`; the second read `false` and emitted. The flag was not idempotent — the check wrote to its own input. The `isClearingRef` guard works only by accident: the clear handler synchronously sets `filters` to `{}` before the second Strict Mode invocation, so the second emission becomes a content-no-op even though the guard itself fired only once.
-
-The architectural fix is to remove the local-state mirror. Make `useSearchParams()` the only authoritative source. Debounce per text-input via a hook that owns URL writes, not via a `useEffect` that observes internal state. Five of the six dashboard URL params already follow this pattern (`view`, `dateFilter`, `_sort`/`_order`, `_offset`/`_limit`) and have no equivalent bug; the new hook generalizes that pattern and folds `filters` under it.
-
-**Architectural goal — `useUrlState` hook in `@moix197/dashboard`:**
-
-A generic hook (co-located with `useDashboardData` because the two compose tightly — URL state determines fetch params). Handles reads, writes, per-param debouncing, localStorage hydration, and `resetOnChange` cascades for all six dashboard URL params via one declarative spec object.
-
-Conceptual API (final shape may shift slightly during 7.5a implementation; the test inventory below is the binding contract):
-
-```ts
-const url = useUrlState({
-    filters:    { kind: "record", debounce: 500, localStorage: { key: filtersStorageKey }, reserved: ["view","dateFilter","_limit","_offset","_sort","_order"] },
-    sort:       { kind: "string", default: "",   localStorage: { key: sortFieldStorageKey } },
-    order:      { kind: "enum",   values: ["asc","desc"], default: "asc", localStorage: { key: sortOrderStorageKey } },
-    dateFilter: { kind: "enum",   values: DATE_FILTERS, default: "all", localStorage: { key: dateFilterStorageKey } },
-    view:       { kind: "string", default: "all", localStorage: { key: viewStorageKey } },
-    _offset:    { kind: "int",    default: 0, min: 0, resetOnChange: ["filters","sort","order","dateFilter"] },
-    _limit:     { kind: "int",    optional: true },
-});
-
-// Reads (always reflect the URL — drift is structurally impossible):
-url.filters     // Record<string, any>
-url._offset     // number
-url.view        // string
-
-// Writes (each call mutates the URL via router.replace):
-url.setFilter("status", "active");     // debounced 500ms per spec
-url.set("sort", "createdAt");          // immediate; cascades _offset=0
-url.set("_offset", 20);                 // immediate; no cascade
-url.clearFilters();                     // immediate; removes all filter keys + cascades _offset=0
-url.applyBulk({ filters: presetFilters, sort: presetSort, order: presetOrder });  // for default-preset auto-load
-```
-
-The hook is the only call site that invokes `router.replace` for these six params. The page reads `url.X` and renders. `DataFilter` becomes a thin controlled component: receives `filters` and `onFilterChange` from the parent, calls `onFilterChange(fieldName, value)` synchronously on every input event, and the hook in the parent debounces those calls before flushing to the URL.
-
----
-
-#### Sub-phase 7.5a: Extract `useUrlState` hook (no consumer migration)
-
-**Risk:** low — additive only. No existing consumer in the monorepo references the new hook; `page.tsx` and `DataFilter` are unchanged after 7.5a.
-
-**Success criteria:** A new hook `useUrlState` exists in `@moix197/dashboard` with full unit coverage (~30 cases) using `renderHook` from `@testing-library/react`. The hook implements reads, writes, per-param debouncing, localStorage hydration (URL-empty gate), and `resetOnChange` cascades. All pre-existing tests still pass; `tsc --noEmit` from `packages/base-dashboard` and `apps/base-app` exit 0; a manual grep confirms zero consumers exist yet.
-
-**Commit message:** `feat(dashboard): add useUrlState hook for declarative URL-as-source-of-truth state`
-
-**File changes:**
-
-| Action | File | What changes |
-|---|---|---|
-| add | `packages/base-dashboard/src/hooks/useUrlState.ts` | New hook (~120 lines) consuming `useSearchParams`/`useRouter`/`usePathname` from `next/navigation`. Pure React + `next/navigation`; no DOM, no global state. The only `useRef` is a timer-handle holder for debounce — it does NOT participate in any control-flow check (cancelable via `clearTimeout`, never read for a branch decision). |
-| add | `packages/base-dashboard/src/__tests__/useUrlState.test.tsx` | New test file mirroring the `useCacheManager.test.ts` pattern: `vi.mock("next/navigation", ...)` injects controllable `searchParams` and `router.replace` stubs; tests assert on returned values and captured `router.replace` calls. Targets the case inventory below (~30 cases). |
-| modify | `packages/base-dashboard/index.ts` | Add `export { useUrlState } from "./src/hooks/useUrlState";` plus a type re-export for the spec/return types. |
-| modify | `packages/base-dashboard/README.md` | Add a new "useUrlState" subsection under the Hooks section: API reference, spec format, one minimal consumer example. |
-
-**Steps:**
-
-- [ ] Read `packages/base-dashboard/src/__tests__/useCacheManager.test.ts` end-to-end to mirror conventions (`vi.mock` style, `renderHook`/`act`, fixture factories).
-- [ ] Read `packages/base-dashboard/src/hooks/useDashboardData.ts` to confirm `next/navigation` import style and directory conventions.
-- [ ] Implement `useUrlState`. Three logical layers, in order:
-  - **Read layer:** memoized per-param derivation from `useSearchParams()`. One `useMemo` per param (or a single `useMemo` over the whole spec, implementer's choice). Spec defaults applied when URL key is absent. `kind: "int"` parses with `parseInt`, clamps via `min`, returns `default` on `NaN`. `kind: "enum"` returns `default` (or `null`/`undefined` per implementer choice — DOCUMENT it) when the URL value is outside `values`. `kind: "record"` excludes keys listed in `reserved`.
-  - **Write layer:** a private `setUrlParams(updates: Partial<Values>): void` core that builds a new `URLSearchParams`, applies `resetOnChange` cascades for any source-key in the update, dedups against the current querystring (sorted-keys comparison — the same logic that lived in `replaceIfChanged`), and calls `router.replace` if changed. All public setters (`set`, `setFilter`, `clearFilters`, `applyBulk`) collapse to one `setUrlParams` call.
-  - **Debounce layer:** for params whose spec has `debounce: N`, the setter schedules a `setTimeout(N)` that flushes the pending values via `setUrlParams`. Holds the timer handle in a `useRef` (the only ref). Non-debounced setters and `clearFilters` flush immediately, canceling any pending timer. Component-unmount cleanup clears any pending timer to avoid late writes after unmount.
-- [ ] Implement **localStorage hydration**: a single `useEffect(() => {...}, [])` that runs once on mount. Compute `hasAnyManagedParam = ANY of the spec keys is present in the URL`. If `false`, read each `localStorage[spec[k].localStorage.key]` for keys with a `localStorage` config, and emit one bulk `setUrlParams(...)`. If `true`, no-op. The check uses the URL at mount time only — subsequent URL changes do not retrigger hydration.
-- [ ] Implement **localStorage write-back**: every successful `setUrlParams` also persists each updated key with a `localStorage` config to its configured storage key. Mirrors current behavior at `page.tsx:341`.
-- [ ] Write the test file using the case inventory below. Mock `useSearchParams` and `useRouter` via `vi.mock("next/navigation", ...)`. For debounce/cleanup tests, use `vi.useFakeTimers()` / `vi.useRealTimers()` per CLAUDE.md.
-- [ ] Run `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~30 new tests pass.
-- [ ] Run `npx vitest run` from `packages/base-dashboard` — full suite green; no regressions in `useDashboardData`, `useCacheManager`, `useBulkFetch`, etc.
-- [ ] Run `npx tsc --noEmit -p packages/base-dashboard/tsconfig.json` — exit 0 (or no new errors over baseline).
-- [ ] Run `npx tsc --noEmit -p apps/base-app/tsconfig.json` from the worktree — exit 0 (proves the new export does not break consumer compilation).
-- [ ] Update `packages/base-dashboard/README.md` with the `useUrlState` subsection.
-- [ ] Verify with `git grep "useUrlState" apps/ packages/` that the only matches are the new hook file, its test, the index re-export, and the README. No consumers yet (7.5a is purely additive).
-
-**Test inventory** (each line is one `it(...)` case):
-
-Read path:
-- [ ] Returns spec defaults when `searchParams` is empty
-- [ ] Returns spec defaults for missing keys when other keys are present
-- [ ] Returns parsed string value for `kind: "string"`
-- [ ] Returns parsed enum value for `kind: "enum"` when URL value is in `values`
-- [ ] Returns spec default for `kind: "enum"` when URL value is NOT in `values` (DOCUMENT the chosen fallback behavior in the test name)
-- [ ] Returns parsed integer for `kind: "int"` (e.g., `"10"` → `10`)
-- [ ] Returns spec default for `kind: "int"` when URL value is non-numeric
-- [ ] Returns spec default for `kind: "int"` when URL value is negative and `min: 0` is set
-- [ ] Returns `undefined` for `kind: "int"` with `optional: true` and no URL key (NOT `0`)
-- [ ] Returns record object for `kind: "record"` excluding keys listed in `reserved`
-- [ ] Returns empty record for `kind: "record"` when only reserved keys present in URL
-
-Write path:
-- [ ] `set("sort", "createdAt")` on a non-debounced param calls `router.replace` exactly once with the new querystring
-- [ ] `set("_offset", 20)` then `set("_offset", 20)` again (same value) results in exactly ONE `router.replace` call (dedup)
-- [ ] `setFilter("status", "active")` schedules a debounced write; NO synchronous `router.replace` call; after `vi.advanceTimersByTime(500)`, ONE call with `?status=active&_offset=0` (cascade applied)
-- [ ] `setFilter("status", "active")` followed by `setFilter("status", "inactive")` within 500ms results in ONE `router.replace` call carrying `inactive` (the latest value)
-- [ ] `clearFilters()` is immediate (no debounce), removes all filter keys, preserves view/dateFilter/sort/order, cascades `_offset=0`
-- [ ] `applyBulk({ filters, sort, order })` writes all keys in a SINGLE `router.replace` call with cascades applied
-- [ ] Writing to a `resetOnChange` source (e.g., `setFilter("status", "x")`) sets `_offset=0` in the same `router.replace` call
-
-`resetOnChange` cascade:
-- [ ] Changing `filters` resets `_offset=0`
-- [ ] Changing `sort` resets `_offset=0`
-- [ ] Changing `order` resets `_offset=0`
-- [ ] Changing `dateFilter` resets `_offset=0`
-- [ ] Changing `_offset` itself does NOT trigger a self-reset
-- [ ] Changing `view` does NOT reset `_offset` (not in `resetOnChange`)
-
-localStorage hydration:
-- [ ] On mount with empty `searchParams`, reads `localStorage` for each param with a `localStorage` config and writes them to the URL via ONE `router.replace` call
-- [ ] On mount with ANY hook-managed param in the URL (e.g., just `?_offset=10`), does NOT read localStorage and does NOT call `router.replace`
-- [ ] On mount with only `view` in the URL, localStorage is still skipped (the URL has a managed param even if no filters)
-- [ ] localStorage write-back: when `setFilter` flushes a debounced write, the new filters are also persisted to `localStorage[filtersStorageKey]`
-- [ ] Params without a `localStorage` config are never read from or written to localStorage
-
-Strict Mode + idempotency + cleanup:
-- [ ] Rendering the hook with `<StrictMode>` wrapper produces ZERO spurious `router.replace` calls on a non-empty URL (mount: 0; render: 0)
-- [ ] Unmounting during a pending debounce window cancels the timer — no late `router.replace` after unmount (asserted via spy on `router.replace` and timer mocks)
-
-**Verification:**
-
-Automated:
-- [ ] `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~30 new tests pass
-- [ ] `npx vitest run` from `packages/base-dashboard` — full package suite green
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0
-- [ ] `git grep "useUrlState" apps/ packages/` — matches only `packages/base-dashboard/src/hooks/useUrlState.ts`, `packages/base-dashboard/src/__tests__/useUrlState.test.tsx`, `packages/base-dashboard/index.ts`, and `packages/base-dashboard/README.md`. Zero consumer references.
-
-**Phase review:**
-- [ ] All Steps and Verification checkboxes ticked
-- [ ] Reviewer handoff prompt emitted (focus: hook API surface, debounce timer lifecycle, localStorage URL-empty gate semantics, `resetOnChange` correctness, Strict Mode idempotency test result)
-- [ ] Code-reviewer agent has verified this sub-phase — verdict: [pending]
-- [ ] Any changes from reviewer reflected in plan
-- [ ] Documentation updated: `packages/base-dashboard/README.md` Hooks section lists `useUrlState`
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `feat(dashboard): add useUrlState hook for declarative URL-as-source-of-truth state`
-- [ ] Sub-phase 7.5a marked complete
-
----
-
-#### Sub-phase 7.5b: Migrate `page.tsx` + `DataFilter` to consume `useUrlState`
-
-**Risk:** medium — large diff across the dashboard category page and the shared `DataFilter` component. Mitigated by the mechanical nature of the migration: each existing state read/write site has a direct `useUrlState` equivalent, and 7.5a's tests prove the hook contract before any consumer touches it.
-
-**Success criteria:** The dashboard category page and `DataFilter` no longer hold any local copy of URL-derived state. All URL writes flow through `useUrlState`. The original Phase 7.5 deep-link bug is fully resolved in dev mode (Strict Mode active) AND production. All existing manual scenarios for filters, sort, dateFilter, view, Prev/Next, and clear behave identically to before the migration. The default-preset auto-load behavior still works for bare URLs and is correctly skipped for deep links.
-
-**Commit message:** `refactor(dashboard): migrate page.tsx + DataFilter to useUrlState; eliminate state-observation debounce`
-
-**File changes:**
-
-| Action | File | What changes |
-|---|---|---|
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | **Delete:** `getInitialFilters`, `getInitialDateFilter`, `getInitialView` (no longer needed — hook handles URL+localStorage priority); the URL-sync `useEffect` (~lines 282-351); the `view` URL-sync `useEffect` (~lines 216-222); `replaceIfChanged`; `handleFiltersChange`; `handleSortChange`; `handleDateFilterChange`; `handleClearFilters`; the manual URL-building inside `handleLoadPreset` (replaced by one `url.applyBulk` call). **Replace:** `useState` for `currentView`/`filters`/`dateFilter`/`sortField`/`sortOrder` with reads from a single `useUrlState({...})` call near the top of the component. Update ~30 read sites to use `url.X`. Update the snap-back `useEffect` to use `url.set("_offset", ...)`. Update Prev/Next click handlers to use `url.set("_offset", ...)`. |
-| modify | `packages/base-ui/src/components/filters/DataFilter.tsx` | **Delete:** the local `filters` `useState`, the `searchTimeout` state, the `isClearingRef`, the sync `useEffect` (lines 65-67), the debounce `useEffect` (lines 71-100). **Change prop signature:** `onFiltersChange: (filters) => void` → `onFilterChange: (name: string, value: any) => void` (per-field, synchronous). Keep `onClearFilters` as-is. Remove `initialFilters` prop in favor of a new controlled `filters` prop. The component is now fully controlled and stateless w.r.t. filter values. |
-| modify | `packages/base-ui/src/components/filters/PresetManager.tsx` | Verify it still works with the new sibling component; adapt if it consumes `DataFilter`'s callback signature. (Inspection during 7.5b will confirm whether any change is needed.) |
-| modify | `packages/base-ui/README.md` | Update the `DataFilter` component-API section to reflect the new prop signature (`filters`, `onFilterChange`, `onClearFilters`). Document that `DataFilter` is now a controlled component and that debouncing is the parent's responsibility (typically via `useUrlState`'s `setFilter` setter). |
-| modify | `apps/base-app/README.md` | Update the Category page section to note that URL state is managed via `useUrlState` from `@moix197/dashboard`. |
-
-**Steps:**
-
-- [ ] Read `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` end-to-end and enumerate every URL-state read site (search for `filters`, `dateFilter`, `currentView`, `sortField`, `sortOrder`, `searchParams.get("_offset")`, etc.) and every URL-state write site (search for `router.replace`, `params.set`, `replaceIfChanged`). Build a worklist before editing.
-- [ ] Add the `useUrlState({...})` call near the top of the component, after the auth/route guard block. Use the same `localStorage` keys (`filtersStorageKey`, `sortFieldStorageKey`, `sortOrderStorageKey`, `dateFilterStorageKey`, `viewStorageKey`) so existing localStorage data continues to work.
-- [ ] Replace read sites with `url.X` references. Run `grep` in batches to catch missed sites: filters, then sort, then dateFilter, then view, then `_offset`/`_limit`. Re-run after each batch.
-- [ ] Replace `<DataFilter onFiltersChange={...}>` prop wiring: pass `filters={url.filters}` and `onFilterChange={(name, value) => url.setFilter(name, value)}`. Keep `onClearFilters={() => url.clearFilters()}`.
-- [ ] Replace `handleSortChange` consumer site (passed to the table component): `onSortChange={(field, order) => url.applyBulk({ sort: field, order })}`.
-- [ ] Replace `handleDateFilterChange` consumer site: `onDateFilterChange={(value) => url.set("dateFilter", value)}`.
-- [ ] Replace `handleLoadPreset`'s body manual URL-building with: `url.applyBulk({ filters: preset.filters || {}, sort: preset.sortField || "", order: preset.sortOrder || "asc" })`. Keep the `setLocalStorage(defaultPresetKey, preset._id)` line if `preset.isDefault`.
-- [ ] Update the default-preset auto-load `useEffect` (lines 224-278): the gate becomes "no managed param in URL" (the hook exposes the `hasAnyManagedParam` check, or the page replicates it locally). The body becomes one `url.applyBulk` call. **Important:** verify with a manual scenario that a deep link with `_offset=10` does NOT trigger preset auto-load (this was the "Nit 2" concern from Phase 7; the new hook resolves it by construction because `_offset` is a managed param).
-- [ ] Update the snap-back `useEffect`: gate stays the same (`pageSize && displayData.length === 0 && url._offset > 0`), but the body becomes `url.set("_offset", previousOffset(url._offset, pageSize))`.
-- [ ] Update Prev/Next button handlers: `onClick={() => url.set("_offset", url._offset + pageSize)}` for Next, `onClick={() => url.set("_offset", previousOffset(url._offset, pageSize))}` for Prev. The `disabled={url._offset === 0}` logic on Prev is unchanged.
-- [ ] In `DataFilter.tsx`: delete the four `useState`/`useRef` declarations (`filters`, `isExpanded` stays, `searchTimeout`, `isClearingRef`), delete the two `useEffect`s (sync + debounce). Update the props interface: replace `onFiltersChange: (filters: Record<string, any>) => void` and `initialFilters?: Record<string, any>` with `filters: Record<string, any>` (required, controlled) and `onFilterChange: (name: string, value: any) => void`. Keep `onClearFilters: () => void`. Update `handleFilterChange` impl: `(fieldName, value) => onFilterChange(fieldName, value)` — pure delegation. Update `handleClearFilters` impl: `() => onClearFilters()` — pure delegation. The input rendering reads from the `filters` prop directly.
-- [ ] Verify `PresetManager` integration. Its `currentFilters` prop receives `presetManager.currentFilters`, which is the page's `filters` — now `url.filters`. Should be unaffected, but read the file to confirm.
-- [ ] Run `npx tsc --noEmit -p apps/base-app/tsconfig.json` from the worktree — exit 0. Fix any consumer-side type drift surfaced by the prop signature change.
-- [ ] Run `npx vitest run` from the worktree root for all packages — full monorepo suite green. The `useUrlState` tests (added in 7.5a) must still pass, proving the hook contract is stable after consumer migration.
-- [ ] Update `packages/base-ui/README.md` `DataFilter` section.
-- [ ] Update `apps/base-app/README.md` Category page section.
-
-**Verification:**
-
-Automated:
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0
-- [ ] `npx tsc --noEmit -p packages/base-ui/tsconfig.json` — zero NEW errors over baseline at commit `38abaab` (any pre-existing baseline noise is documented in the implementation report)
-- [ ] `npx vitest run` from worktree root — full monorepo suite green
-- [ ] `git grep -n "params.set(\"_offset\"" apps/` — matches only inside the snap-back `useEffect` and the Prev/Next click handlers (or zero matches if those use `url.set("_offset", ...)` directly — implementer's choice; either is acceptable as long as the inline `params.set` and `router.replace` pair is gone from filter/sort/dateFilter/clear handlers)
-- [ ] `git grep -n "router.replace" apps/base-app/src/app/dashboard` — matches only inside `useUrlState`'s internal setter (if anything), the snap-back `useEffect`, and Prev/Next handlers. No top-level callback handlers (`handleFiltersChange` etc.) remain because they are deleted.
-- [ ] `git grep -n "useState<Record<string, any>>" packages/base-ui/src/components/filters/DataFilter.tsx` — zero matches (the local `filters` state is gone).
-
-Manual (dev server with Strict Mode active — this is the test that originally failed):
-- [ ] **Deep-link offset preserved (the regression test):** Open `http://localhost:3000/dashboard/<tenant>/<pilot-category>?_offset=10` on `videography_projects` or `wedding_videography_tasks`. Page renders records 11–20 immediately. Observe the URL for 2 seconds — stays at `?_offset=10` with NO rewrite to `?_offset=0`. Repeat with `?_offset=20`.
-- [ ] **Deep-link with filter + offset:** Open `?status=active&_offset=10` (or any filter the pilot category supports). Both query params remain in the URL after a 2-second observation buffer. Page renders the correct filtered offset page.
-- [ ] **Bare URL hydrates from localStorage:** With localStorage previously populated, open bare `/dashboard/<tenant>/<pilot-category>` (no querystring). URL gets a single `router.replace` within ~1 frame setting filters/sort/dateFilter/view from localStorage. No subsequent rewrites.
-- [ ] **Deep link skips localStorage entirely:** With localStorage populated and a `?_offset=10` deep link, the URL stays at `?_offset=10` only — no filter/sort params are added from localStorage.
-- [ ] **Real filter change resets offset:** From `?_offset=10`, open the DataFilter panel and type in any text field. After ~500ms, URL becomes `?<field>=<typed-value>&_offset=0`.
-- [ ] **Sort change resets offset:** From `?_offset=10`, click a column header. URL becomes `?_sort=<field>&_order=<dir>&_offset=0`.
-- [ ] **DateFilter change resets offset:** From `?_offset=10`, click a date quick-toggle. URL becomes `?dateFilter=<value>&_offset=0`.
-- [ ] **Clear filters works:** With active filters and `?_offset=10`, click Clear. URL drops all filter and `_offset` params (keeps view/dateFilter if set).
-- [ ] **Prev/Next works:** From `?_offset=0`, click Next → `?_offset=10`. Click Prev → `?_offset=0` or `_offset` removed. Prev disabled at offset 0.
-- [ ] **Non-pilot category unaffected:** Open a non-pilot category. No Prev/Next renders. No `_offset` appears. No spurious URL rewrites.
-- [ ] **Default preset still applies for bare URL:** With a default preset saved for the pilot category in localStorage, open bare `/dashboard/<tenant>/<pilot-category>`. Preset filters/sort populate the URL on first load.
-- [ ] **Default preset correctly skipped for deep link:** With the same preset saved, open `?_offset=10`. The preset is NOT applied; URL stays at `?_offset=10`.
-
-**Phase review:**
-- [ ] All Steps and Verification checkboxes ticked (automated + manual)
-- [ ] All manual scenarios verified in dev mode with Strict Mode active
-- [ ] Reviewer handoff prompt emitted (focus: URL-as-source-of-truth invariant, list of deleted dead code, debounce now lives inside the hook, no Strict Mode caveat needed, default-preset gate semantics correct)
-- [ ] Code-reviewer agent has verified this sub-phase — verdict: [pending]
-- [ ] Any changes from reviewer reflected in plan
-- [ ] Documentation updated: `packages/base-ui/README.md` DataFilter section + `apps/base-app/README.md` Category page section
-- [ ] Orchestrator approval before commit
-- [ ] Changes committed: `refactor(dashboard): migrate page.tsx + DataFilter to useUrlState; eliminate state-observation debounce`
-- [ ] Sub-phase 7.5b marked complete
-- [ ] Phase 7.5 marked complete (both sub-phases done)
-
-**Scope boundaries (deliberate):**
-- 7.5a is additive only — no consumer migrations. 7.5b is the migration. This split keeps the hook reviewable in isolation, with tests proving the contract before any consumer churn.
-- The Phase 7 "Nit 1"/"Nit 2" patches (commit `38abaab`) become naturally dead in 7.5b's `getInitialFilters`/`hasUrlFilters` deletion. The `reserved` exclusion logic lives inside the hook's `filters` spec now, enforced once for all consumers instead of per-call-site.
-- Other dashboard pages (`/dashboard/<tenant>` index, individual item pages, widgets) are NOT migrated in this phase — they still manage URL state ad-hoc but do not have the spurious-rewrite bug. Migration is opportunistic future work.
-- The localStorage hydration semantic change ("URL-with-any-managed-param skips localStorage") is a deliberate behavior change vs today's "URL-filters-empty triggers localStorage". The new semantic matches user intent for deep links and is the test that motivates the unified hook. Today's narrower gate is one of the contributing causes of the original bug.
+When the standalone plan lands, mark this phase complete here.
 
 ---
 
@@ -890,9 +667,7 @@ Manual (dev server with Strict Mode active — this is the test that originally 
 | URL-driven pagination behavior and Prev/Next controls | `apps/base-app/README.md` — Category page section |
 | `itemsTable.pageSize` config field | `apps/base-app/README.md` — Config schema section; relevant package README for the config type definition |
 | Pilot category enablement | `apps/base-app/README.md` — Pagination pilot section listing enabled categories and page sizes |
-| `useUrlState` hook (Phase 7.5a) | `packages/base-dashboard/README.md` — new "useUrlState" subsection under Hooks |
-| DataFilter controlled-component prop signature (Phase 7.5b) | `packages/base-ui/README.md` — DataFilter component API section |
-| URL-state management via `useUrlState` (Phase 7.5b) | `apps/base-app/README.md` — Category page section |
+| `useUrlState` hook, DataFilter prop signature, URL-state management | Owned by `plans/dashboard-url-state-hook.md` (Phase 7.5 delegated) |
 
 ---
 
