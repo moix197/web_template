@@ -58,24 +58,53 @@ iOS pins the launch URL at install time — a user who installs while on `/dashb
 
 `_limit` and `_offset` never reach Mongo as filter fields; they only ride through to the DB pagination chain. `tenantId` scoping is unaffected — it is applied separately by each route. Categories that do not opt into pagination (no `itemsTable.pageSize` in their config) simply never send the tokens, and behavior is identical to today.
 
-## Dashboard category page — URL-driven pagination
+## Dashboard category page — URL state via `useUrlState`
 
-Category pages (`src/app/dashboard/[tenantSlug]/[category]/page.tsx`) render Prev / Next controls under the table when the category opts in via `itemsTable.pageSize`. Pagination state lives in the URL as `_offset`, exactly like `_sort` / `_order` / `dateFilter` already do — refresh, deep-linking, and browser back/forward all "just work" with no client-side cache.
+Category pages (`src/app/dashboard/[tenantSlug]/[category]/page.tsx`) manage all six URL-derived params — `filters`, `_sort`, `_order`, `dateFilter`, `view`, and `_offset` — through a single `useUrlState` call from `@moix197/dashboard`. `useSearchParams()` is the single source of truth; there is no local React state mirroring URL-derived values.
 
-### Opting in
+```typescript
+const url = useUrlState({
+    filters:    { kind: "record",   reserved: [...], resetOnChange: ["_offset"], debounce: 500, localStorage: {...} },
+    _sort:      { kind: "string",   default: "",      resetOnChange: ["_offset"], localStorage: {...} },
+    _order:     { kind: "enum",     values: ["asc","desc"], default: "asc", resetOnChange: ["_offset"], localStorage: {...} },
+    dateFilter: { kind: "enum",     values: ["all","upcoming","past"], default: "all", localStorage: {...} },
+    view:       { kind: "string",   default: "all",   localStorage: {...} },
+    _offset:    { kind: "int",      default: 0, min: 0 },
+});
+```
 
-Set `itemsTable.pageSize: <N>` on the category config. `N` is the number of records fetched per request (suggested starting value: `25`). Categories without `pageSize` do not render the controls and continue to load the full collection per the previous behavior.
+All URL writes flow through `url.set`, `url.setFilter`, `url.clearFilters`, or `url.applyBulk`. No `router.replace` calls live directly in the component body.
 
-### Behavior
+### URL state management
 
-- **`currentOffset`** is derived per render via `parsePageOffset(searchParams.get("_offset"))` (`@moix197/helpers`). Garbage input (`-1`, `abc`, missing) coerces to `0`.
-- **`filtersWithSorting`** injects `_limit` / `_offset` only when `pageSize` is configured, so non-paginated categories keep their existing bulk-fetch eligibility and cache key shape.
-- **Single-page categories hide both controls.** The render is gated on `showPagerControls = !!pageSize && (currentOffset > 0 || (Array.isArray(displayData) && displayData.length === pageSize))`. If the user is on page 0 and the response is shorter than `pageSize` (everything fits in one page) the controls are not rendered at all — no greyed-out Prev/Next pair under tiny tables. If the user has paginated past page 0, Prev stays reachable even on a short final page so they can navigate back.
-- **Prev** is disabled at offset `0` and uses `previousOffset(currentOffset, pageSize)` (clamps at zero) for both the click handler and the snap-back effect.
-- **Next** is disabled when the response length is `< pageSize` (a short page is the last page — `hasMore` is inferred, no `countDocuments` per request).
-- **Reset discipline**: every handler that changes filter state (`handleFiltersChange`), sort (`handleSortChange`), or the date-range quick-toggle (`handleDateFilterChange`) sets `_offset` back to `"0"`. Without this, a user who sorts on page 3 would land mid-collection.
-- **URL-sync exclusion**: `_limit` / `_offset` are excluded from `urlFilters` in the URL-sync effect alongside `view` and `dateFilter`, so they never leak into user-facing filter state.
-- **Empty-response snap-back**: when the response is empty and `currentOffset > 0` (the exact-multiple edge case, or a manually crafted out-of-range URL), a `useEffect` rewrites `_offset` to `previousOffset(currentOffset, pageSize)` so the user always sees data.
+- **`url.values.filters`** — controlled, passed as the `filters` prop to `DataFilter`. `DataFilter`'s `onFilterChange` callback calls `url.setFilter(name, value)`, which schedules a debounced (500ms) write. Individual filter-field changes reset `_offset` to 0 via `resetOnChange`.
+- **`url.values._sort` / `url.values._order`** — sort state. The `TableHover` sort callback calls `url.applyBulk({ _sort: field, _order: order })` for a single atomic `router.replace`.
+- **`url.values.dateFilter`** — date-range quick-toggle. `handleDateFilterChange` calls `url.set("dateFilter", value)`.
+- **`url.values.view`** — view toggle ("all" / "assigned"). `handleViewChange` calls `url.set("view", view)`.
+- **`url.values._offset`** — current page offset. Prev/Next handlers call `url.set("_offset", ...)`.
+- **`url.hasAnyManagedParam`** — gates default-preset auto-load. If ANY managed param is present in the URL (including `_offset`, `view`, `sort`, etc.), the preset is skipped, preventing deep-link rewrites.
+
+### URL-driven pagination
+
+Prev / Next controls render when the category opts in via `itemsTable.pageSize`. Pagination state lives in the URL as `_offset` — refresh, deep-linking, and browser back/forward all "just work" with no client-side cache.
+
+Set `itemsTable.pageSize: <N>` on the category config. `N` is the number of records fetched per request (suggested starting value: `25`). Categories without `pageSize` do not render the controls and continue to load the full collection.
+
+- **`currentOffset`** is `url.values._offset` — derived per render from `useSearchParams()` via `useUrlState`. Garbage input coerces to `0`.
+- **`filtersWithSorting`** injects `_limit` / `_offset` only when `pageSize` is configured.
+- **Single-page categories hide both controls.** Gated on `showPagerControls` from `@moix197/helpers`.
+- **Prev** is disabled at offset `0` and uses `previousOffset(currentOffset, pageSize)` from `@moix197/helpers`.
+- **Next** is disabled when response length is `< pageSize` (short page = last page; no `countDocuments` per request).
+- **Reset discipline**: `resetOnChange: ["_offset"]` in the `useUrlState` spec ensures filter, sort, order, and dateFilter changes automatically reset `_offset` to `0` in the same `router.replace` call.
+- **Empty-response snap-back**: when the response is empty and `currentOffset > 0`, a `useEffect` calls `url.set("_offset", previousOffset(currentOffset, pageSize))`.
+
+### Strict Mode deep-link preservation
+
+The original bug — `?_offset=10` being rewritten to `?_offset=0` on mount under React 18 Strict Mode — is fixed by this architecture. `useUrlState`'s localStorage hydration effect checks `hasAnyManagedParam` using `window.location.search` at mount time (not the React-rendered `searchParams`), and is idempotent across Strict Mode's double-mount cycle. No ref-based first-render guard is needed.
+
+### localStorage persistence
+
+Each spec entry with a `localStorage` config is read on mount (if the URL is empty) for hydration, and written back on every successful URL write. Keys are per-tenant and per-category, derived from constants at the top of the component. The old `sortingStorageKey` (a JSON `{field,order}` blob) is replaced by two separate keys: `sortFieldStorageKey` and `sortOrderStorageKey`.
 
 ### `initialLimit` is orthogonal
 

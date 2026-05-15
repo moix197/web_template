@@ -250,6 +250,72 @@ const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
 
 ---
 
+## DataFilter
+
+The `DataFilter` component (`src/components/filters/DataFilter.tsx`) renders a collapsible filter panel for dashboard category pages. It is a **fully controlled component** — the parent owns the filter state and is responsible for debouncing writes (typically via `useUrlState`'s `setFilter` setter from `@moix197/dashboard`).
+
+### Props (`DataFilterProps`)
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `fields` | `FilterField[]` | Yes | Field definitions for the filter panel |
+| `filters` | `Record<string, any>` | Yes | Controlled filter values. The parent owns this state (typically `url.values.filters` from `useUrlState`). |
+| `onFilterChange` | `(name: string, value: any) => void` | Yes | Called synchronously on every input change. Debouncing is the parent's responsibility. Pass `url.setFilter` from `useUrlState` for automatic 500ms debounce. |
+| `onClearFilters` | `() => void` | Yes | Called when the user clears all filters. Pass `url.clearFilters` from `useUrlState`. |
+| `className` | `string` | No | Additional CSS classes |
+| `children` | `ReactNode` | No | Content rendered in the filter toolbar (e.g. view-toggle and date-range dropdowns) |
+| `presetManager` | `PresetManagerConfig` | No | When provided, renders a `PresetManager` section inside the filter panel |
+| `renderCustomFilters` | `(handleFilterChange, filters) => ReactNode` | No | Render prop for custom filter inputs (e.g. member-select searchable). Receives the `handleFilterChange` callback and current `filters`. |
+
+### FilterField
+
+```typescript
+interface FilterField {
+    name: string;
+    label: string;
+    type?: "text" | "select" | "date";
+    placeholder?: string;
+    validation?: string;
+}
+```
+
+### Controlled usage with `useUrlState`
+
+```tsx
+// In the page component (parent):
+const url = useUrlState({
+    filters: {
+        kind: "record",
+        reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
+        resetOnChange: ["_offset"],
+        debounce: 500,
+        localStorage: { key: filtersStorageKey },
+    },
+    // ... other params
+});
+
+<DataFilter
+    fields={filterFields}
+    filters={url.values.filters}
+    onFilterChange={(name, value) => url.setFilter(name, value)}
+    onClearFilters={() => url.clearFilters()}
+>
+    {/* toolbar children */}
+</DataFilter>
+```
+
+Debouncing (500ms for text inputs) is handled by `useUrlState`'s `setFilter` setter — `DataFilter` no longer manages a local debounce timer. Each keystroke calls `onFilterChange` synchronously; the hook batches the URL write.
+
+### Migration note (from `onFiltersChange` / `initialFilters`)
+
+The previous API had `onFiltersChange: (filters) => void` (whole-record, debounced internally) and `initialFilters?: Record<string, any>` (seeded internal state). The new API is:
+- `filters` — controlled prop, required
+- `onFilterChange` — per-field callback, no debounce inside the component
+
+The old `onFiltersChange` / `initialFilters` props no longer exist. Update all call sites to the new signature.
+
+---
+
 ## SolidButton
 
 The platform's standard button. Always prefer `SolidButton` over a raw `<button>` element in app-level code (CLAUDE.md invariant).
