@@ -23,3 +23,4 @@ export type {
     ValuesFromSpec,
     UseUrlStateReturn,
 } from "./src/hooks/useUrlState";
+export { buildUrlParamsFromStorage } from "./src/hooks/buildUrlParamsFromStorage";

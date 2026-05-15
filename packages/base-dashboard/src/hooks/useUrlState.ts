@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useCallback } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { buildUrlParamsFromStorage } from "./buildUrlParamsFromStorage";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -494,26 +495,36 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
 
         if (hasManaged) return; // URL has managed params — skip hydration.
 
-        // Build bulk hydration updates from localStorage.
+        // Delegate param building to the shared pure helper.
+        const hydratedParams = buildUrlParamsFromStorage(
+            spec,
+            (key) => safeLocalStorageGet(key),
+        );
+
+        // Convert URLSearchParams back to the spec-keyed hydration object so
+        // setUrlParams can apply resetOnChange cascades and write-back as usual.
         const hydration: Record<string, any> = {};
         for (const specKey of Object.keys(spec)) {
             const entry = spec[specKey];
             if (!entry.localStorage) continue;
+            const urlKey = entry.urlKey ?? specKey;
 
-            const raw = safeLocalStorageGet(entry.localStorage.key);
-            if (raw === null || raw === "") continue;
-
-            try {
-                if (entry.kind === "record") {
-                    hydration[specKey] = JSON.parse(raw);
-                } else if (entry.kind === "int") {
-                    const parsed = parseInt(raw, 10);
-                    if (!isNaN(parsed)) hydration[specKey] = parsed;
-                } else {
-                    hydration[specKey] = raw;
+            if (entry.kind === "record") {
+                // Collect all non-reserved params the helper emitted into a record.
+                const reserved = new Set(entry.reserved ?? []);
+                const record: Record<string, string> = {};
+                hydratedParams.forEach((value, key) => {
+                    if (!reserved.has(key)) record[key] = value;
+                });
+                if (Object.keys(record).length > 0) {
+                    hydration[specKey] = record;
                 }
-            } catch {
-                // Malformed JSON — skip this key.
+            } else {
+                const val = hydratedParams.get(urlKey);
+                if (val !== null) {
+                    hydration[specKey] =
+                        entry.kind === "int" ? parseInt(val, 10) : val;
+                }
             }
         }
 

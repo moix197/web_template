@@ -422,16 +422,17 @@ const CategoryPage = () => {
     // write layer removes keys whose value equals the empty/default string;
     // for enum params the "all" default is removed by passing "" which causes
     // the urlKey to be deleted (matching current behavior).
+    // Note: setLocalStorage write-back is handled by useUrlState's setUrlParams
+    // (dateFilter has a localStorage config), so no manual write is needed here.
     const handleDateFilterChange = useCallback(
         (next: DateFilter) => {
-            setLocalStorage(dateFilterStorageKey, next);
             if (next === "all") {
                 url.set("dateFilter", "");
             } else {
                 url.set("dateFilter", next);
             }
         },
-        [dateFilterStorageKey, url.set],
+        [url.set],
     );
 
     // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
