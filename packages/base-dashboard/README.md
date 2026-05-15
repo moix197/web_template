@@ -60,6 +60,95 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
+### `useUrlState` — declarative URL-as-source-of-truth state (Phase 7.5a)
+
+**Use when:** a page needs to manage a set of URL query-string params as the single source of truth for filter, sort, pagination, and view state — with per-param debouncing, `resetOnChange` cascades, and optional localStorage hydration / write-back.
+
+**Signature:**
+
+```typescript
+function useUrlState<Spec extends UrlParamSpecMap>(
+    spec: Spec,
+): UseUrlStateReturn<Spec>;
+```
+
+**Spec format — `UrlParamSpecMap`:**
+
+Each key in the spec object describes one managed URL parameter:
+
+```typescript
+interface UrlParamSpec {
+    kind: "string" | "enum" | "int" | "record";
+    urlKey?: string;           // URL query-string key; defaults to the spec key
+    default?: any;             // Returned when the URL key is absent or invalid
+    values?: string[];         // For kind "enum": allowed values
+    min?: number;              // For kind "int": inclusive minimum
+    optional?: boolean;        // For kind "int": return undefined (not default) when absent
+    reserved?: string[];       // For kind "record": keys excluded from the returned record
+    resetOnChange?: string[];  // Spec keys to reset to their default on any write to this param
+    debounce?: number;         // Milliseconds to debounce writes (only respected by setFilter)
+    localStorage?: {
+        key: string;           // window.localStorage key for hydration and write-back
+    };
+}
+```
+
+**Return type — `UseUrlStateReturn<Spec>`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `values` | `ValuesFromSpec<Spec>` | Derived values from the current URL, keyed by spec key |
+| `hasAnyManagedParam` | `boolean` | `true` when ANY managed param is present in the URL; use to gate default-preset auto-load |
+| `set(key, value)` | `void` | Immediately set one named param (no debounce); applies `resetOnChange` cascades |
+| `setFilter(name, value)` | `void` | Set a single field on the record-kind param; debounced if the param has `debounce: N`; empty string removes the key from the URL entirely |
+| `clearFilters()` | `void` | Immediately clear all record/filter params; applies `resetOnChange` cascades |
+| `applyBulk(updates)` | `void` | Write multiple params in one `router.replace`; cancels any pending debounced write |
+
+**Empty-string semantics:** `setFilter(name, "")` removes the URL key entirely — it does NOT set the key to `""`. This is the canonical way to clear an individual filter field.
+
+**localStorage behavior:**
+- **Hydration (once on mount):** if ANY managed param is present in the URL at mount time, localStorage is skipped entirely. Otherwise, each param with a `localStorage` config is read from storage and written to the URL in one `router.replace`.
+- **Write-back:** every successful `setUrlParams` also persists updated params that have a `localStorage` config to their configured storage keys.
+
+**Minimal consumer example:**
+
+```typescript
+import { useUrlState } from "@moix197/dashboard";
+
+const url = useUrlState({
+    filters: {
+        kind: "record",
+        reserved: ["_limit", "_offset", "_sort", "_order", "view", "dateFilter"],
+        default: {},
+        resetOnChange: ["_offset"],
+        debounce: 500,
+        localStorage: { key: `tenant_${tenantId}_filters_${category}` },
+    },
+    sort:   { kind: "string", urlKey: "_sort",  default: "", resetOnChange: ["_offset"] },
+    order:  { kind: "enum",   urlKey: "_order", values: ["asc", "desc"], default: "asc", resetOnChange: ["_offset"] },
+    view:   { kind: "string", default: "all",   localStorage: { key: `tenant_${tenantId}_view_${category}` } },
+    _offset: { kind: "int", default: 0, min: 0 },
+});
+
+// Read
+console.log(url.values.filters);   // Record<string, any> from URL
+console.log(url.values._offset);   // number
+console.log(url.hasAnyManagedParam); // boolean — use to gate preset auto-load
+
+// Write — immediate
+url.set("sort", "createdAt");       // router.replace: ?_sort=createdAt&_offset=0
+url.applyBulk({ filters: { status: "active" }, sort: "title" });
+
+// Write — debounced (500ms), cancels pending timer on each call
+url.setFilter("status", "active");  // scheduled; flushes as ?status=active&_offset=0
+url.setFilter("status", "");        // removes "status" from the URL
+
+// Clear
+url.clearFilters();                 // immediate; removes all non-reserved filter keys
+```
+
+
+
 This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives; Phase 4 adds per-category status; Phase 5 extracts scope and tenant management (below); Phase 6 extracts the shared auth/fetcher layer used by `/api/getData` and `/api/getBulkData`; Phase 7 adds `useBulkFetch` + the `bulkFetch` context method; Phase 8 extracts `useDataFetcher` and collapses the provider to a ~190-line composition with a double-guard on every cache-write path.
 
 Current public exports:
