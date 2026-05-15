@@ -99,13 +99,13 @@ describe("buildUrlParamsFromStorage — empty storage", () => {
     it("returns empty URLSearchParams when storage returns null for all keys", () => {
         const accessor = makeAccessor({});
         const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
-        expect(Array.from(result.entries())).toHaveLength(0);
+        expect(result.toString()).toBe("");
     });
 
     it("returns empty URLSearchParams when storage returns empty string for all keys", () => {
         const accessor = makeAccessor({ test_view: "" });
         const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
-        expect(Array.from(result.entries())).toHaveLength(0);
+        expect(result.toString()).toBe("");
     });
 });
 
@@ -212,13 +212,13 @@ describe("buildUrlParamsFromStorage — kind: record", () => {
     it("returns empty URLSearchParams when stored record is empty", () => {
         const accessor = makeAccessor({ test_filters: JSON.stringify({}) });
         const result = buildUrlParamsFromStorage(makeRecordSpec(), accessor);
-        expect(Array.from(result.entries())).toHaveLength(0);
+        expect(result.toString()).toBe("");
     });
 
     it("skips the entire record entry when stored JSON is malformed", () => {
         const accessor = makeAccessor({ test_filters: "{broken json" });
         const result = buildUrlParamsFromStorage(makeRecordSpec(), accessor);
-        expect(Array.from(result.entries())).toHaveLength(0);
+        expect(result.toString()).toBe("");
     });
 });
 
@@ -249,7 +249,7 @@ describe("buildUrlParamsFromStorage — localStorage config absent", () => {
         const accessor = makeAccessor({ view: "list" }); // key happens to match spec key
         const result = buildUrlParamsFromStorage(spec, accessor);
         // No localStorage config → accessor must not be called → nothing emitted
-        expect(Array.from(result.entries())).toHaveLength(0);
+        expect(result.toString()).toBe("");
     });
 });
 
