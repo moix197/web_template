@@ -81,66 +81,66 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Read `packages/base-dashboard/src/__tests__/useCacheManager.test.ts` end-to-end to mirror `vi.mock` style, `renderHook`/`act` usage, and fixture-factory patterns.
-- [ ] Read `packages/base-dashboard/src/hooks/useDashboardData.ts` (148 lines) to confirm directory conventions and `next/navigation` import style used elsewhere in the package.
-- [ ] Implement `useUrlState`. Three logical layers, in order:
+- [x] Read `packages/base-dashboard/src/__tests__/useCacheManager.test.ts` end-to-end to mirror `vi.mock` style, `renderHook`/`act` usage, and fixture-factory patterns.
+- [x] Read `packages/base-dashboard/src/hooks/useDashboardData.ts` (148 lines) to confirm directory conventions and `next/navigation` import style used elsewhere in the package.
+- [x] Implement `useUrlState`. Three logical layers, in order:
   - **Read layer:** memoized per-param derivation from `useSearchParams()`. One `useMemo` per param (or a single `useMemo` over the whole spec — implementer's choice, must be documented). Spec defaults applied when URL key is absent. `kind: "int"` parses with `parseInt`, clamps via `min`, returns `default` on `NaN`. `kind: "enum"` returns `default` when the URL value is outside `values`. `kind: "record"` excludes keys listed in `reserved`.
   - **Write layer:** a private `setUrlParams(updates: Partial<Values>): void` core that builds a new `URLSearchParams`, applies `resetOnChange` cascades for any source-key in the update, dedups against the current querystring (sorted-keys comparison — mirrors the `replaceIfChanged` logic defined inline at lines 561–573 of `page.tsx`), and calls `router.replace` only if changed. All public setters (`set`, `setFilter`, `clearFilters`, `applyBulk`) collapse to one `setUrlParams` call. **Empty-string semantics:** when `setFilter(name, "")` is called, the key is removed from the URL entirely (not set to `""`). This matches the `clearFilters` semantic for individual fields and must be documented in the hook's JSDoc.
   - **Debounce layer:** for params whose spec has `debounce: N`, the setter schedules a `setTimeout(N)` flushing pending values via `setUrlParams`. Holds the timer handle in a `useRef` (the only ref in the hook — never read for a branch decision). Non-debounced setters, `clearFilters`, and `applyBulk` flush immediately, canceling any pending timer before issuing their own `setUrlParams` call. This prevents stale debounced values from overwriting a subsequent bulk or clear operation. Component-unmount cleanup clears any pending timer.
-- [ ] Implement **localStorage hydration**: a single `useEffect(() => {...}, [])` that runs once on mount. Compute `hasAnyManagedParam` = ANY spec key is present in the URL at mount time. If `false`, read each `localStorage[spec[k].localStorage.key]` for keys that have a `localStorage` config, and emit one bulk `setUrlParams({...})`. If `true`, no-op. The check uses the URL at mount time only — subsequent URL changes do not retrigger hydration.
-- [ ] Implement **localStorage write-back**: every successful `setUrlParams` call also persists each updated key (that has a `localStorage` config) to its configured storage key. Mirrors current behavior at `page.tsx` line 341.
-- [ ] Write the test file. Mock `useSearchParams` and `useRouter` via `vi.mock("next/navigation", ...)`. Use `vi.useFakeTimers()` / `vi.useRealTimers()` per CLAUDE.md for debounce and cleanup cases. Use fixture factories for spec objects and `expect.objectContaining()` for `router.replace` call assertions. Implement all cases from the test inventory below:
+- [x] Implement **localStorage hydration**: a single `useEffect(() => {...}, [])` that runs once on mount. Compute `hasAnyManagedParam` = ANY spec key is present in the URL at mount time. If `false`, read each `localStorage[spec[k].localStorage.key]` for keys that have a `localStorage` config, and emit one bulk `setUrlParams({...})`. If `true`, no-op. The check uses the URL at mount time only — subsequent URL changes do not retrigger hydration.
+- [x] Implement **localStorage write-back**: every successful `setUrlParams` call also persists each updated key (that has a `localStorage` config) to its configured storage key. Mirrors current behavior at `page.tsx` line 341.
+- [x] Write the test file. Mock `useSearchParams` and `useRouter` via `vi.mock("next/navigation", ...)`. Use `vi.useFakeTimers()` / `vi.useRealTimers()` per CLAUDE.md for debounce and cleanup cases. Use fixture factories for spec objects and `expect.objectContaining()` for `router.replace` call assertions. Implement all cases from the test inventory below:
 
   **Read path:**
-  - [ ] Returns spec defaults when `searchParams` is empty
-  - [ ] Returns spec defaults for missing keys when other keys are present
-  - [ ] Returns parsed string value for `kind: "string"`
-  - [ ] Returns parsed enum value for `kind: "enum"` when URL value is in `values`
-  - [ ] Returns spec default for `kind: "enum"` when URL value is NOT in `values` (DOCUMENT the chosen fallback behavior in the test name)
-  - [ ] Returns parsed integer for `kind: "int"` (e.g., `"10"` → `10`)
-  - [ ] Returns spec default for `kind: "int"` when URL value is non-numeric
-  - [ ] Returns spec default for `kind: "int"` when URL value is negative and `min: 0` is set
-  - [ ] Returns `undefined` for `kind: "int"` with `optional: true` and no URL key (NOT `0`)
-  - [ ] Returns record object for `kind: "record"` excluding keys listed in `reserved`
-  - [ ] Returns empty record for `kind: "record"` when only reserved keys present in URL
+  - [x] Returns spec defaults when `searchParams` is empty
+  - [x] Returns spec defaults for missing keys when other keys are present
+  - [x] Returns parsed string value for `kind: "string"`
+  - [x] Returns parsed enum value for `kind: "enum"` when URL value is in `values`
+  - [x] Returns spec default for `kind: "enum"` when URL value is NOT in `values` (DOCUMENT the chosen fallback behavior in the test name)
+  - [x] Returns parsed integer for `kind: "int"` (e.g., `"10"` → `10`)
+  - [x] Returns spec default for `kind: "int"` when URL value is non-numeric
+  - [x] Returns spec default for `kind: "int"` when URL value is negative and `min: 0` is set
+  - [x] Returns `undefined` for `kind: "int"` with `optional: true` and no URL key (NOT `0`)
+  - [x] Returns record object for `kind: "record"` excluding keys listed in `reserved`
+  - [x] Returns empty record for `kind: "record"` when only reserved keys present in URL
 
   **Write path:**
-  - [ ] `set("sort", "createdAt")` on a non-debounced param calls `router.replace` exactly once with the new querystring
-  - [ ] `set("_offset", 20)` then `set("_offset", 20)` again (same value) results in exactly ONE `router.replace` call (dedup)
-  - [ ] `setFilter("status", "active")` schedules a debounced write; NO synchronous `router.replace` call; after `vi.advanceTimersByTime(500)`, ONE call with `?status=active&_offset=0` (cascade applied)
-  - [ ] `setFilter("status", "active")` followed by `setFilter("status", "inactive")` within 500ms results in ONE `router.replace` call carrying `inactive` (the latest value)
-  - [ ] `clearFilters()` is immediate (no debounce), removes all filter keys, preserves view/dateFilter/sort/order, cascades `_offset=0`
-  - [ ] `applyBulk({ filters, sort, order })` writes all keys in a SINGLE `router.replace` call with cascades applied
-  - [ ] Writing to a `resetOnChange` source (e.g., `setFilter("status", "x")`) sets `_offset=0` in the same `router.replace` call
-  - [ ] `applyBulk(...)` called during a pending debounced `setFilter` cancels the pending timer and flushes the `applyBulk` values immediately in ONE `router.replace` call (no subsequent late flush from the canceled timer)
-  - [ ] `clearFilters()` called during a pending debounced `setFilter` cancels the pending timer; the eventual `router.replace` carries the cleared state only — the debounced value is discarded
-  - [ ] `setFilter("status", "")` removes the `status` key from the URL entirely (empty-string = remove key, NOT set key to `""`); verified by asserting the key is absent from the querystring in the `router.replace` call
+  - [x] `set("sort", "createdAt")` on a non-debounced param calls `router.replace` exactly once with the new querystring
+  - [x] `set("_offset", 20)` then `set("_offset", 20)` again (same value) results in exactly ONE `router.replace` call (dedup)
+  - [x] `setFilter("status", "active")` schedules a debounced write; NO synchronous `router.replace` call; after `vi.advanceTimersByTime(500)`, ONE call with `?status=active&_offset=0` (cascade applied)
+  - [x] `setFilter("status", "active")` followed by `setFilter("status", "inactive")` within 500ms results in ONE `router.replace` call carrying `inactive` (the latest value)
+  - [x] `clearFilters()` is immediate (no debounce), removes all filter keys, preserves view/dateFilter/sort/order, cascades `_offset=0`
+  - [x] `applyBulk({ filters, sort, order })` writes all keys in a SINGLE `router.replace` call with cascades applied
+  - [x] Writing to a `resetOnChange` source (e.g., `setFilter("status", "x")`) sets `_offset=0` in the same `router.replace` call
+  - [x] `applyBulk(...)` called during a pending debounced `setFilter` cancels the pending timer and flushes the `applyBulk` values immediately in ONE `router.replace` call (no subsequent late flush from the canceled timer)
+  - [x] `clearFilters()` called during a pending debounced `setFilter` cancels the pending timer; the eventual `router.replace` carries the cleared state only — the debounced value is discarded
+  - [x] `setFilter("status", "")` removes the `status` key from the URL entirely (empty-string = remove key, NOT set key to `""`); verified by asserting the key is absent from the querystring in the `router.replace` call
 
   **`resetOnChange` cascade:**
-  - [ ] Changing `filters` resets `_offset=0`
-  - [ ] Changing `sort` resets `_offset=0`
-  - [ ] Changing `order` resets `_offset=0`
-  - [ ] Changing `dateFilter` resets `_offset=0`
-  - [ ] Changing `_offset` itself does NOT trigger a self-reset
-  - [ ] Changing `view` does NOT reset `_offset` (not in `resetOnChange`)
+  - [x] Changing `filters` resets `_offset=0`
+  - [x] Changing `sort` resets `_offset=0`
+  - [x] Changing `order` resets `_offset=0`
+  - [x] Changing `dateFilter` resets `_offset=0`
+  - [x] Changing `_offset` itself does NOT trigger a self-reset
+  - [x] Changing `view` does NOT reset `_offset` (not in `resetOnChange`)
 
   **localStorage hydration:**
-  - [ ] On mount with empty `searchParams`, reads `localStorage` for each param with a `localStorage` config and writes them to the URL via ONE `router.replace` call
-  - [ ] On mount with ANY hook-managed param in the URL (e.g., just `?_offset=10`), does NOT read localStorage and does NOT call `router.replace`
-  - [ ] On mount with only `view` in the URL, localStorage is still skipped (the URL has a managed param even if no filters)
-  - [ ] localStorage write-back: when `setFilter` flushes a debounced write, the new filters are also persisted to `localStorage[filtersStorageKey]`
-  - [ ] Params without a `localStorage` config are never read from or written to localStorage
+  - [x] On mount with empty `searchParams`, reads `localStorage` for each param with a `localStorage` config and writes them to the URL via ONE `router.replace` call
+  - [x] On mount with ANY hook-managed param in the URL (e.g., just `?_offset=10`), does NOT read localStorage and does NOT call `router.replace`
+  - [x] On mount with only `view` in the URL, localStorage is still skipped (the URL has a managed param even if no filters)
+  - [x] localStorage write-back: when `setFilter` flushes a debounced write, the new filters are also persisted to `localStorage[filtersStorageKey]`
+  - [x] Params without a `localStorage` config are never read from or written to localStorage
 
   **Strict Mode + idempotency + cleanup:**
-  - [ ] Rendering the hook with `<StrictMode>` wrapper produces ZERO spurious `router.replace` calls on a non-empty URL (mount: 0; render: 0)
-  - [ ] Unmounting during a pending debounce window cancels the timer — no late `router.replace` after unmount (asserted via spy on `router.replace` and timer mocks)
+  - [x] Rendering the hook with `<StrictMode>` wrapper produces ZERO spurious `router.replace` calls on a non-empty URL (mount: 0; render: 0)
+  - [x] Unmounting during a pending debounce window cancels the timer — no late `router.replace` after unmount (asserted via spy on `router.replace` and timer mocks)
 
-- [ ] Run `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~33 new tests pass.
-- [ ] Run `npx vitest run` from `packages/base-dashboard` — full suite green; no regressions in `useDashboardData`, `useCacheManager`, `useBulkFetch`, etc.
-- [ ] Run `npx tsc --noEmit -p packages/base-dashboard/tsconfig.json` — exit 0 (or no new errors over baseline).
-- [ ] Run `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0 (proves the new export does not break consumer compilation).
-- [ ] Update `packages/base-dashboard/README.md` with the `useUrlState` subsection under Hooks.
-- [ ] Verify `git grep "useUrlState" apps/ packages/` — matches only `packages/base-dashboard/src/hooks/useUrlState.ts`, `packages/base-dashboard/src/__tests__/useUrlState.test.tsx`, `packages/base-dashboard/index.ts`, and `packages/base-dashboard/README.md`. Zero consumer references.
+- [x] Run `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~33 new tests pass.
+- [x] Run `npx vitest run` from `packages/base-dashboard` — full suite green; no regressions in `useDashboardData`, `useCacheManager`, `useBulkFetch`, etc.
+- [x] Run `npx tsc --noEmit -p packages/base-dashboard/tsconfig.json` — exit 0 (or no new errors over baseline).
+- [x] Run `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0 (proves the new export does not break consumer compilation).
+- [x] Update `packages/base-dashboard/README.md` with the `useUrlState` subsection under Hooks.
+- [x] Verify `git grep "useUrlState" apps/ packages/` — matches only `packages/base-dashboard/src/hooks/useUrlState.ts`, `packages/base-dashboard/src/__tests__/useUrlState.test.tsx`, `packages/base-dashboard/index.ts`, and `packages/base-dashboard/README.md`. Zero consumer references.
 
 **Tests:**
 
@@ -150,22 +150,22 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~33 new tests pass
-- [ ] `npx vitest run` from `packages/base-dashboard` — full package suite green
-- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0
-- [ ] `git grep "useUrlState" apps/ packages/` — matches only `packages/base-dashboard/src/hooks/useUrlState.ts`, `packages/base-dashboard/src/__tests__/useUrlState.test.tsx`, `packages/base-dashboard/index.ts`, and `packages/base-dashboard/README.md`. Zero consumer references.
+- [x] `npx vitest run src/__tests__/useUrlState.test.tsx` from `packages/base-dashboard` — all ~33 new tests pass
+- [x] `npx vitest run` from `packages/base-dashboard` — full package suite green
+- [x] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0
+- [x] `git grep "useUrlState" apps/ packages/` — matches only `packages/base-dashboard/src/hooks/useUrlState.ts`, `packages/base-dashboard/src/__tests__/useUrlState.test.tsx`, `packages/base-dashboard/index.ts`, and `packages/base-dashboard/README.md`. Zero consumer references.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — focus: hook API surface, debounce timer lifecycle, localStorage URL-empty gate semantics, `resetOnChange` correctness, Strict Mode idempotency test result
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
+- [x] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated: `packages/base-dashboard/README.md` Hooks section lists `useUrlState`
+- [x] Tests for this phase written and passing
+- [x] Documentation updated: `packages/base-dashboard/README.md` Hooks section lists `useUrlState`
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(dashboard): add useUrlState hook for declarative URL-as-source-of-truth state`
+- [x] Changes committed: `feat(dashboard): add useUrlState hook for declarative URL-as-source-of-truth state`
 - [ ] Phase marked complete
 
 ---
