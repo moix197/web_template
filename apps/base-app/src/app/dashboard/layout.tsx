@@ -23,7 +23,10 @@ import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
-import { buildUrlParamsFromStorage } from "@moix197/dashboard";
+import {
+  buildUrlParamsFromStorage,
+  type UrlParamSpecMap,
+} from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 
 // Helper function to build category href with saved filters and sorting
@@ -85,25 +88,25 @@ function buildCategoryHref(
   // Build the same spec the category page uses so we read the same storage keys
   // in the same order, with the same per-kind parsing rules as useUrlState's
   // hydration logic (via buildUrlParamsFromStorage).
-  const categorySpec = {
+  const categorySpec: UrlParamSpecMap = {
     filters: {
-      kind: "record" as const,
+      kind: "record",
       reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
       localStorage: { key: `tenant_${tenantId}_category_filters_${category}` },
     },
     _sort: {
-      kind: "string" as const,
+      kind: "string",
       default: "",
       localStorage: { key: `tenant_${tenantId}_category_sortField_${category}` },
     },
     _order: {
-      kind: "enum" as const,
+      kind: "enum",
       values: ["asc", "desc"],
       default: "asc",
       localStorage: { key: `tenant_${tenantId}_category_sortOrder_${category}` },
     },
     view: {
-      kind: "string" as const,
+      kind: "string",
       default: "all",
       localStorage: { key: `tenant_${tenantId}_category_view_${category}` },
     },
