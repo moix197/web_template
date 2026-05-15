@@ -23,6 +23,7 @@ import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
+import { buildUrlParamsFromStorage } from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 
 // Helper function to build category href with saved filters and sorting
@@ -80,39 +81,42 @@ function buildCategoryHref(
     }
   }
 
-  // No default preset - use last saved filters and sorting
-  const viewStorageKey = `tenant_${tenantId}_category_view_${category}`;
-  const filtersStorageKey = `tenant_${tenantId}_category_filters_${category}`;
-  const sortingStorageKey = `tenant_${tenantId}_category_sorting_${category}`;
+  // No default preset — use last saved filters and sorting.
+  // Build the same spec the category page uses so we read the same storage keys
+  // in the same order, with the same per-kind parsing rules as useUrlState's
+  // hydration logic (via buildUrlParamsFromStorage).
+  const categorySpec = {
+    filters: {
+      kind: "record" as const,
+      reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
+      localStorage: { key: `tenant_${tenantId}_category_filters_${category}` },
+    },
+    _sort: {
+      kind: "string" as const,
+      default: "",
+      localStorage: { key: `tenant_${tenantId}_category_sortField_${category}` },
+    },
+    _order: {
+      kind: "enum" as const,
+      values: ["asc", "desc"],
+      default: "asc",
+      localStorage: { key: `tenant_${tenantId}_category_sortOrder_${category}` },
+    },
+    view: {
+      kind: "string" as const,
+      default: "all",
+      localStorage: { key: `tenant_${tenantId}_category_view_${category}` },
+    },
+  };
 
-  const savedView = getLocalStorage<string>(viewStorageKey, "all");
-  const savedFilters = getLocalStorage<Record<string, any>>(
-    filtersStorageKey,
-    {},
+  const storedParams = buildUrlParamsFromStorage(
+    categorySpec,
+    (key) => getLocalStorage<string>(key, null),
   );
-  const savedSorting = getLocalStorage<{ field: string; order: string }>(
-    sortingStorageKey,
-    { field: "", order: "asc" },
-  );
 
-  // Add view if not default
-  if (savedView !== "all") {
-    params.set("view", savedView);
-  }
-
-  // Add filters
-  Object.keys(savedFilters).forEach((key) => {
-    const value = savedFilters[key];
-    if (value && value.toString().trim() !== "") {
-      params.set(key, value);
-    }
+  storedParams.forEach((value, key) => {
+    params.set(key, value);
   });
-
-  // Add sorting if present
-  if (savedSorting.field) {
-    params.set("_sort", savedSorting.field);
-    params.set("_order", savedSorting.order);
-  }
 
   appendDateFilterIfSet(params);
 

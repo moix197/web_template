@@ -60,6 +60,58 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
+### `buildUrlParamsFromStorage` — pure spec→localStorage→URLSearchParams mapper
+
+**Use when:** you need to build a `URLSearchParams` from localStorage values described by a `UrlParamSpecMap` spec *outside* of a React component — for example, in a server-side layout that constructs sidebar navigation hrefs before any route mounts.
+
+**Why a separate helper:** `useUrlState` owns hydration *inside* a mounted component (via `useEffect` + `router.replace`). Code that constructs hrefs for many sidebar entries ahead of mount cannot use the hook (it is React-instance-bound). This helper is the single source of truth for the spec→storage→URL-param mapping that both the hook's hydration and the sidebar layout consume.
+
+**Signature:**
+
+```typescript
+function buildUrlParamsFromStorage(
+    spec: UrlParamSpecMap,
+    getStorageValue: (key: string) => string | null,
+): URLSearchParams
+```
+
+**Parameters:**
+
+- `spec` — the same `UrlParamSpecMap` object passed to `useUrlState`. Only entries with a `localStorage` config are read.
+- `getStorageValue` — injected storage accessor. No global `window.localStorage` access — the caller decides the implementation:
+  - In `useUrlState`: `(key) => window.localStorage.getItem(key)`
+  - In `layout.tsx`: `(key) => getLocalStorage<string>(key, null)`
+
+**Parsing rules (mirrors `useUrlState`'s mount-time hydration exactly):**
+
+| `kind` | Rule |
+|---|---|
+| `"string"` / `"enum"` | Emit raw stored value as-is |
+| `"int"` | `parseInt(raw, 10)`; skip on `NaN` |
+| `"record"` | `JSON.parse(raw)`; each entry becomes a top-level URL param; `reserved` keys and empty-string values are excluded; skip on malformed JSON |
+
+**Consumer example — sidebar href builder:**
+
+```typescript
+import { buildUrlParamsFromStorage } from "@moix197/dashboard";
+import { getLocalStorage } from "@moix197/helpers";
+
+const categorySpec = {
+    filters: { kind: "record" as const, reserved: ["_sort", "_order", "_offset"], localStorage: { key: `tenant_${tenantId}_category_filters_${category}` } },
+    _sort:   { kind: "string" as const, default: "", localStorage: { key: `tenant_${tenantId}_category_sortField_${category}` } },
+    _order:  { kind: "enum"   as const, values: ["asc", "desc"], default: "asc", localStorage: { key: `tenant_${tenantId}_category_sortOrder_${category}` } },
+};
+
+const params = buildUrlParamsFromStorage(
+    categorySpec,
+    (key) => getLocalStorage<string>(key, null),
+);
+// params is a URLSearchParams ready to append to a href
+const href = `/dashboard/${slug}/${category}${params.size ? `?${params}` : ""}`;
+```
+
+---
+
 ### `useUrlState` — declarative URL-as-source-of-truth state (Phase 7.5a)
 
 **Use when:** a page needs to manage a set of URL query-string params as the single source of truth for filter, sort, pagination, and view state — with per-param debouncing, `resetOnChange` cascades, and optional localStorage hydration / write-back.
