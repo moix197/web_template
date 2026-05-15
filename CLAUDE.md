@@ -88,7 +88,7 @@ Config-driven Next.js monorepo (Turborepo). Configs in `apps/base-app/src/data/c
 
 When implementing a feature:
 
-0. **For any non-trivial task, invoke the `plan` skill first** (`.claude/skills/plan/SKILL.md`). Research with agents, design with the right specialist, and produce a phased plan before writing any code.
+0. **For any non-trivial task, invoke the `write-prd` skill first** (`.claude/skills/write-prd/SKILL.md`). Research with agents, design with the right specialist, decide mid-flow whether to output the plan as sequential phases or as a kanban DAG of issues, and produce the plan before writing any code. (`/plan` still works as an alias during the migration window.)
 1. Prefer extending configs over adding custom logic
 2. Reuse existing helpers before creating new ones
 3. Reuse existing UI components before creating new ones
