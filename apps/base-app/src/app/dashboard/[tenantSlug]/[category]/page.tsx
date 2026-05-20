@@ -134,7 +134,6 @@ const CategoryPage = () => {
             kind: "record",
             reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
             resetOnChange: ["_offset"],
-            debounce: 500,
             localStorage: { key: filtersStorageKey },
         },
         _sort: {
@@ -572,9 +571,7 @@ const CategoryPage = () => {
                         <DataFilter
                             fields={filterFields}
                             filters={filters}
-                            onFilterChange={(name, value) =>
-                                url.setFilter(name, value)
-                            }
+                            onApply={(f) => url.applyBulk({ filters: f })}
                             onClearFilters={() => url.clearFilters()}
                             className="mb-4"
                             presetManager={

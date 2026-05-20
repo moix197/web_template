@@ -112,6 +112,53 @@ const href = `/dashboard/${slug}/${category}${params.size ? `?${params}` : ""}`;
 
 ---
 
+### `useDeferredCommit` — local draft buffer with explicit commit (Phase 2.5)
+
+**Use when:** a UI component needs a local in-progress edit buffer that is committed to the parent explicitly (e.g. a filter panel where the user types and then clicks "Search"). Prevents input flicker caused by controlled inputs being reset to the URL-derived value on every keystroke.
+
+**Pattern:** local `useState` initialized from `externalValue`; a `useEffect` re-syncs the draft whenever `externalValue` changes (external resets win — preset loads, `clearFilters`, deep-link hydration all propagate through). `commit()` fires `onCommit(draft)` once. No timers, no refs — Strict-Mode safe.
+
+**Signature:**
+
+```typescript
+function useDeferredCommit<T>(
+    externalValue: T,
+    onCommit: (value: T) => void,
+): { draft: T; setDraft: (value: T) => void; commit: () => void };
+```
+
+**Parameters:**
+
+- `externalValue` — the authoritative value from the parent (e.g. `url.values.filters`). Must be a stable reference across renders when the value hasn't changed (use `useMemo` or capture outside the render callback).
+- `onCommit` — called with the full draft when `commit()` is invoked (e.g. Search button click, Enter key).
+
+**Returns:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `draft` | `T` | The in-progress local value. Inputs read from this. |
+| `setDraft` | `(value: T) => void` | Update the local draft without touching the URL. |
+| `commit` | `() => void` | Fire `onCommit(draft)` — the parent handles the URL write. |
+
+**External-reset behavior:** if `externalValue` changes (e.g. a preset is loaded, `clearFilters` empties the URL, or a deep-link hydrates the page), the draft is automatically re-synced to the new value. Uncommitted local changes are discarded — the external value wins.
+
+**Important:** always capture `externalValue` as a stable reference outside the `renderHook`/component callback. Re-creating the object on every render causes the sync `useEffect` to fire on every render (infinite loop). In production, `url.values.filters` is derived from `useMemo` inside `useUrlState` and is therefore referentially stable when the URL params haven't changed.
+
+**Example:**
+
+```tsx
+// DataFilter uses this internally:
+const { draft, setDraft, commit } = useDeferredCommit(filters, onApply);
+
+// Inputs read from draft — no URL write on keystroke:
+<InputText value={draft[field.name] || ""} setValue={(v) => setDraft({ ...draft, [field.name]: v })} />
+
+// Commit on Search button or Enter key:
+<SolidButton onClick={commit}>Search</SolidButton>
+```
+
+---
+
 ### `useUrlState` — declarative URL-as-source-of-truth state (Phase 7.5a)
 
 **Use when:** a page needs to manage a set of URL query-string params as the single source of truth for filter, sort, pagination, and view state — with per-param debouncing, `resetOnChange` cascades, and optional localStorage hydration / write-back.

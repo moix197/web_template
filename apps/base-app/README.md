@@ -77,7 +77,7 @@ All URL writes flow through `url.set`, `url.setFilter`, `url.clearFilters`, or `
 
 ### URL state management
 
-- **`url.values.filters`** — controlled, passed as the `filters` prop to `DataFilter`. `DataFilter`'s `onFilterChange` callback calls `url.setFilter(name, value)`, which schedules a debounced (500ms) write. Individual filter-field changes reset `_offset` to 0 via `resetOnChange`.
+- **`url.values.filters`** — applied filters, passed as the `filters` prop to `DataFilter`. `DataFilter` uses a local draft buffer (`useDeferredCommit`) so typing does not update the URL. Clicking **Search** or pressing Enter commits the draft via `onApply={(f) => url.applyBulk({ filters: f })}`, which issues one atomic `router.replace` with `_offset=0` cascaded.
 - **`url.values._sort` / `url.values._order`** — sort state. The `TableHover` sort callback calls `url.applyBulk({ _sort: field, _order: order })` for a single atomic `router.replace`.
 - **`url.values.dateFilter`** — date-range quick-toggle. `handleDateFilterChange` calls `url.set("dateFilter", value)`.
 - **`url.values.view`** — view toggle ("all" / "assigned"). `handleViewChange` calls `url.set("view", view)`.

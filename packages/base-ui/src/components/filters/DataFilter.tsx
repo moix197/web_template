@@ -9,6 +9,7 @@ import InputText from "@moix197/forms/src/components/InputText";
 import InputDate from "@moix197/forms/src/components/InputDate";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
+import { useDeferredCommit } from "@moix197/dashboard";
 
 interface FilterField {
     name: string;
@@ -30,10 +31,19 @@ interface PresetManagerConfig {
 
 interface DataFilterProps {
     fields: FilterField[];
-    /** Controlled filters value — the parent owns this state (typically via `useUrlState`). */
+    /**
+     * Applied filters — the URL-derived value from the parent (via `useUrlState`).
+     * Used for the active-filter count badge and preset indicators.
+     * Inputs read from the local draft buffer, not this prop directly.
+     */
     filters: Record<string, any>;
-    /** Called with the field name and new value on every input change. Debouncing is the parent's responsibility. */
-    onFilterChange: (name: string, value: any) => void;
+    /**
+     * Called with the full draft filters when the user clicks "Search" or
+     * presses Enter while focused in a text input.  The parent is responsible
+     * for writing this value to the URL (e.g. via `url.applyBulk`).
+     * Replaces the old per-keystroke `onFilterChange` callback.
+     */
+    onApply: (filters: Record<string, any>) => void;
     onClearFilters: () => void;
     className?: string;
     children?: React.ReactNode;
@@ -47,7 +57,7 @@ interface DataFilterProps {
 function DataFilter({
     fields,
     filters,
-    onFilterChange,
+    onApply,
     onClearFilters,
     className = "",
     children,
@@ -56,6 +66,9 @@ function DataFilter({
 }: DataFilterProps) {
     const [isExpanded, setIsExpanded] = useState(false);
 
+    // Local draft buffer — inputs read from `draft`; Search/Enter commits to URL.
+    const { draft, setDraft, commit } = useDeferredCommit(filters, onApply);
+
     const hasActiveFilters = useMemo(() => {
         return Object.values(filters).some(
             (value) => value && value.toString().trim() !== ""
@@ -63,7 +76,7 @@ function DataFilter({
     }, [filters]);
 
     const handleFilterChange = (fieldName: string, value: any) => {
-        onFilterChange(fieldName, value);
+        setDraft({ ...draft, [fieldName]: value });
     };
 
     const handleClearFilters = () => {
@@ -72,6 +85,12 @@ function DataFilter({
 
     const toggleExpanded = () => {
         setIsExpanded(!isExpanded);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === "Enter") {
+            commit();
+        }
     };
 
     return (
@@ -148,7 +167,7 @@ function DataFilter({
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-gray-600">
                             {fields.map((field) => (
-                                <div key={field.name}>
+                                <div key={field.name} onKeyDown={field.type !== "date" ? handleKeyDown : undefined}>
                                     {field.type === "date" ? (
                                         <InputDate
                                             name={field.name}
@@ -158,7 +177,7 @@ function DataFilter({
                                                 `Filter by ${field.label.toLowerCase()}...`
                                             }
                                             value={
-                                                filters[field.name] || null
+                                                draft[field.name] || null
                                             }
                                             setValue={(value: any) =>
                                                 handleFilterChange(
@@ -176,7 +195,7 @@ function DataFilter({
                                                 `Filter by ${field.label.toLowerCase()}...`
                                             }
                                             value={
-                                                filters[field.name] || ""
+                                                draft[field.name] || ""
                                             }
                                             setValue={(value: any) =>
                                                 handleFilterChange(
@@ -193,11 +212,11 @@ function DataFilter({
                                 </div>
                             ))}
 
-                            {/* Render custom filters */}
+                            {/* Render custom filters — draft and handleFilterChange for in-progress edits */}
                             {renderCustomFilters &&
                                 renderCustomFilters(
                                     handleFilterChange,
-                                    filters
+                                    draft
                                 )}
                         </div>
 
@@ -224,9 +243,9 @@ function DataFilter({
                                 <SolidButton
                                     color="blue"
                                     size="sm"
-                                    onClick={toggleExpanded}
+                                    onClick={commit}
                                 >
-                                    Done
+                                    Search
                                 </SolidButton>
                             </div>
                         </div>
