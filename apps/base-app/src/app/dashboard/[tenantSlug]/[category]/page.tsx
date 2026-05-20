@@ -570,6 +570,7 @@ const CategoryPage = () => {
                             filters={filters}
                             onApply={(f) => url.applyBulk({ filters: f })}
                             onClearFilters={() => url.clearFilters()}
+                            isApplying={isLoading}
                             className="mb-4"
                             presetManager={
                                 userTenantId

@@ -266,6 +266,7 @@ The `DataFilter` component (`src/components/filters/DataFilter.tsx`) renders a c
 | `children` | `ReactNode` | No | Content rendered in the filter toolbar (e.g. view-toggle and date-range dropdowns) |
 | `presetManager` | `PresetManagerConfig` | No | When provided, renders a `PresetManager` section inside the filter panel |
 | `renderCustomFilters` | `(handleFilterChange, draft) => ReactNode` | No | Render prop for custom filter inputs. Receives the `handleFilterChange` callback and the current **draft** (in-progress, not yet committed). |
+| `isApplying` | `boolean` | No | When `true`, the Search button shows a spinner and is disabled. Defaults to `false`. Typically wired to the parent's data-fetch loading flag (e.g. `DashboardDataContext.isLoading`) so the user gets visual feedback while the apply-triggered fetch is in flight. Also prevents double-submission. |
 
 ### FilterField
 

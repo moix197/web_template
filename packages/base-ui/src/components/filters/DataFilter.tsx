@@ -45,6 +45,13 @@ interface DataFilterProps {
      */
     onApply: (filters: Record<string, any>) => void;
     onClearFilters: () => void;
+    /**
+     * Optional. When true, the Search button shows a spinner and is disabled.
+     * The parent supplies this — typically wired to a data-fetch loading flag
+     * (e.g. `DashboardDataContext.isLoading`) so the user sees feedback while
+     * the apply-triggered fetch is in flight.
+     */
+    isApplying?: boolean;
     className?: string;
     children?: React.ReactNode;
     presetManager?: PresetManagerConfig;
@@ -63,6 +70,7 @@ function DataFilter({
     children,
     presetManager,
     renderCustomFilters,
+    isApplying = false,
 }: DataFilterProps) {
     const [isExpanded, setIsExpanded] = useState(false);
 
@@ -244,6 +252,7 @@ function DataFilter({
                                     color="blue"
                                     size="sm"
                                     onClick={commit}
+                                    isLoading={isApplying}
                                 >
                                     Search
                                 </SolidButton>
