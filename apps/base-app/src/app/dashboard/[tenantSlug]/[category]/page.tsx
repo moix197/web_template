@@ -30,9 +30,6 @@ import { useNotificationActions } from "@moix197/notifications";
 
 type DateFilter = "all" | "upcoming" | "past";
 
-const isDateFilter = (v: string | null | undefined): v is DateFilter =>
-    v === "all" || v === "upcoming" || v === "past";
-
 const dateFilterLabel: Record<DateFilter, string> = {
     all: "All",
     upcoming: "Upcoming",
