@@ -261,6 +261,141 @@ Manual (dev server with Strict Mode active — these are the critical regression
 
 ---
 
+### Phase 2.5: Manual-commit filter UX (fix input-flicker regression)
+
+> **Vertical slice:** A user opening the dashboard filter panel can type freely into any text filter input without their characters being snapped back to the prop's value. The URL is updated only when the user clicks "Search" (or presses Enter while focused in a filter input). The fix is mechanical and additive — no architectural change to the hook itself.
+
+**Context — what broke and why:**
+
+Phase 2 made `DataFilter` fully controlled: the input's `value` is bound to `filters[field.name]` (the URL-derived `url.filters`). The hook's `setFilter` then debounces URL writes by 500ms. The net effect is that during fast typing, each keystroke fires `onFilterChange(name, value)` → `url.setFilter` → debounce timer (re)scheduled. The parent re-renders, but `url.filters` is still `{}` (the URL hasn't been flushed yet). `InputText` re-renders with `value=""` and React forces the input back to empty, erasing the user's typed character. After 500ms idle, the URL finally updates with the *last* keystroke value — so a 5-character entry surfaces as a 1-character URL. The bug only manifests on text inputs (date/select inputs are atomic single-event commits).
+
+**Why manual-commit instead of an input-side debounce:**
+
+Two options were considered:
+1. **Input-side debounce** — restore local `filters` state in `DataFilter` (which Phase 2 deleted), add a debounced flush via `setTimeout`/`clearTimeout` with timer cleanup on unmount and on `clearFilters`/preset load. ~40-50 lines, includes a `useRef` timer (the same surface that caused the original Strict Mode bug, though scoped differently here).
+2. **Manual commit** — local `localFilters` state in `DataFilter`, but no timer. Inputs read from local; user explicitly commits via a "Search" button (or Enter key). ~20 lines, no timers, no Strict Mode concerns. **Chosen.**
+
+Manual commit is roughly half the code, has no setTimeout/useRef surface, and arguably matches the dashboard's UX needs better — one DB query per Search rather than one per debounce-window when the user pauses mid-typing. The existing "Done" button (`DataFilter.tsx:224-230`) is repurposed as "Search" — it currently only toggles the panel collapsed/expanded.
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** Typing 5 characters in any text filter input in the dashboard results in all 5 characters visibly remaining in the input (no flicker, no character drop). The URL does NOT update during typing. Clicking the "Search" button (or pressing Enter while focused in a filter input) commits all current draft filter values to the URL via a single `router.replace` call (cascading `_offset=0`). External resets — `clearFilters`, preset load, deep-link hydration — propagate through the `filters` prop back into the local draft, so the inputs reflect the externally-set values. The Phase 2 success criteria all remain satisfied: `DataFilter` still holds no copy of URL-derived state for *display purposes* (only an in-progress draft); the URL is still the single source of truth for applied filters.
+
+**Commit message:** `feat(dashboard): manual-commit filter UX via Search button; extract useDeferredCommit hook`
+
+**File changes:**
+
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/base-dashboard/src/hooks/useDeferredCommit.ts` | New generic hook (~25 lines): `useDeferredCommit<T>(externalValue: T, onCommit: (value: T) => void): { draft: T; setDraft: (value: T) => void; commit: () => void }`. Local `useState<T>` initialized from `externalValue`. A single `useEffect(() => setDraft(externalValue), [externalValue])` syncs external changes into the draft (idempotent, Strict-Mode safe). `commit` is a `useCallback` that fires `onCommit(draft)`. No timers, no refs. |
+| create | `packages/base-dashboard/src/__tests__/useDeferredCommit.test.tsx` | New test file mirroring `useUrlState.test.tsx` patterns: `renderHook`/`act` from `@testing-library/react`, fixture factories for spec objects, `expect.objectContaining()` for mock assertions. Covers the 8 cases listed in Steps. |
+| modify | `packages/base-dashboard/index.ts` | Add `export { useDeferredCommit } from "./src/hooks/useDeferredCommit"` and the type re-exports. Additive only. |
+| modify | `packages/base-dashboard/README.md` | Add `useDeferredCommit` subsection under Hooks with API ref + small example. |
+| modify | `packages/base-ui/src/components/filters/DataFilter.tsx` | **Add:** `useDeferredCommit` consumption — `const { draft, setDraft, commit } = useDeferredCommit(filters, onApply)`. New `onApply: (filters: Record<string, any>) => void` prop (required). Inputs (`InputText`, `InputDate`, `renderCustomFilters`) read from `draft[field.name]` and call `setDraft({ ...draft, [field.name]: value })` on change. Add `onKeyDown` handler on text inputs (or via wrapping) that calls `commit()` when `event.key === "Enter"`. "Done" button (line 224-230) becomes "Search" with `onClick={commit}` — also toggleExpanded is dropped from this button's onClick (Search is commit-only; the user can still collapse via the top-level toggle button at line 79-101). The `hasActiveFilters` count badge stays bound to `filters` (URL-derived) — it counts what's *applied*, not what's drafted. Same for `presetManager.currentFilters={filters}` — preset visual indicators reflect applied state, not draft. |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Pass `onApply={(f) => url.applyBulk({ filters: f })}` to `<DataFilter>`. **Drop `debounce: 500` from the `filters` field of the `useUrlState` spec** — input buffering is now in DataFilter; the hook should commit filter changes immediately on `applyBulk`. Other spec fields (sort, order, dateFilter, view, _offset, _limit) are unchanged. `onFilterChange` and `onClearFilters` props are removed from the `<DataFilter>` call (no longer needed — DataFilter no longer needs per-keystroke callbacks; clearFilters is still triggered via the existing Clear All button which now calls `onClearFilters` → page → `url.clearFilters()` → URL updates → `filters` prop changes → draft auto-syncs to empty). |
+| modify | `packages/base-ui/README.md` | Update DataFilter API section: document new `onApply` prop (required) and the Search button behavior. Note that `onFilterChange` is removed from the prop signature (replaced by internal draft state + onApply commit). Document Enter-to-submit behavior. |
+| modify | `apps/base-app/README.md` | Brief note that dashboard filters use manual-commit UX (Search button or Enter to apply). |
+
+**Steps:**
+
+- [ ] Read `packages/base-dashboard/src/hooks/useUrlState.ts` (especially the `applyBulk` setter, ~lines 130-180 — verify line range) to confirm the `applyBulk({ filters })` API still does what we need: atomic `router.replace` with `resetOnChange` cascades applied. No hook-side changes are needed for filters — `applyBulk` is already correct.
+- [ ] Read `packages/base-dashboard/src/__tests__/useUrlState.test.tsx` end-to-end to mirror `vi.mock`, `renderHook`, `act`, and fixture-factory patterns for the new `useDeferredCommit` test file.
+- [ ] Implement `useDeferredCommit<T>` in `packages/base-dashboard/src/hooks/useDeferredCommit.ts`:
+  - `const [draft, setDraft] = useState<T>(externalValue)`
+  - `useEffect(() => { setDraft(externalValue); }, [externalValue])` — idempotent; Strict Mode double-invoke just re-sets to the same value
+  - `const commit = useCallback(() => onCommit(draft), [draft, onCommit])`
+  - Return `{ draft, setDraft, commit }`
+  - JSDoc: explain the pattern (local draft buffer with explicit commit), the external-resets behavior (prop change → draft re-syncs), and the Strict-Mode safety (no timers, no refs).
+- [ ] Export `useDeferredCommit` from `packages/base-dashboard/index.ts`.
+- [ ] Write the test file. Use `vi.mock` where needed (none should be required — the hook has no React-Router or storage dependencies; this is pure React state). Use `renderHook` from `@testing-library/react`. Cases:
+
+  **Initialization:**
+  - [ ] `draft` equals `externalValue` on first render
+  - [ ] `draft` deep-equals an object externalValue without sharing reference (or: explicit decision — pass-by-reference is fine since setDraft replaces the whole value; document the chosen behavior in the JSDoc)
+
+  **setDraft:**
+  - [ ] `setDraft(newValue)` updates `draft` to `newValue` on next render
+  - [ ] `setDraft` does NOT call `onCommit`
+
+  **External value sync:**
+  - [ ] Changing the `externalValue` prop (via rerender) updates `draft` to the new value
+  - [ ] If user calls `setDraft(localOnly)` and then `externalValue` changes via rerender, `draft` becomes the new `externalValue` (the external change wins — confirmed by the sync useEffect)
+
+  **commit:**
+  - [ ] `commit()` calls `onCommit` once with the current `draft` value
+  - [ ] `commit()` does NOT mutate `draft`
+  - [ ] Calling `commit` after multiple `setDraft` calls passes the LATEST draft to `onCommit`
+
+  **Strict Mode + cleanup:**
+  - [ ] Rendering the hook inside `<StrictMode>` wrapper does not produce spurious `onCommit` calls (mount: 0; render: 0)
+
+- [ ] Run `npx vitest run src/__tests__/useDeferredCommit.test.tsx` from `packages/base-dashboard` — all 8 tests pass.
+- [ ] Run `npx vitest run` from `packages/base-dashboard` — full package suite green (useUrlState 34 + buildUrlParamsFromStorage 20 + new useDeferredCommit 8 + existing tests).
+- [ ] Refactor `DataFilter.tsx`:
+  - [ ] Import `useDeferredCommit` from `@moix197/dashboard`.
+  - [ ] Replace the existing `filters` prop reads in input bindings with `draft` reads. The component's `filters` prop becomes the *applied* value (used for `hasActiveFilters`, `presetManager.currentFilters`); the `draft` is the *in-progress* value (used for input bindings).
+  - [ ] Add `onApply: (filters: Record<string, any>) => void` to the prop interface. Mark required.
+  - [ ] Remove `onFilterChange: (name: string, value: any) => void` from the prop interface (no longer used externally).
+  - [ ] Inside the component: `const { draft, setDraft, commit } = useDeferredCommit(filters, onApply)`. Replace `handleFilterChange(name, value)` with an inline `setDraft({ ...draft, [name]: value })` (or keep a `handleFilterChange` local function that does this).
+  - [ ] Add `onKeyDown` handler on the text-input variants (`InputText` and the custom-render path). When `event.key === "Enter"`, call `commit()`. InputDate doesn't get this — date pickers don't have a meaningful Enter-to-commit.
+  - [ ] Replace the "Done" button (line 224-230): change label to "Search", change `onClick` from `toggleExpanded` to `commit`. (User can still collapse the panel via the top-level toggle button above.)
+- [ ] Update `page.tsx`:
+  - [ ] Pass `onApply={(f) => url.applyBulk({ filters: f })}` to `<DataFilter>`.
+  - [ ] Remove `onFilterChange={...}` from `<DataFilter>` (the prop no longer exists).
+  - [ ] In the `useUrlState({...})` spec, find the `filters` entry and remove the `debounce: 500` field (keep `kind: "record"`, `reserved: [...]`, `localStorage: {...}`, `resetOnChange: ["_offset"]`).
+- [ ] Run `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0. Fix any type drift from the DataFilter prop signature change.
+- [ ] Run `npx tsc --noEmit -p packages/base-ui/tsconfig.json` — zero new errors over the baseline at commit `6090138`.
+- [ ] Run `npx tsc --noEmit -p packages/base-dashboard/tsconfig.json` — error count stays at 106 (the existing pre-existing baseline; zero new errors from the new hook/test files).
+- [ ] Run `npx vitest run` from the worktree root — full monorepo suite green.
+- [ ] Update `packages/base-ui/README.md` DataFilter section: new `onApply` prop, Search button, Enter-to-submit, removal of `onFilterChange` prop.
+- [ ] Update `apps/base-app/README.md` brief note on manual-commit filter UX.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/base-dashboard/src/__tests__/useDeferredCommit.test.tsx` | 8 cases covering the hook's initialization, draft updates, external-value sync, commit semantics, and Strict-Mode idempotency. This proves the buffering contract independently of DataFilter; DataFilter itself only consumes the hook + handles input events. |
+
+No automated tests are added for `DataFilter` itself — `packages/base-ui` has no Vitest config (`"test": "echo \"Error: no test specified\""`), and standing up the test infrastructure for a single component is disproportionate. The component logic post-Phase-2.5 is purely event wiring (input onChange → setDraft; Search click / Enter key → commit), which the manual verification scenarios below exercise. The non-trivial logic (the buffer pattern itself) is fully covered by `useDeferredCommit.test.tsx`.
+
+**Verification:**
+
+Automated:
+- [ ] `npx vitest run` from worktree root — full suite green
+- [ ] `npx vitest run` from `packages/base-dashboard` — 34 (useUrlState) + 20 (buildUrlParamsFromStorage) + 8 (useDeferredCommit) tests pass
+- [ ] `npx tsc --noEmit -p apps/base-app/tsconfig.json` — exit 0
+- [ ] `npx tsc --noEmit -p packages/base-ui/tsconfig.json` — zero new errors over baseline at `6090138`
+- [ ] `npx tsc --noEmit -p packages/base-dashboard/tsconfig.json` — error count = 106 (baseline; zero new)
+- [ ] `git grep -n "debounce: 500" apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` — zero matches inside the `filters` spec block (other params may keep their debounce; only `filters` should have it removed)
+- [ ] `git grep -n "onFilterChange" apps/base-app/ packages/base-ui/` — only matches in test files / type definitions; no live wiring of the old per-keystroke callback
+
+Manual (dev server, the critical regression test):
+- [ ] **The 5-character typing test (the original report):** Open the dashboard filter panel on a pilot category. Type 5 characters quickly into any text filter field. All 5 characters remain visible in the input — no flicker, no drop. The URL stays unchanged during typing.
+- [ ] **Search commits:** With 5 characters typed (URL unchanged), click "Search". The URL updates in one `router.replace` to include the filter (e.g., `?status=active1234`). `_offset=0` cascade applied if it was previously > 0.
+- [ ] **Enter commits:** With characters typed, press Enter while focused in the input. Same behavior as Search-click — single URL write, cascade applied.
+- [ ] **Preset load resets draft:** With characters typed but uncommitted, click a saved preset. The preset's filters load into the URL → draft auto-syncs to the preset's values. The user's typed-but-uncommitted draft is discarded (preset wins — documented behavior).
+- [ ] **Clear All resets both draft and URL:** With characters typed and the URL holding some filters from a previous Search, click "Clear All". URL drops all filter params; draft empties; inputs show empty.
+- [ ] **Multi-field typing:** Type in field A, then in field B, then click Search. Both filters appear in the URL atomically (single `router.replace`).
+- [ ] **Deep-link hydrates draft:** Open `?status=active&priority=high` (no localStorage). Inputs render with `status` and `priority` pre-filled. Typing into one of them does NOT clear the other. Search updates only the changed key.
+- [ ] **Strict Mode regression still fixed:** Open `?_offset=10` deep link. URL stays at `?_offset=10` — no spurious rewrites (Phase 2's regression test still passes).
+- [ ] **`hasActiveFilters` indicator:** The "N filter(s) active" counter (`DataFilter.tsx:206-212`) reflects the *applied* (URL) state, not the draft. Typing without committing does not change the counter.
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] All manual scenarios verified in dev mode with Strict Mode active
+- [ ] Reviewer handoff prompt emitted in a fenced code block — focus: useDeferredCommit hook contract, DataFilter prop-signature change (added onApply, removed onFilterChange), Search button + Enter-key wiring, hook spec debounce removal, no Strict Mode regressions
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Documentation updated: `packages/base-dashboard/README.md` + `packages/base-ui/README.md` + `apps/base-app/README.md`
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(dashboard): manual-commit filter UX via Search button; extract useDeferredCommit hook`
+- [ ] Phase marked complete
+
+---
+
 ### Phase 3: Final Verification
 
 **This phase runs after all other phases are complete.**
