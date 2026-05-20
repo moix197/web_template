@@ -24,3 +24,4 @@ export type {
     UseUrlStateReturn,
 } from "./src/hooks/useUrlState";
 export { buildUrlParamsFromStorage } from "./src/hooks/buildUrlParamsFromStorage";
+export { useDeferredCommit } from "./src/hooks/useDeferredCommit";

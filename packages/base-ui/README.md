@@ -252,20 +252,20 @@ const groups = groupItems(tasks, "status", ["todo", "in_progress", "done"]);
 
 ## DataFilter
 
-The `DataFilter` component (`src/components/filters/DataFilter.tsx`) renders a collapsible filter panel for dashboard category pages. It is a **fully controlled component** — the parent owns the filter state and is responsible for debouncing writes (typically via `useUrlState`'s `setFilter` setter from `@moix197/dashboard`).
+The `DataFilter` component (`src/components/filters/DataFilter.tsx`) renders a collapsible filter panel for dashboard category pages. It is a **manual-commit filter UI** — the user types freely into filter inputs and commits all changes at once by clicking the "Search" button or pressing Enter. The URL is updated only on commit, not on every keystroke. The component uses `useDeferredCommit` from `@moix197/dashboard` internally to buffer the in-progress draft.
 
 ### Props (`DataFilterProps`)
 
 | Prop | Type | Required | Description |
 |------|------|----------|-------------|
 | `fields` | `FilterField[]` | Yes | Field definitions for the filter panel |
-| `filters` | `Record<string, any>` | Yes | Controlled filter values. The parent owns this state (typically `url.values.filters` from `useUrlState`). |
-| `onFilterChange` | `(name: string, value: any) => void` | Yes | Called synchronously on every input change. Debouncing is the parent's responsibility. Pass `url.setFilter` from `useUrlState` for automatic 500ms debounce. |
+| `filters` | `Record<string, any>` | Yes | Applied (URL-derived) filter values. The parent owns this state (typically `url.values.filters` from `useUrlState`). Used for the active-filter count badge; inputs read from the internal draft. |
+| `onApply` | `(filters: Record<string, any>) => void` | Yes | Called with the full draft when the user clicks "Search" or presses Enter in a text input. Replaces the old per-keystroke `onFilterChange` callback. Pass `(f) => url.applyBulk({ filters: f })` from `useUrlState`. |
 | `onClearFilters` | `() => void` | Yes | Called when the user clears all filters. Pass `url.clearFilters` from `useUrlState`. |
 | `className` | `string` | No | Additional CSS classes |
 | `children` | `ReactNode` | No | Content rendered in the filter toolbar (e.g. view-toggle and date-range dropdowns) |
 | `presetManager` | `PresetManagerConfig` | No | When provided, renders a `PresetManager` section inside the filter panel |
-| `renderCustomFilters` | `(handleFilterChange, filters) => ReactNode` | No | Render prop for custom filter inputs (e.g. member-select searchable). Receives the `handleFilterChange` callback and current `filters`. |
+| `renderCustomFilters` | `(handleFilterChange, draft) => ReactNode` | No | Render prop for custom filter inputs. Receives the `handleFilterChange` callback and the current **draft** (in-progress, not yet committed). |
 
 ### FilterField
 
@@ -279,7 +279,7 @@ interface FilterField {
 }
 ```
 
-### Controlled usage with `useUrlState`
+### Usage with `useUrlState`
 
 ```tsx
 // In the page component (parent):
@@ -288,8 +288,8 @@ const url = useUrlState({
         kind: "record",
         reserved: ["view", "dateFilter", "_sort", "_order", "_limit", "_offset"],
         resetOnChange: ["_offset"],
-        debounce: 500,
         localStorage: { key: filtersStorageKey },
+        // No debounce: 500 — input buffering is now inside DataFilter via useDeferredCommit
     },
     // ... other params
 });
@@ -297,22 +297,25 @@ const url = useUrlState({
 <DataFilter
     fields={filterFields}
     filters={url.values.filters}
-    onFilterChange={(name, value) => url.setFilter(name, value)}
+    onApply={(f) => url.applyBulk({ filters: f })}
     onClearFilters={() => url.clearFilters()}
 >
     {/* toolbar children */}
 </DataFilter>
 ```
 
-Debouncing (500ms for text inputs) is handled by `useUrlState`'s `setFilter` setter — `DataFilter` no longer manages a local debounce timer. Each keystroke calls `onFilterChange` synchronously; the hook batches the URL write.
+**Manual-commit UX behavior:**
+- Typing into a text input updates the local draft — the URL is NOT updated.
+- Clicking **Search** (or pressing **Enter** while focused in any text input) commits the full draft to the URL in one `router.replace` call. `resetOnChange` cascades (e.g. `_offset=0`) are applied.
+- The active-filter count badge and preset visual indicators reflect the **applied** (URL) state, not the in-progress draft.
+- External resets (preset load, `clearFilters`, deep-link hydration) propagate through the `filters` prop back into the draft automatically — uncommitted typed values are discarded.
 
-### Migration note (from `onFiltersChange` / `initialFilters`)
+### Migration note (from `onFilterChange`)
 
-The previous API had `onFiltersChange: (filters) => void` (whole-record, debounced internally) and `initialFilters?: Record<string, any>` (seeded internal state). The new API is:
-- `filters` — controlled prop, required
-- `onFilterChange` — per-field callback, no debounce inside the component
+The previous API had `onFilterChange: (name, value) => void` (per-keystroke callback). The new API uses:
+- `onApply: (filters) => void` — called once on Search/Enter with the full draft
 
-The old `onFiltersChange` / `initialFilters` props no longer exist. Update all call sites to the new signature.
+The old `onFilterChange` prop no longer exists. Update all call sites to pass `onApply` instead.
 
 ---
 
