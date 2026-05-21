@@ -60,6 +60,194 @@ describe("useCacheManager", () => {
 
 ## API / Available Methods & Components
 
+### `buildUrlParamsFromStorage` — pure spec→localStorage→URLSearchParams mapper
+
+**Use when:** you need to build a `URLSearchParams` from localStorage values described by a `UrlParamSpecMap` spec *outside* of a React component — for example, in a server-side layout that constructs sidebar navigation hrefs before any route mounts.
+
+**Why a separate helper:** `useUrlState` owns hydration *inside* a mounted component (via `useEffect` + `router.replace`). Code that constructs hrefs for many sidebar entries ahead of mount cannot use the hook (it is React-instance-bound). This helper is the single source of truth for the spec→storage→URL-param mapping that both the hook's hydration and the sidebar layout consume.
+
+**Signature:**
+
+```typescript
+function buildUrlParamsFromStorage(
+    spec: UrlParamSpecMap,
+    getStorageValue: (key: string) => string | null,
+): URLSearchParams
+```
+
+**Parameters:**
+
+- `spec` — the same `UrlParamSpecMap` object passed to `useUrlState`. Only entries with a `localStorage` config are read.
+- `getStorageValue` — injected storage accessor. No global `window.localStorage` access — the caller decides the implementation:
+  - In `useUrlState`: `(key) => window.localStorage.getItem(key)`
+  - In `layout.tsx`: `(key) => getLocalStorage<string>(key, null)`
+
+**Parsing rules (mirrors `useUrlState`'s mount-time hydration exactly):**
+
+| `kind` | Rule |
+|---|---|
+| `"string"` / `"enum"` | Emit raw stored value as-is |
+| `"int"` | `parseInt(raw, 10)`; skip on `NaN` |
+| `"record"` | `JSON.parse(raw)`; each entry becomes a top-level URL param; `reserved` keys and empty-string values are excluded; skip on malformed JSON |
+
+**Consumer example — sidebar href builder:**
+
+```typescript
+import { buildUrlParamsFromStorage } from "@moix197/dashboard";
+import { getLocalStorage } from "@moix197/helpers";
+
+const categorySpec = {
+    filters: { kind: "record" as const, reserved: ["_sort", "_order", "_offset"], localStorage: { key: `tenant_${tenantId}_category_filters_${category}` } },
+    _sort:   { kind: "string" as const, default: "", localStorage: { key: `tenant_${tenantId}_category_sortField_${category}` } },
+    _order:  { kind: "enum"   as const, values: ["asc", "desc"], default: "asc", localStorage: { key: `tenant_${tenantId}_category_sortOrder_${category}` } },
+};
+
+const params = buildUrlParamsFromStorage(
+    categorySpec,
+    (key) => getLocalStorage<string>(key, null),
+);
+// params is a URLSearchParams ready to append to a href
+const href = `/dashboard/${slug}/${category}${params.size ? `?${params}` : ""}`;
+```
+
+---
+
+### `useDeferredCommit` — local draft buffer with explicit commit (Phase 2.5)
+
+**Use when:** a UI component needs a local in-progress edit buffer that is committed to the parent explicitly (e.g. a filter panel where the user types and then clicks "Search"). Prevents input flicker caused by controlled inputs being reset to the URL-derived value on every keystroke.
+
+**Pattern:** local `useState` initialized from `externalValue`; a `useEffect` re-syncs the draft whenever `externalValue` changes (external resets win — preset loads, `clearFilters`, deep-link hydration all propagate through). `commit()` fires `onCommit(draft)` once. No timers, no refs — Strict-Mode safe.
+
+**Signature:**
+
+```typescript
+function useDeferredCommit<T>(
+    externalValue: T,
+    onCommit: (value: T) => void,
+): { draft: T; setDraft: (value: T) => void; commit: () => void };
+```
+
+**Parameters:**
+
+- `externalValue` — the authoritative value from the parent (e.g. `url.values.filters`). Must be a stable reference across renders when the value hasn't changed (use `useMemo` or capture outside the render callback).
+- `onCommit` — called with the full draft when `commit()` is invoked (e.g. Search button click, Enter key).
+
+**Returns:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `draft` | `T` | The in-progress local value. Inputs read from this. |
+| `setDraft` | `(value: T) => void` | Update the local draft without touching the URL. |
+| `commit` | `() => void` | Fire `onCommit(draft)` — the parent handles the URL write. |
+
+**External-reset behavior:** if `externalValue` changes (e.g. a preset is loaded, `clearFilters` empties the URL, or a deep-link hydrates the page), the draft is automatically re-synced to the new value. Uncommitted local changes are discarded — the external value wins.
+
+**Important:** always capture `externalValue` as a stable reference outside the `renderHook`/component callback. Re-creating the object on every render causes the sync `useEffect` to fire on every render (infinite loop). In production, `url.values.filters` is derived from `useMemo` inside `useUrlState` and is therefore referentially stable when the URL params haven't changed.
+
+**Example:**
+
+```tsx
+// DataFilter uses this internally:
+const { draft, setDraft, commit } = useDeferredCommit(filters, onApply);
+
+// Inputs read from draft — no URL write on keystroke:
+<InputText value={draft[field.name] || ""} setValue={(v) => setDraft({ ...draft, [field.name]: v })} />
+
+// Commit on Search button or Enter key:
+<SolidButton onClick={commit}>Search</SolidButton>
+```
+
+---
+
+### `useUrlState` — declarative URL-as-source-of-truth state (Phase 7.5a)
+
+**Use when:** a page needs to manage a set of URL query-string params as the single source of truth for filter, sort, pagination, and view state — with per-param debouncing, `resetOnChange` cascades, and optional localStorage hydration / write-back.
+
+**Signature:**
+
+```typescript
+function useUrlState<Spec extends UrlParamSpecMap>(
+    spec: Spec,
+): UseUrlStateReturn<Spec>;
+```
+
+**Spec format — `UrlParamSpecMap`:**
+
+Each key in the spec object describes one managed URL parameter:
+
+```typescript
+interface UrlParamSpec {
+    kind: "string" | "enum" | "int" | "record";
+    urlKey?: string;           // URL query-string key; defaults to the spec key
+    default?: any;             // Returned when the URL key is absent or invalid
+    values?: string[];         // For kind "enum": allowed values
+    min?: number;              // For kind "int": inclusive minimum
+    optional?: boolean;        // For kind "int": return undefined (not default) when absent
+    reserved?: string[];       // For kind "record": keys excluded from the returned record
+    resetOnChange?: string[];  // Spec keys to reset to their default on any write to this param
+    debounce?: number;         // Milliseconds to debounce writes (only respected by setFilter)
+    localStorage?: {
+        key: string;           // window.localStorage key for hydration and write-back
+    };
+}
+```
+
+**Return type — `UseUrlStateReturn<Spec>`:**
+
+| Field | Type | Description |
+|---|---|---|
+| `values` | `ValuesFromSpec<Spec>` | Derived values from the current URL, keyed by spec key |
+| `hasAnyManagedParam` | `boolean` | `true` when ANY managed param is present in the URL; use to gate default-preset auto-load |
+| `set(key, value)` | `void` | Immediately set one named param (no debounce); applies `resetOnChange` cascades |
+| `setFilter(name, value)` | `void` | Set a single field on the record-kind param; debounced if the param has `debounce: N`; empty string removes the key from the URL entirely |
+| `clearFilters()` | `void` | Immediately clear all record/filter params; applies `resetOnChange` cascades |
+| `applyBulk(updates)` | `void` | Write multiple params in one `router.replace`; cancels any pending debounced write |
+
+**Empty-string semantics:** `setFilter(name, "")` removes the URL key entirely — it does NOT set the key to `""`. This is the canonical way to clear an individual filter field.
+
+**localStorage behavior:**
+- **Hydration (once on mount):** if ANY managed param is present in the URL at mount time, localStorage is skipped entirely. Otherwise, each param with a `localStorage` config is read from storage and written to the URL in one `router.replace`.
+- **Write-back:** every successful `setUrlParams` also persists updated params that have a `localStorage` config to their configured storage keys.
+
+**Minimal consumer example:**
+
+```typescript
+import { useUrlState } from "@moix197/dashboard";
+
+const url = useUrlState({
+    filters: {
+        kind: "record",
+        reserved: ["_limit", "_offset", "_sort", "_order", "view", "dateFilter"],
+        default: {},
+        resetOnChange: ["_offset"],
+        debounce: 500,
+        localStorage: { key: `tenant_${tenantId}_filters_${category}` },
+    },
+    sort:   { kind: "string", urlKey: "_sort",  default: "", resetOnChange: ["_offset"] },
+    order:  { kind: "enum",   urlKey: "_order", values: ["asc", "desc"], default: "asc", resetOnChange: ["_offset"] },
+    view:   { kind: "string", default: "all",   localStorage: { key: `tenant_${tenantId}_view_${category}` } },
+    _offset: { kind: "int", default: 0, min: 0 },
+});
+
+// Read
+console.log(url.values.filters);   // Record<string, any> from URL
+console.log(url.values._offset);   // number
+console.log(url.hasAnyManagedParam); // boolean — use to gate preset auto-load
+
+// Write — immediate
+url.set("sort", "createdAt");       // router.replace: ?_sort=createdAt&_offset=0
+url.applyBulk({ filters: { status: "active" }, sort: "title" });
+
+// Write — debounced (500ms), cancels pending timer on each call
+url.setFilter("status", "active");  // scheduled; flushes as ?status=active&_offset=0
+url.setFilter("status", "");        // removes "status" from the URL
+
+// Clear
+url.clearFilters();                 // immediate; removes all non-reserved filter keys
+```
+
+
+
 This section is populated incrementally by the dashboard-context refactor plan (`plans/refactor-dashboard-data-context-provider.md`). Phase 2 introduces the typed context value; Phase 3 extracts the cache and inflight primitives; Phase 4 adds per-category status; Phase 5 extracts scope and tenant management (below); Phase 6 extracts the shared auth/fetcher layer used by `/api/getData` and `/api/getBulkData`; Phase 7 adds `useBulkFetch` + the `bulkFetch` context method; Phase 8 extracts `useDataFetcher` and collapses the provider to a ~190-line composition with a double-guard on every cache-write path.
 
 Current public exports:

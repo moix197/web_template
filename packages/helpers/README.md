@@ -81,6 +81,8 @@ export interface UpcomingConfig {
 export interface ParsedFiltersAndSort {
     filterQuery: Record<string, any>;
     sortObject: Record<string, 1 | -1>;
+    limit?: number;
+    skip?: number;
 }
 
 export function parseFiltersAndSort(
@@ -97,8 +99,26 @@ export function parseFiltersAndSort(
 | `_order` | `"asc"` (default) / `"desc"` | yes |
 | `_fieldTypes` | Per-key type metadata (`"date"`, `"number"`, ...) used to switch the per-field comparison | yes |
 | `_dateFilter` | `"upcoming"` / `"past"` window selector — opt-in via `upcomingConfig` | yes |
+| `_limit` | URL-driven page size — surfaced as `limit` on the return value | yes |
+| `_offset` | URL-driven page offset — surfaced as `skip` on the return value | yes |
 
 Any other unknown `_`-prefixed key is treated as a regular field filter.
+
+#### `_limit` / `_offset` behavior (pagination)
+
+URL-driven pagination rides the same reserved-token rails as `_sort` / `_dateFilter`. The parser extracts both values, sanitizes them, and forwards them as typed return-value fields so downstream callers (`/api/getData` → `getDataFromDb` → `findDocuments`) can append `.skip(...)` / `.limit(...)` to the Mongoose query chain. Neither key ever reaches Mongo as a raw field filter.
+
+| Input | `result.limit` | `result.skip` | Notes |
+|---|---|---|---|
+| Token absent | `undefined` | `undefined` | Default — un-paginated query |
+| `_limit: 25` (number or `"25"`) | `25` | unchanged | `parseInt(_, 10)` accepts either form |
+| `_offset: 0` | unchanged | `0` | **Valid** first-page marker — distinct from `undefined` |
+| `_limit: 0` | `undefined` | unchanged | Page size of zero is meaningless — coerced away |
+| `_limit: -5` / `_offset: -1` | `undefined` | `undefined` | Negative values coerced away |
+| `_limit: "abc"` | `undefined` | unchanged | `NaN` coerced away |
+| `_limit: 25.7` | `25` | unchanged | `parseInt` truncates the fractional part |
+
+**Asymmetry between `_limit` and `_offset`:** `_limit` requires `> 0` (a page of zero items is meaningless); `_offset` accepts `>= 0` (`0` is a legitimate first-page marker that callers need to distinguish from "no offset specified"). The DB layer's `> 0` no-op guard treats `skip: 0` as a no-op anyway, so the asymmetry has no observable effect on the Mongoose chain — but it preserves the page-position signal for UI components that derive `currentOffset` from the parsed value.
 
 #### `_dateFilter` behavior
 
@@ -179,5 +199,97 @@ import { parseFiltersAndSort, resolveUpcomingConfig } from "@moix197/helpers";
 const { filterQuery, sortObject } = parseFiltersAndSort(
     filtersParam,
     resolveUpcomingConfig(cfgForCat, category),
+);
+```
+
+---
+
+### `pagination.ts` — Pagination
+
+Pure pagination math used by URL-driven Prev/Next controls. Both functions are universal (safe in frontend and backend) and have zero React/DOM/Mongo dependencies.
+
+#### `parsePageOffset(raw)`
+
+Coerces the `_offset` URL param to a safe non-negative integer for use as the current page position.
+
+```ts
+export function parsePageOffset(raw: string | null): number;
+```
+
+| Input | Returns |
+|---|---|
+| `null` (param absent) | `0` |
+| `"0"` | `0` |
+| `"25"` | `25` |
+| `"25.7"` | `25` (parseInt truncates) |
+| `"-5"` | `0` (negative coerced) |
+| `"abc"` / `""` | `0` (NaN / empty coerced) |
+
+#### `previousOffset(currentOffset, pageSize)`
+
+Returns the offset for the previous page, clamped at zero. Powers both the Prev button and the empty-response snap-back effect.
+
+```ts
+export function previousOffset(currentOffset: number, pageSize: number): number;
+```
+
+| Inputs | Returns |
+|---|---|
+| `(0, 25)` | `0` (already at start) |
+| `(25, 25)` | `0` |
+| `(50, 25)` | `25` |
+| `(10, 25)` | `0` (clamp on underflow) |
+| `(30, 25)` | `5` (non-multiple position) |
+
+#### `shouldShowPagerControls(pageSize, currentOffset, displayDataLength)`
+
+Decides whether the Prev/Next pager controls should be visible. Pure boolean of the three inputs — extracted from the dashboard category page so the hide-rule is unit-testable.
+
+```ts
+export function shouldShowPagerControls(
+    pageSize: number | undefined,
+    currentOffset: number,
+    displayDataLength: number | null,
+): boolean;
+```
+
+| Inputs | Returns | Why |
+|---|---|---|
+| `(undefined, *, *)` | `false` | Non-paginated category — no controls |
+| `(0, *, *)` | `false` | `0` is falsy, treated as not configured |
+| `(25, 0, 10)` | `false` | Single-page case — entire collection fits |
+| `(25, 0, 25)` | `true` | Full first page, might be more |
+| `(25, 0, 30)` | `true` | Defensive `>=` branch (over-full) |
+| `(25, 0, null)` | `false` | Initial mid-fetch — avoid pre-data flash |
+| `(25, 50, 7)` | `true` | Final short page — Prev must reach back |
+| `(25, 50, 25)` | `true` | Full mid-collection page |
+| `(25, 50, 0)` | `true` | Out-of-range URL — controls visible while snap-back fires |
+
+The `displayDataLength: null` branch represents the mid-fetch state where `displayData` is `null`. On page 0 it resolves to "not full" (controls hidden); past page 0 the offset alone keeps controls visible. The `>=` (rather than `===`) is defensive — Mongo's `.limit(pageSize)` cannot return more rows than asked today, but `>=` keeps controls visible if a future change ever does.
+
+#### Canonical usage
+
+```ts
+import {
+    parsePageOffset,
+    previousOffset,
+    shouldShowPagerControls,
+} from "@moix197/helpers";
+
+const currentOffset = parsePageOffset(searchParams.get("_offset"));
+const pageSize = categoryConfig?.itemsTable?.pageSize;
+
+// Prev button click handler
+const prevHandler = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("_offset", String(previousOffset(currentOffset, pageSize)));
+    router.replace(`?${params.toString()}`);
+};
+
+// Render gate
+const showPagerControls = shouldShowPagerControls(
+    pageSize,
+    currentOffset,
+    Array.isArray(displayData) ? displayData.length : null,
 );
 ```

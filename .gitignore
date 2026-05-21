@@ -57,3 +57,6 @@ audit-*.json
 # These live at /usr/local/bin/deploy-*.sh on the production server.
 # Exposing them reveals server paths, usernames, and deploy flow.
 scripts/server/
+
+# Plan-skill scratch research — bulky intermediates not committed.
+plans/.research/

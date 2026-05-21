@@ -44,6 +44,7 @@ const wedding_videography_tasks = {
   // but need membership to edit any fields
   requireMembershipToUpdate: true,
   itemsTable: {
+    pageSize: 10,
     values: [
       { key: "title", value: "title" },
       {

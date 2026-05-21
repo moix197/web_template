@@ -64,7 +64,7 @@ function resolveContext(
         };
     }
 
-    const { filterQuery, sortObject } = parseFiltersAndSort(
+    const { filterQuery, sortObject, limit, skip } = parseFiltersAndSort(
         filtersParam,
         resolveUpcomingConfig(cfgForCat, category),
     );
@@ -84,6 +84,8 @@ function resolveContext(
         filterQuery,
         memberId,
         sortObject,
+        limit,
+        skip,
     };
 }
 
@@ -107,6 +109,8 @@ async function getAssignedItemsRoute(): Promise<any> {
         filterQuery,
         memberId,
         sortObject,
+        limit,
+        skip,
     } = resolveContext({ category, filtersParam }, userTenant, userToken);
 
     if (readAllowed.size === 0) {
@@ -183,6 +187,8 @@ async function getAssignedItemsRoute(): Promise<any> {
         visibilityContext,
         visibilityConfig,
         sort: sortObject,
+        limit,
+        skip,
     });
 
     return {

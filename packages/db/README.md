@@ -35,7 +35,7 @@ client code but only exposes utilities (sequence IDs) and types.
 
 | Export                    | Kind     | Purpose                                              |
 | ------------------------- | -------- | ---------------------------------------------------- |
-| `getDataFromDb`           | function | Query documents with tenant scoping and population.  |
+| `getDataFromDb`           | function | Query documents with tenant scoping and population. Optional `limit` and `skip` arguments are forwarded to the underlying `findDocuments` chain (used by URL-driven pagination via the `_limit`/`_offset` reserved tokens). |
 | `addItemToDb`             | function | Insert a document with validation.                   |
 | `updateItemFromDb`        | function | Update a document with validation.                   |
 | `deleteItemFromDb`        | function | Delete a document.                                   |
@@ -43,6 +43,15 @@ client code but only exposes utilities (sequence IDs) and types.
 | `getTenantsForUser`       | function | Get all tenants a user belongs to.                   |
 | `findOneAndUpdateInDb`    | function | Atomic find-and-update.                              |
 | `addItemsWithTransaction` | function | Insert multiple documents in a transaction.          |
+
+**`getDataFromDb` pagination arguments**
+
+| Argument | Type     | Purpose                                                                                                                                                                                              |
+| -------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit`  | `number` | Optional. Maximum number of documents to return. Forwarded to `findDocuments` and applied as `.limit(limit)` on the Mongoose chain only when defined and `> 0`. Omit (or pass `0`) for no limit.     |
+| `skip`   | `number` | Optional. Number of documents to skip from the start of the result set. Forwarded to `findDocuments` and applied as `.skip(skip)` on the Mongoose chain only when defined and `> 0`. `0` is a no-op. |
+
+When neither argument is supplied, the resulting Mongo query is byte-identical to the pre-pagination behavior — no `.skip(0)` or `.limit(undefined)` is appended. Pagination is opt-in per category via `itemsTable.pageSize` in the category config (see `apps/base-app/README.md`); enabling it on an unindexed collection is slower than no pagination, so every paginated category must have a compound index on `tenantId` + the default sort field.
 
 ### Low-level utilities (`@moix197/db/server`)
 
@@ -58,6 +67,22 @@ client code but only exposes utilities (sequence IDs) and types.
 | `deleteDocument`                         | function |
 | `updateDocumentWithTransaction`          | function |
 | `insertMultipleDocumentsWithTransaction` | function |
+
+**`findDocuments` signature**
+
+```ts
+findDocuments(
+    model,
+    query = {},
+    sort = {},
+    select?,
+    populate?,
+    limit?,    // applied as .limit(limit) only when defined and > 0
+    skip?      // applied as .skip(skip)  only when defined and > 0; .skip is appended before .limit
+)
+```
+
+The `limit` and `skip` parameters are appended to the Mongoose chain in the canonical order — `.skip` first, then `.limit` — so paginated reads behave consistently regardless of which arguments are supplied. Both are guarded by `value !== undefined && value > 0`, so omitting them (or passing `0`) leaves the chain byte-identical to the pre-pagination behavior. This guarantees that every existing call site that does not pass `limit`/`skip` produces the same query as it did before pagination was introduced.
 
 ### Client-safe exports (`@moix197/db`)
 
