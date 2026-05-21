@@ -1,0 +1,63 @@
+import type { UrlParamSpecMap } from "./useUrlState";
+
+/**
+ * Pure helper that mirrors the localStorage-hydration logic from `useUrlState`'s
+ * mount-time `useEffect`. Builds a `URLSearchParams` by reading each spec entry
+ * that has a `localStorage` config from the injected storage accessor.
+ *
+ * **No React, no router, no global `window.localStorage` access** — the caller
+ * injects a `getStorageValue` function so this helper is usable in both:
+ * - `useUrlState` (passes `(key) => window.localStorage.getItem(key)`)
+ * - `layout.tsx`'s `buildCategoryHref` (passes `(key) => getLocalStorage(key, null)`)
+ *
+ * Rules (must stay in sync with `useUrlState`'s hydration `useEffect`):
+ * - Spec entries without a `localStorage` config are never read.
+ * - `null` or `""` raw values → skip (no param emitted).
+ * - `kind: "record"` → JSON.parse; each non-empty entry key becomes a top-level
+ *   URL param. Keys matching the spec's `reserved` list are excluded. Empty-string
+ *   values are excluded.
+ * - `kind: "int"` → parseInt; NaN → skip.
+ * - `kind: "string"` | `kind: "enum"` → emit raw value as-is.
+ */
+export function buildUrlParamsFromStorage(
+    spec: UrlParamSpecMap,
+    getStorageValue: (key: string) => string | null,
+): URLSearchParams {
+    const params = new URLSearchParams();
+
+    for (const specKey of Object.keys(spec)) {
+        const entry = spec[specKey];
+        if (!entry.localStorage) continue;
+
+        const raw = getStorageValue(entry.localStorage.key);
+        if (raw === null || raw === "") continue;
+
+        const urlKey = entry.urlKey ?? specKey;
+
+        try {
+            if (entry.kind === "record") {
+                const reserved = new Set(entry.reserved ?? []);
+                const parsed: Record<string, unknown> = JSON.parse(raw);
+                for (const [k, v] of Object.entries(parsed)) {
+                    if (reserved.has(k)) continue;
+                    const strVal = v !== null && v !== undefined ? String(v) : "";
+                    if (strVal !== "") {
+                        params.set(k, strVal);
+                    }
+                }
+            } else if (entry.kind === "int") {
+                const parsed = parseInt(raw, 10);
+                if (!isNaN(parsed)) {
+                    params.set(urlKey, String(parsed));
+                }
+            } else {
+                // "string" | "enum" — emit raw value
+                params.set(urlKey, raw);
+            }
+        } catch {
+            // Malformed JSON for record kind — skip this entry.
+        }
+    }
+
+    return params;
+}

@@ -132,6 +132,7 @@ const presentationKeys: MetaSchemaKey[] = [
             { name: "customActions", type: "array", required: false, description: "Custom row/toolbar actions", usedByCount: 2 },
             { name: "initialLimit", type: "number", required: false, description: "Initial row limit", usedByCount: 1 },
             { name: "highlight", type: "array", required: false, description: "Row highlight rules", usedByCount: 1 },
+            { name: "pageSize", type: "number", required: false, description: "URL-driven server pagination page size. When set, dashboard category page renders Prev/Next controls and forwards _limit/_offset to the API. Orthogonal to initialLimit (client-side slice in TableHover). Set to a positive integer (e.g. 25); falsy values are ignored.", usedByCount: 2 },
         ],
     },
 ];

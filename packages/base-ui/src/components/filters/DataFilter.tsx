@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import { FaFilter } from "@react-icons/all-files/fa/FaFilter";
 import { FaTimes as FaTimesAlt } from "@react-icons/all-files/fa/FaTimes";
 import { FaSearch as FaSearchAlt } from "@react-icons/all-files/fa/FaSearch";
@@ -9,6 +9,7 @@ import InputText from "@moix197/forms/src/components/InputText";
 import InputDate from "@moix197/forms/src/components/InputDate";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
+import { useDeferredCommit } from "@moix197/dashboard";
 
 interface FilterField {
     name: string;
@@ -30,11 +31,29 @@ interface PresetManagerConfig {
 
 interface DataFilterProps {
     fields: FilterField[];
-    onFiltersChange: (filters: Record<string, any>) => void;
+    /**
+     * Applied filters — the URL-derived value from the parent (via `useUrlState`).
+     * Used for the active-filter count badge and preset indicators.
+     * Inputs read from the local draft buffer, not this prop directly.
+     */
+    filters: Record<string, any>;
+    /**
+     * Called with the full draft filters when the user clicks "Search" or
+     * presses Enter while focused in a text input.  The parent is responsible
+     * for writing this value to the URL (e.g. via `url.applyBulk`).
+     * Replaces the old per-keystroke `onFilterChange` callback.
+     */
+    onApply: (filters: Record<string, any>) => void;
     onClearFilters: () => void;
+    /**
+     * Optional. When true, the Search button shows a spinner and is disabled.
+     * The parent supplies this — typically wired to a data-fetch loading flag
+     * (e.g. `DashboardDataContext.isLoading`) so the user sees feedback while
+     * the apply-triggered fetch is in flight.
+     */
+    isApplying?: boolean;
     className?: string;
     children?: React.ReactNode;
-    initialFilters?: Record<string, any>;
     presetManager?: PresetManagerConfig;
     renderCustomFilters?: (
         handleFilterChange: (name: string, value: any) => void,
@@ -44,49 +63,19 @@ interface DataFilterProps {
 
 function DataFilter({
     fields,
-    onFiltersChange,
+    filters,
+    onApply,
     onClearFilters,
     className = "",
     children,
-    initialFilters = {},
     presetManager,
     renderCustomFilters,
+    isApplying = false,
 }: DataFilterProps) {
-    const [filters, setFilters] = useState<Record<string, any>>(initialFilters);
     const [isExpanded, setIsExpanded] = useState(false);
-    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
-        null
-    );
-    const isClearingRef = useRef(false);
 
-    // Sync internal state when initialFilters prop changes (e.g., category navigation)
-    useEffect(() => {
-        setFilters(initialFilters);
-    }, [initialFilters]);
-
-    // Debounced filter application (500ms delay)
-    // Skip debounce when explicitly clearing filters
-    useEffect(() => {
-        if (isClearingRef.current) {
-            // Reset flag and skip debounce
-            isClearingRef.current = false;
-            return;
-        }
-
-        if (searchTimeout) {
-            clearTimeout(searchTimeout);
-        }
-
-        const timeout = setTimeout(() => {
-            onFiltersChange(filters);
-        }, 500);
-
-        setSearchTimeout(timeout);
-
-        return () => {
-            if (timeout) clearTimeout(timeout);
-        };
-    }, [filters]);
+    // Local draft buffer — inputs read from `draft`; Search/Enter commits to URL.
+    const { draft, setDraft, commit } = useDeferredCommit(filters, onApply);
 
     const hasActiveFilters = useMemo(() => {
         return Object.values(filters).some(
@@ -95,30 +84,21 @@ function DataFilter({
     }, [filters]);
 
     const handleFilterChange = (fieldName: string, value: any) => {
-        setFilters((prev) => ({
-            ...prev,
-            [fieldName]: value,
-        }));
+        setDraft({ ...draft, [fieldName]: value });
     };
 
     const handleClearFilters = () => {
-        // Set flag to skip debounced effect
-        isClearingRef.current = true;
-
-        // Clear any pending debounced updates
-        if (searchTimeout) {
-            clearTimeout(searchTimeout);
-            setSearchTimeout(null);
-        }
-
-        // Immediately clear filters (no debounce)
-        setFilters({});
-        onFiltersChange({});
         onClearFilters();
     };
 
     const toggleExpanded = () => {
         setIsExpanded(!isExpanded);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === "Enter") {
+            commit();
+        }
     };
 
     return (
@@ -195,7 +175,7 @@ function DataFilter({
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-gray-600">
                             {fields.map((field) => (
-                                <div key={field.name}>
+                                <div key={field.name} onKeyDown={field.type !== "date" ? handleKeyDown : undefined}>
                                     {field.type === "date" ? (
                                         <InputDate
                                             name={field.name}
@@ -205,7 +185,7 @@ function DataFilter({
                                                 `Filter by ${field.label.toLowerCase()}...`
                                             }
                                             value={
-                                                filters[field.name] || null
+                                                draft[field.name] || null
                                             }
                                             setValue={(value: any) =>
                                                 handleFilterChange(
@@ -223,7 +203,7 @@ function DataFilter({
                                                 `Filter by ${field.label.toLowerCase()}...`
                                             }
                                             value={
-                                                filters[field.name] || ""
+                                                draft[field.name] || ""
                                             }
                                             setValue={(value: any) =>
                                                 handleFilterChange(
@@ -240,11 +220,11 @@ function DataFilter({
                                 </div>
                             ))}
 
-                            {/* Render custom filters */}
+                            {/* Render custom filters — draft and handleFilterChange for in-progress edits */}
                             {renderCustomFilters &&
                                 renderCustomFilters(
                                     handleFilterChange,
-                                    filters
+                                    draft
                                 )}
                         </div>
 
@@ -271,9 +251,10 @@ function DataFilter({
                                 <SolidButton
                                     color="blue"
                                     size="sm"
-                                    onClick={toggleExpanded}
+                                    onClick={commit}
+                                    isLoading={isApplying}
                                 >
-                                    Done
+                                    Search
                                 </SolidButton>
                             </div>
                         </div>

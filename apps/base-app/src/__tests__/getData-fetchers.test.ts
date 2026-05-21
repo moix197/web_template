@@ -228,6 +228,8 @@ describe("DATA_FETCHERS / fetchDefault", () => {
         sortObject: {},
         visibilityContext: undefined,
         visibilityConfig: {},
+        limit: undefined,
+        skip: undefined,
     } as const;
 
     it("has override entries for roles, tenants, subscriptions, checkoutSessions, fileSystem", () => {
