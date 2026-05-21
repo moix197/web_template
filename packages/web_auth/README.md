@@ -66,6 +66,11 @@ Key params:
 - `models`, `populate`, `checkIfItemExistsOnDb`
 - `secret?` — defaults to `config.secret`
 
+#### `authMiddleware`
+The `MiddlewareModule<AuthConfig>` consumed by the API middleware framework in `@moix197/next-server`. Wraps `requireUserWithRole` so routes opt into auth declaratively via `routeConfig.auth` instead of inline calls. Hardcodes `category: "userTenants"` and defaults `populate: { path: "tenantId" }` per the CLAUDE.md invariants; reads `secret` / `models` from the per-route `AuthConfig` so this package never touches `process.env` or `basicModels` directly (the host app's `customApiHandler` injects both).
+
+Projects `userToken`, `userTenant`, `roles`, `tenantId`, and `userTenantId` onto the per-request `RequestContext` for the route handler and downstream modules to read via `getRequestContext()`. See `packages/next-server/README.md` § "authMiddleware" for the full resolver semantics, the failure path, and the host-app wiring.
+
 #### `getAuthToken({ req, secret? })`
 Internal wrapper around `next-auth/jwt.getToken`. Automatically:
 - falls back to `AUTH_SECRET` / `NEXTAUTH_SECRET`
