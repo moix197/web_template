@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
@@ -14,25 +14,9 @@ interface CancelScheduledResponse {
     message: string;
 }
 
-async function cancelScheduledSubscription(
-    req: Request
-): Promise<CancelScheduledResponse> {
-    const body = (await req.json()) as CancelScheduledRequest;
-
-    // 1. SECURITY: Authenticate user - ONLY owners can cancel subscriptions
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        requiredPermissions: ["subscriptions:delete"],
-        models: basicModels,
-        action: "delete",
-        category: "subscriptions",
-        data: {},
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as CancelScheduledRequest;
 
     const systemTenantId = process.env.SYSTEM_TENANT_ID!;
     const userTenantId = body.activeTenant._id;
@@ -169,4 +153,13 @@ async function cancelScheduledSubscription(
     };
 }
 
-export const POST = apiHandler({ POST: cancelScheduledSubscription });
+export const POST = apiHandler(
+    { POST: cancelScheduledSubscription },
+    {
+        auth: {
+            action: "delete",
+            systemRoles: ["owner"],
+            requiredPermissions: ["subscriptions:delete"],
+        },
+    },
+);

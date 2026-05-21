@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -32,30 +32,10 @@ interface CreateOrderResponse {
 }
 
 async function createPayPalOrder(req: Request): Promise<CreateOrderResponse> {
-    const body = (await req.json()) as CreateOrderRequest;
-
-    // Extract tenantId following /api/create pattern
-    const tenantIdObj: { tenantId?: string } = {};
-    const activeTenantId = body?.activeTenant?._id;
-
-    if (activeTenantId) {
-        tenantIdObj.tenantId = activeTenantId as string;
-    }
-
-    // Authenticate user following /api/create pattern
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: ["checkoutSessions:create"],
-        models: basicModels,
-        action: "create",
-        category: "userTenants",
-        data: { ...tenantIdObj },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+    const ctx = getRequestContext();
+    const body = ctx.body as CreateOrderRequest;
+    const userToken = ctx.userToken as any;
+    const { userTenant } = ctx;
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -285,4 +265,15 @@ async function createPayPalOrder(req: Request): Promise<CreateOrderResponse> {
     }
 }
 
-export const POST = apiHandler({ POST: createPayPalOrder });
+export const POST = apiHandler(
+    { POST: createPayPalOrder },
+    {
+        auth: {
+            action: "create",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["checkoutSessions:create"],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as CreateOrderRequest | null)?.activeTenant?._id,
+        },
+    },
+);

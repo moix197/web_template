@@ -1,10 +1,9 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { generateInviteToken } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions, runFieldListHooks } from "@moix197/helpers/server";
@@ -25,24 +24,14 @@ interface CreateResponse {
     };
 }
 
-async function create(req: Request): Promise<CreateResponse> {
-    const body = (await req.json()) as CreateRequestBody;
+async function create(): Promise<CreateResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as CreateRequestBody;
+    const userToken = ctx.userToken as any;
+    const { userTenant } = ctx;
     const tenantIdObj = {
         tenantId: (body?.activeTenant?._id || body?.data?.tenantId) as string,
     };
-
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        allowedTenantRoles: body.category == "tenant" ? [] : ["owner"],
-        models: basicModels,
-        category: "userTenants",
-        data: tenantIdObj,
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
 
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry,
@@ -137,4 +126,23 @@ async function create(req: Request): Promise<CreateResponse> {
     };
 }
 
-export const POST = apiHandler({ POST: create });
+export const POST = apiHandler(
+    { POST: create },
+    {
+        auth: {
+            action: "create",
+            systemRoles: ["owner", "user"],
+            tenantRolesFrom: (ctx) => {
+                const b = ctx.body as CreateRequestBody | null;
+                return b?.category === "tenant" ? [] : ["owner"];
+            },
+            tenantIdFrom: (ctx) => {
+                const b = ctx.body as CreateRequestBody | null;
+                return (
+                    b?.activeTenant?._id ||
+                    (b?.data?.tenantId as string | undefined)
+                );
+            },
+        },
+    },
+);

@@ -1,29 +1,14 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { basicModels } from "@/data/models/models";
+import { getRequestContext } from "@moix197/next-server";
 import { generateAuthUrl } from "@moix197/email-integrations/server";
 import { generateInviteToken } from "@moix197/helpers";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import jwt from "jsonwebtoken";
 
-async function connectGmail(req: Request) {
+async function connectGmail() {
   setupEmailIntegrations();
 
-  const { searchParams } = new URL(req.url);
-  const tenantIdFromUrl = searchParams.get("tenantId");
-
-  const { userTenant } = await requireUserWithRole({
-    req,
-    allowedSystemRoles: ["owner", "user"],
-    requiredPermissions: ["emailIntegrations:create"],
-    models: basicModels,
-    action: "create",
-    category: "userTenants",
-    data: { ...(tenantIdFromUrl ? { tenantId: tenantIdFromUrl } : {}) },
-    secret: process.env.NEXTAUTH_SECRET!,
-    populate: { path: "tenantId" },
-  });
-
+  const { userTenant } = getRequestContext();
   const tenantId = userTenant.tenantId._id.toString();
 
   const userTenantId = userTenant._id.toString();
@@ -40,4 +25,14 @@ async function connectGmail(req: Request) {
   return { message: "OAuth URL generated", data: { authUrl } };
 }
 
-export const GET = apiHandler({ GET: connectGmail });
+export const GET = apiHandler(
+  { GET: connectGmail },
+  {
+    auth: {
+      action: "create",
+      systemRoles: ["owner", "user"],
+      requiredPermissions: ["emailIntegrations:create"],
+      tenantIdFrom: "query.tenantId",
+    },
+  },
+);

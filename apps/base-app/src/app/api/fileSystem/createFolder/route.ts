@@ -1,28 +1,20 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { createFolder } from "@moix197/file_explorer";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { basicModels } from "@/data/models/models";
+import { getRequestContext } from "@moix197/next-server";
 
-async function createFolderRoute(req: Request): Promise<any> {
-	const body = await req.json();
-	const { name, parentId, parentCategory, parentFolderId, tenantId } = body;
+interface CreateFolderRequestBody {
+	name: string;
+	parentId?: string;
+	parentCategory?: string;
+	parentFolderId?: string;
+	tenantId?: string;
+}
 
-	// Authenticate user
-	const { userTenant } = await requireUserWithRole({
-		req,
-		allowedSystemRoles: ["owner", "user"],
-		category: "fileSystem",
-		models: basicModels,
-		data: tenantId ? { tenantId } : undefined,
-		populate: { path: "tenantId" },
-	});
-
-	if (!userTenant) {
-		return {
-			err: true,
-			message: "Authentication failed",
-		};
-	}
+async function createFolderRoute(): Promise<any> {
+	const ctx = getRequestContext();
+	const body = ctx.body as CreateFolderRequestBody;
+	const { name, parentId, parentCategory, parentFolderId } = body;
+	const { userTenant } = ctx;
 
 	await createFolder({
 		name,
@@ -40,4 +32,13 @@ async function createFolderRoute(req: Request): Promise<any> {
 	};
 }
 
-export const POST = apiHandler({ POST: createFolderRoute });
+export const POST = apiHandler(
+	{ POST: createFolderRoute },
+	{
+		auth: {
+			action: "create",
+			systemRoles: ["owner", "user"],
+			tenantIdFrom: "body.tenantId",
+		},
+	},
+);

@@ -1,3 +1,12 @@
+// Auth not migrated to middleware — this route is currently a stub; a bare
+// `return;` immediately after `await req.json()` short-circuits before the
+// requireUserWithRole call runs, so no auth gate is currently enforced.
+// Adding routeConfig.auth would silently change observable behavior
+// (currently all callers — authed or not — receive `undefined`; with
+// middleware, unauthed callers would 401). Phase 8 is auth migration, not
+// stub-route cleanup. Revisit if/when this endpoint is brought back into
+// active use.
+// See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { basicConfigs } from "@/data/config/configs";
 import { basicModels } from "@/data/models/models";
 import { updateItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";

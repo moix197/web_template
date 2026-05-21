@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -27,33 +27,10 @@ interface CreateSubscriptionResponse {
     };
 }
 
-async function createPayPalSubscription(
-    req: Request
-): Promise<CreateSubscriptionResponse> {
-    const body = (await req.json()) as CreateSubscriptionRequest;
-
-    // Extract tenantId following /api/create pattern
-    const tenantIdObj: { tenantId?: string } = {};
-    const activeTenantId = body?.activeTenant?._id;
-
-    if (activeTenantId) {
-        tenantIdObj.tenantId = activeTenantId as string;
-    }
-
-    // Authenticate user following /api/create pattern
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: ["checkoutSessions:create"],
-        models: basicModels,
-        action: "create",
-        category: "checkoutSessions",
-        data: { ...tenantIdObj },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+async function createPayPalSubscription(req: Request): Promise<CreateSubscriptionResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as CreateSubscriptionRequest;
+    const { userTenant } = ctx;
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -213,4 +190,15 @@ async function createPayPalSubscription(
     }
 }
 
-export const POST = apiHandler({ POST: createPayPalSubscription });
+export const POST = apiHandler(
+    { POST: createPayPalSubscription },
+    {
+        auth: {
+            action: "create",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["checkoutSessions:create"],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as CreateSubscriptionRequest | null)?.activeTenant?._id,
+        },
+    },
+);

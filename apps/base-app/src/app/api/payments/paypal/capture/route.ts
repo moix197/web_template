@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { PayPalProvider, initializePaymentProvider } from "@moix197/payments/server";
 
@@ -19,37 +19,14 @@ interface CaptureOrderResponse {
     };
 }
 
-async function capturePayPalOrder(
-    req: Request
-): Promise<CaptureOrderResponse> {
-    const body = (await req.json()) as CaptureOrderRequest;
+async function capturePayPalOrder(): Promise<CaptureOrderResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as CaptureOrderRequest;
+    const { userTenant } = ctx;
 
     if (!body.orderId) {
         return { err: true, message: "orderId is required" };
     }
-
-    // Extract tenantId following /api/create pattern
-    const tenantIdObj: { tenantId?: string } = {};
-    const activeTenantId = body?.activeTenant?._id;
-
-    if (activeTenantId) {
-        tenantIdObj.tenantId = activeTenantId as string;
-    }
-
-    // 1. Authenticate user
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: ["checkoutSessions:read"],
-        models: basicModels,
-        action: "read",
-        category: "checkoutSessions",
-        data: { ...tenantIdObj },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -251,4 +228,15 @@ async function capturePayPalOrder(
     }
 }
 
-export const POST = apiHandler({ POST: capturePayPalOrder });
+export const POST = apiHandler(
+    { POST: capturePayPalOrder },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["checkoutSessions:read"],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as CaptureOrderRequest | null)?.activeTenant?._id,
+        },
+    },
+);
