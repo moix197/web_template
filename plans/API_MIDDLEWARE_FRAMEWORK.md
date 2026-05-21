@@ -606,9 +606,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Code-reviewer agent has verified this phase. **Verdict: APPROVE WITH FIXES.** All six charter items GO with the punch-list applied. Reviewer confirmed: `RouteConfig` shape consistency across all four plans; no second ALS (only framework's `runWithRequestContext` from `@moix197/next-server`, legitimately used by AUDIT_LOG webhook seeding); no `handler.ts` modification (only `composeMiddleware` envelope extension); AUDIT_LOG adapter's sync-before-await contract; `extraModules` ordering `auth → rateLimit → usageLimit → audit → observability` correct; `/api/acceptinvite` async resolver type-permitted; Phase 9 completion notes accurate against per-file diffs.
 - [x] Any reviewer-driven changes reflected in this plan file. Applied all 10 punch-list items: **HIGH** — `RATE_LIMIT` Phase 4 header-merge order inverted (merge rate-limit headers FIRST, stamp `X-Request-Id` LAST, so framework's id is the last-write-wins value); adversarial test case added at Phase 4 integration test to lock the invariant. **MEDIUM** — `OBSERVABILITY` `after` parameter order corrected to `(ctx, result, cfg)` per framework's `MiddlewareModule.after` contract; Human Summary's Phase 1 description updated to drop "AsyncLocalStorage request context" (consistent with the package's request-context removal). **LOW** — `RATE_LIMIT` and `OBSERVABILITY` reworded to reflect that `RouteConfig` slots are `unknown` and each plan narrows them; `LIMITS` dropped redundant `"ctx.tenantId"` string shorthand from `UsageLimitConfig.tenantIdFrom` union; `AUDIT_LOG` webhook `method` normalized via `req.method.toUpperCase()`; `AUDIT_LOG` `audit.synthetic` dead state key removed. **NIT** — `OBSERVABILITY` documented explicit state-key names (`observability.category` / `observability.action`); `AUDIT_LOG` hook source-flip example shows `return { resultValues: result }`; `AUDIT_LOG` Phase 2 banner corrected to describe natural out-of-scope behavior instead of `runWithRequestContext(null, ...)` (which would be a type error).
 - [x] Documentation: N/A (plan files are the documentation)
-- [ ] Orchestrator approved
-- [ ] Changes committed: `docs(plans): align cross-cutting feature plans with middleware framework`
-- [ ] Phase marked complete
+- [x] Orchestrator approved
+- [x] Changes committed: `docs(plans): align cross-cutting feature plans with middleware framework`
+- [x] Phase marked complete
 
 ---
 
