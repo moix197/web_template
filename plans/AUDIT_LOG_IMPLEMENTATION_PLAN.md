@@ -1,5 +1,13 @@
 # Action Log System - Implementation Plan (GDPR Compliant)
 
+> **Framework alignment (added 2026-05-21, via `API_MIDDLEWARE_FRAMEWORK.md` Phase 9):**
+> This plan was written before the API middleware framework landed. The injection mechanism has changed:
+> - **Originally:** DB helpers (`addItemToDb`, `updateItemFromDb`, `deleteItemFromDb`, `addItemsWithTransaction`) accept an explicit `auditContext?: AuditContext` parameter. Every API route and every lifecycle hook caller is modified to extract `auditContext` from the request and pass it through.
+> - **Now:** DB helpers read `tryGetRequestContext()` from `@moix197/next-server` internally. The framework's `authMiddleware` has already projected `userToken`, `userTenant`, `tenantId`, `userTenantId`, `roles`, and `requestId` onto the ALS-resident `RequestContext` by the time any DB helper runs inside an API handler. An `extractAuditContextFromRequestContext(ctx)` adapter (in `packages/db/server/audit.ts`) builds the `AuditContext` object from the framework's `RequestContext` synchronously, before any `await` in the DB helper.
+> - **Consequence — Phases 3 and 4 are largely obsolete:** API route handlers no longer call `extractAuditContext(req, userTenant)` and no longer thread `auditContext` into helper calls. Lifecycle hooks via `runConfigActions` no longer need to propagate `auditContext` either — they run inside the same ALS scope established by the route's middleware chain. The only call sites that still need explicit context are those that originate **outside** a request scope: payment webhooks (Phase 5), background jobs, scheduled tasks. Those use `runWithRequestContext(seededCtx, async () => { ... })` from `@moix197/next-server` to enter a synthetic scope before invoking DB helpers.
+> - **`source` field semantics:** the value is no longer inferred from a `source` parameter on `AuditContext`. Instead, the DB helper inspects `ctx.state.get("audit.source") ?? "api"` (where lifecycle hooks may have set `"hook"` via the existing instrumentation point in `runConfigActions`). Webhook scopes seed `state.set("audit.source", "webhook")` when they call `runWithRequestContext`.
+> - All backend imports (e.g. `UserFacingError` if needed) come from `@moix197/next-server`, not `@moix197/next-ui`.
+
 ## Overview
 
 Build a comprehensive audit/action log system for GDPR compliance with dual interfaces:
@@ -157,6 +165,31 @@ export interface AuditContext {
 **Helper Functions:**
 ```typescript
 import { AuditLog } from "../../apps/base-app/src/data/models/AuditLog.model";
+import { tryGetRequestContext } from "@moix197/next-server";
+
+// Adapter — synchronously derives an AuditContext from the framework's ALS-resident
+// RequestContext. Returns null when called outside any request scope (e.g. raw
+// background work that did not establish a scope via runWithRequestContext).
+//
+// IMPORTANT: callers must invoke this BEFORE the first await; the framework's ALS
+// is no longer active by the time a deferred continuation runs.
+export function getAuditContextFromRequestScope(): AuditContext | null {
+    const ctx = tryGetRequestContext();
+    if (!ctx) return null;
+    const userTenant = ctx.userTenant;
+    if (!userTenant) return null; // unauthenticated / system-tenant scope — caller decides
+    return {
+        userId: userTenant._id?.toString(),
+        userEmail: userTenant.display?.email || userTenant.email,
+        userName: userTenant.display?.name || userTenant.name,
+        tenantId: userTenant.tenantId?._id?.toString() || ctx.tenantId,
+        ipAddress: ctx.req.headers.get("x-forwarded-for") || ctx.req.headers.get("x-real-ip") || "unknown",
+        userAgent: ctx.req.headers.get("user-agent") || "unknown",
+        source: (ctx.state.get("audit.source") as AuditContext["source"]) ?? "api",
+        transactionId: ctx.state.get("audit.transactionId") as string | undefined,
+        isMainOperation: ctx.state.get("audit.isMainOperation") as boolean | undefined,
+    };
+}
 
 // Main logging function (called from database helpers)
 export async function logAuditTrail(params: {
@@ -199,16 +232,18 @@ export async function logAuditTrail(params: {
     }
 }
 
-// Extract audit context from request
-export function extractAuditContext(req: Request, userTenant: any): AuditContext {
+// extractAuditContext(req, userTenant) — DEPRECATED, replaced by getAuditContextFromRequestScope()
+// above. Kept only as a thin adapter for the webhook path (Phase 5), which builds an explicit
+// AuditContext rather than reading from ALS because webhooks have no session.
+export function extractAuditContextForWebhook(subscription: any, req: Request, source: AuditContext["source"] = "webhook"): AuditContext {
     return {
-        userId: userTenant._id.toString(),
-        userEmail: userTenant.display?.email || userTenant.email,
-        userName: userTenant.display?.name || userTenant.name,
-        tenantId: userTenant.tenantId._id.toString(),
-        ipAddress: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown',
-        userAgent: req.headers.get('user-agent') || 'unknown',
-        source: 'api',
+        userId: subscription.userId?.toString() || 'system',
+        userEmail: 'webhook@system',
+        userName: 'System Webhook',
+        tenantId: subscription.tenantId?.toString(),
+        ipAddress: req.headers.get('x-forwarded-for') || 'webhook',
+        userAgent: req.headers.get('user-agent') || 'Webhook',
+        source,
     };
 }
 
@@ -261,51 +296,25 @@ export async function exportUserAuditLogs(
 
 **Location:** `packages/db/server/crud.ts`
 
-**Extend type interfaces:**
-```typescript
-import { AuditContext } from './audit';
-
-interface AddItemToDbProps {
-    category: string;
-    data: any;
-    models: any;
-    modelKey?: string;
-    auditContext?: AuditContext; // ← NEW
-}
-
-interface UpdateItemFromDbProps {
-    id: string | ObjectId;
-    category: string;
-    data: any;
-    models: any;
-    filterValues?: any;
-    modelKey?: string;
-    customUpdateField?: string;
-    auditContext?: AuditContext; // ← NEW
-}
-
-interface DeleteItemFromDbProps {
-    id: string | ObjectId;
-    category: string;
-    models: any;
-    modelKey?: string;
-    auditContext?: AuditContext; // ← NEW
-}
-```
+**No public signature change.** The `AddItemToDbProps` / `UpdateItemFromDbProps` / `DeleteItemFromDbProps` interfaces are unchanged. Audit context is read internally via `getAuditContextFromRequestScope()` from `./audit`. Helpers that should not log (test fixtures, internal seeders, ad-hoc maintenance scripts) simply call from outside any request scope — `tryGetRequestContext()` returns `undefined`, the adapter returns `null`, and no DB write to `auditLogs` occurs. This is the natural state for code paths that do not run inside an API request.
 
 **Modify `addItemToDb()` (Line ~173):**
 ```typescript
+import { getAuditContextFromRequestScope, logAuditTrail } from "./audit";
+
 export async function addItemToDb({
     category,
     data,
     models,
     modelKey,
-    auditContext, // ← NEW
 }: AddItemToDbProps) {
     const actualModelKey = modelKey || category;
+    // Capture audit context SYNCHRONOUSLY before any await — the framework's ALS
+    // may exit before a fire-and-forget continuation runs.
+    const auditContext = getAuditContextFromRequestScope();
+
     const insertItem = await insertDocument(models[actualModelKey], data);
 
-    // ✅ Log audit trail AFTER successful insert
     if (auditContext && insertItem) {
         await logAuditTrail({
             action: 'create',
@@ -330,11 +339,10 @@ export async function updateItemFromDb({
     filterValues = {},
     modelKey,
     customUpdateField,
-    auditContext, // ← NEW
 }: UpdateItemFromDbProps) {
     const actualModelKey = modelKey || category;
+    const auditContext = getAuditContextFromRequestScope();
 
-    // Fetch old document BEFORE update (for change tracking)
     const oldDoc = auditContext
         ? await models[actualModelKey].findById(id).lean()
         : null;
@@ -345,10 +353,8 @@ export async function updateItemFromDb({
         { new: true }
     );
 
-    // ✅ Log audit trail AFTER successful update
     if (auditContext && updatedItem && oldDoc) {
         const { changes, previousValues } = calculateChanges(oldDoc, data);
-
         await logAuditTrail({
             action: 'update',
             category,
@@ -370,25 +376,23 @@ export async function deleteItemFromDb({
     category,
     models,
     modelKey,
-    auditContext, // ← NEW
 }: DeleteItemFromDbProps) {
     const actualModelKey = modelKey || category;
+    const auditContext = getAuditContextFromRequestScope();
 
-    // Fetch item BEFORE deletion (for audit log)
     const itemToDelete = auditContext
         ? await models[actualModelKey].findById(id).lean()
         : null;
 
     const deletedItem = await models[actualModelKey].findByIdAndDelete(id);
 
-    // ✅ Log audit trail AFTER successful delete
     if (auditContext && deletedItem && itemToDelete) {
         await logAuditTrail({
             action: 'delete',
             category,
             itemId: deletedItem._id,
             changes: {},
-            previousValues: itemToDelete, // Store full document as previousValues
+            previousValues: itemToDelete,
             auditContext,
         });
     }
@@ -398,20 +402,25 @@ export async function deleteItemFromDb({
 ```
 
 **Modify `addItemsWithTransaction()` (Line ~201):**
+
 ```typescript
 export async function addItemsWithTransaction({
     operations,
     models,
-    auditContext, // ← NEW (optional, for transaction-level context)
 }: {
     operations: Array<any>;
     models: any;
-    auditContext?: AuditContext;
 }) {
-    // Generate transaction ID for grouping
-    const transactionId = auditContext
+    // Audit context is read by each inner helper from ALS; we only need to
+    // attach a transactionId to the scope so all operations group together.
+    const ctx = tryGetRequestContext();
+    const transactionId = ctx
         ? `txn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
         : undefined;
+    if (ctx && transactionId) {
+        ctx.state.set("audit.transactionId", transactionId);
+        ctx.state.set("audit.isMainOperation", true); // first op only
+    }
 
     const session = await mongoose.startSession();
     session.startTransaction();
@@ -421,33 +430,14 @@ export async function addItemsWithTransaction({
 
         for (let i = 0; i < operations.length; i++) {
             const op = operations[i];
-
-            // Pass audit context with transaction ID
-            const opAuditContext = auditContext ? {
-                ...auditContext,
-                transactionId,
-                isMainOperation: i === 0, // First operation is main
-                source: auditContext.source || 'hook', // Override source for hook operations
-            } : undefined;
+            if (ctx && i > 0) ctx.state.set("audit.isMainOperation", false);
 
             if (op.type === "create") {
-                const result = await addItemToDb({
-                    ...op,
-                    auditContext: opAuditContext,
-                });
-                results.push(result);
+                results.push(await addItemToDb({ ...op, models }));
             } else if (op.type === "update") {
-                const result = await updateItemFromDb({
-                    ...op,
-                    auditContext: opAuditContext,
-                });
-                results.push(result);
+                results.push(await updateItemFromDb({ ...op, models }));
             } else if (op.type === "delete") {
-                const result = await deleteItemFromDb({
-                    ...op,
-                    auditContext: opAuditContext,
-                });
-                results.push(result);
+                results.push(await deleteItemFromDb({ ...op, models }));
             }
         }
 
@@ -458,187 +448,116 @@ export async function addItemsWithTransaction({
         throw error;
     } finally {
         session.endSession();
+        if (ctx && transactionId) {
+            ctx.state.delete("audit.transactionId");
+            ctx.state.delete("audit.isMainOperation");
+        }
     }
 }
 ```
 
-### Phase 3: API Route Integration (Pass Audit Context)
+### Phase 3: API Route Integration (Pass Audit Context) — **OBSOLETE**
 
-**Location:** `apps/base-app/src/app/api/create/route.ts`
+**No route file is modified by this plan.** API routes already enter the framework's ALS scope via `customApiHandler` when `routeConfig.auth` is set (per `API_MIDDLEWARE_FRAMEWORK.md` Phases 5–8). `authMiddleware`'s `before` hook projects `userToken`, `userTenant`, `tenantId`, `userTenantId` onto `ctx`. The DB helpers' internal `getAuditContextFromRequestScope()` call reads from that same `ctx` synchronously before each DB operation. No explicit `extractAuditContext` import, no thread-through, no per-route diff.
 
-**Extract and pass audit context:**
+**Routes that intentionally have no auth and no audit context** (e.g. `/api/global/data`, exempt per `API_MIDDLEWARE_FRAMEWORK.md` Phase 7) will produce no audit log entries — `tryGetRequestContext()` returns `undefined` outside the framework scope, and even when a scope is entered without `authMiddleware`, the adapter returns `null` because `ctx.userTenant` is absent. This is the correct behavior — anonymous catalog reads do not warrant audit records.
+
+### Phase 4: Lifecycle Hook Integration (Propagate Context) — **MOSTLY OBSOLETE**
+
+**`runConfigActions` does NOT receive an `auditContext` parameter.** Lifecycle hooks run synchronously inside the API route's existing ALS scope; the same `getAuditContextFromRequestScope()` adapter reads the same `ctx` from the same store. No propagation needed.
+
+**The one small change to `runConfigActions`** (in `packages/server-helpers/addValuesFromConfig.ts`): before invoking `cb`/`transactionCb` for `newItem`/`updateItem` hooks, set `ctx.state.set("audit.source", "hook")` on the active `RequestContext` (read via `tryGetRequestContext()`); restore the previous value (or delete the key) when the hook completes. This is the single mechanism by which the `source` field on the eventual audit record gets the value `"hook"` instead of the default `"api"`.
+
 ```typescript
-import { extractAuditContext } from "@moix197/db/server/audit";
+// Inside runConfigActions, around the newItem/updateItem dispatch:
+import { tryGetRequestContext } from "@moix197/next-server";
 
-// After authentication (Line ~50)
-const { userToken, userTenant } = await requireUserWithRole({ ... });
-
-// Extract audit context from request
-const auditContext = extractAuditContext(req, userTenant);
-
-// Pass to beforeNew hooks (Line ~90)
-const beforeNewResult = await runConfigActions({
-    config: categoryConfig?.beforeNew,
-    // ... other params
-    auditContext, // ← NEW
-});
-
-// Pass to transaction callback (Line ~208)
-transactionCb: (operations) =>
-    addItemsWithTransaction({
-        operations,
-        models: basicModels,
-        auditContext, // ← NEW
-    })
-```
-
-**Location:** `apps/base-app/src/app/api/update/route.ts`
-
-**Extract and pass audit context:**
-```typescript
-import { extractAuditContext } from "@moix197/db/server/audit";
-
-// After authentication (Line ~50)
-const { userToken, userTenant } = await requireUserWithRole({ ... });
-
-// Extract audit context
-const auditContext = extractAuditContext(req, userTenant);
-
-// Pass to main update (Line ~140)
-const updatedItem = await updateItemFromDb({
-    id: body.itemId,
-    category: body.category,
-    data: validatedValues,
-    models: basicModels,
-    modelKey: categoryConfig?.data?.model,
-    auditContext, // ← NEW
-});
-
-// Pass to afterUpdate hooks (Line ~150)
-await runConfigActions({
-    config: categoryConfig?.afterUpdate,
-    // ... other params
-    auditContext, // ← NEW
-});
-```
-
-**Location:** `apps/base-app/src/app/api/delete/route.ts`
-
-**Extract and pass audit context:**
-```typescript
-import { extractAuditContext } from "@moix197/db/server/audit";
-
-// After authentication (Line ~40)
-const { userToken, userTenant } = await requireUserWithRole({ ... });
-
-// Extract audit context
-const auditContext = extractAuditContext(req, userTenant);
-
-// Pass to transaction (Line ~90)
-const results = await addItemsWithTransaction({
-    operations: [
-        { type: "delete", id: body.itemId, category: body.category },
-        ...afterDeleteOperations
-    ],
-    models: basicModels,
-    auditContext, // ← NEW
-});
-```
-
-### Phase 4: Lifecycle Hook Integration (Propagate Context)
-
-**Location:** `packages/server-helpers/addValuesFromConfig.ts`
-
-**Extend `runConfigActions` options:**
-```typescript
-export async function runConfigActions(options: {
-    config: any[];
-    insertedItem?: any;
-    userContext?: any;
-    models?: any;
-    cb?: Function;
-    transactionCb?: Function;
-    // ... other params
-    auditContext?: AuditContext; // ← NEW
-}) {
-    const { auditContext, ... } = options;
-
-    // When executing newItem hooks (Line ~500)
-    if (modType?.type === "newItem") {
-        const result = await cb({
-            category: modType.category,
-            data: finalData,
-            models,
-            auditContext: auditContext ? {
-                ...auditContext,
-                source: 'hook', // Mark as hook-created
-            } : undefined,
-        });
-    }
-
-    // When executing updateItem hooks (Line ~550)
-    if (modType?.type === "updateItem") {
-        const result = await cb({
-            id: filterValue,
-            category: modType.category,
-            data: updateData,
-            models,
-            auditContext: auditContext ? {
-                ...auditContext,
-                source: 'hook',
-            } : undefined,
-        });
-    }
-
-    // For transactions (Line ~600)
-    if (transactionCb && dbOperations.length > 0) {
-        const results = await transactionCb(dbOperations, auditContext);
+const ctx = tryGetRequestContext();
+const previousSource = ctx?.state.get("audit.source");
+if (ctx) ctx.state.set("audit.source", "hook");
+try {
+    // existing cb / transactionCb invocation, unchanged
+    const result = await cb({ category, data, models });
+    return { resultValues: result }; // matches the existing runConfigActions hook return shape
+} finally {
+    if (ctx) {
+        if (previousSource === undefined) ctx.state.delete("audit.source");
+        else ctx.state.set("audit.source", previousSource);
     }
 }
 ```
+
+The hook callers themselves remain unchanged — the source override is invisible to them. The DB helper picks up `"hook"` automatically.
 
 ### Phase 5: Webhook Event Logging
 
 **Location:** `apps/base-app/src/app/api/webhooks/paypal/route.ts`
 
-**Use system audit context for webhooks:**
+Webhooks are auth-exempt and do not naturally have a `ctx.userTenant`. To produce audit records for webhook-driven DB writes, the handler enters a synthetic request scope via `runWithRequestContext` from `@moix197/next-server` and seeds it with a webhook-style identity.
+
 ```typescript
-// After processing webhook event
-const webhookAuditContext: AuditContext = {
-    userId: subscription.userId?.toString() || 'system',
-    userEmail: 'paypal-webhook@system',
-    userName: 'PayPal Webhook',
-    tenantId: subscription.tenantId.toString(),
-    ipAddress: req.headers.get('x-forwarded-for') || 'paypal',
-    userAgent: 'PayPal-Webhook-Service',
-    source: 'webhook',
+import { runWithRequestContext, tryGetRequestContext } from "@moix197/next-server";
+
+// Inside the webhook handler, after verifying the signature and parsing the event:
+const seededCtx = {
+    requestId: crypto.randomUUID(),
+    method: req.method.toUpperCase(), // mirror buildInitialContext's normalization
+    req,
+    body: webhookPayload,
+    searchParams: new URL(req.url).searchParams,
+    startedAt: Date.now(),
+    state: new Map<string, unknown>([
+        ["audit.source", "webhook"],
+        // Synthetic userTenant below — the DB helper's audit adapter expects userTenant
+        // to derive userId/userEmail/userName/tenantId. We construct a minimal shape
+        // sufficient for the adapter to read; downstream the audit record carries
+        // "webhook" in its source field so consumers can distinguish it.
+    ]),
+    // userTenant constructed inline:
+    userTenant: {
+        _id: subscription.userId ?? "system",
+        email: "paypal-webhook@system",
+        name: "PayPal Webhook",
+        tenantId: { _id: subscription.tenantId },
+    },
+    tenantId: subscription.tenantId?.toString(),
+    userTenantId: subscription.userId?.toString(),
 };
 
-// Update subscription with audit context
-await updateItemFromDb({
-    id: subscription._id,
-    category: 'subscriptions',
-    data: updatedData,
-    models: basicModels,
-    auditContext: webhookAuditContext, // ← Track webhook changes
+await runWithRequestContext(seededCtx as any, async () => {
+    // All DB helpers called inside this scope pick up the seeded ctx via the
+    // existing audit adapter — no new arg, no per-call wiring.
+    await updateItemFromDb({
+        id: subscription._id,
+        category: 'subscriptions',
+        data: updatedData,
+        models: basicModels,
+    });
 });
 ```
+
+The `extractAuditContextForWebhook` helper from Phase 1 is the convenience constructor for the synthetic `userTenant`/`tenantId` shape — webhook handlers call it to build the seed object, then pass it into `runWithRequestContext`.
 
 ### Phase 6: GDPR-Specific Features
 
 **Location:** `apps/base-app/src/app/api/gdpr/export-user-data/route.ts`
 
-**New endpoint for GDPR data export:**
+**New endpoint for GDPR data export** — uses `routeConfig.auth` per the API middleware framework. Auth and audit context come from the chain; the handler reads them via `getRequestContext()`.
+
 ```typescript
+// routeConfig (passed to customApiHandler)
+{
+    auth: {
+        action: "read",
+        systemRoles: ["owner", "user"],
+        requiredPermissions: ["gdpr:read"], // gate the export behind an explicit RBAC permission
+    },
+}
+
+// Handler
 export async function POST(req: Request) {
-    // Authenticate user
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: [],
-        models: basicModels,
-        secret: process.env.NEXTAUTH_SECRET!
-    });
+    const ctx = getRequestContext();
+    const { userToken, userTenant } = ctx;
 
     // Export all user data + audit logs
     const auditLogs = await exportUserAuditLogs(
@@ -646,7 +565,6 @@ export async function POST(req: Request) {
         userTenant.tenantId._id
     );
 
-    // Also export all data created by user
     const userData = await exportUserCreatedData(userToken.id);
 
     return Response.json({
@@ -658,26 +576,27 @@ export async function POST(req: Request) {
 
 **Location:** `apps/base-app/src/app/api/gdpr/delete-user-data/route.ts`
 
-**New endpoint for GDPR right to erasure:**
-```typescript
-export async function POST(req: Request) {
-    // Authenticate and confirm deletion
-    // ...
+**New endpoint for GDPR right to erasure** — same `routeConfig.auth` pattern. The pre-deletion audit record is written by calling `logAuditTrail` directly with an `AuditContext` built from `getRequestContext()` via the same `getAuditContextFromRequestScope()` adapter used by the DB helpers — this guarantees the GDPR audit record is shaped identically to every other audit record.
 
-    // Log before deletion (retained separately)
-    await logAuditTrail({
-        action: 'delete',
-        category: 'gdpr',
-        itemId: userToken.id,
-        changes: {},
-        auditContext: {
-            userId: userTenant._id,
-            userEmail: userTenant.email,
-            userName: userTenant.name,
-            tenantId: userTenant.tenantId._id,
-            source: 'api',
-        }
-    });
+```typescript
+import { getAuditContextFromRequestScope, logAuditTrail } from "@moix197/db/server/audit";
+
+export async function POST(req: Request) {
+    // Auth handled by routeConfig.auth + authMiddleware
+    const ctx = getRequestContext();
+    const { userToken, userTenant } = ctx;
+
+    // Log before deletion (the audit record will outlive the deleted user)
+    const auditContext = getAuditContextFromRequestScope();
+    if (auditContext) {
+        await logAuditTrail({
+            action: 'delete',
+            category: 'gdpr',
+            itemId: userToken.id,
+            changes: {},
+            auditContext,
+        });
+    }
 
     // Execute deletion
     await deleteUserData(userToken.id);
@@ -822,12 +741,12 @@ export async function GET(req: Request) {
 7. `apps/base-app/src/app/api/cron/audit-log-cleanup/route.ts` - Retention cleanup job
 
 **Modify (Existing Files):**
-1. `packages/db/server/crud.ts` - Inject audit logging into `addItemToDb`, `updateItemFromDb`, `deleteItemFromDb`, `addItemsWithTransaction`
-2. `packages/server-helpers/addValuesFromConfig.ts` - Pass `auditContext` through `runConfigActions`
-3. `apps/base-app/src/app/api/create/route.ts` - Extract and pass audit context to helpers
-4. `apps/base-app/src/app/api/update/route.ts` - Extract and pass audit context to helpers
-5. `apps/base-app/src/app/api/delete/route.ts` - Extract and pass audit context to helpers
-6. `apps/base-app/src/app/api/webhooks/paypal/route.ts` - Add webhook audit context
+1. `packages/db/server/crud.ts` - Inject audit logging into `addItemToDb`, `updateItemFromDb`, `deleteItemFromDb`, `addItemsWithTransaction`. Each helper reads `getAuditContextFromRequestScope()` internally; no signature change.
+2. `packages/server-helpers/addValuesFromConfig.ts` - Around `newItem`/`updateItem` hook dispatch, set `ctx.state.set("audit.source", "hook")` on the active `RequestContext` (via `tryGetRequestContext()`) and restore it after the hook returns. No `auditContext` parameter added.
+3. ~~`apps/base-app/src/app/api/create/route.ts`~~ — **no edit needed** (DB helpers read context from the framework's ALS).
+4. ~~`apps/base-app/src/app/api/update/route.ts`~~ — **no edit needed.**
+5. ~~`apps/base-app/src/app/api/delete/route.ts`~~ — **no edit needed.**
+6. `apps/base-app/src/app/api/webhooks/paypal/route.ts` - Wrap DB-helper invocations inside `runWithRequestContext(seededCtx, ...)` from `@moix197/next-server` with `audit.source = "webhook"` on `state`. See Phase 5.
 7. `apps/base-app/src/data/models/models.ts` - Register AuditLog model
 
 ### Step-by-Step Execution
@@ -839,34 +758,25 @@ export async function GET(req: Request) {
 
 **Phase 2: Database Helper Integration (Single Injection Point)**
 4. Modify `packages/db/server/crud.ts`:
-   - Add `auditContext` parameter to `AddItemToDbProps`, `UpdateItemFromDbProps`, `DeleteItemFromDbProps`
-   - Inject `logAuditTrail()` call in `addItemToDb()`, `updateItemFromDb()`, `deleteItemFromDb()`
-   - Add transaction support in `addItemsWithTransaction()`
+   - **No public signature change.** Each helper reads `getAuditContextFromRequestScope()` from `./audit` synchronously before any await
+   - Inject `logAuditTrail()` call in `addItemToDb()`, `updateItemFromDb()`, `deleteItemFromDb()` when adapter returns non-null
+   - In `addItemsWithTransaction()`, attach `transactionId` and `isMainOperation` to the active `ctx.state` so each inner operation's audit record carries the grouping fields
 
 **Phase 3: Lifecycle Hook Integration (Propagate Context)**
 5. Modify `packages/server-helpers/addValuesFromConfig.ts`:
-   - Add `auditContext` to `runConfigActions` options
-   - Pass context to `cb()` calls for `newItem` and `updateItem` hooks
-   - Pass context to `transactionCb()` for batch operations
+   - Around `newItem`/`updateItem` hook dispatch, set `ctx.state.set("audit.source", "hook")` on the active `RequestContext`; restore the previous value in `finally`
+   - **No `auditContext` parameter, no `cb`/`transactionCb` signature change**
 
-**Phase 4: API Route Integration (Extract Context)**
-6. Modify `apps/base-app/src/app/api/create/route.ts`:
-   - Import `extractAuditContext`
-   - Extract context after authentication
-   - Pass to `runConfigActions` and `addItemsWithTransaction`
-
-7. Modify `apps/base-app/src/app/api/update/route.ts`:
-   - Extract audit context
-   - Pass to `updateItemFromDb` and `runConfigActions`
-
-8. Modify `apps/base-app/src/app/api/delete/route.ts`:
-   - Extract audit context
-   - Pass to `addItemsWithTransaction`
+**Phase 4: API Route Integration (Extract Context) — OBSOLETE**
+6. ~~Modify `apps/base-app/src/app/api/create/route.ts`~~ — **skipped.** DB helpers already see the route's ALS scope (established by the framework's auth middleware in `API_MIDDLEWARE_FRAMEWORK.md` Phases 5–8).
+7. ~~Modify `apps/base-app/src/app/api/update/route.ts`~~ — **skipped.**
+8. ~~Modify `apps/base-app/src/app/api/delete/route.ts`~~ — **skipped.**
 
 **Phase 5: Webhook Integration (System Actions)**
 9. Modify `apps/base-app/src/app/api/webhooks/paypal/route.ts`:
-   - Create webhook-specific audit context
-   - Pass to database operations
+   - Build a synthetic `RequestContext` via `extractAuditContextForWebhook(subscription, req)` + minimal `state`/`userTenant`/`tenantId` fields
+   - Wrap DB-helper calls inside `runWithRequestContext(seededCtx, async () => { /* ... */ })` from `@moix197/next-server`
+   - `audit.source` on the resulting record is `"webhook"` (set on `state` during scope seeding)
 
 **Phase 6: UI & Access (User Interface)**
 10. Create `apps/base-app/src/data/config/admin/auditLogs.ts` - Admin audit log view

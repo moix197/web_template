@@ -4,6 +4,12 @@
 **Branch:** `feat/rate-limit-package`
 **Status:** not started
 
+> **Framework alignment (added 2026-05-21, via `API_MIDDLEWARE_FRAMEWORK.md` Phase 9):**
+> This plan was written before the API middleware framework landed. The coupling point and import paths have moved:
+> 1. **Coupling point** — Rate limiting attaches to `customApiHandler` via `routeConfig.rateLimit`, not as a second-arg option on `apiHandler`. The implementation is a `MiddlewareModule<RateLimitPolicy>` whose `before` hook calls `rateLimit(req, cfg)` and throws `RateLimitError` on limit hit. The error propagates to the framework's outer catch via the chain runner's error pass, which builds the 429 envelope. `apiHandler` itself is **not modified** by this plan.
+> 2. **`UserFacingError` import** — sourced from `@moix197/next-server` (carved out of `@moix197/next-ui` in `API_MIDDLEWARE_FRAMEWORK.md` Phase 1). The `RateLimitError` subclass imports from `@moix197/next-server`, never from `@moix197/next-ui`.
+> 3. **Response envelope + headers** — the framework's outer catch (`composeMiddleware` in `packages/next-server/src/middleware/compose.ts`) needs a small extension to honor `err.headers` on `RateLimitError` and propagate them onto the 429 response. This is the single framework-side touchpoint added by this plan.
+
 ---
 
 ## Context
@@ -16,7 +22,7 @@ The platform's CLAUDE.md principle is explicit: shared packages are the primary 
 - `search_helpers "rate limit"` → 0 results
 - `search_helpers "throttle"` → 0 results
 - Repo-wide grep for `rateLimit`, `throttle`, `429`, `X-RateLimit`, `Retry-After` → 0 production hits
-- `UserFacingError` confirmed at `packages/next-ui/src/api/handlers/UserFacingError.ts:1` and exported from `packages/next-ui/index.ts:4` — safe to subclass
+- `UserFacingError` confirmed at `packages/next-server/src/api/handlers/UserFacingError.ts` and exported from `packages/next-server/index.ts` (moved from `next-ui` in `API_MIDDLEWARE_FRAMEWORK.md` Phase 1) — safe to subclass
 - Lua atomic counter precedent: `packages/queue/src/tenantFairness.ts` (`ACQUIRE_SLOT_LUA` uses `GET`+`INCR`+`EXPIRE`) — mirror this pattern
 
 No status enums from `packages/helpers/src/types/statusTypes.ts` are needed. No new Mongo model, config category, or RBAC entry is required — `validate_config` is N/A for this plan.
@@ -94,16 +100,16 @@ New shared package inserted into the request path. Bad defaults or a latent Redi
 - `observe: true` default (recommended for the first week after a route enables rate-limiting) logs would-be rejections without returning 429. Phase 7's adoption guidance requires every route owner to flip `observe: false` in a follow-up PR after validation
 - Kill switch via `RATE_LIMIT_ENABLED=false` env var short-circuits before any store access
 - In-process fallback fails **open** (not closed) — if Redis and the fallback both misbehave, requests pass through rather than being denied
-- `apiHandler` extension is backward-compatible (optional second arg, existing 29 routes untouched)
+- Framework integration is purely additive — the `rateLimitMiddleware` module only fires when `routeConfig.rateLimit` is set; the existing 29 routes that opt out are untouched
 - Health check result is cached with a 5-second TTL; only one request per 5s pays the `PING` round-trip, and EVAL failures fall back inline without a second round-trip
 
 ---
 
 ## Dependencies & Risks
 
+- **`API_MIDDLEWARE_FRAMEWORK.md` is a prerequisite** (Phases 1–8). The framework provides `customApiHandler` as the middleware mount point, `RouteConfig` (which reserves `rateLimit?: unknown` as a loosely-typed slot — this plan's Phase 4 narrows it to `RateLimitPolicy` in `packages/next-server/src/middleware/types.ts`), `composeMiddleware` (which runs `before`/`after`/`error` hooks and builds the error envelope), and the `UserFacingError`/`resolveErrorStatus` primitives at their new home in `@moix197/next-server`. This plan does not modify `apiHandler` or `customApiHandler` beyond wiring `rateLimitMiddleware` into `buildExtraModules` (mirrors `authMiddleware`).
 - `@moix197/queue` must export `getRedisConnection` and `isRedisHealthy` from `queue/server` — confirmed in `packages/queue/server.ts`; no change needed
-- `@moix197/next-ui` exports `UserFacingError` from its root barrel — confirmed at `packages/next-ui/index.ts:4`; safe to subclass
-- `apiHandler` signature change (optional second arg) is a monorepo-internal surface extension; backward-compatible (no required field added)
+- `@moix197/next-server` exports `UserFacingError` from its root barrel — verified post-Phase-1 of the framework; safe to subclass
 - `@moix197/observability` is in parallel development (`plans/OBSERVABILITY_PLAN.md`) — Phase 6 of this plan integrates with it softly via dynamic import. The stderr fallback is introduced in Phase 2, so every phase is independently functional even if observability never lands
 - Lua script atomicity requires Redis ≥ 2.6 (already met by BullMQ requirement). Lua `EVAL` is used in the same way as `packages/queue/src/tenantFairness.ts`
 - In multi-instance deployments, the in-process `Map`-based fallback is **per-instance only** — limits are not globally enforced when Redis is unavailable. Documented in README as degraded mode
@@ -147,7 +153,7 @@ Use the `git-wt` skill to create the worktree.
 
 | Action | File | What changes |
 |---|---|---|
-| create | `packages/rate-limit/package.json` | Name `@moix197/rate-limit`, `type: "module"`, dual exports (`.` → `./src/index.ts`, `./server` → `./src/server.ts`), `peerDependencies`: `@moix197/queue`, `@moix197/helpers`, `@moix197/next-ui`; `peerDependenciesMeta`: `@moix197/observability: { optional: true }`; dev deps: `vitest`, `typescript` |
+| create | `packages/rate-limit/package.json` | Name `@moix197/rate-limit`, `type: "module"`, dual exports (`.` → `./src/index.ts`, `./server` → `./src/server.ts`), `peerDependencies`: `@moix197/queue`, `@moix197/helpers`, `@moix197/next-server` (for `UserFacingError` and the `MiddlewareModule`/`RouteConfig` types); `peerDependenciesMeta`: `@moix197/observability: { optional: true }`; dev deps: `vitest`, `typescript` |
 | create | `packages/rate-limit/tsconfig.json` | Extends root base tsconfig; `composite: true`; includes `src/**/*` |
 | create | `packages/rate-limit/src/index.ts` | Client-safe barrel — exports ONLY types and `composeKey` (pure, no Node builtins) |
 | create | `packages/rate-limit/src/server.ts` | Backend barrel — re-exports all types + `rateLimit`, `rateLimitWebhook`, `extractIp`, `createRedisStore`, `createMemoryStore`, `RateLimitError` |
@@ -167,17 +173,17 @@ Use the `git-wt` skill to create the worktree.
 | create | `packages/rate-limit/src/__tests__/composeKey.test.ts` | Tests: happy-path format, `:` in parts is encoded, null bytes stripped, empty parts replaced with `_`, two distinct inputs cannot produce the same key |
 | edit | `vitest.workspace.ts` | Add `packages/rate-limit` to the workspace array |
 | edit | `apps/base-app/tsconfig.json` | Add `"@moix197/rate-limit": ["../../packages/rate-limit/src"]` to `paths` |
-| edit | `plans/OBSERVABILITY_PLAN.md` | Remove in-process counter prose (~lines 305, 317, 328, 468); rewrite `/api/analytics/track` rate-limit sentence to call `rateLimit(req, { strategy: "fixed-window", limit: 200, windowMs: 60_000, keyBy: ["userTenantId"] })` from `@moix197/rate-limit/server`; add cross-reference "See plans/RATE_LIMIT_PACKAGE.md" |
+| ~~edit~~ | ~~`plans/OBSERVABILITY_PLAN.md`~~ | **Already aligned via `API_MIDDLEWARE_FRAMEWORK.md` Phase 9** — that phase rewrote OBSERVABILITY_PLAN's `/api/analytics/track` to use `routeConfig.rateLimit: { strategy: "fixed-window", limit: 200, windowMs: 60_000, keyBy: ["userTenantId"] }`. No edit needed in this phase. |
 
 **Steps:**
 - [ ] Before writing any code, call `mcp.search_helpers "key"` and `mcp.search_helpers "slug"` to confirm no existing key-composition helper exists in `@moix197/helpers` that `composeKey` should reuse
-- [ ] Confirm `UserFacingError` import path: `import { UserFacingError } from "@moix197/next-ui"` — verified present at `packages/next-ui/index.ts:4`
+- [ ] Confirm `UserFacingError` import path: `import { UserFacingError } from "@moix197/next-server"` — verified present at `packages/next-server/index.ts` (moved from `next-ui` in `API_MIDDLEWARE_FRAMEWORK.md` Phase 1)
 - [ ] Create directory tree and stub files
 - [ ] Implement `composeKey.ts` in full — keep under 30 lines, extract `sanitizePart(part: string): string` helper for the `:` / null-byte / empty handling
 - [ ] Implement `logger.ts` with the stderr fallback path (dynamic observability import is deferred to Phase 6 but the structure must support swapping)
 - [ ] Write `composeKey.test.ts` with all sanitization cases covered
 - [ ] Register package in `vitest.workspace.ts` and add path alias in `apps/base-app/tsconfig.json`
-- [ ] Edit `plans/OBSERVABILITY_PLAN.md` to remove the four in-process rate-limit references and add the cross-reference line
+- [ ] ~~Edit `plans/OBSERVABILITY_PLAN.md`~~ — skipped; already aligned by `API_MIDDLEWARE_FRAMEWORK.md` Phase 9
 - [ ] Scaffold `packages/rate-limit/README.md` with placeholder section headers — filled incrementally through Phases 2–8
 
 **Verification:**
@@ -267,7 +273,7 @@ Use the `git-wt` skill to create the worktree.
 
 ### Phase 3: Sliding-window and token-bucket strategies + tests
 
-**Risk:** Low-Medium. More complex window math than fixed-window, but fully contained within their own modules. Independent of Phase 4 — can ship before or after the `apiHandler` integration.
+**Risk:** Low-Medium. More complex window math than fixed-window, but fully contained within their own modules. Independent of Phase 4 — can ship before or after the framework integration.
 
 **Ordering note:** Phase 4 depends only on Phase 2's `rateLimit()` entry point and `fixedWindow` strategy. Phase 3 can land before or after Phase 4 without conflict.
 
@@ -316,62 +322,64 @@ Use the `git-wt` skill to create the worktree.
 
 ---
 
-### Phase 4: Extend `apiHandler` + `customApiHandler` with optional `rateLimit` option
+### Phase 4: `rateLimitMiddleware` module + `composeMiddleware` header pass-through
 
-**Risk:** High relative to this plan. `apiHandler` is on every route's critical path. A regression here breaks all endpoints.
+**Risk:** Medium. The framework's `composeMiddleware` is on every routed route's critical path. The header-pass-through extension must preserve the existing error-envelope invariant for non-`RateLimitError` throws.
 
 **Dependency:** Requires Phase 2 complete (`rateLimit()` entry + `fixedWindow` + `RateLimitError`). Does NOT require Phase 3.
 
 **Success criteria:**
-- `apiHandler(handlers)` still works identically (no second arg, zero behavior change)
-- `apiHandler(handlers, { rateLimit: policy })` calls `rateLimit(req, policy)` before handler dispatch; on limit hit, returns 429 with correct headers and `{ err: true, message }` body
-- `customApiHandler` forwards the same options object through to `apiHandler`
-- `apiHandler` catches `RateLimitError` specifically, reads `err.headers`, merges into `NextResponse`; **non-`RateLimitError` errors are re-thrown unchanged** so existing error handling (`resolveErrorStatus` → `{ err: true, message }`) is preserved untouched
-- `pnpm build --filter @moix197/next-ui` and `pnpm build --filter base-app` both exit 0
+- Routes that do not set `routeConfig.rateLimit` still work identically (zero behavior change — the module is opt-in like every other framework module)
+- Routes with `routeConfig.rateLimit: policy` call `rateLimit(req, policy)` from the module's `before` hook; on limit hit, the runner's error pass propagates `RateLimitError` to `composeMiddleware`'s outer catch, which returns 429 with correct headers and `{ err: true, message }` body
+- `composeMiddleware`'s outer catch reads `err.headers` when `err instanceof RateLimitError` and merges them into the 429 envelope alongside the existing `X-Request-Id` stamp; **non-`RateLimitError` errors flow through `resolveErrorStatus` exactly as today** — no change to the existing envelope path
+- `pnpm build --filter @moix197/next-server` and `pnpm build --filter base-app` both exit 0
 
-**Commit message:** `feat(rate-limit): extend apiHandler with optional rate-limit option and header pass-through`
+**Commit message:** `feat(rate-limit): add rateLimitMiddleware module and header pass-through in composeMiddleware`
 
 **File changes:**
 
 | Action | File | What changes |
 |---|---|---|
-| edit | `packages/next-ui/src/api/handlers/handler.ts` | Add optional second param `options?: ApiHandlerOptions`. Before handler dispatch, if `options?.rateLimit`, call `await rateLimit(req, options.rateLimit)` inside a try/catch. In catch: `if (err instanceof RateLimitError)` → return `NextResponse.json({ err: true, message: err.message }, { status: 429, headers: err.headers })`; `else throw err` (re-throw preserves the existing error-handling invariant) |
-| create | `packages/next-ui/src/api/handlers/types.ts` | `ApiHandlerOptions = { rateLimit?: RateLimitPolicy }`. Imports `RateLimitPolicy` from `@moix197/rate-limit` (client-safe barrel — the type has zero runtime Redis dependency) |
-| edit | `packages/next-ui/index.ts` | Export `ApiHandlerOptions` from the root barrel |
-| edit | `apps/base-app/src/lib/customApiHandler.ts` | Add optional second param; forward `options` to inner `apiHandler(handlers, options)` call; no logic change beyond threading |
-| create | `packages/next-ui/src/__tests__/handler.rateLimit.test.ts` | Tests: no options → existing behavior unchanged (baseline regression guard); `rateLimit` option → `rateLimit()` called before handler dispatch; over-limit → 429 returned with all 4 headers; under limit → handler called normally; `observe: true` → handler called (no 429); non-`RateLimitError` thrown inside the rate-limit check path → re-thrown to existing error handler (status not forced to 429) |
-| edit | `packages/next-ui/README.md` | Document `apiHandler(handlers, options?)` second-arg extension |
+| create | `packages/rate-limit/src/middleware/rateLimitMiddleware.ts` | `MiddlewareModule<RateLimitPolicy>` named `"rateLimit"`. `before(ctx, cfg)`: `await rateLimit(ctx.req, cfg)` — throws `RateLimitError` on limit hit, which propagates naturally to the chain's error pass. No `after` or `error` hook needed (the throw is the signal; no cleanup). |
+| edit | `packages/rate-limit/src/server.ts` | Re-export `rateLimitMiddleware` |
+| edit | `packages/next-server/src/middleware/compose.ts` | Extend the outer catch in `composeMiddleware` so that when the chain's error pass produces a `UserFacingError` subclass with a `headers` field (i.e. `RateLimitError`), those headers are merged onto the response built from `resolveErrorStatus`. Implementation: after building the envelope, if `caughtErr instanceof UserFacingError && (caughtErr as any).headers` is a `Headers` or plain object, copy entries onto the response headers. **`resolveErrorStatus` itself is not changed** — only `composeMiddleware`'s envelope-builder honors the new field. |
+| edit | `packages/next-server/index.ts` | No new export needed for the headers extension (it's internal to compose), but verify `UserFacingError` is exported (already is post-Phase-1 of the framework) |
+| edit | `apps/base-app/src/lib/customApiHandler.ts` | `buildExtraModules`: when `routeConfig?.rateLimit` is present, append `rateLimitMiddleware` to the extra modules array (mirrors the existing `authMiddleware` wiring pattern). No new public signature — the route's `rateLimit` policy is read off `routeConfig` and forwarded as the module's `cfg`. |
+| create | `packages/rate-limit/src/__tests__/rateLimitMiddleware.test.ts` | Tests: under limit → `before` returns, chain continues; over limit → `before` throws `RateLimitError` with 4 headers; `observe: true` → no throw, logger called; works when `cfg.deps?` injected (DI for store/clock/logger). |
+| create | `packages/next-server/src/__tests__/middleware.compose.rateLimit.test.ts` | Integration test on the framework side: (1) a chain with a `rateLimit` module that throws `RateLimitError` produces a 429 response with `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`, AND `X-Request-Id` headers (proves the framework's existing `X-Request-Id` stamp coexists with the new rate-limit headers); (2) a `UserFacingError` (no `headers` field) thrown from the same chain produces the standard envelope without any rate-limit headers (proves zero-impact on the non-rate-limit error path); (3) **adversarial case**: a `UserFacingError`-subclass throw whose `headers` map deliberately includes a stray `X-Request-Id` entry — assert the framework's stamped request id survives unchanged (locks the merge-order invariant against future header additions). |
+| edit | `packages/next-server/README.md` | Document the `composeMiddleware` envelope's optional `err.headers` honoring; cross-reference `RATE_LIMIT_PACKAGE.md` as the canonical caller-side example |
 
 **Steps:**
-- [ ] Read `packages/next-ui/src/api/handlers/handler.ts` lines 14–42 in full before editing
-- [ ] Read `apps/base-app/src/lib/customApiHandler.ts` lines 33–63 before editing
-- [ ] Create `types.ts` in the handlers directory
-- [ ] Edit `handler.ts`: `rateLimit()` call is the first await after request/method validation, before any handler dispatch. Wrap in try/catch that branches on `instanceof RateLimitError` and re-throws everything else — include an inline comment stating "preserves existing error-handling invariant: non-RateLimitError bubbles to the outer catch"
-- [ ] Build 429 response: `NextResponse.json({ err: true, message: err.message }, { status: 429, headers: err.headers })` — do NOT route through `resolveErrorStatus` for this path (headers would be lost)
-- [ ] Edit `customApiHandler.ts` — thread the optional second param
-- [ ] Write test file with `vi.mock("@moix197/rate-limit/server", ...)` to inject a fake `rateLimit` function
-- [ ] Run `pnpm build --filter @moix197/next-ui` and `pnpm build --filter base-app`
-- [ ] Update `packages/next-ui/README.md` API section
+- [ ] Read `packages/next-server/src/middleware/compose.ts` end-to-end before editing — confirm where the outer catch builds the envelope from `resolveErrorStatus`
+- [ ] Read `apps/base-app/src/lib/customApiHandler.ts` `buildExtraModules` and `withAuthDefaults` to mirror the same pattern for rate-limit
+- [ ] Implement `rateLimitMiddleware.ts` — body ≤ 10 lines (`before` is a one-liner `await rateLimit(ctx.req, cfg)`)
+- [ ] Implement the header-merge in `composeMiddleware`'s outer catch. Defensive read: `const headers = (caughtErr as any).headers; if (headers instanceof Headers) { for (const [k, v] of headers) response.headers.set(k, v); } else if (headers && typeof headers === "object") { for (const k of Object.keys(headers)) response.headers.set(k, String((headers as any)[k])); }`. **Place this BEFORE the existing `X-Request-Id` stamp**, so the framework's request id is the LAST header written and cannot be overwritten by a future `RateLimitError.headers` entry that accidentally includes `X-Request-Id`. The current rate-limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`) do not collide today, but the ordering encodes the invariant for future header additions. (`Headers.set` semantics — later calls overwrite earlier ones — so the LAST writer wins.)
+- [ ] Edit `customApiHandler.ts` — thread `rateLimitMiddleware` into `buildExtraModules`
+- [ ] Write the framework-side integration test (`middleware.compose.rateLimit.test.ts`) to lock the header-merge behavior in place
+- [ ] Write the package-side module test (`rateLimitMiddleware.test.ts`)
+- [ ] Run `pnpm build --filter @moix197/next-server` and `pnpm build --filter base-app`
+- [ ] Update `packages/next-server/README.md`
 
 **Edge cases addressed:**
-- Backward compatibility: existing 29 route files that call `customApiHandler(handlers)` continue to work unchanged — second arg is optional
-- Error invariant: non-`RateLimitError` errors in the rate-limit path are re-thrown, preserving the apiHandler-catches-all invariant
-- Header merging: `err.headers` is read from the subclass, not from the base `UserFacingError`
+- Backward compatibility: existing routes without `routeConfig.rateLimit` continue to work unchanged — the module is not registered into `extraModules` when the field is absent
+- Error invariant: non-`RateLimitError` errors flow through the existing `resolveErrorStatus` path; only `UserFacingError` subclasses with a `headers` field get additional headers merged
+- Header conflict: rate-limit headers (`X-RateLimit-*`, `Retry-After`) do not collide with `X-Request-Id`; the merge order (framework stamps first, rate-limit headers second) is documented in the inline comment as defense against future header additions on either side
+- `observe: true` mode: the policy's observe flag short-circuits before any throw — the `before` hook returns normally and the chain proceeds, with the would-be rejection logged
 
 **Verification:**
-- [ ] `pnpm --filter @moix197/next-ui test` exits 0 (no regression)
-- [ ] `pnpm --filter @moix197/rate-limit test` still exits 0
-- [ ] `pnpm build --filter @moix197/next-ui` exits 0
+- [ ] `pnpm --filter @moix197/next-server test` exits 0 (no regression on the existing 72 middleware tests; new integration test passes)
+- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
+- [ ] `pnpm build --filter @moix197/next-server` exits 0
 - [ ] `pnpm build --filter base-app` exits 0 — full app build, not just spot-check
-- [ ] `grep -rn "apiHandler(" apps/base-app/src/app/api/ | grep -v "customApiHandler"` returns 0 or produces an explicit list (direct `apiHandler` callers, if any, must also work)
-- [ ] New test file covers: baseline (no options), limit-hit 429 with headers, under-limit passthrough, observe mode, non-`RateLimitError` re-throw
+- [ ] `grep -rn "apiHandler(" apps/base-app/src/app/api/ | grep -v "customApiHandler"` returns 0 (or an explicit list — direct `apiHandler` callers, if any, must remain unaffected since this plan no longer modifies `apiHandler`)
+- [ ] New tests cover: route without `routeConfig.rateLimit` (baseline), route with policy under limit, route with policy over limit (429 + 4 headers + `X-Request-Id`), `observe: true`, non-`RateLimitError` thrown from a rate-limit-instrumented route (standard envelope, no rate-limit headers)
 
 **Phase review:**
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Documentation updated (next-ui README)
+- [ ] Documentation updated (`packages/next-server/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(rate-limit): extend apiHandler with optional rate-limit option and header pass-through`
+- [ ] Changes committed: `feat(rate-limit): add rateLimitMiddleware module and header pass-through in composeMiddleware`
 - [ ] Phase marked complete
 
 ---
@@ -543,23 +551,24 @@ Use the `git-wt` skill to create the worktree.
 **Package integrity:**
 - [ ] `pnpm --filter @moix197/rate-limit build` exits 0
 - [ ] `pnpm --filter @moix197/rate-limit test` exits 0 — all written tests pass
-- [ ] `pnpm --filter @moix197/next-ui build` exits 0 (no regression from Phase 4)
-- [ ] `pnpm --filter @moix197/next-ui test` exits 0
+- [ ] `pnpm --filter @moix197/next-server build` exits 0 (no regression from Phase 4's `composeMiddleware` header-merge extension)
+- [ ] `pnpm --filter @moix197/next-server test` exits 0
 - [ ] `pnpm build` (root, all packages) exits 0
 - [ ] `pnpm test` (root, full suite) exits 0
 
 **Code quality:**
 - [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] No new `console.*` calls in `packages/next-ui/src/api/handlers/handler.ts`
+- [ ] No new `console.*` calls in `packages/next-server/src/middleware/compose.ts`
 - [ ] No function in `packages/rate-limit/src/` exceeds 30 lines (excluding extracted helpers; `rateLimit.ts` top-level ≤ 15 lines)
-- [ ] Every exported function name describes what it does (`composeKey`, `rateLimit`, `rateLimitWebhook`, `extractIp`, `createRedisStore`, `createMemoryStore`, three strategy functions)
+- [ ] Every exported function name describes what it does (`composeKey`, `rateLimit`, `rateLimitWebhook`, `extractIp`, `createRedisStore`, `createMemoryStore`, three strategy functions, `rateLimitMiddleware`)
 
 **Architecture invariants:**
 - [ ] No direct Mongoose or `@moix197/db` import anywhere in `packages/rate-limit/`
 - [ ] No import of Node builtins in `packages/rate-limit/src/index.ts` (client-safe barrel) — `composeKey` is truly pure
 - [ ] `@moix197/observability` appears only in `peerDependenciesMeta` in `package.json`
 - [ ] `RATE_LIMIT_ENABLED=false` env var bypass is tested and confirmed to short-circuit before any Redis or memory store call
-- [ ] `apiHandler` non-`RateLimitError` errors still flow through the existing `resolveErrorStatus` path untouched
+- [ ] Non-`RateLimitError` errors still flow through the existing `resolveErrorStatus` path untouched in `composeMiddleware` — verified by the new framework-side integration test (`middleware.compose.rateLimit.test.ts`)
+- [ ] No backend file imports `@moix197/next-ui` for `UserFacingError`, `apiHandler`, `sanitizeDbError`, or `resolveErrorStatus` — all sourced from `@moix197/next-server`
 
 **Observability plan consistency:**
 - [ ] `grep -n "in-process.*rate\|rate.*in-process\|per-user rate limit\|Map.*counter" plans/OBSERVABILITY_PLAN.md` returns empty
@@ -570,12 +579,12 @@ Use the `git-wt` skill to create the worktree.
 - [ ] README also documents `RATE_LIMIT_TRUSTED_PROXY` trust boundary
 
 **Backward compatibility:**
-- [ ] Spot-check five representative routes (`api/create`, `api/update`, `api/delete`, `api/getData`, `api/webhooks/paypal/route.ts`) — all still compile with zero TypeScript errors
-- [ ] `apiHandler(handlers)` called with no second arg produces no TypeScript error and behaves identically to pre-change
+- [ ] Spot-check five representative routes (`api/create`, `api/update`, `api/delete`, `api/getData`, `api/webhooks/paypal/route.ts`) — all still compile with zero TypeScript errors and continue to work with no `routeConfig.rateLimit` set
+- [ ] `customApiHandler(handlers)` without `routeConfig.rateLimit` produces no TypeScript error and behaves identically to pre-change
 
 **Documentation:**
 - [ ] `packages/rate-limit/README.md` has all sections filled: Overview, Installation, Quick Start, Key Composition, Strategies, Configuration, Redis Fallback callout, Webhook Integration, Observability Integration, Planned Adoption
-- [ ] `packages/next-ui/README.md` documents `apiHandler(handlers, options?)` second-arg extension
+- [ ] `packages/next-server/README.md` documents the `composeMiddleware` envelope's optional `err.headers` honoring (added in Phase 4 of this plan)
 
 **Manual end-to-end test:**
 - [ ] Enable `rateLimit` on a local scratch route with `limit: 2, windowMs: 10_000, observe: false`; hit it 3 times rapidly → third request returns 429 with all 4 headers
@@ -601,7 +610,8 @@ Use the `git-wt` skill to create the worktree.
 | Multi-instance fallback limitation | `packages/rate-limit/README.md` — Redis Fallback callout |
 | `observe: true` default and flip-to-enforce process | `packages/rate-limit/README.md` — Configuration + Planned Adoption note |
 | `RATE_LIMIT_ENABLED` and `RATE_LIMIT_TRUSTED_PROXY` env vars | `packages/rate-limit/README.md` — Configuration section |
-| `apiHandler` optional options param | `packages/next-ui/README.md` — API section |
+| `composeMiddleware` honors `err.headers` for `UserFacingError` subclasses (rate-limit headers pass through to 429 envelope) | `packages/next-server/README.md` — Middleware Framework section |
+| `rateLimitMiddleware` module, `routeConfig.rateLimit` usage, `customApiHandler` wiring | `packages/rate-limit/README.md` — Quick Start + `packages/next-server/README.md` cross-reference |
 | Webhook helper usage (`rateLimitWebhook`) and per-source config | `packages/rate-limit/README.md` — Webhook Integration section |
 | Soft observability integration and fallback behavior | `packages/rate-limit/README.md` — Observability Integration section |
 | Planned route adoption table | `packages/rate-limit/README.md` — Planned Adoption section (Phase 7) |
@@ -617,7 +627,7 @@ Documentation is added as a step within each relevant phase, not as a separate p
 
 **Why now.** The observability plan was proposing an ad-hoc in-process rate-limit counter for `/api/analytics/track`. That solution is not reusable, is incorrect across multiple server instances, and conflates observability with request-admission control. Shared packages are the primary abstraction layer per CLAUDE.md, and rate-limiting is a textbook cross-cutting concern. Extracting it now means every future endpoint that needs throttling (payments, uploads, auth, invites) is a one-liner instead of a new ad-hoc implementation.
 
-**How the phases connect.** Phase 1 scaffolds the package and patches the observability plan so the two documents stay internally consistent in the same commit. Phase 2 ships the MVP — fixed-window strategy, both stores, `RateLimitError`, the `rateLimit()` entry point, and the stderr-backed logger — everything needed to unblock the analytics endpoint. Phase 3 adds sliding-window and token-bucket as independent strategies that can land before or after Phase 4. Phase 4 extends `apiHandler` and `customApiHandler` with a backward-compatible optional second argument, carefully preserving the existing error-handling invariant (non-`RateLimitError` errors still flow through untouched). Phase 5 adds webhook helpers with an explicit trust boundary for IP extraction (`RATE_LIMIT_TRUSTED_PROXY` env var). Phase 6 integrates with `@moix197/observability` softly via dynamic import, with the stderr fallback from Phase 1 as the absolute safety net. Phase 7 is a documentation-only adoption table covering 15 routes; each adoption is a separate follow-up PR by its route owner. Phase 8 is the final verification gate.
+**How the phases connect.** Phase 1 scaffolds the package. Phase 2 ships the MVP — fixed-window strategy, both stores, `RateLimitError`, the `rateLimit()` entry point, and the stderr-backed logger — everything needed to unblock the analytics endpoint. Phase 3 adds sliding-window and token-bucket as independent strategies that can land before or after Phase 4. Phase 4 plugs into the API middleware framework: a new `rateLimitMiddleware` module is wired into `customApiHandler.buildExtraModules` (mirrors the `authMiddleware` pattern), and `composeMiddleware`'s outer catch is extended once to honor `err.headers` on `UserFacingError` subclasses so the 429 response carries the canonical 4 rate-limit headers alongside the framework's existing `X-Request-Id` stamp — `apiHandler` itself is not modified. Phase 5 adds webhook helpers with an explicit trust boundary for IP extraction (`RATE_LIMIT_TRUSTED_PROXY` env var). Phase 6 integrates with `@moix197/observability` softly via dynamic import, with the stderr fallback from Phase 1 as the absolute safety net. Phase 7 is a documentation-only adoption table covering 15 routes; each adoption is a separate follow-up PR by its route owner. Phase 8 is the final verification gate.
 
 **Key trade-offs accepted.**
 - **In-process fallback is per-instance, not globally correct.** In a multi-instance deployment, a Redis outage means limits are enforced per-instance. This is documented as degraded mode. The alternative (failing closed) would take the entire platform offline during Redis downtime — unacceptable.

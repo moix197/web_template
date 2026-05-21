@@ -1,5 +1,12 @@
 # Subscription Limits & Usage Tracking - Implementation Plan
 
+> **Framework alignment (added 2026-05-21, via `API_MIDDLEWARE_FRAMEWORK.md` Phase 9):**
+> This plan was written before the API middleware framework landed. The enforcement layer in Phase 3 has been reframed:
+> - Originally: three routes (`/api/acceptinvite`, `/api/generateWorkspaceInvite`, `/api/create`) each call `checkSubscriptionLimits(...)` inline after their auth check.
+> - Now: enforcement is a `usageLimitMiddleware` `MiddlewareModule<UsageLimitConfig>` registered via `routeConfig.usageLimit` on `customApiHandler`. Its `before` hook resolves the tenant + limit key from the request context (built by the `authMiddleware` `before` hook that runs first), calls `checkSubscriptionLimits(...)` from `@moix197/limits`, and throws a `UserFacingError` on limit hit. The error propagates through the framework's outer catch and yields the standard `{ err: true, message }` envelope.
+> - The `trackUsage` lifecycle hook in Phase 2 is **unchanged** — usage tracking still runs from `afterNew`/`afterDelete` hooks via `runConfigActions`. Only the synchronous "check before allow" enforcement moves to middleware.
+> - `/api/acceptinvite` is documented as **auth-exempt** in `API_MIDDLEWARE_FRAMEWORK.md` Phase 8 (auth bootstrap — caller is not yet a tenant member, uses `category: "invites"` for guard lookup). The middleware chain still runs on exempt routes; only `routeConfig.auth` is absent. `routeConfig.usageLimit` is still applicable and must resolve `tenantId` from the invite payload rather than from `ctx.userTenant`.
+
 ## Overview
 
 Implement a config-driven subscription limits and usage tracking system leveraging existing architecture patterns.
@@ -183,11 +190,12 @@ const basicModels = {
 
 #### 1.6 Create @moix197/limits Package
 **Files to create:**
-- `packages/limits/package.json`
+- `packages/limits/package.json` — `peerDependencies` includes `@moix197/next-server` (for `UserFacingError`, `MiddlewareModule`, `RequestContext` types used by the Phase 3 middleware module)
 - `packages/limits/src/limitsResolver.ts`
 - `packages/limits/src/usageTracking.ts`
 - `packages/limits/src/enforcement.ts`
-- `packages/limits/src/index.ts`
+- `packages/limits/src/middleware/usageLimitMiddleware.ts` — `MiddlewareModule<UsageLimitConfig>` consumed via `routeConfig.usageLimit` (see Phase 3.0)
+- `packages/limits/src/index.ts` — exports `getResolvedLimits`, `incrementUsage`, `checkSubscriptionLimits`, `usageLimitMiddleware`, `UsageLimitConfig` type
 
 ---
 
@@ -280,70 +288,156 @@ Update subscription creation hook to:
 
 ### Phase 3: API Enforcement (Week 1, Day 5 - Week 2, Day 1)
 
-#### 3.1 Update Accept Invite Route
+**Framework-aligned approach:** enforcement runs as a `MiddlewareModule<UsageLimitConfig>` registered via `routeConfig.usageLimit` on `customApiHandler`. No inline `checkSubscriptionLimits(...)` calls remain in any route handler — the route declares its policy and the chain runs it.
+
+#### 3.0 `usageLimitMiddleware` module
+
+**File:** `packages/limits/src/middleware/usageLimitMiddleware.ts`
+
+```typescript
+// MiddlewareModule<UsageLimitConfig> — wired by apps/base-app/src/lib/customApiHandler.ts
+// via buildExtraModules when routeConfig.usageLimit is present.
+
+import { UserFacingError } from "@moix197/next-server";
+import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
+import { checkSubscriptionLimits } from "../enforcement";
+
+export type UsageLimitConfig = {
+    limitKey: "maxUsers" | "maxProjects" | "maxStorageGB" | string;
+    increment?: number; // default 1
+    // Tenant resolver — string shorthand or function. Mirrors the AuthConfig pattern.
+    // Omit the field to read ctx.tenantId (auth-projected default); no string shorthand
+    // for "ctx.tenantId" because it would be identical to omission and adds no semantic value.
+    tenantIdFrom?:
+        | "body.tenantId"
+        | ((ctx: RequestContext) => string | undefined | Promise<string | undefined>);
+    // Limit-key resolver — when the limit depends on the request body (e.g. /create's per-category lookup).
+    limitKeyFrom?: (ctx: RequestContext) => string | null;
+    // Optional models DI — defaults applied by customApiHandler.withUsageLimitDefaults.
+    models?: any;
+    // Optional: skip when the resolved tenantId is undefined (e.g. system-owner-only routes that may pre-date a tenant).
+    skipWhenNoTenant?: boolean;
+};
+
+export const usageLimitMiddleware: MiddlewareModule<UsageLimitConfig> = {
+    name: "usageLimit",
+    async before(ctx, cfg) {
+        // Resolve limit key — function form takes priority over static cfg.limitKey
+        const limitKey = cfg.limitKeyFrom ? cfg.limitKeyFrom(ctx) : cfg.limitKey;
+        if (!limitKey) return; // category not tracked → no-op
+
+        // Resolve tenant — string shorthand, function, or ctx fallback
+        let tenantId: string | undefined;
+        if (typeof cfg.tenantIdFrom === "function") tenantId = await cfg.tenantIdFrom(ctx);
+        else if (cfg.tenantIdFrom === "body.tenantId") tenantId = (ctx.body as any)?.tenantId;
+        else tenantId = ctx.tenantId; // default: read from auth-projected ctx
+
+        if (!tenantId) {
+            if (cfg.skipWhenNoTenant) return;
+            throw new UserFacingError("Missing tenantId for usage check");
+        }
+
+        const result = await checkSubscriptionLimits({
+            tenantId,
+            limitKey,
+            increment: cfg.increment ?? 1,
+            models: cfg.models,
+            throwOnExceed: false,
+        });
+
+        if (!result.allowed) {
+            // UserFacingError flows through composeMiddleware's outer catch
+            // and yields the standard { err: true, message } envelope.
+            throw new UserFacingError(
+                `${limitKey} limit reached (${result.current}/${result.max}). Please upgrade your plan.`,
+            );
+        }
+
+        // Stash result on ctx.state so downstream handlers / observability can read warnings.
+        ctx.state.set("usageLimit.result", result);
+    },
+};
+```
+
+`customApiHandler.buildExtraModules` is extended once (in the same `feat(limits)` PR) to append `usageLimitMiddleware` when `routeConfig.usageLimit` is set, mirroring the existing `authMiddleware` wiring pattern. `customApiHandler.withUsageLimitDefaults` injects `models: basicModels` so the module never reads `process.env` or imports the app's model registry.
+
+#### 3.1 `/api/acceptinvite` — usage limit only (route is auth-exempt)
+
 **File:** `apps/base-app/src/app/api/acceptinvite/route.ts`
 
-Before creating userTenant (after line ~60):
-```typescript
-import { checkSubscriptionLimits } from "@moix197/limits";
+Auth remains inline (route is on the auth-bootstrap exemption list per `API_MIDDLEWARE_FRAMEWORK.md` Phase 8). The middleware chain still runs — `routeConfig.usageLimit` attaches without `routeConfig.auth`.
 
-await checkSubscriptionLimits({
-    tenantId: inviteItem?.tenantId?._id?.toString(),
-    limitKey: "maxUsers",
-    increment: 1,
-    models: basicModels,
-    throwOnExceed: true,
-});
+```typescript
+// routeConfig
+{
+    usageLimit: {
+        limitKey: "maxUsers",
+        // Async resolver: look up the invite, return its tenantId. The bodyParse built-in
+        // has already populated ctx.body, so the invite token is available.
+        tenantIdFrom: async (ctx) => {
+            const inviteToken = (ctx.body as any)?.inviteToken;
+            if (!inviteToken) return undefined;
+            const invite = await getDataFromDb({
+                category: "invites",
+                filter: { token: inviteToken },
+                models: basicModels,
+            });
+            return invite?.tenantId?._id?.toString();
+        },
+    },
+}
 ```
 
-#### 3.2 Update Generate Workspace Invite Route
+No code remains inside the handler that calls `checkSubscriptionLimits` — the chain has already enforced before the handler runs.
+
+#### 3.2 `/api/generateWorkspaceInvite` — `auth` + `usageLimit`
+
 **File:** `apps/base-app/src/app/api/generateWorkspaceInvite/route.ts`
 
-After auth check:
+Route uses `routeConfig.auth` (migrated in `API_MIDDLEWARE_FRAMEWORK.md` Phase 8). Add `routeConfig.usageLimit` alongside it:
+
 ```typescript
-import { checkSubscriptionLimits } from "@moix197/limits";
-
-const limitCheck = await checkSubscriptionLimits({
-    tenantId: tenantIdObj.tenantId,
-    limitKey: "maxUsers",
-    increment: 1,
-    models: basicModels,
-    throwOnExceed: false, // Return result instead of throwing
-});
-
-if (!limitCheck.allowed) {
-    return {
-        err: true,
-        message: `User limit reached (${limitCheck.current}/${limitCheck.max}). Please upgrade your plan.`,
-        value: {},
-    };
-}
-
-// Show warning if approaching limit
-if (limitCheck.isWarning) {
-    // Add warning to response
+// routeConfig
+{
+    auth: {
+        action: "create",
+        systemRoles: ["owner", "user"],
+        tenantRolesFrom: (ctx) =>
+            (ctx.body as any)?.category === "tenant" ? [] : ["owner"],
+        tenantIdFrom: (ctx) =>
+            (ctx.body as any)?.activeTenant?._id || (ctx.body as any)?.data?.tenantId,
+    },
+    usageLimit: {
+        limitKey: "maxUsers",
+        // No tenantIdFrom — defaults to ctx.tenantId which authMiddleware projected.
+    },
 }
 ```
 
-#### 3.3 Update Create Route (Generic Enforcement)
+The previous inline behavior of "return warning when isWarning" moves to the handler reading `ctx.state.get("usageLimit.result")` and attaching `result.isWarning` to its response envelope when truthy. The limit-hit path is now a thrown `UserFacingError` rather than a hand-built `{ err, message, value }` object — the response shape is identical because `composeMiddleware`'s outer catch builds the same envelope.
+
+#### 3.3 `/api/create` — generic enforcement via `limitKeyFrom`
+
 **File:** `apps/base-app/src/app/api/create/route.ts`
 
-After requireUserWithRole (around line ~50):
-```typescript
-import { getLimitKeyForCategory } from "@/data/config/limitTracking";
-import { checkSubscriptionLimits } from "@moix197/limits";
+Route uses `routeConfig.auth` (pilot — `API_MIDDLEWARE_FRAMEWORK.md` Phase 5). Add `routeConfig.usageLimit` with a `limitKeyFrom` resolver that uses the `limitTracking` config:
 
-const limitKey = getLimitKeyForCategory(body.category);
-if (limitKey && activeTenantId) {
-    await checkSubscriptionLimits({
-        tenantId: activeTenantId,
-        limitKey,
-        increment: 1,
-        models: basicModels,
-        throwOnExceed: true,
-    });
+```typescript
+// routeConfig
+{
+    auth: { /* existing — see Phase 5 of API_MIDDLEWARE_FRAMEWORK.md */ },
+    usageLimit: {
+        limitKey: "maxUsers", // default, ignored when limitKeyFrom returns a value
+        limitKeyFrom: (ctx) => {
+            const b = ctx.body as { category?: string } | null;
+            return b?.category ? getLimitKeyForCategory(b.category) : null;
+        },
+        skipWhenNoTenant: true, // /create with body.category === "tenants" runs without an active tenant
+    },
 }
 ```
+
+When `limitKeyFrom` returns `null`, the module's `before` hook returns immediately — categories not in `limitTracking` are not enforced, preserving the inline `if (limitKey && activeTenantId)` short-circuit verbatim.
 
 ---
 
