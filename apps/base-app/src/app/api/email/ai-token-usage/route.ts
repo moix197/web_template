@@ -1,6 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { basicModels } from "@/data/models/models";
+import { getRequestContext } from "@moix197/next-server";
 import { Types } from "mongoose";
 import AiEmailDraft from "@/data/models/AiEmailDraft.model";
 
@@ -12,24 +11,11 @@ function buildGroupId(groupBy: GroupBy): Record<string, any> {
     return { $ifNull: ["$intent", "unknown"] };
 }
 
-async function getAiTokenUsage(req: Request): Promise<any> {
-    const { searchParams } = new URL(req.url);
-    const tenantIdFromUrl = searchParams.get("tenantId");
+async function getAiTokenUsage(): Promise<any> {
+    const { userTenant, searchParams } = getRequestContext();
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const groupBy = (searchParams.get("groupBy") ?? "intent") as GroupBy;
-
-    const { userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        requiredPermissions: ["aiEmailDrafts:read"],
-        models: basicModels,
-        action: "read",
-        category: "userTenants",
-        data: { ...(tenantIdFromUrl ? { tenantId: tenantIdFromUrl } : {}) },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: { path: "tenantId" },
-    });
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -69,4 +55,14 @@ async function getAiTokenUsage(req: Request): Promise<any> {
     };
 }
 
-export const GET = apiHandler({ GET: getAiTokenUsage });
+export const GET = apiHandler(
+    { GET: getAiTokenUsage },
+    {
+        auth: {
+            action: "read",
+            systemRoles: ["owner"],
+            requiredPermissions: ["aiEmailDrafts:read"],
+            tenantIdFrom: "query.tenantId",
+        },
+    },
+);

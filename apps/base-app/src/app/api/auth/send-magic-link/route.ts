@@ -1,3 +1,9 @@
+// Auth not migrated to middleware (prophylactic — no inline
+// requireUserWithRole call ever existed here). Magic-link is the auth
+// bootstrap: the caller has no session yet, so requireUserWithRole cannot
+// be applied. The exemption note exists so future readers don't try to add
+// routeConfig.auth on the assumption that "every other route has it."
+// See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { sendVerificationEmail } from "@moix197/mailer";

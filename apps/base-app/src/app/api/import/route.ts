@@ -1,6 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { getRequestContext } from "@moix197/next-server";
 import { executeImport } from "@moix197/data-importer/server";
 import type { ImportConfig, ImportRecord } from "@moix197/data-importer";
 import { weddingVideographyImportConfig } from "@/data/importConfigs/weddingVideography";
@@ -24,19 +23,9 @@ interface ImportRequestBody {
 }
 
 async function importRoute(req: Request) {
-    const body = (await req.json()) as ImportRequestBody;
-
-    const { userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        requiredPermissions: [],
-        models: basicModels,
-        action: "create",
-        category: "userTenants",
-        data: { tenantId: body?.activeTenant?._id },
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: { path: "tenantId" },
-    });
+    const ctx = getRequestContext();
+    const body = ctx.body as ImportRequestBody;
+    const { userTenant } = ctx;
 
     const configKey = body.configKey ?? userTenant?.tenantId?.industry;
     const config = importConfigs[configKey ?? ""];
@@ -72,4 +61,15 @@ async function importRoute(req: Request) {
     return { err: false, message: "Import complete", value: result };
 }
 
-export const POST = apiHandler({ POST: importRoute });
+export const POST = apiHandler(
+    { POST: importRoute },
+    {
+        auth: {
+            action: "create",
+            systemRoles: ["owner"],
+            requiredPermissions: [],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as ImportRequestBody | null)?.activeTenant?._id,
+        },
+    },
+);

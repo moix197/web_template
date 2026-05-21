@@ -306,3 +306,70 @@ client; both occur only on malformed input.
   throw `TypeError: Cannot read properties of null`. Inline
   `await req.json()` would have thrown a `SyntaxError`. Both are caught
   by `apiHandler` and returned as `{ err: true, message }`.
+
+## When to keep inline auth (and skip `routeConfig.auth`)
+
+`authMiddleware` is opinionated by design — it hardcodes
+`category: "userTenants"` (per the CLAUDE.md invariant) and reads
+auth-relevant data from `ctx.body`/`ctx.searchParams` via declarative
+resolvers. Some routes can't be expressed cleanly in that shape and
+should keep inline `requireUserWithRole(...)` calls with a comment
+block at the top:
+
+```ts
+// Auth not migrated to middleware — <reason>.
+// See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
+```
+
+Categories of routes that should stay inline today, with concrete
+examples from `apps/base-app`:
+
+- **Auth-bootstrap routes.** The caller has no session yet, so
+  `requireUserWithRole` cannot apply. Example: `/api/auth/send-magic-link`.
+
+- **Routes that look up membership against a non-`userTenants`
+  collection.** The CLAUDE.md invariant says `category` in
+  `requireUserWithRole` must always be `"userTenants"` — but the
+  invite-acceptance flow is a deliberate exception: the caller is not
+  yet a member of the target tenant, so the membership lookup runs
+  against the `invites` collection. The shared middleware can't model
+  that without breaking the invariant for everyone else.
+  Example: `/api/acceptinvite`.
+
+- **Multipart/form-data routes.** `bodyParse` correctly leaves
+  `ctx.body = null` for `multipart/*` content types so handlers can call
+  `req.formData()` themselves, but resolvers that need a form-data field
+  (e.g. `tenantId`) would have to clone and parse the entire (potentially
+  large) multipart payload. Until the framework grows a multipart-aware
+  resolver — or the API moves the auth-relevant fields to query params /
+  headers — keep these inline. Example: `/api/upload`.
+
+- **Stub / no-op routes.** A route whose handler short-circuits before
+  the inline auth call runs (e.g. with an early `return;` for a feature
+  that's been temporarily disabled) should not be migrated, because
+  adding `routeConfig.auth` would change observable behavior — auth
+  would now run, where previously it did not. Migrate it after the route
+  is brought back into active use, not before.
+  Example: `/api/tenantSwitch`.
+
+- **Edge-runtime routes.** `AsyncLocalStorage` is unavailable on the
+  edge runtime, so the framework can't carry context. Such routes must
+  use inline auth. (No edge routes exist in `apps/base-app` at time of
+  writing.)
+
+If you're considering keeping a route inline for a reason not listed
+above, audit first whether a function resolver would work — Phase 8
+demonstrated that conditional permission lists, fallback chains for
+`tenantId`, and `tenantRoles` derived from request data all fit
+cleanly behind function resolvers. Reach for inline auth only when
+the structural mismatch (different lookup category, no session,
+multipart body) is genuine.
+
+**Partial migration is fine.** Several routes use `routeConfig.auth`
+for the system-role / permission gate but keep an inline
+`checkUpdatePermission` (or equivalent per-item membership check) in
+the handler body. That's the expected shape: the middleware enforces
+"may this user act on this category in this tenant at all," and the
+route enforces "may this user act on *this specific item*." Don't
+collapse the two — per-item ownership is route-specific logic and
+doesn't belong in a generic auth resolver.

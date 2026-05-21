@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import { addItemToDb, getDataFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -27,22 +27,11 @@ interface CheckoutResponse {
     };
 }
 
-async function createCheckoutSession(req: Request): Promise<CheckoutResponse> {
-    const body = (await req.json()) as CheckoutRequestBody;
-
-    // Require authenticated user
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: ["checkoutSessions:create"],
-        models: basicModels,
-        action: "create",
-        category: "checkoutSessions",
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+async function createCheckoutSession(): Promise<CheckoutResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as CheckoutRequestBody;
+    const userToken = ctx.userToken as any;
+    const { userTenant } = ctx;
 
     const tenantId = userTenant.tenantId._id.toString();
 
@@ -159,4 +148,13 @@ async function createCheckoutSession(req: Request): Promise<CheckoutResponse> {
     };
 }
 
-export const POST = apiHandler({ POST: createCheckoutSession });
+export const POST = apiHandler(
+    { POST: createCheckoutSession },
+    {
+        auth: {
+            action: "create",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["checkoutSessions:create"],
+        },
+    },
+);

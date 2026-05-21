@@ -1,28 +1,16 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { rename } from "@moix197/file_explorer";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { basicModels } from "@/data/models/models";
+import { getRequestContext } from "@moix197/next-server";
 
-async function renameItem(req: Request): Promise<any> {
-	const body = await req.json();
-	const { id, newName, tenantId } = body;
+interface RenameItemRequestBody {
+	id: string;
+	newName: string;
+	tenantId?: string;
+}
 
-	// Authenticate user
-	const { userTenant } = await requireUserWithRole({
-		req,
-		allowedSystemRoles: ["owner", "user"],
-		category: "fileSystem",
-		models: basicModels,
-		data: tenantId ? { tenantId } : undefined,
-		populate: { path: "tenantId" },
-	});
-
-	if (!userTenant) {
-		return {
-			err: true,
-			message: "Authentication failed",
-		};
-	}
+async function renameItem(): Promise<any> {
+	const body = getRequestContext().body as RenameItemRequestBody;
+	const { id, newName } = body;
 
 	await rename({ newName, id });
 
@@ -32,4 +20,13 @@ async function renameItem(req: Request): Promise<any> {
 	};
 }
 
-export const POST = apiHandler({ POST: renameItem });
+export const POST = apiHandler(
+	{ POST: renameItem },
+	{
+		auth: {
+			action: "update",
+			systemRoles: ["owner", "user"],
+			tenantIdFrom: "body.tenantId",
+		},
+	},
+);

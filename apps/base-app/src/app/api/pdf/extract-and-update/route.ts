@@ -1,6 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, updateItemFromDb, addItemToDb, checkIfItemExistsOnDb } from "@moix197/db/server";
@@ -15,35 +14,23 @@ import { runConfigActions } from "@moix197/helpers/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { getConfigByCategory } from "@/data/config/configs";
 
-async function extractAndUpdateRoute(req: Request): Promise<any> {
+interface ExtractAndUpdateRequestBody {
+    itemId: string;
+    category: string;
+    activeTenant?: { _id?: string };
+}
+
+async function extractAndUpdateRoute(): Promise<any> {
     try {
-        // Parse request body
-        const body = await req.json();
+        const ctx = getRequestContext();
+        const body = ctx.body as ExtractAndUpdateRequestBody;
         const { itemId, category } = body;
+        const userToken = ctx.userToken as any;
+        const { userTenant } = ctx;
 
         // Validate required fields
         if (!itemId || !category) {
             throw new UserFacingError("Missing required fields: itemId and category");
-        }
-
-        // STEP 1: Authenticate user with granular permissions
-        const { userToken, userTenant } = await requireUserWithRole({
-            req,
-            allowedSystemRoles: ["owner", "user"],
-            requiredPermissions: [`${category}:update`],
-            models: basicModels,
-            action: "update",
-            category: "userTenants",
-            data: { tenantId: body?.activeTenant?._id },
-            secret: process.env.NEXTAUTH_SECRET!,
-            populate: { path: "tenantId" },
-        });
-
-        if (!userTenant) {
-            return {
-                err: true,
-                message: "Authentication failed",
-            };
         }
 
         // STEP 2: Get item directly using provided category
@@ -366,4 +353,15 @@ async function extractAndUpdateRoute(req: Request): Promise<any> {
 }
 
 // Export POST handler
-export const POST = apiHandler({ POST: extractAndUpdateRoute });
+export const POST = apiHandler(
+    { POST: extractAndUpdateRoute },
+    {
+        auth: {
+            action: "update",
+            systemRoles: ["owner", "user"],
+            permissionsFrom: "body.category",
+            tenantIdFrom: (ctx) =>
+                (ctx.body as ExtractAndUpdateRequestBody | null)?.activeTenant?._id,
+        },
+    },
+);

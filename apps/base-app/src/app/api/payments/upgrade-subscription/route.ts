@@ -1,6 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
 import {
     addItemToDb,
     getDataFromDb,
@@ -35,25 +35,10 @@ interface UpgradeSubscriptionResponse {
     };
 }
 
-async function upgradeSubscription(
-    req: Request,
-): Promise<UpgradeSubscriptionResponse> {
-    const body = (await req.json()) as UpgradeSubscriptionRequest;
-
-    // 1. SECURITY: Authenticate user - ONLY owners can upgrade subscriptions
-    const { userToken, userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        requiredPermissions: ["subscriptions:update"],
-        models: basicModels,
-        action: "update",
-        category: "subscriptions",
-        data: {},
-        secret: process.env.NEXTAUTH_SECRET!,
-        populate: {
-            path: "tenantId",
-        },
-    });
+async function upgradeSubscription(req: Request): Promise<UpgradeSubscriptionResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as UpgradeSubscriptionRequest;
+    const userToken = ctx.userToken as any;
 
     // 2. SECURITY: Get tenant ID from request (user's active workspace)
     const userTenantId = body.activeTenant._id;
@@ -639,4 +624,13 @@ async function upgradeSubscription(
     };
 }
 
-export const POST = apiHandler({ POST: upgradeSubscription });
+export const POST = apiHandler(
+    { POST: upgradeSubscription },
+    {
+        auth: {
+            action: "update",
+            systemRoles: ["owner"],
+            requiredPermissions: ["subscriptions:update"],
+        },
+    },
+);

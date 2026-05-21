@@ -1,3 +1,10 @@
+// Auth not migrated to middleware — this route is the auth bootstrap for
+// invite acceptance: the caller is NOT yet a member of the target tenant,
+// so the membership lookup must run against `category: "invites"` (looking
+// up the invite record), not `"userTenants"`. The shared `authMiddleware`
+// hardcodes `category: "userTenants"` per the CLAUDE.md invariant, which
+// makes this flow incompatible with the framework. Inline call retained.
+// See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";

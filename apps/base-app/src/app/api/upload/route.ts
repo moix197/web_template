@@ -1,3 +1,12 @@
+// Auth not migrated to middleware — this route accepts `multipart/form-data`,
+// not JSON, so `bodyParse` leaves `ctx.body = null` (by design — handlers
+// must be free to call `req.formData()` themselves). The current auth
+// gate scopes membership lookup by `tenantId` extracted from the form,
+// and pulling that field in a function resolver would require cloning
+// the entire multipart payload (potentially large file uploads) just to
+// read one string. Inline call retained until the framework grows a
+// multipart-aware resolver or the API moves `tenantId` to a query/header.
+// See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { uploadFile } from "@moix197/file_explorer";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -28,7 +37,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
         req,
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`fileSystem:create`],
-        category: "fileSystem",
+        category: "userTenants",
         models: basicModels,
         data: tenantId ? { tenantId: tenantId as string } : undefined,
         populate: { path: "tenantId" },

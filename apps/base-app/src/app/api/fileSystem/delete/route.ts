@@ -1,6 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { UserFacingError } from "@moix197/next-server";
-import { requireUserWithRole } from "@moix197/web_auth";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import FileSystemModel from "@/data/models/FileSystem.model";
 import {
@@ -26,19 +25,11 @@ interface DeleteFileResponse {
     message: string;
 }
 
-async function deleteFile(req: Request): Promise<DeleteFileResponse> {
-    const body = (await req.json()) as DeleteFileRequest;
-    const { fileId, activeTenantId } = body;
-    // Get authenticated user info
-    const { userTenant } = await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner", "user"],
-        requiredPermissions: [`fileSystem:delete`],
-        category: "fileSystems",
-        models: basicModels,
-        data: { tenantId: activeTenantId },
-        populate: { path: "tenantId" },
-    });
+async function deleteFile(): Promise<DeleteFileResponse> {
+    const ctx = getRequestContext();
+    const body = ctx.body as DeleteFileRequest;
+    const { fileId } = body;
+    const { userTenant } = ctx;
 
     if (!fileId) {
         return {
@@ -268,4 +259,15 @@ async function deleteFile(req: Request): Promise<DeleteFileResponse> {
     }
 }
 
-export const POST = apiHandler({ POST: deleteFile });
+export const POST = apiHandler(
+    { POST: deleteFile },
+    {
+        auth: {
+            action: "delete",
+            systemRoles: ["owner", "user"],
+            requiredPermissions: ["fileSystem:delete"],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as DeleteFileRequest | null)?.activeTenantId,
+        },
+    },
+);
