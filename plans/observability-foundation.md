@@ -155,7 +155,7 @@ Test conventions for this package:
 
 **Steps:**
 
-- [ ] Implement `src/circuitBreaker.ts`:
+- [x] Implement `src/circuitBreaker.ts`:
   - Read env vars at module init: `CIRCUIT_BREAKER_FAILURE_THRESHOLD` (parseInt, default 5), `CIRCUIT_BREAKER_COOLDOWN_MS` (parseInt, default 30000), `OBSERVABILITY_WRITE_TIMEOUT_MS` (parseInt, default 3000), `OBSERVABILITY_WRITES_ENABLED` (default `"true"`)
   - Module-level state: `state: "closed" | "open" | "half-open"`, `failureCount: number`, `lastTransitionAt: number | null`
   - `execute(fn: () => Promise<void>): Promise<void>` — bare signature, no label parameter; single global breaker per package is sufficient for Phase 1; `CircuitOpenError` (extends `Error`, name `"CircuitOpenError"`) is the rejection type when state is `"open"` and cooldown has not elapsed — **this signature and error type are locked; do not reopen**:
@@ -167,14 +167,14 @@ Test conventions for this package:
     - On failure (including timeout): increment `failureCount`; if `>= threshold` transition to `open`, record `lastTransitionAt`
   - `getState(): { state: "closed" | "open" | "half-open", failureCount: number, lastTransitionAt: number | null }` — exported for health endpoint; this function reads module-level state only — it does NOT throw; wrap the call site in a try/catch in the health route anyway as a belt-and-suspenders guard (see Phase 3)
   - `resetForTesting(): void` — resets all module-level state to initial values; exported
-- [ ] Implement `src/trackDuration.ts`:
+- [x] Implement `src/trackDuration.ts`:
   - `trackDuration<T>(label: string, fn: () => Promise<T>, opts?: { timeoutMs?: number; meta?: Record<string, unknown> }): Promise<T>`
   - Use `performance.now()` for start/end; compute `durationMs` (rounded to 2 decimal places)
   - If `opts.timeoutMs` provided, race `fn()` against a timeout that rejects with `TimeoutError`
   - On success: call `logger.info(label, { durationMs, ...opts.meta })`; return result
   - On error: call `logger.warn(label + " failed", { durationMs, error: err.message, ...opts.meta })`; re-throw
-- [ ] Update `server.ts` to also export `{ circuitBreaker, getState, resetForTesting }` from `"./src/circuitBreaker"` and `{ trackDuration }` from `"./src/trackDuration"`
-- [ ] Fully populate `README.md`:
+- [x] Update `server.ts` to also export `{ circuitBreaker, getState, resetForTesting }` from `"./src/circuitBreaker"` and `{ trackDuration }` from `"./src/trackDuration"`
+- [x] Fully populate `README.md`:
   - Logger: method signatures, `LOG_LEVEL` values, JSON vs pretty format, ALS context attachment
   - Sanitizers: `PII_STRIP_FIELDS` list, `sanitizeObject` and `sanitizeWebhookPayload` signatures and examples
   - Circuit Breaker: ASCII state diagram (`closed → open → half-open → closed`), all env vars with defaults, `execute`/`getState`/`resetForTesting` API, kill switch note
@@ -197,21 +197,21 @@ Test conventions:
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/observability` passes (all four test files green)
-- [ ] `import { circuitBreaker, trackDuration } from "@moix197/observability/server"` resolves cleanly
-- [ ] README fully populated — no placeholder sections remain
+- [x] `pnpm test --filter @moix197/observability` passes (all four test files green)
+- [x] `import { circuitBreaker, trackDuration } from "@moix197/observability/server"` resolves cleanly
+- [x] README fully populated — no placeholder sections remain
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README fully populated)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README fully populated)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(observability): circuit breaker, trackDuration, full README`
+- [x] Changes committed: `feat(observability): circuit breaker, trackDuration, full README`
 - [ ] Phase marked complete
 
 ---

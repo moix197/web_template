@@ -172,6 +172,40 @@ describe("circuitBreaker", () => {
         expect(getState().failureCount).toBe(1);
     });
 
+    it("does not emit unhandledRejection when fn rejects after timeout wins", async () => {
+        const unhandled: unknown[] = [];
+        const listener = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        process.on("unhandledRejection", listener);
+
+        try {
+            let rejectFn!: (err: Error) => void;
+            const slowReject = vi.fn(
+                () =>
+                    new Promise<void>((_resolve, reject) => {
+                        rejectFn = reject;
+                    }),
+            );
+
+            const executePromise = circuitBreaker.execute(slowReject);
+            vi.advanceTimersByTime(TIMEOUT_MS + 1);
+            await expect(executePromise).rejects.toThrow();
+
+            // Late rejection from fn — must be swallowed
+            rejectFn(new Error("late boom"));
+
+            // Flush microtasks + a macrotask so any unhandled rejection surfaces
+            vi.useRealTimers();
+            await new Promise((r) => setTimeout(r, 0));
+            await new Promise((r) => setImmediate(r));
+
+            expect(unhandled).toEqual([]);
+        } finally {
+            process.off("unhandledRejection", listener);
+        }
+    });
+
     it("counts timeout as failure and can open the breaker", async () => {
         for (let i = 0; i < THRESHOLD; i++) {
             const slow = new Promise<void>(() => {

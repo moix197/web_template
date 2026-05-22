@@ -99,11 +99,10 @@ export async function execute(fn: () => Promise<void>): Promise<void> {
         }, WRITE_TIMEOUT_MS);
     });
 
-    // We intentionally do NOT await fn() separately — Promise.race handles it.
-    // If the timeout wins, fn()'s eventual settlement is silently discarded
-    // (no double-emit, no unhandled-rejection needed because we never attach
-    // an unhandled rejection listener to the fn() promise branch).
     const fnPromise = fn();
+    // Swallow late rejections — if the timeout wins, fn()'s eventual
+    // rejection would otherwise surface as unhandledRejection.
+    fnPromise.catch(() => {});
 
     try {
         await Promise.race([fnPromise, timeoutPromise]);

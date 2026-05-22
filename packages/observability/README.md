@@ -253,10 +253,4 @@ await trackDuration(
 import { JobStatus, JobStatusValues } from "@moix197/helpers";
 ```
 
-These types are re-exported from `@moix197/observability` for convenience:
-
-```ts
-import { JobStatus, JobStatusValues } from "@moix197/observability";
-```
-
 See `packages/helpers/src/types/statusTypes.ts` for the full set of status enums and helper functions (`isTerminalStatus()`, `isActiveStatus()`, etc.).
