@@ -1,4 +1,6 @@
-import type { BasicModels } from "@moix197/db";
+// `@moix197/db` types `models` as `any` throughout (see packages/db/server/crud.ts);
+// mirror that here rather than inventing a stricter type that would diverge.
+type BasicModels = Record<string, unknown>;
 
 export type DetachReason =
     | "no-reference"

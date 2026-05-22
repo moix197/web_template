@@ -237,7 +237,7 @@ Manages the link between a filesystem doc and a parent document's `documentRefer
 
 | Function | Signature | Purpose |
 |---|---|---|
-| `detachDocumentReference` | `(file: FileDoc, models: BasicModels) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws for "nothing to do" cases. |
+| `detachDocumentReference` | `(file: FileDoc, models: Record<string, unknown>) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws for "nothing to do" cases. |
 
 **Phase 1 behavior** (current):
 - `file.documentRef` absent + heuristic (`rootName === pathParts[2]`) does NOT fire → `{ detached: false, reason: "no-reference" }`. No DB calls.
