@@ -91,29 +91,34 @@ function walk(
  * - `billing_token`
  */
 export function sanitizeWebhookPayload(payload: unknown): unknown {
-    const sanitized = sanitizeObject(payload) as Record<string, unknown>;
+    const sanitized = sanitizeObject(payload);
 
-    if (sanitized === null || typeof sanitized !== "object") {
+    if (sanitized === null || typeof sanitized !== "object" || Array.isArray(sanitized)) {
         return sanitized;
     }
 
-    const result = { ...sanitized };
+    const result = { ...(sanitized as Record<string, unknown>) };
 
-    // Strip `amount.value`
-    if (result["amount"] !== null && typeof result["amount"] === "object") {
+    if (
+        result["amount"] !== null &&
+        typeof result["amount"] === "object" &&
+        !Array.isArray(result["amount"])
+    ) {
         const amount = { ...(result["amount"] as Record<string, unknown>) };
         delete amount["value"];
         result["amount"] = amount;
     }
 
-    // Strip `resource.id`
-    if (result["resource"] !== null && typeof result["resource"] === "object") {
+    if (
+        result["resource"] !== null &&
+        typeof result["resource"] === "object" &&
+        !Array.isArray(result["resource"])
+    ) {
         const resource = { ...(result["resource"] as Record<string, unknown>) };
         delete resource["id"];
         result["resource"] = resource;
     }
 
-    // Strip top-level billing fields
     delete result["billing_agreement_id"];
     delete result["billing_token"];
 

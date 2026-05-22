@@ -70,29 +70,29 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Create `packages/observability/` directory structure: `src/`, `src/__tests__/`
-- [ ] Create `package.json` — name `@moix197/observability`, `type: "module"`, `main: "index.ts"`, exports for `"."` and `"./server"`, `scripts.test: "vitest run"`, devDependencies `typescript ^5.0.0` and `vitest ^4.0.18`, peerDependency `@moix197/next-server`
-- [ ] Create `tsconfig.json` extending `../../tsconfig.base.json` with same `compilerOptions` as `next-server`
-- [ ] Create `vitest.config.ts` with `globals: true` and `include: ["src/__tests__/**/*.test.ts"]`
-- [ ] Implement `src/sanitize.ts`:
+- [x] Create `packages/observability/` directory structure: `src/`, `src/__tests__/`
+- [x] Create `package.json` — name `@moix197/observability`, `type: "module"`, `main: "index.ts"`, exports for `"."` and `"./server"`, `scripts.test: "vitest run"`, devDependencies `typescript ^5.0.0` and `vitest ^4.0.18`, peerDependency `@moix197/next-server`
+- [x] Create `tsconfig.json` extending `../../tsconfig.base.json` with same `compilerOptions` as `next-server`
+- [x] Create `vitest.config.ts` with `globals: true` and `include: ["src/__tests__/**/*.test.ts"]`
+- [x] Implement `src/sanitize.ts`:
   - Export `PII_STRIP_FIELDS: string[]` = `["email","password","token","secret","ssn","phone","creditCard","cardNumber","cvv","pan"]`
   - Export `sanitizeObject(obj: unknown, extraFields?: string[]): unknown` — recursively walk object; for any key in `[...PII_STRIP_FIELDS, ...(extraFields ?? [])]` replace value with `"[REDACTED]"`; handle arrays, nested objects, primitives; special-case guards: `null` → return `null`; `Date` instance → return as-is (do not recurse); `Buffer` instance → return `"[REDACTED]"` unconditionally; circular references → detect via a `WeakSet` of visited objects and return `"[CIRCULAR]"` for already-seen objects; non-plain-object non-array primitives → return as-is; function values → return `"[FUNCTION]"`; function is non-mutating — always returns a new object, never modifies the input
   - Export `sanitizeWebhookPayload(payload: unknown): unknown` — call `sanitizeObject` then additionally strip `amount.value`, `resource.id`, `billing_agreement_id`, `billing_token` using `getByPath`/manual traversal (check `@moix197/helpers` first)
-- [ ] Implement `src/logger.ts`:
+- [x] Implement `src/logger.ts`:
   - Read `LOG_LEVEL` from `process.env.LOG_LEVEL` (default `"info"`); levels ordered `debug < info < warn < error`
   - `tryGetRequestContext` imported from `@moix197/next-server`; called on each log call; if returns `undefined` (no ALS scope — BullMQ worker, test, or unauthenticated route), omit `requestId` and `tenantId` from the log entry entirely — do NOT emit `requestId: undefined`; if returns context, attach `requestId` (always present) and `tenantId` (only when truthy — omit the key if absent)
   - JSON format: `process.stdout.write(JSON.stringify(entry) + "\n")`
   - Development pretty format (`NODE_ENV === "development"`): `key=value` pairs on one line, e.g. `[INFO] message requestId=abc tenantId=xyz`
   - Export `logger` object with `debug(msg, meta?)`, `info(msg, meta?)`, `warn(msg, meta?)`, `error(msg, meta?)` methods; each method checks level gate before writing
-- [ ] Create `index.ts` (client barrel): export `{ sanitizeObject, sanitizeWebhookPayload, PII_STRIP_FIELDS }` from `"./src/sanitize"` — NO other imports
-- [ ] Create `server.ts` (server barrel): re-export everything from `"./index"` + export `{ logger }` from `"./src/logger"` (Phase 2 will add `circuitBreaker`, `trackDuration`)
-- [ ] Add `JobStatusValues` to `packages/helpers/src/types/statusTypes.ts`:
+- [x] Create `index.ts` (client barrel): export `{ sanitizeObject, sanitizeWebhookPayload, PII_STRIP_FIELDS }` from `"./src/sanitize"` — NO other imports
+- [x] Create `server.ts` (server barrel): re-export everything from `"./index"` + export `{ logger }` from `"./src/logger"` (Phase 2 will add `circuitBreaker`, `trackDuration`)
+- [x] Add `JobStatusValues` to `packages/helpers/src/types/statusTypes.ts`:
   - New section after `IntegrationSyncStatus`, before the `STATUS TRANSITION HELPERS` section
   - `export const JobStatusValues = ["completed", "failed", "throttled"] as const;`
   - `export type JobStatus = (typeof JobStatusValues)[number];`
   - Section header comment matching existing style: `// JOB STATUS / For background job / queue task outcomes`
-- [ ] Create `packages/observability/README.md` stub with sections: Purpose, Install, Logger, Sanitizers, Circuit Breaker, trackDuration, Types — each section has a one-line placeholder until Phase 2 fills them in; Phase 2 also fully populates the README
-- [ ] Register `@moix197/observability` in the monorepo workspace (verify `pnpm-workspace.yaml` includes `packages/*` glob — if already covered, no action needed; if not, add it)
+- [x] Create `packages/observability/README.md` stub with sections: Purpose, Install, Logger, Sanitizers, Circuit Breaker, trackDuration, Types — each section has a one-line placeholder until Phase 2 fills them in; Phase 2 also fully populates the README
+- [x] Register `@moix197/observability` in the monorepo workspace (verify `pnpm-workspace.yaml` includes `packages/*` glob — if already covered, no action needed; if not, add it)
 
 **QA vertical-slice check:** after Phase 1 lands, QA can: (1) run `pnpm test --filter @moix197/observability` and see all logger and sanitizer tests green; (2) import `logger` from `@moix197/observability/server` in a test script and observe structured JSON on stdout; (3) call `sanitizeObject({ email: "a@b.com", name: "Alice" })` and confirm `email` is redacted while `name` is not. No route or external endpoint is exposed yet — this is the package foundation.
 
@@ -110,24 +110,24 @@ Test conventions for this package:
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/observability` passes (all sanitize + logger tests green)
-- [ ] `pnpm test --filter @moix197/helpers` remains green (statusTypes addition is non-breaking)
-- [ ] Logger ALS acid test (proves ALS read works end-to-end, not just in isolation): the `logger.test.ts` case where `tryGetRequestContext` returns a mock context must assert the parsed JSON stdout line contains `requestId` equal to the mocked value — this is the vertical-slice proof that the ALS integration path is wired, not just the logger-in-isolation path
-- [ ] Manually confirm `index.ts` has zero Node-only transitive imports: run `pnpm exec tsc --noEmit` from `packages/observability` and confirm no `process`/`crypto`/`@moix197/next-server` symbols are reachable from `index.ts`
-- [ ] Manually import `import { logger } from "@moix197/observability/server"` in a scratch `.ts` file and confirm the export is present
-- [ ] `JobStatusValues` exported from `@moix197/helpers` — confirm with a quick type-check: `import { JobStatusValues } from "@moix197/helpers"` resolves
+- [x] `pnpm test --filter @moix197/observability` passes (all sanitize + logger tests green)
+- [x] `pnpm test --filter @moix197/helpers` remains green (statusTypes addition is non-breaking)
+- [x] Logger ALS acid test (proves ALS read works end-to-end, not just in isolation): the `logger.test.ts` case where `tryGetRequestContext` returns a mock context must assert the parsed JSON stdout line contains `requestId` equal to the mocked value — this is the vertical-slice proof that the ALS integration path is wired, not just the logger-in-isolation path
+- [x] Manually confirm `index.ts` has zero Node-only transitive imports: run `pnpm exec tsc --noEmit` from `packages/observability` and confirm no `process`/`crypto`/`@moix197/next-server` symbols are reachable from `index.ts`
+- [x] Manually import `import { logger } from "@moix197/observability/server"` in a scratch `.ts` file and confirm the export is present
+- [x] `JobStatusValues` exported from `@moix197/helpers` — confirm with a quick type-check: `import { JobStatusValues } from "@moix197/helpers"` resolves
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README stub created)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README stub created)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(observability): scaffold package, logger, sanitizers, JobStatusValues`
+- [x] Changes committed: `feat(observability): scaffold package, logger, sanitizers, JobStatusValues`
 - [ ] Phase marked complete
 
 ---
