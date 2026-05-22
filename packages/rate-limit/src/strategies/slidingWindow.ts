@@ -1,7 +1,7 @@
 import type { Clock, RateLimitPolicy } from "../types.js";
 import { getRedisConnection, isRedisHealthy } from "@moix197/queue/server";
 import { parseEvalResult } from "../stores/redisStore.js";
-import { evictExpiredTimestamps } from "./shared.js";
+import { computeResetAt, evictExpiredTimestamps } from "./shared.js";
 
 /**
  * Sliding-window rate-limit strategy using Redis sorted sets (atomic Lua EVAL).
@@ -72,6 +72,6 @@ export async function slidingWindowStrategy(
     const alive = evictExpiredTimestamps(existing, now, windowMs);
     alive.push(now);
     memoryTimestamps.set(key, alive);
-    return { count: alive.length, resetAt: now + windowMs };
+    return { count: alive.length, resetAt: computeResetAt(now, windowMs) };
   }
 }
