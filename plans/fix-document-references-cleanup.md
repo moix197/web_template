@@ -260,12 +260,12 @@ Three coordinated changes:
 - [x] All Steps and Verification checkboxes above ticked in the plan file
 - [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — /execute-prd loop replaces /clear handoff)
 - [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — same as above)
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Code-reviewer agent has verified this phase (verdict: green; 4 cosmetic nits, none blocking)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (no functional changes required; nits are stylistic — long-function split, type-narrowing tweaks, parent-cast consistency)
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/server-helpers/README.md`)
 - [ ] Orchestrator has verified and approved this phase
-- [x] Changes committed: `feat(fileSystem): store documentRef back-reference on upload for O(1) delete cleanup` (commit b274b8a)
+- [x] Changes committed: `feat(fileSystem): store documentRef back-reference on upload for O(1) delete cleanup` (commit b274b8a; follow-up dead-import cleanup 4e65917)
 - [ ] Phase marked complete
 
 ---
