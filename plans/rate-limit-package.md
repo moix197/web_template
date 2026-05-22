@@ -302,12 +302,12 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Implement `redisStore.ts` — both `try { const redis = deps.getRedis(); ... } catch` (sync) and `.catch` (async) must route to fallback; defensive `parseEvalResult` helper
-- [ ] Implement the cached health check inside `resolveStore` — module-level record, not a new module; keep cache scope minimal
-- [ ] Resolve `@moix197/queue/server` defaults inside `resolveStore` so consumers don't need to inject `getRedis`/`isRedisHealthy` for the common case
-- [ ] Write tests with fake Redis as `{ eval: vi.fn(), status: "ready" }` injected via `deps.getRedis`
-- [ ] Fill README "Redis Fallback" section with the callout language from the verification checklist
-- [ ] Manual sanity: stop local Redis, hit the Phase 2 scratch route → still returns 200 with in-process fallback
+- [x] Implement `redisStore.ts` — both `try { const redis = deps.getRedis(); ... } catch` (sync) and `.catch` (async) must route to fallback; defensive `parseEvalResult` helper
+- [x] Implement the cached health check inside `resolveStore` — module-level record, not a new module; keep cache scope minimal
+- [x] Resolve `@moix197/queue/server` defaults inside `resolveStore` so consumers don't need to inject `getRedis`/`isRedisHealthy` for the common case
+- [x] Write tests with fake Redis as `{ eval: vi.fn(), status: "ready" }` injected via `deps.getRedis`
+- [x] Fill README "Redis Fallback" section with the callout language from the verification checklist
+- [ ] Manual sanity: stop local Redis, hit the Phase 2 scratch route → still returns 200 with in-process fallback _(deferred to Phase 9 hil)_
 
 **Edge cases addressed:**
 
@@ -326,24 +326,24 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] `pnpm --filter @moix197/rate-limit build` exits 0
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] Cached-health-check test: 10 sequential calls → 1 `isRedisHealthy()` invocation in 5s window
-- [ ] README contains the callout (verbatim or paraphrased): "When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed."
-- [ ] Manual acid test: stop Redis → request still 200; restart Redis → request resumes Redis-backed enforcement
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(76/76 pass — 53 prior + 20 redisStore + 3 new rateLimit)_
+- [x] `pnpm --filter @moix197/rate-limit build` exits 0
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] Cached-health-check test: 10 sequential calls → 1 `isRedisHealthy()` invocation in 5s window
+- [x] README contains the callout (verbatim or paraphrased): "When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed."
+- [ ] Manual acid test: stop Redis → request still 200; restart Redis → request resumes Redis-backed enforcement _(deferred to Phase 9 hil)_
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Redis Fallback callout)
+- [x] All Steps and Verification checkboxes above ticked _(except deferred Redis-stop acid test, which runs in Phase 9)_
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Redis Fallback callout)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit 3395bc7)_
 - [ ] Phase marked complete
 
 ---
