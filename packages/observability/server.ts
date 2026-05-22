@@ -9,3 +9,5 @@
  */
 export * from "./index";
 export { logger } from "./src/logger";
+export { circuitBreaker, execute, getState, resetForTesting, CircuitOpenError } from "./src/circuitBreaker";
+export { trackDuration } from "./src/trackDuration";
