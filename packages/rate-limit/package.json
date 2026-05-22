@@ -1,0 +1,38 @@
+{
+    "name": "@moix197/rate-limit",
+    "type": "module",
+    "version": "0.0.1",
+    "description": "Reusable rate-limiting package for API routes, webhooks, and background jobs",
+    "private": true,
+    "main": "src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./server": "./src/server.ts"
+    },
+    "scripts": {
+        "build": "tsc --noEmit",
+        "test": "vitest run",
+        "test:watch": "vitest"
+    },
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "peerDependencies": {
+        "@moix197/helpers": "*",
+        "@moix197/next-server": "*",
+        "@moix197/queue": "*"
+    },
+    "peerDependenciesMeta": {
+        "@moix197/observability": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "typescript": "^5.0.0",
+        "vitest": "^4.0.18"
+    }
+}
