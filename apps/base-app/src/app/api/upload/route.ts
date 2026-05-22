@@ -17,7 +17,6 @@ import {
     updateItemFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
-import FileSystemModel from "@/data/models/FileSystem.model";
 import {
     getStorageClient,
     getFileExplorerConfig,
