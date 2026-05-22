@@ -222,18 +222,18 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Read `packages/next-server/src/middleware/compose.ts` end-to-end before editing — confirm where the outer catch builds the envelope from `resolveErrorStatus`
-- [ ] Read `apps/base-app/src/lib/customApiHandler.ts` `buildExtraModules` and the existing `authMiddleware` wiring to mirror the pattern for rate-limit
-- [ ] Implement `memoryStore.ts` — name eviction explicitly "FIFO" in JSDoc and inline comments to prevent future confusion
-- [ ] Implement `fixedWindow.ts` — under 30 lines; window math in `computeBucket` helper
-- [ ] Implement `errors.ts` — `RateLimitError` constructor builds the 4-header map; confirm the subclass does not shadow `statusCode` incorrectly
-- [ ] Implement `rateLimit.ts` — top-level function reads the env-var bypass first, then delegates to named helpers
-- [ ] Implement `rateLimitMiddleware.ts` — body ≤ 10 lines
-- [ ] Implement the header-merge in `composeMiddleware`'s outer catch. The current rate-limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`) do not collide with `X-Request-Id` today, but the merge order (rate-limit headers FIRST, framework request-id stamp LAST) encodes the invariant for future header additions. `Headers.set` semantics: later calls overwrite earlier ones, so the LAST writer wins
-- [ ] Narrow `RouteConfig.rateLimit` type in `packages/next-server/src/middleware/types.ts`
-- [ ] Edit `customApiHandler.ts` — thread `rateLimitMiddleware` into `buildExtraModules` only when `routeConfig.rateLimit` is set
-- [ ] Run `pnpm build --filter @moix197/next-server` and `pnpm build --filter base-app`
-- [ ] Fill in README sections (Quick Start, Configuration) and add the `composeMiddleware` note in `packages/next-server/README.md`
+- [x] Read `packages/next-server/src/middleware/compose.ts` end-to-end before editing — confirm where the outer catch builds the envelope from `resolveErrorStatus`
+- [x] Read `apps/base-app/src/lib/customApiHandler.ts` `buildExtraModules` and the existing `authMiddleware` wiring to mirror the pattern for rate-limit
+- [x] Implement `memoryStore.ts` — name eviction explicitly "FIFO" in JSDoc and inline comments to prevent future confusion
+- [x] Implement `fixedWindow.ts` — under 30 lines; window math in `computeBucket` helper
+- [x] Implement `errors.ts` — `RateLimitError` constructor builds the 4-header map; confirm the subclass does not shadow `statusCode` incorrectly
+- [x] Implement `rateLimit.ts` — top-level function reads the env-var bypass first, then delegates to named helpers
+- [x] Implement `rateLimitMiddleware.ts` — body ≤ 10 lines
+- [x] Implement the header-merge in `composeMiddleware`'s outer catch. The current rate-limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`) do not collide with `X-Request-Id` today, but the merge order (rate-limit headers FIRST, framework request-id stamp LAST) encodes the invariant for future header additions. `Headers.set` semantics: later calls overwrite earlier ones, so the LAST writer wins
+- [x] Narrow `RouteConfig.rateLimit` type in `packages/next-server/src/middleware/types.ts` _(inlined `RateLimitPolicyShape` rather than `import("@moix197/rate-limit").RateLimitPolicy` — keeps next-server free of a cross-package tsconfig path; canonical source remains `packages/rate-limit/src/types.ts`)_
+- [x] Edit `customApiHandler.ts` — thread `rateLimitMiddleware` into `buildExtraModules` only when `routeConfig.rateLimit` is set
+- [x] Run `pnpm build --filter @moix197/next-server` and `pnpm build --filter base-app`
+- [x] Fill in README sections (Quick Start, Configuration) and add the `composeMiddleware` note in `packages/next-server/README.md`
 
 **Edge cases addressed:**
 
@@ -258,26 +258,26 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] `pnpm --filter @moix197/next-server test` exits 0 — no regression on the existing middleware tests; the new integration test passes
-- [ ] `pnpm --filter @moix197/rate-limit build` exits 0
-- [ ] `pnpm build --filter @moix197/next-server` exits 0
-- [ ] `pnpm build --filter base-app` exits 0 — full app build
-- [ ] `rateLimit.ts` top-level function body is ≤ 15 lines (helpers in same file can be longer but each ≤ 30)
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] Acid test: configure `rateLimit: { limit: 2, windowMs: 10_000, observe: false }` on a scratch route; 3rd request in 10s returns 429 with all 4 headers + `X-Request-Id`; flip to `observe: true` → 3rd request returns 200 and stderr shows a log line
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(53/53 pass)_
+- [x] `pnpm --filter @moix197/next-server test` exits 0 — no regression on the existing middleware tests; the new integration test passes _(78/78 pass; 17 existing compose + 6 new rate-limit-compose + others)_
+- [x] `pnpm --filter @moix197/rate-limit build` exits 0
+- [x] `pnpm build --filter @moix197/next-server` exits 0
+- [x] `pnpm build --filter base-app` exits 0 — full app build
+- [x] `rateLimit.ts` top-level function body is ≤ 15 lines (helpers in same file can be longer but each ≤ 30) _(14 lines, verified)_
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [ ] Acid test: configure `rateLimit: { limit: 2, windowMs: 10_000, observe: false }` on a scratch route; 3rd request in 10s returns 429 with all 4 headers + `X-Request-Id`; flip to `observe: true` → 3rd request returns 200 and stderr shows a log line _(deferred to Phase 9 hil)_
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Quick Start, Configuration; `packages/next-server/README.md` middleware-framework note)
+- [x] All Steps and Verification checkboxes above ticked _(except the deferred acid test, which runs in Phase 9)_
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Quick Start, Configuration; `packages/next-server/README.md` middleware-framework note)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit 54a5dd0)_
 - [ ] Phase marked complete
 
 ---
