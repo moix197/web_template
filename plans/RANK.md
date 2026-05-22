@@ -53,7 +53,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
 | 1 | **OBSERVABILITY_PLAN — Phase 1 only** | Internal (ops) | ~1-2 days (reduced — `requestId` already shipped via framework's built-in module) | Critical | Currently impossible to correlate logs across requests in production. Phase 1 still owes: structured logger reading `tryGetRequestContext()` from `@moix197/next-server`, circuit breaker, health check. `requestId` + `X-Request-Id` header already provided by the framework's `requestId` built-in (`packages/next-server/src/middleware/builtin/requestId.ts`), so the Phase 2 `handler.ts` edit in the plan is obviated. |
-| 2 | **RATE_LIMIT_PACKAGE** | Internal (platform) | ~3-5 days | High | Production traffic = real abuse vector. Wires in via `routeConfig.rateLimit` on `customApiHandler`; Redis-backed for multi-instance correctness; discriminated `RateLimitPolicy` union (fixed-window, sliding-window, token-bucket). Prerequisite for OBSERVABILITY Phase 5 and for tightening any high-traffic public endpoint. |
+| 2 | **rate-limit-package** | Internal (platform) | ~3-5 days | High | Production traffic = real abuse vector. Wires in via `routeConfig.rateLimit` on `customApiHandler`; Redis-backed for multi-instance correctness; discriminated `RateLimitPolicy` union (fixed-window, sliding-window, token-bucket). Prerequisite for OBSERVABILITY Phase 5 and for tightening any high-traffic public endpoint. Reshaped 2026-05-22 from `RATE_LIMIT_PACKAGE.md` into vertical-slice phases with Mode/Type tags. |
 
 ## Tier 2 — Revenue enablement (every week without these = no upgrades)
 
@@ -96,7 +96,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 
 **Sprint A — Production health (~1 week, can run #1 + #2 in parallel)**
 1. OBSERVABILITY_PLAN Phase 1 — structured logger, circuit breaker, health check. Framework already provides `requestId` + `X-Request-Id`, so scope is reduced.
-2. RATE_LIMIT_PACKAGE — `@moix197/rate-limit` package + `routeConfig.rateLimit` integration + envelope-header extension in `composeMiddleware`.
+2. rate-limit-package — `@moix197/rate-limit` package + `routeConfig.rateLimit` integration + envelope-header extension in `composeMiddleware`.
 
 **Sprint B — DX setup for the next feature (~1 week, parallel-friendly)**
 3. WRITING_CONFIG_AUTO_REGISTRATION — codegen for the 4 registration files. Cuts every future config creation from 4-file dance to 1-file declaration.
