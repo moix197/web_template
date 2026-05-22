@@ -97,82 +97,26 @@ When implementing a feature:
 6. Preserve existing behavior unless explicitly asked to change it
 7. **Update the related README** — after executing a plan, update the relevant README (`packages/<pkg>/README.md` for package changes, or the root `README.md` for general changes) with documentation covering general functionality and an **API / Available Methods & Components** section listing the public interface (exported functions, hooks, components, etc.)
 
-## 6. MCP Server — Mandatory Usage — When to Use Each Tool
+## 6. MCP Server — Mandatory Usage
 
-MCP tools are the primary source of truth for architecture understanding. 
-File reading is a fallback for when MCP tools return insufficient detail.
+MCP tools are the source of truth for architecture understanding; file reading is a fallback when MCP returns insufficient detail. **See `mcp://guide` for the full tool selection table.**
 
-**Required before any task:**
-- Analysis or refactor task → `explain_category` on all affected categories first
-- Any utility function → `search_helpers` before writing anything  
-- Any auth/permissions work → `get_rbac` before writing anything
-- Any config question → `get_config` before opening any file
-
-The timioo MCP server (v1) is built and available. Use `mcp://guide` as the authoritative reference if unsure which tool to use.
-
-| When you need to... | Use this |
-|---|---|
-| Understand what a config category does (hooks, RBAC, schema, access mirroring) | `explain_category { category }` |
-| Find where a symbol, helper, or model is defined | `find_owner { symbol }` |
-| Check RBAC permissions before writing auth logic | `get_rbac { industry }` |
-| Look up field names or indexes on a Mongo model | `get_schema { model }` |
-| Find which configs use a specific field or option | `search_configs { query, scope }` |
-| Compare how two industries differ | `diff_industry_configs { industryA, industryB }` |
-| Check if a helper already exists before writing one | `search_helpers { query }` |
-| Get props for a UI component | `get_component_api { component }` |
-| List all available packages | `list_packages` |
-| Review the CategoryConfig contract before writing/editing a config | `get_config_api { key?, tier? }` |
-| Validate a config category (shape, sub-keys, registrations) | `validate_config { category }` |
-
-**Mandatory call rules:**
-- Before writing any new feature touching RBAC or permissions, call `explain_category` for all affected categories
-- Before writing any utility function, call `search_helpers` to check if it already exists in `@moix197/helpers`
-- Before reading a config file directly, try `get_config` first — it returns the sanitized summary faster
-- Before writing any new config or editing an existing one's top-level shape, call `get_config_api` to review the contract
-- After editing any config file or registration touchpoint, call `validate_config` to verify correctness
-- Use `mcp://guide` as the authoritative reference if unsure which tool to use
-
-shadcn MCP is available now: use `mcp__shadcn__search_items_in_registries` before building any new UI component from scratch.
+**Mandatory calls (skipping these to read files directly is always wrong):**
+- Before any analysis/refactor → `explain_category` for every affected category
+- Before any auth/permissions work → `get_rbac`
+- Before writing any utility → `search_helpers` (check `@moix197/helpers` first)
+- Before opening any config file → `get_config`
+- Before writing/editing a config's top-level shape → `get_config_api`
+- After editing a config or registration touchpoint → `validate_config`
+- Before building a new UI component from scratch → `mcp__shadcn__search_items_in_registries`
 
 ---
 
 ## 7. Common Patterns
 
-**Follow these canonical patterns when implementing new routes or hooks.**
+Canonical code examples live in MCP, not here. Before writing a new route, lifecycle hook, or `requireUserWithRole` call, fetch the pattern via `explain_category` or `get_lifecycle_hooks` — they return the up-to-date canonical form.
 
-**requireUserWithRole** — canonical create route example:
-```typescript
-const { userToken, userTenant } = await requireUserWithRole({
-    req,
-    allowedSystemRoles: ["owner", "user"],
-    requiredPermissions: [`${category}:create`],
-    models: basicModels,
-    action: "create",
-    category: "userTenants",        // <- always "userTenants"
-    data: { tenantId: activeTenantId },
-    secret: process.env.NEXTAUTH_SECRET!,
-    populate: { path: "tenantId" }, // <- required for userTenant.tenantId.industry
-});
-```
-
-**system.X vs X:**
-- `system.plans` = global, not filtered by tenant (platform tiers, payment processors)
-- `plans` = tenant-scoped (the tenant's own plans/processors)
-- Use `useDashboardData("system.plans", setPlans, false)` for global; omit `system.` for tenant-scoped
-
-**addValue hook** — canonical lifecycle hook:
-```typescript
-beforeNew: [{
-    type: "addValue",
-    staticValues: { status: "pending" },
-    userValues: { createdBy: "userTenant._id", tenantId: "userTenant.tenantId._id" },
-    fromDbValues: [{
-        name: "projects",
-        dynamicData: [{ key: "_id", value: "projectId" }],
-        valuesToUse: [{ key: "title", value: "projectTitle" }],
-    }],
-}]
-```
+**system.X vs X:** `system.plans` is global (not tenant-scoped); `plans` is tenant-scoped. Use `useDashboardData("system.plans", setPlans, false)` for global; omit `system.` prefix for tenant-scoped.
 
 ---
 
@@ -213,11 +157,4 @@ beforeNew: [{
 
 ## 9. git-wt (Worktree Manager)
 
-**Always invoke the `git-wt` skill (`.claude/skills/git-wt/SKILL.md`) for any worktree work** — creating, switching, merging, resolving conflicts, or cleaning up. The skill is the source of truth for the canonical commands and pitfalls.
-
-Quick rules (the skill has the full version):
-- **Starting a new feature/branch**: ask the user if they want to create a worktree via `git-wt create <branch> --from <ref> --local`. Both `--from` and `--local`/`--remote` are required.
-- **Merging back**: always use `git-wt merge <branch> --into <target>` with the target passed explicitly. **Do NOT pass `--remove` and do NOT delete the branch** unless the user explicitly asks to clean up.
-- **Removing a worktree**: only when the user explicitly asks. Use `git-wt remove <branch>` (keeps the branch by default).
-- **Conflicts**: resolve inside the worktree directory, commit, re-run the same `git-wt merge` command. Never `git checkout` the target branch manually.
-- Never create, merge, or remove worktrees silently — always confirm first.
+For any worktree work (create, switch, merge, resolve conflicts, remove), invoke the `git-wt` skill — it has the canonical commands and pitfalls. Always confirm with the user before creating, merging, or removing a worktree.
