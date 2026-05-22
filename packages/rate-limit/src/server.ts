@@ -22,3 +22,6 @@ export { rateLimitMiddleware } from "./middleware/rateLimitMiddleware.js";
 export { createMemoryStore } from "./stores/memoryStore.js";
 export { RateLimitError } from "./errors.js";
 export { fixedWindowStrategy } from "./strategies/fixedWindow.js";
+
+// Phase 3 exports
+export { createRedisStore } from "./stores/redisStore.js";
