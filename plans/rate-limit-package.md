@@ -157,13 +157,13 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Before writing any code, call `mcp.search_helpers "key"` and `mcp.search_helpers "slug"` to confirm no existing key-composition helper exists in `@moix197/helpers` that `composeKey` should reuse
-- [ ] Confirm `UserFacingError` import path: `import { UserFacingError } from "@moix197/next-server"` — already verified present at `packages/next-server/index.ts`
-- [ ] Create directory tree
-- [ ] Implement `composeKey.ts` — keep under 30 lines, extract `sanitizePart` helper
-- [ ] Implement `logger.ts` with the stderr fallback path
-- [ ] Register package in `vitest.workspace.ts` and add path alias in `apps/base-app/tsconfig.json`
-- [ ] Scaffold `packages/rate-limit/README.md` with placeholder section headers — filled incrementally through Phases 2–8
+- [x] Before writing any code, call `mcp.search_helpers "key"` and `mcp.search_helpers "slug"` to confirm no existing key-composition helper exists in `@moix197/helpers` that `composeKey` should reuse
+- [x] Confirm `UserFacingError` import path: `import { UserFacingError } from "@moix197/next-server"` — already verified present at `packages/next-server/index.ts`
+- [x] Create directory tree
+- [x] Implement `composeKey.ts` — keep under 30 lines, extract `sanitizePart` helper
+- [x] Implement `logger.ts` with the stderr fallback path
+- [x] Register package in `vitest.workspace.ts` and add path alias in `apps/base-app/tsconfig.json` _(actual workspace file is `vitest.config.ts`; plan label was stale)_
+- [x] Scaffold `packages/rate-limit/README.md` with placeholder section headers — filled incrementally through Phases 2–8
 
 **Tests:**
 
@@ -173,22 +173,22 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit build` exits 0
-- [ ] `pnpm --filter @moix197/rate-limit test` passes (composeKey tests only)
-- [ ] Import `{ composeKey } from "@moix197/rate-limit"` in a Next.js client component compiles without bundler error (no Node builtins leaked through the client barrel)
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] `pnpm --filter @moix197/rate-limit build` exits 0
+- [x] `pnpm --filter @moix197/rate-limit test` passes (composeKey tests only)
+- [x] Import `{ composeKey } from "@moix197/rate-limit"` in a Next.js client component compiles without bundler error (no Node builtins leaked through the client barrel)
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/rate-limit/README.md` scaffold written)
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/rate-limit/README.md` scaffold written)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit a463b98)_
 - [ ] Phase marked complete
 
 ---
