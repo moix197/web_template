@@ -22,7 +22,11 @@ import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
-import { getLocalStorage, setUserLastTenantSlug } from "@moix197/helpers";
+import {
+  getLocalStorage,
+  setUserLastTenantSlug,
+  shouldShowDashboardSkeleton,
+} from "@moix197/helpers";
 import {
   buildUrlParamsFromStorage,
   type UrlParamSpecMap,
@@ -160,13 +164,14 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Show skeleton when config is not ready (idle or loading), or while the
   // userTenants fetch has not resolved. Treat `invalidated` as loading for
-  // UI purposes — a re-fetch is imminent.
-  const shouldShowSkeleton =
-    configState?.status === "loading" ||
-    configState?.status === "idle" ||
-    userTenantsStatus.phase === "loading" ||
-    userTenantsStatus.phase === "idle" ||
-    userTenantsStatus.phase === "invalidated";
+  // UI purposes — a re-fetch is imminent. The `hasActiveTenant` guard skips
+  // the userTenants gate on global routes (e.g. `/dashboard/acceptinvite`)
+  // where the fetch never dispatches.
+  const shouldShowSkeleton = shouldShowDashboardSkeleton({
+    configStatus: configState?.status,
+    userTenantsPhase: userTenantsStatus.phase,
+    hasActiveTenant: !!activeTenant?._id,
+  });
 
   const userTenantId = currentUserTenant?.[0]?._id;
 

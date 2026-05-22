@@ -293,3 +293,25 @@ const showPagerControls = shouldShowPagerControls(
     Array.isArray(displayData) ? displayData.length : null,
 );
 ```
+
+---
+
+### `dashboardLoadingState.ts` — `shouldShowDashboardSkeleton`
+
+Pure boolean gate for the dashboard layout's `ContentAreaSkeleton`. Extracted so the truth-table is unit-testable and the accept-invite "skeleton forever" regression is locked down.
+
+Returns `true` while config is `"idle"` or `"loading"`; or when an active tenant is present AND the userTenants fetch phase is `"idle"`, `"loading"`, or `"invalidated"`. Returns `false` on global dashboard routes (no active tenant) — the userTenants fetch never dispatches there by design, so gating on it would mask the page forever.
+
+```ts
+export function shouldShowDashboardSkeleton(input: {
+    configStatus: "idle" | "loading" | "success" | "error" | undefined;
+    userTenantsPhase:
+        | "idle"
+        | "loading"
+        | "success"
+        | "error"
+        | "invalidated"
+        | undefined;
+    hasActiveTenant: boolean;
+}): boolean;
+```
