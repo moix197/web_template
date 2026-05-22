@@ -23,6 +23,9 @@ import {
     getFileExplorerConfig,
 } from "@moix197/file_explorer/config";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { attachDocumentReference } from "@moix197/server-helpers";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { basicConfigs as configs } from "@/data/config/configs";
 
 async function uploadFileRoute(req: Request): Promise<any> {
     // Extract form data first to get tenantId if available
@@ -136,61 +139,58 @@ async function uploadFileRoute(req: Request): Promise<any> {
         };
     }
 
-    // STEP 5: Update parent item's documentReferences if subFolder specified
-    // This saves file metadata to the parent item (e.g., project.documentReferences.contract)
-    // ATOMIC OPERATION: If this fails, we rollback the file upload
+    // STEP 5: Attach documentRef back-reference if subFolder specified.
+    // attachDocumentReference writes the file metadata onto the parent item and
+    // stores the back-reference on the filesystem doc for O(1) delete cleanup.
+    // On failure the helper rolls back the parent write; we then roll back the upload.
     if (subFolder && uploadedFile) {
-        try {
-            // Use direct field path as key - replaces null or updates existing value
-            // This avoids "Cannot create field in null element" error
-            const fieldPath = `documentReferences.${subFolder}`;
-            const fileMetadata = {
-                fileId: uploadedFile._id.toString(),
+        const activeTenantId = userTenant.tenantId._id
+            ? userTenant.tenantId._id.toString()
+            : userTenant.tenantId.toString();
+
+        const attachResult = await attachDocumentReference(
+            uploadedFile._id.toString(),
+            imageCategory as string,
+            parentFolderId as string,
+            subFolder as string,
+            {
                 name: uploadedFile.name,
                 url: uploadedFile.url,
                 mimeType: uploadedFile.mimeType,
                 size: uploadedFile.size,
                 uploadedAt: new Date(),
-                uploadedBy: userTenant._id,
-            };
+                uploadedBy: userTenant._id.toString(),
+            },
+            activeTenantId,
+            basicModels,
+            {
+                updateItemFromDb,
+                validateValuesFromDataModelAndReturnOnlyValidOnes,
+                configs,
+            },
+        );
 
-            // Update parent item (e.g., project, wedding)
-            await updateItemFromDb({
-                id: parentFolderId as string,
-                category: imageCategory as string,
-                data: { [fieldPath]: fileMetadata }, // Direct field assignment
-                models: basicModels,
-            });
-
-            console.log(
-                `✅ Updated ${imageCategory}.documentReferences.${subFolder}`
-            );
-        } catch (error) {
-            console.error("Failed to update documentReferences:", error);
-
+        if (!attachResult.attached) {
             // ROLLBACK: Delete the uploaded file to maintain atomicity
             try {
-                // Delete from database
                 await deleteItemFromDb({
                     id: uploadedFile._id.toString(),
                     category: "fileSystem",
                     models: basicModels,
                 });
 
-                // Delete from Supabase storage
                 if (process.env.STORAGE_ENVIROMENT === "supabase") {
                     const supabase = getStorageClient();
-                    const config = getFileExplorerConfig();
+                    const storageConfig = getFileExplorerConfig();
                     await supabase.storage
-                        .from(config.bucketName)
+                        .from(storageConfig.bucketName)
                         .remove([uploadedFile.path]);
                 }
             } catch (rollbackError) {
                 console.error(
                     "CRITICAL: Upload rollback failed:",
-                    rollbackError
+                    rollbackError,
                 );
-                // File is orphaned - log for manual cleanup
             }
 
             return {

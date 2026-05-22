@@ -49,10 +49,16 @@ const fileSystemSchema = new mongoose.Schema(
             name: { type: String },
             email: { type: String },
         },
+        documentRef: {
+            parentCollection: { type: String },
+            parentId: { type: mongoose.Schema.Types.ObjectId },
+            refKey: { type: String },
+        },
     },
     { timestamps: true }
 );
 
+fileSystemSchema.index({ tenantId: 1, "documentRef.parentId": 1 });
 fileSystemSchema.index({ tenantId: 1, parentId: 1 });
 fileSystemSchema.index({ tenantId: 1, path: 1 }, { unique: true });
 fileSystemSchema.index({ tenantId: 1, name: 1 });

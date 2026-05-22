@@ -230,9 +230,13 @@ Manages the link between a filesystem doc and a parent document's `documentRefer
 | Type | Description |
 |---|---|
 | `FileDoc` | Shape the helper accepts: `_id`, `tenantId`, `path`, `rootName?`, `documentRef?`, plus any other fields. |
-| `DetachDeps` | DI container: `{ getDataFromDb, updateItemFromDb }`. Pass these from `@moix197/db/server` in the route. Required when the heuristic fires (legacy-fallback path). |
+| `FileMetadata` | Upload metadata written onto the parent: `{ name, url, mimeType, size, uploadedAt, uploadedBy }`. |
+| `DetachDeps` | DI container for `detachDocumentReference`: `{ getDataFromDb, updateItemFromDb }`. Pass from `@moix197/db/server` in the route. |
+| `AttachDeps` | DI container for `attachDocumentReference`: `{ updateItemFromDb, validateValuesFromDataModelAndReturnOnlyValidOnes, configs }`. |
 | `DetachResult` | `{ detached: boolean; reason: DetachReason }`. The delete route treats all non-throw returns as success — never aborts on `detached: false`. |
+| `AttachResult` | `{ attached: true } \| { attached: false; reason: AttachReason }`. |
 | `DetachReason` | See table below. |
+| `AttachReason` | `"parent-not-found" \| "update-failed" \| "validation-failed"`. |
 
 **`DetachReason` values:**
 
@@ -241,18 +245,41 @@ Manages the link between a filesystem doc and a parent document's `documentRefer
 | `"no-reference"` | `false` | File has no link to a parent; nothing to do. |
 | `"not-found-on-parent"` | `false` | Parent doc not found, or its `documentReferences[refKey].fileId` points to a different file. Delete proceeds. |
 | `"tenant-mismatch"` | `false` | Parent's `tenantId` doesn't match the file's — security check failed. Delete proceeds; event is logged. |
-| `"update-failed"` | `false` | `updateItemFromDb` threw or returned `matchedCount === 0` (race: parent deleted between query and update). Delete proceeds. |
+| `"id-mismatch"` | `false` | (fast-path only) Parent's reference points to a different file. |
+| `"update-failed"` | `false` | `updateItemFromDb` threw or returned `matchedCount === 0`. Delete proceeds. |
 | `"legacy-fallback"` | `true` | Legacy file (no `documentRef`) — heuristic fired, parent queried, `documentReferences.<refKey>` successfully unset. |
-| `"documentRef"` | `true` | (Phase 3) File had `documentRef` back-reference; parent updated via fast-path. |
-| `"id-mismatch"` | `false` | (Phase 3 fast-path) Parent's reference points to a different file. |
+| `"documentRef"` | `true` | File had `documentRef` back-reference; parent updated via O(1) fast-path (no parent collection query). |
 
 #### Exported Functions
 
 | Function | Signature | Purpose |
 |---|---|---|
-| `detachDocumentReference` | `(file: FileDoc, models: BasicModels, deps?: DetachDeps) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws. Pass `deps` from `@moix197/db/server` so the legacy-fallback DB path can be DI-mocked in tests. |
+| `attachDocumentReference` | `(fileId, parentCollection, parentId, refKey, fileMetadata, tenantId, models, deps: AttachDeps) => Promise<AttachResult>` | Called by the upload route. Writes file metadata onto the parent's `documentReferences.<refKey>` and stores the back-reference on the filesystem doc. Rolls back the parent write if the filesystem doc write fails. Never throws. |
+| `detachDocumentReference` | `(file: FileDoc, models: BasicModels, deps?: DetachDeps) => Promise<DetachResult>` | Called by the delete route. Clears the parent reference if one exists. Fast-path for files with `documentRef`; legacy-fallback for older files. Never throws. |
 
-**Call-site example (delete route):**
+**`attachDocumentReference` call-site example (upload route):**
+```typescript
+import { updateItemFromDb } from "@moix197/db/server";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { basicConfigs as configs } from "@/data/config/configs";
+import { attachDocumentReference } from "@moix197/server-helpers";
+
+const attachResult = await attachDocumentReference(
+    uploadedFile._id.toString(),
+    imageCategory,
+    parentFolderId,
+    subFolder,
+    { name, url, mimeType, size, uploadedAt: new Date(), uploadedBy: userTenant._id.toString() },
+    tenantId,
+    basicModels,
+    { updateItemFromDb, validateValuesFromDataModelAndReturnOnlyValidOnes, configs },
+);
+if (!attachResult.attached) {
+    // rollback: delete filesystem doc + Supabase file
+}
+```
+
+**`detachDocumentReference` call-site example (delete route):**
 ```typescript
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { detachDocumentReference } from "@moix197/server-helpers";
@@ -267,18 +294,23 @@ if (!detachResult.detached && detachResult.reason !== "no-reference") {
 // Proceed with physical delete regardless of detachResult.
 ```
 
-**Behavior by phase:**
+**`detachDocumentReference` behavior:**
 
-- `file.documentRef` absent + heuristic (`rootName === pathParts[2]`) does NOT fire → `{ detached: false, reason: "no-reference" }`. No DB calls.
-- `file.documentRef` absent + heuristic fires (Phase 2 legacy-fallback):
-  - Queries parent collection by `{ _id: parentId, tenantId: file.tenantId }` (tenant-scoped, single-collection).
-  - Verifies `parent.tenantId === file.tenantId` (defense-in-depth after retrieval).
-  - Verifies `parent.documentReferences[refKey].fileId === file._id` (prevents unsetting another file's reference).
-  - Issues idempotent `$unset { documentReferences.<refKey>: "" }` via `customUpdateField`.
-  - Inspects `matchedCount` (NOT `modifiedCount`) — `matchedCount > 0` is success regardless of `modifiedCount`.
-  - Returns `{ detached: true, reason: "legacy-fallback" }` on success.
+Fast-path (file has `documentRef`):
+1. Queries parent by `{ _id: parentId, tenantId }` (defense-in-depth even though `documentRef` was written with the same tenantId).
+2. Verifies `parent.documentReferences[refKey].fileId === file._id` — returns `id-mismatch` if stale.
+3. Issues idempotent `$unset { documentReferences.<refKey>: "" }` via `customUpdateField`.
+4. Inspects `matchedCount` (NOT `modifiedCount`) — `matchedCount > 0` is success.
+5. Returns `{ detached: true, reason: "documentRef" }`.
 
-**Phase 3** will prepend a fast-path that reads `file.documentRef` directly for O(1) cleanup, skipping the parent query entirely for newly uploaded files.
+Legacy-fallback (file has no `documentRef`, heuristic fires: `rootName === pathParts[2]`):
+1. Queries parent by `{ _id: parentId, tenantId }`.
+2. Verifies `parent.tenantId` matches (logged if mismatch).
+3. Verifies `parent.documentReferences[refKey].fileId === file._id`.
+4. Issues idempotent `$unset`.
+5. Returns `{ detached: true, reason: "legacy-fallback" }`.
+
+No heuristic: returns `{ detached: false, reason: "no-reference" }` with no DB calls.
 
 ---
 
