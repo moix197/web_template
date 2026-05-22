@@ -230,21 +230,55 @@ Manages the link between a filesystem doc and a parent document's `documentRefer
 | Type | Description |
 |---|---|
 | `FileDoc` | Shape the helper accepts: `_id`, `tenantId`, `path`, `rootName?`, `documentRef?`, plus any other fields. |
+| `DetachDeps` | DI container: `{ getDataFromDb, updateItemFromDb }`. Pass these from `@moix197/db/server` in the route. Required when the heuristic fires (legacy-fallback path). |
 | `DetachResult` | `{ detached: boolean; reason: DetachReason }`. The delete route treats all non-throw returns as success — never aborts on `detached: false`. |
-| `DetachReason` | `"no-reference"` · `"legacy-deferred"` · `"not-found-on-parent"` · `"tenant-mismatch"` · `"id-mismatch"` · `"update-failed"` · `"legacy-fallback"` · `"documentRef"` |
+| `DetachReason` | See table below. |
+
+**`DetachReason` values:**
+
+| Reason | `detached` | Meaning |
+|---|---|---|
+| `"no-reference"` | `false` | File has no link to a parent; nothing to do. |
+| `"not-found-on-parent"` | `false` | Parent doc not found, or its `documentReferences[refKey].fileId` points to a different file. Delete proceeds. |
+| `"tenant-mismatch"` | `false` | Parent's `tenantId` doesn't match the file's — security check failed. Delete proceeds; event is logged. |
+| `"update-failed"` | `false` | `updateItemFromDb` threw or returned `matchedCount === 0` (race: parent deleted between query and update). Delete proceeds. |
+| `"legacy-fallback"` | `true` | Legacy file (no `documentRef`) — heuristic fired, parent queried, `documentReferences.<refKey>` successfully unset. |
+| `"documentRef"` | `true` | (Phase 3) File had `documentRef` back-reference; parent updated via fast-path. |
+| `"id-mismatch"` | `false` | (Phase 3 fast-path) Parent's reference points to a different file. |
 
 #### Exported Functions
 
 | Function | Signature | Purpose |
 |---|---|---|
-| `detachDocumentReference` | `(file: FileDoc, models: Record<string, unknown>) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws for "nothing to do" cases. |
+| `detachDocumentReference` | `(file: FileDoc, models: BasicModels, deps?: DetachDeps) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws. Pass `deps` from `@moix197/db/server` so the legacy-fallback DB path can be DI-mocked in tests. |
 
-**Phase 1 behavior** (current):
+**Call-site example (delete route):**
+```typescript
+import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { detachDocumentReference } from "@moix197/server-helpers";
+
+const detachResult = await detachDocumentReference(file, basicModels, {
+    getDataFromDb,
+    updateItemFromDb,
+});
+if (!detachResult.detached && detachResult.reason !== "no-reference") {
+    console.warn("[fileSystem/delete] detachDocumentReference:", detachResult);
+}
+// Proceed with physical delete regardless of detachResult.
+```
+
+**Behavior by phase:**
+
 - `file.documentRef` absent + heuristic (`rootName === pathParts[2]`) does NOT fire → `{ detached: false, reason: "no-reference" }`. No DB calls.
-- `file.documentRef` absent + heuristic fires → `{ detached: false, reason: "legacy-deferred" }`. No DB calls. Actual unset deferred to Phase 2.
+- `file.documentRef` absent + heuristic fires (Phase 2 legacy-fallback):
+  - Queries parent collection by `{ _id: parentId, tenantId: file.tenantId }` (tenant-scoped, single-collection).
+  - Verifies `parent.tenantId === file.tenantId` (defense-in-depth after retrieval).
+  - Verifies `parent.documentReferences[refKey].fileId === file._id` (prevents unsetting another file's reference).
+  - Issues idempotent `$unset { documentReferences.<refKey>: "" }` via `customUpdateField`.
+  - Inspects `matchedCount` (NOT `modifiedCount`) — `matchedCount > 0` is success regardless of `modifiedCount`.
+  - Returns `{ detached: true, reason: "legacy-fallback" }` on success.
 
-**Phase 2** will extend this with a tenant-scoped parent-query fallback for legacy files.
-**Phase 3** will prepend a fast-path that reads `file.documentRef` directly for O(1) cleanup.
+**Phase 3** will prepend a fast-path that reads `file.documentRef` directly for O(1) cleanup, skipping the parent query entirely for newly uploaded files.
 
 ---
 

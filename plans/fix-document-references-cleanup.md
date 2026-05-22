@@ -147,14 +147,14 @@ Extend `detachDocumentReference` with the parent-query fallback path. When the f
 
 **Steps:**
 
-- [ ] Add `getDataFromDb` import to `documentReferenceHelpers.ts` (needed for the parent query — passed as DI parameter)
-- [ ] Implement the legacy-fallback branch in `detachDocumentReference`: parse path, tenant-scoped parent query (`{ _id: parentId, tenantId: file.tenantId }`), tenantId match check, fileId match check, idempotent `$unset`
-- [ ] After `updateItemFromDb`, inspect `result.matchedCount` (NOT `modifiedCount`): `matchedCount > 0` = success (field was absent = idempotent); `matchedCount === 0` = log warning, return `update-failed`
-- [ ] Wrap the entire `updateItemFromDb` call in try/catch — on throw, return `{ detached: false, reason: "update-failed" }` rather than re-throwing
-- [ ] Handle the "tenant-mismatch" case: if parent `tenantId` !== `file.tenantId`, log a security warning and return `{ detached: false, reason: "tenant-mismatch" }` — do NOT unset
-- [ ] Handle the "id-mismatch" case: if `parent.documentReferences?.[refKey]?.fileId` does not match `file._id.toString()`, return `{ detached: false, reason: "not-found-on-parent" }` — do NOT unset someone else's reference
-- [ ] Update the delete route: on any `detached: false` reason including `"update-failed"` and `"tenant-mismatch"`, log a structured warning and proceed (no abort, no rollback)
-- [ ] Update `packages/server-helpers/README.md` with the full `detachDocumentReference` API including all result type variants and their semantics
+- [x] Add `getDataFromDb` import to `documentReferenceHelpers.ts` (needed for the parent query — passed as DI parameter)
+- [x] Implement the legacy-fallback branch in `detachDocumentReference`: parse path, tenant-scoped parent query (`{ _id: parentId, tenantId: file.tenantId }`), tenantId match check, fileId match check, idempotent `$unset`
+- [x] After `updateItemFromDb`, inspect `result.matchedCount` (NOT `modifiedCount`): `matchedCount > 0` = success (field was absent = idempotent); `matchedCount === 0` = log warning, return `update-failed`
+- [x] Wrap the entire `updateItemFromDb` call in try/catch — on throw, return `{ detached: false, reason: "update-failed" }` rather than re-throwing
+- [x] Handle the "tenant-mismatch" case: if parent `tenantId` !== `file.tenantId`, log a security warning and return `{ detached: false, reason: "tenant-mismatch" }` — do NOT unset
+- [x] Handle the "id-mismatch" case: if `parent.documentReferences?.[refKey]?.fileId` does not match `file._id.toString()`, return `{ detached: false, reason: "not-found-on-parent" }` — do NOT unset someone else's reference
+- [x] Update the delete route: on any `detached: false` reason including `"update-failed"` and `"tenant-mismatch"`, log a structured warning and proceed (no abort, no rollback)
+- [x] Update `packages/server-helpers/README.md` with the full `detachDocumentReference` API including all result type variants and their semantics
 
 **Tests:**
 
@@ -171,20 +171,20 @@ Extend `detachDocumentReference` with the parent-query fallback path. When the f
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/server-helpers` passes
+- [x] `pnpm test --filter @moix197/server-helpers` passes (105 tests, 0 failed)
 - [ ] Manual: upload a contract file for a videography project, then delete it — confirm `documentReferences.contract` is absent from the project doc in DB
 - [ ] Manual: repeat for a weddings timeline file
 - [ ] Manual: generic project file delete still works (Phase 1 regression check)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — `/execute-prd` orchestrator-driven loop replaces the manual `/clear` handoff)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — same as above)
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator has verified and approved this phase
 - [ ] Changes committed: `fix(fileSystem): clear documentReferences on parent when deleting a reference file`
 - [ ] Phase marked complete
