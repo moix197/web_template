@@ -63,12 +63,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Create `packages/helpers/src/dashboardLoadingState.ts` exporting `shouldShowDashboardSkeleton` with local string-union types for `ConfigPhase` (`"idle" | "loading" | "success" | "error"`) and `CategoryPhase` (`"idle" | "loading" | "success" | "error" | "invalidated"`). Accept `configStatus` and `userTenantsPhase` as optional (allow `undefined` so callers can pass `configState?.status` directly). One short comment above the function explaining the `hasActiveTenant` guard — this is the non-obvious why.
-- [ ] Add `export * from "./src/dashboardLoadingState";` to `packages/helpers/index.ts` immediately before the "NOT exported" comment block.
-- [ ] Write `packages/helpers/src/__tests__/dashboardLoadingState.test.ts` covering: (a) config-loading → true regardless of tenant, (b) config-idle → true regardless of tenant, (c) tenant-scoped + userTenants-loading/idle/invalidated → true, (d) tenant-scoped + userTenants-success/error → false, (e) **no-active-tenant + userTenants-idle → false** (regression guard for this exact bug), (f) no-active-tenant + userTenants-loading → false, (g) all-success-with-tenant → false, (h) `configStatus: undefined` and `userTenantsPhase: undefined` → behavior matches documented contract.
-- [ ] Run tests: `pnpm --filter @moix197/helpers test -- dashboardLoadingState` (or the project's standard scoped test command) and confirm all cases pass.
-- [ ] Edit `apps/base-app/src/app/dashboard/layout.tsx`: import `shouldShowDashboardSkeleton` from `@moix197/helpers`, replace the inline 6-line boolean with the helper call. Verify no other call sites of the inline expression exist (`Grep "shouldShowSkeleton"` in app).
-- [ ] Update `packages/helpers/README.md` "API / Available Methods & Components" section.
+- [x] Create `packages/helpers/src/dashboardLoadingState.ts` exporting `shouldShowDashboardSkeleton` with local string-union types for `ConfigPhase` (`"idle" | "loading" | "success" | "error"`) and `CategoryPhase` (`"idle" | "loading" | "success" | "error" | "invalidated"`). Accept `configStatus` and `userTenantsPhase` as optional (allow `undefined` so callers can pass `configState?.status` directly). One short comment above the function explaining the `hasActiveTenant` guard — this is the non-obvious why.
+- [x] Add `export * from "./src/dashboardLoadingState";` to `packages/helpers/index.ts` immediately before the "NOT exported" comment block.
+- [x] Write `packages/helpers/src/__tests__/dashboardLoadingState.test.ts` covering: (a) config-loading → true regardless of tenant, (b) config-idle → true regardless of tenant, (c) tenant-scoped + userTenants-loading/idle/invalidated → true, (d) tenant-scoped + userTenants-success/error → false, (e) **no-active-tenant + userTenants-idle → false** (regression guard for this exact bug), (f) no-active-tenant + userTenants-loading → false, (g) all-success-with-tenant → false, (h) `configStatus: undefined` and `userTenantsPhase: undefined` → behavior matches documented contract.
+- [x] Run tests: `pnpm --filter @moix197/helpers test -- dashboardLoadingState` (or the project's standard scoped test command) and confirm all cases pass.
+- [x] Edit `apps/base-app/src/app/dashboard/layout.tsx`: import `shouldShowDashboardSkeleton` from `@moix197/helpers`, replace the inline 6-line boolean with the helper call. Verify no other call sites of the inline expression exist (`Grep "shouldShowSkeleton"` in app).
+- [x] Update `packages/helpers/README.md` "API / Available Methods & Components" section.
 - [ ] Manual smoke check (dev server already running, or `pnpm dev`): visit `/dashboard/acceptinvite?tenantId=<existing-test-tenant>&token=<any>` while logged in. Expect the confirmation modal to render, not the skeleton. Also visit `/dashboard/<an-existing-tenant-slug>` and confirm the normal dashboard still loads (no regression).
 
 **Tests:**
@@ -81,23 +81,23 @@ Tests live in `packages/helpers/src/__tests__/` per the project's "extract testa
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/helpers test` passes (all dashboardLoadingState cases green)
-- [ ] Repo-wide typecheck still passes after the layout edit (`pnpm typecheck` or equivalent)
+- [x] `pnpm --filter @moix197/helpers test` passes (all dashboardLoadingState cases green) — ran `npx vitest run packages/helpers/src/__tests__/dashboardLoadingState.test.ts`, 18/18 passed
+- [x] Repo-wide typecheck still passes after the layout edit (`pnpm typecheck` or equivalent) — ran `npx tsc --noEmit -p apps/base-app/tsconfig.json`, exit 0
 - [ ] Manual: accept-invite URL renders the ConfirmationModal (golden path)
 - [ ] Manual: a tenant-scoped dashboard URL (`/dashboard/<slug>`) still renders normally (regression check)
 - [ ] Manual: `/dashboard/workspaces/new` renders its content past the skeleton (the previously latent sibling bug is also fixed)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file (except deferred-to-Phase-2 manual smokes)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn — handled by `/execute-prd` via code-reviewer subagent
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A; `/execute-prd` runs the reviewer in a clean subagent context
+- [x] Code-reviewer agent has verified this phase — verdict: green
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — no blocking findings; nits noted, no changes required
+- [x] Tests for this phase written and passing — 18/18 in `dashboardLoadingState.test.ts`
+- [x] Documentation updated (see Documentation section) — `packages/helpers/README.md` updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(dashboard): skip userTenants readiness gate when no active tenant`
+- [x] Changes committed: `fix(dashboard): skip userTenants readiness gate when no active tenant` — commit `0cc9a38`
 - [ ] Phase marked complete
 
 ---
