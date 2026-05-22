@@ -54,7 +54,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 1 | **OBSERVABILITY_PLAN — Phase 1 only** | Internal (ops) | ~1-2 days (reduced — `requestId` already shipped via framework's built-in module) | Critical | Currently impossible to correlate logs across requests in production. Phase 1 still owes: structured logger reading `tryGetRequestContext()` from `@moix197/next-server`, circuit breaker, health check. `requestId` + `X-Request-Id` header already provided by the framework's `requestId` built-in (`packages/next-server/src/middleware/builtin/requestId.ts`), so the Phase 2 `handler.ts` edit in the plan is obviated. |
+| 1 | **observability-foundation** | Internal (ops) | ~1-2 days | Critical | Currently impossible to correlate logs across requests in production. Foundation owes: structured logger reading `tryGetRequestContext()` from `@moix197/next-server`, sanitizers, circuit breaker, `trackDuration`, `JobStatusValues`, and `/api/health` circuit-breaker-state enhancement. `requestId` + `X-Request-Id` header already provided by the framework's `requestId` built-in (`packages/next-server/src/middleware/builtin/requestId.ts`). Reshaped 2026-05-22 from `OBSERVABILITY_PLAN.md` Phase 1 into the new write-prd vertical-slice format. |
 | 2 | **rate-limit-package** | Internal (platform) | ~3-5 days | High | Production traffic = real abuse vector. Wires in via `routeConfig.rateLimit` on `customApiHandler`; Redis-backed for multi-instance correctness; discriminated `RateLimitPolicy` union (fixed-window, sliding-window, token-bucket). Prerequisite for OBSERVABILITY Phase 5 and for tightening any high-traffic public endpoint. Reshaped 2026-05-22 from `RATE_LIMIT_PACKAGE.md` into vertical-slice phases with Mode/Type tags. |
 
 ## Tier 2 — Revenue enablement (every week without these = no upgrades)
@@ -75,7 +75,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
 | 6 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. Best cost-to-impact ratio of any user-facing item in the queue. |
-| 7 | **OBSERVABILITY_PLAN — Phases 2–5** | Internal (ops) | ~1-2 weeks | High | Console-log migration, queue dashboard, durable job history + user activity records, client-side tracking. Phase 5 reframed as a `routeConfig.observability` middleware module (no longer ad-hoc rate-limit counter — that work moved into RATE_LIMIT_PACKAGE). Depends on Tier 1 #1 and #2 having landed. |
+| 7 | **observability-completion** | Internal (ops) | ~1-2 weeks | High | Console-log migration, queue dashboard, durable job history (`queueJobHistory`) + user activity records (`userActivity`), client-side tracking. Reframed as a `routeConfig.observability` middleware module (no longer ad-hoc rate-limit counter — that work moved into `rate-limit-package`). Depends on Tier 1 #1 (`observability-foundation`) and #2 (`rate-limit-package`) having landed. Reshaped 2026-05-22 from `OBSERVABILITY_PLAN.md` Phases 2–5 into the new write-prd vertical-slice format (6 phases). |
 
 ## Tier 5 — Compliance & deep features
 
@@ -96,7 +96,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 ## Recommended Sprint Order
 
 **Sprint A — Production health (~1 week, can run #1 + #2 in parallel)**
-1. OBSERVABILITY_PLAN Phase 1 — structured logger, circuit breaker, health check. Framework already provides `requestId` + `X-Request-Id`, so scope is reduced.
+1. observability-foundation — structured logger, sanitizers, circuit breaker, `trackDuration`, `/api/health` enhancement. Framework already provides `requestId` + `X-Request-Id`, so scope is reduced.
 2. rate-limit-package — `@moix197/rate-limit` package + `routeConfig.rateLimit` integration + envelope-header extension in `composeMiddleware`.
 
 **Sprint B — DX setup for the next feature (~1 week, parallel-friendly)**
@@ -108,7 +108,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 
 **Sprint D — User wins + observability completion (~1-2 weeks, parallel-friendly)**
 6. BULK_IMPORT — cheap, high-value user feature.
-7. OBSERVABILITY_PLAN Phases 2-5 — console-log migration, queue dashboard, durable job history, `routeConfig.observability` module.
+7. observability-completion — console-log migration, queue dashboard, durable job history, `routeConfig.observability` module, client `trackEvent` + `/api/analytics/track`, hook-timing instrumentation.
 
 **Sprint E — Compliance / Calendar (only when triggered)**
 9. AUDIT_LOG_IMPLEMENTATION_PLAN — when a regulated client signs or quarterly compliance window opens.
@@ -122,6 +122,7 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 
 ## Changes in this update (2026-05-22)
 
+- **OBSERVABILITY_PLAN.md split + reshaped** — original 7-phase plan was carrying two distinct tracks of work (Phase 1 launch-blocking foundation vs. Phases 2–5 follow-on completion). Split into two new-format plans following the write-prd vertical-slice spec: `observability-foundation.md` (Tier 1 #1 — 4 phases: scaffold + logger + sanitizers + circuit breaker + trackDuration + health endpoint) and `observability-completion.md` (Tier 4 #7 — 6 phases: console migration, queue dashboard + RBAC, queueJobHistory, userActivity + observability MiddlewareModule, client trackEvent + analytics route + hook timing, final verification). **No technical decisions changed** — pure format port. Original `OBSERVABILITY_PLAN.md` deleted. RANK Tier 1 #1, Tier 4 #7, Sprint A and Sprint D entries rewritten to reference the new file names.
 - **add-dashboard-table-pagination DONE** — moved from Partially Done to Already Done. Phase 8 manual regression sweep accepted as no-op closeout by user; deferred manual UI checks were covered by code inspection + unit tests; no live regression since launch. Renamed to `DONE_add-dashboard-table-pagination.md`. Removed Tier 4 #8 and Sprint D #8 entries.
 - **fix-accept-invite-skeleton DONE** — `shouldShowDashboardSkeleton` helper in `@moix197/helpers` + dashboard layout swap, fixing the invite-acceptance flow and the latent global-route bug at `/dashboard/workspaces/new`. Code-reviewer green, commit `0cc9a38`. Added directly to Already Done (was not previously in RANK).
 - **fix-document-references-cleanup DONE** — `detachDocumentReference` + `attachDocumentReference` helpers in `@moix197/server-helpers`; `documentRef` back-reference written on upload for O(1) delete cleanup; legacy path-heuristic fallback preserved. Bug 1 (orphaned reference) and Bug 2 (spurious abort) both fixed. Phase 4 Final Verification accepted as no-op closeout. Added directly to Already Done (was not previously in RANK).
