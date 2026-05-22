@@ -24,9 +24,72 @@ And add the path alias to your `tsconfig.json`:
 }
 ```
 
-## Quick Start (pending)
+## Quick Start
 
-_Filled in Phase 2 — covers `routeConfig.rateLimit` configuration on a real route, `observe: true` mode, and `RATE_LIMIT_ENABLED=false` kill switch._
+Enable rate limiting on any route by adding `rateLimit` to its `routeConfig`:
+
+```ts
+// apps/base-app/src/app/api/example/route.ts
+import { customApiHandler } from "@/lib/customApiHandler";
+
+export const POST = customApiHandler(
+  {
+    POST: async (req) => {
+      // ...business logic
+      return { ok: true };
+    },
+  },
+  {
+    rateLimit: {
+      strategy: "fixed-window",
+      limit: 2,
+      windowMs: 10_000,
+    },
+  }
+);
+```
+
+The third hit within 10 seconds returns HTTP 429 with:
+
+```
+X-RateLimit-Limit: 2
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: <unix-seconds>
+Retry-After: <seconds>
+X-Request-Id: <uuid>
+```
+
+and body:
+
+```json
+{ "err": true, "message": "Rate limit exceeded. Retry after Xs." }
+```
+
+### Observe mode
+
+Set `observe: true` to log would-be rejections without enforcing them. Use this for at least one week after enabling rate limiting on a route to validate limits against real traffic before flipping to enforce mode (`observe: false` or omit the field).
+
+```ts
+rateLimit: {
+  strategy: "fixed-window",
+  limit: 2,
+  windowMs: 10_000,
+  observe: true,  // logs but never returns 429
+},
+```
+
+### Explicit bucket key
+
+By default the bucket key is derived from the request path. Supply an explicit `key` for routes where you want precise control:
+
+```ts
+rateLimit: {
+  strategy: "fixed-window",
+  limit: 100,
+  windowMs: 60_000,
+  key: "my-route-bucket",
+},
+```
 
 ## Key Composition
 
@@ -62,12 +125,26 @@ _Filled in Phases 2–5 — covers fixed-window, sliding-window, and token-bucke
 
 ## Configuration
 
-| Environment variable | Default | Description |
-|---|---|---|
-| `RATE_LIMIT_ENABLED` | `true` | Set to `"false"` to disable all rate-limit enforcement globally (kill switch). |
-| `RATE_LIMIT_TRUSTED_PROXY` | `false` | Set to `"true"` to trust `x-forwarded-for` headers for IP extraction. Only enable when the platform sits behind a trusted reverse proxy. |
+### Environment variables
 
-Additional configuration options are specified per-route via `routeConfig.rateLimit` — see Quick Start (pending, Phase 2).
+| Variable | Default | Description |
+|---|---|---|
+| `RATE_LIMIT_ENABLED` | `true` | Set to `"false"` to disable all rate-limit enforcement globally before any store access. Routes still receive `{ allowed: true }` but no counter increments occur. Useful for emergency rollback or local development. |
+| `RATE_LIMIT_TRUSTED_PROXY` | — | Set to `"true"` to trust `x-forwarded-for` headers for IP extraction (`extractIp`). Only enable when the platform sits behind a trusted reverse proxy. Introduced in Phase 6. |
+
+### Per-route policy shape
+
+```ts
+interface RateLimitPolicyBase {
+  strategy: "fixed-window" | "sliding-window" | "token-bucket";
+  limit: number;           // max requests per window
+  windowMs: number;        // window duration in milliseconds
+  key?: string;            // explicit bucket key (skips keyBy derivation)
+  keyBy?: Array<"userTenantId" | "tenantId" | "ip" | "apiKey" | "route">;
+  prefix?: string;         // optional key prefix (default: "default")
+  observe?: boolean;       // log-only mode — never returns 429
+}
+```
 
 ## Redis Fallback (pending)
 

@@ -114,6 +114,26 @@ export function composeMiddleware({
                 },
                 { status: resolveErrorStatus(error) }
             );
+            // Merge any extra headers carried by UserFacingError subclasses
+            // (e.g. RateLimitError.headers) BEFORE stamping X-Request-Id so
+            // the framework's request id is always the last writer and cannot
+            // be overwritten by caller-supplied headers.
+            if (error != null && typeof error === "object" && "headers" in error) {
+                const extraHeaders = (error as { headers: unknown }).headers;
+                try {
+                    if (extraHeaders instanceof Headers) {
+                        extraHeaders.forEach((value: string, key: string) => {
+                            response.headers.set(key, value);
+                        });
+                    } else if (extraHeaders !== null && typeof extraHeaders === "object") {
+                        for (const [key, value] of Object.entries(extraHeaders as Record<string, string>)) {
+                            response.headers.set(key, value);
+                        }
+                    }
+                } catch {
+                    // headers may be immutable on some Response variants
+                }
+            }
             // X-Request-Id is normally stamped by `requestId.after`, but
             // the `after` pass does not run when a `before` hook throws.
             // Stamp from the captured ctx (common case) or fall back to a
