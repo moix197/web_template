@@ -3020,6 +3020,7 @@ UPLOADS_ROOT_PATH=/path/to/uploads
 | `@moix197/mailer`     | Email          | Amazon SES integration, async queue, sync fallback |
 | `@moix197/base-ui`    | UI Components  | Reusable components                                |
 | `@moix197/helpers`    | Utilities      | Shared functions, lifecycle hooks                  |
+| `@moix197/observability` | Observability | Structured logger, PII sanitizers, circuit breaker, `trackDuration` |
 
 ## 🎨 UI Customization
 
