@@ -66,8 +66,8 @@ function formatJson(entry: Record<string, unknown>): string {
 }
 
 function formatPretty(entry: Record<string, unknown>): string {
-    const { level, message, timestamp, ...rest } = entry;
-    const prefix = `[${String(level).toUpperCase()}] ${String(timestamp)} ${String(message)}`;
+    const { level, message, timestamp: _timestamp, ...rest } = entry;
+    const prefix = `[${String(level).toUpperCase()}] ${String(message)}`;
     const pairs = Object.entries(rest)
         .map(([k, v]) => `${k}=${String(v)}`)
         .join(" ");
