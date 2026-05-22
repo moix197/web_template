@@ -265,7 +265,7 @@ Three coordinated changes:
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/server-helpers/README.md`)
 - [ ] Orchestrator has verified and approved this phase
-- [x] Changes committed: `feat(fileSystem): store documentRef back-reference on upload for O(1) delete cleanup` (commit SHA appended after commit)
+- [x] Changes committed: `feat(fileSystem): store documentRef back-reference on upload for O(1) delete cleanup` (commit b274b8a)
 - [ ] Phase marked complete
 
 ---
