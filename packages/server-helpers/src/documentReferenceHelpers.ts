@@ -17,8 +17,7 @@ export type DetachResult =
 
 export type AttachReason =
     | "parent-not-found"
-    | "update-failed"
-    | "validation-failed";
+    | "update-failed";
 
 export type AttachResult =
     | { attached: true }
@@ -55,13 +54,6 @@ type UpdateItemFromDbFn = (opts: {
     customUpdateField?: Record<string, unknown>;
 }) => Promise<{ matchedCount: number; modifiedCount: number }>;
 
-type ValidateValuesFn = (opts: {
-    configs: Record<string, unknown>;
-    category: string;
-    values: Record<string, unknown>;
-    validFields: Array<{ name: string }>;
-}) => Record<string, unknown>;
-
 export interface DetachDeps {
     getDataFromDb: GetDataFromDbFn;
     updateItemFromDb: UpdateItemFromDbFn;
@@ -69,11 +61,10 @@ export interface DetachDeps {
 
 export interface AttachDeps {
     updateItemFromDb: UpdateItemFromDbFn;
-    validateValuesFromDataModelAndReturnOnlyValidOnes: ValidateValuesFn;
-    configs: Record<string, any>;
 }
 
 export interface FileMetadata {
+    fileId: string;
     name: string;
     url: string;
     mimeType: string;
@@ -120,28 +111,10 @@ export async function attachDocumentReference(
         return { attached: false, reason: "parent-not-found" };
     }
 
-    // Step 2: validate the documentRef subdocument before writing it.
-    const validFields: Array<{ name: string }> =
-        deps.configs.fileSystem?.forms?.read?.values ?? [];
-    let validated: Record<string, unknown>;
-    try {
-        validated = deps.validateValuesFromDataModelAndReturnOnlyValidOnes({
-            configs: deps.configs,
-            category: "fileSystem",
-            values: { documentRef: { parentCollection, parentId, refKey } },
-            validFields,
-        });
-    } catch {
-        await rollbackParentRef(parentId, parentCollection, parentFieldPath, tenantId, models, deps.updateItemFromDb);
-        return { attached: false, reason: "validation-failed" };
-    }
-
-    if (!validated || Object.keys(validated).length === 0) {
-        await rollbackParentRef(parentId, parentCollection, parentFieldPath, tenantId, models, deps.updateItemFromDb);
-        return { attached: false, reason: "validation-failed" };
-    }
-
-    // Step 3: write the back-reference on the filesystem doc.
+    // Step 2: write the back-reference on the filesystem doc.
+    // documentRef is server-controlled structural metadata constructed from typed
+    // inputs — it is not a user-editable form field, so it does not flow through
+    // config-driven field validation.
     try {
         const fsResult = await deps.updateItemFromDb({
             id: fileId,
@@ -150,7 +123,9 @@ export async function attachDocumentReference(
             models,
             modelKey: "fileSystems",
             filterValues: { tenantId },
-            customUpdateField: { $set: { documentRef: validated.documentRef } },
+            customUpdateField: {
+                $set: { documentRef: { parentCollection, parentId, refKey } },
+            },
         });
 
         if (fsResult.matchedCount === 0) {

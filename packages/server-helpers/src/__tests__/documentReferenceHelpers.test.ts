@@ -312,28 +312,13 @@ describe("detachDocumentReference — Phase 2 legacy-fallback branch", () => {
 // Phase 3: attachDocumentReference
 // ---------------------------------------------------------------------------
 
-const mockValidate = vi.fn();
-const mockConfigs = {
-    fileSystem: {
-        forms: {
-            read: {
-                values: [
-                    { name: "tenantId" },
-                    { name: "documentRef" },
-                ],
-            },
-        },
-    },
-};
-
 const mockAttachDeps = {
     updateItemFromDb: mockUpdateItemFromDb,
-    validateValuesFromDataModelAndReturnOnlyValidOnes: mockValidate,
-    configs: mockConfigs,
 };
 
 function makeFileMetadata(overrides?: Partial<FileMetadata>): FileMetadata {
     return {
+        fileId: "file-001",
         name: "contract.pdf",
         url: "https://storage.example.com/contract.pdf",
         mimeType: "application/pdf",
@@ -349,12 +334,11 @@ describe("attachDocumentReference", () => {
         vi.clearAllMocks();
     });
 
-    it("happy path: writes parent first, validates, writes filesystem doc, returns attached:true", async () => {
+    it("happy path: writes parent first, writes filesystem doc with inline documentRef, returns attached:true", async () => {
         const documentRef = { parentCollection: "projects", parentId: "parent-001", refKey: "contract" };
         mockUpdateItemFromDb
             .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }) // parent write
             .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }); // filesystem doc write
-        mockValidate.mockReturnValueOnce({ documentRef });
 
         const result = await attachDocumentReference(
             "file-001",
@@ -369,7 +353,6 @@ describe("attachDocumentReference", () => {
 
         expect(result).toEqual({ attached: true });
 
-        // Parent written first with $set on documentReferences.contract
         expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
             1,
             expect.objectContaining({
@@ -384,20 +367,12 @@ describe("attachDocumentReference", () => {
             }),
         );
 
-        // Validation called with fileSystem category and documentRef value
-        expect(mockValidate).toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "fileSystem",
-                values: expect.objectContaining({ documentRef: expect.any(Object) }),
-            }),
-        );
-
-        // Filesystem doc written with validated documentRef
         expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
             2,
             expect.objectContaining({
                 id: "file-001",
                 category: "fileSystem",
+                modelKey: "fileSystems",
                 customUpdateField: expect.objectContaining({
                     $set: expect.objectContaining({ documentRef }),
                 }),
@@ -410,9 +385,6 @@ describe("attachDocumentReference", () => {
             .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }) // parent write succeeds
             .mockRejectedValueOnce(new Error("db failure"))              // filesystem doc throws
             .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }); // rollback $unset
-        mockValidate.mockReturnValueOnce({
-            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
-        });
 
         const result = await attachDocumentReference(
             "file-001",
@@ -427,7 +399,6 @@ describe("attachDocumentReference", () => {
 
         expect(result).toEqual({ attached: false, reason: "update-failed" });
 
-        // Rollback: third call must $unset the parent's documentReferences.contract
         expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
             3,
             expect.objectContaining({
@@ -453,7 +424,6 @@ describe("attachDocumentReference", () => {
 
         expect(result).toEqual({ attached: false, reason: "parent-not-found" });
         expect(mockUpdateItemFromDb).toHaveBeenCalledTimes(1);
-        expect(mockValidate).not.toHaveBeenCalled();
     });
 });
 
