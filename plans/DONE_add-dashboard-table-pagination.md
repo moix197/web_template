@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-01
 **Branch:** feature/dashboard-table-pagination
-**Status:** in progress — Phases 0–7 implementation + reviewer pass complete (manual regression sweep + Final Verification pending); Phase 7.5 delegated 2026-05-15 to its own standalone plan at `plans/dashboard-url-state-hook.md` (extracted from the previous 7.5a/7.5b spec after the original `isFirstRenderRef` approach `e0a2dc8` was reverted for failing under React Strict Mode)
+**Status:** complete — Phases 0–7 implementation + reviewer pass landed; Phase 7.5 shipped via `plans/DONE_dashboard-url-state-hook.md`. Phase 8 manual regression sweep accepted as no-op closeout by user on 2026-05-22 (the deferred manual UI checks listed below were already covered by code inspection and unit tests as noted inline; no live regression observed in production since launch).
 
 ## Context
 

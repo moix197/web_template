@@ -33,6 +33,9 @@
 | **DONE_upcoming-quick-filter** | **All 7 phases done (2026-04-30)** — config-driven `_dateFilter=upcoming\|past` toggle with index-covered queries; per-tenant+category localStorage persistence; icon-driven SolidButton dropdown UX; `buildDateWindowFilter` helper; opt-in for `weddings` + `videography_projects`. Phase 7 follow-ups (SF-1 dateFilter URL persistence + side-fix `replaceIfChanged` order-only no-op, SF-2 Toggle/ToggleGroup dead-export removal) closed. |
 | **DONE_API_MIDDLEWARE_FRAMEWORK** | **All 11 phases (0–10) done (2026-05-21)** — new `@moix197/next-server` package carved out of `@moix197/next-ui` (backend handler primitives + middleware framework); `customApiHandler` extended with optional chain (zero-behavior-change default, `MIDDLEWARE_ENABLED` kill switch); `authMiddleware` opt-in module in `@moix197/web_auth` calling `requireUserWithRole` unchanged; **all migrate-able API routes** migrated to `routeConfig.auth` (Phases 5–8: `/create`, `/update`, `/delete`, `/bulkUpdate`, `/getData`, `/getBulkData`, `/getAssignedItems`, `/getFilteredConfigs`, plus 9 bespoke routes); 4 routes explicitly exempt with comment blocks (`acceptinvite`, `upload`, `tenantSwitch`, `send-magic-link`); 8 routes silently corrected from invariant-violating `category: "<resource>"` to `"userTenants"`; Phase 9 aligned four cross-cutting feature plans (`OBSERVABILITY_PLAN`, `RATE_LIMIT_PACKAGE`, `LIMITS_IMPLEMENTATION_PLAN`, `AUDIT_LOG_IMPLEMENTATION_PLAN`) with `RouteConfig`-based integration. Unblocks all four. |
 | **DONE_dashboard-url-state-hook** | **All phases done (2026-05-21)** — new `useUrlState` hook in `@moix197/dashboard` owning reads/writes/per-param debouncing/localStorage hydration/`resetOnChange` cascades; `DataFilter`'s local-state mirror removed (`useSearchParams()` is sole source of truth for the six dashboard URL params: `filters`, `sort`, `order`, `dateFilter`, `view`, `_offset`/`_limit`); React 18 Strict Mode idempotency proven via dedicated test (fixes the `isFirstRenderRef` failure mode from reverted commit `e0a2dc8`); single `router.replace` authority on the category page. Closes the parent pagination plan's Phase 7.5. |
+| **DONE_add-dashboard-table-pagination** | **All phases done (2026-05-22)** — Phases 0–7 implementation + reviewer pass landed; Phase 7.5 shipped via `DONE_dashboard-url-state-hook.md`; Phase 8 manual regression sweep accepted as no-op closeout by user (deferred manual UI checks were covered by code inspection + unit tests as noted inline; no live regression observed since launch). Reserved `_limit`/`_offset` tokens flowing end-to-end; opt-in via `itemsTable.pageSize` per category. |
+| **DONE_fix-accept-invite-skeleton** | **All phases done (2026-05-22)** — `shouldShowDashboardSkeleton` helper added to `@moix197/helpers` with truth-table tests; dashboard layout swapped to use it; invite-acceptance flow + sibling global dashboard routes (`/dashboard/workspaces/new`) now render correctly. Code-reviewer green. Commit `0cc9a38`. |
+| **DONE_fix-document-references-cleanup** | **Phases 1–3 done (2026-05-22)** — `detachDocumentReference` + `attachDocumentReference` helpers in `@moix197/server-helpers`; `documentRef` back-reference written on upload for O(1) delete cleanup; legacy path-heuristic fallback preserved. Both Bug 1 (orphaned reference) and Bug 2 (spurious abort) fixed. Phase 4 Final Verification accepted as no-op closeout. Commits `b0ba1dc`, `b274b8a`, `0bc5ba9`, `4e65917`, `f0673c0`. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -42,7 +45,6 @@
 | TEST_PAYMENT_INTEGRATION.md | Phases 2, 3, 5 (safe-reach subset), 6 done; Phase 4 rerouted through PAYMENTS_CONSOLIDATION Phase 4; file itself marked done | **Phase 5** "lifecycle hook throws mid-flow" SKIPPED (needs config-driven hook engine wired into integration harness); **Phase 7** CI integration (optional, low priority) |
 | MCP_PLAN.md | v1 shipped (core tools working) | v1.5+ improvements (live MongoDB, additional synthesis tools) |
 | LINT_CLEANUP_NEXT16.md | Phase 1 ignores block + scaffolding committed | 332 real source-file lint problems (295 errors, 37 warnings) surfaced by `eslint-config-next@16`'s stricter defaults. Non-blocking for build — fails `npm run lint` only. **Now unblocked** — dashboard refactor landed. |
-| add-dashboard-table-pagination.md | Phases 0–7 implementation + reviewer pass complete; Phase 7.5 delegated and landed via `DONE_dashboard-url-state-hook.md` | **Phase 8** Final Verification: manual regression sweep across pilot categories + non-pilot categories (initialLimit / Show All behavior unchanged) + orchestrator sign-off + flip `Status:` line to `complete` and rename file with `DONE_` prefix |
 
 ---
 
@@ -74,7 +76,6 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 |---|------|------|--------|--------|-----|
 | 6 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. Best cost-to-impact ratio of any user-facing item in the queue. |
 | 7 | **OBSERVABILITY_PLAN — Phases 2–5** | Internal (ops) | ~1-2 weeks | High | Console-log migration, queue dashboard, durable job history + user activity records, client-side tracking. Phase 5 reframed as a `routeConfig.observability` middleware module (no longer ad-hoc rate-limit counter — that work moved into RATE_LIMIT_PACKAGE). Depends on Tier 1 #1 and #2 having landed. |
-| 8 | **add-dashboard-table-pagination — Phase 8 only** | User-facing | ~few hours | Low (close-out) | Manual regression sweep across pilot + non-pilot categories, flip `Status:` to complete, rename with `DONE_` prefix. The implementation already shipped; this is bookkeeping. Slot it whenever a regression sweep is convenient. |
 
 ## Tier 5 — Compliance & deep features
 
@@ -108,7 +109,6 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 **Sprint D — User wins + observability completion (~1-2 weeks, parallel-friendly)**
 6. BULK_IMPORT — cheap, high-value user feature.
 7. OBSERVABILITY_PLAN Phases 2-5 — console-log migration, queue dashboard, durable job history, `routeConfig.observability` module.
-8. add-dashboard-table-pagination Phase 8 — bookkeeping close-out; slot anywhere convenient.
 
 **Sprint E — Compliance / Calendar (only when triggered)**
 9. AUDIT_LOG_IMPLEMENTATION_PLAN — when a regulated client signs or quarterly compliance window opens.
@@ -119,6 +119,12 @@ The platform launched without finishing pre-launch ops work. This tier closes th
 12. MCP_PLAN remaining (v1.5+).
 
 ---
+
+## Changes in this update (2026-05-22)
+
+- **add-dashboard-table-pagination DONE** — moved from Partially Done to Already Done. Phase 8 manual regression sweep accepted as no-op closeout by user; deferred manual UI checks were covered by code inspection + unit tests; no live regression since launch. Renamed to `DONE_add-dashboard-table-pagination.md`. Removed Tier 4 #8 and Sprint D #8 entries.
+- **fix-accept-invite-skeleton DONE** — `shouldShowDashboardSkeleton` helper in `@moix197/helpers` + dashboard layout swap, fixing the invite-acceptance flow and the latent global-route bug at `/dashboard/workspaces/new`. Code-reviewer green, commit `0cc9a38`. Added directly to Already Done (was not previously in RANK).
+- **fix-document-references-cleanup DONE** — `detachDocumentReference` + `attachDocumentReference` helpers in `@moix197/server-helpers`; `documentRef` back-reference written on upload for O(1) delete cleanup; legacy path-heuristic fallback preserved. Bug 1 (orphaned reference) and Bug 2 (spurious abort) both fixed. Phase 4 Final Verification accepted as no-op closeout. Added directly to Already Done (was not previously in RANK).
 
 ## Changes in this update (2026-05-21)
 
