@@ -146,11 +146,38 @@ interface RateLimitPolicyBase {
 }
 ```
 
-## Redis Fallback (pending)
+## Redis Fallback
 
-_Filled in Phase 3 — covers the fail-open fallback behavior, per-instance degraded mode, and multi-instance deployment implications._
+> **Degraded mode:** When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed.
 
-> **Multi-instance note:** When Redis is unavailable, the package falls back to a per-instance in-memory FIFO store. In multi-instance deployments this means limits are not globally enforced during Redis downtime. This is intentional degraded behavior — the package fails open, not closed.
+The Redis store is provided by the `@moix197/queue` peer dependency, which manages the shared Redis singleton used by BullMQ. You must have `@moix197/queue` installed and its Redis connection configured for global rate-limiting to take effect.
+
+### How the cached health check works
+
+Before routing a request to the Redis store, `rateLimit()` calls `isRedisHealthy()` from `@moix197/queue/server`. The result is cached in-process with a **5-second TTL**: only the first call within each 5 s window pays the Redis round-trip; all subsequent calls within the same window reuse the cached result.
+
+When the cached state is **healthy**, requests are counted via a Lua `EVAL` in Redis (atomic, globally consistent). When the cached state is **unhealthy**, or when a Redis `EVAL` fails at runtime, the call falls through to the in-process memory store inline — no second round-trip, no 429 cascade.
+
+### Failure modes (all fail-open)
+
+| Scenario | Behavior |
+|---|---|
+| `getRedisConnection()` throws synchronously | Falls back to memory store |
+| Redis `EVAL` rejects asynchronously | Falls back to memory store |
+| Lua script returns `nil` or unexpected shape | Falls back to memory store |
+| `isRedisHealthy()` returns `false` | Skips Redis entirely; uses memory store |
+
+### `@moix197/queue` peer dependency
+
+Add it to your package's `peerDependencies`:
+
+```json
+"peerDependencies": {
+  "@moix197/queue": "*"
+}
+```
+
+The rate-limit package imports `getRedisConnection` and `isRedisHealthy` from `@moix197/queue/server` automatically. No extra wiring is required unless you want to inject a custom Redis client via `deps.getRedis` in tests.
 
 ## Webhook Integration (pending)
 

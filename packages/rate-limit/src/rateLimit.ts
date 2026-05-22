@@ -1,21 +1,56 @@
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitStore } from "./types.js";
 import { createMemoryStore } from "./stores/memoryStore.js";
+import { createRedisStore } from "./stores/redisStore.js";
 import { fixedWindowStrategy } from "./strategies/fixedWindow.js";
 import { createLogger } from "./logger.js";
 import { composeKey } from "./composeKey.js";
 import { RateLimitError } from "./errors.js";
+import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 
-// Singleton fallback store — shared across calls that do not inject deps.store.
-const defaultStore: RateLimitStore = createMemoryStore();
+// Singleton fallback (memory) store — one instance per process.
+const defaultMemoryStore: RateLimitStore = createMemoryStore();
 const defaultClock: Clock = { now: () => Date.now() };
+
+// Cached health-check state — avoids a PING round-trip on every request.
+// Reset between test runs via deps.clock (clock-based invalidation).
+const healthCache: { healthyUntil: number; healthy: boolean } = {
+  healthyUntil: 0,
+  healthy: false,
+};
+
+const HEALTH_CACHE_TTL_MS = 5_000;
+
+/** Exported ONLY for testing via __resetHealthCache — not on the server barrel. */
+export function __resetHealthCache(): void {
+  healthCache.healthyUntil = 0;
+  healthCache.healthy = false;
+}
 
 function isEnabled(): boolean {
   return process.env.RATE_LIMIT_ENABLED !== "false";
 }
 
-function resolveStore(deps?: RateLimitDeps): RateLimitStore {
-  // Phase 2: memory only. Phase 3 expands to Redis-first chain.
-  return deps?.store ?? defaultStore;
+async function resolveStore(deps?: RateLimitDeps): Promise<RateLimitStore> {
+  // 1. Caller-injected store wins (preserves existing DI path).
+  if (deps?.store) return deps.store;
+
+  // 2. Resolve health-check dependencies (injectable for tests).
+  const getRedis = deps?.getRedis ?? getRedisConnection;
+  const checkHealth = deps?.isRedisHealthy ?? defaultIsRedisHealthy;
+  const clock = deps?.clock ?? defaultClock;
+
+  // 3. Cached health check — one actual PING per 5 s window.
+  const now = clock.now();
+  if (now >= healthCache.healthyUntil) {
+    healthCache.healthy = await checkHealth();
+    healthCache.healthyUntil = now + HEALTH_CACHE_TTL_MS;
+  }
+
+  // 4. If unhealthy, skip Redis entirely — return memory fallback.
+  if (!healthCache.healthy) return defaultMemoryStore;
+
+  // 5. Return a Redis store that itself falls through to memory on EVAL errors.
+  return createRedisStore({ getRedis, isHealthy: checkHealth, fallback: defaultMemoryStore });
 }
 
 function resolveClock(deps?: RateLimitDeps): Clock {
@@ -86,7 +121,7 @@ export async function rateLimit(
 ): Promise<RateLimitResult> {
   if (!isEnabled()) return { allowed: true, limit: policy.limit, remaining: policy.limit, resetAt: 0, retryAfter: 0 };
   const clock = resolveClock(deps);
-  const store = resolveStore(deps);
+  const store = await resolveStore(deps);
   const key = resolveKey(req, policy);
   const { count, resetAt } = await dispatchStrategy(store, policy, key, clock);
   const result = buildResult(count, policy, resetAt, clock);

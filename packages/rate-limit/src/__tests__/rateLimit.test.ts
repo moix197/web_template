@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { rateLimit } from "../rateLimit.js";
+import { rateLimit, __resetHealthCache } from "../rateLimit.js";
 import { RateLimitError } from "../errors.js";
 import { createMemoryStore } from "../stores/memoryStore.js";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types.js";
@@ -159,5 +159,97 @@ describe("rateLimit — observe mode", () => {
     await rateLimit(makeRequest(), policy, deps);
     // This should not throw
     await expect(rateLimit(makeRequest(), policy, deps)).resolves.toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3: cached health check (5s TTL)
+// ---------------------------------------------------------------------------
+
+describe("rateLimit — cached health check (Phase 3)", () => {
+  beforeEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  afterEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  it("calls isRedisHealthy exactly once across 10 sequential calls within the 5s window", async () => {
+    const isRedisHealthy = vi.fn().mockResolvedValue(false);
+    // All 10 calls at t=1000 — within the 5s cache window (healthyUntil = 1000 + 5000 = 6000)
+    const clock: Clock = { now: () => 1_000 };
+    const store = createMemoryStore();
+
+    const deps: RateLimitDeps = {
+      store,           // injected store so resolveStore uses it immediately
+      clock,
+      isRedisHealthy,
+    };
+
+    // Use a store override so we don't need Redis at all — but we still
+    // want isRedisHealthy called (or not). However, because deps.store is
+    // provided, resolveStore returns it directly WITHOUT calling isRedisHealthy.
+    // To test the health-check caching path specifically, we must NOT pass deps.store.
+    // Instead, inject getRedis + isRedisHealthy with a healthy=false result
+    // so the store falls back to memory without needing a real Redis instance.
+    const depsNoStore: RateLimitDeps = {
+      clock,
+      isRedisHealthy,
+      getRedis: () => { throw new Error("no redis in test"); },
+    };
+
+    const policy = makePolicy({ limit: 100, key: "health-cache-test" });
+    for (let i = 0; i < 10; i++) {
+      await rateLimit(makeRequest(), policy, depsNoStore);
+    }
+
+    expect(isRedisHealthy).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-invokes isRedisHealthy after the 5s cache window expires", async () => {
+    const isRedisHealthy = vi.fn().mockResolvedValue(false);
+    let currentTime = 1_000;
+    const clock: Clock = { now: () => currentTime };
+
+    const depsNoStore: RateLimitDeps = {
+      clock,
+      isRedisHealthy,
+      getRedis: () => { throw new Error("no redis in test"); },
+    };
+
+    const policy = makePolicy({ limit: 100, key: "health-cache-expiry-test" });
+
+    // First call at t=1000 — isRedisHealthy called once; healthyUntil = 6000
+    await rateLimit(makeRequest(), policy, depsNoStore);
+    expect(isRedisHealthy).toHaveBeenCalledTimes(1);
+
+    // Advance clock past the 5s window boundary
+    currentTime = 7_000;
+
+    // Second call at t=7000 — healthyUntil (6000) < now (7000) → re-invoked
+    await rateLimit(makeRequest(), policy, depsNoStore);
+    expect(isRedisHealthy).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns memory store (no Redis EVAL) when isRedisHealthy returns false", async () => {
+    const evalMock = vi.fn();
+    const isRedisHealthy = vi.fn().mockResolvedValue(false);
+    const clock: Clock = { now: () => 1_000 };
+
+    const depsNoStore: RateLimitDeps = {
+      clock,
+      isRedisHealthy,
+      getRedis: () => ({ eval: evalMock } as any),
+    };
+
+    const policy = makePolicy({ limit: 100, key: "unhealthy-redis-test" });
+    const result = await rateLimit(makeRequest(), policy, depsNoStore);
+
+    expect(result.allowed).toBe(true);
+    // Redis EVAL must NOT have been called — memory store used directly
+    expect(evalMock).not.toHaveBeenCalled();
   });
 });
