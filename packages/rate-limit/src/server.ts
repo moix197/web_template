@@ -1,7 +1,5 @@
 // Backend barrel — extends the client-safe barrel with Node-dependent exports.
 // NEVER import this file in client components or edge runtimes.
-// Later phases (2–7) will add: rateLimit, rateLimitMiddleware, createMemoryStore,
-// createRedisStore, RateLimitError, strategy helpers, rateLimitWebhook, extractIp.
 
 export type {
   RateLimitPolicy,
@@ -17,3 +15,10 @@ export type {
 
 export { composeKey } from "./composeKey.js";
 export { createLogger } from "./logger.js";
+
+// Phase 2 exports
+export { rateLimit } from "./rateLimit.js";
+export { rateLimitMiddleware } from "./middleware/rateLimitMiddleware.js";
+export { createMemoryStore } from "./stores/memoryStore.js";
+export { RateLimitError } from "./errors.js";
+export { fixedWindowStrategy } from "./strategies/fixedWindow.js";

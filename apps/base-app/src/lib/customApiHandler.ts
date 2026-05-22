@@ -11,6 +11,7 @@ import type {
     RouteConfig,
 } from "@moix197/next-server";
 import { authMiddleware } from "@moix197/web_auth";
+import { rateLimitMiddleware } from "@moix197/rate-limit/server";
 import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
@@ -148,6 +149,10 @@ function buildExtraModules(routeConfig?: RouteConfig): {
     if (routeConfig.auth) {
         augmentedConfig.auth = withAuthDefaults(routeConfig.auth);
         extraModules.push(authMiddleware);
+    }
+
+    if (routeConfig.rateLimit) {
+        extraModules.push(rateLimitMiddleware);
     }
 
     return { extraModules, augmentedConfig };

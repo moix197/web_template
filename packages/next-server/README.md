@@ -184,6 +184,16 @@ Why `dispatch` runs *inside* the chain (and not the other way around): `dispatch
 
 `composeMiddleware` is consumed by `customApiHandler` in `apps/base-app`; route files do not call it directly.
 
+**Error envelope: optional `err.headers` pass-through (Phase 2)**
+
+When the chain's error pass produces a `UserFacingError` subclass that carries a `headers` field (either a plain `Record<string, string>` or a `Headers` instance), `composeMiddleware`'s outer catch merges those headers onto the error envelope response. This is how `RateLimitError` (from `@moix197/rate-limit`) delivers its four rate-limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `Retry-After`) to the client.
+
+**Merge order invariant:** rate-limit headers are merged *before* the `X-Request-Id` stamp — so the framework's request id is always the last writer and cannot be overwritten by a caller-supplied stray `X-Request-Id` entry in `err.headers`. This is enforced by the header-merge position in the outer catch and locked by `middleware.compose.rateLimit.test.ts`'s adversarial test case.
+
+Non-`RateLimitError` errors — including plain `UserFacingError` and all `Error` subclasses without a `headers` field — flow through `resolveErrorStatus` unchanged. The extension is strictly additive.
+
+For the canonical caller-side example, see `packages/rate-limit/README.md`.
+
 ### `authMiddleware` (lives in `@moix197/web_auth`)
 
 The auth module is opt-in: it runs only when a route registers `routeConfig.auth`. It does NOT live in this package — it belongs to `@moix197/web_auth` so the auth logic stays alongside `requireUserWithRole` and the rest of the auth surface. `next-server` exposes the `AuthConfig` and `MiddlewareModule` types that the module consumes; the host app (`customApiHandler`) imports `authMiddleware` and passes it to `composeMiddleware` via `extraModules`.
