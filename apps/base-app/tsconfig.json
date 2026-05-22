@@ -26,6 +26,9 @@
       "@/*": [
         "src/*"
       ],
+      "@moix197/rate-limit": [
+        "../../packages/rate-limit/src"
+      ],
       "@moix197/*": [
         "../../packages/*"
       ]
