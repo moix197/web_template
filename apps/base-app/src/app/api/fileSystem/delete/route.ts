@@ -1,19 +1,18 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import FileSystemModel from "@/data/models/FileSystem.model";
 import {
     getStorageClient,
     getFileExplorerConfig,
 } from "@moix197/file_explorer/config";
 import {
-    updateItemFromDb,
     checkIfItemExistsOnDb,
     getDataFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
-import { setNestedValue, roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
+import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { detachDocumentReference } from "@moix197/server-helpers";
 
 interface DeleteFileRequest {
     fileId: string;
@@ -66,26 +65,6 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         };
     }
 
-    // Detect if this is a document reference file
-    // Document files have rootName = subfolder name (e.g., "contract", "timeline")
-    // Normal files have rootName = parent item ID
-    const pathParts = file.path.split("/");
-    const isDocumentReference =
-        file.rootName &&
-        pathParts.length >= 3 &&
-        file.rootName === pathParts[2]; // rootName matches subfolder name
-
-    let parentCategory: string | null = null;
-    let parentItemId: string | null = null;
-    let documentFolder: string | null = null;
-
-    if (isDocumentReference) {
-        // Parse path: "projects/abc123/contract/file.pdf"
-        parentCategory = pathParts[0]; // "projects"
-        parentItemId = pathParts[1]; // "abc123"
-        documentFolder = pathParts[2]; // "contract"
-    }
-
     // Permission check: Only uploader or admin can delete
     const isUploader =
         file.uploadedBy?.toString() === userTenant._id.toString();
@@ -119,144 +98,58 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         }
     }
 
-    // ATOMIC OPERATION: If document reference file, update parent item FIRST
-    // This ensures we don't orphan files or leave broken references
+    const detachResult = await detachDocumentReference(file, basicModels);
+    if (detachResult.reason !== "no-reference") {
+        console.warn("[fileSystem/delete] detachDocumentReference:", detachResult);
+    }
+
+    // Delete from Supabase storage if it's a file
     if (
-        isDocumentReference &&
-        parentCategory &&
-        parentItemId &&
-        documentFolder
+        !file.isDirectory &&
+        process.env.STORAGE_ENVIROMENT === "supabase"
     ) {
-        try {
-            // Use $unset to properly remove the documentReferences field
-            // Empty objects don't work because flattenUpdateObject skips them
-            const fieldPath = `documentReferences.${documentFolder}`;
+        const supabase = getStorageClient();
+        const config = getFileExplorerConfig();
+        const { data, error: deleteError } = await supabase.storage
+            .from(config.bucketName)
+            .remove([file.path]);
 
-            // Update parent item (throws on failure)
-            await updateItemFromDb({
-                id: parentItemId,
-                category: parentCategory,
-                data: {}, // Required but unused when customUpdateField is provided
-                models: basicModels,
-                customUpdateField: {
-                    $unset: { [fieldPath]: "" }, // MongoDB $unset operator removes the field
-                },
-            });
-
-            console.log(
-                `✅ Cleared ${parentCategory}.documentReferences.${documentFolder}`
-            );
-        } catch (error) {
-            // Parent update failed - abort entire operation
-            console.error("Failed to update parent item:", error);
-            return {
-                err: true,
-                message:
-                    "Failed to update document reference. Delete aborted to maintain data integrity.",
-            };
+        // Supabase returns data array with deleted file info on success
+        // Only treat as error if deletion actually failed (no data returned)
+        if (deleteError && (!data || data.length === 0)) {
+            console.error("Supabase delete error:", deleteError);
+            throw new UserFacingError("Failed to delete file from storage", 502);
         }
+
+        console.log(`✅ Deleted from storage: ${file.path}`);
     }
 
-    // Proceed with file deletion only if parent update succeeded (or not needed)
-    try {
-        // Delete from Supabase storage if it's a file
+    // Delete from database
+    await deleteItemFromDb({
+        id: fileId,
+        category: "fileSystem",
+        models: basicModels,
+        modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
+    });
 
-        if (
-            !file.isDirectory &&
-            process.env.STORAGE_ENVIROMENT === "supabase"
-        ) {
-            const supabase = getStorageClient();
-            const config = getFileExplorerConfig();
-            const { data, error: deleteError } = await supabase.storage
-                .from(config.bucketName)
-                .remove([file.path]);
+    console.log(`✅ Deleted file: ${file.name}`);
 
-            // Supabase returns data array with deleted file info on success
-            // Only treat as error if deletion actually failed (no data returned)
-            if (deleteError && (!data || data.length === 0)) {
-                console.error("Supabase delete error:", deleteError);
-                throw new UserFacingError("Failed to delete file from storage", 502);
-            }
+    // Broadcast fileSystem deletion to notify clients
+    const broadcastTenantId = userTenant.tenantId._id
+        ? userTenant.tenantId._id.toString()
+        : userTenant.tenantId.toString();
 
-            console.log(`✅ Deleted from storage: ${file.path}`);
-        }
+    await secureBroadcast({
+        event: "category:itemDeleted",
+        category: "fileSystem",
+        itemId: fileId,
+        tenantId: broadcastTenantId,
+    });
 
-        // Delete from database
-        await deleteItemFromDb({
-            id: fileId,
-            category: "fileSystem",
-            models: basicModels,
-            modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
-        });
-
-        console.log(`✅ Deleted file: ${file.name}`);
-
-        // Broadcast fileSystem deletion to notify clients
-        const broadcastTenantId = userTenant.tenantId._id
-            ? userTenant.tenantId._id.toString()
-            : userTenant.tenantId.toString();
-
-        await secureBroadcast({
-            event: "category:itemDeleted",
-            category: "fileSystem",
-            itemId: fileId,
-            tenantId: broadcastTenantId,
-        });
-
-        return {
-            err: false,
-            message: "File deleted successfully",
-        };
-    } catch (error) {
-        // File deletion failed - attempt rollback if this was a document reference
-        if (
-            isDocumentReference &&
-            parentCategory &&
-            parentItemId &&
-            documentFolder
-        ) {
-            console.error(
-                "File deletion failed, attempting to restore documentReferences..."
-            );
-            try {
-                // Restore the documentReferences field with file metadata
-                // Use direct field path to avoid flattenUpdateObject issues
-                const fieldPath = `documentReferences.${documentFolder}`;
-                const updateData = {
-                    [fieldPath]: {
-                        fileId: file._id.toString(),
-                        name: file.name,
-                        url: file.url,
-                        mimeType: file.mimeType,
-                        size: file.size,
-                        uploadedAt: file.createdAt || new Date(),
-                    },
-                };
-
-                await updateItemFromDb({
-                    id: parentItemId,
-                    category: parentCategory,
-                    data: updateData,
-                    models: basicModels,
-                });
-
-                console.log(
-                    `✅ Rolled back documentReferences.${documentFolder}`
-                );
-            } catch (rollbackError) {
-                console.error("CRITICAL: Rollback failed:", rollbackError);
-                // Log this as a critical error - manual intervention may be needed
-            }
-        }
-
-        return {
-            err: true,
-            message:
-                error instanceof Error
-                    ? error.message
-                    : "Failed to delete file",
-        };
-    }
+    return {
+        err: false,
+        message: "File deleted successfully",
+    };
 }
 
 export const POST = apiHandler(

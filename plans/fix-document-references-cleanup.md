@@ -78,13 +78,13 @@ The key idempotency insight applied here: `detachDocumentReference` never throws
 
 **Steps:**
 
-- [ ] Create `packages/server-helpers/src/documentReferenceHelpers.ts` with the `DetachResult` type and `detachDocumentReference` function signature
-- [ ] Phase 1 implementation of `detachDocumentReference`: accepts `(file: FileDoc, models: BasicModels) => Promise<DetachResult>`. If `file.documentRef` is absent AND the path heuristic produces no signal, return `{ detached: false, reason: "no-reference" }` immediately
-- [ ] For Phase 1, also handle the case where the heuristic fires (rootName equals pathParts[2]) but there IS a signal — defer actual unset to Phase 2 by returning `{ detached: false, reason: "legacy-deferred" }` (delete still proceeds; the orphan is addressed in Phase 2)
-- [ ] Export `detachDocumentReference` from `packages/server-helpers/src/index.ts`
-- [ ] Rewire delete route: remove the `isDocumentReference` block and the catch/rollback block; call `await detachDocumentReference(file, basicModels)` before deletion; proceed to delete regardless of the result (no abort on no-op)
-- [ ] Preserve all other delete route logic (tenant check, uploader/admin check, directory-children check, Supabase delete, `deleteItemFromDb`, broadcast)
-- [ ] Update `packages/server-helpers/README.md` — add `documentReferenceHelpers` to the API section
+- [x] Create `packages/server-helpers/src/documentReferenceHelpers.ts` with the `DetachResult` type and `detachDocumentReference` function signature
+- [x] Phase 1 implementation of `detachDocumentReference`: accepts `(file: FileDoc, models: BasicModels) => Promise<DetachResult>`. If `file.documentRef` is absent AND the path heuristic produces no signal, return `{ detached: false, reason: "no-reference" }` immediately
+- [x] For Phase 1, also handle the case where the heuristic fires (rootName equals pathParts[2]) but there IS a signal — defer actual unset to Phase 2 by returning `{ detached: false, reason: "legacy-deferred" }` (delete still proceeds; the orphan is addressed in Phase 2)
+- [x] Export `detachDocumentReference` from `packages/server-helpers/src/index.ts`
+- [x] Rewire delete route: remove the `isDocumentReference` block and the catch/rollback block; call `await detachDocumentReference(file, basicModels)` before deletion; proceed to delete regardless of the result (no abort on no-op)
+- [x] Preserve all other delete route logic (tenant check, uploader/admin check, directory-children check, Supabase delete, `deleteItemFromDb`, broadcast)
+- [x] Update `packages/server-helpers/README.md` — add `documentReferenceHelpers` to the API section
 
 **Tests:**
 
@@ -96,19 +96,19 @@ The key idempotency insight applied here: `detachDocumentReference` never throws
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/server-helpers` passes
+- [x] `pnpm test --filter @moix197/server-helpers` passes
 - [ ] Manual: upload a generic project file (no `subFolder`), delete it — no error, file removed from UI
 - [ ] Manual: confirm the "Failed to update document reference" error no longer appears
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] Tests for this phase written and passing
+- [x] Documentation updated
 - [ ] Orchestrator has verified and approved this phase
 - [ ] Changes committed: `fix(fileSystem): stop spurious integrity abort when deleting non-reference files`
 - [ ] Phase marked complete

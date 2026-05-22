@@ -221,6 +221,33 @@ The shared "build notification records" pipeline. Both the `sendNotification` co
 
 ---
 
+### `src/documentReferenceHelpers.ts` — Document Reference Lifecycle
+
+Manages the link between a filesystem doc and a parent document's `documentReferences` map. The helper is the single place that decides whether a file delete must clear a reference on a parent — keeping the delete route thin.
+
+#### Exported Types
+
+| Type | Description |
+|---|---|
+| `FileDoc` | Shape the helper accepts: `_id`, `tenantId`, `path`, `rootName?`, `documentRef?`, plus any other fields. |
+| `DetachResult` | `{ detached: boolean; reason: DetachReason }`. The delete route treats all non-throw returns as success — never aborts on `detached: false`. |
+| `DetachReason` | `"no-reference"` · `"legacy-deferred"` · `"not-found-on-parent"` · `"tenant-mismatch"` · `"id-mismatch"` · `"update-failed"` · `"legacy-fallback"` · `"documentRef"` |
+
+#### Exported Functions
+
+| Function | Signature | Purpose |
+|---|---|---|
+| `detachDocumentReference` | `(file: FileDoc, models: BasicModels) => Promise<DetachResult>` | Inspect the file doc and clear its parent reference if one exists. Never throws for "nothing to do" cases. |
+
+**Phase 1 behavior** (current):
+- `file.documentRef` absent + heuristic (`rootName === pathParts[2]`) does NOT fire → `{ detached: false, reason: "no-reference" }`. No DB calls.
+- `file.documentRef` absent + heuristic fires → `{ detached: false, reason: "legacy-deferred" }`. No DB calls. Actual unset deferred to Phase 2.
+
+**Phase 2** will extend this with a tenant-scoped parent-query fallback for legacy files.
+**Phase 3** will prepend a fast-path that reads `file.documentRef` directly for O(1) cleanup.
+
+---
+
 ### `src/routeHelpers.ts` — Route Utilities
 
 | Function | Purpose |
