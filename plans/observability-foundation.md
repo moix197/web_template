@@ -236,16 +236,16 @@ Test conventions:
 
 **Steps:**
 
-- [ ] Import `getState` from `@moix197/observability/server` at the top of `route.ts`
-- [ ] Inside `GET()`:
+- [x] Import `getState` from `@moix197/observability/server` at the top of `route.ts`
+- [x] Inside `GET()`:
   - Wrap `getState()` in a try/catch; on catch, use `{ state: "unknown", failureCount: 0, lastTransitionAt: null }` as fallback — route must never return 500 due to observability instrumentation failure
   - Compute `uptimeMs` via `Math.floor(process.uptime() * 1000)`
   - Read `version` from `process.env.npm_package_version ?? "unknown"`
   - Generate `requestId` via `crypto.randomUUID()`
   - Determine response `status` field: `"healthy"` when circuit breaker state is `"closed"`, `"degraded"` when `"half-open"`, `"unhealthy"` when `"open"` or `"unknown"` — HTTP status code remains 200 in all cases (healthcheck must not page on circuit state alone)
   - Return `NextResponse.json({ status, version, uptimeMs, circuitBreaker, requestId }, { status: 200 })`
-- [ ] Confirm no `routeConfig`, no `requireUserWithRole`, no auth import added
-- [ ] Verify existing `/api/health/detailed` and `/api/health/queue` routes are untouched
+- [x] Confirm no `routeConfig`, no `requireUserWithRole`, no auth import added
+- [x] Verify existing `/api/health/detailed` and `/api/health/queue` routes are untouched
 
 **Tests:**
 
@@ -255,23 +255,23 @@ No automated tests — justified because: `apps/base-app` has no test harness (p
 
 **Verification:**
 
-- [ ] `pnpm dev` starts cleanly (no TypeScript errors in `route.ts`)
+- [x] `pnpm dev` starts cleanly (no TypeScript errors in `route.ts`)
 - [ ] `curl http://localhost:3000/api/health | jq` returns 200 with all required fields present (`status`, `version`, `uptimeMs`, `circuitBreaker.state`, `circuitBreaker.failureCount`, `circuitBreaker.lastTransitionAt`, `requestId`)
 - [ ] `circuitBreaker.state` is `"closed"` and `status` is `"healthy"` on a fresh start
 - [ ] Response HTTP status code is 200 (not 503 or 500) — confirmed via `curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health`
-- [ ] No `routeConfig` or auth guard present in the file after edit
+- [x] No `routeConfig` or auth guard present in the file after edit
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file (curl verification pending orchestrator hil)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (nits non-blocking, no changes required)
+- [x] Tests for this phase written and passing (or no-tests justification accepted — base-app has no test harness; verified via tsc + code review)
 - [ ] Documentation updated (root README packages section updated if it lists packages)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-app): enhance health endpoint with circuit breaker state and uptime`
+- [x] Changes committed: `feat(base-app): enhance health endpoint with circuit breaker state and uptime`
 - [ ] Phase marked complete
 
 ---
