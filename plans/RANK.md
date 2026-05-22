@@ -1,7 +1,7 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-04-30
-> **Pre-launch context:** going live week of 2026-05-04. This update reorders Tier 1 around launch readiness, not pure DX value.
+> Last updated: 2026-05-21
+> **Post-launch context:** platform went live week of 2026-05-04. Tiers are now reorganized around production operational health, revenue enablement, and DX hardening — in that order. Pre-launch framing retired.
 
 ## Already Done / Not Actionable
 
@@ -31,6 +31,8 @@
 | **DONE_add-prefetch-item-bundle-helper** | **Complete (2026-04-24)** — `prefetchItemBundle` helper collapses hover-prefetch into one bulkFetch POST; QuickMenuWithIcons + MainWithTabs migrated. Item-identity-aware cache index added. |
 | **DONE_fix-usebulkfetch-inflight-dedup** | **Complete (2026-04-24)** — stabilized `bulkFetch` inflight dedup + callback identity; first-mount `useScopeManager` wipe skipped. |
 | **DONE_upcoming-quick-filter** | **All 7 phases done (2026-04-30)** — config-driven `_dateFilter=upcoming\|past` toggle with index-covered queries; per-tenant+category localStorage persistence; icon-driven SolidButton dropdown UX; `buildDateWindowFilter` helper; opt-in for `weddings` + `videography_projects`. Phase 7 follow-ups (SF-1 dateFilter URL persistence + side-fix `replaceIfChanged` order-only no-op, SF-2 Toggle/ToggleGroup dead-export removal) closed. |
+| **DONE_API_MIDDLEWARE_FRAMEWORK** | **All 11 phases (0–10) done (2026-05-21)** — new `@moix197/next-server` package carved out of `@moix197/next-ui` (backend handler primitives + middleware framework); `customApiHandler` extended with optional chain (zero-behavior-change default, `MIDDLEWARE_ENABLED` kill switch); `authMiddleware` opt-in module in `@moix197/web_auth` calling `requireUserWithRole` unchanged; **all migrate-able API routes** migrated to `routeConfig.auth` (Phases 5–8: `/create`, `/update`, `/delete`, `/bulkUpdate`, `/getData`, `/getBulkData`, `/getAssignedItems`, `/getFilteredConfigs`, plus 9 bespoke routes); 4 routes explicitly exempt with comment blocks (`acceptinvite`, `upload`, `tenantSwitch`, `send-magic-link`); 8 routes silently corrected from invariant-violating `category: "<resource>"` to `"userTenants"`; Phase 9 aligned four cross-cutting feature plans (`OBSERVABILITY_PLAN`, `RATE_LIMIT_PACKAGE`, `LIMITS_IMPLEMENTATION_PLAN`, `AUDIT_LOG_IMPLEMENTATION_PLAN`) with `RouteConfig`-based integration. Unblocks all four. |
+| **DONE_dashboard-url-state-hook** | **All phases done (2026-05-21)** — new `useUrlState` hook in `@moix197/dashboard` owning reads/writes/per-param debouncing/localStorage hydration/`resetOnChange` cascades; `DataFilter`'s local-state mirror removed (`useSearchParams()` is sole source of truth for the six dashboard URL params: `filters`, `sort`, `order`, `dateFilter`, `view`, `_offset`/`_limit`); React 18 Strict Mode idempotency proven via dedicated test (fixes the `isFirstRenderRef` failure mode from reverted commit `e0a2dc8`); single `router.replace` authority on the category page. Closes the parent pagination plan's Phase 7.5. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -40,68 +42,91 @@
 | TEST_PAYMENT_INTEGRATION.md | Phases 2, 3, 5 (safe-reach subset), 6 done; Phase 4 rerouted through PAYMENTS_CONSOLIDATION Phase 4; file itself marked done | **Phase 5** "lifecycle hook throws mid-flow" SKIPPED (needs config-driven hook engine wired into integration harness); **Phase 7** CI integration (optional, low priority) |
 | MCP_PLAN.md | v1 shipped (core tools working) | v1.5+ improvements (live MongoDB, additional synthesis tools) |
 | LINT_CLEANUP_NEXT16.md | Phase 1 ignores block + scaffolding committed | 332 real source-file lint problems (295 errors, 37 warnings) surfaced by `eslint-config-next@16`'s stricter defaults. Non-blocking for build — fails `npm run lint` only. **Now unblocked** — dashboard refactor landed. |
+| add-dashboard-table-pagination.md | Phases 0–7 implementation + reviewer pass complete; Phase 7.5 delegated and landed via `DONE_dashboard-url-state-hook.md` | **Phase 8** Final Verification: manual regression sweep across pilot categories + non-pilot categories (initialLimit / Show All behavior unchanged) + orchestrator sign-off + flip `Status:` line to `complete` and rename file with `DONE_` prefix |
 
 ---
 
-## Tier 1 — Pre-Launch Critical (do before going live)
+## Tier 1 — Production operational health (urgent — running live without these)
+
+The platform launched without finishing pre-launch ops work. This tier closes that gap. Both items plug into the framework via `routeConfig` keys (Phase 9 of `DONE_API_MIDDLEWARE_FRAMEWORK`), so they don't conflict and can run in parallel.
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 1 | **OBSERVABILITY_PLAN — Phase 1 only** | Internal (ops) | ~2-3 days | Critical | Zero structured logging or request tracing today. Phase 1 alone (logger + requestId + circuit breaker + health check) is the bare minimum to debug anything in production. **Do NOT launch without this.** Phases 2–5 can ship post-launch. |
+| 1 | **OBSERVABILITY_PLAN — Phase 1 only** | Internal (ops) | ~1-2 days (reduced — `requestId` already shipped via framework's built-in module) | Critical | Currently impossible to correlate logs across requests in production. Phase 1 still owes: structured logger reading `tryGetRequestContext()` from `@moix197/next-server`, circuit breaker, health check. `requestId` + `X-Request-Id` header already provided by the framework's `requestId` built-in (`packages/next-server/src/middleware/builtin/requestId.ts`), so the Phase 2 `handler.ts` edit in the plan is obviated. |
+| 2 | **RATE_LIMIT_PACKAGE** | Internal (platform) | ~3-5 days | High | Production traffic = real abuse vector. Wires in via `routeConfig.rateLimit` on `customApiHandler`; Redis-backed for multi-instance correctness; discriminated `RateLimitPolicy` union (fixed-window, sliding-window, token-bucket). Prerequisite for OBSERVABILITY Phase 5 and for tightening any high-traffic public endpoint. |
 
-## Tier 2 — Highest ROI (Low effort, High impact, post-launch)
-
-| # | Plan | Type | Effort | Impact | Why |
-|---|------|------|--------|--------|-----|
-| 2 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. **Now fully unblocked** — both prereqs (CONFIG_META_SCHEMA_MCP + DASHBOARD_CONTEXT_REFACTOR) are done. |
-| 3 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. **Now unblocked** — dashboard refactor landed; safe to touch `DashboardContext.tsx` again. |
-
-## Tier 3 — Good ROI (Medium effort, High impact)
+## Tier 2 — Revenue enablement (every week without these = no upgrades)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 4 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. |
-| 5 | **OBSERVABILITY_PLAN — Phases 2–5** | Internal (ops) | ~1-2 weeks | High | Console-log migration, queue dashboard, durable job history + user activity records, client-side tracking. Phase 5 has been split off to RATE_LIMIT_PACKAGE. |
-| 6 | **RATE_LIMIT_PACKAGE** | Internal (platform) | ~3-5 days | High | New `@moix197/rate-limit` package extracted from OBSERVABILITY_PLAN Phase 5. Reusable across routes/webhooks/jobs. Multi-instance correct (Redis-backed). Discriminated `RateLimitPolicy` union (fixed-window, sliding-window, token-bucket). Subclassable `UserFacingError`. Required before observability Phase 5 ships. |
+| 3 | **LIMITS_IMPLEMENTATION_PLAN** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. New `@moix197/limits` package, PlanLimits + LimitOverrides models, enforcement via `routeConfig.usageLimit` middleware module (framework integration nailed down in Phase 9). The single longest feature in the queue, but it is monetization-blocking — every week without it = lost upgrade revenue. Sequence after WRITING_CONFIG_AUTO_REGISTRATION (Tier 3) lands so the new PlanLimits / LimitOverrides configs go through codegen. |
 
-## Tier 4 — High effort, High impact (revenue-enabling)
+## Tier 3 — DX hardening (small effort, large velocity payoff for everything after)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 7 | **LIMITS_IMPLEMENTATION_PLAN** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. New `@moix197/limits` package, PlanLimits + LimitOverrides models, enforcement middleware. Essential for SaaS revenue. Very complex. **Defer to post-launch sprint 1** — launching without it is acceptable; staying without it past month 1 is not. |
+| 4 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. Both prereqs (CONFIG_META_SCHEMA_MCP + DASHBOARD_CONTEXT_REFACTOR) are done. **Sequence before LIMITS** — LIMITS adds two new config categories (PlanLimits, LimitOverrides) that benefit directly. |
+| 5 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Unblocked since dashboard refactor landed. Cheap to fix; safe to run in parallel with Tier 1/2 work. |
 
-## Tier 5 — Lower ROI (niche or very high effort)
+## Tier 4 — User-facing wins + observability completion
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 8 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
-| 9 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks | Medium | GDPR audit trail, user activity feed, retention policies. 8 phases. Important for compliance/enterprise clients but only critical with regulated clients. |
-| 10 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness. |
-| 11 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Very complex: provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity. |
+| 6 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. Best cost-to-impact ratio of any user-facing item in the queue. |
+| 7 | **OBSERVABILITY_PLAN — Phases 2–5** | Internal (ops) | ~1-2 weeks | High | Console-log migration, queue dashboard, durable job history + user activity records, client-side tracking. Phase 5 reframed as a `routeConfig.observability` middleware module (no longer ad-hoc rate-limit counter — that work moved into RATE_LIMIT_PACKAGE). Depends on Tier 1 #1 and #2 having landed. |
+| 8 | **add-dashboard-table-pagination — Phase 8 only** | User-facing | ~few hours | Low (close-out) | Manual regression sweep across pilot + non-pilot categories, flip `Status:` to complete, rename with `DONE_` prefix. The implementation already shipped; this is bookkeeping. Slot it whenever a regression sweep is convenient. |
+
+## Tier 5 — Compliance & deep features
+
+| # | Plan | Type | Effort | Impact | Why |
+|---|------|------|--------|--------|-----|
+| 9 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks (reduced — Phases 3-4 largely obsolete per framework alignment) | Medium | GDPR audit trail, user activity feed, retention policies. Phase 9 of API_MIDDLEWARE_FRAMEWORK gutted the explicit `auditContext` propagation — DB helpers now read `tryGetRequestContext()` from the framework's ALS. Only call sites *outside* a request scope (webhooks, background jobs) still need explicit `runWithRequestContext` seeding. Promote to Tier 2 the moment a regulated client signs. |
+| 10 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity (already in place). Substantial feature, not a quick win. |
+
+## Tier 6 — Backlog / niche
+
+| # | Plan | Type | Effort | Impact | Why |
+|---|------|------|--------|--------|-----|
+| 11 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
+| 12 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness — only worth doing during a lull. |
 
 ---
 
 ## Recommended Sprint Order
 
-**Pre-launch (this week, ~3 days)**
-1. OBSERVABILITY_PLAN Phase 1 — structured logger + requestId + circuit breaker + health check. Non-negotiable before going live.
+**Sprint A — Production health (~1 week, can run #1 + #2 in parallel)**
+1. OBSERVABILITY_PLAN Phase 1 — structured logger, circuit breaker, health check. Framework already provides `requestId` + `X-Request-Id`, so scope is reduced.
+2. RATE_LIMIT_PACKAGE — `@moix197/rate-limit` package + `routeConfig.rateLimit` integration + envelope-header extension in `composeMiddleware`.
 
-**Sprint 1 — Post-launch DX hardening (~1 week)**
-2. WRITING_CONFIG_AUTO_REGISTRATION — eliminate manual registration of 4 files per new config.
-3. LINT_CLEANUP_NEXT16 — restore green lint baseline. Can run in parallel with #2 if split by directory.
+**Sprint B — DX setup for the next feature (~1 week, parallel-friendly)**
+3. WRITING_CONFIG_AUTO_REGISTRATION — codegen for the 4 registration files. Cuts every future config creation from 4-file dance to 1-file declaration.
+4. LINT_CLEANUP_NEXT16 — restore green lint baseline. Safe to split by directory across two sessions.
 
-**Sprint 2 — User-facing wins (~1-2 weeks)**
-4. BULK_IMPORT — common SaaS expectation; cheap relative to value.
-5. OBSERVABILITY_PLAN Phases 2–4 — migrate the highest-signal console sites; queue dashboard; durable job history.
+**Sprint C — Monetization (~3 weeks)**
+5. LIMITS_IMPLEMENTATION_PLAN — the longest single feature. PlanLimits + LimitOverrides configs (going through codegen from Sprint B) + `routeConfig.usageLimit` middleware module + `trackUsage` lifecycle hook + UI warnings.
 
-**Sprint 3 — Platform + monetization (~3-4 weeks)**
-6. RATE_LIMIT_PACKAGE — required prereq for observability Phase 5 + general API hardening.
-7. LIMITS_IMPLEMENTATION_PLAN — monetization enabler.
+**Sprint D — User wins + observability completion (~1-2 weeks, parallel-friendly)**
+6. BULK_IMPORT — cheap, high-value user feature.
+7. OBSERVABILITY_PLAN Phases 2-5 — console-log migration, queue dashboard, durable job history, `routeConfig.observability` module.
+8. add-dashboard-table-pagination Phase 8 — bookkeeping close-out; slot anywhere convenient.
+
+**Sprint E — Compliance / Calendar (only when triggered)**
+9. AUDIT_LOG_IMPLEMENTATION_PLAN — when a regulated client signs or quarterly compliance window opens.
+10. CALENDAR_INT — when AI email feature parity demands it.
 
 **Backlog**
-8–11. Integration test loose ends, audit logs, MCP enhancements, Calendar integration.
+11. TEST_PAYMENT_INTEGRATION (loose ends).
+12. MCP_PLAN remaining (v1.5+).
 
 ---
+
+## Changes in this update (2026-05-21)
+
+- **API_MIDDLEWARE_FRAMEWORK fully done** — all 11 phases (0–10) shipped via commits on `feat/api-middleware-framework` (latest: `918326a`, `fb70694`, `5661a42`). New `@moix197/next-server` package houses the middleware framework + legacy handler primitives; `@moix197/next-ui` is now UI-only. `customApiHandler` runs the middleware chain with a zero-behavior-change default and a `MIDDLEWARE_ENABLED` kill switch. `authMiddleware` ships in `@moix197/web_auth`; **every migrate-able route** is now on `routeConfig.auth` (Phases 5–8); 4 routes carry exemption comment blocks; 8 routes silently corrected from invariant-violating `category` arguments. Phase 9 edited `OBSERVABILITY_PLAN`, `RATE_LIMIT_PACKAGE`, `LIMITS_IMPLEMENTATION_PLAN`, `AUDIT_LOG_IMPLEMENTATION_PLAN` to plug into the framework via `RouteConfig` keys. Renamed `DONE_API_MIDDLEWARE_FRAMEWORK.md` and added directly to Already Done (was not previously in RANK).
+- **dashboard-url-state-hook fully done** — all phases shipped. New `useUrlState` hook in `@moix197/dashboard` is the sole `router.replace` authority for the six dashboard URL params; React 18 Strict Mode idempotency proven; `DataFilter`'s local-state mirror removed. Closes the reverted `isFirstRenderRef` work (`e0a2dc8`) and the parent pagination plan's Phase 7.5. Renamed `DONE_dashboard-url-state-hook.md` and added directly to Already Done (was not previously in RANK).
+- **add-dashboard-table-pagination Partially Done** — Phases 0–7 implementation + reviewer pass complete; Phase 7.5 already delegated and landed via the `useUrlState` hook above. Only Phase 8 (manual regression sweep + final status flip + `DONE_` rename) remains. Added to Partially Done (was not previously in RANK).
+- **OBSERVABILITY / LIMITS / AUDIT_LOG / RATE_LIMIT now consume the middleware framework** — Phase 9 of API_MIDDLEWARE_FRAMEWORK rewrote these four feature plans against `RouteConfig` (`routeConfig.observability`, `routeConfig.usageLimit`, `routeConfig.rateLimit`) and the framework's ALS. None of the four has started implementation; integration shape is now nailed down, and effort estimates dropped slightly for OBSERVABILITY Phase 1 (the framework's `requestId` built-in already ships) and AUDIT_LOG (Phases 3-4 explicit-propagation work largely obsolete).
+- **Tier structure reorganized post-launch** — retired "Pre-Launch Critical" framing. Tiers now read: (1) Production operational health — OBSERVABILITY Phase 1 + RATE_LIMIT_PACKAGE, both running in parallel via `routeConfig` keys; (2) Revenue enablement — LIMITS; (3) DX hardening — WRITING_CONFIG_AUTO_REGISTRATION + LINT_CLEANUP_NEXT16; (4) User wins + observability completion — BULK_IMPORT, OBSERVABILITY Phases 2-5, pagination Phase 8 close-out; (5) Compliance & deep features — AUDIT_LOG, CALENDAR_INT; (6) Backlog — test integration loose ends, MCP v1.5+. Sprint A reads as "production health"; the old "pre-launch this week" sprint is gone. The deliberate ordering decision: WRITING_CONFIG_AUTO_REGISTRATION ships before LIMITS so LIMITS's two new configs (PlanLimits, LimitOverrides) ride codegen on day one.
 
 ## Changes in this update (2026-04-30)
 
