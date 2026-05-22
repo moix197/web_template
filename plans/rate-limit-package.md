@@ -369,10 +369,10 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Implement `slidingWindow.ts` — Redis Lua script writes atomically; memory path extracted to named helpers
-- [ ] Add `"sliding-window"` dispatch in `rateLimit.ts`
-- [ ] Write tests with controllable `clock.now` via `vi.fn().mockReturnValue(timestamp)`
-- [ ] Fill README "Strategies — sliding-window" section
+- [x] Implement `slidingWindow.ts` — Redis Lua script writes atomically; memory path extracted to named helpers
+- [x] Add `"sliding-window"` dispatch in `rateLimit.ts`
+- [x] Write tests with controllable `clock.now` via `vi.fn().mockReturnValue(timestamp)`
+- [x] Fill README "Strategies — sliding-window" section
 
 **Edge cases addressed:**
 
@@ -387,22 +387,22 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] `slidingWindow.ts` ≤ 80 lines (or helpers extracted to `shared.ts`)
-- [ ] Acid test: hit a sliding-window-configured route at the window boundary; limit holds across the boundary (contrast with fixed-window cliff)
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(86/86 pass)_
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] `slidingWindow.ts` ≤ 80 lines (or helpers extracted to `shared.ts`) _(77 lines + `shared.ts` extracted)_
+- [ ] Acid test: hit a sliding-window-configured route at the window boundary; limit holds across the boundary (contrast with fixed-window cliff) _(deferred to Phase 9 hil)_
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Strategies — sliding-window)
+- [x] All Steps and Verification checkboxes above ticked _(except deferred acid test, which runs in Phase 9)_
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Strategies — sliding-window)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit bf69127)_
 - [ ] Phase marked complete
 
 ---
