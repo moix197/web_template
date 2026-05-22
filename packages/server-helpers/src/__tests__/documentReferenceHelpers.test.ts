@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { detachDocumentReference } from "../documentReferenceHelpers";
-import type { FileDoc } from "../documentReferenceHelpers";
+import {
+    detachDocumentReference,
+    attachDocumentReference,
+} from "../documentReferenceHelpers";
+import type { FileDoc, FileMetadata } from "../documentReferenceHelpers";
 
 // DI mocks — injected so tests can assert call/no-call behaviour without vi.mock.
 const mockUpdateItemFromDb = vi.fn();
@@ -302,5 +305,277 @@ describe("detachDocumentReference — Phase 2 legacy-fallback branch", () => {
 
         expect(result).toEqual({ detached: false, reason: "tenant-mismatch" });
         expect(mockUpdateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3: attachDocumentReference
+// ---------------------------------------------------------------------------
+
+const mockValidate = vi.fn();
+const mockConfigs = {
+    fileSystem: {
+        forms: {
+            read: {
+                values: [
+                    { name: "tenantId" },
+                    { name: "documentRef" },
+                ],
+            },
+        },
+    },
+};
+
+const mockAttachDeps = {
+    updateItemFromDb: mockUpdateItemFromDb,
+    validateValuesFromDataModelAndReturnOnlyValidOnes: mockValidate,
+    configs: mockConfigs,
+};
+
+function makeFileMetadata(overrides?: Partial<FileMetadata>): FileMetadata {
+    return {
+        name: "contract.pdf",
+        url: "https://storage.example.com/contract.pdf",
+        mimeType: "application/pdf",
+        size: 102400,
+        uploadedAt: new Date("2026-01-01T00:00:00Z"),
+        uploadedBy: "userTenant-001",
+        ...overrides,
+    };
+}
+
+describe("attachDocumentReference", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("happy path: writes parent first, validates, writes filesystem doc, returns attached:true", async () => {
+        const documentRef = { parentCollection: "projects", parentId: "parent-001", refKey: "contract" };
+        mockUpdateItemFromDb
+            .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }) // parent write
+            .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }); // filesystem doc write
+        mockValidate.mockReturnValueOnce({ documentRef });
+
+        const result = await attachDocumentReference(
+            "file-001",
+            "projects",
+            "parent-001",
+            "contract",
+            makeFileMetadata(),
+            "tenant-001",
+            mockModels,
+            mockAttachDeps,
+        );
+
+        expect(result).toEqual({ attached: true });
+
+        // Parent written first with $set on documentReferences.contract
+        expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
+            1,
+            expect.objectContaining({
+                id: "parent-001",
+                category: "projects",
+                filterValues: { tenantId: "tenant-001" },
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({
+                        "documentReferences.contract": expect.any(Object),
+                    }),
+                }),
+            }),
+        );
+
+        // Validation called with fileSystem category and documentRef value
+        expect(mockValidate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "fileSystem",
+                values: expect.objectContaining({ documentRef: expect.any(Object) }),
+            }),
+        );
+
+        // Filesystem doc written with validated documentRef
+        expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+                id: "file-001",
+                category: "fileSystem",
+                customUpdateField: expect.objectContaining({
+                    $set: expect.objectContaining({ documentRef }),
+                }),
+            }),
+        );
+    });
+
+    it("rollback: filesystem doc write throws → parent rolled back with $unset", async () => {
+        mockUpdateItemFromDb
+            .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }) // parent write succeeds
+            .mockRejectedValueOnce(new Error("db failure"))              // filesystem doc throws
+            .mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 }); // rollback $unset
+        mockValidate.mockReturnValueOnce({
+            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
+        });
+
+        const result = await attachDocumentReference(
+            "file-001",
+            "projects",
+            "parent-001",
+            "contract",
+            makeFileMetadata(),
+            "tenant-001",
+            mockModels,
+            mockAttachDeps,
+        );
+
+        expect(result).toEqual({ attached: false, reason: "update-failed" });
+
+        // Rollback: third call must $unset the parent's documentReferences.contract
+        expect(mockUpdateItemFromDb).toHaveBeenNthCalledWith(
+            3,
+            expect.objectContaining({
+                id: "parent-001",
+                customUpdateField: { $unset: { "documentReferences.contract": "" } },
+            }),
+        );
+    });
+
+    it("parent-not-found: first updateItemFromDb returns matchedCount:0 → no filesystem write", async () => {
+        mockUpdateItemFromDb.mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
+
+        const result = await attachDocumentReference(
+            "file-001",
+            "projects",
+            "parent-001",
+            "contract",
+            makeFileMetadata(),
+            "tenant-001",
+            mockModels,
+            mockAttachDeps,
+        );
+
+        expect(result).toEqual({ attached: false, reason: "parent-not-found" });
+        expect(mockUpdateItemFromDb).toHaveBeenCalledTimes(1);
+        expect(mockValidate).not.toHaveBeenCalled();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3: detachDocumentReference — fast-path (documentRef present)
+// ---------------------------------------------------------------------------
+
+describe("detachDocumentReference — Phase 3 fast-path (documentRef present)", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("happy path: reads documentRef, queries parent, unsets ref, returns documentRef reason", async () => {
+        const file = makeFileDoc({
+            _id: "file-001",
+            tenantId: "tenant-001",
+            path: "projects/parent-001/contract/contract.pdf",
+            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
+        });
+
+        mockGetDataFromDb.mockResolvedValueOnce([makeParentDoc()]);
+        mockUpdateItemFromDb.mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 });
+
+        const result = await detachDocumentReference(file, mockModels, mockDeps);
+
+        expect(result).toEqual({ detached: true, reason: "documentRef" });
+
+        expect(mockGetDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    _id: "parent-001",
+                    tenantId: "tenant-001",
+                }),
+            }),
+        );
+
+        expect(mockUpdateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: { $unset: { "documentReferences.contract": "" } },
+                filterValues: { tenantId: "tenant-001" },
+            }),
+        );
+    });
+
+    it("fast-path idempotency: matchedCount:1, modifiedCount:0 → still returns documentRef", async () => {
+        const file = makeFileDoc({
+            _id: "file-001",
+            tenantId: "tenant-001",
+            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
+        });
+
+        mockGetDataFromDb.mockResolvedValueOnce([makeParentDoc()]);
+        mockUpdateItemFromDb.mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 0 });
+
+        const result = await detachDocumentReference(file, mockModels, mockDeps);
+
+        expect(result).toEqual({ detached: true, reason: "documentRef" });
+    });
+
+    it("fast-path orphan: updateItemFromDb returns matchedCount:0 → update-failed, does not throw", async () => {
+        const file = makeFileDoc({
+            _id: "file-001",
+            tenantId: "tenant-001",
+            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
+        });
+
+        mockGetDataFromDb.mockResolvedValueOnce([makeParentDoc()]);
+        mockUpdateItemFromDb.mockResolvedValueOnce({ matchedCount: 0, modifiedCount: 0 });
+
+        await expect(
+            detachDocumentReference(file, mockModels, mockDeps),
+        ).resolves.toEqual({ detached: false, reason: "update-failed" });
+    });
+
+    it("fast-path id-mismatch: parent.documentReferences[refKey].fileId !== file._id → updateItemFromDb NOT called", async () => {
+        const file = makeFileDoc({
+            _id: "file-001",
+            tenantId: "tenant-001",
+            documentRef: { parentCollection: "projects", parentId: "parent-001", refKey: "contract" },
+        });
+
+        mockGetDataFromDb.mockResolvedValueOnce([
+            makeParentDoc({
+                documentReferences: { contract: { fileId: "file-DIFFERENT" } },
+            }),
+        ]);
+
+        const result = await detachDocumentReference(file, mockModels, mockDeps);
+
+        expect(result).toEqual({ detached: false, reason: "id-mismatch" });
+        expect(mockUpdateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3: legacy regression guard — files without documentRef still use legacy path
+// ---------------------------------------------------------------------------
+
+describe("detachDocumentReference — Phase 3 legacy regression guard", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("file with no documentRef fires heuristic and returns legacy-fallback", async () => {
+        // rootName === pathParts[2] → heuristic fires; no documentRef → legacy path
+        const file = makeFileDoc({
+            _id: "file-legacy-001",
+            tenantId: "tenant-001",
+            path: "projects/parent-001/contract/contract.pdf",
+            rootName: "contract",
+            documentRef: undefined,
+        });
+
+        mockGetDataFromDb.mockResolvedValueOnce([
+            makeParentDoc({ documentReferences: { contract: { fileId: "file-legacy-001" } } }),
+        ]);
+        mockUpdateItemFromDb.mockResolvedValueOnce({ matchedCount: 1, modifiedCount: 1 });
+
+        const result = await detachDocumentReference(file, mockModels, mockDeps);
+
+        expect(result).toEqual({ detached: true, reason: "legacy-fallback" });
+        // getDataFromDb IS called — proves the legacy path runs
+        expect(mockGetDataFromDb).toHaveBeenCalled();
     });
 });

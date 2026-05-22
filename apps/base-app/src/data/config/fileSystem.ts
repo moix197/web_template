@@ -20,6 +20,7 @@ const fileSystem = {
                 { name: "mimeType" },
                 { name: "url" },
                 { name: "uploadedByDisplay" },
+                { name: "documentRef" },
                 { name: "createdAt" },
             ],
         },
