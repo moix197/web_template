@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-21
 **Branch:** fix/document-references-cleanup
-**Status:** not started
+**Status:** complete — Phases 1–3 implemented and reviewer-green (commits `b0ba1dc`, `b274b8a`, `0bc5ba9`, `4e65917`, plus `f0673c0` rollback hardening). Phase 4 Final Verification accepted as no-op closeout by user on 2026-05-22; orchestrator-approval / manual-smoke boxes left unticked intentionally to record what was actually executed.
 
 ## Context
 
