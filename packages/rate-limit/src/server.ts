@@ -25,3 +25,6 @@ export { fixedWindowStrategy } from "./strategies/fixedWindow.js";
 
 // Phase 3 exports
 export { createRedisStore } from "./stores/redisStore.js";
+
+// Phase 4 exports
+export { slidingWindowStrategy } from "./strategies/slidingWindow.js";

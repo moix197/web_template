@@ -119,9 +119,37 @@ const key = composeKey(
 
 The `composeKey` function is the only export on the client-safe barrel (`@moix197/rate-limit`). All backend exports (strategies, stores, middleware, webhook helpers) are available from `@moix197/rate-limit/server`.
 
-## Strategies (pending)
+## Strategies
 
-_Filled in Phases 2–5 — covers fixed-window, sliding-window, and token-bucket semantics, use cases, and configuration examples._
+### Fixed-window
+
+Counts requests within discrete, non-overlapping time buckets. The bucket resets cleanly at the boundary, which means a client can send `2 × limit` requests in a short burst by straddling a window boundary (e.g. `limit` requests just before midnight and `limit` requests just after). Simplest strategy; lowest per-request overhead.
+
+**Best for:** analytics ingestion, general API throughput, any route where cliff-reset is acceptable.
+
+```ts
+rateLimit: { strategy: "fixed-window", limit: 200, windowMs: 60_000 }
+```
+
+### Sliding-window
+
+Counts requests within a rolling time window anchored at the current moment. There is no boundary cliff: a request at time `T` counts all prior requests in the range `(T − windowMs, T]`. An attacker cannot double their effective rate by straddling a bucket boundary.
+
+**Best for:** auth brute-force protection, magic-link spam prevention, invite enumeration prevention — any route where a hard global rate matters more than simplicity.
+
+```ts
+rateLimit: { strategy: "sliding-window", limit: 10, windowMs: 60_000 }
+```
+
+**Redis implementation:** a single atomic Lua `EVAL` per request — `ZADD`, `ZREMRANGEBYSCORE`, `ZCARD`, and `PEXPIRE` — all in one round-trip. Each request gets a unique sorted-set member (`${now}-${randomUUID()}`), so concurrent requests from the same client are counted separately without key collision.
+
+**Memory fallback:** a per-process `Map<key, number[]>` of timestamps, filtered on each access. Per-instance only (see [Redis Fallback](#redis-fallback)).
+
+**Clock skew:** instances within ±1 second drift produce correct limits. Beyond that, boundary requests may admit slightly more than `limit` — the window cutoff is computed per-instance using the local clock, so if two instances disagree by more than 1 second they may admit marginally different sets of requests at the boundary.
+
+### Token-bucket
+
+_(Filled in Phase 5.)_
 
 ## Configuration
 

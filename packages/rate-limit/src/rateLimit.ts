@@ -2,6 +2,7 @@ import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitS
 import { createMemoryStore } from "./stores/memoryStore.js";
 import { createRedisStore } from "./stores/redisStore.js";
 import { fixedWindowStrategy } from "./strategies/fixedWindow.js";
+import { slidingWindowStrategy } from "./strategies/slidingWindow.js";
 import { createLogger } from "./logger.js";
 import { composeKey } from "./composeKey.js";
 import { RateLimitError } from "./errors.js";
@@ -65,6 +66,9 @@ async function dispatchStrategy(
 ): Promise<{ count: number; resetAt: number }> {
   if (policy.strategy === "fixed-window") {
     return fixedWindowStrategy(store, key, policy.windowMs, clock);
+  }
+  if (policy.strategy === "sliding-window") {
+    return slidingWindowStrategy(store, policy, key, clock);
   }
   throw new Error(`Rate limit strategy "${(policy as RateLimitPolicy).strategy}" is not yet implemented.`);
 }
