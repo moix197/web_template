@@ -23,8 +23,6 @@ import {
 } from "@moix197/file_explorer/config";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
-import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
-import { basicConfigs as configs } from "@/data/config/configs";
 
 async function uploadFileRoute(req: Request): Promise<any> {
     // Extract form data first to get tenantId if available
@@ -153,6 +151,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
             parentFolderId as string,
             subFolder as string,
             {
+                fileId: uploadedFile._id.toString(),
                 name: uploadedFile.name,
                 url: uploadedFile.url,
                 mimeType: uploadedFile.mimeType,
@@ -162,11 +161,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
             },
             activeTenantId,
             basicModels,
-            {
-                updateItemFromDb,
-                validateValuesFromDataModelAndReturnOnlyValidOnes,
-                configs,
-            },
+            { updateItemFromDb },
         );
 
         if (!attachResult.attached) {
@@ -175,6 +170,7 @@ async function uploadFileRoute(req: Request): Promise<any> {
                 await deleteItemFromDb({
                     id: uploadedFile._id.toString(),
                     category: "fileSystem",
+                    modelKey: "fileSystems",
                     models: basicModels,
                 });
 
