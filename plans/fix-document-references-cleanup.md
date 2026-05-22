@@ -186,7 +186,7 @@ Extend `detachDocumentReference` with the parent-query fallback path. When the f
 - [x] Tests for this phase written and passing
 - [x] Documentation updated
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `fix(fileSystem): clear documentReferences on parent when deleting a reference file`
+- [x] Changes committed: `fix(fileSystem): clear documentReferences on parent when deleting a reference file` (commit b0ba1dc)
 - [ ] Phase marked complete
 
 ---
