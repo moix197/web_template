@@ -1,0 +1,29 @@
+{
+  "name": "@moix197/observability",
+  "type": "module",
+  "version": "0.0.1",
+  "description": "Structured logging, PII sanitization, circuit breaker, and duration tracking for the monorepo",
+  "main": "index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./server": "./server.ts"
+  },
+  "private": true,
+  "scripts": {
+    "test": "vitest run"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moix197/web_template.git"
+  },
+  "peerDependencies": {
+    "@moix197/next-server": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vitest": "^4.0.18"
+  }
+}
