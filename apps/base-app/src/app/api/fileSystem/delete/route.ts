@@ -8,6 +8,7 @@ import {
 import {
     checkIfItemExistsOnDb,
     getDataFromDb,
+    updateItemFromDb,
     deleteItemFromDb,
 } from "@moix197/db/server";
 import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
@@ -98,8 +99,11 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         }
     }
 
-    const detachResult = await detachDocumentReference(file, basicModels);
-    if (detachResult.reason !== "no-reference") {
+    const detachResult = await detachDocumentReference(file, basicModels, {
+        getDataFromDb,
+        updateItemFromDb,
+    });
+    if (!detachResult.detached && detachResult.reason !== "no-reference") {
         console.warn("[fileSystem/delete] detachDocumentReference:", detachResult);
     }
 
