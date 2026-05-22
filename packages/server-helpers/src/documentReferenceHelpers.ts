@@ -124,13 +124,24 @@ async function attemptLegacyDetach(
     const fileTenantId = file.tenantId.toString();
     const fileId = file._id.toString();
 
-    // Tenant-scoped parent query.
-    const parents = await deps.getDataFromDb({
-        category: parentCollection,
-        data: { _id: parentId, tenantId: fileTenantId },
-        models,
-        modelKey: parentCollection,
-    });
+    // Tenant-scoped parent query. Wrapped in try/catch to honor the never-throw
+    // contract — a transient DB error here would otherwise cascade to apiHandler
+    // and abort the physical delete (the same failure mode as Bug 2).
+    let parents: Array<Record<string, unknown>>;
+    try {
+        parents = await deps.getDataFromDb({
+            category: parentCollection,
+            data: { _id: parentId, tenantId: fileTenantId },
+            models,
+            modelKey: parentCollection,
+        });
+    } catch (err) {
+        console.warn(
+            "[detachDocumentReference] getDataFromDb threw during legacy-fallback",
+            { fileId, parentId, refKey: pathParts[2], err },
+        );
+        return { detached: false, reason: "update-failed" };
+    }
 
     const parent = parents[0] as Record<string, any> | undefined;
 
