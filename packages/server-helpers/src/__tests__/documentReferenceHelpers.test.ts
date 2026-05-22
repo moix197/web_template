@@ -248,6 +248,25 @@ describe("detachDocumentReference — Phase 2 legacy-fallback branch", () => {
         });
     });
 
+    it("getDataFromDb throws — returns update-failed, does NOT re-throw", async () => {
+        const file = makeFileDoc({
+            path: "projects/parent-001/contract/contract.pdf",
+            rootName: "contract",
+            _id: "file-001",
+            tenantId: "tenant-001",
+        });
+
+        mockGetDataFromDb.mockRejectedValueOnce(new Error("network timeout"));
+
+        const resultPromise = detachDocumentReference(file, mockModels, mockDeps);
+
+        await expect(resultPromise).resolves.toEqual({
+            detached: false,
+            reason: "update-failed",
+        });
+        expect(mockUpdateItemFromDb).not.toHaveBeenCalled();
+    });
+
     it("idempotency: matchedCount 1, modifiedCount 0 — returns legacy-fallback (field already absent)", async () => {
         const file = makeFileDoc({
             path: "projects/parent-001/contract/contract.pdf",
