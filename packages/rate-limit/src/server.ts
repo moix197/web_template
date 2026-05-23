@@ -11,8 +11,9 @@ export type {
   RateLimitDeps,
   WebhookSource,
   WebhookRateLimitConfig,
+  RateLimitPolicyOrOptOut,
 } from "./types";
-export { RateLimitPolicyError } from "./types";
+export { RateLimitPolicyError, DEFAULT_RATE_LIMIT_POLICY } from "./types";
 
 export { composeKey } from "./composeKey";
 export { createLogger } from "./logger";

@@ -56,3 +56,22 @@ export interface WebhookRateLimitConfig {
   deriveKey(req: import("next/server").NextRequest): string;
   defaultPolicy: RateLimitPolicy;
 }
+
+/**
+ * Canonical default rate-limit policy applied to every route that does not
+ * specify its own policy. Fixed-window, 400 requests per minute, keyed by IP.
+ */
+export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
+  strategy: "fixed-window",
+  limit: 400,
+  windowMs: 60_000,
+  keyBy: ["ip"],
+} as const;
+
+/**
+ * Union type for a rate-limit policy or the opt-out sentinel (`false`).
+ * Use `false` to disable rate-limiting entirely on a route (e.g. health
+ * checks, internal tooling). No type cast is required — `RouteConfig.rateLimit`
+ * accepts this type directly.
+ */
+export type RateLimitPolicyOrOptOut = RateLimitPolicy | false;
