@@ -3,6 +3,7 @@ import { rateLimit, __resetHealthCache } from "../rateLimit";
 import { RateLimitError } from "../errors";
 import { createMemoryStore } from "../stores/memoryStore";
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
+import { DEFAULT_RATE_LIMIT_POLICY } from "../types";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);
@@ -251,5 +252,34 @@ describe("rateLimit — cached health check (Phase 3)", () => {
     expect(result.allowed).toBe(true);
     // Redis EVAL must NOT have been called — memory store used directly
     expect(evalMock).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 7 (global-rate-limit-defaults): DEFAULT_RATE_LIMIT_POLICY contract
+// ---------------------------------------------------------------------------
+
+describe("DEFAULT_RATE_LIMIT_POLICY — shape and type contract", () => {
+  it("has strategy: fixed-window", () => {
+    expect(DEFAULT_RATE_LIMIT_POLICY.strategy).toBe("fixed-window");
+  });
+
+  it("has limit: 400", () => {
+    expect(DEFAULT_RATE_LIMIT_POLICY.limit).toBe(400);
+  });
+
+  it("has windowMs: 60_000 (one minute)", () => {
+    expect(DEFAULT_RATE_LIMIT_POLICY.windowMs).toBe(60_000);
+  });
+
+  it("has keyBy: ['ip']", () => {
+    expect(DEFAULT_RATE_LIMIT_POLICY.keyBy).toEqual(["ip"]);
+  });
+
+  it("satisfies the RateLimitPolicy discriminated union (assignable at compile time)", () => {
+    // This is a compile-time assertion: if DEFAULT_RATE_LIMIT_POLICY does not
+    // satisfy RateLimitPolicy, this line will not type-check.
+    const policy: RateLimitPolicy = DEFAULT_RATE_LIMIT_POLICY;
+    expect(policy).toBeDefined();
   });
 });

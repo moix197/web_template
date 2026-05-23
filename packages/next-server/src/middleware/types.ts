@@ -200,11 +200,16 @@ export interface RouteConfig {
      * (from `@moix197/rate-limit`) is appended to the middleware chain by
      * `customApiHandler`.
      *
+     * - Omit (or `undefined`): `customApiHandler` injects `DEFAULT_RATE_LIMIT_POLICY`.
+     * - `RateLimitPolicyShape`: uses the provided policy instead of the default.
+     * - `false`: opts the route out entirely — no rate-limit middleware is added.
+     *   No type cast is required; this union accepts `false` natively.
+     *
      * The type is inlined here to keep `@moix197/next-server` free of a
      * hard dependency on `@moix197/rate-limit`. The canonical source of
      * truth is `packages/rate-limit/src/types.ts` — keep this in sync.
      */
-    rateLimit?: RateLimitPolicyShape;
+    rateLimit?: RateLimitPolicyShape | false;
     usageLimit?: unknown;
     audit?: unknown;
     observability?: unknown;
