@@ -195,6 +195,14 @@ class QueueManagerClass {
             }
         });
 
+        // Note: BullMQ does not emit a native "throttled" event. The
+        // `throttled` JobStatus is reserved for tenant-fairness throttling
+        // (see `tenantFairness.ts`). When a processor wraps job execution
+        // with `acquireTenantSlot` and gets `false`, it should call
+        // `writeJobHistory` with status "throttled" directly before
+        // delaying the job. That integration will be wired when
+        // tenant-fairness is composed into `registerWorker`.
+
         this.workers[queueName].on("error", (err) => {
             logger.error(`[Queue] Worker error in ${queueName}`, {
                 queueName,
