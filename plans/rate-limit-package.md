@@ -428,11 +428,11 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Implement `tokenBucket.ts` — Lua script uses `math.floor`; memory path mirrors the formula
-- [ ] Add `RateLimitPolicyError` type/class to `types.ts`
-- [ ] Add `"token-bucket"` dispatch + rate validation in `rateLimit.ts`
-- [ ] Write tests with controllable `clock.now`
-- [ ] Fill README "Strategies — token-bucket" section
+- [x] Implement `tokenBucket.ts` — Lua script uses `math.floor`; memory path mirrors the formula
+- [x] Add `RateLimitPolicyError` type/class to `types.ts`
+- [x] Add `"token-bucket"` dispatch + rate validation in `rateLimit.ts`
+- [x] Write tests with controllable `clock.now`
+- [x] Fill README "Strategies — token-bucket" section
 
 **Edge cases addressed:**
 
@@ -448,23 +448,23 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] `RateLimitPolicy` with `strategy: "token-bucket"` and missing `burst`/`rate` fails at TypeScript compile time (discriminated union enforcement — already in `types.ts` from Phase 1)
-- [ ] Runtime rejection of `rate < 1` tested with expected error message
-- [ ] Acid test: `{ burst: 5, rate: 1 }` route — first 5 succeed instantly, 6th hits 429, wait 2s → next 2 succeed
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(97/97 pass)_
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] `RateLimitPolicy` with `strategy: "token-bucket"` and missing `burst`/`rate` fails at TypeScript compile time (discriminated union enforcement — already in `types.ts` from Phase 1)
+- [x] Runtime rejection of `rate < 1` tested with expected error message
+- [ ] Acid test: `{ burst: 5, rate: 1 }` route — first 5 succeed instantly, 6th hits 429, wait 2s → next 2 succeed _(deferred to Phase 9 hil)_
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Strategies — token-bucket)
+- [x] All Steps and Verification checkboxes above ticked _(except deferred acid test, which runs in Phase 9)_
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Strategies — token-bucket)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit 9c1633d)_
 - [ ] Phase marked complete
 
 ---
