@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-22
 **Branch:** feat/observability-completion (existing — no new worktree)
-**Status:** not started
+**Status:** done
 
 ## Context
 
