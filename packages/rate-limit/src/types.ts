@@ -1,3 +1,16 @@
+/**
+ * Thrown synchronously at policy-construction or dispatch time when a
+ * `RateLimitPolicy` is malformed (e.g. `rate < 1`, missing `burst`, etc.).
+ * Not a request-level error — this indicates a programming mistake in the
+ * route configuration, not a client being throttled.
+ */
+export class RateLimitPolicyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitPolicyError";
+  }
+}
+
 export interface RateLimitPolicyBase {
   limit: number;
   windowMs: number;

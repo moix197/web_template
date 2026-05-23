@@ -1,8 +1,10 @@
 import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitStore } from "./types.js";
+import { RateLimitPolicyError } from "./types.js";
 import { createMemoryStore } from "./stores/memoryStore.js";
 import { createRedisStore } from "./stores/redisStore.js";
 import { fixedWindowStrategy } from "./strategies/fixedWindow.js";
 import { slidingWindowStrategy } from "./strategies/slidingWindow.js";
+import { tokenBucketStrategy } from "./strategies/tokenBucket.js";
 import { createLogger } from "./logger.js";
 import { composeKey } from "./composeKey.js";
 import { RateLimitError } from "./errors.js";
@@ -69,6 +71,12 @@ async function dispatchStrategy(
   }
   if (policy.strategy === "sliding-window") {
     return slidingWindowStrategy(store, policy, key, clock);
+  }
+  if (policy.strategy === "token-bucket") {
+    if (policy.rate < 1) {
+      throw new RateLimitPolicyError(`token-bucket: rate must be >= 1 (got ${policy.rate})`);
+    }
+    return tokenBucketStrategy(store, policy, key, clock);
   }
   throw new Error(`Rate limit strategy "${(policy as RateLimitPolicy).strategy}" is not yet implemented.`);
 }
