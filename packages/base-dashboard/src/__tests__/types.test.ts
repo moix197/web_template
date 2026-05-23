@@ -110,10 +110,9 @@ describe("FetchResult", () => {
 });
 
 describe("DashboardConfig / DashboardProps / CacheKey / ParentContext", () => {
-    it("DashboardConfig accepts a categories array and optional endpoints", () => {
+    it("DashboardConfig accepts a categories array", () => {
         const cfg: DashboardConfig = {
             categories: [{ name: "tasks", config: {} }],
-            apiEndpoints: { getData: "/api/getData" },
         };
         expect(cfg.categories).toHaveLength(1);
     });

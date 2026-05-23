@@ -2,6 +2,9 @@
  * Proper type definitions for dashboard configs to avoid dynamic key access issues
  */
 
+import type { DataSourceMap } from "@moix197/dashboard";
+export type { DataSourceMap };
+
 export type CategoryConfig = {
     data?: {
         name?: string;
@@ -33,6 +36,7 @@ export type CategoryConfig = {
     accessMirroring?: any;
     itemsTable?: any;
     access?: any;
+    dataSource?: DataSourceMap;
     [key: string]: any;
 };
 

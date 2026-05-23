@@ -21,6 +21,7 @@ import {
   buildUserContext,
   broadcastItemEvent,
 } from "@moix197/server-helpers";
+import { trackDuration } from "@moix197/observability/server";
 
 interface UpdateRequestBody {
   category: string;
@@ -301,16 +302,20 @@ async function runUpdateLifecycle({
       writeConcern: { w: "majority" },
     });
 
-    const beforeUpdateResult = await runConfigActions({
-      config: cfgForCat?.forms?.update?.beforeUpdate,
-      values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
-      changedFields,
-      user: userContext,
-      getCb: checkIfItemExistsOnDb as any,
-      models: basicModels,
-      broadcastCb: broadcastCallback,
-      // No session — beforeUpdate is read-only (validation + value enrichment)
-    });
+    const beforeUpdateResult = await trackDuration(
+      "runConfigActions:beforeUpdate",
+      () => runConfigActions({
+        config: cfgForCat?.forms?.update?.beforeUpdate,
+        values: { ...validatedValues, _id: body.id, tenantId: userTenant?.tenantId?._id },
+        changedFields,
+        user: userContext,
+        getCb: checkIfItemExistsOnDb as any,
+        models: basicModels,
+        broadcastCb: broadcastCallback,
+        // No session — beforeUpdate is read-only (validation + value enrichment)
+      }),
+      { meta: { category: body.category, hookType: "beforeUpdate" } },
+    );
     const finalValues = beforeUpdateResult.resultValues;
     const beforeUpdateSideEffects = beforeUpdateResult.sideEffects;
 
@@ -345,19 +350,23 @@ async function runUpdateLifecycle({
 
       if (updatedDoc) {
         const operationCallback = buildUpdateOperationCallback(session);
-        const afterUpdateResult = await runConfigActions({
-          config: cfgForCat.forms.update.afterUpdate,
-          values: updatedDoc,
-          changedFields,
-          user: userContext,
-          cb: operationCallback,
-          transactionCb: (operations: any, sess?: any) =>
-            addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
-          getCb: checkIfItemExistsOnDb as any,
-          models: basicModels,
-          broadcastCb: broadcastCallback,
-          session,
-        });
+        const afterUpdateResult = await trackDuration(
+          "runConfigActions:afterUpdate",
+          () => runConfigActions({
+            config: cfgForCat.forms.update.afterUpdate,
+            values: updatedDoc,
+            changedFields,
+            user: userContext,
+            cb: operationCallback,
+            transactionCb: (operations: any, sess?: any) =>
+              addItemsWithTransaction({ operations, models: basicModels, session: sess ?? session }),
+            getCb: checkIfItemExistsOnDb as any,
+            models: basicModels,
+            broadcastCb: broadcastCallback,
+            session,
+          }),
+          { meta: { category: body.category, hookType: "afterUpdate" } },
+        );
         allSideEffects.push(...afterUpdateResult.sideEffects);
       }
     }
@@ -521,6 +530,10 @@ export const POST = apiHandler(
       permissionsFrom: "body.category",
       tenantIdFrom: (ctx) =>
         (ctx.body as UpdateRequestBody | null)?.activeTenant?._id,
+    },
+    observability: {
+      category: "body.category",
+      action: "update",
     },
   },
 );

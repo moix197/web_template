@@ -186,12 +186,35 @@ type RateLimitPolicyShape =
 // ---------------------------------------------------------------------------
 
 /**
+ * Observability config — imported as a type-only re-export to avoid
+ * a runtime dependency from next-server on @moix197/observability.
+ * The canonical definition lives in
+ * `packages/observability/src/middleware/types.ts`.
+ *
+ * For generic routes that handle multiple categories (e.g. `/create`,
+ * `/update`), use `category: "body.category"` — the middleware resolves
+ * the actual category from `ctx.body.category` at request time.
+ */
+export type ObservabilityConfig = {
+    /**
+     * Resource category being acted on (e.g. "appointments").
+     * Use `"body.category"` for generic routes that receive the category
+     * in the request body — resolved at request time by the middleware.
+     */
+    category: string;
+    /** Write action — no "view" action. */
+    action: "create" | "update" | "delete" | "customAction";
+    /** Optional per-route metadata baked into the activity record. */
+    meta?: Record<string, unknown>;
+};
+
+/**
  * Per-route registration object. Each key activates the corresponding
  * module and supplies its configuration. Omitted keys disable the module
  * entirely for the route.
  *
- * Future modules (usageLimit, audit, observability) attach as additional
- * optional keys on this same shape.
+ * Future modules (usageLimit, audit) attach as additional optional keys
+ * on this same shape.
  */
 export interface RouteConfig {
     auth?: AuthConfig;
@@ -212,5 +235,5 @@ export interface RouteConfig {
     rateLimit?: RateLimitPolicyShape | false;
     usageLimit?: unknown;
     audit?: unknown;
-    observability?: unknown;
+    observability?: ObservabilityConfig;
 }

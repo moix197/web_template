@@ -11,3 +11,8 @@ export * from "./index";
 export { logger } from "./src/logger";
 export { circuitBreaker, getState, resetForTesting, CircuitOpenError } from "./src/circuitBreaker";
 export { trackDuration } from "./src/trackDuration";
+export { createObservabilityMiddleware } from "./src/middleware/observabilityMiddleware";
+export type { ObservabilityMiddlewareDeps } from "./src/middleware/observabilityMiddleware";
+export { writeUserActivity } from "./src/middleware/writeUserActivity";
+export type { WriteUserActivityParams, WriteUserActivityDeps } from "./src/middleware/writeUserActivity";
+export type { ObservabilityConfig } from "./src/middleware/types";

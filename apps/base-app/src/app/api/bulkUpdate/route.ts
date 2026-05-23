@@ -109,5 +109,9 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as BulkUpdateRequestBody | null)?.activeTenant?._id,
         },
+        observability: {
+            category: "body.category",
+            action: "update",
+        },
     },
 );
