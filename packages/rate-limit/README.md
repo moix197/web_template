@@ -4,7 +4,7 @@
 
 Reusable rate-limiting package for API routes, webhooks, and background jobs. Supports fixed-window, sliding-window, and token-bucket strategies. Backed by the shared Redis singleton from `@moix197/queue` with a fail-open in-process FIFO fallback when Redis is unavailable.
 
-Every policy is opt-in per route — no global middleware, no automatic enforcement.
+Every route behind `customApiHandler` is rate-limited automatically. A global default policy (400 req/min, fixed-window, keyed by IP) is injected when no explicit policy is provided. Routes can override with a custom policy or opt out entirely with `rateLimit: false`.
 
 ## Installation
 
@@ -90,6 +90,120 @@ rateLimit: {
   key: "my-route-bucket",
 },
 ```
+
+## Global Default Policy
+
+Every route wrapped in `customApiHandler` receives rate-limiting automatically. When a route does not specify a `rateLimit` field in its `routeConfig`, the `DEFAULT_RATE_LIMIT_POLICY` is injected:
+
+```ts
+// packages/rate-limit/src/types.ts
+export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
+  strategy: "fixed-window",
+  limit: 400,
+  windowMs: 60_000,
+  keyBy: ["ip"],
+} as const;
+```
+
+This applies to:
+
+- Routes with a `routeConfig` that omits `rateLimit` (most common case).
+- Routes that pass no `routeConfig` at all to `customApiHandler`.
+
+The injection happens inside `buildExtraModules` in `customApiHandler.ts`. It uses `resolveRateLimitPolicy` (see [API Reference](#api-reference)) to determine whether to inject the default, pass through an explicit policy, or skip rate-limiting entirely.
+
+The `RATE_LIMIT_ENABLED=false` kill switch and the fail-open memory-store fallback remain operative for default-injected policies, exactly as for explicit ones.
+
+## Per-Route Overrides
+
+To apply a tighter or looser policy, set `rateLimit` in the route's `routeConfig`. The explicit policy replaces the global default entirely:
+
+```ts
+import { customApiHandler } from "@/lib/customApiHandler";
+
+export const POST = customApiHandler(
+  {
+    POST: async (req) => {
+      return { ok: true };
+    },
+  },
+  {
+    rateLimit: {
+      strategy: "sliding-window",
+      limit: 10,
+      windowMs: 60_000,
+      keyBy: ["ip"],
+    },
+  }
+);
+```
+
+Any valid `RateLimitPolicy` shape is accepted. See [Strategies](#strategies) for the available strategy types and their configuration fields.
+
+## Opt-Out Pattern
+
+To disable rate-limiting entirely on a route, set `rateLimit: false`. No type cast is needed — `RouteConfig.rateLimit` accepts `false` natively:
+
+```ts
+import { customApiHandler } from "@/lib/customApiHandler";
+
+export const GET = customApiHandler(
+  {
+    GET: async (req) => {
+      return { status: "ok" };
+    },
+  },
+  {
+    rateLimit: false,
+  }
+);
+```
+
+When `rateLimit: false` is set, `buildExtraModules` does not register the `rateLimitMiddleware` module at all. No counters are incremented, no headers are added, and no 429 responses are possible from that route.
+
+Use this for:
+
+- **Health-check endpoints** that monitoring systems poll at high frequency.
+- **Internal tooling routes** that are not exposed to external traffic.
+- **Routes already rate-limited by an upstream proxy** where double-counting would cause false rejections.
+
+## API Reference
+
+### `resolveRateLimitPolicy`
+
+```ts
+import { resolveRateLimitPolicy } from "@moix197/rate-limit/server";
+
+function resolveRateLimitPolicy(
+  rl?: RateLimitPolicy | false
+): RateLimitPolicyOrOptOut;
+```
+
+Pure function that determines the effective rate-limit policy for a route. Used internally by `buildExtraModules` in `customApiHandler`, but exported for direct use and testing.
+
+**Resolution order:**
+
+| Input | Output | Meaning |
+|---|---|---|
+| `false` | `false` | Opt-out; no rate-limiting applied |
+| `RateLimitPolicy` (explicit object) | Same object | Per-route override used as-is |
+| `undefined` (absent) | `DEFAULT_RATE_LIMIT_POLICY` | Global default injected |
+
+### `DEFAULT_RATE_LIMIT_POLICY`
+
+```ts
+import { DEFAULT_RATE_LIMIT_POLICY } from "@moix197/rate-limit/server";
+```
+
+The canonical default policy object (`{ strategy: "fixed-window", limit: 400, windowMs: 60_000, keyBy: ["ip"] }`). Importable from both `@moix197/rate-limit/server` (runtime) and `@moix197/rate-limit` (type-safe, client-safe barrel).
+
+### `RateLimitPolicyOrOptOut`
+
+```ts
+import type { RateLimitPolicyOrOptOut } from "@moix197/rate-limit";
+```
+
+Union type: `RateLimitPolicy | false`. Represents either a valid policy or the opt-out sentinel. This is the type that `resolveRateLimitPolicy` returns and that `RouteConfig.rateLimit` accepts.
 
 ## Key Composition
 
@@ -337,26 +451,49 @@ await rateLimit(req, policy, { store, logger: mockLogger });
 expect(mockLogger.warn).toHaveBeenCalledWith("rate limit exceeded", expect.objectContaining({ key: "..." }));
 ```
 
-## Planned Adoption (Phase 8)
+## Active Rate-Limit Policies
 
-The following table lists suggested adoption targets for rate limiting across the platform — these are recommendations, not active commitments.
+The following routes have tailored rate-limit policies applied. All other routes behind `customApiHandler` use the global default (400 req/min, fixed-window, keyed by IP).
 
-| Route | Recommended strategy | Key composition | Notes |
-|---|---|---|---|
-| `api/analytics/track` | `fixed-window` | `userTenantId` | 200 req/min per user — original trigger for this package |
-| `api/webhooks/paypal/route.ts` | `fixed-window` | `paypal-transmission-id` | Use `rateLimitWebhook({ source: "paypal" })`; real authenticity guard is signature verification |
-| `api/webhooks/mercadopago/route.ts` | `fixed-window` | IP via `x-forwarded-for` (when trusted proxy) | Use `rateLimitWebhook({ source: "mercadopago" })` |
-| `api/webhooks/gmail/push/route.ts` | `fixed-window` | global bucket `"gmail-push"` | Low-volume push notifications |
-| `api/auth/[...nextauth]/route.ts` | `sliding-window` | IP + `tenantId` | Brute-force protection — conservative 10 req/min |
-| `api/auth/send-magic-link/route.ts` | `sliding-window` | IP + destination email hash | Prevent magic-link spam |
-| `api/payments/paypal/capture/route.ts` | `token-bucket` | `userTenantId` | Burst-tolerant; retries legitimate |
-| `api/payments/paypal/create-order/route.ts` | `fixed-window` | `userTenantId` | 20 req/min |
-| `api/payments/paypal/create-subscription/route.ts` | `fixed-window` | `userTenantId` | 10 req/min |
-| `api/payments/checkout/route.ts` | `token-bucket` | `userTenantId` | Burst-tolerant; allow retry on payment failure |
-| `api/upload/route.ts` | `token-bucket` | `userTenantId` | Large payloads; slow refill (1 token / 5s) |
-| `api/import/route.ts` | `token-bucket` | `userTenantId` | Same rationale as upload |
-| `api/pdf/extract-and-update/route.ts` | `fixed-window` | `userTenantId` | 5 req/min — CPU-intensive |
-| `api/acceptinvite/route.ts` | `sliding-window` | IP | Prevent invite-link enumeration |
-| `api/generateWorkspaceInvite/route.ts` | `fixed-window` | `userTenantId` | 20 invites/hour |
+### Auth and invite routes
 
-> Each adoption is a separate PR. The route owner must audit the recommended strategy and limits against actual traffic patterns before enforcing. Start with `observe: true` for at least one week and monitor logs for false positives before flipping to `observe: false` in a follow-up PR. The `observe: true` state must never be committed to production configs without a dated follow-up task tracking the flip.
+| Route | Strategy | Limit | Window | keyBy |
+|---|---|---|---|---|
+| `api/auth/send-magic-link` | sliding-window | 5 | 60s | `["ip"]` |
+| `api/acceptinvite` | sliding-window | 10 | 60s | `["ip"]` |
+| `api/generateWorkspaceInvite` | fixed-window | 20 | 3600s | `["userTenantId"]` |
+
+### Payment routes
+
+| Route | Strategy | Limit / Burst | Window / Rate | keyBy |
+|---|---|---|---|---|
+| `api/payments/paypal/capture` | token-bucket | burst: 30 | rate: 1/s | `["userTenantId"]` |
+| `api/payments/paypal/create-order` | fixed-window | 20 | 60s | `["userTenantId"]` |
+| `api/payments/paypal/create-subscription` | fixed-window | 10 | 60s | `["userTenantId"]` |
+| `api/payments/checkout` | token-bucket | burst: 20 | rate: 1/s | `["userTenantId"]` |
+
+### Upload, import, and processing routes
+
+| Route | Strategy | Limit / Burst | Window / Rate | keyBy |
+|---|---|---|---|---|
+| `api/upload` | token-bucket | burst: 5 | rate: 1/s | `["ip"]` |
+| `api/import` | token-bucket | burst: 3 | rate: 1/s | `["userTenantId"]` |
+| `api/pdf/extract-and-update` | fixed-window | 5 | 60s | `["userTenantId"]` |
+
+### Webhook routes
+
+Webhook routes use `rateLimitWebhook` instead of `routeConfig.rateLimit` because they are raw Next.js route handlers, not wrapped in `customApiHandler`.
+
+| Route | Source | Default policy |
+|---|---|---|
+| `api/webhooks/paypal` | `paypal` | fixed-window, 300 req/min |
+| `api/webhooks/mercadopago` | `mercadopago` | fixed-window, 200 req/min |
+| `api/webhooks/gmail/push` | `gmail` | fixed-window, 60 req/min |
+
+### Not rate-limited via `customApiHandler`
+
+| Route | Reason |
+|---|---|
+| `api/auth/[...nextauth]` | Uses NextAuth `createAuth()` factory, not `customApiHandler`. Gets no automatic default. |
+
+> When adding a new high-risk route, set an explicit `rateLimit` policy in `routeConfig` rather than relying on the global default. Start with `observe: true` for at least one week to validate limits against real traffic before switching to enforce mode.
