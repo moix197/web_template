@@ -47,6 +47,7 @@ function makeDeps(
                 forms: {
                     create: {
                         values: [
+                            { name: "tenantId" },
                             { name: "category" },
                             { name: "action" },
                             { name: "source" },
@@ -55,6 +56,7 @@ function makeDeps(
                             { name: "requestId" },
                             { name: "durationMs" },
                             { name: "metadata" },
+                            { name: "recordedAt" },
                         ],
                     },
                 },
@@ -80,7 +82,8 @@ describe("writeUserActivity", () => {
         // Should check for existing record (idempotency)
         expect(deps.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                model: deps.models.userActivity,
+                category: "userActivity",
+                models: deps.models,
                 data: {
                     requestId: "req-abc-123",
                     category: "contacts",
@@ -101,7 +104,8 @@ describe("writeUserActivity", () => {
         expect(deps.circuitBreaker.execute).toHaveBeenCalled();
         expect(deps.addItemToDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                model: deps.models.userActivity,
+                category: "userActivity",
+                models: deps.models,
             }),
         );
     });
