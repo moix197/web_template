@@ -1,11 +1,25 @@
 import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
 import { setupEmailIntegrations } from "@/config/setupEmailIntegrations";
 import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
+import { rateLimitWebhook, RateLimitError } from "@moix197/rate-limit/server";
 import { handleGmailPush } from "./handler";
 
-export async function POST(req: Request): Promise<NextResponse> {
+export async function POST(req: NextRequest): Promise<NextResponse> {
+    try {
+        await rateLimitWebhook(req, { source: "gmail" });
+    } catch (err) {
+        if (err instanceof RateLimitError) {
+            return NextResponse.json(
+                { err: true, message: err.message },
+                { status: 429, headers: err.headers },
+            );
+        }
+        throw err;
+    }
+
     setupEmailIntegrations();
     const cfg = getEmailIntegrationsConfig();
     const rawBody = await req.text();

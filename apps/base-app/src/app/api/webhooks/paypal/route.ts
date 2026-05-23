@@ -150,4 +150,6 @@ async function handlePayPalWebhook(
     }
 }
 
-export const POST = apiHandler({ POST: handlePayPalWebhook });
+export const POST = apiHandler({ POST: handlePayPalWebhook }, {
+    rateLimit: { strategy: "fixed-window", limit: 300, windowMs: 60_000, keyBy: ["ip"] },
+});

@@ -272,4 +272,6 @@ async function handleMercadoPagoWebhook(
     };
 }
 
-export const POST = apiHandler({ POST: handleMercadoPagoWebhook });
+export const POST = apiHandler({ POST: handleMercadoPagoWebhook }, {
+    rateLimit: { strategy: "fixed-window", limit: 200, windowMs: 60_000, keyBy: ["ip"] },
+});
