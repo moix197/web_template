@@ -549,10 +549,10 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Edit `logger.ts` — module-level cached promise; `async function getLogger()` awaits import and caches
-- [ ] Dynamic import path: `const obs = await import("@moix197/observability").catch(() => null)`; if `obs?.logger`, use it; else stderr fallback
-- [ ] Edit `rateLimit.ts` to pass `requestId` in meta (falls through silently when observability is absent or returns undefined)
-- [ ] Fill README "Observability Integration" section
+- [x] Edit `logger.ts` — module-level cached promise; `async function getLogger()` awaits import and caches
+- [x] Dynamic import path: `const obs = await import("@moix197/observability").catch(() => null)`; if `obs?.logger`, use it; else stderr fallback
+- [x] Edit `rateLimit.ts` to pass `requestId` in meta (falls through silently when observability is absent or returns undefined)
+- [x] Fill README "Observability Integration" section
 
 **Edge cases addressed:**
 
@@ -569,23 +569,23 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
-- [ ] `grep "@moix197/observability" packages/rate-limit/package.json` shows only in `peerDependenciesMeta`
-- [ ] Logger test asserts JSON validity of stderr output (`JSON.parse` succeeds)
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] Acid test: temporarily rename `packages/observability/` → rate-limit test still passes; rename back → log entries include `requestId`
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] `grep "@moix197/observability" packages/rate-limit/package.json` shows only in `peerDependenciesMeta`
+- [x] Logger test asserts JSON validity of stderr output (`JSON.parse` succeeds)
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(131/131 pass)_
+- [ ] Acid test: temporarily rename `packages/observability/` → rate-limit test still passes; rename back → log entries include `requestId` _(N/A — `packages/observability/` does not yet exist in the worktree; soft-import currently always falls back to stderr. When the package lands, the live acid test moves to Phase 9 hil.)_
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Observability Integration)
+- [x] All Steps and Verification checkboxes above ticked _(except the rename-acid-test which is N/A until observability package exists)_
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Observability Integration)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit 6657953; followup TODO marker on observability.d.ts)_
 - [ ] Phase marked complete
 
 ---
