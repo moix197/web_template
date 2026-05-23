@@ -28,6 +28,48 @@ import { resolveTenantId, buildUserContext } from "./routeHelpers";
 import { trackDuration } from "@moix197/observability/server";
 
 // ---------------------------------------------------------------------------
+// assertValidItemsArray
+// ---------------------------------------------------------------------------
+
+const MAX_BULK_ITEMS = 100;
+
+/**
+ * Validates that `items` is an array of plain objects within the allowed size limit.
+ * Throws with a descriptive message on any structural violation.
+ *
+ * Shared by the bulkCreate route and its tests to avoid duplication.
+ */
+export function assertValidItemsArray(
+  items: unknown,
+): asserts items is Record<string, unknown>[] {
+  if (!Array.isArray(items)) {
+    throw new Error("'items' must be an array");
+  }
+  if (items.length === 0) {
+    throw new Error("'items' must contain at least one item");
+  }
+  if (items.length > MAX_BULK_ITEMS) {
+    throw new Error(
+      `'items' exceeds the maximum of ${MAX_BULK_ITEMS} items per request`,
+    );
+  }
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (
+      item === null ||
+      typeof item !== "object" ||
+      Array.isArray(item)
+    ) {
+      throw new Error(
+        `Item at index ${i} must be a plain object, got ${
+          item === null ? "null" : Array.isArray(item) ? "array" : typeof item
+        }`,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Injected dependency types
 // ---------------------------------------------------------------------------
 
