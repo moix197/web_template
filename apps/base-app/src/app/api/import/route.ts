@@ -71,5 +71,13 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as ImportRequestBody | null)?.activeTenant?._id,
         },
+        rateLimit: {
+            strategy: "token-bucket",
+            limit: 3,
+            windowMs: 0,
+            burst: 3,
+            rate: 1,
+            keyBy: ["userTenantId"],
+        },
     },
 );

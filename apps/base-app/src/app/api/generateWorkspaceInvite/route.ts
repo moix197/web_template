@@ -144,5 +144,11 @@ export const POST = apiHandler(
                 );
             },
         },
+        rateLimit: {
+            strategy: "fixed-window",
+            limit: 20,
+            windowMs: 3_600_000,
+            keyBy: ["userTenantId"],
+        },
     },
 );

@@ -109,4 +109,14 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     };
 }
 
-export const POST = apiHandler({ POST: accepInvite });
+export const POST = apiHandler(
+    { POST: accepInvite },
+    {
+        rateLimit: {
+            strategy: "sliding-window",
+            limit: 10,
+            windowMs: 60_000,
+            keyBy: ["ip"],
+        },
+    },
+);

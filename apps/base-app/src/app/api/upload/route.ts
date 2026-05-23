@@ -214,4 +214,16 @@ async function uploadFileRoute(req: Request): Promise<any> {
     };
 }
 
-export const POST = apiHandler({ POST: uploadFileRoute });
+export const POST = apiHandler(
+    { POST: uploadFileRoute },
+    {
+        rateLimit: {
+            strategy: "token-bucket",
+            limit: 5,
+            windowMs: 0,
+            burst: 5,
+            rate: 1,
+            keyBy: ["ip"],
+        },
+    },
+);

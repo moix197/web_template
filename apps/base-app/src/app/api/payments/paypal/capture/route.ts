@@ -238,5 +238,13 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as CaptureOrderRequest | null)?.activeTenant?._id,
         },
+        rateLimit: {
+            strategy: "token-bucket",
+            limit: 30,
+            windowMs: 0,
+            burst: 30,
+            rate: 1,
+            keyBy: ["userTenantId"],
+        },
     },
 );

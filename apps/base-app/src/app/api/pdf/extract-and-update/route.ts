@@ -363,5 +363,11 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as ExtractAndUpdateRequestBody | null)?.activeTenant?._id,
         },
+        rateLimit: {
+            strategy: "fixed-window",
+            limit: 5,
+            windowMs: 60_000,
+            keyBy: ["userTenantId"],
+        },
     },
 );

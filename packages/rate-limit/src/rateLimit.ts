@@ -9,6 +9,7 @@ import { getLogger } from "./logger";
 import { composeKey } from "./composeKey";
 import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
+import { tryGetRequestContext } from "@moix197/next-server";
 
 // Singleton fallback (memory) store — one instance per process.
 const defaultMemoryStore: RateLimitStore = createMemoryStore();
@@ -105,9 +106,19 @@ function resolveKey(req: Request, policy: RateLimitPolicy): string {
       if (dimension === "ip") {
         return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
       }
+      if (dimension === "userTenantId") {
+        const ctx = tryGetRequestContext();
+        return ctx?.userTenant?._id?.toString() ?? "unknown";
+      }
+      if (dimension === "tenantId") {
+        const ctx = tryGetRequestContext();
+        const tid = ctx?.userTenant?.tenantId;
+        if (tid && typeof tid === "object" && "_id" in tid) return tid._id.toString();
+        return tid?.toString() ?? "unknown";
+      }
       throw new Error(
-        `Rate limit keyBy dimension "${dimension}" requires auth context not available in Phase 2. ` +
-        `Use policy.key for an explicit bucket key, or defer to a phase that populates ctx.`
+        `Rate limit keyBy dimension "${dimension}" is not supported. ` +
+        `Valid dimensions: "ip", "route", "userTenantId", "tenantId".`
       );
     });
     return composeKey(policy, parts);

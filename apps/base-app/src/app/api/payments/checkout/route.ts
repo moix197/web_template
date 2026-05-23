@@ -156,5 +156,13 @@ export const POST = apiHandler(
             systemRoles: ["owner", "user"],
             requiredPermissions: ["checkoutSessions:create"],
         },
+        rateLimit: {
+            strategy: "token-bucket",
+            limit: 20,
+            windowMs: 0,
+            burst: 20,
+            rate: 1,
+            keyBy: ["userTenantId"],
+        },
     },
 );

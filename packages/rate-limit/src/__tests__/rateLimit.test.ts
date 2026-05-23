@@ -259,6 +259,161 @@ describe("rateLimit — cached health check (Phase 3)", () => {
 // Phase 7 (global-rate-limit-defaults): DEFAULT_RATE_LIMIT_POLICY contract
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// resolveKey — userTenantId and tenantId dimensions
+// ---------------------------------------------------------------------------
+
+vi.mock("@moix197/next-server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@moix197/next-server")>();
+  return { ...actual, tryGetRequestContext: vi.fn() };
+});
+
+import { tryGetRequestContext } from "@moix197/next-server";
+const mockTryGetRequestContext = vi.mocked(tryGetRequestContext);
+
+describe("resolveKey — userTenantId dimension", () => {
+  beforeEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+    mockTryGetRequestContext.mockReset();
+  });
+
+  afterEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  it("resolves userTenantId from request context", async () => {
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz" } },
+    } as any);
+
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["userTenantId"], key: undefined });
+
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("falls back to 'unknown' when no request context", async () => {
+    mockTryGetRequestContext.mockReturnValue(undefined);
+
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["userTenantId"], key: undefined });
+
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("isolates buckets per userTenantId — different users get separate limits", async () => {
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 1, keyBy: ["userTenantId"], key: undefined });
+
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "user_A", tenantId: { _id: "t1" } },
+    } as any);
+    await rateLimit(makeRequest(), policy, deps);
+
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "user_B", tenantId: { _id: "t1" } },
+    } as any);
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+});
+
+describe("resolveKey — tenantId dimension", () => {
+  beforeEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+    mockTryGetRequestContext.mockReset();
+  });
+
+  afterEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  it("resolves tenantId from populated tenantId object", async () => {
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "ut_abc123", tenantId: { _id: "t_xyz789" } },
+    } as any);
+
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["tenantId"], key: undefined });
+
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("resolves tenantId from string tenantId", async () => {
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "ut_abc123", tenantId: "t_string_id" },
+    } as any);
+
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["tenantId"], key: undefined });
+
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("falls back to 'unknown' when no request context", async () => {
+    mockTryGetRequestContext.mockReturnValue(undefined);
+
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["tenantId"], key: undefined });
+
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+
+  it("isolates buckets per tenantId — different tenants get separate limits", async () => {
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 1, keyBy: ["tenantId"], key: undefined });
+
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "ut_1", tenantId: { _id: "tenant_A" } },
+    } as any);
+    await rateLimit(makeRequest(), policy, deps);
+
+    mockTryGetRequestContext.mockReturnValue({
+      userTenant: { _id: "ut_2", tenantId: { _id: "tenant_B" } },
+    } as any);
+    const result = await rateLimit(makeRequest(), policy, deps);
+    expect(result.allowed).toBe(true);
+  });
+});
+
+describe("resolveKey — unsupported dimension throws", () => {
+  beforeEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  afterEach(() => {
+    __resetHealthCache();
+    delete process.env.RATE_LIMIT_ENABLED;
+  });
+
+  it("throws for an unrecognized keyBy dimension", async () => {
+    const store = createMemoryStore();
+    const deps: RateLimitDeps = { store, clock: makeClock(5_000) };
+    const policy = makePolicy({ limit: 100, keyBy: ["unknownDimension"], key: undefined });
+
+    await expect(rateLimit(makeRequest(), policy, deps)).rejects.toThrow(
+      /not supported/,
+    );
+  });
+});
+
 describe("DEFAULT_RATE_LIMIT_POLICY — shape and type contract", () => {
   it("has strategy: fixed-window", () => {
     expect(DEFAULT_RATE_LIMIT_POLICY.strategy).toBe("fixed-window");

@@ -275,5 +275,11 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as CreateOrderRequest | null)?.activeTenant?._id,
         },
+        rateLimit: {
+            strategy: "fixed-window",
+            limit: 20,
+            windowMs: 60_000,
+            keyBy: ["userTenantId"],
+        },
     },
 );
