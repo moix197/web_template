@@ -78,6 +78,7 @@ async function trackRoute(): Promise<{ received: number }> {
 
     for (const event of body.events) {
         // Destructure to strip server-controlled fields
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { source: _source, tenantId: _tenantId, userTenantId: _userTenantId, ...safeEvent } = event;
 
         // Skip events without a name
