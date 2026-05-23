@@ -343,5 +343,9 @@ export const POST = apiHandler(
         return b?.category === "tenants" ? [] : [`${b?.category}:create`];
       },
     },
+    observability: {
+      category: "body.category",
+      action: "create",
+    },
   },
 );

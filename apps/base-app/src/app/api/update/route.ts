@@ -522,5 +522,9 @@ export const POST = apiHandler(
       tenantIdFrom: (ctx) =>
         (ctx.body as UpdateRequestBody | null)?.activeTenant?._id,
     },
+    observability: {
+      category: "body.category",
+      action: "update",
+    },
   },
 );

@@ -11,6 +11,13 @@ import type {
     RouteConfig,
 } from "@moix197/next-server";
 import { authMiddleware } from "@moix197/web_auth";
+import {
+    createObservabilityMiddleware,
+    circuitBreaker,
+} from "@moix197/observability/server";
+import { addItemToDb, getDataFromDb } from "@moix197/db/server";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { basicConfigs } from "@/data/config/configs";
 import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
@@ -148,6 +155,20 @@ function buildExtraModules(routeConfig?: RouteConfig): {
     if (routeConfig.auth) {
         augmentedConfig.auth = withAuthDefaults(routeConfig.auth);
         extraModules.push(authMiddleware);
+    }
+
+    if (routeConfig.observability) {
+        const observabilityModule = createObservabilityMiddleware({
+            writeActivityDeps: {
+                getDataFromDb,
+                addItemToDb,
+                circuitBreaker,
+                validateValues: validateValuesFromDataModelAndReturnOnlyValidOnes,
+                models: basicModels,
+                configs: basicConfigs,
+            },
+        });
+        extraModules.push(observabilityModule);
     }
 
     return { extraModules, augmentedConfig };
