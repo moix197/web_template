@@ -35,7 +35,6 @@ export type DataSourceMap = {
 export type DashboardCategoryEntry = {
     name: string;
     config: any;
-    dataSource?: DataSourceMap;
 };
 
 export type DashboardConfig = {
