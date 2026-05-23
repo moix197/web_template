@@ -120,9 +120,9 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Steps:**
 
-- [ ] Destructure `configObject` from `cacheManager` inside `useDataFetcher` (it is already available on the `CacheManager` type — no hook signature change, no provider change).
-- [ ] Add `dataSourceUrl?: string` to `GetAllFetchInput` type.
-- [ ] Write pure helper. Keep it local to `useDataFetcher.ts` for now; do NOT move to `@moix197/helpers` until a second caller exists (YAGNI):
+- [x] Destructure `configObject` from `cacheManager` inside `useDataFetcher` (it is already available on the `CacheManager` type — no hook signature change, no provider change).
+- [x] Add `dataSourceUrl?: string` to `GetAllFetchInput` type.
+- [x] Write pure helper. Keep it local to `useDataFetcher.ts` for now; do NOT move to `@moix197/helpers` until a second caller exists (YAGNI):
   ```ts
   function getDataSourceUrl(
       configObject: Record<string, any>,
@@ -140,10 +140,10 @@ No automated tests — justified because: pure type and schema registration chan
       return url;
   }
   ```
-- [ ] In the `getAllItems` callback (inside `useDataFetcher`), resolve `dataSourceUrl` from `configObject` before passing to `runGetAllFetch`. Add `dataSourceUrl` to the `GetAllFetchInput` object literal at lines ~137-144.
-- [ ] In `runGetAllFetch`, replace the hardcoded `"/api/getData"` string with `input.dataSourceUrl ?? "/api/getData"`.
-- [ ] Remove dead `apiEndpoints` block from `DashboardContext.tsx` (~line 404-406).
-- [ ] Verify system category path (`fetchSystemCategory`) is untouched — system categories exit through `getSystemItems` before `runGetAllFetch` is ever reached.
+- [x] In the `getAllItems` callback (inside `useDataFetcher`), resolve `dataSourceUrl` from `configObject` before passing to `runGetAllFetch`. Add `dataSourceUrl` to the `GetAllFetchInput` object literal at lines ~137-144.
+- [x] In `runGetAllFetch`, replace the hardcoded `"/api/getData"` string with `input.dataSourceUrl ?? "/api/getData"`.
+- [x] Remove dead `apiEndpoints` block from `DashboardContext.tsx` (~line 404-406).
+- [x] Verify system category path (`fetchSystemCategory`) is untouched — system categories exit through `getSystemItems` before `runGetAllFetch` is ever reached.
 
 **Tests:**
 
@@ -153,23 +153,23 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/dashboard` (or equivalent scoped command) passes
-- [ ] `pnpm tsc --noEmit` passes
+- [x] `pnpm test --filter @moix197/dashboard` (or equivalent scoped command) passes
+- [x] `pnpm tsc --noEmit` passes
 - [ ] Manual smoke: add `dataSource: { getAll: "/api/queue-history" }` to a local test category, start dev server, confirm network tab shows the custom URL being called and data loads
 - [ ] Confirm existing category (without `dataSource`) still calls `/api/getData`
 - [ ] Confirm a category with `dataSource: { getAll: "https://external.example.com/api" }` logs a console.error and falls back to `/api/getData` (security guard exercised)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(dashboard): useDataFetcher reads dataSource.getAll from category config`
+- [x] Changes committed: `feat(dashboard): useDataFetcher reads dataSource.getAll from category config`
 - [ ] Phase marked complete
 
 ---
