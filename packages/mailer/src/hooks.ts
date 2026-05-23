@@ -1,4 +1,5 @@
 import { getByPath } from "@moix197/helpers";
+import { logger } from "@moix197/observability/server";
 // Import backend-only helpers from server-helpers package
 import { resolveRecipients, RecipientsConfig } from "@moix197/server-helpers";
 import { EmailConfig } from "./emailHelpers";
@@ -61,7 +62,7 @@ export async function handleEmailHook(
         if (condition) {
             const fieldValue = getByPath(itemData, condition.path);
             if (fieldValue !== condition.equals) {
-                console.log(
+                logger.debug(
                     `[handleEmailHook] Condition not met: ${condition.path} !== ${condition.equals}`
                 );
                 return result; // Skip if condition not met
@@ -76,7 +77,7 @@ export async function handleEmailHook(
                     changedFields.includes(field)
                 )
             ) {
-                console.log(
+                logger.debug(
                     `[handleEmailHook] Trigger fields not changed: ${triggerFields.join(
                         ", "
                     )}`
@@ -94,7 +95,7 @@ export async function handleEmailHook(
         );
 
         if (!recipientIds || recipientIds.length === 0) {
-            console.warn("[handleEmailHook] No recipients found.");
+            logger.warn("[handleEmailHook] No recipients found.");
             return result;
         }
 
@@ -122,7 +123,7 @@ export async function handleEmailHook(
 
         return result;
     } catch (error: any) {
-        console.error("[handleEmailHook] Error processing email hook:", error);
+        logger.error("[handleEmailHook] Error processing email hook", { error: String(error) });
         return {
             success: false,
             emailsSent: result.emailsSent,

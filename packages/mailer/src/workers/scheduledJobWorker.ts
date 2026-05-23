@@ -2,6 +2,7 @@
 // Handles global recurring jobs (daily digests, cleanup tasks, etc.)
 
 import { QueueManager } from "@moix197/queue/server";
+import { logger } from "@moix197/observability/server";
 import { SCHEDULED_QUEUE } from "../constants";
 import {
     sendDailyNotificationDigest,
@@ -39,9 +40,11 @@ async function scheduledJobProcessor(
     const { models, systemTenantId, getDataFromDb } = config;
     const jobData: ScheduledEmailJobData = job.data;
 
-    console.log(
-        `[ScheduledJobWorker] Processing job: ${job.id}, type: ${jobData.jobType}, name: ${jobData.jobName}`
-    );
+    logger.info(`[ScheduledJobWorker] Processing job: ${job.id}`, {
+        jobId: job.id,
+        jobType: jobData.jobType,
+        jobName: jobData.jobName,
+    });
 
     // Prepare dependencies for job functions
     const deps: ScheduledJobDependencies = {
@@ -75,14 +78,14 @@ async function scheduledJobProcessor(
                 throw new Error(`Unknown job type: ${jobData.jobType}`);
         }
 
-        console.log(
-            `[ScheduledJobWorker] Job ${job.id} completed:`,
-            result
-        );
+        logger.info(`[ScheduledJobWorker] Job ${job.id} completed`, { jobId: job.id });
 
         return result;
     } catch (error) {
-        console.error(`[ScheduledJobWorker] Job ${job.id} failed:`, error);
+        logger.error(`[ScheduledJobWorker] Job ${job.id} failed`, {
+            jobId: job.id,
+            error: String(error),
+        });
         throw error; // Let BullMQ handle retries
     }
 }
@@ -97,7 +100,7 @@ async function scheduledJobProcessor(
 export async function initializeScheduledJobWorkers(
     config: ScheduledJobWorkerConfig
 ): Promise<void> {
-    console.log("[ScheduledJobWorkers] Initializing scheduled job workers...");
+    logger.info("[ScheduledJobWorkers] Initializing scheduled job workers...");
 
     try {
         // Register scheduled job worker with BullMQ
@@ -108,12 +111,9 @@ export async function initializeScheduledJobWorkers(
             parseInt(process.env.QUEUE_CONCURRENCY_SCHEDULED || "1")
         );
 
-        console.log("[ScheduledJobWorkers] Worker registered successfully");
+        logger.info("[ScheduledJobWorkers] Worker registered successfully");
     } catch (error) {
-        console.error(
-            "[ScheduledJobWorkers] Failed to initialize scheduled job workers:",
-            error
-        );
+        logger.error("[ScheduledJobWorkers] Failed to initialize scheduled job workers", { error: String(error) });
         throw error;
     }
 }

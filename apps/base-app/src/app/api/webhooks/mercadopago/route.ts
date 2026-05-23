@@ -3,6 +3,7 @@ import { basicModels } from "@/data/models/models";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { MercadoPagoProvider, parseExternalReference } from "@moix197/payments/server";
 import type { PaymentWebhookData } from "@moix197/payments";
+import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
 
 const REALTIME_URL = process.env.REALTIME_URL!;
 const WS_SECRET = process.env.WS_SECRET!;
@@ -19,11 +20,11 @@ async function handleMercadoPagoWebhook(
     const body = await req.text();
     const webhookData: PaymentWebhookData = JSON.parse(body);
 
-    console.log("MercadoPago webhook received:", {
+    logger.info("MercadoPago webhook received", sanitizeWebhookPayload({
         action: webhookData.action,
         type: webhookData.type,
         paymentId: webhookData.data?.id,
-    });
+    }) as Record<string, unknown>);
 
     // Only process payment events
     if (
@@ -261,7 +262,7 @@ async function handleMercadoPagoWebhook(
     });
 
     if (!resp.ok) {
-        console.error("[RT] payment broadcast failed:", resp.status);
+        logger.error("[RT] payment broadcast failed", { status: resp.status });
     }
 
     return {

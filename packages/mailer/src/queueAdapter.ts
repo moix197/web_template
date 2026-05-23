@@ -2,6 +2,7 @@
 // Provides queue-based email sending with sync fallback for reliability
 
 import type { EmailJobData } from "./workers/emailWorker";
+import { logger } from "@moix197/observability/server";
 import { EMAIL_QUEUE } from "./constants";
 import {
     sendCustomEmail,
@@ -26,9 +27,7 @@ function initializeQueueImports() {
         QueueManagerInstance = queueModule.QueueManager;
         return true;
     } catch (error) {
-        console.warn(
-            "[QueueAdapter] Queue package not available, using sync fallback"
-        );
+        logger.warn("[QueueAdapter] Queue package not available, using sync fallback");
         return false;
     }
 }
@@ -71,27 +70,29 @@ export async function queueEmail(
                 }
             );
 
-            console.log(
-                `[QueueAdapter] Email queued: ${emailData.jobType} to ${emailData.to}`
-            );
+            logger.info(`[QueueAdapter] Email queued: ${emailData.jobType}`, {
+                jobType: emailData.jobType,
+                to: "[REDACTED]",
+            });
 
             return {
                 success: true,
                 mode: "queue",
             };
         } catch (error) {
-            console.error(
-                `[QueueAdapter] Failed to queue email, falling back to sync:`,
-                error
-            );
+            logger.error(`[QueueAdapter] Failed to queue email, falling back to sync`, {
+                jobType: emailData.jobType,
+                error: String(error),
+            });
             // Fall through to sync sending
         }
     }
 
     // Sync fallback
-    console.log(
-        `[QueueAdapter] Sending email synchronously: ${emailData.jobType} to ${emailData.to}`
-    );
+    logger.info(`[QueueAdapter] Sending email synchronously: ${emailData.jobType}`, {
+        jobType: emailData.jobType,
+        to: "[REDACTED]",
+    });
 
     try {
         let result;
@@ -133,7 +134,7 @@ export async function queueEmail(
             mode: "sync",
         };
     } catch (error) {
-        console.error(`[QueueAdapter] Failed to send email:`, error);
+        logger.error(`[QueueAdapter] Failed to send email`, { error: String(error) });
         return {
             success: false,
             error: error instanceof Error ? error.message : "Unknown error",
