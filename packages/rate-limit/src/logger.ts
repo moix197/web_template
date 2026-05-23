@@ -27,11 +27,16 @@ export function __resetLoggerCache(): void {
   resolvedLoggerPromise = null;
 }
 
+// Indirect specifier so bundlers (Turbopack, webpack) skip static tracing
+// and don't emit "module not found" warnings when the optional peer is
+// absent. Runtime behavior is identical — the try/catch handles failure.
+const OBSERVABILITY_PKG = "@moix197/observability";
+
 async function resolveLogger(): Promise<RateLimitLogger> {
   try {
     // Dynamic import is the soft dependency contract: this succeeds when
     // @moix197/observability is installed, and throws otherwise.
-    const obs = await import("@moix197/observability");
+    const obs = await import(/* @vite-ignore */ OBSERVABILITY_PKG);
 
     if (typeof obs?.logger?.warn !== "function") {
       // Package present but shape unexpected — fall through to stderr.
