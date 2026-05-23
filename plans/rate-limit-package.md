@@ -489,10 +489,10 @@ Use the `git-wt` skill to create the worktree.
 
 **Steps:**
 
-- [ ] Implement `extractIp.ts` first (dependency of webhook helper)
-- [ ] Define `WEBHOOK_CONFIGS` as a `const` map
-- [ ] Implement `rateLimitWebhook` — look up config, merge policy, build explicit `key`, delegate to `rateLimit()`
-- [ ] Fill README "Webhook Integration" section including the trust-boundary and authenticity notes
+- [x] Implement `extractIp.ts` first (dependency of webhook helper)
+- [x] Define `WEBHOOK_CONFIGS` as a `const` map
+- [x] Implement `rateLimitWebhook` — look up config, merge policy, build explicit `key`, delegate to `rateLimit()`
+- [x] Fill README "Webhook Integration" section including the trust-boundary and authenticity notes
 
 **Edge cases addressed:**
 
@@ -509,23 +509,23 @@ Use the `git-wt` skill to create the worktree.
 
 **Verification:**
 
-- [ ] `pnpm --filter @moix197/rate-limit test` exits 0
-- [ ] `extractIp` with `"203.0.113.1, 10.0.0.1"` and `RATE_LIMIT_TRUSTED_PROXY=true` returns `"203.0.113.1"`
-- [ ] `extractIp` with same header and `RATE_LIMIT_TRUSTED_PROXY` unset returns `req.ip` or `"unknown"`
-- [ ] `rateLimitWebhook({ source: "paypal" })` with missing transmission-id falls back to signature prefix
-- [ ] `grep -r "console\." packages/rate-limit/src/` returns empty
+- [x] `pnpm --filter @moix197/rate-limit test` exits 0 _(121/121 pass)_
+- [x] `extractIp` with `"203.0.113.1, 10.0.0.1"` and `RATE_LIMIT_TRUSTED_PROXY=true` returns `"203.0.113.1"`
+- [x] `extractIp` with same header and `RATE_LIMIT_TRUSTED_PROXY` unset returns `req.ip` or `"unknown"`
+- [x] `rateLimitWebhook({ source: "paypal" })` with missing transmission-id falls back to signature prefix
+- [x] `grep -r "console\." packages/rate-limit/src/` returns empty
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
-- [ ] Reviewer handoff prompt emitted in a fenced code block
-- [ ] Orchestrator cleared context and pasted into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README Webhook Integration)
+- [x] All Steps and Verification checkboxes above ticked
+- [x] Reviewer handoff prompt emitted in a fenced code block
+- [x] Orchestrator cleared context and pasted into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README Webhook Integration)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed
+- [x] Changes committed _(commit 3decfd7)_
 - [ ] Phase marked complete
 
 ---
