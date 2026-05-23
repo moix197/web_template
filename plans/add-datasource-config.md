@@ -60,8 +60,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `get_config_api` to confirm the current authoritative schema shape before touching the meta-schema.
-- [ ] Define `DataSourceMap` in `dashboard.types.ts`:
+- [x] Call `get_config_api` to confirm the current authoritative schema shape before touching the meta-schema.
+- [x] Define `DataSourceMap` in `dashboard.types.ts`:
   ```ts
   export type DataSourceMap = {
       getAll?: string;
@@ -70,12 +70,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
       delete?: string;
   };
   ```
-- [ ] Add `dataSource?: DataSourceMap` to `DashboardCategoryEntry.config` (or as a sibling top-level key on the category entry — match whichever level `endpoints` sits at in the invites config, which is a top-level sibling of `data`/`itemsTable`).
-- [ ] Remove `apiEndpoints?: { getData?: string }` from `DashboardConfig` type after confirming zero consumers (grep confirmed dead code).
-- [ ] Register `dataSource` in `categoryConfigMetaSchema.ts` with the same action key set.
-- [ ] Run `validate_config` on the invites category to confirm it passes with the existing `endpoints` field still present (no breakage yet).
-- [ ] Run `pnpm tsc --noEmit` across the monorepo to confirm no type regressions.
-- [ ] Grep for all consumers of `apiEndpoints` type field (it is dead code on `DashboardConfig` — zero consumers expected beyond the dead assembly in `DashboardContext.tsx` which is removed in Phase 2). Confirm removal is safe before proceeding.
+- [x] Add `dataSource?: DataSourceMap` to `CategoryConfig` in `configs.ts` (inside the config blob shape, matching where `endpoints` sits in the invites config as a sibling of `data`/`itemsTable`). **Review fix:** removed from `DashboardCategoryEntry` (wrong level) — kept only on `CategoryConfig`.
+- [x] Remove `apiEndpoints?: { getData?: string }` from `DashboardConfig` type after confirming zero consumers (grep confirmed dead code).
+- [x] Register `dataSource` in `categoryConfigMetaSchema.ts` with the same action key set.
+- [x] Run `validate_config` on the invites category to confirm it passes with the existing `endpoints` field still present (no breakage yet).
+- [x] Run `pnpm tsc --noEmit` across the monorepo to confirm no type regressions.
+- [x] Grep for all consumers of `apiEndpoints` type field (it is dead code on `DashboardConfig` — zero consumers expected beyond the dead assembly in `DashboardContext.tsx` which is removed in Phase 2). Confirm removal is safe before proceeding.
 
 **Tests:**
 
@@ -83,21 +83,21 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Verification:**
 
-- [ ] `pnpm tsc --noEmit` passes with zero new errors
-- [ ] `validate_config` called on `invites` — passes (existing `endpoints` field still present, new field not yet required)
-- [ ] `validate_config` called on a synthetic category with `dataSource: { getAll: "/api/custom" }` — passes without unknown-key error
+- [x] `pnpm tsc --noEmit` passes with zero new errors
+- [x] `validate_config` called on `invites` — passes (existing `endpoints` field still present, new field not yet required)
+- [x] `validate_config` called on a synthetic category with `dataSource: { getAll: "/api/custom" }` — passes without unknown-key error
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(config): add dataSource type and meta-schema registration`
+- [x] Changes committed: `feat(config): add dataSource type and meta-schema registration`
 - [ ] Phase marked complete
 
 ---
