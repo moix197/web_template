@@ -37,3 +37,6 @@ export { tokenBucketStrategy } from "./strategies/tokenBucket";
 // Phase 6 exports
 export { extractIp } from "./extractIp";
 export { rateLimitWebhook, WEBHOOK_CONFIGS } from "./webhookHelper";
+
+// Phase 7 (global-rate-limit-defaults) exports
+export { resolveRateLimitPolicy } from "./resolvePolicy";
