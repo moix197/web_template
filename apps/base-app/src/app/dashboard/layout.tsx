@@ -254,8 +254,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       : []),
     // System admin sub-block: shown only when the active tenant is the system
     // tenant (slug matches NEXT_PUBLIC_SYSTEM_TENANT_SLUG) AND the user is an
-    // owner. Phases 3 and 4 of observability-completion.md will extend this
-    // same block with additional entries (queue-history, user-activity).
+    // owner. queue-history and user-activity are now config-driven via
+    // navParent: "system-admin" on their respective configs.
     ...(session?.user?.role === "owner" &&
     process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG &&
     activeTenant?.slug === process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG
@@ -277,15 +277,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             icon: FaServer,
             categoryKey: "queue-management",
             routeCategory: "queue-management",
-            navParent: "system-admin",
-          },
-          {
-            href: `/dashboard/${activeTenant.slug}/queue-history`,
-            label: "Queue history",
-            menuPosition: 1002,
-            icon: FaServer,
-            categoryKey: "queue-history",
-            routeCategory: "queue-history",
             navParent: "system-admin",
           },
           {
