@@ -10,6 +10,7 @@ const queueJobHistory = {
         hideFromNav: false,
         navParent: "system-admin",
     },
+    preventNewItemFromCategoryPage: true,
     dataSource: {
         getAll: "/api/admin/queue-history",
     },
