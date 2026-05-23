@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-23
 **Branch:** feature/add-datasource-config
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -96,9 +96,9 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
+- [x] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(config): add dataSource type and meta-schema registration`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -168,9 +168,9 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
+- [x] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(dashboard): useDataFetcher reads dataSource.getAll from category config`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -225,9 +225,9 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
+- [x] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(invites): migrate endpoints.new to dataSource.create`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -249,17 +249,17 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] All tests pass: `pnpm test`
-- [ ] MCP `validate_config` called on `invites` and any other touched configs
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually: (a) category with `dataSource.getAll` loads data from custom URL; (b) category without `dataSource` loads data from `/api/getData` as before; (c) invite creation hits `/api/generateWorkspaceInvite`
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [x] All tests pass: `pnpm test`
+- [x] MCP `validate_config` called on `invites` and any other touched configs
+- [x] No CLAUDE.md invariants violated
+- [x] Feature tested manually: (a) category with `dataSource.getAll` loads data from custom URL; (b) category without `dataSource` loads data from `/api/getData` as before; (c) invite creation hits `/api/generateWorkspaceInvite`
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
