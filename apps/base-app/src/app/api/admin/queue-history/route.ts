@@ -27,7 +27,16 @@ async function listQueueHistory(req: Request): Promise<{
     const { searchParams } = new URL(req.url);
 
     // Build filter
+    // Note: queueJobHistory records span multiple tenants (each record
+    // stores the tenantId of the job's originating tenant). This
+    // system-owner-only route intentionally queries cross-tenant data —
+    // the same pattern as the /api/admin/queue route which reads
+    // cross-tenant state from Redis. An optional tenantId query param
+    // lets the admin narrow results to a single tenant.
     const filter: Record<string, any> = {};
+
+    const tenantId = searchParams.get("tenantId");
+    if (tenantId) filter.tenantId = tenantId;
 
     const queueName = searchParams.get("queueName");
     if (queueName) filter.queueName = queueName;

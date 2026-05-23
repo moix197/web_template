@@ -94,7 +94,7 @@ describe("writeJobHistory", () => {
         );
     });
 
-    it("skips duplicate record (same jobId + status)", async () => {
+    it("skips duplicate record (same jobId + status) — array result", async () => {
         const deps = makeDeps({
             getDataFromDb: vi.fn().mockResolvedValue([{ _id: "existing", jobId: "job-123", status: "completed" }]),
         });
@@ -105,6 +105,31 @@ describe("writeJobHistory", () => {
         // Should NOT call addItemToDb
         expect(deps.addItemToDb).not.toHaveBeenCalled();
         expect(deps.circuitBreaker.execute).not.toHaveBeenCalled();
+    });
+
+    it("skips duplicate record (same jobId + status) — single document result", async () => {
+        const deps = makeDeps({
+            getDataFromDb: vi.fn().mockResolvedValue({ _id: "existing", jobId: "job-123", status: "completed" }),
+        });
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        // Should NOT call addItemToDb
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+        expect(deps.circuitBreaker.execute).not.toHaveBeenCalled();
+    });
+
+    it("proceeds when getDataFromDb returns null (no duplicate)", async () => {
+        const deps = makeDeps({
+            getDataFromDb: vi.fn().mockResolvedValue(null),
+        });
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        // Should proceed to write
+        expect(deps.addItemToDb).toHaveBeenCalled();
     });
 
     it("strips PII from jobData via sanitizeObject", async () => {

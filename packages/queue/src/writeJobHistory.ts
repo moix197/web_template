@@ -63,7 +63,8 @@ export async function writeJobHistory(
             data: { jobId: params.jobId, status: params.status },
         });
 
-        if (existing && (Array.isArray(existing) ? existing.length > 0 : true)) {
+        const hasExisting = Array.isArray(existing) ? existing.length > 0 : existing != null;
+        if (hasExisting) {
             logger.debug("[QueueJobHistory] Duplicate skipped", {
                 jobId: params.jobId,
                 status: params.status,
