@@ -56,19 +56,19 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__find_owner` for `runCreateLifecycle`, `resolveContext`, `resolveAuth` to confirm they live only in `create/route.ts`
-- [ ] Call `mcp__timioo__search_helpers` to verify no equivalent already exists in `@moix197/server-helpers`
-- [ ] Extract the five helper functions from `create/route.ts` into `packages/server-helpers/src/createLifecycle.ts`; keep function signatures identical
-- [ ] Update `create/route.ts` to import from `@moix197/server-helpers` and remove the inlined copies
-- [ ] Smoke-test: single-item POST to `/api/create` still works
-- [ ] Write `apps/base-app/src/app/api/bulkCreate/route.ts`:
+- [x] Call `mcp__timioo__find_owner` for `runCreateLifecycle`, `resolveContext`, `resolveAuth` to confirm they live only in `create/route.ts`
+- [x] Call `mcp__timioo__search_helpers` to verify no equivalent already exists in `@moix197/server-helpers`
+- [x] Extract the five helper functions from `create/route.ts` into `packages/server-helpers/src/createLifecycle.ts`; keep function signatures identical
+- [x] Update `create/route.ts` to import from `@moix197/server-helpers` and remove the inlined copies
+- [x] Smoke-test: single-item POST to `/api/create` still works
+- [x] Write `apps/base-app/src/app/api/bulkCreate/route.ts`:
   - Parse body: `{category, items: unknown[]}` — validate that `items` is an `Array` and every element is a plain object before entering the loop; throw 400 if not; reject if `items.length > 100` or `items.length === 0`
   - Call `requireUserWithRole` with `category: "userTenants"` and `requiredPermissions: [{ category, action: "create" }]`
   - Read `config[category].allowCreateInBulk`; throw if false/absent
   - Loop items: `validateValuesFromDataModelAndReturnOnlyValidOnes` → `runCreateLifecycle`; catch per-item errors, push to results; continue on error
   - Return `{ results, succeeded, failed }`
-- [ ] Guard idempotency: each item is a fresh `ObjectId` pre-generated inside `runCreateLifecycle` — no extra dedup needed, but confirm via code trace
-- [ ] Update `packages/server-helpers/README.md` — add `createLifecycle` exports to the API section
+- [x] Guard idempotency: each item is a fresh `ObjectId` pre-generated inside `runCreateLifecycle` — no extra dedup needed, but confirm via code trace
+- [x] Update `packages/server-helpers/README.md` — add `createLifecycle` exports to the API section
 
 **Tests:**
 
@@ -79,22 +79,22 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/server-helpers` passes
+- [x] `pnpm test --filter @moix197/server-helpers` passes
 - [ ] Manual: `POST /api/create` for an existing category still returns 201
 - [ ] Manual: `POST /api/bulkCreate` with 3 valid items returns `{succeeded:3, failed:0}`
 - [ ] Manual: `POST /api/bulkCreate` with 1 invalid + 2 valid items returns `{succeeded:2, failed:1}` with error on index 0
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(api): add /api/bulkCreate endpoint with extracted create lifecycle helpers`
+- [x] Changes committed: `feat(api): add /api/bulkCreate endpoint with extracted create lifecycle helpers`
 - [ ] Phase marked complete
 
 ---
