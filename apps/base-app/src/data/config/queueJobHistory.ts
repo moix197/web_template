@@ -7,7 +7,11 @@ const queueJobHistory = {
         singularName: "Queue Job History",
         pluralName: "Queue Job History",
         icon: FaHistory,
-        hideFromNav: true,
+        hideFromNav: false,
+        navParent: "system-admin",
+    },
+    dataSource: {
+        getAll: "/api/admin/queue-history",
     },
 
     beforeNew: [
