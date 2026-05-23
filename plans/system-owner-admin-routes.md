@@ -59,15 +59,15 @@ Surface is ~5 files: one page move, one layout nav addition, env var additions, 
 
 **Steps:**
 
-- [ ] Re-read `apps/base-app/src/DashboardContext.tsx:115-130` to confirm `GLOBAL_ROUTE_PREFIXES` does not need editing — `[tenantSlug]`-nested pages bypass the redirect naturally
-- [ ] `git mv apps/base-app/src/app/dashboard/queue-management apps/base-app/src/app/dashboard/[tenantSlug]/queue-management` (preserve git history). If `git mv` fails on Windows path quoting, fall back to delete + create
-- [ ] Add the tenant-slug guard inside the page: `if (activeTenant?.slug && activeTenant.slug !== process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG) return <NotAvailableForWorkspace />` — use a small inline component or message; do not block while `activeTenant` is still `undefined`
-- [ ] Add `NEXT_PUBLIC_SYSTEM_TENANT_SLUG` to `apps/base-app/.env.example` and `apps/base-app/.env.local` with documentation
-- [ ] Extend the owner nav block in `apps/base-app/src/app/dashboard/layout.tsx`. Add a `"System admin"` section guarded on `activeTenant?.slug === process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG`. Include the "Queue management" link
-- [ ] Edit `plans/observability-completion.md` Phase 3 file-changes table (the `dashboard/queue-history/page.tsx` row) and Steps language to use the bracketed path. Same for Phase 4 (`dashboard/user-activity/page.tsx`). Add a one-line `Dependencies` note in each
-- [ ] Manually verify in dev: load `/dashboard/timioo/queue-management` → dashboard renders. Switch active tenant to a non-system tenant → page renders the "not available" guard. Sidebar: "Queue management" visible only under system tenant
-- [ ] `npm test` from worktree root — confirm 1476 tests still pass
-- [ ] `cd apps/base-app && npm run lint` — confirm no new errors (pre-existing `no-explicit-any` etc. are not regressions)
+- [x] Re-read `apps/base-app/src/DashboardContext.tsx:115-130` to confirm `GLOBAL_ROUTE_PREFIXES` does not need editing — `[tenantSlug]`-nested pages bypass the redirect naturally
+- [x] `git mv apps/base-app/src/app/dashboard/queue-management apps/base-app/src/app/dashboard/[tenantSlug]/queue-management` (preserve git history). If `git mv` fails on Windows path quoting, fall back to delete + create (git detected as rename automatically when stage included both delete + create)
+- [x] Add the tenant-slug guard inside the page: `if (activeTenant?.slug && activeTenant.slug !== process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG) return <NotAvailableForWorkspace />` — use a small inline component or message; do not block while `activeTenant` is still `undefined`
+- [x] Add `NEXT_PUBLIC_SYSTEM_TENANT_SLUG` to `apps/base-app/.env.example` and `apps/base-app/.env.local` with documentation (`.env.local` is gitignored — manually added in worktree only)
+- [x] Extend the owner nav block in `apps/base-app/src/app/dashboard/layout.tsx`. Add a `"System admin"` section guarded on `activeTenant?.slug === process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG`. Include the "Queue management" link
+- [x] Edit `plans/observability-completion.md` Phase 3 file-changes table (the `dashboard/queue-history/page.tsx` row) and Steps language to use the bracketed path. Same for Phase 4 (`dashboard/user-activity/page.tsx`). Add a one-line `Dependencies` note in each
+- [ ] Manually verify in dev: load `/dashboard/timioo/queue-management` → dashboard renders. Switch active tenant to a non-system tenant → page renders the "not available" guard. Sidebar: "Queue management" visible only under system tenant **(deferred to orchestrator — requires dev server)**
+- [x] `npm test` from worktree root — confirm 1476 tests still pass
+- [x] `cd apps/base-app && npm run lint` — confirm no new errors (pre-existing `no-explicit-any` etc. are not regressions)
 
 **Tests:**
 
@@ -87,27 +87,27 @@ No automated tests — justified because:
 
 **Verification:**
 
-- [ ] `grep -rn "dashboard/queue-management" apps/base-app/src/` returns only the new `[tenantSlug]/queue-management/` path and the layout nav entry
-- [ ] `grep -n "/dashboard/queue-history\|/dashboard/user-activity" plans/observability-completion.md` shows only the bracketed paths (no bare paths remain)
-- [ ] `grep -n "NEXT_PUBLIC_SYSTEM_TENANT_SLUG" apps/base-app/.env.example` returns one line, documented
-- [ ] `npm test` — all existing tests pass (1476 baseline)
-- [ ] Manual: navigate to `/dashboard/<systemTenantSlug>/queue-management` as system owner → page renders, no redirect
-- [ ] Manual: navigate to `/dashboard/queue-management` → 404
-- [ ] Manual: as system owner on system tenant → "System admin" → "Queue management" link present in sidebar
-- [ ] Manual: switch active tenant to a non-system tenant → "System admin" sub-block disappears from sidebar
-- [ ] Manual: as system owner on a non-system tenant, navigate to `/dashboard/<that-tenant>/queue-management` → "not available for this workspace" guard renders (NOT the dashboard)
+- [x] `grep -rn "dashboard/queue-management" apps/base-app/src/` returns only the new `[tenantSlug]/queue-management/` path and the layout nav entry
+- [x] `grep -n "/dashboard/queue-history\|/dashboard/user-activity" plans/observability-completion.md` shows only the bracketed paths (no bare paths remain)
+- [x] `grep -n "NEXT_PUBLIC_SYSTEM_TENANT_SLUG" apps/base-app/.env.example` returns one line, documented
+- [x] `npm test` — all existing tests pass (1476 baseline)
+- [ ] Manual: navigate to `/dashboard/<systemTenantSlug>/queue-management` as system owner → page renders, no redirect **(deferred — orchestrator manual)**
+- [ ] Manual: navigate to `/dashboard/queue-management` → 404 **(deferred — orchestrator manual)**
+- [ ] Manual: as system owner on system tenant → "System admin" → "Queue management" link present in sidebar **(deferred — orchestrator manual)**
+- [ ] Manual: switch active tenant to a non-system tenant → "System admin" sub-block disappears from sidebar **(deferred — orchestrator manual)**
+- [ ] Manual: as system owner on a non-system tenant, navigate to `/dashboard/<that-tenant>/queue-management` → "not available for this workspace" guard renders (NOT the dashboard) **(deferred — orchestrator manual)**
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file (except deferred-manual items)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (handled via /execute-prd code-reviewer agent dispatch)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (handled via subagent isolation in /execute-prd)
+- [x] Code-reviewer agent has verified this phase — verdict: green (one nit fixed in follow-up commit 9a7a29f; other nits cosmetic and deferred)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section) — inline comments in layout.tsx + .env.example explain the new convention
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(routing): move system-owner pages under system tenant slug + conditional nav entry`
+- [x] Changes committed: `feat(routing): move system-owner pages under system tenant slug + conditional nav entry` (commit 1b7ba1f) + follow-up `fix(routing): use placeholder value in .env.example for NEXT_PUBLIC_SYSTEM_TENANT_SLUG (review nit)` (commit 9a7a29f)
 - [ ] Phase marked complete
 
 ---
