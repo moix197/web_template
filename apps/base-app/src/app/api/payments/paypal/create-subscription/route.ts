@@ -200,5 +200,11 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as CreateSubscriptionRequest | null)?.activeTenant?._id,
         },
+        rateLimit: {
+            strategy: "fixed-window",
+            limit: 10,
+            windowMs: 60_000,
+            keyBy: ["userTenantId"],
+        },
     },
 );

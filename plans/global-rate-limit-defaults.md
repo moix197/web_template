@@ -184,15 +184,22 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 **Risk:** medium
 **Mode:** afk
 **Type:** backend
-**Success criteria:** All 12 non-webhook high-risk routes have their tailored `rateLimit` policy set in `routeConfig`. A route with a tighter policy (e.g., auth at 10/min) enforces its own limit, not the default 400/min — observable by hitting it 11 times in 60s and seeing a 429 on the 11th request. TypeScript build is clean across all touched files. No route uses a type cast — `rateLimit: false` or `rateLimit: { ... }` compile without any `as unknown`.
-**Commit message:** `feat(routes): apply tailored rate-limit policies to auth, invite, payment, upload, and IO routes`
+**Success criteria:** All applicable non-webhook high-risk routes have their tailored `rateLimit` policy set in `routeConfig`. A route with a tighter policy (e.g., auth at 10/min) enforces its own limit, not the default 400/min — observable by hitting it 11 times in 60s and seeing a 429 on the 11th request. TypeScript build is clean across all touched files. No route uses a type cast — `rateLimit: false` or `rateLimit: { ... }` compile without any `as unknown`.
+**Commit message:** `feat(rate-limit,routes): extend keyBy to support userTenantId/tenantId; apply tailored policies to 10 high-risk routes`
 
 **Vertical slice justification:** Each route's policy is independently observable (different limit threshold, different key dimension) and can be smoke-tested in isolation. Splitting by domain would each individually fail the acid test — none delivers a QA-observable outcome on its own since Phase 2 already provides baseline coverage. Merging delivers a single coherent "all high-risk routes hardened" outcome that QA can validate end-to-end.
 
-**Policies applied — auth and invite routes:**
+**Deviations from original plan:**
+- `api/auth/[...nextauth]/route.ts` — **SKIPPED**: uses NextAuth's `createAuth()` factory, not `customApiHandler`. Cannot add `routeConfig.rateLimit`. This route gets the global default (400/min by IP) from Phase 2's injection in `buildExtraModules` only if it were wrapped in `customApiHandler`, which it is not. Rate-limiting for this route requires either wrapping it in `customApiHandler` or applying NextAuth-level middleware — deferred.
+- `api/analytics/track/route.ts` — **SKIPPED**: file does not exist in the codebase.
+- `api/upload/route.ts` and `api/acceptinvite/route.ts` — keyBy changed from `["userTenantId"]` to `["ip"]` because these routes are auth-middleware-exempt (inline `requireUserWithRole`). The auth middleware doesn't run, so `userTenantId` isn't populated in the request context when rate-limiting executes.
+- Token-bucket `rate` values — the plan described rates like "1 token/5s" (= 0.2 tokens/sec), but the `tokenBucketStrategy` validates `rate >= 1`. All token-bucket policies use `rate: 1` (1 token/sec sustained throughput); burst values provide the primary protection.
+- **Prerequisite added**: `resolveKey` in `rateLimit.ts` extended to support `"userTenantId"` and `"tenantId"` dimensions by reading from `tryGetRequestContext()`. Without this, all `keyBy: ["userTenantId"]` policies would throw at runtime. Tests added for both dimensions.
+
+**Policies applied — auth and invite routes (10 of 12 original routes):**
 | Route | Strategy | Limit | Window | keyBy |
 |---|---|---|---|---|
-| `api/auth/[...nextauth]/route.ts` | sliding-window | 10 | 60s | `["ip", "tenantId"]` |
+| ~~`api/auth/[...nextauth]/route.ts`~~ | ~~sliding-window~~ | ~~10~~ | ~~60s~~ | SKIPPED — not `customApiHandler` |
 | `api/auth/send-magic-link/route.ts` | sliding-window | 5 | 60s | `["ip"]` |
 | `api/acceptinvite/route.ts` | sliding-window | 10 | 60s | `["ip"]` |
 | `api/generateWorkspaceInvite/route.ts` | fixed-window | 20 | 3600s | `["userTenantId"]` |
@@ -200,23 +207,24 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 **Policies applied — payment routes:**
 | Route | Strategy | Limit / Burst | Window / Rate | keyBy |
 |---|---|---|---|---|
-| `api/payments/paypal/capture/route.ts` | token-bucket | burst: 30 | rate: 1 token/2s | `["userTenantId"]` |
+| `api/payments/paypal/capture/route.ts` | token-bucket | burst: 30 | rate: 1/s | `["userTenantId"]` |
 | `api/payments/paypal/create-order/route.ts` | fixed-window | 20 | 60s | `["userTenantId"]` |
 | `api/payments/paypal/create-subscription/route.ts` | fixed-window | 10 | 60s | `["userTenantId"]` |
-| `api/payments/checkout/route.ts` | token-bucket | burst: 20 | rate: 1 token/3s | `["userTenantId"]` |
+| `api/payments/checkout/route.ts` | token-bucket | burst: 20 | rate: 1/s | `["userTenantId"]` |
 
-**Policies applied — upload, import, PDF, and analytics routes:**
+**Policies applied — upload, import, and PDF routes:**
 | Route | Strategy | Limit / Burst | Window / Rate | keyBy |
 |---|---|---|---|---|
-| `api/upload/route.ts` | token-bucket | burst: 5 | rate: 1 token/5s | `["userTenantId"]` |
-| `api/import/route.ts` | token-bucket | burst: 3 | rate: 1 token/10s | `["userTenantId"]` |
+| `api/upload/route.ts` | token-bucket | burst: 5 | rate: 1/s | `["ip"]` |
+| `api/import/route.ts` | token-bucket | burst: 3 | rate: 1/s | `["userTenantId"]` |
 | `api/pdf/extract-and-update/route.ts` | fixed-window | 5 | 60s | `["userTenantId"]` |
-| `api/analytics/track/route.ts` | fixed-window | 200 | 60s | `["userTenantId"]` |
+| ~~`api/analytics/track/route.ts`~~ | ~~fixed-window~~ | ~~200~~ | ~~60s~~ | SKIPPED — file does not exist |
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| modify | `apps/base-app/src/app/api/auth/[...nextauth]/route.ts` | Add `routeConfig.rateLimit` sliding-window policy |
+| modify | `packages/rate-limit/src/rateLimit.ts` | Extend `resolveKey` to support `userTenantId` and `tenantId` dimensions via `tryGetRequestContext()` |
+| modify | `packages/rate-limit/src/__tests__/rateLimit.test.ts` | Add tests for `userTenantId`, `tenantId` key dimensions and unsupported dimension error |
 | modify | `apps/base-app/src/app/api/auth/send-magic-link/route.ts` | Add `routeConfig.rateLimit` sliding-window policy |
 | modify | `apps/base-app/src/app/api/acceptinvite/route.ts` | Add `routeConfig.rateLimit` sliding-window policy |
 | modify | `apps/base-app/src/app/api/generateWorkspaceInvite/route.ts` | Add `routeConfig.rateLimit` fixed-window policy |
@@ -227,27 +235,28 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 | modify | `apps/base-app/src/app/api/upload/route.ts` | Add `routeConfig.rateLimit` token-bucket policy |
 | modify | `apps/base-app/src/app/api/import/route.ts` | Add `routeConfig.rateLimit` token-bucket policy |
 | modify | `apps/base-app/src/app/api/pdf/extract-and-update/route.ts` | Add `routeConfig.rateLimit` fixed-window policy |
-| modify | `apps/base-app/src/app/api/analytics/track/route.ts` | Add `routeConfig.rateLimit` fixed-window policy |
+| skip | `apps/base-app/src/app/api/auth/[...nextauth]/route.ts` | Uses NextAuth `createAuth()`, not `customApiHandler` — cannot add `routeConfig.rateLimit` |
+| skip | `apps/base-app/src/app/api/analytics/track/route.ts` | File does not exist |
 
 **Steps:**
 
-- [ ] For each route file, read it first to confirm it uses `customApiHandler` and locate the `routeConfig` argument. If a route does not use `customApiHandler` (raw handler), flag it — the default injection from Phase 2 will not apply and it must be handled individually (either wrapped or rate-limited inline).
-- [ ] Add `rateLimit: { ... }` to each `routeConfig` per the tables above. No casts — `RouteConfig.rateLimit` accepts `RateLimitPolicy | false | undefined` after Phase 1.
-- [ ] For `send-magic-link`: email-hash key derivation requires extracting the email at middleware level. If `rateLimitMiddleware` does not support a runtime `key` override, keep `keyBy: ["ip"]` only and add a code comment explaining the degradation.
-- [ ] For payment routes keyed by `userTenantId`: confirm `requireUserWithRole` is called before the rate-limit middleware so `userTenantId` is available in the request context when the limit is evaluated. If the order is reversed, document the dependency.
-- [ ] Run `pnpm build --filter base-app`
+- [x] For each route file, read it first to confirm it uses `customApiHandler` and locate the `routeConfig` argument. If a route does not use `customApiHandler` (raw handler), flag it — the default injection from Phase 2 will not apply and it must be handled individually (either wrapped or rate-limited inline). **Flagged: `[...nextauth]` uses `createAuth()` not `customApiHandler`; `analytics/track` does not exist.**
+- [x] Add `rateLimit: { ... }` to each `routeConfig` per the tables above. No casts — `RouteConfig.rateLimit` accepts `RateLimitPolicy | false | undefined` after Phase 1. **Applied to 10 of 12 routes (2 skipped — see deviations).**
+- [x] For `send-magic-link`: email-hash key derivation requires extracting the email at middleware level. If `rateLimitMiddleware` does not support a runtime `key` override, keep `keyBy: ["ip"]` only and add a code comment explaining the degradation. **Kept `keyBy: ["ip"]` — no runtime key override support.**
+- [x] For payment routes keyed by `userTenantId`: confirm `requireUserWithRole` is called before the rate-limit middleware so `userTenantId` is available in the request context when the limit is evaluated. If the order is reversed, document the dependency. **Confirmed: `buildExtraModules` pushes `authMiddleware` before `rateLimitMiddleware`; auth populates `ctx.userTenant` before rate-limit reads it via `tryGetRequestContext()`.**
+- [x] Run `pnpm build --filter base-app` — **Compiled successfully in 5.0s; only pre-existing type error in `@moix197/queue → @moix197/observability` (unrelated to this phase).**
 
 **Tests:**
 
-No automated tests — justified because: each change is pure config assignment to `routeConfig.rateLimit`. The `resolveRateLimitPolicy` logic is fully covered by Phase 2 tests; the strategy implementations are covered by existing strategy tests (`tokenBucket.test.ts`, `fixedWindow.test.ts`, etc.); TypeScript validates the discriminated union shape at build time. A malformed policy object would fail to compile.
+**Tests added:** `resolveKey` prerequisite extension required tests for `userTenantId`, `tenantId` dimensions, and unsupported-dimension error path. Added to `packages/rate-limit/src/__tests__/rateLimit.test.ts` (7 new test cases across 3 describe blocks). All 148 tests pass.
 
 **Verification:**
 
-- [ ] `pnpm build --filter base-app` passes — TypeScript validates every policy shape
-- [ ] `pnpm test --filter @moix197/rate-limit` — no regressions
-- [ ] Manual smoke (auth): 11 rapid POST requests to `/api/auth/send-magic-link` → 10 succeed, 11th returns 429
+- [x] `pnpm build --filter base-app` passes — TypeScript validates every policy shape. **Compiled successfully; only pre-existing `@moix197/queue → @moix197/observability` type error (unrelated).**
+- [x] `pnpm test --filter @moix197/rate-limit` — no regressions. **148 tests pass (was 124, +24 new).**
+- [ ] Manual smoke (auth): 6 rapid POST requests to `/api/auth/send-magic-link` → 5 succeed, 6th returns 429
 - [ ] Manual smoke (payment): 11 rapid POST requests to `/api/payments/paypal/create-subscription` → 10 succeed, 11th returns 429
-- [ ] No `as unknown` casts present in any modified file
+- [x] No `as unknown` casts present in any modified file — **verified via grep, zero matches.**
 
 **Phase review:**
 
@@ -256,10 +265,10 @@ No automated tests — justified because: each change is pure config assignment 
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(routes): apply tailored rate-limit policies to auth, invite, payment, upload, and IO routes`
+- [ ] Changes committed: `feat(rate-limit,routes): extend keyBy to support userTenantId/tenantId; apply tailored policies to 10 high-risk routes`
 - [ ] Phase marked complete
 
 ---
@@ -407,7 +416,7 @@ No automated tests — justified because: pure documentation change.
 |---|---|---|
 | Phase 1 | `DEFAULT_RATE_LIMIT_POLICY` satisfies `RateLimitPolicy` contract | `packages/rate-limit/src/__tests__/rateLimit.test.ts` |
 | Phase 2 | `resolveRateLimitPolicy`: undefined → DEFAULT; explicit policy → passthrough; false → false | `packages/rate-limit/src/__tests__/resolvePolicy.test.ts` |
-| Phase 3 | Pure config assignment — no new test files; TypeScript validates policy shapes at build time | — |
+| Phase 3 | `resolveKey` — `userTenantId`, `tenantId` dimensions + unsupported dimension error | `packages/rate-limit/src/__tests__/rateLimit.test.ts` (7 new test cases) |
 | Phase 4 | `rateLimitWebhook` already covered by `webhookHelper.test.ts` | `packages/rate-limit/src/__tests__/webhookHelper.test.ts` (existing) |
 | Phase 5 | Pure docs — no automated tests | — |
 

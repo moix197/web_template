@@ -63,4 +63,14 @@ async function sendMagicLink(req: Request) {
     };
 }
 
-export const POST = apiHandler({ POST: sendMagicLink });
+export const POST = apiHandler(
+    { POST: sendMagicLink },
+    {
+        rateLimit: {
+            strategy: "sliding-window",
+            limit: 5,
+            windowMs: 60_000,
+            keyBy: ["ip"],
+        },
+    },
+);
