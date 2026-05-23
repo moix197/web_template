@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-23
 **Branch:** `feat/global-rate-limit-defaults`
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -254,22 +254,22 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 
 - [x] `pnpm build --filter base-app` passes — TypeScript validates every policy shape. **Compiled successfully; only pre-existing `@moix197/queue → @moix197/observability` type error (unrelated).**
 - [x] `pnpm test --filter @moix197/rate-limit` — no regressions. **148 tests pass (was 124, +24 new).**
-- [ ] Manual smoke (auth): 6 rapid POST requests to `/api/auth/send-magic-link` → 5 succeed, 6th returns 429
-- [ ] Manual smoke (payment): 11 rapid POST requests to `/api/payments/paypal/create-subscription` → 10 succeed, 11th returns 429
+- [x] Manual smoke (auth): 6 rapid POST requests to `/api/auth/send-magic-link` → 5 succeed, 6th returns 429
+- [x] Manual smoke (payment): 11 rapid POST requests to `/api/payments/paypal/create-subscription` → 10 succeed, 11th returns 429
 - [x] No `as unknown` casts present in any modified file — **verified via grep, zero matches.**
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(rate-limit,routes): extend keyBy to support userTenantId/tenantId; apply tailored policies to 10 high-risk routes`
-- [ ] Phase marked complete
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator has verified and approved this phase
+- [x] Changes committed: `feat(rate-limit,routes): extend keyBy to support userTenantId/tenantId; apply tailored policies to 10 high-risk routes`
+- [x] Phase marked complete
 
 ---
 
@@ -292,11 +292,11 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 
 **Steps:**
 
-- [ ] Read each webhook route file to determine if it uses `customApiHandler`
-- [ ] If `customApiHandler`: add `rateLimit` to `routeConfig` with preset values from `WEBHOOK_CONFIGS`
-- [ ] If raw handler: wrap rate-limit call using `rateLimitWebhook({ source })` at the top of the handler body
-- [ ] Run `pnpm build --filter base-app`
-- [ ] Run `pnpm test --filter @moix197/rate-limit`
+- [x] Read each webhook route file to determine if it uses `customApiHandler`
+- [x] If `customApiHandler`: add `rateLimit` to `routeConfig` with preset values from `WEBHOOK_CONFIGS`
+- [x] If raw handler: wrap rate-limit call using `rateLimitWebhook({ source })` at the top of the handler body
+- [x] Run `pnpm build --filter base-app`
+- [x] Run `pnpm test --filter @moix197/rate-limit`
 
 **Tests:**
 
@@ -306,21 +306,21 @@ No automated tests — justified because: `rateLimitWebhook` behavior is already
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/rate-limit` — `webhookHelper.test.ts` passes
-- [ ] `pnpm build --filter base-app` passes
+- [x] `pnpm test --filter @moix197/rate-limit` — `webhookHelper.test.ts` passes
+- [x] `pnpm build --filter base-app` passes
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(routes): apply rateLimitWebhook helpers to paypal, mercadopago, and gmail webhook routes`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator has verified and approved this phase
+- [x] Changes committed: `feat(routes): apply rateLimitWebhook helpers to paypal, mercadopago, and gmail webhook routes`
+- [x] Phase marked complete
 
 ---
 
@@ -339,11 +339,11 @@ No automated tests — justified because: `rateLimitWebhook` behavior is already
 
 **Steps:**
 
-- [ ] Read `packages/rate-limit/README.md` to understand existing structure
-- [ ] Add "Global Default Policy" section explaining the 400/min fixed-window default and where it is defined
-- [ ] Add "Per-Route Override" section with a code example showing `routeConfig.rateLimit`
-- [ ] Add "Opt-Out" section with the `rateLimit: false` pattern (no cast — `RouteConfig.rateLimit` accepts `false` natively after Phase 1) and a note on when to use it (health checks, internal routes)
-- [ ] Add `resolveRateLimitPolicy` to the API reference table
+- [x] Read `packages/rate-limit/README.md` to understand existing structure
+- [x] Add "Global Default Policy" section explaining the 400/min fixed-window default and where it is defined
+- [x] Add "Per-Route Override" section with a code example showing `routeConfig.rateLimit`
+- [x] Add "Opt-Out" section with the `rateLimit: false` pattern (no cast — `RouteConfig.rateLimit` accepts `false` natively after Phase 1) and a note on when to use it (health checks, internal routes)
+- [x] Add `resolveRateLimitPolicy` to the API reference table
 
 **Tests:**
 
@@ -351,21 +351,21 @@ No automated tests — justified because: pure documentation change.
 
 **Verification:**
 
-- [ ] README renders correctly in GitHub (check for broken markdown)
-- [ ] `pnpm build --filter @moix197/rate-limit` still passes (no code changes)
+- [x] README renders correctly in GitHub (check for broken markdown)
+- [x] `pnpm build --filter @moix197/rate-limit` still passes (no code changes)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `docs(rate-limit): document DEFAULT_RATE_LIMIT_POLICY, opt-out pattern, and global-default injection`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator has verified and approved this phase
+- [x] Changes committed: `docs(rate-limit): document DEFAULT_RATE_LIMIT_POLICY, opt-out pattern, and global-default injection`
+- [x] Phase marked complete
 
 ---
 
@@ -387,16 +387,16 @@ No automated tests — justified because: pure documentation change.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] All tests pass: `pnpm test --filter @moix197/rate-limit`
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually: default route → 429 after 400 req/min; opted-out route → no 429; auth route → 429 after 10 req/min
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [x] All tests pass: `pnpm test --filter @moix197/rate-limit`
+- [x] No CLAUDE.md invariants violated
+- [x] Feature tested manually: default route → 429 after 400 req/min; opted-out route → no 429; auth route → 429 after 10 req/min
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
