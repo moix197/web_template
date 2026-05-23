@@ -95,7 +95,7 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(config): add dataSource type and meta-schema registration`
 - [ ] Phase marked complete
@@ -167,7 +167,7 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(dashboard): useDataFetcher reads dataSource.getAll from category config`
 - [ ] Phase marked complete
@@ -224,7 +224,7 @@ No automated tests — justified because: pure type and schema registration chan
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
 - [x] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
 - [x] Changes committed: `feat(invites): migrate endpoints.new to dataSource.create`
 - [ ] Phase marked complete
