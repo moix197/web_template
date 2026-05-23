@@ -7,7 +7,11 @@ const userActivity = {
         singularName: "User Activity",
         pluralName: "User Activity",
         icon: FaClipboardList,
-        hideFromNav: true,
+        hideFromNav: false,
+        navParent: "system-admin",
+    },
+    dataSource: {
+        getAll: "/api/admin/user-activity",
     },
 
     beforeNew: [
