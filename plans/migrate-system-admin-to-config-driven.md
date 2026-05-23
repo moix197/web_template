@@ -151,7 +151,59 @@ No automated tests — justified because: this phase is pure config registration
 
 ---
 
-### Phase 3: Scope queue-management migration (planning only)
+### Phase 3: Fix getDataFromDb call signature in admin endpoints
+
+**Risk:** low
+**Mode:** afk
+**Type:** backend
+**Success criteria:** Both admin endpoints (`/api/admin/queue-history` and `/api/admin/user-activity`) return data successfully when called via the standard dashboard `dataSource.getAll` path. The `useDataFetcher` sends `category` and `activeTenantId` as query params — these must not break the endpoints.
+**Commit message:** `fix(api): use correct getDataFromDb signature in admin endpoints`
+
+**Root cause:**
+
+Both admin endpoints call `getDataFromDb` with `model: basicModels.queueJobHistory` (singular) — a parameter that `getDataFromDb` does not recognize. The function's interface expects `models: any` (the full models registry) and `category: string` (a key to look up inside that registry). Internally it does `models[actualModelKey]` at `packages/db/server/crud.ts:124`. Since `models` is never passed, it is `undefined`, and the lookup throws `TypeError: Cannot read properties of undefined`.
+
+This bug was latent: the old custom pages never called these endpoints (they used `useDashboardData` → `/api/getData`). The `dataSource.getAll` migration in Phases 1–2 exposed it by routing the standard fetcher through these admin endpoints for the first time.
+
+**Additionally:** `useDataFetcher` sends a `filters` query param (JSON-encoded, containing `_fieldTypes`, `_limit`, `_offset`). The admin endpoints currently read `_limit` and `_offset` from top-level query params, not from inside `filters`. The `filters` param is ignored — but the pagination params embedded in it are also ignored, meaning the endpoints use their own hardcoded defaults (limit 25, offset 0). This is acceptable for now since the admin endpoints already handle their own pagination via direct `_limit`/`_offset` query params, which `buildGetAllRequestParams` does NOT send (those are inside `filters`). The standard fetcher's pagination will not work with these endpoints — but the data will load. Fixing pagination parity is out of scope for this phase.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/app/api/admin/queue-history/route.ts` | Replace `model: basicModels.queueJobHistory` with `models: basicModels, category: "queueJobHistory"` in `getDataFromDb` call |
+| modify | `apps/base-app/src/app/api/admin/user-activity/route.ts` | Replace `model: basicModels.userActivity` with `models: basicModels, category: "userActivity"` in `getDataFromDb` call |
+
+**Steps:**
+
+- [ ] Read both admin endpoint files to confirm the current broken call signature
+- [ ] In `queue-history/route.ts`: replace `model: basicModels.queueJobHistory` with `models: basicModels, category: "queueJobHistory"` in the `getDataFromDb` call
+- [ ] In `user-activity/route.ts`: replace `model: basicModels.userActivity` with `models: basicModels, category: "userActivity"` in the `getDataFromDb` call
+- [ ] Verify no other `getDataFromDb` callers in `apps/base-app/src/app/api/admin/` use the wrong `model:` (singular) pattern
+- [ ] Test by hitting both endpoints manually or via the dashboard UI
+
+**Tests:**
+
+No automated tests — the fix is a two-line call-signature correction. Verification is manual: both endpoints return data when accessed via the standard dashboard route.
+
+**Verification:**
+
+- [ ] `GET /api/admin/queue-history?category=queueJobHistory&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
+- [ ] `GET /api/admin/user-activity?category=userActivity&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
+- [ ] Standard dashboard route `[tenantSlug]/queueJobHistory` renders the table with data
+- [ ] Standard dashboard route `[tenantSlug]/userActivity` renders the table with data
+- [ ] No TypeScript errors
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(api): use correct getDataFromDb signature in admin endpoints`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: Scope queue-management migration (planning only)
 
 **Risk:** low
 **Mode:** hil
@@ -206,7 +258,7 @@ No automated tests — justified because: this phase produces only a planning do
 
 ---
 
-### Phase 4: Final Verification
+### Phase 5: Final Verification
 
 **This phase runs after all other phases are complete.**
 **Mode:** hil
