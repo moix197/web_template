@@ -27,6 +27,7 @@ export interface BaseJobData {
     tenantId: string;
     createdBy?: string;
     metadata?: Record<string, any>;
+    requestId?: string;
 }
 
 // Generic Job Data (for config-driven jobs)
