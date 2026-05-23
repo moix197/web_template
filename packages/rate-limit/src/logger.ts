@@ -1,3 +1,4 @@
+/// <reference path="./observability.d.ts" />
 import type { RateLimitLogger } from "./types.js";
 
 // ---------------------------------------------------------------------------
