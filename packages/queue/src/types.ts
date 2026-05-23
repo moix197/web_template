@@ -80,6 +80,40 @@ export interface WorkerStatus {
 }
 
 // ============================================================================
+// Job Inspection Types (for admin dashboards / observability)
+// ============================================================================
+
+/**
+ * Sanitized representation of a Bull job suitable for transport to admin
+ * dashboards. Job `data` and `returnvalue` are passed through `sanitizeObject`
+ * by the route layer before they reach this shape — never include raw values.
+ */
+export interface SanitizedJobSummary {
+    /** Bull job id */
+    id: string;
+    /** Queue this job belongs to */
+    queueName: string;
+    /** Bull job name (the second arg to `addJob`) */
+    name: string;
+    /** Lifecycle state: waiting / active / completed / failed / delayed / paused */
+    state: string;
+    /** Sanitized job data (PII fields stripped) */
+    data: unknown;
+    /** Sanitized return value (PII fields stripped, if any) */
+    returnValue: unknown;
+    /** Truncated failure reason if the job failed */
+    failedReason?: string;
+    /** Number of attempts already made */
+    attemptsMade: number;
+    /** Epoch ms when the job was created */
+    timestamp: number;
+    /** Epoch ms when processing started, if started */
+    processedOn?: number;
+    /** Epoch ms when the job finished, if finished */
+    finishedOn?: number;
+}
+
+// ============================================================================
 // Tenant Fairness Types
 // ============================================================================
 
