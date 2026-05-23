@@ -1,0 +1,38 @@
+// Backend barrel — extends the client-safe barrel with Node-dependent exports.
+// NEVER import this file in client components or edge runtimes.
+
+export type {
+  RateLimitPolicy,
+  RateLimitPolicyBase,
+  RateLimitResult,
+  RateLimitStore,
+  Clock,
+  RateLimitLogger,
+  RateLimitDeps,
+  WebhookSource,
+  WebhookRateLimitConfig,
+} from "./types";
+export { RateLimitPolicyError } from "./types";
+
+export { composeKey } from "./composeKey";
+export { createLogger } from "./logger";
+
+// Phase 2 exports
+export { rateLimit } from "./rateLimit";
+export { rateLimitMiddleware } from "./middleware/rateLimitMiddleware";
+export { createMemoryStore } from "./stores/memoryStore";
+export { RateLimitError } from "./errors";
+export { fixedWindowStrategy } from "./strategies/fixedWindow";
+
+// Phase 3 exports
+export { createRedisStore } from "./stores/redisStore";
+
+// Phase 4 exports
+export { slidingWindowStrategy } from "./strategies/slidingWindow";
+
+// Phase 5 exports
+export { tokenBucketStrategy } from "./strategies/tokenBucket";
+
+// Phase 6 exports
+export { extractIp } from "./extractIp";
+export { rateLimitWebhook, WEBHOOK_CONFIGS } from "./webhookHelper";

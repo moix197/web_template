@@ -26,8 +26,14 @@
       "@/*": [
         "src/*"
       ],
+      "@moix197/rate-limit": [
+        "../../packages/rate-limit/src"
+      ],
       "@moix197/*": [
         "../../packages/*"
+      ],
+      "@moix197/rate-limit/server": [
+        "../../packages/rate-limit/src/server.ts"
       ]
     },
     "target": "ES2017"

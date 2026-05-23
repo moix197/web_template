@@ -30,6 +30,7 @@ export default defineConfig({
             "packages/next-ui",
             "packages/payments",
             "packages/queue",
+            "packages/rate-limit",
             "packages/server-helpers",
             "packages/test-utils",
             "packages/validation",

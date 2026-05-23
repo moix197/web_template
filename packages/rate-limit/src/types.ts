@@ -1,0 +1,58 @@
+/**
+ * Thrown synchronously at policy-construction or dispatch time when a
+ * `RateLimitPolicy` is malformed (e.g. `rate < 1`, missing `burst`, etc.).
+ * Not a request-level error — this indicates a programming mistake in the
+ * route configuration, not a client being throttled.
+ */
+export class RateLimitPolicyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitPolicyError";
+  }
+}
+
+export interface RateLimitPolicyBase {
+  limit: number;
+  windowMs: number;
+  keyBy?: Array<"userTenantId" | "tenantId" | "ip" | "apiKey" | "route" | string>;
+  key?: string;
+  prefix?: string;
+  observe?: boolean;
+}
+
+export type RateLimitPolicy =
+  | (RateLimitPolicyBase & { strategy: "fixed-window" })
+  | (RateLimitPolicyBase & { strategy: "sliding-window" })
+  | (RateLimitPolicyBase & { strategy: "token-bucket"; burst: number; rate: number });
+
+export interface RateLimitResult {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+  retryAfter: number;
+}
+
+export interface RateLimitStore {
+  get(key: string): Promise<{ count: number; expiresAt: number } | null>;
+  increment(key: string, windowMs: number, amount?: number): Promise<{ count: number; expiresAt: number }>;
+}
+
+export interface Clock { now(): number }
+export interface RateLimitLogger { warn(msg: string, meta?: Record<string, unknown>): void }
+
+export interface RateLimitDeps {
+  getRedis?: () => import("ioredis").Redis;
+  isRedisHealthy?: () => Promise<boolean>;
+  clock?: Clock;
+  logger?: RateLimitLogger;
+  store?: RateLimitStore;
+  getRequestId?: () => string | undefined;
+}
+
+export type WebhookSource = "paypal" | "mercadopago" | "gmail" | "generic";
+
+export interface WebhookRateLimitConfig {
+  deriveKey(req: import("next/server").NextRequest): string;
+  defaultPolicy: RateLimitPolicy;
+}
