@@ -41,6 +41,7 @@ import aiContexts from "./aiContexts";
 import discardedEmails from "./discardedEmails";
 import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
+import userActivity from "./userActivity";
 
 const basicConfigs = {
     books,
@@ -83,6 +84,7 @@ const basicConfigs = {
     discardedEmails,
     shoot_sessions,
     queueJobHistory,
+    userActivity,
 };
 
 const dashboardConfig = {
@@ -119,6 +121,7 @@ const dashboardConfig = {
         aiContexts,
         discardedEmails,
         queueJobHistory,
+        userActivity,
     },
     weddings: {
         projects: videography_projects,

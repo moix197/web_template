@@ -213,5 +213,9 @@ export const POST = apiHandler(
             tenantIdFrom: (ctx) =>
                 (ctx.body as DeleteBody | null)?.activeTenant?._id,
         },
+        observability: {
+            category: "body.category",
+            action: "delete",
+        },
     },
 );

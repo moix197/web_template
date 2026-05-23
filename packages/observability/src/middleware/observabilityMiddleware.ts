@@ -1,0 +1,140 @@
+/**
+ * Observability MiddlewareModule — records user activity for routes
+ * that opt in via `routeConfig.observability`.
+ *
+ * Lifecycle:
+ * - `before`: stashes `category` and `action` onto `ctx.state` for
+ *   downstream hooks to read if needed.
+ * - `after`: writes a success activity record fire-and-forget.
+ * - `error`: writes a failure activity record with sanitized error
+ *   metadata. Never re-throws — `writeUserActivity` swallows all errors
+ *   internally, and this hook itself is wrapped in try/catch as an
+ *   additional safety layer.
+ *
+ * IMPORTANT: `ctx.requestId`, `ctx.tenantId`, and `ctx.userTenantId`
+ * are captured synchronously at the top of `after`/`error` BEFORE any
+ * `await`. The ALS scope may no longer be active by the time the
+ * fire-and-forget write continuation runs.
+ */
+
+import type { ObservabilityConfig } from "./types";
+import { writeUserActivity, type WriteUserActivityDeps } from "./writeUserActivity";
+import { sanitizeObject } from "../sanitize";
+import { logger } from "../logger";
+
+/**
+ * The MiddlewareModule interface is structurally typed — we mirror it
+ * here to avoid a circular dependency on `@moix197/next-server`.
+ * The runner in `packages/next-server/src/middleware/runner.ts` calls
+ * `after(ctx, result, cfg)` and `error(ctx, err, cfg)`.
+ */
+interface RequestContext {
+    requestId: string;
+    startedAt: number;
+    body: unknown;
+    tenantId?: string;
+    userTenantId?: string;
+    userTenant?: any;
+    state: Map<string, unknown>;
+}
+
+export interface ObservabilityMiddlewareDeps {
+    writeActivityDeps: WriteUserActivityDeps;
+}
+
+/**
+ * Resolves the category from config, supporting the `"body.category"`
+ * resolver shorthand for generic routes (e.g. `/create`, `/update`).
+ */
+function resolveCategory(cfg: ObservabilityConfig, ctx: RequestContext): string {
+    if (cfg.category === "body.category") {
+        const body = ctx.body as Record<string, any> | null;
+        return body?.category ?? "unknown";
+    }
+    return cfg.category;
+}
+
+/**
+ * Creates the observability middleware module with injected dependencies.
+ * The factory pattern allows tests to inject mock deps while production
+ * code passes real DB functions.
+ */
+export function createObservabilityMiddleware(deps: ObservabilityMiddlewareDeps) {
+    return {
+        name: "observability" as const,
+
+        before(ctx: RequestContext, cfg: ObservabilityConfig): void {
+            const category = resolveCategory(cfg, ctx);
+            ctx.state.set("observability.category", category);
+            ctx.state.set("observability.action", cfg.action);
+        },
+
+        after(ctx: RequestContext, _result: unknown, cfg: ObservabilityConfig): void {
+            // Capture values synchronously BEFORE any await
+            const requestId = ctx.requestId;
+            const tenantId = ctx.tenantId;
+            const userTenantId = ctx.userTenantId;
+            const userId = ctx.userTenant?.userId?.toString?.() ?? ctx.userTenant?.userId;
+            const durationMs = Date.now() - ctx.startedAt;
+            const category = resolveCategory(cfg, ctx);
+
+            // Fire-and-forget — do not await
+            void writeUserActivity(
+                {
+                    requestId,
+                    tenantId,
+                    userTenantId,
+                    userId,
+                    category,
+                    action: cfg.action,
+                    durationMs,
+                    metadata: cfg.meta,
+                },
+                deps.writeActivityDeps,
+            );
+        },
+
+        error(ctx: RequestContext, err: unknown, cfg: ObservabilityConfig): void {
+            // Capture values synchronously BEFORE any await
+            const requestId = ctx.requestId;
+            const tenantId = ctx.tenantId;
+            const userTenantId = ctx.userTenantId;
+            const userId = ctx.userTenant?.userId?.toString?.() ?? ctx.userTenant?.userId;
+            const durationMs = Date.now() - ctx.startedAt;
+            const category = resolveCategory(cfg, ctx);
+
+            // Sanitize error info
+            const errorMeta: Record<string, unknown> = {
+                ...(cfg.meta ?? {}),
+                error: sanitizeObject({
+                    message: err instanceof Error ? err.message : String(err),
+                    name: err instanceof Error ? err.name : "Error",
+                }),
+            };
+
+            try {
+                // Fire-and-forget — do not await
+                void writeUserActivity(
+                    {
+                        requestId,
+                        tenantId,
+                        userTenantId,
+                        userId,
+                        category,
+                        action: cfg.action,
+                        durationMs,
+                        metadata: errorMeta,
+                    },
+                    deps.writeActivityDeps,
+                );
+            } catch (writeErr) {
+                // Defensive — writeUserActivity already swallows errors,
+                // but the module must never throw from error() to avoid
+                // masking the original error.
+                logger.warn("[ObservabilityMiddleware] error hook write failed", {
+                    error: String(writeErr),
+                });
+            }
+        },
+    };
+}
