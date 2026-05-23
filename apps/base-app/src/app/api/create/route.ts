@@ -25,6 +25,7 @@ import {
   buildUserContext,
   broadcastItemEvent,
 } from "@moix197/server-helpers";
+import { trackDuration } from "@moix197/observability/server";
 
 interface CreateRequestBody {
   category: string;
@@ -259,16 +260,20 @@ async function runCreateLifecycle({
       writeConcern: { w: "majority" },
     });
 
-    const beforeNewResult = await runConfigActions({
-      config: cfgForCat?.beforeNew,
-      values: { ...validatedValues, ...tenantId },
-      user: userContext,
-      getCb: checkIfItemExistsOnDb as any,
-      models: basicModels,
-      broadcastCb: broadcastCallback,
-      getConfigByCategoryCb,
-      // No session — beforeNew is read-only (validation + value enrichment)
-    });
+    const beforeNewResult = await trackDuration(
+      "runConfigActions:beforeNew",
+      () => runConfigActions({
+        config: cfgForCat?.beforeNew,
+        values: { ...validatedValues, ...tenantId },
+        user: userContext,
+        getCb: checkIfItemExistsOnDb as any,
+        models: basicModels,
+        broadcastCb: broadcastCallback,
+        getConfigByCategoryCb,
+        // No session — beforeNew is read-only (validation + value enrichment)
+      }),
+      { meta: { category: body.category, hookType: "beforeNew" } },
+    );
     const finalValues = beforeNewResult.resultValues;
     const beforeNewSideEffects = beforeNewResult.sideEffects;
 
@@ -277,29 +282,33 @@ async function runCreateLifecycle({
     const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
     const operationCallback = buildOperationCallback(session);
 
-    const afterNewResult = await runConfigActions({
-      config: cfgForCat?.afterNew,
-      values: finalValuesWithId,
-      user: userContext,
-      cb: operationCallback,
-      transactionCb: (operations: any, sess?: any) =>
-        addItemsWithTransaction({
-          operations,
-          models: basicModels,
-          session: sess ?? session,
-        }),
-      getCb: checkIfItemExistsOnDb as any,
-      models: basicModels,
-      mainOperation: {
-        type: "insert",
-        category: body.category,
-        data: finalValuesWithId,
-        modelKey,
-      },
-      broadcastCb: broadcastCallback,
-      getConfigByCategoryCb,
-      session,
-    });
+    const afterNewResult = await trackDuration(
+      "runConfigActions:afterNew",
+      () => runConfigActions({
+        config: cfgForCat?.afterNew,
+        values: finalValuesWithId,
+        user: userContext,
+        cb: operationCallback,
+        transactionCb: (operations: any, sess?: any) =>
+          addItemsWithTransaction({
+            operations,
+            models: basicModels,
+            session: sess ?? session,
+          }),
+        getCb: checkIfItemExistsOnDb as any,
+        models: basicModels,
+        mainOperation: {
+          type: "insert",
+          category: body.category,
+          data: finalValuesWithId,
+          modelKey,
+        },
+        broadcastCb: broadcastCallback,
+        getConfigByCategoryCb,
+        session,
+      }),
+      { meta: { category: body.category, hookType: "afterNew" } },
+    );
     const insertedItem = afterNewResult.resultValues;
     const afterNewSideEffects = afterNewResult.sideEffects;
 
