@@ -5,8 +5,8 @@ const invites = {
         pluralName: "Invites",
         hideFromNav: true,
     },
-    endpoints: {
-        new: "/api/generateWorkspaceInvite",
+    dataSource: {
+        create: "/api/generateWorkspaceInvite",
     },
     itemsTable: {
         values: [

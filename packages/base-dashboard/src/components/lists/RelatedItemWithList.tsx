@@ -147,7 +147,7 @@ function RelatedItemWithList({
         };
 
         const result = await postCall(
-            config[category]?.endpoints?.new || "/api/create",
+            config[category]?.dataSource?.create || "/api/create",
             postItem,
         );
         showNotification(result);
