@@ -15,6 +15,7 @@
 
 // Core queue manager
 export { QueueManager } from "./src/QueueManager";
+export type { QueueInitOptions } from "./src/QueueManager";
 
 // Configuration
 export { CRON_PATTERNS, getQueueConfig } from "./src/config";
@@ -51,13 +52,17 @@ export { TENANT_FAIRNESS_DEFAULTS } from "./src/config";
 
 /**
  * Initialize the queue system
- * Call this on application startup
+ * Call this on application startup.
+ *
+ * Accepts either the legacy `Partial<QueueConfig>` or the new
+ * `QueueInitOptions` object that also carries models/configs/deps
+ * for job history writes.
  */
 export const initializeQueues = async (
-    customConfig?: Partial<import("./src/types").QueueConfig>
+    optsOrConfig?: Partial<import("./src/types").QueueConfig> | import("./src/QueueManager").QueueInitOptions
 ): Promise<void> => {
     const { QueueManager } = await import("./src/QueueManager");
-    await QueueManager.initialize(customConfig);
+    await QueueManager.initialize(optsOrConfig);
 };
 
 /**

@@ -60,6 +60,8 @@ import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
 import discardedEmailsConfig from "@/data/config/discardedEmails";
 import shootSessionsConfig from "@/data/config/shoot_sessions";
+import queueJobHistoryConfig from "@/data/config/queueJobHistory";
+import userActivityConfig from "@/data/config/userActivity";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -94,6 +96,8 @@ const configMetadata: Record<string, any> = {
     aiEmailDrafts: { icon: (aiEmailDraftsConfig.data as any)?.icon },
     discardedEmails: { icon: (discardedEmailsConfig.data as any)?.icon },
     shoot_sessions: { icon: (shootSessionsConfig.data as any)?.icon },
+    queueJobHistory: { icon: (queueJobHistoryConfig.data as any)?.icon },
+    userActivity: { icon: (userActivityConfig.data as any)?.icon },
 };
 
 // Auto-discover navParentDef from all imported configs and merge into configMetadata.
@@ -105,7 +109,8 @@ const _allImportedConfigs = [
     subscriptionsConfig, contactsConfig, expensesConfig, membershipsConfig, interestsConfig,
     transactionsConfig, addonsConfig, deliverablesConfig, notificationsConfig, filterPresetsConfig,
     invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
-    aiEmailDraftsConfig, discardedEmailsConfig, shootSessionsConfig,
+    aiEmailDraftsConfig, discardedEmailsConfig, shootSessionsConfig, queueJobHistoryConfig,
+    userActivityConfig,
 ];
 _allImportedConfigs.forEach((cfg) => {
     const parentDef = (cfg.data as any)?.navParentDef;
@@ -367,6 +372,8 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "aiEmailDrafts",
                                     "aiContexts",
                                     "discardedEmails",
+                                    "queueJobHistory",
+                                    "userActivity",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
@@ -394,9 +401,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
-                        apiEndpoints: {
-                            getData: "/api/getData",
-                        },
                     },
                     gyms: {
                         categories: [],

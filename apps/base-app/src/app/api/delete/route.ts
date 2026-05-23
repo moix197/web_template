@@ -8,6 +8,7 @@ import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { runConfigActions } from "@moix197/helpers/server";
 import { requireDeletePermission } from "@moix197/web_auth/src/server/guard";
 import { resolveTenantId, broadcastItemEvent } from "@moix197/server-helpers";
+import { trackDuration } from "@moix197/observability/server";
 
 type DeleteBody = {
     id?: string;
@@ -190,14 +191,18 @@ async function runDeleteLifecycle({
     if (cfgForCat?.afterDelete) {
         for (const hook of cfgForCat.afterDelete) {
             if (hook.type === "broadcastRefetch") {
-                await runConfigActions({
-                    config: [hook],
-                    values: deletedItemData,
-                    user: { ...userToken, userTenant },
-                    getCb: async () => deletedItemData,
-                    models: basicModels,
-                    broadcastCb: broadcastCallback,
-                });
+                await trackDuration(
+                    "runConfigActions:afterDelete",
+                    () => runConfigActions({
+                        config: [hook],
+                        values: deletedItemData,
+                        user: { ...userToken, userTenant },
+                        getCb: async () => deletedItemData,
+                        models: basicModels,
+                        broadcastCb: broadcastCallback,
+                    }),
+                    { meta: { category: body.category, hookType: "afterDelete" } },
+                );
             }
         }
     }
@@ -212,6 +217,10 @@ export const POST = apiHandler(
             permissionsFrom: "body.category",
             tenantIdFrom: (ctx) =>
                 (ctx.body as DeleteBody | null)?.activeTenant?._id,
+        },
+        observability: {
+            category: "body.category",
+            action: "delete",
         },
     },
 );

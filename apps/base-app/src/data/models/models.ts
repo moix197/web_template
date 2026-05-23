@@ -39,6 +39,8 @@ import AiEmailDraft from "./AiEmailDraft.model";
 import AiContext from "./AiContext.model";
 import ShootSession from "./ShootSession.model";
 import WebhookEventModel from "./WebhookEvent.model";
+import QueueJobHistory from "./QueueJobHistory.model";
+import UserActivity from "./UserActivity.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -83,6 +85,8 @@ const basicModels = {
     aiContexts: AiContext,
     shoot_sessions: ShootSession,
     webhookEvents: WebhookEventModel,
+    queueJobHistory: QueueJobHistory,
+    userActivity: UserActivity,
     //usage: Usage,
 };
 

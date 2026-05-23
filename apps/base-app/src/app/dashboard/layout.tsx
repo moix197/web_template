@@ -279,6 +279,24 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             routeCategory: "queue-management",
             navParent: "system-admin",
           },
+          {
+            href: `/dashboard/${activeTenant.slug}/queue-history`,
+            label: "Queue history",
+            menuPosition: 1002,
+            icon: FaServer,
+            categoryKey: "queue-history",
+            routeCategory: "queue-history",
+            navParent: "system-admin",
+          },
+          {
+            href: `/dashboard/${activeTenant.slug}/user-activity`,
+            label: "User activity",
+            menuPosition: 1003,
+            icon: FaServer,
+            categoryKey: "user-activity",
+            routeCategory: "user-activity",
+            navParent: "system-admin",
+          },
         ]
       : []),
   ];

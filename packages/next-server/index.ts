@@ -20,6 +20,7 @@ export type {
     MiddlewareModule,
     RouteConfig,
     AuthConfig,
+    ObservabilityConfig,
     PermissionsResolver,
     TenantIdResolver,
     TenantRolesResolver,

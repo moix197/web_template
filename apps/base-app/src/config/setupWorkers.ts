@@ -7,7 +7,10 @@ import { initializeEmailIngestWorker } from "@moix197/email-integrations/server"
 import { initializeAiPipelineWorker } from "@moix197/ai-email/server";
 import { initializeNotificationWorker } from "@moix197/server-helpers/src/workers/notificationWorker";
 import { basicModels } from "@/data/models/models";
+import { basicConfigs } from "@/data/config/configs";
 import { getDataFromDb, addItemToDb, updateItemFromDb, findOneAndUpdateInDb, deleteItemFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
+import { circuitBreaker } from "@moix197/observability/server";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
@@ -134,7 +137,16 @@ function setupWorkers() {
         }
 
         // Initialize queue system (async but don't await to avoid blocking app startup)
-        initializeQueues()
+        initializeQueues({
+            models: basicModels,
+            configs: basicConfigs,
+            jobHistoryDeps: {
+                getDataFromDb,
+                addItemToDb,
+                circuitBreaker,
+                validateValues: validateValuesFromDataModelAndReturnOnlyValidOnes,
+            },
+        })
             .then(async () => {
                 console.log("[Setup] Queue system initialized");
 

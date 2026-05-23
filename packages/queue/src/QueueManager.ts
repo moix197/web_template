@@ -4,6 +4,8 @@ import { sanitizeObject } from "@moix197/observability";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
 import { isValidQueueName } from "./queueNames";
+import { writeJobHistory } from "./writeJobHistory";
+import type { WriteJobHistoryDeps } from "./writeJobHistory";
 import type {
     QueueConfig,
     QueueRegistry,
@@ -26,19 +28,48 @@ const JOB_LIST_LIMIT = 50;
 // Queue Manager Class
 // ============================================================================
 
+/** Options for initialize() — models/configs/deps enable job history writes. */
+export interface QueueInitOptions {
+    customConfig?: Partial<QueueConfig>;
+    models?: Record<string, any>;
+    configs?: Record<string, any>;
+    jobHistoryDeps?: Pick<WriteJobHistoryDeps, "getDataFromDb" | "addItemToDb" | "circuitBreaker" | "validateValues">;
+}
+
 class QueueManagerClass {
     private queues: QueueRegistry = {};
     private workers: WorkerRegistry = {};
     private config: QueueConfig | null = null;
     private initialized = false;
+    private _jobHistoryDeps: WriteJobHistoryDeps | null = null;
 
     /**
-     * Initialize all queues and workers
+     * Initialize all queues and workers.
+     *
+     * Accepts an optional `QueueInitOptions` object to supply models, configs,
+     * and DB deps for job history writes. Also accepts the legacy
+     * `Partial<QueueConfig>` signature for backwards compatibility.
      */
-    async initialize(customConfig?: Partial<QueueConfig>): Promise<void> {
+    async initialize(optsOrConfig?: Partial<QueueConfig> | QueueInitOptions): Promise<void> {
         if (this.initialized) {
             logger.info("[Queue] Already initialized");
             return;
+        }
+
+        // Disambiguate legacy Partial<QueueConfig> from new QueueInitOptions
+        const isInitOpts = optsOrConfig && ("models" in optsOrConfig || "configs" in optsOrConfig || "jobHistoryDeps" in optsOrConfig);
+        const customConfig = isInitOpts
+            ? (optsOrConfig as QueueInitOptions).customConfig
+            : (optsOrConfig as Partial<QueueConfig> | undefined);
+        const opts = isInitOpts ? (optsOrConfig as QueueInitOptions) : undefined;
+
+        // Store job history deps if provided
+        if (opts?.models && opts?.configs && opts?.jobHistoryDeps) {
+            this._jobHistoryDeps = {
+                models: opts.models,
+                configs: opts.configs,
+                ...opts.jobHistoryDeps,
+            };
         }
 
         try {
@@ -106,15 +137,38 @@ class QueueManagerClass {
         // Worker event handlers
         this.workers[queueName].on("completed", (job) => {
             const requestId = (job.data as any)?.requestId;
+            const durationMs = job.finishedOn && job.processedOn
+                ? job.finishedOn - job.processedOn
+                : undefined;
             logger.info(`[Queue] Job ${job.id} in ${queueName} completed`, {
                 jobId: job.id,
                 queueName,
                 ...(requestId !== undefined ? { requestId } : {}),
             });
+
+            // Fire-and-forget: write job history record
+            if (this._jobHistoryDeps) {
+                void writeJobHistory(
+                    {
+                        jobId: String(job.id ?? ""),
+                        queueName,
+                        status: "completed",
+                        tenantId: (job.data as any)?.tenantId,
+                        requestId,
+                        durationMs,
+                        jobData: job.data as Record<string, any>,
+                        returnValue: job.returnvalue,
+                    },
+                    this._jobHistoryDeps,
+                );
+            }
         });
 
         this.workers[queueName].on("failed", (job, err) => {
             const requestId = (job?.data as any)?.requestId;
+            const durationMs = job?.finishedOn && job?.processedOn
+                ? job.finishedOn - job.processedOn
+                : undefined;
             logger.error(`[Queue] Job ${job?.id} in ${queueName} failed`, {
                 jobId: job?.id,
                 queueName,
@@ -122,7 +176,32 @@ class QueueManagerClass {
                 stack: err.stack ?? "no stack",
                 ...(requestId !== undefined ? { requestId } : {}),
             });
+
+            // Fire-and-forget: write job history record
+            if (this._jobHistoryDeps && job) {
+                void writeJobHistory(
+                    {
+                        jobId: String(job.id ?? ""),
+                        queueName,
+                        status: "failed",
+                        tenantId: (job.data as any)?.tenantId,
+                        requestId,
+                        durationMs,
+                        error: err.message,
+                        jobData: job.data as Record<string, any>,
+                    },
+                    this._jobHistoryDeps,
+                );
+            }
         });
+
+        // Note: BullMQ does not emit a native "throttled" event. The
+        // `throttled` JobStatus is reserved for tenant-fairness throttling
+        // (see `tenantFairness.ts`). When a processor wraps job execution
+        // with `acquireTenantSlot` and gets `false`, it should call
+        // `writeJobHistory` with status "throttled" directly before
+        // delaying the job. That integration will be wired when
+        // tenant-fairness is composed into `registerWorker`.
 
         this.workers[queueName].on("error", (err) => {
             logger.error(`[Queue] Worker error in ${queueName}`, {

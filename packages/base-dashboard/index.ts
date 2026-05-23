@@ -15,6 +15,7 @@ export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";
+export type { DataSourceMap } from "./src/types/dashboard.types";
 export { useUrlState } from "./src/hooks/useUrlState";
 export type {
     UrlParamKind,
