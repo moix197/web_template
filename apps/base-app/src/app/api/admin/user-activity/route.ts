@@ -63,7 +63,8 @@ async function listUserActivity(req: Request): Promise<{
     const offset = parseInt(searchParams.get("_offset") || "0", 10);
 
     const records = await getDataFromDb({
-        model: basicModels.userActivity,
+        models: basicModels,
+        category: "userActivity",
         data: filter,
         sort: { recordedAt: -1 },
         limit,
