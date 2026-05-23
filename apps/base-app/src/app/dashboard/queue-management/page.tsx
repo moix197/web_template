@@ -7,6 +7,7 @@
 // and dispatches the destructive POST.
 
 import { useCallback, useState } from "react";
+import { useNotificationActions } from "@moix197/notifications";
 import { useQueuePolling } from "@/hooks/useQueuePolling";
 import { QueueDashboard } from "@/components/queue/QueueDashboard";
 import type { QueueActionRequest } from "@/components/queue/QueueDashboard";
@@ -24,6 +25,7 @@ function describeAction(req: QueueActionRequest): string {
 
 export default function QueueManagementPage() {
     const { data, loading, error, refetch } = useQueuePolling();
+    const { showNotification } = useNotificationActions();
     const [pending, setPending] = useState<QueueActionRequest | null>(null);
 
     const handleAction = useCallback((req: QueueActionRequest) => {
@@ -49,20 +51,20 @@ export default function QueueManagementPage() {
                     ...(req.jobId ? { jobId: req.jobId } : {}),
                 }),
             });
-            // Best-effort — the polling loop will pick up the new state on the
-            // next interval. We swallow non-2xx silently here because the next
-            // poll already surfaces an error banner if anything is wrong.
-            if (!res.ok) {
-                // Trigger an immediate refetch so the user sees the latest
-                // state even if the mutation 4xx'd (e.g. job already gone).
-                refetch();
-                return;
-            }
+            const body = await res.json().catch(() => ({
+                err: true,
+                message: "Unexpected response from server",
+            }));
+            showNotification(body);
             refetch();
-        } catch {
+        } catch (err) {
+            showNotification({
+                err: true,
+                message: err instanceof Error ? err.message : "Network error",
+            });
             refetch();
         }
-    }, [pending, refetch]);
+    }, [pending, refetch, showNotification]);
 
     return (
         <>
