@@ -229,9 +229,56 @@ Add it to your package's `peerDependencies`:
 
 The rate-limit package imports `getRedisConnection` and `isRedisHealthy` from `@moix197/queue/server` automatically. No extra wiring is required unless you want to inject a custom Redis client via `deps.getRedis` in tests.
 
-## Webhook Integration (pending)
+## Webhook Integration
 
-_Filled in Phase 6 — covers `rateLimitWebhook`, per-source config table, trust-boundary callout for `extractIp`, and the PayPal volume-vs-authenticity trade-off._
+Use `rateLimitWebhook` to throttle webhook routes by the key most appropriate for each provider.
+
+```ts
+// apps/base-app/src/app/api/webhooks/paypal/route.ts
+import { rateLimitWebhook } from "@moix197/rate-limit/server";
+
+export async function POST(req: NextRequest) {
+  await rateLimitWebhook(req, { source: "paypal" });
+  // ...handle webhook
+}
+```
+
+### Per-source configuration
+
+| Source | Key derivation strategy | Default policy |
+|---|---|---|
+| `paypal` | `paypal-transmission-id` header; falls back to first 16 chars of `paypal-auth-signature`; falls back to `"paypal:no-id"` | `fixed-window`, 300 req/min |
+| `mercadopago` | `extractIp(req)` | `fixed-window`, 200 req/min |
+| `gmail` | Constant `"gmail-push"` (single global bucket) | `fixed-window`, 60 req/min |
+| `generic` | `extractIp(req)` | `fixed-window`, 100 req/min |
+
+`WEBHOOK_CONFIGS` is a data-driven `Record<WebhookSource, WebhookRateLimitConfig>` — adding a new source is a one-line entry in the map.
+
+### Overriding defaults per call
+
+Pass a partial `policy` object to override any field from the default. Caller values win:
+
+```ts
+await rateLimitWebhook(req, {
+  source: "paypal",
+  policy: { limit: 50, windowMs: 30_000 },
+});
+```
+
+### IP extraction and the trust boundary
+
+`extractIp(req)` is used by the `mercadopago` and `generic` sources. By default, `x-forwarded-for` and `x-real-ip` headers are **ignored** — a client cannot spoof a lower-rate IP by injecting these headers.
+
+Set `RATE_LIMIT_TRUSTED_PROXY=true` only when the platform is deployed behind a trusted reverse proxy (e.g. Vercel, AWS ALB, NGINX). With this opt-in:
+
+1. `x-forwarded-for` first entry (leftmost, trimmed) is used.
+2. If absent, `x-real-ip` is used.
+3. If absent, `req.ip` is used.
+4. If absent, falls back to `"unknown"`.
+
+Without `RATE_LIMIT_TRUSTED_PROXY=true`, steps 1–2 are skipped entirely.
+
+> **Security note for PayPal:** This rate limit guards request volume, not authenticity. A malicious client could rotate `paypal-transmission-id` values to get fresh windows. This is accepted because PayPal signature verification — performed separately in the webhook route itself — rejects any unauthenticated request regardless of the rate-limit key. The rate-limit here prevents a valid-but-misbehaving partner from flooding the route.
 
 ## Observability Integration (pending)
 

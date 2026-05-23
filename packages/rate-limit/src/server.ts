@@ -32,3 +32,7 @@ export { slidingWindowStrategy } from "./strategies/slidingWindow.js";
 
 // Phase 5 exports
 export { tokenBucketStrategy } from "./strategies/tokenBucket.js";
+
+// Phase 6 exports
+export { extractIp } from "./extractIp.js";
+export { rateLimitWebhook, WEBHOOK_CONFIGS } from "./webhookHelper.js";
