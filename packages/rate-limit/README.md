@@ -339,4 +339,24 @@ expect(mockLogger.warn).toHaveBeenCalledWith("rate limit exceeded", expect.objec
 
 ## Planned Adoption (Phase 8)
 
-_Filled in Phase 8 — canonical adoption table covering 15 routes with recommended strategy, key composition, and notes._
+The following table lists suggested adoption targets for rate limiting across the platform — these are recommendations, not active commitments.
+
+| Route | Recommended strategy | Key composition | Notes |
+|---|---|---|---|
+| `api/analytics/track` | `fixed-window` | `userTenantId` | 200 req/min per user — original trigger for this package |
+| `api/webhooks/paypal/route.ts` | `fixed-window` | `paypal-transmission-id` | Use `rateLimitWebhook({ source: "paypal" })`; real authenticity guard is signature verification |
+| `api/webhooks/mercadopago/route.ts` | `fixed-window` | IP via `x-forwarded-for` (when trusted proxy) | Use `rateLimitWebhook({ source: "mercadopago" })` |
+| `api/webhooks/gmail/push/route.ts` | `fixed-window` | global bucket `"gmail-push"` | Low-volume push notifications |
+| `api/auth/[...nextauth]/route.ts` | `sliding-window` | IP + `tenantId` | Brute-force protection — conservative 10 req/min |
+| `api/auth/send-magic-link/route.ts` | `sliding-window` | IP + destination email hash | Prevent magic-link spam |
+| `api/payments/paypal/capture/route.ts` | `token-bucket` | `userTenantId` | Burst-tolerant; retries legitimate |
+| `api/payments/paypal/create-order/route.ts` | `fixed-window` | `userTenantId` | 20 req/min |
+| `api/payments/paypal/create-subscription/route.ts` | `fixed-window` | `userTenantId` | 10 req/min |
+| `api/payments/checkout/route.ts` | `token-bucket` | `userTenantId` | Burst-tolerant; allow retry on payment failure |
+| `api/upload/route.ts` | `token-bucket` | `userTenantId` | Large payloads; slow refill (1 token / 5s) |
+| `api/import/route.ts` | `token-bucket` | `userTenantId` | Same rationale as upload |
+| `api/pdf/extract-and-update/route.ts` | `fixed-window` | `userTenantId` | 5 req/min — CPU-intensive |
+| `api/acceptinvite/route.ts` | `sliding-window` | IP | Prevent invite-link enumeration |
+| `api/generateWorkspaceInvite/route.ts` | `fixed-window` | `userTenantId` | 20 invites/hour |
+
+> Each adoption is a separate PR. The route owner must audit the recommended strategy and limits against actual traffic patterns before enforcing. Start with `observe: true` for at least one week and monitor logs for false positives before flipping to `observe: false` in a follow-up PR. The `observe: true` state must never be committed to production configs without a dated follow-up task tracking the flip.
