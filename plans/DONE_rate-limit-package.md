@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-22
 **Branch:** `feat/rate-limit-package`
-**Status:** not started
+**Status:** done
 
 > **Note on history:** This plan is a reshape of the original `RATE_LIMIT_PACKAGE.md` (2026-04-18) into the new write-prd format — vertical-slice phases, `Mode`/`Type` tags, and a top-level `Tests` mapping table. **No technical decisions were changed.** The framework-alignment note from the 2026-05-21 revision (now reflecting that `API_MIDDLEWARE_FRAMEWORK.md` has landed) is absorbed into the Dependencies & Risks section below.
 
