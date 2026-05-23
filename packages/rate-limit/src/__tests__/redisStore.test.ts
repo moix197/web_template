@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createRedisStore, parseEvalResult } from "../stores/redisStore.js";
-import { createMemoryStore } from "../stores/memoryStore.js";
-import type { RateLimitStore } from "../types.js";
+import { createRedisStore, parseEvalResult } from "../stores/redisStore";
+import { createMemoryStore } from "../stores/memoryStore";
+import type { RateLimitStore } from "../types";
 
 // ---------------------------------------------------------------------------
 // Helpers

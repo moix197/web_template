@@ -1,4 +1,4 @@
-import type { Clock, RateLimitStore } from "../types.js";
+import type { Clock, RateLimitStore } from "../types";
 
 export interface BucketResult {
   count: number;

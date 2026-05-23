@@ -1,4 +1,4 @@
-import type { RateLimitPolicy } from "./types.js";
+import type { RateLimitPolicy } from "./types";
 
 /**
  * Sanitizes a single key part:

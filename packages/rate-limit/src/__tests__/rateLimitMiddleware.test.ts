@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { rateLimitMiddleware } from "../middleware/rateLimitMiddleware.js";
-import type { RateLimitMiddlewareConfig } from "../middleware/rateLimitMiddleware.js";
-import { RateLimitError } from "../errors.js";
-import { createMemoryStore } from "../stores/memoryStore.js";
+import { rateLimitMiddleware } from "../middleware/rateLimitMiddleware";
+import type { RateLimitMiddlewareConfig } from "../middleware/rateLimitMiddleware";
+import { RateLimitError } from "../errors";
+import { createMemoryStore } from "../stores/memoryStore";
 import type { RequestContext } from "@moix197/next-server";
-import type { RateLimitDeps, RateLimitPolicy } from "../types.js";
+import type { RateLimitDeps, RateLimitPolicy } from "../types";
 
 function makeCtx(url = "http://localhost/api/test"): RequestContext {
   return {

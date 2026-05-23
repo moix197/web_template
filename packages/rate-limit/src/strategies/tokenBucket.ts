@@ -1,7 +1,7 @@
-import type { Clock, RateLimitPolicy } from "../types.js";
+import type { Clock, RateLimitPolicy } from "../types";
 import { getRedisConnection, isRedisHealthy } from "@moix197/queue/server";
-import { parseEvalResult } from "../stores/redisStore.js";
-import { buildTokenResult } from "./shared.js";
+import { parseEvalResult } from "../stores/redisStore";
+import { buildTokenResult } from "./shared";
 
 /**
  * Token-bucket strategy using a Redis Hash (atomic Lua EVAL).

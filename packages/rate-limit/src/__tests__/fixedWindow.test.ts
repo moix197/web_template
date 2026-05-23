@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { computeBucket, fixedWindowStrategy } from "../strategies/fixedWindow.js";
-import { createMemoryStore } from "../stores/memoryStore.js";
-import type { Clock } from "../types.js";
+import { computeBucket, fixedWindowStrategy } from "../strategies/fixedWindow";
+import { createMemoryStore } from "../stores/memoryStore";
+import type { Clock } from "../types";
 
 function makeClock(now: number): Clock {
   return { now: () => now };

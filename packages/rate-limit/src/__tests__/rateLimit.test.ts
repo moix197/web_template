@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { rateLimit, __resetHealthCache } from "../rateLimit.js";
-import { RateLimitError } from "../errors.js";
-import { createMemoryStore } from "../stores/memoryStore.js";
-import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types.js";
+import { rateLimit, __resetHealthCache } from "../rateLimit";
+import { RateLimitError } from "../errors";
+import { createMemoryStore } from "../stores/memoryStore";
+import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitStore } from "../types";
 
 function makeRequest(url = "http://localhost/api/test"): Request {
   return new Request(url);

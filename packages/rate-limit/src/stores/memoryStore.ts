@@ -1,4 +1,4 @@
-import type { RateLimitStore } from "../types.js";
+import type { RateLimitStore } from "../types";
 
 interface MemoryEntry {
   count: number;

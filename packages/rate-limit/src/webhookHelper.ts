@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import type { WebhookSource, WebhookRateLimitConfig, RateLimitPolicy, RateLimitDeps } from "./types.js";
-import { extractIp } from "./extractIp.js";
-import { rateLimit } from "./rateLimit.js";
+import type { WebhookSource, WebhookRateLimitConfig, RateLimitPolicy, RateLimitDeps } from "./types";
+import { extractIp } from "./extractIp";
+import { rateLimit } from "./rateLimit";
 
 export const WEBHOOK_CONFIGS: Record<WebhookSource, WebhookRateLimitConfig> = {
   paypal: {

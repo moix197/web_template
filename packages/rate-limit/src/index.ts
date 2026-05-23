@@ -11,6 +11,6 @@ export type {
   RateLimitDeps,
   WebhookSource,
   WebhookRateLimitConfig,
-} from "./types.js";
+} from "./types";
 
-export { composeKey } from "./composeKey.js";
+export { composeKey } from "./composeKey";
