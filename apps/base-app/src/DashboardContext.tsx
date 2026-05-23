@@ -401,9 +401,6 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),
-                        apiEndpoints: {
-                            getData: "/api/getData",
-                        },
                     },
                     gyms: {
                         categories: [],
