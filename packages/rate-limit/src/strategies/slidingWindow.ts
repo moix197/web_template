@@ -1,7 +1,7 @@
-import type { Clock, RateLimitPolicy } from "../types.js";
+import type { Clock, RateLimitPolicy } from "../types";
 import { getRedisConnection, isRedisHealthy } from "@moix197/queue/server";
-import { parseEvalResult } from "../stores/redisStore.js";
-import { computeResetAt, evictExpiredTimestamps } from "./shared.js";
+import { parseEvalResult } from "../stores/redisStore";
+import { computeResetAt, evictExpiredTimestamps } from "./shared";
 
 /**
  * Sliding-window rate-limit strategy using Redis sorted sets (atomic Lua EVAL).

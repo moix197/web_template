@@ -1,13 +1,13 @@
-import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitStore } from "./types.js";
-import { RateLimitPolicyError } from "./types.js";
-import { createMemoryStore } from "./stores/memoryStore.js";
-import { createRedisStore } from "./stores/redisStore.js";
-import { fixedWindowStrategy } from "./strategies/fixedWindow.js";
-import { slidingWindowStrategy } from "./strategies/slidingWindow.js";
-import { tokenBucketStrategy } from "./strategies/tokenBucket.js";
-import { getLogger } from "./logger.js";
-import { composeKey } from "./composeKey.js";
-import { RateLimitError } from "./errors.js";
+import type { Clock, RateLimitDeps, RateLimitPolicy, RateLimitResult, RateLimitStore } from "./types";
+import { RateLimitPolicyError } from "./types";
+import { createMemoryStore } from "./stores/memoryStore";
+import { createRedisStore } from "./stores/redisStore";
+import { fixedWindowStrategy } from "./strategies/fixedWindow";
+import { slidingWindowStrategy } from "./strategies/slidingWindow";
+import { tokenBucketStrategy } from "./strategies/tokenBucket";
+import { getLogger } from "./logger";
+import { composeKey } from "./composeKey";
+import { RateLimitError } from "./errors";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
 
 // Singleton fallback (memory) store — one instance per process.

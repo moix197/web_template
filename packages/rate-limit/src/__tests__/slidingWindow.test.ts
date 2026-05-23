@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { RateLimitPolicy } from "../types.js";
+import type { RateLimitPolicy } from "../types";
 
 // ---------------------------------------------------------------------------
 // Module-level mocks — must be declared before the dynamic import of the SUT
@@ -16,7 +16,7 @@ vi.mock("@moix197/queue/server", () => ({
 }));
 
 // Import SUT after mocks are in place.
-import { slidingWindowStrategy } from "../strategies/slidingWindow.js";
+import { slidingWindowStrategy } from "../strategies/slidingWindow";
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { tokenBucketStrategy } from "../strategies/tokenBucket.js";
-import { rateLimit, __resetHealthCache } from "../rateLimit.js";
-import { RateLimitPolicyError } from "../types.js";
+import { tokenBucketStrategy } from "../strategies/tokenBucket";
+import { rateLimit, __resetHealthCache } from "../rateLimit";
+import { RateLimitPolicyError } from "../types";
 import * as queueServer from "@moix197/queue/server";
 
 // ---------------------------------------------------------------------------

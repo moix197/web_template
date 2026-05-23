@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { extractIp } from "../extractIp.js";
+import { extractIp } from "../extractIp";
 
 function makeReq(headers: Record<string, string>, ip?: string) {
   return {

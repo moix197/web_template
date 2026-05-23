@@ -1,5 +1,5 @@
 /// <reference path="./observability.d.ts" />
-import type { RateLimitLogger } from "./types.js";
+import type { RateLimitLogger } from "./types";
 
 // ---------------------------------------------------------------------------
 // Stderr fallback — always available, zero dependencies.

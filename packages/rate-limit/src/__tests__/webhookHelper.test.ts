@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { WEBHOOK_CONFIGS, rateLimitWebhook } from "../webhookHelper.js";
+import { WEBHOOK_CONFIGS, rateLimitWebhook } from "../webhookHelper";
 
 // Mock rateLimit so tests are pure key-derivation checks with no store/Redis.
 vi.mock("../rateLimit.js", () => ({
   rateLimit: vi.fn().mockResolvedValue({ allowed: true, limit: 300, remaining: 299, resetAt: 0, retryAfter: 0 }),
 }));
 
-import { rateLimit } from "../rateLimit.js";
+import { rateLimit } from "../rateLimit";
 
 function makeReq(headers: Record<string, string>, ip?: string) {
   return {

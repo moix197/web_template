@@ -1,6 +1,6 @@
 import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
-import type { RateLimitDeps, RateLimitPolicy } from "../types.js";
-import { rateLimit } from "../rateLimit.js";
+import type { RateLimitDeps, RateLimitPolicy } from "../types";
+import { rateLimit } from "../rateLimit";
 
 /**
  * Extends `RateLimitPolicy` with an optional `deps` field for dependency

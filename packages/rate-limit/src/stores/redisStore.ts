@@ -1,4 +1,4 @@
-import type { RateLimitStore } from "../types.js";
+import type { RateLimitStore } from "../types";
 
 /**
  * Redis-backed rate-limit store using an atomic Lua EVAL.

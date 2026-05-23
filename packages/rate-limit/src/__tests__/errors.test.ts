@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RateLimitError } from "../errors.js";
+import { RateLimitError } from "../errors";
 
 describe("RateLimitError", () => {
   const now = Date.now();

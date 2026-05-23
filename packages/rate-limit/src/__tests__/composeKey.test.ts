@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { composeKey } from "../composeKey.js";
+import { composeKey } from "../composeKey";
 
 const fixedPolicy = { strategy: "fixed-window" as const, limit: 10, windowMs: 60_000 };
 const slidingPolicy = { strategy: "sliding-window" as const, limit: 10, windowMs: 60_000 };

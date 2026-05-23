@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { createMemoryStore } from "../stores/memoryStore.js";
+import { createMemoryStore } from "../stores/memoryStore";
 
 describe("createMemoryStore", () => {
   it("increments correctly on first call", async () => {
