@@ -12,6 +12,7 @@ export type {
   WebhookSource,
   WebhookRateLimitConfig,
 } from "./types.js";
+export { RateLimitPolicyError } from "./types.js";
 
 export { composeKey } from "./composeKey.js";
 export { createLogger } from "./logger.js";
@@ -28,3 +29,6 @@ export { createRedisStore } from "./stores/redisStore.js";
 
 // Phase 4 exports
 export { slidingWindowStrategy } from "./strategies/slidingWindow.js";
+
+// Phase 5 exports
+export { tokenBucketStrategy } from "./strategies/tokenBucket.js";

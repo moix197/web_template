@@ -149,7 +149,29 @@ rateLimit: { strategy: "sliding-window", limit: 10, windowMs: 60_000 }
 
 ### Token-bucket
 
-_(Filled in Phase 5.)_
+Allows an initial burst of up to `burst` tokens, then refills at `rate` tokens per second. Ideal for routes where occasional bursts are legitimate (payment retries, file uploads) but sustained high throughput should be throttled.
+
+**Minimum rate:** `rate` must be ≥ 1 token/second. Fractional rates (e.g. `rate: 0.5`) are rejected at dispatch time with a `RateLimitPolicyError`. If you need a slow refill use a larger `burst` and a `rate` of 1 (one token per second) rather than a sub-1 rate.
+
+**`policy.limit` must equal `policy.burst`** so that the generic `buildResult` helper computes `remaining` and `allowed` correctly for this strategy.
+
+**Best for:** payment captures, file uploads, import jobs — any route where legitimate clients retry and bursts should succeed, but sustained hammering should not.
+
+```ts
+rateLimit: {
+  strategy: "token-bucket",
+  burst: 5,     // up to 5 requests in immediate succession
+  rate: 1,      // refill 1 token per second
+  limit: 5,     // must equal burst
+  windowMs: 0,  // not used for window calculation; set to 0 or omit
+}
+```
+
+With `{ burst: 5, rate: 1 }`: the first 5 requests succeed immediately (consuming 1 token each), the 6th hits 429. After waiting 2 seconds, 2 tokens have refilled — the next 2 requests succeed.
+
+**Redis implementation:** a single atomic Lua `EVAL` per request over a Redis Hash containing `tokens` (integer, `math.floor` applied on refill) and `lastRefill` (ms timestamp). The hash key has a TTL of `ceil(burst / rate * 2)` seconds so unused buckets expire automatically.
+
+**Memory fallback:** a per-process `Map<key, { tokens, lastRefill }>` with the same refill formula. Per-instance only (see [Redis Fallback](#redis-fallback)).
 
 ## Configuration
 
