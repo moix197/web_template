@@ -8,7 +8,7 @@
 
 The `@moix197/rate-limit` package is fully built and `customApiHandler` already wires `rateLimitMiddleware` when `routeConfig.rateLimit` is set. However, zero routes have adopted it — the system is built but silent. This plan activates rate-limiting at scale:
 
-1. A global default policy (fixed-window, 100/min, keyed by IP) is injected automatically for every route, requiring no per-route opt-in.
+1. A global default policy (fixed-window, 400/min, keyed by IP) is injected automatically for every route, requiring no per-route opt-in.
 2. Individual routes override with tighter or looser policies via `routeConfig.rateLimit`.
 3. Routes that must be exempt (health checks, internal tooling) opt out via `rateLimit: false`.
 4. The 15 highest-risk routes get tailored policies — payment, auth, upload, webhook, and AI routes.
@@ -48,7 +48,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Risk:** low
 **Mode:** afk
 **Type:** backend
-**Success criteria:** Calling `import { DEFAULT_RATE_LIMIT_POLICY } from "@moix197/rate-limit/server"` returns the canonical `{ strategy: "fixed-window", limit: 100, windowMs: 60_000, keyBy: ["ip"] }` object. A route file can write `rateLimit: false` directly — no casts — and TypeScript accepts it. The package's Vitest suite passes with no regressions.
+**Success criteria:** Calling `import { DEFAULT_RATE_LIMIT_POLICY } from "@moix197/rate-limit/server"` returns the canonical `{ strategy: "fixed-window", limit: 400, windowMs: 60_000, keyBy: ["ip"] }` object. A route file can write `rateLimit: false` directly — no casts — and TypeScript accepts it. The package's Vitest suite passes with no regressions.
 **Commit message:** `feat(rate-limit,next-server): export DEFAULT_RATE_LIMIT_POLICY, widen RouteConfig.rateLimit to accept false`
 
 **Design decision — `RouteConfig` widening:**
@@ -68,7 +68,7 @@ We own `@moix197/next-server`, so we widen `RouteConfig.rateLimit` from `RateLim
   ```ts
   export const DEFAULT_RATE_LIMIT_POLICY: RateLimitPolicy = {
     strategy: "fixed-window",
-    limit: 100,
+    limit: 400,
     windowMs: 60_000,
     keyBy: ["ip"],
   } as const;
@@ -115,7 +115,7 @@ We own `@moix197/next-server`, so we widen `RouteConfig.rateLimit` from `RateLim
 **Risk:** medium
 **Mode:** afk
 **Type:** backend
-**Success criteria:** Any route using `customApiHandler` without a `routeConfig.rateLimit` field now receives a 429 after 100 requests/min from the same IP (verifiable via unit test with a mock store). A route with `rateLimit: false` (no cast needed — Phase 1 widened the type) receives no rate-limit middleware (verifiable: `rateLimitMiddleware` mock is never called). A route with an explicit policy uses that policy, not the default.
+**Success criteria:** Any route using `customApiHandler` without a `routeConfig.rateLimit` field now receives a 429 after 400 requests/min from the same IP (verifiable via unit test with a mock store). A route with `rateLimit: false` (no cast needed — Phase 1 widened the type) receives no rate-limit middleware (verifiable: `rateLimitMiddleware` mock is never called). A route with an explicit policy uses that policy, not the default.
 **Commit message:** `feat(customApiHandler): inject DEFAULT_RATE_LIMIT_POLICY for all routes; support opt-out via false`
 
 **Logic change to `buildExtraModules`:**
@@ -162,7 +162,7 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 
 - [ ] Automated tests pass: `pnpm test --filter @moix197/rate-limit`
 - [ ] TypeScript build clean: `pnpm build --filter base-app`
-- [ ] Manual smoke: start dev server, hit any un-rate-limited route 101 times in 60s → 429 on the 101st (use `wrk` or a quick shell loop)
+- [ ] Manual smoke: start dev server, hit any un-rate-limited route 401 times in 60s → 429 on the 401st (use `wrk` or a quick shell loop)
 
 **Phase review:**
 
@@ -184,7 +184,7 @@ Testable logic is extracted into a helper function `resolveRateLimitPolicy(route
 **Risk:** medium
 **Mode:** afk
 **Type:** backend
-**Success criteria:** All 12 non-webhook high-risk routes have their tailored `rateLimit` policy set in `routeConfig`. A route with a tighter policy (e.g., auth at 10/min) enforces its own limit, not the default 100/min — observable by hitting it 11 times in 60s and seeing a 429 on the 11th request. TypeScript build is clean across all touched files. No route uses a type cast — `rateLimit: false` or `rateLimit: { ... }` compile without any `as unknown`.
+**Success criteria:** All 12 non-webhook high-risk routes have their tailored `rateLimit` policy set in `routeConfig`. A route with a tighter policy (e.g., auth at 10/min) enforces its own limit, not the default 400/min — observable by hitting it 11 times in 60s and seeing a 429 on the 11th request. TypeScript build is clean across all touched files. No route uses a type cast — `rateLimit: false` or `rateLimit: { ... }` compile without any `as unknown`.
 **Commit message:** `feat(routes): apply tailored rate-limit policies to auth, invite, payment, upload, and IO routes`
 
 **Vertical slice justification:** Each route's policy is independently observable (different limit threshold, different key dimension) and can be smoke-tested in isolation. Splitting by domain would each individually fail the acid test — none delivers a QA-observable outcome on its own since Phase 2 already provides baseline coverage. Merging delivers a single coherent "all high-risk routes hardened" outcome that QA can validate end-to-end.
@@ -331,7 +331,7 @@ No automated tests — justified because: `rateLimitWebhook` behavior is already
 **Steps:**
 
 - [ ] Read `packages/rate-limit/README.md` to understand existing structure
-- [ ] Add "Global Default Policy" section explaining the 100/min fixed-window default and where it is defined
+- [ ] Add "Global Default Policy" section explaining the 400/min fixed-window default and where it is defined
 - [ ] Add "Per-Route Override" section with a code example showing `routeConfig.rateLimit`
 - [ ] Add "Opt-Out" section with the `rateLimit: false` pattern (no cast — `RouteConfig.rateLimit` accepts `false` natively after Phase 1) and a note on when to use it (health checks, internal routes)
 - [ ] Add `resolveRateLimitPolicy` to the API reference table
@@ -385,7 +385,7 @@ No automated tests — justified because: pure documentation change.
 - [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
 - [ ] All tests pass: `pnpm test --filter @moix197/rate-limit`
 - [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually: default route → 429 after 100 req/min; opted-out route → no 429; auth route → 429 after 10 req/min
+- [ ] Feature tested manually: default route → 429 after 400 req/min; opted-out route → no 429; auth route → 429 after 10 req/min
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
@@ -413,7 +413,7 @@ No automated tests — justified because: pure documentation change.
 
 ## Human Summary
 
-**What and why:** The `@moix197/rate-limit` package has been fully built through 7 prior phases but zero routes use it. This plan activates it globally: every route behind `customApiHandler` automatically gets a sensible default (100 req/min by IP), the 15 highest-risk routes get bespoke policies (auth, payments, uploads, webhooks), and any route that should be exempt can opt out with a single `rateLimit: false` flag.
+**What and why:** The `@moix197/rate-limit` package has been fully built through 7 prior phases but zero routes use it. This plan activates it globally: every route behind `customApiHandler` automatically gets a sensible default (400 req/min by IP), the 15 highest-risk routes get bespoke policies (auth, payments, uploads, webhooks), and any route that should be exempt can opt out with a single `rateLimit: false` flag.
 
 **How the phases connect:**
 - Phase 1 lays the foundation: exports the default constant and opt-out type from `@moix197/rate-limit`, and widens `RouteConfig.rateLimit` in `@moix197/next-server` to accept `false | undefined` natively — no casts anywhere.
