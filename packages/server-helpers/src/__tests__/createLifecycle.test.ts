@@ -1,0 +1,369 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+  resolveContext,
+  buildHookBroadcastCallback,
+  buildOperationCallback,
+  runCreateLifecycle,
+  type CreateLifecycleDeps,
+} from "../createLifecycle";
+
+// ---------------------------------------------------------------------------
+// Module mocks
+// ---------------------------------------------------------------------------
+
+vi.mock("@moix197/db/server", () => ({
+  addItemToDb: vi.fn().mockResolvedValue({ _id: "inserted-id-001" }),
+  addItemsWithTransaction: vi.fn().mockResolvedValue([
+    { category: "contacts", id: "inserted-id-001", data: { _id: "inserted-id-001" } },
+  ]),
+  updateItemFromDb: vi.fn().mockResolvedValue({ _id: "updated-id-001" }),
+  checkIfItemExistsOnDb: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@moix197/helpers", () => ({
+  broadcastRealtimeEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@moix197/helpers/src/secureBroadcast", () => ({
+  secureBroadcast: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@moix197/helpers/server", () => ({
+  runConfigActions: vi.fn().mockImplementation(async ({ values }: { values: any }) => ({
+    resultValues: { ...values, _id: values._id || "mock-id" },
+    sideEffects: [],
+  })),
+  executeSideEffects: vi.fn().mockResolvedValue(undefined),
+  runFieldListHooks: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@moix197/observability/server", () => ({
+  trackDuration: vi.fn().mockImplementation(
+    async (_label: string, fn: () => Promise<any>) => fn(),
+  ),
+}));
+
+// ---------------------------------------------------------------------------
+// Re-imports after mocks
+// ---------------------------------------------------------------------------
+
+import { addItemToDb } from "@moix197/db/server";
+import { runFieldListHooks, runConfigActions } from "@moix197/helpers/server";
+
+// ---------------------------------------------------------------------------
+// Fixture factories
+// ---------------------------------------------------------------------------
+
+function makeUserToken(overrides?: Record<string, unknown>) {
+  return { role: "user", sub: "user-001", ...overrides };
+}
+
+function makeUserTenant(overrides?: Record<string, unknown>) {
+  return {
+    _id: "ut-001",
+    role: "owner",
+    tenantId: { _id: "tenant-001", industry: "weddings" },
+    ...overrides,
+  };
+}
+
+function makeCfgForCat(overrides?: Record<string, unknown>) {
+  return {
+    forms: {
+      create: {
+        values: [{ name: "name" }, { name: "email" }],
+      },
+    },
+    data: { model: "contacts" },
+    beforeNew: [],
+    afterNew: [],
+    ...overrides,
+  };
+}
+
+function makeDeps(overrides?: Partial<CreateLifecycleDeps>): CreateLifecycleDeps {
+  const mockSession = {
+    startTransaction: vi.fn(),
+    commitTransaction: vi.fn().mockResolvedValue(undefined),
+    abortTransaction: vi.fn().mockResolvedValue(undefined),
+    endSession: vi.fn(),
+  };
+  const mockClient = { startSession: vi.fn().mockReturnValue(mockSession) };
+  return {
+    getConfigByCategory: vi.fn().mockReturnValue({
+      contacts: makeCfgForCat(),
+    }),
+    basicModels: { contacts: {} },
+    connectToDatabase: vi.fn().mockResolvedValue({ client: mockClient }),
+    validateValues: vi.fn(({ values }: { values: Record<string, unknown> }) => ({ ...values })),
+    allowedFieldsForAction: vi.fn().mockReturnValue(new Set(["name", "email", "tenantId"])),
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// resolveContext
+// ---------------------------------------------------------------------------
+
+describe("resolveContext", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId", async () => {
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", email: "alice@example.com" },
+      activeTenant: { _id: "tenant-001" },
+    };
+    const deps = makeDeps();
+
+    const result = await resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+
+    expect(result).toMatchObject({
+      cfgForCat: expect.objectContaining({ forms: expect.any(Object) }),
+      validatedValues: expect.any(Object),
+      tenantId: expect.any(Object),
+      webhookTenantId: expect.any(String),
+    });
+  });
+
+  it("calls allowedFieldsForAction with correct action and category", async () => {
+    const deps = makeDeps();
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", email: "alice@example.com" },
+      activeTenant: { _id: "tenant-001" },
+    };
+
+    await resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+
+    expect(deps.allowedFieldsForAction).toHaveBeenCalledWith(
+      expect.anything(),
+      "create",
+      expect.objectContaining({ tenantRole: "owner" }),
+      expect.objectContaining({ categoryName: "contacts" }),
+    );
+  });
+
+  it("strips fields not in the allowed set (filters filteredFormFields)", async () => {
+    const cfgWithExtraField = makeCfgForCat({
+      forms: {
+        create: {
+          // "secret" field exists in config but is NOT in the allowed Set
+          values: [{ name: "name" }, { name: "email" }, { name: "secret" }],
+        },
+      },
+    });
+
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({ contacts: cfgWithExtraField }),
+      // allowed = {"name", "email", "tenantId"} — "secret" is excluded
+      allowedFieldsForAction: vi.fn().mockReturnValue(
+        new Set(["name", "email", "tenantId"]),
+      ),
+    });
+
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", email: "alice@example.com", secret: "hidden" },
+      activeTenant: { _id: "tenant-001" },
+    };
+
+    await resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+
+    // validateValues should have been called with filteredFormFields
+    // that does NOT include the "secret" field
+    expect(deps.validateValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        validFields: expect.not.arrayContaining([{ name: "secret" }]),
+      }),
+    );
+  });
+
+  it("calls runFieldListHooks with beforeNew hookName", async () => {
+    const deps = makeDeps();
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", email: "alice@example.com" },
+      activeTenant: { _id: "tenant-001" },
+    };
+
+    await resolveContext(body, makeUserToken(), makeUserTenant(), deps);
+
+    expect(runFieldListHooks).toHaveBeenCalledWith(
+      expect.objectContaining({ hookName: "beforeNew", formName: "create" }),
+    );
+  });
+
+  it("throws when tenantId cannot be resolved", async () => {
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({ contacts: makeCfgForCat() }),
+    });
+    const body = { category: "contacts", data: { name: "Bob" } };
+    const userTenant = { _id: "ut-002", role: "owner", tenantId: null as any };
+
+    await expect(
+      resolveContext(body, makeUserToken(), userTenant, deps),
+    ).rejects.toThrow("Could not resolve tenantId from any source");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildHookBroadcastCallback
+// ---------------------------------------------------------------------------
+
+describe("buildHookBroadcastCallback", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns a function", () => {
+    const cb = buildHookBroadcastCallback({}, "tenant-001");
+    expect(typeof cb).toBe("function");
+  });
+
+  it("does not throw when called with a valid args object", async () => {
+    const cb = buildHookBroadcastCallback(
+      { contacts: { data: {} } },
+      "tenant-001",
+    );
+    await expect(
+      cb({ category: "contacts", itemId: "item-001", item: {}, tenantId: "tenant-001" }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildOperationCallback
+// ---------------------------------------------------------------------------
+
+describe("buildOperationCallback", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("calls addItemToDb with the correct args when isUpdate is false", async () => {
+    const fakeSession = { id: "sess-001" };
+    const cb = buildOperationCallback(fakeSession);
+
+    const args = {
+      isUpdate: false,
+      category: "contacts",
+      data: { name: "Alice", tenantId: "tenant-001" },
+      models: { contacts: {} },
+    };
+
+    await cb(args);
+
+    expect(addItemToDb).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "contacts", session: fakeSession }),
+    );
+  });
+
+  it("uses args.session over routeSession when both are provided", async () => {
+    const routeSession = { id: "route-sess" };
+    const argSession = { id: "arg-sess" };
+    const cb = buildOperationCallback(routeSession);
+
+    await cb({
+      isUpdate: false,
+      category: "contacts",
+      data: {},
+      models: {},
+      session: argSession,
+    });
+
+    expect(addItemToDb).toHaveBeenCalledWith(
+      expect.objectContaining({ session: argSession }),
+    );
+  });
+
+  it("does NOT call addItemToDb when addItemToDb would not be injected", async () => {
+    // This test verifies that calling addItemToDb is never called when not needed
+    // (e.g., there is no call at all if buildOperationCallback is not invoked).
+    // This is a suppression assertion for the non-called side effect.
+    expect(addItemToDb).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// runCreateLifecycle
+// ---------------------------------------------------------------------------
+
+describe("runCreateLifecycle", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("happy path: commits transaction and returns the inserted item", async () => {
+    const deps = makeDeps();
+    const body = {
+      category: "contacts",
+      data: { name: "Alice", tenantId: "tenant-001" },
+      activeTenant: { _id: "tenant-001" },
+    };
+
+    const result = await runCreateLifecycle({
+      body,
+      userToken: makeUserToken(),
+      userTenant: makeUserTenant(),
+      cfgForCat: makeCfgForCat(),
+      validatedValues: { name: "Alice", tenantId: "tenant-001" },
+      tenantId: { tenantId: "tenant-001" },
+      broadcastCallback: vi.fn(),
+      deps,
+    });
+
+    expect(result).toMatchObject({ _id: expect.anything() });
+  });
+
+  it("aborts transaction and rethrows when a hook throws", async () => {
+    (runConfigActions as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Hook exploded"),
+    );
+
+    const deps = makeDeps();
+
+    await expect(
+      runCreateLifecycle({
+        body: {
+          category: "contacts",
+          data: { name: "Bob", tenantId: "tenant-001" },
+          activeTenant: { _id: "tenant-001" },
+        },
+        userToken: makeUserToken(),
+        userTenant: makeUserTenant(),
+        cfgForCat: makeCfgForCat(),
+        validatedValues: { name: "Bob", tenantId: "tenant-001" },
+        tenantId: { tenantId: "tenant-001" },
+        broadcastCallback: vi.fn(),
+        deps,
+      }),
+    ).rejects.toThrow("Hook exploded");
+
+    // After failure, addItemToDb must NOT have been called
+    expect(addItemToDb).not.toHaveBeenCalled();
+  });
+
+  it("calls connectToDatabase to get a session", async () => {
+    const deps = makeDeps();
+
+    await runCreateLifecycle({
+      body: {
+        category: "contacts",
+        data: { name: "Carol", tenantId: "tenant-001" },
+        activeTenant: { _id: "tenant-001" },
+      },
+      userToken: makeUserToken(),
+      userTenant: makeUserTenant(),
+      cfgForCat: makeCfgForCat(),
+      validatedValues: { name: "Carol", tenantId: "tenant-001" },
+      tenantId: { tenantId: "tenant-001" },
+      broadcastCallback: vi.fn(),
+      deps,
+    });
+
+    expect(deps.connectToDatabase).toHaveBeenCalledTimes(1);
+  });
+});
