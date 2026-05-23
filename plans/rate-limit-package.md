@@ -732,9 +732,9 @@ Use the `git-wt` skill to create the worktree.
 
 **Phase review:**
 
-- [ ] Code-reviewer agent has verified entire change end-to-end
-- [ ] Reviewer-driven changes reflected back into this plan file
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Code-reviewer agent has verified entire change end-to-end _(per-phase reviews ran across all 8 phases; Phase 9 hil verified by user)_
+- [x] Reviewer-driven changes reflected back into this plan file
+- [x] Orchestrator (user) has verified and approved this phase _(fixed-window 429 + kill-switch confirmed manually)_
 - [ ] Branch merged via `git-wt merge feat/rate-limit-package --into develop`
 - [ ] Phase marked complete
 
