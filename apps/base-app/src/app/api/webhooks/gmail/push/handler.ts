@@ -1,5 +1,6 @@
 import { OAuth2Client } from "google-auth-library";
 import { decodePubSubPayload, enqueueEmailIngest } from "@moix197/email-integrations/server";
+import { logger, sanitizeObject } from "@moix197/observability/server";
 
 export interface HandleGmailPushDeps {
     getDataFromDb: Function;
@@ -16,7 +17,7 @@ export async function handleGmailPush(
 
     // 1. Verify OIDC token
     if (!authHeader?.startsWith("Bearer ")) {
-        console.warn("[GmailWebhook] Missing or invalid Authorization header");
+        logger.warn("[GmailWebhook] Missing or invalid Authorization header");
         return { status: 200 };
     }
 
@@ -25,7 +26,7 @@ export async function handleGmailPush(
     try {
         await authClient.verifyIdToken({ idToken, audience: pubsubAudience });
     } catch (err) {
-        console.warn("[GmailWebhook] OIDC verification failed:", err);
+        logger.warn("[GmailWebhook] OIDC verification failed", { error: String(err) });
         return { status: 200 };
     }
 
@@ -38,7 +39,7 @@ export async function handleGmailPush(
         emailAddress = message.emailAddress;
         historyId = message.historyId;
     } catch (err) {
-        console.warn("[GmailWebhook] Failed to decode Pub/Sub payload:", err);
+        logger.warn("[GmailWebhook] Failed to decode Pub/Sub payload", { error: String(err) });
         return { status: 200 };
     }
 
@@ -51,7 +52,10 @@ export async function handleGmailPush(
         });
 
         if (!integrations || integrations.length === 0) {
-            console.warn(`[GmailWebhook] No connected integration for ${emailAddress}`);
+            logger.warn(
+                "[GmailWebhook] No connected integration for email address",
+                sanitizeObject({ email: emailAddress }) as Record<string, unknown>,
+            );
             return { status: 200 };
         }
 
@@ -60,7 +64,7 @@ export async function handleGmailPush(
         // 4. Enqueue with jobId deduplication + 2s delay
         await enqueueEmailIngest(integrationId, historyId);
     } catch (err) {
-        console.error("[GmailWebhook] Error enqueuing job:", err);
+        logger.error("[GmailWebhook] Error enqueuing job", { error: String(err) });
         // Always 200 — non-2xx triggers aggressive Pub/Sub retries
     }
 
