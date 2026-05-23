@@ -18,6 +18,7 @@ import {
 import { addItemToDb, getDataFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { basicConfigs } from "@/data/config/configs";
+import { rateLimitMiddleware } from "@moix197/rate-limit/server";
 import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
@@ -169,6 +170,10 @@ function buildExtraModules(routeConfig?: RouteConfig): {
             },
         });
         extraModules.push(observabilityModule);
+    }
+
+    if (routeConfig.rateLimit) {
+        extraModules.push(rateLimitMiddleware);
     }
 
     return { extraModules, augmentedConfig };

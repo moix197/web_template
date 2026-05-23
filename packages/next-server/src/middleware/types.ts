@@ -162,6 +162,29 @@ export interface AuthConfig {
     models?: any;
 }
 
+// ---------------------------------------------------------------------------
+// RateLimitPolicyShape — inlined from @moix197/rate-limit/src/types.ts
+// to avoid a hard runtime dependency while still providing type safety.
+// Keep this in sync with the canonical source in packages/rate-limit/src/types.ts.
+// ---------------------------------------------------------------------------
+
+interface RateLimitPolicyBase {
+    limit: number;
+    windowMs: number;
+    keyBy?: Array<"userTenantId" | "tenantId" | "ip" | "apiKey" | "route" | string>;
+    key?: string;
+    prefix?: string;
+    observe?: boolean;
+}
+
+/** Mirrors `RateLimitPolicy` from `@moix197/rate-limit`. */
+type RateLimitPolicyShape =
+    | (RateLimitPolicyBase & { strategy: "fixed-window" })
+    | (RateLimitPolicyBase & { strategy: "sliding-window" })
+    | (RateLimitPolicyBase & { strategy: "token-bucket"; burst: number; rate: number });
+
+// ---------------------------------------------------------------------------
+
 /**
  * Observability config — imported as a type-only re-export to avoid
  * a runtime dependency from next-server on @moix197/observability.
@@ -190,12 +213,21 @@ export type ObservabilityConfig = {
  * module and supplies its configuration. Omitted keys disable the module
  * entirely for the route.
  *
- * Future modules (rateLimit, usageLimit, audit) attach as
- * additional optional keys on this same shape.
+ * Future modules (usageLimit, audit) attach as additional optional keys
+ * on this same shape.
  */
 export interface RouteConfig {
     auth?: AuthConfig;
-    rateLimit?: unknown;
+    /**
+     * Rate-limit policy for this route. When set, `rateLimitMiddleware`
+     * (from `@moix197/rate-limit`) is appended to the middleware chain by
+     * `customApiHandler`.
+     *
+     * The type is inlined here to keep `@moix197/next-server` free of a
+     * hard dependency on `@moix197/rate-limit`. The canonical source of
+     * truth is `packages/rate-limit/src/types.ts` — keep this in sync.
+     */
+    rateLimit?: RateLimitPolicyShape;
     usageLimit?: unknown;
     audit?: unknown;
     observability?: ObservabilityConfig;
