@@ -1,6 +1,9 @@
 import { Queue, Worker } from "bullmq";
+import { logger } from "@moix197/observability/server";
+import { sanitizeObject } from "@moix197/observability";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
+import { isValidQueueName } from "./queueNames";
 import type {
     QueueConfig,
     QueueRegistry,
@@ -9,7 +12,15 @@ import type {
     QueueMetrics,
     AllQueueMetrics,
     WorkerStatus,
+    SanitizedJobSummary,
 } from "./types";
+
+// Max characters retained for `failedReason` — keeps API responses bounded
+// regardless of upstream stack-trace verbosity.
+const FAILED_REASON_MAX_LEN = 500;
+// Max jobs returned per state by `getJobsByQueue` — prevents accidental
+// dashboard fetches from pulling thousands of records.
+const JOB_LIST_LIMIT = 50;
 
 // ============================================================================
 // Queue Manager Class
@@ -26,7 +37,7 @@ class QueueManagerClass {
      */
     async initialize(customConfig?: Partial<QueueConfig>): Promise<void> {
         if (this.initialized) {
-            console.log("[Queue] Already initialized");
+            logger.info("[Queue] Already initialized");
             return;
         }
 
@@ -37,15 +48,15 @@ class QueueManagerClass {
                 ...customConfig,
             };
 
-            console.log("[Queue] Initializing queue system...");
+            logger.info("[Queue] Initializing queue system...");
 
             // Verify Redis connection is available
             getRedisConnection(this.config.redis);
 
             this.initialized = true;
-            console.log("[Queue] Queue system initialized successfully");
+            logger.info("[Queue] Queue system initialized successfully");
         } catch (error) {
-            console.error("[Queue] Failed to initialize:", error);
+            logger.error("[Queue] Failed to initialize:", { error: String(error) });
             throw error;
         }
     }
@@ -69,7 +80,7 @@ class QueueManagerClass {
         });
 
         if (process.env.NODE_ENV !== "production") {
-            console.log(`[Queue] Registered queue: "${queueName}"`);
+            logger.debug(`[Queue] Registered queue: "${queueName}"`);
         }
     }
 
@@ -94,22 +105,33 @@ class QueueManagerClass {
 
         // Worker event handlers
         this.workers[queueName].on("completed", (job) => {
-            console.log(`[Queue] Job ${job.id} in ${queueName} completed`);
+            const requestId = (job.data as any)?.requestId;
+            logger.info(`[Queue] Job ${job.id} in ${queueName} completed`, {
+                jobId: job.id,
+                queueName,
+                ...(requestId !== undefined ? { requestId } : {}),
+            });
         });
 
         this.workers[queueName].on("failed", (job, err) => {
-            console.error(
-                `[Queue] Job ${job?.id} in ${queueName} failed:`,
-                err.message,
-                `\n  Job data: ${JSON.stringify(job?.data ?? {})}\n  Stack: ${err.stack ?? "no stack"}`,
-            );
+            const requestId = (job?.data as any)?.requestId;
+            logger.error(`[Queue] Job ${job?.id} in ${queueName} failed`, {
+                jobId: job?.id,
+                queueName,
+                errorMessage: err.message,
+                stack: err.stack ?? "no stack",
+                ...(requestId !== undefined ? { requestId } : {}),
+            });
         });
 
         this.workers[queueName].on("error", (err) => {
-            console.error(`[Queue] Worker error in ${queueName}:`, err);
+            logger.error(`[Queue] Worker error in ${queueName}`, {
+                queueName,
+                error: String(err),
+            });
         });
 
-        console.log(`[Queue] Registered worker for: ${queueName}`);
+        logger.info(`[Queue] Registered worker for: ${queueName}`, { queueName });
     }
 
     /**
@@ -135,9 +157,9 @@ class QueueManagerClass {
             };
 
             await queue.add(jobName, data, jobOptions);
-            console.log(`[Queue] Added job ${jobName} to ${queueName}`);
+            logger.info(`[Queue] Added job ${jobName} to ${queueName}`, { jobName, queueName });
         } catch (error) {
-            console.error(`[Queue] Failed to add job to ${queueName}:`, error);
+            logger.error(`[Queue] Failed to add job to ${queueName}`, { jobName, queueName, error: String(error) });
             throw error;
         }
     }
@@ -167,14 +189,9 @@ class QueueManagerClass {
                 removeOnComplete: true, // Clean up completed jobs
                 removeOnFail: { count: 5 }, // Keep last 5 failures for debugging
             });
-            console.log(
-                `[Queue] Added recurring job ${jobName} to ${queueName} (${cronPattern})`
-            );
+            logger.info(`[Queue] Added recurring job ${jobName} to ${queueName}`, { jobName, queueName, cronPattern });
         } catch (error) {
-            console.error(
-                `[Queue] Failed to add recurring job to ${queueName}:`,
-                error
-            );
+            logger.error(`[Queue] Failed to add recurring job to ${queueName}`, { jobName, queueName, error: String(error) });
             throw error;
         }
     }
@@ -201,15 +218,10 @@ class QueueManagerClass {
                 await queue.removeRepeatableByKey(job.key);
             }
 
-            console.log(
-                `[Queue] Removed ${repeatableJobs.length} old repeating jobs from ${queueName}`
-            );
+            logger.info(`[Queue] Removed ${repeatableJobs.length} old repeating jobs from ${queueName}`, { queueName, count: repeatableJobs.length });
             return repeatableJobs.length;
         } catch (error) {
-            console.error(
-                `[Queue] Failed to remove repeating jobs from ${queueName}:`,
-                error
-            );
+            logger.error(`[Queue] Failed to remove repeating jobs from ${queueName}`, { queueName, error: String(error) });
             throw error;
         }
     }
@@ -275,15 +287,140 @@ class QueueManagerClass {
     }
 
     /**
+     * Get the list of queue names this manager has registered (locally created
+     * BullMQ Queue instances). Note this is the in-process registration map,
+     * not the full set of queues that could exist in Redis — admin tooling
+     * should validate caller input against `VALID_QUEUE_NAMES` (see
+     * `queueNames.ts`) instead of relying on this list.
+     */
+    async getQueueNames(): Promise<string[]> {
+        return Object.keys(this.queues);
+    }
+
+    /**
+     * Sum of active jobs across all locally registered queues. Used by the
+     * queue dashboard to render a single live counter.
+     */
+    async getActiveJobCount(): Promise<number> {
+        let total = 0;
+        for (const queue of Object.values(this.queues)) {
+            const counts = await queue.getJobCounts("active");
+            total += counts.active || 0;
+        }
+        return total;
+    }
+
+    /**
+     * Return a sanitized snapshot of recent jobs for a single queue.
+     *
+     * - Caller MUST pre-validate `queueName` against `VALID_QUEUE_NAMES`. This
+     *   method also rejects unknown names defensively so an upstream
+     *   validation bug never reaches Redis with attacker-controlled input.
+     * - Returns up to `JOB_LIST_LIMIT` jobs per state across
+     *   waiting/active/completed/failed/delayed.
+     * - `data` and `returnvalue` are passed through `sanitizeObject` to strip
+     *   PII keys (email, phone, token, etc.) before leaving the server.
+     * - `failedReason` is truncated to `FAILED_REASON_MAX_LEN` characters.
+     */
+    async getJobsByQueue(queueName: string): Promise<SanitizedJobSummary[]> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+
+        const queue = this.queues[queueName];
+        if (!queue) return [];
+
+        const jobs = await queue.getJobs(
+            ["waiting", "active", "completed", "failed", "delayed"],
+            0,
+            JOB_LIST_LIMIT - 1,
+            false,
+        );
+
+        const summaries: SanitizedJobSummary[] = [];
+        for (const job of jobs) {
+            if (!job) continue;
+            const state = await job.getState().catch(() => "unknown");
+            summaries.push({
+                id: String(job.id ?? ""),
+                queueName,
+                name: job.name,
+                state,
+                data: sanitizeObject(job.data),
+                returnValue: sanitizeObject(job.returnvalue),
+                failedReason: job.failedReason
+                    ? String(job.failedReason).slice(0, FAILED_REASON_MAX_LEN)
+                    : undefined,
+                attemptsMade: job.attemptsMade ?? 0,
+                timestamp: job.timestamp ?? 0,
+                processedOn: job.processedOn ?? undefined,
+                finishedOn: job.finishedOn ?? undefined,
+            });
+        }
+        return summaries;
+    }
+
+    /**
+     * Drain all waiting + delayed jobs from a queue. Destructive — caller
+     * MUST authorize and confirm before invoking. Pre-validate `queueName`.
+     */
+    async drainQueue(queueName: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        await queue.drain();
+    }
+
+    /**
+     * Retry a single failed job by id. Pre-validate `queueName`.
+     */
+    async retryJob(queueName: string, jobId: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        if (!jobId) throw new Error("jobId is required");
+
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        const job = await queue.getJob(jobId);
+        if (!job) throw new Error(`Job not found: ${jobId}`);
+        await job.retry();
+    }
+
+    /**
+     * Remove a single job by id. Pre-validate `queueName`.
+     */
+    async removeJob(queueName: string, jobId: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        if (!jobId) throw new Error("jobId is required");
+
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        const job = await queue.getJob(jobId);
+        if (!job) throw new Error(`Job not found: ${jobId}`);
+        await job.remove();
+    }
+
+    /**
      * Gracefully shutdown all queues and workers
      */
     async shutdown(): Promise<void> {
         if (!this.initialized) {
-            console.log("[Queue] Not initialized, nothing to shutdown");
+            logger.info("[Queue] Not initialized, nothing to shutdown");
             return;
         }
 
-        console.log("[Queue] Shutting down queue system...");
+        logger.info("[Queue] Shutting down queue system...");
 
         try {
             // Close all workers first (wait for active jobs to complete)
@@ -291,14 +428,14 @@ class QueueManagerClass {
                 worker.close()
             );
             await Promise.all(workerPromises);
-            console.log("[Queue] All workers closed");
+            logger.info("[Queue] All workers closed");
 
             // Close all queues
             const queuePromises = Object.values(this.queues).map((queue) =>
                 queue.close()
             );
             await Promise.all(queuePromises);
-            console.log("[Queue] All queues closed");
+            logger.info("[Queue] All queues closed");
 
             // Close Redis connection
             await closeRedisConnection();
@@ -309,9 +446,9 @@ class QueueManagerClass {
             this.config = null;
             this.initialized = false;
 
-            console.log("[Queue] Queue system shutdown complete");
+            logger.info("[Queue] Queue system shutdown complete");
         } catch (error) {
-            console.error("[Queue] Error during shutdown:", error);
+            logger.error("[Queue] Error during shutdown", { error: String(error) });
             throw error;
         }
     }

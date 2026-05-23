@@ -2,6 +2,7 @@
 // Provides flexible email sending with auto-strategy selection
 
 import { interpolateString } from "@moix197/helpers";
+import { logger } from "@moix197/observability/server";
 import { processInBatchesWithProgress } from "@moix197/helpers/src/batchProcessing";
 import { getUserEmail } from "@moix197/server-helpers";
 import { queueEmail, queueCustomEmail, queueWorkspaceInviteEmail, queueVerificationEmail } from "./queueAdapter";
@@ -150,8 +151,9 @@ export async function sendEmails(
 	let effectiveStrategy: EmailSendingStrategy = strategy;
 	if (strategy === "auto") {
 		effectiveStrategy = recipients.length <= 3 ? "sequential" : "queue";
-		console.log(
-			`[sendEmails] Auto-selected strategy: ${effectiveStrategy} (${recipients.length} recipients)`
+		logger.debug(
+			`[sendEmails] Auto-selected strategy: ${effectiveStrategy}`,
+			{ effectiveStrategy, recipientCount: recipients.length }
 		);
 	}
 
@@ -246,8 +248,9 @@ async function resolveRecipientEmails(
 		} else {
 			// Assume it's a userTenant ID - resolve to email
 			if (!models) {
-				console.warn(
-					`[sendEmails] Cannot resolve ID "${recipient}" - models not provided`
+				logger.warn(
+					`[sendEmails] Cannot resolve ID - models not provided`,
+					{ recipient: "[REDACTED]" }
 				);
 				resolved.push({ recipient, email: null });
 				continue;
@@ -275,8 +278,9 @@ async function sendSequential(
 		strategyUsed: "sequential",
 	};
 
-	console.log(
-		`[sendEmails] Sending ${recipients.length} emails sequentially...`
+	logger.info(
+		`[sendEmails] Sending ${recipients.length} emails sequentially`,
+		{ recipientCount: recipients.length }
 	);
 
 	for (const { recipient, email } of recipients) {
@@ -295,7 +299,7 @@ async function sendSequential(
 
 			if (sendResult.success) {
 				result.sent++;
-				console.log(`[sendEmails] Sent to ${email}`);
+				logger.info(`[sendEmails] Sent email`, { to: "[REDACTED]" });
 			} else {
 				result.failed++;
 				result.errors.push({
@@ -309,12 +313,13 @@ async function sendSequential(
 				recipient: email,
 				error: error.message || "Unknown error",
 			});
-			console.error(`[sendEmails] Failed to send to ${email}:`, error);
+			logger.error(`[sendEmails] Failed to send email`, { to: "[REDACTED]", error: String(error) });
 		}
 	}
 
-	console.log(
-		`[sendEmails] Sequential complete: ${result.sent} sent, ${result.failed} failed`
+	logger.info(
+		`[sendEmails] Sequential complete`,
+		{ sent: result.sent, failed: result.failed }
 	);
 
 	return result;
@@ -335,8 +340,9 @@ async function sendBatch(
 		strategyUsed: "batch",
 	};
 
-	console.log(
-		`[sendEmails] Sending ${recipients.length} emails in batches of ${batchSize}...`
+	logger.info(
+		`[sendEmails] Sending ${recipients.length} emails in batches`,
+		{ recipientCount: recipients.length, batchSize }
 	);
 
 	// Filter out recipients without emails first
@@ -388,15 +394,17 @@ async function sendBatch(
 			batchSize,
 			onProgress: (current, total) => {
 				const percent = Math.round((current / total) * 100);
-				console.log(
-					`[sendEmails] Batch progress: ${current}/${total} (${percent}%)`
+				logger.debug(
+					`[sendEmails] Batch progress`,
+					{ current, total, percent }
 				);
 			},
 		}
 	);
 
-	console.log(
-		`[sendEmails] Batch complete: ${result.sent} sent, ${result.failed} failed in ${summary.duration}ms`
+	logger.info(
+		`[sendEmails] Batch complete`,
+		{ sent: result.sent, failed: result.failed, durationMs: summary.duration }
 	);
 
 	return result;
@@ -417,8 +425,9 @@ async function sendQueue(
 		strategyUsed: "queue",
 	};
 
-	console.log(
-		`[sendEmails] Queueing ${recipients.length} emails asynchronously...`
+	logger.info(
+		`[sendEmails] Queueing ${recipients.length} emails asynchronously`,
+		{ recipientCount: recipients.length }
 	);
 
 	for (const { recipient, email } of recipients) {
@@ -454,8 +463,9 @@ async function sendQueue(
 		}
 	}
 
-	console.log(
-		`[sendEmails] Queue complete: ${result.queued} queued, ${result.failed} failed`
+	logger.info(
+		`[sendEmails] Queue complete`,
+		{ queued: result.queued, failed: result.failed }
 	);
 
 	return result;

@@ -15,6 +15,7 @@ import type {
     PaypalWebhookHandlerResponse,
 } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { logger, sanitizeWebhookPayload } from "@moix197/observability/server";
 
 async function handlePayPalWebhook(
     req: Request,
@@ -29,7 +30,7 @@ async function handlePayPalWebhook(
         // SECURITY: Verify webhook signature BEFORE processing ANY events
         const webhookId = process.env.PAYPAL_WEBHOOK_ID;
         if (!webhookId) {
-            console.error(
+            logger.error(
                 "SECURITY: PAYPAL_WEBHOOK_ID not configured - rejecting webhook",
             );
             return {
@@ -78,9 +79,9 @@ async function handlePayPalWebhook(
         });
 
         if (!merchantAccounts || merchantAccounts.length === 0) {
-            console.error(
-                "SECURITY: No PayPal merchant account found for tenant:",
-                verificationTenantId,
+            logger.error(
+                "SECURITY: No PayPal merchant account found for tenant",
+                { verificationTenantId },
             );
             return {
                 status: "error",
@@ -111,17 +112,17 @@ async function handlePayPalWebhook(
         );
 
         if (!isValid) {
-            console.error("SECURITY: Invalid webhook signature - rejecting");
+            logger.error("SECURITY: Invalid webhook signature - rejecting");
             return {
                 status: "error",
                 message: "Invalid webhook signature",
             };
         }
 
-        console.log(
-            "✓ Webhook signature verified for tenant:",
+        logger.info("Webhook signature verified", {
             verificationTenantId,
-        );
+            payload: sanitizeWebhookPayload(webhookEvent),
+        });
 
         // Delegate all event branching to the pure handler.
         // The handler is fully testable in isolation — see
@@ -141,7 +142,7 @@ async function handlePayPalWebhook(
             },
         );
     } catch (error) {
-        console.error("Error processing PayPal webhook:", error);
+        logger.error("Error processing PayPal webhook", { error: String(error) });
         return {
             status: "error",
             message: error instanceof Error ? error.message : "Unknown error",

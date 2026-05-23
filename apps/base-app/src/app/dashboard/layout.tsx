@@ -20,6 +20,7 @@ import {
 } from "@moix197/auth";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
+import { FaServer } from "@react-icons/all-files/fa/FaServer";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import {
@@ -248,6 +249,35 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
             icon: FaFileImport,
             categoryKey: "import",
             routeCategory: "import",
+          },
+        ]
+      : []),
+    // System admin sub-block: shown only when the active tenant is the system
+    // tenant (slug matches NEXT_PUBLIC_SYSTEM_TENANT_SLUG) AND the user is an
+    // owner. Phases 3 and 4 of observability-completion.md will extend this
+    // same block with additional entries (queue-history, user-activity).
+    ...(session?.user?.role === "owner" &&
+    process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG &&
+    activeTenant?.slug === process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG
+      ? [
+          // Parent stub — renders the collapsible "System admin" group header.
+          {
+            label: "System admin",
+            menuPosition: 1000,
+            icon: FaServer,
+            categoryKey: "system-admin",
+            routeCategory: "system-admin",
+            navOrder: 1000,
+          },
+          // Child entry under the "System admin" group.
+          {
+            href: `/dashboard/${activeTenant.slug}/queue-management`,
+            label: "Queue management",
+            menuPosition: 1001,
+            icon: FaServer,
+            categoryKey: "queue-management",
+            routeCategory: "queue-management",
+            navParent: "system-admin",
           },
         ]
       : []),

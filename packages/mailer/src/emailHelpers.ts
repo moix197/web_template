@@ -1,4 +1,5 @@
 import { interpolateString } from "@moix197/helpers";
+import { logger } from "@moix197/observability/server";
 import {
 	queueWorkspaceInviteEmail,
 	queueVerificationEmail,
@@ -95,7 +96,7 @@ export async function sendEmailFromHook(
 			return result;
 		}
 	} catch (error: any) {
-		console.error("[sendEmailFromHook] Error sending email:", error);
+		logger.error("[sendEmailFromHook] Error sending email", { error: String(error) });
 		return {
 			success: false,
 			error: error.message || "Unknown error",

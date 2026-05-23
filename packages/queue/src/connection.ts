@@ -1,19 +1,33 @@
 import Redis from "ioredis";
 import type { RedisOptions } from "ioredis";
+import { logger } from "@moix197/observability/server";
 
 // ============================================================================
 // Redis Connection Singleton
 // ============================================================================
+// Stored on globalThis so Next.js API routes and instrumentation share the
+// same connection across webpack bundle contexts (same pattern as QueueManager).
 
-let redisConnection: Redis | null = null;
-let isShuttingDown = false;
+const globalForRedis = global as typeof globalThis & {
+    __redisConnection?: Redis | null;
+    __redisShuttingDown?: boolean;
+};
+
+let redisConnection: Redis | null = globalForRedis.__redisConnection ?? null;
+let isShuttingDown = globalForRedis.__redisShuttingDown ?? false;
 
 /**
  * Get or create Redis connection (singleton pattern)
  */
 export const getRedisConnection = (options?: RedisOptions): Redis => {
-    if (redisConnection && redisConnection.status === "ready") {
-        return redisConnection;
+    redisConnection = globalForRedis.__redisConnection ?? null;
+    isShuttingDown = globalForRedis.__redisShuttingDown ?? false;
+
+    if (redisConnection) {
+        const status = redisConnection.status;
+        if (status !== "end" && status !== "close") {
+            return redisConnection;
+        }
     }
 
     if (isShuttingDown) {
@@ -22,37 +36,36 @@ export const getRedisConnection = (options?: RedisOptions): Redis => {
         );
     }
 
-    // Create new connection
     redisConnection = new Redis({
         ...options,
         maxRetriesPerRequest: null, // Required for BullMQ
         enableReadyCheck: false,
         retryStrategy(times: number) {
             const delay = Math.min(times * 50, 2000);
-            console.log(`[Queue] Redis reconnecting in ${delay}ms (attempt ${times})`);
+            logger.info(`[Queue] Redis reconnecting`, { delay, attempt: times });
             return delay;
         },
     });
+    globalForRedis.__redisConnection = redisConnection;
 
-    // Connection event handlers
     redisConnection.on("connect", () => {
-        console.log("[Queue] Redis connection established");
+        logger.info("[Queue] Redis connection established");
     });
 
     redisConnection.on("ready", () => {
-        console.log("[Queue] Redis connection ready");
+        logger.info("[Queue] Redis connection ready");
     });
 
     redisConnection.on("error", (err) => {
-        console.error("[Queue] Redis connection error:", err.message);
+        logger.error("[Queue] Redis connection error", { error: err.message });
     });
 
     redisConnection.on("close", () => {
-        console.log("[Queue] Redis connection closed");
+        logger.info("[Queue] Redis connection closed");
     });
 
     redisConnection.on("reconnecting", () => {
-        console.log("[Queue] Redis reconnecting...");
+        logger.info("[Queue] Redis reconnecting...");
     });
 
     return redisConnection;
@@ -62,27 +75,32 @@ export const getRedisConnection = (options?: RedisOptions): Redis => {
  * Close Redis connection gracefully
  */
 export const closeRedisConnection = async (): Promise<void> => {
+    redisConnection = globalForRedis.__redisConnection ?? null;
+
     if (!redisConnection) {
-        console.log("[Queue] No Redis connection to close");
+        logger.info("[Queue] No Redis connection to close");
         return;
     }
 
     isShuttingDown = true;
+    globalForRedis.__redisShuttingDown = true;
 
     try {
-        console.log("[Queue] Closing Redis connection...");
+        logger.info("[Queue] Closing Redis connection...");
         await redisConnection.quit();
         redisConnection = null;
-        console.log("[Queue] Redis connection closed successfully");
+        globalForRedis.__redisConnection = null;
+        logger.info("[Queue] Redis connection closed successfully");
     } catch (error) {
-        console.error("[Queue] Error closing Redis connection:", error);
-        // Force disconnect if quit fails
+        logger.error("[Queue] Error closing Redis connection", { error: String(error) });
         if (redisConnection) {
             redisConnection.disconnect();
             redisConnection = null;
+            globalForRedis.__redisConnection = null;
         }
     } finally {
         isShuttingDown = false;
+        globalForRedis.__redisShuttingDown = false;
     }
 };
 
@@ -90,6 +108,7 @@ export const closeRedisConnection = async (): Promise<void> => {
  * Get current connection status
  */
 export const getConnectionStatus = (): string => {
+    redisConnection = globalForRedis.__redisConnection ?? null;
     if (!redisConnection) {
         return "disconnected";
     }
@@ -100,6 +119,7 @@ export const getConnectionStatus = (): string => {
  * Check if Redis connection is healthy
  */
 export const isRedisHealthy = async (): Promise<boolean> => {
+    redisConnection = globalForRedis.__redisConnection ?? null;
     if (!redisConnection || redisConnection.status !== "ready") {
         return false;
     }
@@ -108,7 +128,7 @@ export const isRedisHealthy = async (): Promise<boolean> => {
         await redisConnection.ping();
         return true;
     } catch (error) {
-        console.error("[Queue] Redis health check failed:", error);
+        logger.error("[Queue] Redis health check failed", { error: String(error) });
         return false;
     }
 };
