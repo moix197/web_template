@@ -10,6 +10,7 @@ const userActivity = {
         hideFromNav: false,
         navParent: "system-admin",
     },
+    preventNewItemFromCategoryPage: true,
     dataSource: {
         getAll: "/api/admin/user-activity",
     },
