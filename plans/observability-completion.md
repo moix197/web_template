@@ -183,6 +183,8 @@ No automated tests — justified because: `apps/base-app` has no test harness (p
 **Success criteria:** A `queueJobHistory` record is created for every terminal job state (`completed`, `failed`, `throttled`). Records have a 14-day TTL index. The write path goes through the circuit breaker and is fire-and-forget (QueueManager job execution is never blocked). A `requestId` sparse index exists on the collection. Errors in the write path are logged but do not propagate. Admin historical view renders via `useDashboardData`. `queueJobHistory:*` is already in RBAC from Phase 2.
 **Commit message:** `feat(observability): add queueJobHistory config, model, TTL index, and QueueManager write path`
 
+**Dependencies:** Requires `plans/system-owner-admin-routes.md` to land first (provides the `[tenantSlug]/...` system-admin routing convention and the `NEXT_PUBLIC_SYSTEM_TENANT_SLUG` env var).
+
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
@@ -195,7 +197,7 @@ No automated tests — justified because: `apps/base-app` has no test harness (p
 | modify | `packages/queue/src/QueueManager.ts` | `initialize()` signature extended to accept `models` parameter (the registered models map from `@moix197/db`). Worker event handlers for `completed`, `failed`, `error` call new private `_writeJobHistory(jobData, event)` method. |
 | create | `packages/queue/src/writeJobHistory.ts` | Private helper. Captures `requestId = tryGetRequestContext()?.requestId` (from `@moix197/next-server`) SYNCHRONOUSLY before any await. Queue workers run outside a request scope, so `tryGetRequestContext()` will return `undefined` for most calls — that is correct behavior (records are written with no `requestId`, which is why the index is sparse). When a queue job is enqueued while inside a request scope (future enhancement: thread `requestId` into `BaseJobData` and re-enter the scope inside the worker), the captured `requestId` correlates the history record back to the originating API request. Sanitizes `job.data` via `sanitizeObject`. Sanitizes `job.returnvalue` via `sanitizeObject`. Truncates `error` message to 500 chars. Calls `circuitBreaker.execute(() => addItemToDb(...))` with the models injected at initialize time. The entire function is wrapped in a try/catch that logs warn on failure — never throws. Idempotency guard: check for existing record with same `jobId` before insert (use `getDataFromDb` with `{ jobId, status }` filter). |
 | create | `apps/base-app/src/app/api/admin/queue-history/route.ts` | System-owner auth. Returns paginated `queueJobHistory` records via `getDataFromDb`. Filter by `tenantId`, optional `queueName`, `status`, date range. |
-| create | `apps/base-app/src/app/dashboard/queue-history/page.tsx` | Thin page. Uses `useDashboardData("queueJobHistory", setHistory)` for system-level admin view. |
+| create | `apps/base-app/src/app/dashboard/[tenantSlug]/queue-history/page.tsx` | Thin page. Uses `useDashboardData("queueJobHistory", setHistory)` for system-level admin view. Add nav entry to the "System admin" sub-block introduced by `plans/system-owner-admin-routes.md` (extend, do not duplicate the block). |
 
 **Steps:**
 
@@ -256,6 +258,8 @@ No automated tests — justified because: `apps/base-app` has no test harness (p
 **Success criteria:** `userActivity` records are written for every API request that opts into observability via `routeConfig.observability` on `customApiHandler` (fire-and-forget, circuit-breaker-guarded). The `observability` module is implemented as a `MiddlewareModule<ObservabilityConfig>` with `after` and `error` hooks that fire after the route handler completes. Admin view renders via `useDashboardData`. Routes WITHOUT `routeConfig.observability` produce no records — opt-in invariant holds. `userActivity:*` is already in RBAC from Phase 2. `RouteConfig.observability?: unknown` is narrowed to `observability?: ObservabilityConfig`.
 **Commit message:** `feat(observability): add userActivity config, observability MiddlewareModule, and server-side opt-in on write routes`
 
+**Dependencies:** Requires `plans/system-owner-admin-routes.md` to land first (provides the `[tenantSlug]/...` system-admin routing convention and the `NEXT_PUBLIC_SYSTEM_TENANT_SLUG` env var).
+
 **`ObservabilityConfig` shape** (defined in `packages/observability/src/middleware/types.ts`):
 ```ts
 type ObservabilityConfig = {
@@ -282,7 +286,7 @@ type ObservabilityConfig = {
 | modify | `packages/next-server/src/middleware/types.ts` | Narrow `observability?: unknown` to `observability?: ObservabilityConfig` (import type from `@moix197/observability`). |
 | modify | `apps/base-app/src/lib/customApiHandler.ts` | Extend `buildExtraModules` to append `observabilityMiddleware` when `routeConfig?.observability` is present (mirrors the existing `authMiddleware` wiring pattern). No new public signature — the route's `observability` config is read off `routeConfig` and forwarded as the module's `cfg`. |
 | modify | write routes: `/create`, `/update`, `/delete`, `/bulkUpdate` route files | Add `observability: { category, action }` to each route's `routeConfig`. Start with these high-signal write routes — read routes remain off observability for now to avoid record volume. |
-| create | `apps/base-app/src/app/dashboard/user-activity/page.tsx` | Thin page. Uses `useDashboardData("userActivity", setActivity)` for system admin view. |
+| create | `apps/base-app/src/app/dashboard/[tenantSlug]/user-activity/page.tsx` | Thin page. Uses `useDashboardData("userActivity", setActivity)` for system admin view. Add nav entry to the "System admin" sub-block introduced by `plans/system-owner-admin-routes.md` (extend, do not duplicate the block). |
 | create | `apps/base-app/src/app/api/admin/user-activity/route.ts` | System-owner auth via `routeConfig.auth` (`systemRoles: ["owner"]`, `requiredPermissions: ["userActivity:read"]`). Returns paginated `userActivity` records via `getDataFromDb`. Filters: `tenantId`, `category`, `action`, `source`, date range. |
 
 **Steps:**
