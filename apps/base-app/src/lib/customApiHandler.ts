@@ -11,7 +11,7 @@ import type {
     RouteConfig,
 } from "@moix197/next-server";
 import { authMiddleware } from "@moix197/web_auth";
-import { rateLimitMiddleware } from "@moix197/rate-limit/server";
+import { rateLimitMiddleware, resolveRateLimitPolicy } from "@moix197/rate-limit/server";
 import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
@@ -131,19 +131,43 @@ function withAuthDefaults(auth: AuthConfig): AuthConfig {
  * (`requestId`, `bodyParse`) inside `composeMiddleware`, in canonical
  * order: auth → rateLimit → usageLimit → audit → observability.
  *
- * Future phases (rate limiting, observability, etc.) extend this
- * function with additional `if (routeConfig.X)` blocks — each registers
- * its module and merges any app-layer defaults its module needs.
+ * Future phases (observability, etc.) extend this function with
+ * additional `if (routeConfig.X)` blocks — each registers its module
+ * and merges any app-layer defaults its module needs.
+ *
+ * Rate-limit policy resolution (via `resolveRateLimitPolicy`):
+ *   - `rateLimit: false`             → opt-out; middleware is NOT registered
+ *   - `rateLimit: <RateLimitPolicy>` → explicit policy used as-is
+ *   - `rateLimit` absent / `undefined` → DEFAULT_RATE_LIMIT_POLICY injected
+ *   - `routeConfig` absent entirely   → default policy applied via a minimal
+ *                                       augmentedConfig (fail-open: memory store
+ *                                       fallback + kill switch remain operative)
+ *
+ * NOTE: There is currently no route that should skip ALL middleware — the
+ * early-return for `!routeConfig` was previously a no-op escape hatch. It
+ * is retained as a comment-only preservation note. If a future route must
+ * skip every module (e.g. a strict health-check endpoint), add `rateLimit:
+ * false` to its `routeConfig` and extend this comment accordingly.
  */
 function buildExtraModules(routeConfig?: RouteConfig): {
     extraModules: MiddlewareModule<any>[];
     augmentedConfig: RouteConfig | undefined;
 } {
+    const extraModules: MiddlewareModule<any>[] = [];
+
+    // When routeConfig is absent entirely, construct a minimal config so
+    // rateLimitMiddleware has a policy to read. All other modules are skipped
+    // because there is no auth/usageLimit/etc config to apply.
     if (!routeConfig) {
-        return { extraModules: [], augmentedConfig: routeConfig };
+        const resolved = resolveRateLimitPolicy(undefined);
+        const augmentedConfig: RouteConfig = {};
+        if (resolved !== false) {
+            augmentedConfig.rateLimit = resolved;
+            extraModules.push(rateLimitMiddleware);
+        }
+        return { extraModules, augmentedConfig };
     }
 
-    const extraModules: MiddlewareModule<any>[] = [];
     const augmentedConfig: RouteConfig = { ...routeConfig };
 
     if (routeConfig.auth) {
@@ -151,7 +175,9 @@ function buildExtraModules(routeConfig?: RouteConfig): {
         extraModules.push(authMiddleware);
     }
 
-    if (routeConfig.rateLimit) {
+    const resolved = resolveRateLimitPolicy(routeConfig.rateLimit);
+    if (resolved !== false) {
+        augmentedConfig.rateLimit = resolved;
         extraModules.push(rateLimitMiddleware);
     }
 
