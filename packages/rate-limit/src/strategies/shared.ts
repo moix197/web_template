@@ -46,6 +46,6 @@ export function buildTokenResult(
     return { count: burst + 1, resetAt: now + Math.ceil((1 / rate) * 1000) };
   }
   const count = burst - tokensAfter;
-  const msUntilFull = tokensAfter >= burst ? 0 : Math.ceil((burst - tokensAfter) / rate * 1000);
+  const msUntilFull = Math.ceil((burst - tokensAfter) / rate * 1000);
   return { count, resetAt: now + msUntilFull };
 }

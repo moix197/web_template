@@ -60,8 +60,8 @@ export async function tokenBucketStrategy(
     );
     const parsed = parseEvalResult(raw);
     if (!parsed) throw new Error("Unexpected EVAL result");
-    // parsed.count: 1 = allowed, 0 = denied; parsed.expiresAt = tokensAfterDecision
-    return buildTokenResult(parsed.count === 1, parsed.expiresAt, burst, rate, now);
+    const { count: allowedFlag, expiresAt: tokensAfter } = parsed;
+    return buildTokenResult(allowedFlag === 1, tokensAfter, burst, rate, now);
   } catch {
     // Memory fallback (fail-open)
     const bucket = memoryBuckets.get(key) ?? { tokens: burst, lastRefill: now };
