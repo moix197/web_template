@@ -1,0 +1,374 @@
+/**
+ * Create lifecycle helpers extracted from apps/base-app/src/app/api/create/route.ts.
+ *
+ * These functions are server-only. They depend on MongoDB sessions, DB operations,
+ * lifecycle hook execution, and realtime broadcast. Never import in client code.
+ *
+ * App-level dependencies (configs, models, DB connection, validation, RBAC guard)
+ * are injected via `deps` so this package stays free of `@/` path aliases and
+ * any packages that cannot be resolved from the package test environment
+ * (e.g. @moix197/validation, @moix197/web_auth — both lack proper exports fields).
+ */
+
+import {
+  addItemToDb,
+  addItemsWithTransaction,
+  updateItemFromDb,
+  checkIfItemExistsOnDb,
+} from "@moix197/db/server";
+import { broadcastRealtimeEvent } from "@moix197/helpers";
+import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import {
+  runConfigActions,
+  executeSideEffects,
+  runFieldListHooks,
+} from "@moix197/helpers/server";
+import { ObjectId } from "mongodb";
+import { resolveTenantId, buildUserContext } from "./routeHelpers";
+import { trackDuration } from "@moix197/observability/server";
+
+// ---------------------------------------------------------------------------
+// Injected dependency types
+// ---------------------------------------------------------------------------
+
+export interface CreateLifecycleDeps {
+  /** `getConfigByCategory` from `@/data/config/configs` */
+  getConfigByCategory: (industry: string | null) => Record<string, any>;
+  /** `basicModels` from `@/data/models/models` */
+  basicModels: Record<string, any>;
+  /** `connectToDatabase` from `@moix197/db/server` — returns `{ client }` */
+  connectToDatabase: () => Promise<{ client: any }>;
+  /**
+   * `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation`.
+   * Injected so this package avoids a direct import of that package, which lacks
+   * the `exports` field required for Vite/Vitest module resolution.
+   */
+  validateValues: (args: {
+    configs: Record<string, any>;
+    category: string;
+    values: Record<string, unknown>;
+    validFields: any[];
+  }) => Record<string, unknown>;
+  /**
+   * `allowedFieldsForAction` from `@moix197/web_auth/src/server/guard`.
+   * Injected for the same reason as `validateValues`.
+   */
+  allowedFieldsForAction: (
+    cfgForCat: any,
+    action: string,
+    roles: { tenantRole?: string; systemRole?: string },
+    context: {
+      categoryName: string;
+      industry?: string;
+      tenantRoleKey?: string;
+      parentCategory?: string;
+    },
+  ) => Set<string>;
+}
+
+// ---------------------------------------------------------------------------
+// Shared request body shape used by single-create and bulk-create routes
+// ---------------------------------------------------------------------------
+
+export interface CreateRequestBodyBase {
+  category: string;
+  data: Record<string, unknown>;
+  activeTenant?: { _id?: string };
+}
+
+// ---------------------------------------------------------------------------
+// resolveContext
+// ---------------------------------------------------------------------------
+
+/**
+ * Validates field permissions via RBAC, strips disallowed fields, runs
+ * `beforeNew` field-list hooks, and returns the resolved context needed
+ * by `runCreateLifecycle`.
+ *
+ * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports
+ * and the two packages that cannot be resolved in the package test env.
+ */
+export async function resolveContext(
+  body: CreateRequestBodyBase,
+  userToken: any,
+  userTenant: any,
+  deps: CreateLifecycleDeps,
+) {
+  const { getConfigByCategory, validateValues, allowedFieldsForAction } = deps;
+
+  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
+  const tenantIdObj: { tenantId?: string } = activeTenantId
+    ? { tenantId: activeTenantId as string }
+    : {};
+
+  const activeTenantConfigs = getConfigByCategory(
+    userTenant?.tenantId?.industry || null,
+  );
+  const cfgForCat = activeTenantConfigs[body.category];
+
+  const tenantId =
+    body.category !== "tenants" && body.category !== "usertenants"
+      ? tenantIdObj
+      : {};
+
+  const parentCategory = body.data?.scope as string | undefined;
+  const allowed = allowedFieldsForAction(
+    cfgForCat,
+    "create",
+    {
+      tenantRole: userTenant?.role,
+      systemRole: userToken?.role,
+    },
+    {
+      categoryName: body.category,
+      industry: userTenant?.tenantId?.industry,
+      tenantRoleKey: userTenant?.role,
+      parentCategory,
+    },
+  );
+
+  const allFormFields = cfgForCat?.forms?.["create"]?.values ?? [];
+  const filteredFormFields = allFormFields.filter((f: any) =>
+    allowed.has(f.name),
+  );
+
+  const validatedValues = validateValues({
+    configs: activeTenantConfigs,
+    category: body.category,
+    values: body.data,
+    validFields: filteredFormFields,
+  });
+
+  await runFieldListHooks({
+    values: validatedValues,
+    cfgForCat,
+    formName: "create",
+    hookName: "beforeNew",
+    tenantId: tenantIdObj?.tenantId || userTenant?.tenantId?._id,
+    getCb: checkIfItemExistsOnDb as any,
+    models: deps.basicModels,
+  });
+
+  const webhookTenantId = resolveTenantId(
+    body.activeTenant,
+    userTenant,
+    tenantIdObj.tenantId,
+  );
+
+  return {
+    activeTenantConfigs,
+    cfgForCat,
+    validatedValues,
+    tenantId,
+    webhookTenantId,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// buildHookBroadcastCallback
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns a callback used by `runConfigActions` to emit realtime events
+ * for items created as side-effects of lifecycle hooks (e.g. a `newItem`
+ * hook that creates a related record).
+ *
+ * Extracted verbatim from `create/route.ts`.
+ */
+export function buildHookBroadcastCallback(
+  activeTenantConfigs: any,
+  webhookTenantId: string,
+) {
+  return async (args: {
+    category: string;
+    itemId: string;
+    item: any;
+    tenantId: string;
+  }) => {
+    const hookCategoryConfig = activeTenantConfigs[args.category];
+    const scopeField = hookCategoryConfig?.data?.scopeField;
+    if (scopeField && args.item?.[scopeField]) {
+      await broadcastRealtimeEvent({
+        event: "category:itemCreated",
+        category: args.category,
+        itemId: args.itemId,
+        item: args.item,
+        tenantId: args.tenantId || webhookTenantId || "",
+        targetUserTenantId: args.item[scopeField],
+      });
+    } else {
+      await secureBroadcast({
+        event: "category:itemCreated",
+        category: args.category,
+        itemId: args.itemId,
+        tenantId: args.tenantId || webhookTenantId || "",
+      });
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// buildOperationCallback
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the `cb` passed to `runConfigActions`. Dispatches to
+ * `addItemToDb` or `updateItemFromDb` based on `args.isUpdate`.
+ *
+ * Accepts an optional MongoDB session so all writes inside a lifecycle
+ * run within the same transaction.
+ *
+ * Extracted verbatim from `create/route.ts`.
+ */
+export function buildOperationCallback(routeSession?: any) {
+  return async (args: any) => {
+    const session = args.session ?? routeSession;
+    if (args.isUpdate) {
+      const { category, data, models, filter } = args;
+      const modelKey = args.modelKey || category;
+      const itemId = filter._id;
+      return await updateItemFromDb({
+        id: itemId.toString(),
+        category,
+        data,
+        models,
+        modelKey,
+        session,
+      });
+    } else {
+      return await addItemToDb({ ...args, session });
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// runCreateLifecycle
+// ---------------------------------------------------------------------------
+
+export interface RunCreateLifecycleParams {
+  body: CreateRequestBodyBase;
+  userToken: any;
+  userTenant: any;
+  cfgForCat: any;
+  validatedValues: any;
+  tenantId: any;
+  broadcastCallback: any;
+  deps: CreateLifecycleDeps;
+}
+
+/**
+ * Runs the full create lifecycle for a single item:
+ *   1. `beforeNew` hooks (read-only: validation + value enrichment)
+ *   2. `afterNew` hooks (write: main insert + related items)
+ *   3. Transaction commit
+ *   4. Post-commit side-effects (emails, broadcasts, notifications)
+ *
+ * Returns the inserted document.
+ *
+ * Extracted verbatim from `create/route.ts`; DI replaces `@/` imports.
+ */
+export async function runCreateLifecycle({
+  body,
+  userToken,
+  userTenant,
+  cfgForCat,
+  validatedValues,
+  tenantId,
+  broadcastCallback,
+  deps,
+}: RunCreateLifecycleParams) {
+  const { getConfigByCategory, basicModels, connectToDatabase } = deps;
+
+  const userContext = buildUserContext(userToken, userTenant);
+  const getConfigByCategoryCb = (category: string, industry?: string) => {
+    const configs = getConfigByCategory(
+      industry || userTenant?.tenantId?.industry,
+    );
+    return configs[category];
+  };
+
+  // Create a single session for the entire lifecycle (atomic transaction)
+  const { client } = (await connectToDatabase()) as any;
+  const session = client.startSession();
+
+  try {
+    session.startTransaction({
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
+
+    const beforeNewResult = await trackDuration(
+      "runConfigActions:beforeNew",
+      () =>
+        runConfigActions({
+          config: cfgForCat?.beforeNew,
+          values: { ...validatedValues, ...tenantId },
+          user: userContext,
+          getCb: checkIfItemExistsOnDb as any,
+          models: basicModels,
+          broadcastCb: broadcastCallback,
+          getConfigByCategoryCb,
+          // No session — beforeNew is read-only (validation + value enrichment)
+        }),
+      { meta: { category: body.category, hookType: "beforeNew" } },
+    );
+    const finalValues = beforeNewResult.resultValues;
+    const beforeNewSideEffects = beforeNewResult.sideEffects;
+
+    const modelKey = cfgForCat?.data?.model;
+    const preGeneratedId = new ObjectId();
+    const finalValuesWithId = { ...finalValues, _id: preGeneratedId };
+    const operationCallback = buildOperationCallback(session);
+
+    const afterNewResult = await trackDuration(
+      "runConfigActions:afterNew",
+      () =>
+        runConfigActions({
+          config: cfgForCat?.afterNew,
+          values: finalValuesWithId,
+          user: userContext,
+          cb: operationCallback,
+          transactionCb: (operations: any, sess?: any) =>
+            addItemsWithTransaction({
+              operations,
+              models: basicModels,
+              session: sess ?? session,
+            }),
+          getCb: checkIfItemExistsOnDb as any,
+          models: basicModels,
+          mainOperation: {
+            type: "insert",
+            category: body.category,
+            data: finalValuesWithId,
+            modelKey,
+          },
+          broadcastCb: broadcastCallback,
+          getConfigByCategoryCb,
+          session,
+        }),
+      { meta: { category: body.category, hookType: "afterNew" } },
+    );
+    const insertedItem = afterNewResult.resultValues;
+    const afterNewSideEffects = afterNewResult.sideEffects;
+
+    await session.commitTransaction();
+
+    // Side-effects execute AFTER commit (broadcasts, emails, jobs)
+    const allSideEffects = [...beforeNewSideEffects, ...afterNewSideEffects];
+    if (allSideEffects.length > 0) {
+      await executeSideEffects(allSideEffects, {
+        itemData: insertedItem,
+        user: userContext,
+        models: basicModels,
+        broadcastCb: broadcastCallback,
+      });
+    }
+
+    return insertedItem;
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
+}

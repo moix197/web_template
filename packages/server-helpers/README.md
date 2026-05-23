@@ -314,6 +314,79 @@ No heuristic: returns `{ detached: false, reason: "no-reference" }` with no DB c
 
 ---
 
+### `src/createLifecycle.ts` — Create Lifecycle Helpers
+
+Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions are the reusable building blocks of the single-item and bulk-item create flows. App-level dependencies (configs, models, DB connection, validation, RBAC guard) are injected via a `CreateLifecycleDeps` object so the package remains free of `@/` path aliases.
+
+#### `CreateLifecycleDeps` (injected dependency interface)
+
+| Field | Type | Source in app |
+|---|---|---|
+| `getConfigByCategory` | `(industry) => configs` | `@/data/config/configs` |
+| `basicModels` | `Record<string, any>` | `@/data/models/models` |
+| `connectToDatabase` | `() => Promise<{ client }>` | `@moix197/db/server` |
+| `validateValues` | `(args) => validatedValues` | `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/validation` |
+| `allowedFieldsForAction` | `(cfg, action, roles, ctx) => Set<string>` | `@moix197/web_auth/src/server/guard` |
+
+#### Exported Functions
+
+| Function | Purpose |
+|---|---|
+| `resolveContext(body, userToken, userTenant, deps)` | Applies RBAC field filtering, strips disallowed fields via `allowedFieldsForAction`, runs `validateValues`, executes `beforeNew` field-list hooks, and resolves `webhookTenantId`. Returns `{ activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId }`. |
+| `buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId)` | Returns a callback passed to `runConfigActions` for broadcasting realtime events triggered by lifecycle hook side-effects (e.g. `newItem` hooks). Uses `broadcastRealtimeEvent` when `scopeField` is set, `secureBroadcast` otherwise. |
+| `buildOperationCallback(routeSession?)` | Returns the `cb` passed to `runConfigActions`. Dispatches to `addItemToDb` (insert) or `updateItemFromDb` (update) based on `args.isUpdate`. Accepts an optional MongoDB session for transaction threading. |
+| `runCreateLifecycle(params)` | Runs the full create lifecycle: `beforeNew` hooks → pre-generate `ObjectId` → `afterNew` hooks (with main insert via `addItemsWithTransaction`) → `commitTransaction` → `executeSideEffects`. Returns the inserted document. Aborts transaction and rethrows on any error. |
+
+#### `RunCreateLifecycleParams`
+
+```typescript
+{
+  body: CreateRequestBodyBase;   // { category, data, activeTenant? }
+  userToken: any;
+  userTenant: any;
+  cfgForCat: any;                // from activeTenantConfigs[body.category]
+  validatedValues: any;          // from resolveContext or caller
+  tenantId: any;                 // { tenantId: string } or {}
+  broadcastCallback: any;        // from buildHookBroadcastCallback
+  deps: CreateLifecycleDeps;
+}
+```
+
+#### Usage example (single-item create route)
+
+```typescript
+import {
+  resolveContext,
+  buildHookBroadcastCallback,
+  runCreateLifecycle,
+  type CreateLifecycleDeps,
+} from "@moix197/server-helpers";
+import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { basicModels } from "@/data/models/models";
+import { connectToDatabase } from "@moix197/db/server";
+import { getConfigByCategory } from "@/data/config/configs";
+
+const deps: CreateLifecycleDeps = {
+  getConfigByCategory,
+  basicModels,
+  connectToDatabase,
+  validateValues: validateValuesFromDataModelAndReturnOnlyValidOnes,
+  allowedFieldsForAction,
+};
+
+const { activeTenantConfigs, cfgForCat, validatedValues, tenantId, webhookTenantId } =
+  await resolveContext(body, userToken, userTenant, deps);
+
+const broadcastCallback = buildHookBroadcastCallback(activeTenantConfigs, webhookTenantId);
+
+const insertedItem = await runCreateLifecycle({
+  body, userToken, userTenant, cfgForCat, validatedValues, tenantId, broadcastCallback, deps,
+});
+```
+
+---
+
 ### `src/routeHelpers.ts` — Route Utilities
 
 | Function | Purpose |
