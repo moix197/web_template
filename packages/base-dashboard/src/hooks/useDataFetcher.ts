@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { getCall } from "@moix197/base-ui";
 import type {
+    DataSourceMap,
     FetchResult,
     ParentContext,
 } from "../types/dashboard.types";
@@ -66,6 +67,7 @@ export function useDataFetcher(
         getFilteredData,
         hasFilteredData,
         putItems,
+        configObject,
     } = cacheManager;
 
     const {
@@ -132,6 +134,7 @@ export function useDataFetcher(
                 getFilteredData,
             });
             if (cached) return cached;
+            const dataSourceUrl = getDataSourceUrl(configObject, category, "getAll");
             return deduplicateOrRun(key, () =>
                 runGetAllFetch(
                     {
@@ -141,6 +144,7 @@ export function useDataFetcher(
                         hasAnyParams,
                         parentContext,
                         activeTenantId,
+                        dataSourceUrl,
                     },
                     {
                         setCategoryData,
@@ -164,6 +168,7 @@ export function useDataFetcher(
             setCategoryData,
             setFilteredData,
             putItems,
+            configObject,
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
@@ -219,6 +224,26 @@ export function useDataFetcher(
     }, [preloadSystemCategories, getSystemItems]);
 
     return { getAllItems, getSystemItems, getAssignedItems };
+}
+
+// Resolves the custom fetch URL for a given category action from `dataSource`
+// config. Returns `undefined` when no override is configured or when the URL
+// does not start with `/api/` (security guard — logs and falls back to default).
+// Exported for unit testing only — not part of the public hook API.
+export function getDataSourceUrl(
+    configObject: Record<string, any>,
+    category: string,
+    action: keyof DataSourceMap,
+): string | undefined {
+    const url = configObject[category]?.dataSource?.[action];
+    if (url !== undefined && !String(url).startsWith("/api/")) {
+        console.error(
+            `[dataSource] Invalid URL for ${category}.${action}: "${url}". ` +
+            `Must start with /api/. Falling back to default.`,
+        );
+        return undefined;
+    }
+    return url;
 }
 
 function mergeDataAndFilters(data: any, filters: any): Record<string, any> {
@@ -297,6 +322,7 @@ type GetAllFetchInput = {
     hasAnyParams: boolean;
     parentContext: ParentContext | undefined;
     activeTenantId: string | undefined;
+    dataSourceUrl?: string;
 };
 
 type GetAllFetchCtx = {
@@ -318,7 +344,7 @@ async function runGetAllFetch(
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
         const response = await getCall(
-            "/api/getData",
+            input.dataSourceUrl ?? "/api/getData",
             buildGetAllRequestParams(input),
         );
         return applyGetAllResponse(input, response, reqId, currentReqId, ctx);
