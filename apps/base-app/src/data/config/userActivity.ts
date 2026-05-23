@@ -42,6 +42,12 @@ const userActivity = {
         create: {
             values: [
                 {
+                    name: "tenantId",
+                    label: "Tenant ID",
+                    type: "text",
+                    validation: "text",
+                },
+                {
                     name: "category",
                     label: "Category",
                     type: "text",
@@ -91,6 +97,12 @@ const userActivity = {
                     label: "Metadata",
                     type: "object",
                     validation: "object",
+                },
+                {
+                    name: "recordedAt",
+                    label: "Recorded At",
+                    type: "date",
+                    validation: "date",
                 },
             ],
         },

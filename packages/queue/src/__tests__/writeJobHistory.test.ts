@@ -36,6 +36,7 @@ function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps
                 forms: {
                     create: {
                         values: [
+                            { name: "tenantId" },
                             { name: "jobId" },
                             { name: "queueName" },
                             { name: "status" },
@@ -44,6 +45,7 @@ function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps
                             { name: "requestId" },
                             { name: "jobData" },
                             { name: "returnValue" },
+                            { name: "completedAt" },
                         ],
                     },
                 },
@@ -69,7 +71,8 @@ describe("writeJobHistory", () => {
         // Should check for existing record (idempotency)
         expect(deps.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                model: deps.models.queueJobHistory,
+                category: "queueJobHistory",
+                models: deps.models,
                 data: { jobId: "job-123", status: "completed" },
             }),
         );
@@ -89,7 +92,8 @@ describe("writeJobHistory", () => {
         // Should call addItemToDb
         expect(deps.addItemToDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                model: deps.models.queueJobHistory,
+                category: "queueJobHistory",
+                models: deps.models,
             }),
         );
     });

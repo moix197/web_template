@@ -56,7 +56,8 @@ export async function writeUserActivity(
         // Idempotency: check for existing record with same requestId + category + action
         if (requestId) {
             const existing = await deps.getDataFromDb({
-                model: deps.models.userActivity,
+                category: "userActivity",
+                models: deps.models,
                 data: {
                     requestId,
                     category: params.category,
@@ -105,7 +106,8 @@ export async function writeUserActivity(
         // Circuit breaker wraps the DB write
         await deps.circuitBreaker.execute(async () => {
             await deps.addItemToDb({
-                model: deps.models.userActivity,
+                category: "userActivity",
+                models: deps.models,
                 data: validatedValues,
             });
         });

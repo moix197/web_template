@@ -42,6 +42,12 @@ const queueJobHistory = {
         create: {
             values: [
                 {
+                    name: "tenantId",
+                    label: "Tenant ID",
+                    type: "text",
+                    validation: "text",
+                },
+                {
                     name: "jobId",
                     label: "Job ID",
                     type: "text",
@@ -91,6 +97,12 @@ const queueJobHistory = {
                     label: "Return Value",
                     type: "object",
                     validation: "object",
+                },
+                {
+                    name: "completedAt",
+                    label: "Completed At",
+                    type: "date",
+                    validation: "date",
                 },
             ],
         },

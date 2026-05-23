@@ -59,7 +59,8 @@ export async function writeJobHistory(
 
         // Idempotency: check for existing record with same jobId + status
         const existing = await deps.getDataFromDb({
-            model: deps.models.queueJobHistory,
+            category: "queueJobHistory",
+            models: deps.models,
             data: { jobId: params.jobId, status: params.status },
         });
 
@@ -110,7 +111,8 @@ export async function writeJobHistory(
         // Circuit breaker wraps the DB write
         await deps.circuitBreaker.execute(async () => {
             await deps.addItemToDb({
-                model: deps.models.queueJobHistory,
+                category: "queueJobHistory",
+                models: deps.models,
                 data: validatedValues,
             });
         });
