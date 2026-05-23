@@ -280,9 +280,62 @@ Without `RATE_LIMIT_TRUSTED_PROXY=true`, steps 1–2 are skipped entirely.
 
 > **Security note for PayPal:** This rate limit guards request volume, not authenticity. A malicious client could rotate `paypal-transmission-id` values to get fresh windows. This is accepted because PayPal signature verification — performed separately in the webhook route itself — rejects any unauthenticated request regardless of the rate-limit key. The rate-limit here prevents a valid-but-misbehaving partner from flooding the route.
 
-## Observability Integration (pending)
+## Observability Integration
 
-_Filled in Phase 7 — covers soft dependency on `@moix197/observability`, dynamic import, and requestId correlation when the observability package is present._
+`@moix197/rate-limit` integrates with `@moix197/observability` as a **soft (optional) dependency**. The package works correctly whether or not `@moix197/observability` is installed — there is zero runtime cost when it is absent.
+
+### How it works
+
+On the first rate-limit log call, the logger performs a one-time dynamic import:
+
+```ts
+const obs = await import("@moix197/observability");
+```
+
+- **If the import succeeds** and `obs.logger.warn` is a function, all subsequent `warn` calls are delegated to the observability logger. The `requestId` is automatically enriched from `obs.getRequestContext()?.requestId` (an `AsyncLocalStorage`-backed context value) unless the caller already provided one in the log meta.
+- **If the import fails** (package not installed) or the resolved module does not expose the expected shape, the logger falls back to writing structured JSON lines to `process.stderr`:
+
+```json
+{ "level": "warn", "msg": "rate limit exceeded", "key": "rl:v1:...", "requestId": "req-abc123", ... }
+```
+
+The resolution result is **cached** — the dynamic import fires at most once per process lifetime. Subsequent log calls pay no import cost.
+
+### requestId correlation
+
+When a route passes `deps.getRequestId` to `rateLimit()`, its return value is included in every limit-hit log entry:
+
+```ts
+await rateLimit(req, policy, {
+  getRequestId: () => req.headers.get("x-request-id") ?? undefined,
+});
+```
+
+The caller-provided `requestId` always takes priority over the one read from the observability `AsyncLocalStorage` context. This means correlation works correctly even if the request reaches the rate-limit check before the observability middleware has populated its context.
+
+### Dependency declaration
+
+`@moix197/observability` appears **only** in `peerDependenciesMeta` as an optional peer — it is never in `dependencies` or required `peerDependencies`:
+
+```json
+{
+  "peerDependenciesMeta": {
+    "@moix197/observability": { "optional": true }
+  }
+}
+```
+
+This guarantees the package can be installed and used without `@moix197/observability` present.
+
+### DI override for tests
+
+Passing `deps.logger` in tests bypasses the resolver entirely — the provided logger is used as-is, and `getLogger()` is never called:
+
+```ts
+const mockLogger = { warn: vi.fn() };
+await rateLimit(req, policy, { store, logger: mockLogger });
+expect(mockLogger.warn).toHaveBeenCalledWith("rate limit exceeded", expect.objectContaining({ key: "..." }));
+```
 
 ## Planned Adoption (Phase 8)
 

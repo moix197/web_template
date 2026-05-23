@@ -5,7 +5,7 @@ import { createRedisStore } from "./stores/redisStore.js";
 import { fixedWindowStrategy } from "./strategies/fixedWindow.js";
 import { slidingWindowStrategy } from "./strategies/slidingWindow.js";
 import { tokenBucketStrategy } from "./strategies/tokenBucket.js";
-import { createLogger } from "./logger.js";
+import { getLogger } from "./logger.js";
 import { composeKey } from "./composeKey.js";
 import { RateLimitError } from "./errors.js";
 import { getRedisConnection, isRedisHealthy as defaultIsRedisHealthy } from "@moix197/queue/server";
@@ -138,8 +138,8 @@ export async function rateLimit(
   const { count, resetAt } = await dispatchStrategy(store, policy, key, clock);
   const result = buildResult(count, policy, resetAt, clock);
   if (!result.allowed) {
-    const logger = deps?.logger ?? createLogger();
-    logger.warn("rate limit exceeded", { key, limit: result.limit, remaining: result.remaining, resetAt: result.resetAt });
+    const logger = deps?.logger ?? await getLogger();
+    logger.warn("rate limit exceeded", { key, limit: result.limit, remaining: result.remaining, resetAt: result.resetAt, requestId: deps?.getRequestId?.() });
     if (policy.observe) return { ...result, allowed: true };
     throw new RateLimitError({ limit: result.limit, remaining: result.remaining, resetAt: result.resetAt, retryAfter: result.retryAfter });
   }
