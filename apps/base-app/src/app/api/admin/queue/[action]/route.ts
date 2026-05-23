@@ -26,6 +26,12 @@ function isValidAction(value: string): value is QueueAction {
     return (VALID_ACTIONS as readonly string[]).includes(value);
 }
 
+function describeSuccess(action: QueueAction, queueName: string, jobId?: string): string {
+    if (action === "drain") return `Drained queue "${queueName}"`;
+    if (action === "retry") return `Retrying job ${jobId} on "${queueName}"`;
+    return `Removed job ${jobId} from "${queueName}"`;
+}
+
 interface ActionRequestBody {
     queueName?: unknown;
     jobId?: unknown;
@@ -39,6 +45,7 @@ interface ActionResponse {
         jobId?: string;
         ok: true;
     };
+    message: string;
 }
 
 async function runQueueAction(req: Request): Promise<ActionResponse> {
@@ -85,7 +92,7 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
 
     await dispatchAction(action, queueName, jobId);
 
-    return { result: { action, queueName, jobId, ok: true } };
+    return { result: { action, queueName, jobId, ok: true }, message: describeSuccess(action, queueName, jobId) };
 }
 
 async function dispatchAction(
