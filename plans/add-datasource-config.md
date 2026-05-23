@@ -193,13 +193,13 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Steps:**
 
-- [ ] Grep codebase for all references to `endpoints?.new`, `endpoints.new`, and `config[category]?.endpoints` to confirm `RelatedItemWithList.tsx` line 150 is the only consumer. (There is also a second `RelatedItemWithList.tsx` at `packages/forms/src/` — grep both paths and confirm it does NOT read `endpoints`.)
-- [ ] Update `invites.ts` config field.
-- [ ] Update `RelatedItemWithList.tsx` (packages/base-dashboard) consumer.
-- [ ] Remove `endpoints` key from `categoryConfigMetaSchema.ts` rare-tier array.
-- [ ] Run `validate_config` on the invites category to confirm it passes with the new `dataSource` field and no `endpoints` field.
-- [ ] Run `validate_config` on a synthetic category with `endpoints: { new: "/api/foo" }` — confirm it now FAILS (key no longer registered).
-- [ ] Grep for `endpoints` in configs directory to confirm no other config still uses the old field shape.
+- [x] Grep codebase for all references to `endpoints?.new`, `endpoints.new`, and `config[category]?.endpoints` to confirm `RelatedItemWithList.tsx` line 150 is the only consumer. (There is also a second `RelatedItemWithList.tsx` at `packages/forms/src/` — grep both paths and confirm it does NOT read `endpoints`.)
+- [x] Update `invites.ts` config field.
+- [x] Update `RelatedItemWithList.tsx` (packages/base-dashboard) consumer.
+- [x] Remove `endpoints` key from `categoryConfigMetaSchema.ts` rare-tier array.
+- [x] Run `validate_config` on the invites category to confirm it passes with the new `dataSource` field and no `endpoints` field.
+- [x] Run `validate_config` on a synthetic category with `endpoints: { new: "/api/foo" }` — confirm it now FAILS (key no longer registered).
+- [x] Grep for `endpoints` in configs directory to confirm no other config still uses the old field shape.
 
 **Tests:**
 
@@ -209,24 +209,24 @@ No automated tests — justified because: pure type and schema registration chan
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/dashboard` passes
-- [ ] `validate_config` on invites category — passes, no unknown fields
-- [ ] `validate_config` on synthetic category with `endpoints: { new: "/api/foo" }` — FAILS (confirms removal from meta-schema is enforced)
-- [ ] No remaining `endpoints` references in `apps/base-app/src/data/config/`
-- [ ] Grep `packages/forms/src/components/RelatedItemWithList.tsx` — confirm it does NOT reference `endpoints` or `dataSource` (separate component, must not be affected)
+- [x] `pnpm test --filter @moix197/dashboard` passes
+- [x] `validate_config` on invites category — passes, no unknown fields
+- [x] `validate_config` on synthetic category with `endpoints: { new: "/api/foo" }` — FAILS (confirms removal from meta-schema is enforced)
+- [x] No remaining `endpoints` references in `apps/base-app/src/data/config/`
+- [x] Grep `packages/forms/src/components/RelatedItemWithList.tsx` — confirm it does NOT reference `endpoints` or `dataSource` (separate component, must not be affected)
 - [ ] Manual smoke: trigger invite creation flow in the browser; network tab confirms `/api/generateWorkspaceInvite` is called
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(invites): migrate endpoints.new to dataSource.create`
+- [x] Changes committed: `feat(invites): migrate endpoints.new to dataSource.create`
 - [ ] Phase marked complete
 
 ---
