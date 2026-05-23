@@ -2,15 +2,8 @@
  * Proper type definitions for dashboard configs to avoid dynamic key access issues
  */
 
-// Per-action custom API endpoint overrides, mirroring the canonical
-// definition in @moix197/dashboard's dashboard.types.ts. Re-exported here
-// so app-level config files get type coverage without importing internals.
-export type DataSourceMap = {
-    getAll?: string;
-    create?: string;
-    update?: string;
-    delete?: string;
-};
+import type { DataSourceMap } from "@moix197/dashboard";
+export type { DataSourceMap };
 
 export type CategoryConfig = {
     data?: {
