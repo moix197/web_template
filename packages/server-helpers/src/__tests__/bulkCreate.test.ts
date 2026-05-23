@@ -4,7 +4,7 @@
  * Tests target the extracted helper logic used by the /api/bulkCreate route:
  *   - resolveContext (RBAC field stripping, auth failure → throws)
  *   - runCreateLifecycle (per-item success/failure, continueOnError semantics)
- *   - assertValidItemsArray guard logic (replicated from route)
+ *   - assertValidItemsArray guard logic (imported from createLifecycle)
  *   - allowCreateInBulk flag guard (replicated from route)
  *
  * The route handler itself lives in apps/ and is NOT imported here per
@@ -17,6 +17,7 @@ import {
   resolveContext,
   buildHookBroadcastCallback,
   runCreateLifecycle,
+  assertValidItemsArray,
   type CreateLifecycleDeps,
 } from "../createLifecycle";
 
@@ -61,40 +62,6 @@ vi.mock("@moix197/observability/server", () => ({
 // ---------------------------------------------------------------------------
 
 import { runConfigActions } from "@moix197/helpers/server";
-
-// ---------------------------------------------------------------------------
-// Local replica of the route's assertValidItemsArray guard
-// (mirrors the route logic; tested here so the invariants are covered
-//  without importing the route handler from apps/)
-// ---------------------------------------------------------------------------
-
-const MAX_BULK_ITEMS = 100;
-
-function assertValidItemsArray(
-  items: unknown,
-): asserts items is Record<string, unknown>[] {
-  if (!Array.isArray(items)) {
-    throw new Error("'items' must be an array");
-  }
-  if (items.length === 0) {
-    throw new Error("'items' must contain at least one item");
-  }
-  if (items.length > MAX_BULK_ITEMS) {
-    throw new Error(
-      `'items' exceeds the maximum of ${MAX_BULK_ITEMS} items per request`,
-    );
-  }
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (item === null || typeof item !== "object" || Array.isArray(item)) {
-      throw new Error(
-        `Item at index ${i} must be a plain object, got ${
-          item === null ? "null" : Array.isArray(item) ? "array" : typeof item
-        }`,
-      );
-    }
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Fixture factories

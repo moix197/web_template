@@ -4,14 +4,16 @@ import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
+import { assertTenantActive } from "@moix197/helpers";
+import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
+  broadcastItemEvent,
   resolveContext,
   buildHookBroadcastCallback,
   runCreateLifecycle,
+  assertValidItemsArray,
 } from "@moix197/server-helpers";
-
-const MAX_BULK_ITEMS = 100;
 
 interface BulkCreateRequestBody {
   category: string;
@@ -32,6 +34,8 @@ interface BulkCreateResponse {
   failed: number;
 }
 
+const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
+
 const deps = {
   getConfigByCategory,
   basicModels,
@@ -40,40 +44,6 @@ const deps = {
   allowedFieldsForAction,
 };
 
-/**
- * Validates that `items` is an array of plain objects.
- * Throws with a descriptive message on any structural violation.
- */
-function assertValidItemsArray(
-  items: unknown,
-): asserts items is Record<string, unknown>[] {
-  if (!Array.isArray(items)) {
-    throw new Error("'items' must be an array");
-  }
-  if (items.length === 0) {
-    throw new Error("'items' must contain at least one item");
-  }
-  if (items.length > MAX_BULK_ITEMS) {
-    throw new Error(
-      `'items' exceeds the maximum of ${MAX_BULK_ITEMS} items per request`,
-    );
-  }
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    if (
-      item === null ||
-      typeof item !== "object" ||
-      Array.isArray(item)
-    ) {
-      throw new Error(
-        `Item at index ${i} must be a plain object, got ${
-          item === null ? "null" : Array.isArray(item) ? "array" : typeof item
-        }`,
-      );
-    }
-  }
-}
-
 async function bulkCreate(): Promise<BulkCreateResponse> {
   const ctx = getRequestContext();
   const body = ctx.body as BulkCreateRequestBody;
@@ -81,6 +51,9 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
 
   // Validate structural integrity of the items array before any DB work
   assertValidItemsArray(body.items);
+
+  // Guard against deactivated tenants — same check as single-item create
+  assertTenantActive(userTenant, body.category, SKIPPED_CATEGORIES);
 
   // Verify the category has opted into bulk creation
   const activeTenantConfigs = getConfigByCategory(
@@ -160,6 +133,31 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
         tenantId,
         broadcastCallback,
         deps,
+      });
+
+      await runAccessMirroringHook(
+        "create",
+        insertedItem,
+        body.category,
+        itemCfg,
+        basicModels,
+        undefined,
+        undefined,
+        itemTenantConfigs,
+      ).catch((err) =>
+        console.error(
+          `Failed to run access mirroring hook for ${body.category} at index ${i}:`,
+          err,
+        ),
+      );
+
+      await broadcastItemEvent({
+        event: "category:itemCreated",
+        category: body.category,
+        itemId: insertedItem._id?.toString() || "",
+        tenantId: webhookTenantId,
+        cfgForCat: itemCfg,
+        item: insertedItem,
       });
 
       results.push({
