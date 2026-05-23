@@ -26,7 +26,15 @@ export type {
     AddJobOptions,
     ScheduleJobHook,
     TenantFairnessConfig,
+    SanitizedJobSummary,
 } from "./src/types";
+
+// Client-safe queue-name allowlist (constant + type-guard are pure)
+export {
+    VALID_QUEUE_NAMES,
+    isValidQueueName,
+    type ValidQueueName,
+} from "./src/queueNames";
 
 // NOTE: Server-only exports moved to server.ts:
 // - QueueManager (uses BullMQ)

@@ -1,7 +1,9 @@
 import { Queue, Worker } from "bullmq";
 import { logger } from "@moix197/observability/server";
+import { sanitizeObject } from "@moix197/observability";
 import { getRedisConnection, closeRedisConnection } from "./connection";
 import { getQueueConfig, DEFAULT_JOB_OPTIONS } from "./config";
+import { isValidQueueName } from "./queueNames";
 import type {
     QueueConfig,
     QueueRegistry,
@@ -10,7 +12,15 @@ import type {
     QueueMetrics,
     AllQueueMetrics,
     WorkerStatus,
+    SanitizedJobSummary,
 } from "./types";
+
+// Max characters retained for `failedReason` — keeps API responses bounded
+// regardless of upstream stack-trace verbosity.
+const FAILED_REASON_MAX_LEN = 500;
+// Max jobs returned per state by `getJobsByQueue` — prevents accidental
+// dashboard fetches from pulling thousands of records.
+const JOB_LIST_LIMIT = 50;
 
 // ============================================================================
 // Queue Manager Class
@@ -274,6 +284,131 @@ class QueueManagerClass {
             processing: 0, // BullMQ Worker doesn't expose activeJobs count synchronously
             concurrency: worker.opts.concurrency || 1,
         }));
+    }
+
+    /**
+     * Get the list of queue names this manager has registered (locally created
+     * BullMQ Queue instances). Note this is the in-process registration map,
+     * not the full set of queues that could exist in Redis — admin tooling
+     * should validate caller input against `VALID_QUEUE_NAMES` (see
+     * `queueNames.ts`) instead of relying on this list.
+     */
+    async getQueueNames(): Promise<string[]> {
+        return Object.keys(this.queues);
+    }
+
+    /**
+     * Sum of active jobs across all locally registered queues. Used by the
+     * queue dashboard to render a single live counter.
+     */
+    async getActiveJobCount(): Promise<number> {
+        let total = 0;
+        for (const queue of Object.values(this.queues)) {
+            const counts = await queue.getJobCounts("active");
+            total += counts.active || 0;
+        }
+        return total;
+    }
+
+    /**
+     * Return a sanitized snapshot of recent jobs for a single queue.
+     *
+     * - Caller MUST pre-validate `queueName` against `VALID_QUEUE_NAMES`. This
+     *   method also rejects unknown names defensively so an upstream
+     *   validation bug never reaches Redis with attacker-controlled input.
+     * - Returns up to `JOB_LIST_LIMIT` jobs per state across
+     *   waiting/active/completed/failed/delayed.
+     * - `data` and `returnvalue` are passed through `sanitizeObject` to strip
+     *   PII keys (email, phone, token, etc.) before leaving the server.
+     * - `failedReason` is truncated to `FAILED_REASON_MAX_LEN` characters.
+     */
+    async getJobsByQueue(queueName: string): Promise<SanitizedJobSummary[]> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+
+        const queue = this.queues[queueName];
+        if (!queue) return [];
+
+        const jobs = await queue.getJobs(
+            ["waiting", "active", "completed", "failed", "delayed"],
+            0,
+            JOB_LIST_LIMIT - 1,
+            false,
+        );
+
+        const summaries: SanitizedJobSummary[] = [];
+        for (const job of jobs) {
+            if (!job) continue;
+            const state = await job.getState().catch(() => "unknown");
+            summaries.push({
+                id: String(job.id ?? ""),
+                queueName,
+                name: job.name,
+                state,
+                data: sanitizeObject(job.data),
+                returnValue: sanitizeObject(job.returnvalue),
+                failedReason: job.failedReason
+                    ? String(job.failedReason).slice(0, FAILED_REASON_MAX_LEN)
+                    : undefined,
+                attemptsMade: job.attemptsMade ?? 0,
+                timestamp: job.timestamp ?? 0,
+                processedOn: job.processedOn ?? undefined,
+                finishedOn: job.finishedOn ?? undefined,
+            });
+        }
+        return summaries;
+    }
+
+    /**
+     * Drain all waiting + delayed jobs from a queue. Destructive — caller
+     * MUST authorize and confirm before invoking. Pre-validate `queueName`.
+     */
+    async drainQueue(queueName: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        await queue.drain();
+    }
+
+    /**
+     * Retry a single failed job by id. Pre-validate `queueName`.
+     */
+    async retryJob(queueName: string, jobId: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        if (!jobId) throw new Error("jobId is required");
+
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        const job = await queue.getJob(jobId);
+        if (!job) throw new Error(`Job not found: ${jobId}`);
+        await job.retry();
+    }
+
+    /**
+     * Remove a single job by id. Pre-validate `queueName`.
+     */
+    async removeJob(queueName: string, jobId: string): Promise<void> {
+        if (!isValidQueueName(queueName)) {
+            throw new Error(`Unknown queue name: ${queueName}`);
+        }
+        if (!jobId) throw new Error("jobId is required");
+
+        const queue = this.queues[queueName];
+        if (!queue) {
+            throw new Error(`Queue not registered locally: ${queueName}`);
+        }
+        const job = await queue.getJob(jobId);
+        if (!job) throw new Error(`Job not found: ${jobId}`);
+        await job.remove();
     }
 
     /**

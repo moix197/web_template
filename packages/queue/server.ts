@@ -19,6 +19,13 @@ export { QueueManager } from "./src/QueueManager";
 // Configuration
 export { CRON_PATTERNS, getQueueConfig } from "./src/config";
 
+// Queue-name allowlist (for admin/inspection routes)
+export {
+    VALID_QUEUE_NAMES,
+    isValidQueueName,
+    type ValidQueueName,
+} from "./src/queueNames";
+
 // Connection management
 export {
     getRedisConnection,
