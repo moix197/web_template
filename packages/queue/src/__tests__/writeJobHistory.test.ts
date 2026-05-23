@@ -1,0 +1,233 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { writeJobHistory, type WriteJobHistoryParams, type WriteJobHistoryDeps } from "../writeJobHistory";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function makeParams(overrides?: Partial<WriteJobHistoryParams>): WriteJobHistoryParams {
+    return {
+        jobId: "job-123",
+        queueName: "email",
+        status: "completed",
+        tenantId: "tenant-abc",
+        durationMs: 150,
+        requestId: undefined,
+        error: undefined,
+        jobData: { tenantId: "tenant-abc", category: "contacts" },
+        returnValue: { success: true },
+        ...overrides,
+    };
+}
+
+function makeDeps(overrides?: Partial<WriteJobHistoryDeps>): WriteJobHistoryDeps {
+    return {
+        getDataFromDb: vi.fn().mockResolvedValue([]),
+        addItemToDb: vi.fn().mockResolvedValue({ _id: "new-record" }),
+        circuitBreaker: {
+            execute: vi.fn().mockImplementation(async (fn: () => Promise<void>) => {
+                await fn();
+            }),
+        },
+        validateValues: vi.fn().mockImplementation(({ values }: any) => values),
+        models: {
+            queueJobHistory: { modelName: "QueueJobHistory" },
+        },
+        configs: {
+            queueJobHistory: {
+                forms: {
+                    create: {
+                        values: [
+                            { name: "jobId" },
+                            { name: "queueName" },
+                            { name: "status" },
+                            { name: "durationMs" },
+                            { name: "error" },
+                            { name: "requestId" },
+                            { name: "jobData" },
+                            { name: "returnValue" },
+                        ],
+                    },
+                },
+            },
+        },
+        ...overrides,
+    };
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────────
+
+describe("writeJobHistory", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("writes a record on happy path", async () => {
+        const deps = makeDeps();
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        // Should check for existing record (idempotency)
+        expect(deps.getDataFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                model: deps.models.queueJobHistory,
+                data: { jobId: "job-123", status: "completed" },
+            }),
+        );
+
+        // Should validate values before writing
+        expect(deps.validateValues).toHaveBeenCalledWith(
+            expect.objectContaining({
+                configs: deps.configs,
+                category: "queueJobHistory",
+                valueType: "create",
+            }),
+        );
+
+        // Should write via circuit breaker
+        expect(deps.circuitBreaker.execute).toHaveBeenCalledTimes(1);
+
+        // Should call addItemToDb
+        expect(deps.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                model: deps.models.queueJobHistory,
+            }),
+        );
+    });
+
+    it("skips duplicate record (same jobId + status)", async () => {
+        const deps = makeDeps({
+            getDataFromDb: vi.fn().mockResolvedValue([{ _id: "existing", jobId: "job-123", status: "completed" }]),
+        });
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        // Should NOT call addItemToDb
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+        expect(deps.circuitBreaker.execute).not.toHaveBeenCalled();
+    });
+
+    it("strips PII from jobData via sanitizeObject", async () => {
+        const deps = makeDeps();
+        const params = makeParams({
+            jobData: {
+                tenantId: "tenant-abc",
+                email: "user@example.com",
+                phone: "+1234567890",
+                name: "Test Job",
+            },
+        });
+
+        await writeJobHistory(params, deps);
+
+        // The validateValues mock returns the values as-is, but we can verify
+        // sanitizeObject was applied by checking that addItemToDb was called
+        // and the data went through the circuit breaker
+        expect(deps.addItemToDb).toHaveBeenCalled();
+
+        // Inspect the values passed to validateValues — jobData should be sanitized
+        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        const jobData = validateCall.values.jobData;
+        // sanitizeObject replaces PII keys with "[REDACTED]"
+        expect(jobData.email).toBe("[REDACTED]");
+        expect(jobData.phone).toBe("[REDACTED]");
+        // Non-PII keys are preserved
+        expect(jobData.name).toBe("Test Job");
+    });
+
+    it("truncates error to 500 chars", async () => {
+        const longError = "x".repeat(1000);
+        const deps = makeDeps();
+        const params = makeParams({ error: longError });
+
+        await writeJobHistory(params, deps);
+
+        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        expect(validateCall.values.error).toHaveLength(500);
+    });
+
+    it("does not write when circuit breaker is open", async () => {
+        const deps = makeDeps({
+            circuitBreaker: {
+                execute: vi.fn().mockRejectedValue(new Error("Circuit breaker is open")),
+            },
+        });
+        const params = makeParams();
+
+        // Should not throw
+        await expect(writeJobHistory(params, deps)).resolves.toBeUndefined();
+
+        // addItemToDb should NOT have been called (circuit breaker rejected)
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("catches and logs error when addItemToDb throws (does not propagate)", async () => {
+        const logWarnSpy = vi.spyOn(
+            await import("@moix197/observability/server").then((m) => m.logger),
+            "warn",
+        );
+        const deps = makeDeps({
+            circuitBreaker: {
+                execute: vi.fn().mockImplementation(async (fn: () => Promise<void>) => {
+                    await fn();
+                }),
+            },
+            addItemToDb: vi.fn().mockRejectedValue(new Error("DB write failed")),
+        });
+        const params = makeParams();
+
+        // Should not throw
+        await expect(writeJobHistory(params, deps)).resolves.toBeUndefined();
+
+        // Should have logged a warning
+        expect(logWarnSpy).toHaveBeenCalledWith(
+            "[QueueJobHistory] Failed to write record",
+            expect.objectContaining({
+                jobId: "job-123",
+                status: "completed",
+            }),
+        );
+
+        logWarnSpy.mockRestore();
+    });
+
+    it("captures requestId from params", async () => {
+        const deps = makeDeps();
+        const params = makeParams({ requestId: "req-uuid-123" });
+
+        await writeJobHistory(params, deps);
+
+        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        expect(validateCall.values.requestId).toBe("req-uuid-123");
+    });
+
+    it("omits requestId when not provided", async () => {
+        const deps = makeDeps();
+        const params = makeParams({ requestId: undefined });
+
+        await writeJobHistory(params, deps);
+
+        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        expect(validateCall.values).not.toHaveProperty("requestId");
+    });
+
+    it("skips write when models are not available", async () => {
+        const deps = makeDeps({ models: {} });
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("skips write when models.queueJobHistory is missing", async () => {
+        const deps = makeDeps({ models: { otherModel: {} } });
+        const params = makeParams();
+
+        await writeJobHistory(params, deps);
+
+        expect(deps.getDataFromDb).not.toHaveBeenCalled();
+        expect(deps.addItemToDb).not.toHaveBeenCalled();
+    });
+});

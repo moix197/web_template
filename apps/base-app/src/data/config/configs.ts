@@ -40,6 +40,7 @@ import aiEmailDrafts from "./aiEmailDrafts";
 import aiContexts from "./aiContexts";
 import discardedEmails from "./discardedEmails";
 import shoot_sessions from "./shoot_sessions";
+import queueJobHistory from "./queueJobHistory";
 
 const basicConfigs = {
     books,
@@ -81,6 +82,7 @@ const basicConfigs = {
     aiContexts,
     discardedEmails,
     shoot_sessions,
+    queueJobHistory,
 };
 
 const dashboardConfig = {
@@ -116,6 +118,7 @@ const dashboardConfig = {
         aiEmailDrafts,
         aiContexts,
         discardedEmails,
+        queueJobHistory,
     },
     weddings: {
         projects: videography_projects,
