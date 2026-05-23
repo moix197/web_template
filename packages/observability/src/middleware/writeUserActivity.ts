@@ -7,7 +7,7 @@
  * - Circuit breaker guards the DB write to avoid cascading failures.
  * - All errors are caught and logged — never thrown.
  * - Idempotency: duplicate (requestId + category + action) tuples are skipped.
- * - `source` is always set server-side — never accepted from caller overrides.
+ * - `source` defaults to "server" if not provided by the caller.
  * - requestId is passed in by the middleware (captured synchronously before await).
  *
  * DI: accepts deps as a parameter object so tests can inject vi.fn() mocks.
@@ -22,7 +22,7 @@ export interface WriteUserActivityParams {
     userId?: string;
     category: string;
     action: string;
-    source?: string; // ignored — always overridden to "server"
+    source?: "server" | "client"; // defaults to "server" if not provided
     durationMs?: number;
     metadata?: Record<string, unknown>;
 }
@@ -81,8 +81,7 @@ export async function writeUserActivity(
         const recordValues: Record<string, any> = {
             category: params.category,
             action: params.action,
-            // source is ALWAYS set server-side — never from params
-            source: "server",
+            source: params.source ?? "server",
             durationMs: params.durationMs,
             metadata: params.metadata,
             recordedAt: new Date(),

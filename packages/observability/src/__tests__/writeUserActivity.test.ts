@@ -139,13 +139,22 @@ describe("writeUserActivity", () => {
         expect(deps.addItemToDb).toHaveBeenCalled();
     });
 
-    it("always sets source to 'server' regardless of params", async () => {
+    it("uses params.source when provided", async () => {
         const deps = makeDeps();
-        const params = makeParams({ source: "client" } as any);
+        const params = makeParams({ source: "client" });
 
         await writeUserActivity(params, deps);
 
-        // The validated values should have source: "server"
+        const validateCall = (deps.validateValues as any).mock.calls[0][0];
+        expect(validateCall.values.source).toBe("client");
+    });
+
+    it("defaults source to 'server' when not provided", async () => {
+        const deps = makeDeps();
+        const params = makeParams({ source: undefined });
+
+        await writeUserActivity(params, deps);
+
         const validateCall = (deps.validateValues as any).mock.calls[0][0];
         expect(validateCall.values.source).toBe("server");
     });

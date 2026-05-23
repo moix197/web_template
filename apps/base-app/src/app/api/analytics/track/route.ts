@@ -95,6 +95,7 @@ async function trackRoute(): Promise<{ received: number }> {
         // Fire-and-forget — do not await
         void writeUserActivity(
             {
+                requestId: ctx.requestId || undefined,
                 tenantId,
                 userTenantId,
                 userId,
