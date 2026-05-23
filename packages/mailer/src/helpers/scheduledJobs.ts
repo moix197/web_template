@@ -3,6 +3,7 @@
 
 import { sendCustomEmail } from "../mailer";
 import { processInBatchesWithProgress } from "@moix197/helpers";
+import { logger } from "@moix197/observability/server";
 
 /**
  * Dependencies for scheduled jobs
@@ -36,9 +37,7 @@ export async function sendDailyNotificationDigest(
     const minNotifications = jobData?.minNotifications || 1;
 
     try {
-        console.log(
-            "[ScheduledJobs] Starting daily notification digest job..."
-        );
+        logger.info("[ScheduledJobs] Starting daily notification digest job...");
 
         // Step 1: Get all unread notifications
         const unreadNotifications = await getDataFromDb({
@@ -55,9 +54,7 @@ export async function sendDailyNotificationDigest(
         });
 
         if (!unreadNotifications || unreadNotifications.length === 0) {
-            console.log(
-                "[ScheduledJobs] No unread notifications found, skipping digest"
-            );
+            logger.info("[ScheduledJobs] No unread notifications found, skipping digest");
             return {
                 success: true,
                 emailsSent: 0,
@@ -67,9 +64,7 @@ export async function sendDailyNotificationDigest(
             };
         }
 
-        console.log(
-            `[ScheduledJobs] Found ${unreadNotifications.length} unread notifications`
-        );
+        logger.info("[ScheduledJobs] Found unread notifications", { count: unreadNotifications.length });
 
         // Step 2: Group notifications by user (recipientId)
         const notificationsByUser = new Map<string, any[]>();
@@ -84,9 +79,7 @@ export async function sendDailyNotificationDigest(
             notificationsByUser.get(userId)!.push(notification);
         }
 
-        console.log(
-            `[ScheduledJobs] Grouped notifications for ${notificationsByUser.size} users`
-        );
+        logger.info("[ScheduledJobs] Grouped notifications by user", { userCount: notificationsByUser.size });
 
         // Step 3: Prepare users for batch processing
         const usersToEmail: Array<{
@@ -98,27 +91,24 @@ export async function sendDailyNotificationDigest(
         for (const [userId, notifications] of notificationsByUser.entries()) {
             // Skip if below threshold
             if (notifications.length < minNotifications) {
-                console.log(
-                    `[ScheduledJobs] User ${userId} has ${notifications.length} notifications (below threshold ${minNotifications}), skipping`
-                );
+                logger.debug("[ScheduledJobs] User below notification threshold, skipping", {
+                    notificationCount: notifications.length,
+                    threshold: minNotifications,
+                });
                 continue;
             }
 
             const user = notifications[0].recipientId; // UserTenant already populated
 
             if (!user || !user.display?.email) {
-                console.warn(
-                    `[ScheduledJobs] User ${userId} has no email in display field, skipping`
-                );
+                logger.warn("[ScheduledJobs] User has no email in display field, skipping");
                 continue;
             }
 
             usersToEmail.push({ userId, user, notifications });
         }
 
-        console.log(
-            `[ScheduledJobs] Preparing to send ${usersToEmail.length} digest emails in parallel batches...`
-        );
+        logger.info("[ScheduledJobs] Preparing to send digest emails", { emailCount: usersToEmail.length });
 
         // Step 4: Send emails in parallel batches (50 at a time)
         const { results, summary } = await processInBatchesWithProgress(
@@ -139,9 +129,10 @@ export async function sendDailyNotificationDigest(
                     html: emailHtml,
                 });
 
-                console.log(
-                    `[ScheduledJobs] Sent digest to ${user.display.email} (${notifications.length} notifications)`
-                );
+                logger.info("[ScheduledJobs] Sent digest email", {
+                    to: "[REDACTED]",
+                    notificationCount: notifications.length,
+                });
 
                 return result;
             },
@@ -149,20 +140,22 @@ export async function sendDailyNotificationDigest(
                 batchSize: 50, // Process 50 emails concurrently
                 onProgress: (current, total) => {
                     if (current % 50 === 0 || current === total) {
-                        console.log(
-                            `[ScheduledJobs] Progress: ${current}/${total} emails (${Math.round((current / total) * 100)}%)`
-                        );
+                        logger.debug("[ScheduledJobs] Digest progress", {
+                            current,
+                            total,
+                            percent: Math.round((current / total) * 100),
+                        });
                     }
                 },
             }
         );
 
-        console.log(
-            `[ScheduledJobs] Notification digest job completed in ${summary.duration}ms`
-        );
-        console.log(
-            `[ScheduledJobs] Total: ${summary.total}, Successful: ${summary.successful}, Failed: ${summary.failed}`
-        );
+        logger.info("[ScheduledJobs] Notification digest job completed", {
+            durationMs: summary.duration,
+            total: summary.total,
+            successful: summary.successful,
+            failed: summary.failed,
+        });
 
         return {
             success: true,
@@ -172,7 +165,7 @@ export async function sendDailyNotificationDigest(
             message: `Sent ${summary.successful} digest emails (${summary.failed} failed)`,
         };
     } catch (error) {
-        console.error("[ScheduledJobs] Notification digest job failed:", error);
+        logger.error("[ScheduledJobs] Notification digest job failed", { error: String(error) });
         throw error;
     }
 }
@@ -197,7 +190,7 @@ export async function sendDailyTasksDigest(
     const daysAhead = jobData?.daysAhead || 7; // Tasks due within next 7 days
 
     try {
-        console.log("[ScheduledJobs] Starting daily tasks digest job...");
+        logger.info("[ScheduledJobs] Starting daily tasks digest job...");
 
         // Calculate date range (tasks due within next X days)
         const now = new Date();
@@ -234,7 +227,7 @@ export async function sendDailyTasksDigest(
         });
 
         if (!upcomingTasks || upcomingTasks.length === 0) {
-            console.log("[ScheduledJobs] No upcoming tasks found, skipping digest");
+            logger.info("[ScheduledJobs] No upcoming tasks found, skipping digest");
             return {
                 success: true,
                 emailsSent: 0,
@@ -244,7 +237,7 @@ export async function sendDailyTasksDigest(
             };
         }
 
-        console.log(`[ScheduledJobs] Found ${upcomingTasks.length} upcoming tasks`);
+        logger.info("[ScheduledJobs] Found upcoming tasks", { count: upcomingTasks.length });
 
         // Step 2: Group tasks by assignee
         const tasksByUser = new Map<string, any[]>();
@@ -264,7 +257,7 @@ export async function sendDailyTasksDigest(
             }
         }
 
-        console.log(`[ScheduledJobs] Grouped tasks for ${tasksByUser.size} users`);
+        logger.info("[ScheduledJobs] Grouped tasks by user", { userCount: tasksByUser.size });
 
         // Step 3: Prepare users for batch processing
         const usersToEmail: Array<{ userId: string; user: any; tasks: any[] }> = [];
@@ -275,16 +268,14 @@ export async function sendDailyTasksDigest(
             )?.subjectId;
 
             if (!user || !user.display?.email) {
-                console.warn(`[ScheduledJobs] User ${userId} has no email in display field, skipping`);
+                logger.warn("[ScheduledJobs] User has no email in display field, skipping");
                 continue;
             }
 
             usersToEmail.push({ userId, user, tasks });
         }
 
-        console.log(
-            `[ScheduledJobs] Preparing to send ${usersToEmail.length} task digest emails in parallel batches...`
-        );
+        logger.info("[ScheduledJobs] Preparing to send task digest emails", { emailCount: usersToEmail.length });
 
         // Step 4: Send emails in parallel batches
         const { results, summary } = await processInBatchesWithProgress(
@@ -302,9 +293,10 @@ export async function sendDailyTasksDigest(
                     html: emailHtml,
                 });
 
-                console.log(
-                    `[ScheduledJobs] Sent tasks digest to ${user.display.email} (${tasks.length} tasks)`
-                );
+                logger.info("[ScheduledJobs] Sent tasks digest email", {
+                    to: "[REDACTED]",
+                    taskCount: tasks.length,
+                });
 
                 return result;
             },
@@ -312,18 +304,22 @@ export async function sendDailyTasksDigest(
                 batchSize: 50,
                 onProgress: (current, total) => {
                     if (current % 50 === 0 || current === total) {
-                        console.log(
-                            `[ScheduledJobs] Progress: ${current}/${total} emails (${Math.round((current / total) * 100)}%)`
-                        );
+                        logger.debug("[ScheduledJobs] Tasks digest progress", {
+                            current,
+                            total,
+                            percent: Math.round((current / total) * 100),
+                        });
                     }
                 },
             }
         );
 
-        console.log(`[ScheduledJobs] Tasks digest job completed in ${summary.duration}ms`);
-        console.log(
-            `[ScheduledJobs] Total: ${summary.total}, Successful: ${summary.successful}, Failed: ${summary.failed}`
-        );
+        logger.info("[ScheduledJobs] Tasks digest job completed", {
+            durationMs: summary.duration,
+            total: summary.total,
+            successful: summary.successful,
+            failed: summary.failed,
+        });
 
         return {
             success: true,
@@ -333,7 +329,7 @@ export async function sendDailyTasksDigest(
             message: `Sent ${summary.successful} task digest emails (${summary.failed} failed)`,
         };
     } catch (error) {
-        console.error("[ScheduledJobs] Tasks digest job failed:", error);
+        logger.error("[ScheduledJobs] Tasks digest job failed", { error: String(error) });
         throw error;
     }
 }

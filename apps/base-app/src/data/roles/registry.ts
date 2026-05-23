@@ -49,6 +49,11 @@ export const industryRoleRegistry: Record<
         "addons:*",
         "applied_addons:*",
         "filterPresets:*",
+        // Observability — pre-granted in Phase 2 so Phases 3 & 4 configs
+        // are immediately accessible to system owner upon creation,
+        // without a follow-up RBAC edit. See plans/observability-completion.md.
+        "queueJobHistory:*",
+        "userActivity:*",
       ],
       globalVisibility: ["*"], // System owner sees all items in all categories
     },

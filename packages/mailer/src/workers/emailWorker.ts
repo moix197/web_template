@@ -2,6 +2,7 @@
 // Handles async email sending with retries
 
 import { QueueManager } from "@moix197/queue/server";
+import { logger } from "@moix197/observability/server";
 import { EMAIL_QUEUE } from "../constants";
 import {
     sendCustomEmail,
@@ -50,9 +51,11 @@ async function emailProcessor(
 ): Promise<any> {
     const jobData: EmailJobData = job.data;
 
-    console.log(
-        `[EmailWorker] Processing job: ${job.id}, type: ${jobData.jobType}, to: ${jobData.to}`
-    );
+    logger.info(`[EmailWorker] Processing job: ${job.id}, type: ${jobData.jobType}`, {
+        jobId: job.id,
+        jobType: jobData.jobType,
+        to: "[REDACTED]",
+    });
 
     try {
         let result;
@@ -88,15 +91,20 @@ async function emailProcessor(
                 );
         }
 
-        console.log(`[EmailWorker] Job ${job.id} completed:`, result);
+        logger.info(`[EmailWorker] Job ${job.id} completed`, {
+            jobId: job.id,
+            messageId: result.messageId,
+        });
 
         return {
             success: true,
             messageId: result.messageId,
-            to: jobData.to,
         };
     } catch (error) {
-        console.error(`[EmailWorker] Job ${job.id} failed:`, error);
+        logger.error(`[EmailWorker] Job ${job.id} failed`, {
+            jobId: job.id,
+            error: String(error),
+        });
         throw error; // Let BullMQ handle retries
     }
 }
@@ -111,7 +119,7 @@ async function emailProcessor(
 export async function initializeEmailWorkers(
     config: EmailWorkerConfig = {}
 ): Promise<void> {
-    console.log("[EmailWorkers] Initializing email workers...");
+    logger.info("[EmailWorkers] Initializing email workers...");
 
     try {
         // Register email worker with BullMQ
@@ -121,9 +129,9 @@ export async function initializeEmailWorkers(
             parseInt(process.env.QUEUE_CONCURRENCY_EMAIL || "10")
         );
 
-        console.log("[EmailWorkers] Worker registered successfully");
+        logger.info("[EmailWorkers] Worker registered successfully");
     } catch (error) {
-        console.error("[EmailWorkers] Failed to initialize email workers:", error);
+        logger.error("[EmailWorkers] Failed to initialize email workers", { error: String(error) });
         throw error;
     }
 }

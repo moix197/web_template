@@ -225,6 +225,13 @@ export const isEmailIngested = (s: EmailIngestionStatus): boolean => s === "inge
 export const isEmailFailed = (s: EmailIngestionStatus): boolean => s === "error";
 
 // =============================================
+// JOB STATUS
+// For background job / queue task outcomes
+// =============================================
+export const JobStatusValues = ["completed", "failed", "throttled"] as const;
+export type JobStatus = (typeof JobStatusValues)[number];
+
+// =============================================
 // STATUS TRANSITION HELPERS
 // Shared by frontend (select filtering) and backend (validation)
 // =============================================

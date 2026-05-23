@@ -1,0 +1,114 @@
+"use client";
+
+// Thin page component for the queue management dashboard. Live Redis state
+// is read via `useQueuePolling` (documented exception to `useDashboardData`,
+// see plans/observability-completion.md Phase 2). All presentation lives in
+// `<QueueDashboard>`; the page only wires up the confirmation dialog state
+// and dispatches the destructive POST.
+//
+// This page is system-owner-only. It lives under [tenantSlug] so tenant
+// resolution works natively. A client-side guard prevents non-system tenants
+// from seeing the dashboard — the real security boundary is the API layer
+// (requireUserWithRole with allowedSystemRoles: ["owner"]).
+
+import { useState } from "react";
+import { useNotificationActions } from "@moix197/notifications";
+import { useQueuePolling } from "@/hooks/useQueuePolling";
+import { QueueDashboard } from "@/components/queue/QueueDashboard";
+import type { QueueActionRequest } from "@/components/queue/QueueDashboard";
+import { QueueConfirmDialog } from "@/components/queue/QueueConfirmDialog";
+import { useTenantData } from "@moix197/workspaces";
+
+function describeAction(req: QueueActionRequest): string {
+    if (req.action === "drain") {
+        return `Drain ALL waiting + delayed jobs from "${req.queueName}"? This cannot be undone.`;
+    }
+    if (req.action === "retry") {
+        return `Retry job ${req.jobId} on "${req.queueName}"?`;
+    }
+    return `Remove job ${req.jobId} from "${req.queueName}"? This cannot be undone.`;
+}
+
+export default function QueueManagementPage() {
+    const { data, loading, error, refetch } = useQueuePolling();
+    const { showNotification } = useNotificationActions();
+    const [pending, setPending] = useState<QueueActionRequest | null>(null);
+    const { activeTenant } = useTenantData();
+
+    const systemSlug = process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG;
+
+    // Guard: if activeTenant has resolved AND it is not the system tenant, show
+    // a notice instead of the dashboard. Do NOT block while activeTenant is
+    // still undefined (still loading) — that would flash the guard on every
+    // page load. The real security boundary is the API layer.
+    if (activeTenant?.slug && systemSlug && activeTenant.slug !== systemSlug) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 p-8">
+                <p className="text-lg font-semibold text-secondary">
+                    Not available for this workspace
+                </p>
+                <p className="text-sm text-muted-foreground text-center max-w-sm">
+                    Queue management is only available in the system workspace.
+                </p>
+            </div>
+        );
+    }
+
+    const handleAction = (req: QueueActionRequest) => {
+        setPending(req);
+    };
+
+    const handleCancel = () => {
+        setPending(null);
+    };
+
+    const handleConfirm = async () => {
+        if (!pending) return;
+        const req = pending;
+        setPending(null);
+        try {
+            const res = await fetch(`/api/admin/queue/${req.action}`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    confirm: true,
+                    queueName: req.queueName,
+                    ...(req.jobId ? { jobId: req.jobId } : {}),
+                }),
+            });
+            const body = await res.json().catch(() => ({
+                err: true,
+                message: "Unexpected response from server",
+            }));
+            showNotification(body);
+            refetch();
+        } catch (err) {
+            showNotification({
+                err: true,
+                message: err instanceof Error ? err.message : "Network error",
+            });
+            refetch();
+        }
+    };
+
+    return (
+        <>
+            <QueueDashboard
+                data={data}
+                loading={loading}
+                error={error}
+                onAction={handleAction}
+                onRefresh={refetch}
+            />
+            <QueueConfirmDialog
+                open={pending !== null}
+                title="Confirm queue action"
+                message={pending ? describeAction(pending) : ""}
+                confirmLabel={pending?.action === "retry" ? "Retry" : "Confirm"}
+                onConfirm={handleConfirm}
+                onCancel={handleCancel}
+            />
+        </>
+    );
+}
