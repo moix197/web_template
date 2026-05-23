@@ -2,6 +2,16 @@
  * Proper type definitions for dashboard configs to avoid dynamic key access issues
  */
 
+// Per-action custom API endpoint overrides, mirroring the canonical
+// definition in @moix197/dashboard's dashboard.types.ts. Re-exported here
+// so app-level config files get type coverage without importing internals.
+export type DataSourceMap = {
+    getAll?: string;
+    create?: string;
+    update?: string;
+    delete?: string;
+};
+
 export type CategoryConfig = {
     data?: {
         name?: string;
@@ -33,6 +43,7 @@ export type CategoryConfig = {
     accessMirroring?: any;
     itemsTable?: any;
     access?: any;
+    dataSource?: DataSourceMap;
     [key: string]: any;
 };
 

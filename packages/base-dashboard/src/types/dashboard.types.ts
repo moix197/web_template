@@ -18,17 +18,28 @@ export type ParentContext = {
     parentItemId?: string;
 };
 
+// Per-action custom API endpoint overrides. Any key omitted falls back to the
+// platform default route (e.g. `/api/getData` for `getAll`, `/api/create` for
+// `create`). Values must start with `/api/` — the runtime guard in
+// `useDataFetcher` rejects non-conforming URLs with a console.error.
+export type DataSourceMap = {
+    getAll?: string;
+    create?: string;
+    update?: string;
+    delete?: string;
+};
+
 // Shape of a single category entry in `DashboardConfig.categories`.
 // Kept as `any` for the per-category config payload to avoid tightening
 // against ~36 consumer files in this phase. Phases 8/10 may narrow it.
 export type DashboardCategoryEntry = {
     name: string;
     config: any;
+    dataSource?: DataSourceMap;
 };
 
 export type DashboardConfig = {
     categories: DashboardCategoryEntry[];
-    apiEndpoints?: { getData?: string };
 };
 
 export type DashboardProps = {
