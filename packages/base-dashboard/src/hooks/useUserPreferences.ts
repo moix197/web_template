@@ -69,6 +69,9 @@ export function useUserPreferences(): UseUserPreferencesReturn {
 
             try {
                 let result: any;
+                const activeTenant = ctx?.activeTenantId
+                    ? { _id: ctx.activeTenantId }
+                    : null;
 
                 if (!hasDoc) {
                     const merged = applyDotPath(
@@ -78,18 +81,23 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                     );
                     result = await postCall("/api/create", {
                         category: "userPreferences",
+                        activeTenant,
                         data: {
                             preferences: merged,
                         },
                     });
                 } else {
+                    const merged = applyDotPath(
+                        { ...preferences } as Record<string, unknown>,
+                        path,
+                        value,
+                    );
                     result = await postCall("/api/update", {
                         category: "userPreferences",
+                        activeTenant,
                         id: docId,
                         data: {
-                            $set: {
-                                [`preferences.${path}`]: value,
-                            },
+                            preferences: merged,
                         },
                     });
                 }
@@ -105,7 +113,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 isUpdatingRef.current = false;
             }
         },
-        [hasDoc, docId, ctx],
+        [hasDoc, docId, ctx, preferences],
     );
 
     return { preferences, isLoading, updatePreference };
