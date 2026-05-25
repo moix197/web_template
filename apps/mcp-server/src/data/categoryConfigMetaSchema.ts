@@ -249,6 +249,16 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         usedByCount: 2,
         exampleConfigs: ["invoices", "wedding_videography_tasks"],
     },
+    {
+        name: "allowCreateInBulk",
+        type: "boolean",
+        tier: "ui-extensions",
+        required: false,
+        description:
+            "When true, enables bulk creation UI for this category (multi-item create form + /api/bulkCreate endpoint).",
+        usedByCount: 2,
+        exampleConfigs: ["contacts", "plans"],
+    },
 ];
 
 const accessControlKeys: MetaSchemaKey[] = [
@@ -315,10 +325,10 @@ const rareKeys: MetaSchemaKey[] = [
         tier: "rare",
         required: false,
         description: "Per-action custom API endpoint overrides. Keys: getAll, create, update, delete — each a string URL starting with /api/. Omitted keys fall back to platform defaults.",
-        usedByCount: 1,
-        exampleConfigs: ["invites"],
+        usedByCount: 3,
+        exampleConfigs: ["invites", "queueJobHistory", "userActivity"],
         subKeys: [
-            { name: "getAll", type: "string", required: false, description: "Custom URL for fetching all items (replaces /api/getData)", usedByCount: 0 },
+            { name: "getAll", type: "string", required: false, description: "Custom URL for fetching all items (replaces /api/getData)", usedByCount: 2 },
             { name: "create", type: "string", required: false, description: "Custom URL for creating items (replaces /api/create)", usedByCount: 1 },
             { name: "update", type: "string", required: false, description: "Custom URL for updating items (replaces /api/update)", usedByCount: 0 },
             { name: "delete", type: "string", required: false, description: "Custom URL for deleting items (replaces /api/delete)", usedByCount: 0 },
