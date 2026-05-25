@@ -1,0 +1,135 @@
+"use client";
+
+import { useState, useContext, useCallback } from "react";
+import { useDashboardData } from "./useDashboardData";
+import { DashboardDataContext } from "../providers/dashboardDataContext";
+import {
+    DEFAULT_PREFERENCES,
+    type UserPreferences,
+} from "@moix197/helpers";
+import { postCall } from "@moix197/base-ui";
+
+/**
+ * Raw document shape returned by the `userPreferences` CRUD endpoint.
+ * The stored preferences object lives under `doc.preferences`.
+ */
+interface UserPreferencesDoc {
+    _id: string;
+    preferences: UserPreferences;
+    [key: string]: unknown;
+}
+
+export interface UseUserPreferencesReturn {
+    /** Resolved preferences — falls back to DEFAULT_PREFERENCES when no doc exists. */
+    preferences: UserPreferences;
+    /** True while the initial fetch is in flight (doc array is null). */
+    isLoading: boolean;
+    /**
+     * Update a single preference field by dot-notation path.
+     *
+     * - If no document exists yet, calls `/api/create` with the full defaults
+     *   merged with the new value, then invalidates the cache.
+     * - If a document already exists, calls `/api/update` with a `$set` patch
+     *   on the nested path, then invalidates the cache.
+     *
+     * @param path  Dot-notation path into the preferences object (e.g. `"theme"`, `"boxes.statsPanel"`)
+     * @param value New value for that field.
+     */
+    updatePreference: (path: string, value: unknown) => Promise<void>;
+}
+
+/**
+ * Hook that wraps `useDashboardData("userPreferences", ...)` and exposes a
+ * clean single-document API. `userPreferences` is tenant-scoped (no
+ * `system.` prefix) and holds at most one document per user per tenant.
+ */
+export function useUserPreferences(): UseUserPreferencesReturn {
+    const [data, setData] = useState<UserPreferencesDoc[] | null>(null);
+    const ctx = useContext(DashboardDataContext);
+
+    // Always tenant-scoped — no `system.` prefix.
+    useDashboardData("userPreferences", setData);
+
+    // `data === null`  → fetch not yet resolved (loading)
+    // `data.length === 0` → resolved but no doc exists (first-time user)
+    // `data.length >= 1` → doc exists; use data[0].preferences
+    const isLoading = data === null;
+    const hasDoc = !isLoading && data!.length > 0;
+    const preferences: UserPreferences = hasDoc
+        ? { ...DEFAULT_PREFERENCES, ...data![0].preferences }
+        : DEFAULT_PREFERENCES;
+
+    const docId = hasDoc ? data![0]._id : null;
+
+    const updatePreference = useCallback(
+        async (path: string, value: unknown) => {
+            if (!hasDoc) {
+                // No document yet — build a full defaults object with the
+                // override applied, then create via built-in /api/create.
+                const merged = applyDotPath(
+                    { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
+                    path,
+                    value,
+                );
+                await postCall("/api/create", {
+                    category: "userPreferences",
+                    data: {
+                        preferences: merged,
+                    },
+                });
+            } else {
+                // Document exists — issue a $set patch on the nested path.
+                await postCall("/api/update", {
+                    category: "userPreferences",
+                    id: docId,
+                    data: {
+                        $set: {
+                            [`preferences.${path}`]: value,
+                        },
+                    },
+                });
+            }
+
+            // Invalidate the category cache so useDashboardData re-fetches.
+            if (ctx?.clearCategoryCache) {
+                ctx.clearCategoryCache("userPreferences");
+            }
+        },
+        [hasDoc, docId, ctx],
+    );
+
+    return { preferences, isLoading, updatePreference };
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Apply a dot-notation path write to a plain object, returning a shallow
+ * copy with the value set at that path. Does not mutate the input.
+ *
+ * Examples:
+ *   applyDotPath({}, "theme", "dark")
+ *     → { theme: "dark" }
+ *   applyDotPath({ boxes: {} }, "boxes.statsPanel", false)
+ *     → { boxes: { statsPanel: false } }
+ */
+function applyDotPath(
+    obj: Record<string, unknown>,
+    path: string,
+    value: unknown,
+): Record<string, unknown> {
+    const parts = path.split(".");
+    if (parts.length === 1) {
+        return { ...obj, [path]: value };
+    }
+    const [head, ...rest] = parts;
+    const nested = (obj[head] && typeof obj[head] === "object"
+        ? obj[head]
+        : {}) as Record<string, unknown>;
+    return {
+        ...obj,
+        [head]: applyDotPath(nested, rest.join("."), value),
+    };
+}

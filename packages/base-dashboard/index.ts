@@ -26,3 +26,5 @@ export type {
 } from "./src/hooks/useUrlState";
 export { buildUrlParamsFromStorage } from "./src/hooks/buildUrlParamsFromStorage";
 export { useDeferredCommit } from "./src/hooks/useDeferredCommit";
+export { useUserPreferences } from "./src/hooks/useUserPreferences";
+export type { UseUserPreferencesReturn } from "./src/hooks/useUserPreferences";
