@@ -33,9 +33,6 @@ const UserPreferencesSchema = new Schema<UserPreferencesDoc>(
 // Compound unique index: one preferences document per user per tenant
 UserPreferencesSchema.index({ userTenantId: 1, tenantId: 1 }, { unique: true });
 
-// Compound query index for tenant-scoped lookups
-UserPreferencesSchema.index({ tenantId: 1, userTenantId: 1 });
-
 // Standard tenantId + seqId index
 UserPreferencesSchema.index({ tenantId: 1, seqId: 1 });
 

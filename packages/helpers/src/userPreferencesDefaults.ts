@@ -8,7 +8,7 @@
  * - activeFilterPresets: Record<string, string> — active filter preset _id keyed by category
  */
 export const DEFAULT_PREFERENCES = {
-    theme: "system" as const,
+    theme: "system" as "system" | "light" | "dark",
     locale: "",
     boxes: {} as Record<string, boolean>,
     activeFilterPresets: {} as Record<string, string>,
