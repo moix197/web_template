@@ -17,6 +17,7 @@ const plans = {
       navOrder: 4,
     },
   },
+  allowCreateInBulk: true,
   postCreationBehavior: {
     action: "redirect",
     delay: 5000, // 3-second countdown
