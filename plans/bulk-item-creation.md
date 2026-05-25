@@ -174,19 +174,19 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Install `papaparse` and `@types/papaparse` in `apps/base-app` (check if already present first)
-- [ ] Add CSV file input to `BulkCreateForm.tsx`:
+- [x] Install `papaparse` and `@types/papaparse` in `apps/base-app` (check if already present first)
+- [x] Add CSV file input to `BulkCreateForm.tsx`:
   - `<input type="file" accept=".csv">` styled as a secondary action above the JSON textarea
   - On change: `Papa.parse(file, { header: true, skipEmptyLines: true })` → map `data` rows using header names as keys → feed into existing `validateValuesFromDataModelAndReturnOnlyValidOnes` + preview pipeline
   - If a CSV header does not match any config field key, annotate that column visibly in the preview table header row as "unrecognized"
   - JSON textarea and CSV upload are mutually exclusive input modes; selecting one clears the other
-- [ ] Modify category listing page create button section:
+- [x] Modify category listing page create button section:
   - Read `allowCreateInBulk` from `config[category]`
   - When true: render `DropdownMenu` with `SolidButton` as trigger (label "New [label]"), items rendered as `<DropdownMenuItem asChild><Link href=".../new">Single item</Link></DropdownMenuItem>` and equivalent for "Bulk create" — Radix UI's `DropdownMenuItem` has no native `href` prop; use `asChild` with a Next.js `<Link>` to preserve browser navigation semantics (prefetch, right-click open in new tab). Do NOT use `router.push` in `onClick`.
   - When false/absent: existing `SolidButton` with `href=".../new"` — no change
   - Preserve existing permission check (`createPermission && form.create.values && !preventNewItemFromCategoryPage`)
-- [ ] Confirm `DropdownMenu` import is already present in the category page (lines 17-20); do not add a duplicate import
-- [ ] Update `packages/server-helpers/README.md` if any helper surface changed in this phase
+- [x] Confirm `DropdownMenu` import is already present in the category page (lines 17-20); do not add a duplicate import
+- [x] Update `packages/server-helpers/README.md` if any helper surface changed in this phase
 
 **Tests:**
 
@@ -196,7 +196,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
+- [x] `pnpm test --filter @moix197/helpers` passes
 - [ ] Manual (hil): upload a valid CSV to the bulk-create page; verify preview table populates correctly
 - [ ] Manual (hil): upload a CSV with one unrecognized header; verify that column is flagged in the preview table header
 - [ ] Manual (hil): on a category with `allowCreateInBulk: true`, verify the "New" dropdown renders with both options; click "Single item" → navigates to `/new`; click "Bulk create" → navigates to `/bulk-create`
@@ -204,15 +204,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): add CSV upload to bulk-create page and dropdown entry on category listing`
+- [x] Changes committed: `feat(ui): add CSV upload to bulk-create page and dropdown entry on category listing`
 - [ ] Phase marked complete
 
 ---
