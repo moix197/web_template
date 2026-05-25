@@ -104,34 +104,42 @@ describe("generateExampleRows", () => {
         expect(rows).toHaveLength(3);
     });
 
-    it("maps text fields to 'Example [Label]'", () => {
-        const rows = generateExampleRows([textField], 1);
-        expect(rows[0].name).toBe("Example Plan name");
+    it("maps text fields with row-specific suffix", () => {
+        const rows = generateExampleRows([textField], 2);
+        expect(rows[0].name).toBe("Example Plan name 1");
+        expect(rows[1].name).toBe("Example Plan name 2");
     });
 
-    it("maps number fields to 100", () => {
-        const rows = generateExampleRows([numberField], 1);
+    it("maps number fields with row-specific increment", () => {
+        const rows = generateExampleRows([numberField], 2);
         expect(rows[0].price).toBe(100);
+        expect(rows[1].price).toBe(101);
     });
 
-    it("maps email fields to 'user@example.com'", () => {
-        const rows = generateExampleRows([emailField], 1);
-        expect(rows[0].email).toBe("user@example.com");
+    it("maps email fields with row-specific prefix", () => {
+        const rows = generateExampleRows([emailField], 2);
+        expect(rows[0].email).toBe("user1@example.com");
+        expect(rows[1].email).toBe("user2@example.com");
     });
 
-    it("maps select fields to the first option value", () => {
-        const rows = generateExampleRows([selectField], 1);
+    it("cycles select field values across rows", () => {
+        const rows = generateExampleRows([selectField], 3);
         expect(rows[0].currency).toBe("USD");
+        expect(rows[1].currency).toBe("EUR");
+        expect(rows[2].currency).toBe("USD");
     });
 
-    it("maps searchableSelect fields to the first option value", () => {
-        const rows = generateExampleRows([searchableSelectField], 1);
+    it("cycles searchableSelect field values across rows", () => {
+        const rows = generateExampleRows([searchableSelectField], 2);
         expect(rows[0].interval).toBe("once");
+        expect(rows[1].interval).toBe("month");
     });
 
-    it("maps multiSearchableSelect fields to an array of the first two option values", () => {
-        const rows = generateExampleRows([multiSearchableSelectField], 1);
+    it("maps multiSearchableSelect fields to arrays cycling through options", () => {
+        const rows = generateExampleRows([multiSearchableSelectField], 3);
         expect(rows[0].roles).toEqual(["lead", "customer"]);
+        expect(rows[1].roles).toEqual(["customer", "vendor"]);
+        expect(rows[2].roles).toEqual(["vendor", "lead"]);
     });
 
     it("maps multiValue fields without options to an empty array", () => {
@@ -170,50 +178,41 @@ describe("generateExampleRows", () => {
 // ---------------------------------------------------------------------------
 
 describe("generateJsonSkeleton", () => {
-    it("returns valid JSON", () => {
+    it("includes all non-calculated field names", () => {
         const skeleton = generateJsonSkeleton(allFields);
-        expect(() => JSON.parse(skeleton)).not.toThrow();
-    });
-
-    it("returns an array with one object", () => {
-        const parsed = JSON.parse(generateJsonSkeleton(allFields)) as unknown[];
-        expect(Array.isArray(parsed)).toBe(true);
-        expect(parsed).toHaveLength(1);
-    });
-
-    it("includes all non-calculated fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton(allFields)) as Record<string, unknown>[];
         const userFieldNames = allFields
             .filter((f) => f.type !== "calculated")
             .map((f) => f.name);
         for (const name of userFieldNames) {
-            expect(parsed[0]).toHaveProperty(name);
+            expect(skeleton).toContain(`"${name}"`);
         }
     });
 
     it("excludes calculated fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton(allFields)) as Record<string, unknown>[];
-        expect(parsed[0]).not.toHaveProperty("totalPrice");
+        const skeleton = generateJsonSkeleton(allFields);
+        expect(skeleton).not.toContain("totalPrice");
     });
 
     it("uses 0 as default for number fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton([numberField])) as Record<string, unknown>[];
-        expect(parsed[0].price).toBe(0);
+        const skeleton = generateJsonSkeleton([numberField]);
+        expect(skeleton).toContain('"price": 0');
     });
 
-    it("uses empty string as default for text fields without options", () => {
-        const parsed = JSON.parse(generateJsonSkeleton([textField])) as Record<string, unknown>[];
-        expect(parsed[0].name).toBe("");
+    it("uses empty string as default for text fields", () => {
+        const skeleton = generateJsonSkeleton([textField]);
+        expect(skeleton).toContain('"name": ""');
     });
 
-    it("shows available options separated by pipe for select fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton([selectField])) as Record<string, unknown>[];
-        expect(parsed[0].currency).toBe("USD | EUR");
+    it("shows first option value with available comment for select fields", () => {
+        const skeleton = generateJsonSkeleton([selectField]);
+        expect(skeleton).toContain('"currency": "USD"');
+        expect(skeleton).toContain('// Available: "USD", "EUR"');
     });
 
-    it("shows available options as an array for multiSearchableSelect fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton([multiSearchableSelectField])) as Record<string, unknown>[];
-        expect(parsed[0].roles).toEqual(["lead", "customer", "vendor"]);
+    it("shows array value with available comment for multiSearchableSelect", () => {
+        const skeleton = generateJsonSkeleton([multiSearchableSelectField]);
+        expect(skeleton).toContain('"roles": ["lead"]');
+        expect(skeleton).toContain('// Available: "lead", "customer", "vendor"');
     });
 
     it("returns '[]' when fields array is empty", () => {
@@ -224,7 +223,7 @@ describe("generateJsonSkeleton", () => {
         expect(generateJsonSkeleton([calculatedField])).toBe("[]");
     });
 
-    it("is pretty-printed (contains newlines)", () => {
+    it("is multi-line (contains newlines)", () => {
         const skeleton = generateJsonSkeleton([textField]);
         expect(skeleton).toContain("\n");
     });
@@ -252,14 +251,12 @@ describe("generateCsvTemplate", () => {
     it("generates the correct number of data rows (default 2)", () => {
         const csv = generateCsvTemplate([textField, numberField]);
         const lines = csv.split("\n");
-        // 1 header + 2 data rows
         expect(lines).toHaveLength(3);
     });
 
     it("generates the correct number of data rows for explicit count", () => {
         const csv = generateCsvTemplate([textField], 3);
         const lines = csv.split("\n");
-        // 1 header + 3 data rows
         expect(lines).toHaveLength(4);
     });
 
@@ -270,14 +267,17 @@ describe("generateCsvTemplate", () => {
         expect(header).toBe("name,price");
     });
 
-    it("data rows have the same number of columns as the header", () => {
-        const csv = generateCsvTemplate(allFields, 2);
+    it("rows vary across select options", () => {
+        const csv = generateCsvTemplate([selectField], 2);
         const lines = csv.split("\n");
-        const colCount = lines[0].split(",").length;
-        for (const line of lines.slice(1)) {
-            // Simple column count check (works for non-quoted values)
-            expect(line.split(",").length).toBe(colCount);
-        }
+        expect(lines[1]).toBe("USD");
+        expect(lines[2]).toBe("EUR");
+    });
+
+    it("multi-select values use pipe separator in CSV cells", () => {
+        const csv = generateCsvTemplate([multiSearchableSelectField], 1);
+        const lines = csv.split("\n");
+        expect(lines[1]).toBe("lead|customer");
     });
 
     it("wraps values containing commas in double quotes", () => {
@@ -288,7 +288,6 @@ describe("generateCsvTemplate", () => {
         };
         const csv = generateCsvTemplate([commaField], 1);
         const dataLine = csv.split("\n")[1];
-        // Example value will be "Example a,b" which contains a comma
         expect(dataLine.startsWith('"')).toBe(true);
     });
 });

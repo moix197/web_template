@@ -9,42 +9,56 @@ import type { DataModelField } from "./bulkCreateValidation";
 
 type SelectOption = { value: string; name?: string } | string;
 
-/**
- * Derive a single example value for a field based on its type.
- * `calculated` fields are excluded by the callers — this function will
- * still return `""` for them as a safe fallback.
- */
-function exampleValueForField(field: DataModelField): unknown {
+function resolveOptionValue(opt: SelectOption): string {
+    return typeof opt === "object" && opt !== null
+        ? (opt as { value: string }).value
+        : String(opt);
+}
+
+function getOptionValues(field: DataModelField): string[] {
+    const opts = field.options as SelectOption[] | undefined;
+    if (!Array.isArray(opts) || opts.length === 0) return [];
+    return opts.map(resolveOptionValue);
+}
+
+const MULTI_TYPES = new Set(["multiSearchableSelect", "multiValue"]);
+const SELECT_TYPES = new Set([
+    "select",
+    "searchableSelect",
+    "multiSearchableSelect",
+    "multiValue",
+]);
+
+function exampleValueForField(
+    field: DataModelField,
+    rowIndex: number,
+): unknown {
     const label = field.label ?? field.name;
+    const values = getOptionValues(field);
 
     switch (field.type) {
         case "text":
-            return `Example ${label}`;
+            return `Example ${label} ${rowIndex + 1}`;
         case "number":
-            return 100;
+            return 100 + rowIndex;
         case "email":
-            return "user@example.com";
+            return `user${rowIndex + 1}@example.com`;
         case "select":
         case "searchableSelect": {
-            const opts = field.options as SelectOption[] | undefined;
-            if (Array.isArray(opts) && opts.length > 0) {
-                const first = opts[0];
-                return typeof first === "object" && first !== null
-                    ? (first as { value: string }).value
-                    : String(first);
+            if (values.length > 0) {
+                return values[rowIndex % values.length];
             }
             return "";
         }
         case "multiSearchableSelect":
         case "multiValue": {
-            const opts = field.options as SelectOption[] | undefined;
-            if (Array.isArray(opts) && opts.length > 0) {
-                const values = opts.slice(0, 2).map((o) =>
-                    typeof o === "object" && o !== null
-                        ? (o as { value: string }).value
-                        : String(o),
-                );
-                return values;
+            if (values.length > 0) {
+                const start = rowIndex % values.length;
+                const picked = [values[start]];
+                if (values.length > 1) {
+                    picked.push(values[(start + 1) % values.length]);
+                }
+                return picked;
             }
             return [];
         }
@@ -56,79 +70,72 @@ function exampleValueForField(field: DataModelField): unknown {
 /**
  * Returns an array of `count` sample rows for the given field definitions.
  * Fields with `type === "calculated"` are skipped.
- *
- * @param fields  - Array of DataModelField from `config[category].forms.create.values`
- * @param count   - Number of rows to generate (default 2)
+ * Rows cycle through available option values so each row differs.
  */
 export function generateExampleRows(
     fields: DataModelField[],
     count = 2,
 ): Record<string, unknown>[] {
     const userFields = fields.filter((f) => f.type !== "calculated");
-
     if (userFields.length === 0) return [];
 
-    return Array.from({ length: count }, () => {
+    return Array.from({ length: count }, (_, rowIndex) => {
         const row: Record<string, unknown> = {};
         for (const field of userFields) {
-            row[field.name] = exampleValueForField(field);
+            row[field.name] = exampleValueForField(field, rowIndex);
         }
         return row;
     });
 }
 
 /**
- * Returns a pretty-printed JSON string representing a skeleton array with
- * one row of empty/type-appropriate defaults.
- * Fields with `type === "calculated"` are skipped.
- *
- * @param fields - Array of DataModelField from `config[category].forms.create.values`
+ * Returns a skeleton string for the JSON textarea placeholder.
+ * Uses JSON-with-comments style so users see both the expected format
+ * and the available values for select/multi-select fields.
+ * Not valid JSON — intended only as a placeholder hint.
  */
 export function generateJsonSkeleton(fields: DataModelField[]): string {
     const userFields = fields.filter((f) => f.type !== "calculated");
-
     if (userFields.length === 0) return "[]";
 
-    const isMultiType = (t: string | undefined) =>
-        t === "multiSearchableSelect" || t === "multiValue";
+    const lines: string[] = ["[", "  {"];
+    const lastIdx = userFields.length - 1;
 
-    const skeleton: Record<string, unknown> = {};
-    for (const field of userFields) {
+    for (let i = 0; i < userFields.length; i++) {
+        const field = userFields[i];
+        const comma = i < lastIdx ? "," : "";
+        const values = getOptionValues(field);
+        const isMulti = MULTI_TYPES.has(field.type ?? "");
+        const hasOptions = values.length > 0;
+
+        let valuePart: string;
+        let comment = "";
+
         if (field.type === "number") {
-            skeleton[field.name] = 0;
-        } else if (isMultiType(field.type)) {
-            const opts = field.options as SelectOption[] | undefined;
-            if (Array.isArray(opts) && opts.length > 0) {
-                const values = opts.map((o) =>
-                    typeof o === "object" && o !== null
-                        ? (o as { value: string }).value
-                        : String(o),
-                );
-                skeleton[field.name] = values;
-            } else {
-                skeleton[field.name] = [];
+            valuePart = "0";
+        } else if (isMulti) {
+            valuePart = hasOptions ? `["${values[0]}"]` : "[]";
+            if (hasOptions) {
+                comment = `  // Available: ${values.map((v) => `"${v}"`).join(", ")}`;
+            }
+        } else if (SELECT_TYPES.has(field.type ?? "")) {
+            valuePart = hasOptions ? `"${values[0]}"` : `""`;
+            if (hasOptions && values.length > 1) {
+                comment = `  // Available: ${values.map((v) => `"${v}"`).join(", ")}`;
             }
         } else {
-            const opts = field.options as SelectOption[] | undefined;
-            if (Array.isArray(opts) && opts.length > 0) {
-                const values = opts.map((o) =>
-                    typeof o === "object" && o !== null
-                        ? (o as { value: string }).value
-                        : String(o),
-                );
-                skeleton[field.name] = values.join(" | ");
-            } else {
-                skeleton[field.name] = "";
-            }
+            valuePart = `""`;
         }
+
+        lines.push(`    "${field.name}": ${valuePart}${comma}${comment}`);
     }
 
-    return JSON.stringify([skeleton], null, 2);
+    lines.push("  }", "]");
+    return lines.join("\n");
 }
 
 /**
- * Escape a CSV cell value: wrap in double-quotes if it contains a comma,
- * double-quote, or newline, and escape internal double-quotes.
+ * Escape a CSV cell value per RFC 4180.
  */
 function escapeCsvCell(value: unknown): string {
     const str =
@@ -146,16 +153,13 @@ function escapeCsvCell(value: unknown): string {
 /**
  * Returns a CSV string with a header row plus `count` example data rows.
  * Fields with `type === "calculated"` are skipped.
- *
- * @param fields - Array of DataModelField from `config[category].forms.create.values`
- * @param count  - Number of example rows to include (default 2)
+ * Rows cycle through available option values.
  */
 export function generateCsvTemplate(
     fields: DataModelField[],
     count = 2,
 ): string {
     const userFields = fields.filter((f) => f.type !== "calculated");
-
     if (userFields.length === 0) return "";
 
     const header = userFields.map((f) => escapeCsvCell(f.name)).join(",");
