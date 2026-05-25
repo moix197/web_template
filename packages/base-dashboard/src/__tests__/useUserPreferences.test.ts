@@ -145,6 +145,7 @@ describe("useUserPreferences", () => {
             "/api/create",
             expect.objectContaining({
                 category: "userPreferences",
+                activeTenant: { _id: "t1" },
                 data: expect.objectContaining({
                     preferences: expect.objectContaining({ theme: "dark" }),
                 }),
@@ -178,10 +179,11 @@ describe("useUserPreferences", () => {
             "/api/update",
             expect.objectContaining({
                 category: "userPreferences",
+                activeTenant: { _id: "t1" },
                 id: "doc1",
-                data: expect.objectContaining({
-                    $set: { "preferences.theme": "dark" },
-                }),
+                data: {
+                    preferences: expect.objectContaining({ theme: "dark" }),
+                },
             }),
         );
         // Should NOT call /api/create
@@ -191,7 +193,7 @@ describe("useUserPreferences", () => {
         );
     });
 
-    it("sends the correct $set path for nested updates (boxes.statsPanel)", async () => {
+    it("sends the full merged preferences for nested updates (boxes.statsPanel)", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: false });
 
@@ -211,9 +213,13 @@ describe("useUserPreferences", () => {
         expect(mockedPostCall).toHaveBeenCalledWith(
             "/api/update",
             expect.objectContaining({
-                data: expect.objectContaining({
-                    $set: { "preferences.boxes.statsPanel": false },
-                }),
+                data: {
+                    preferences: expect.objectContaining({
+                        boxes: { statsPanel: false },
+                        theme: "system",
+                        locale: "",
+                    }),
+                },
             }),
         );
     });
@@ -313,10 +319,11 @@ describe("useUserPreferences", () => {
             "/api/update",
             expect.objectContaining({
                 category: "userPreferences",
+                activeTenant: { _id: "t1" },
                 id: "doc1",
-                data: expect.objectContaining({
-                    $set: { "preferences.locale": "es" },
-                }),
+                data: {
+                    preferences: expect.objectContaining({ locale: "es" }),
+                },
             }),
         );
     });
