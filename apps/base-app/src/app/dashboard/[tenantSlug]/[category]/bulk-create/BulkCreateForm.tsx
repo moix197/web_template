@@ -1,13 +1,18 @@
 "use client";
 
-import React, { useState, useContext } from "react";
+import React, { useRef, useState, useContext } from "react";
+import Papa from "papaparse";
 import { useParams } from "next/navigation";
 import { postCall, SectionBorder } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useNotificationActions } from "@moix197/notifications";
-import { validateBulkRow, type BulkRowValidationResult } from "@moix197/helpers";
+import {
+    validateBulkRow,
+    csvToRows,
+    type BulkRowValidationResult,
+} from "@moix197/helpers";
 import { PreviewTable } from "./PreviewTable";
 
 const MAX_ROWS = 100;
@@ -43,7 +48,14 @@ export function BulkCreateForm() {
     const { activeTenant } = useTenantData();
     const { showNotification } = useNotificationActions();
 
+    // "json" | "csv" — selecting one mode clears the other's input
+    const [inputMode, setInputMode] = useState<"json" | "csv">("json");
+
     const [jsonInput, setJsonInput] = useState("");
+    const [csvFileName, setCsvFileName] = useState<string | null>(null);
+    const [unrecognizedHeaders, setUnrecognizedHeaders] = useState<string[]>([]);
+    const csvFileRef = useRef<HTMLInputElement>(null);
+
     const [parseError, setParseError] = useState<string | null>(null);
     const [rows, setRows] = useState<Record<string, unknown>[]>([]);
     const [validationResults, setValidationResults] = useState<(BulkRowValidationResult | null)[]>([]);
@@ -55,6 +67,23 @@ export function BulkCreateForm() {
     const formFields = categoryConfig?.forms?.create?.values ?? [];
     const singularName = categoryConfig?.data?.singularName ?? category;
     const pluralName = categoryConfig?.data?.pluralName ?? category;
+
+    /** Shared pipeline: validate parsed rows and show preview. */
+    function applyParsedRows(parsedRows: Record<string, unknown>[]) {
+        if (parsedRows.length === 0) {
+            setParseError("No data rows found. Add at least one item.");
+            setRows([]);
+            setValidationResults([]);
+            setIsPreviewing(false);
+            return;
+        }
+        const results = parsedRows.map((row, index) =>
+            validateBulkRow(row, formFields, index),
+        );
+        setRows(parsedRows);
+        setValidationResults(results);
+        setIsPreviewing(true);
+    }
 
     function handlePreview() {
         setParseError(null);
@@ -99,13 +128,58 @@ export function BulkCreateForm() {
         }
 
         const parsedRows = parsed as Record<string, unknown>[];
-        const results = parsedRows.map((row, index) =>
-            validateBulkRow(row, formFields, index),
-        );
+        applyParsedRows(parsedRows);
+    }
 
-        setRows(parsedRows);
-        setValidationResults(results);
-        setIsPreviewing(true);
+    function handleCsvChange(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Switch to CSV mode and clear JSON input
+        setInputMode("csv");
+        setJsonInput("");
+        setParseError(null);
+        setSubmitResponse(null);
+        setRows([]);
+        setValidationResults([]);
+        setIsPreviewing(false);
+        setUnrecognizedHeaders([]);
+        setCsvFileName(file.name);
+
+        const knownFieldKeys = new Set(formFields.map((f: { name: string }) => f.name));
+
+        Papa.parse<Record<string, string>>(file, {
+            header: true,
+            skipEmptyLines: true,
+            complete(result) {
+                if (result.errors.length > 0) {
+                    setParseError(
+                        `CSV parse error: ${result.errors[0].message}`,
+                    );
+                    setCsvFileName(null);
+                    return;
+                }
+
+                const { rows: csvRows, unrecognizedHeaders: unknownHeaders } =
+                    csvToRows(result.data, result.meta, knownFieldKeys);
+
+                setUnrecognizedHeaders(unknownHeaders);
+                applyParsedRows(csvRows as Record<string, unknown>[]);
+            },
+        });
+    }
+
+    function handleSwitchToJson() {
+        setInputMode("json");
+        setCsvFileName(null);
+        setUnrecognizedHeaders([]);
+        setRows([]);
+        setValidationResults([]);
+        setIsPreviewing(false);
+        setParseError(null);
+        setSubmitResponse(null);
+        // Reset the file input so the same file can be re-selected later
+        if (csvFileRef.current) csvFileRef.current.value = "";
     }
 
     async function handleSubmit() {
@@ -147,6 +221,11 @@ export function BulkCreateForm() {
     const isSubmitDisabled =
         !isPreviewing || rows.length === 0 || rows.length > MAX_ROWS || isSubmitting;
 
+    const isPreviewDisabled =
+        inputMode === "json"
+            ? !jsonInput.trim() || isSubmitting
+            : !csvFileName || isSubmitting;
+
     const categoryListUrl = `/dashboard/${tenantSlug}/${category}`;
 
     return (
@@ -163,35 +242,118 @@ export function BulkCreateForm() {
                     </p>
                 </div>
 
-                {/* JSON input area */}
-                <div className="flex flex-col gap-2">
-                    <label
-                        htmlFor="bulk-json-input"
-                        className="text-sm font-medium text-gray-300"
-                    >
-                        JSON Input
-                    </label>
-                    <textarea
-                        id="bulk-json-input"
-                        aria-label="JSON array input for bulk creation"
-                        value={jsonInput}
-                        onChange={(e) => {
-                            setJsonInput(e.target.value);
-                            setIsPreviewing(false);
-                            setParseError(null);
-                            setSubmitResponse(null);
-                        }}
-                        disabled={isSubmitting}
-                        rows={10}
-                        placeholder={`[\n  {\n    "displayName": "Alice",\n    "email": "alice@example.com"\n  }\n]`}
-                        className="w-full rounded border border-gray-hover bg-primary text-gray-200 text-xs font-mono p-3 focus:outline-none focus:ring-1 focus:ring-third-dark resize-y disabled:opacity-60"
-                    />
-                    {parseError && (
-                        <p role="alert" className="text-red-400 text-xs mt-1">
-                            {parseError}
-                        </p>
-                    )}
-                </div>
+                {/* CSV upload — shown when not in JSON mode */}
+                {inputMode === "csv" ? (
+                    <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                            <label className="text-sm font-medium text-gray-300">
+                                CSV File
+                            </label>
+                            <SolidButton
+                                className="w-auto text-xs"
+                                onClick={handleSwitchToJson}
+                                disabled={isSubmitting}
+                            >
+                                Switch to JSON
+                            </SolidButton>
+                        </div>
+
+                        {csvFileName ? (
+                            <div className="flex items-center gap-3 rounded border border-gray-hover bg-primary px-3 py-2">
+                                <span className="text-sm text-gray-200 truncate">
+                                    {csvFileName}
+                                </span>
+                                <SolidButton
+                                    className="w-auto text-xs shrink-0"
+                                    onClick={handleSwitchToJson}
+                                    disabled={isSubmitting}
+                                >
+                                    Remove
+                                </SolidButton>
+                            </div>
+                        ) : (
+                            <label
+                                htmlFor="bulk-csv-input"
+                                className="flex items-center justify-center rounded border border-dashed border-gray-hover bg-primary px-4 py-6 cursor-pointer hover:border-third-dark transition-colors"
+                            >
+                                <span className="text-sm text-gray-400">
+                                    Click to select a .csv file
+                                </span>
+                                <input
+                                    id="bulk-csv-input"
+                                    ref={csvFileRef}
+                                    type="file"
+                                    accept=".csv"
+                                    onChange={handleCsvChange}
+                                    disabled={isSubmitting}
+                                    className="sr-only"
+                                />
+                            </label>
+                        )}
+
+                        {unrecognizedHeaders.length > 0 && (
+                            <p role="status" className="text-yellow-400 text-xs">
+                                Unrecognized columns (will be ignored):{" "}
+                                {unrecognizedHeaders.join(", ")}
+                            </p>
+                        )}
+
+                        {parseError && (
+                            <p role="alert" className="text-red-400 text-xs mt-1">
+                                {parseError}
+                            </p>
+                        )}
+                    </div>
+                ) : (
+                    /* JSON input area */
+                    <div className="flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                            <label
+                                htmlFor="bulk-json-input"
+                                className="text-sm font-medium text-gray-300"
+                            >
+                                JSON Input
+                            </label>
+                            <label
+                                htmlFor="bulk-csv-input-trigger"
+                                className="text-xs text-third-dark underline cursor-pointer hover:opacity-80"
+                            >
+                                Or upload a CSV file
+                                <input
+                                    id="bulk-csv-input-trigger"
+                                    ref={csvFileRef}
+                                    type="file"
+                                    accept=".csv"
+                                    onChange={(e) => {
+                                        handleCsvChange(e);
+                                    }}
+                                    disabled={isSubmitting}
+                                    className="sr-only"
+                                />
+                            </label>
+                        </div>
+                        <textarea
+                            id="bulk-json-input"
+                            aria-label="JSON array input for bulk creation"
+                            value={jsonInput}
+                            onChange={(e) => {
+                                setJsonInput(e.target.value);
+                                setIsPreviewing(false);
+                                setParseError(null);
+                                setSubmitResponse(null);
+                            }}
+                            disabled={isSubmitting}
+                            rows={10}
+                            placeholder={`[\n  {\n    "displayName": "Alice",\n    "email": "alice@example.com"\n  }\n]`}
+                            className="w-full rounded border border-gray-hover bg-primary text-gray-200 text-xs font-mono p-3 focus:outline-none focus:ring-1 focus:ring-third-dark resize-y disabled:opacity-60"
+                        />
+                        {parseError && (
+                            <p role="alert" className="text-red-400 text-xs mt-1">
+                                {parseError}
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 {/* Row count guard warning */}
                 {rows.length > MAX_ROWS && (
@@ -205,7 +367,7 @@ export function BulkCreateForm() {
                     <SolidButton
                         className="w-auto"
                         onClick={handlePreview}
-                        disabled={!jsonInput.trim() || isSubmitting}
+                        disabled={isPreviewDisabled}
                     >
                         Preview
                     </SolidButton>
@@ -232,6 +394,7 @@ export function BulkCreateForm() {
                             rows={rows}
                             columns={formFields}
                             validationResults={validationResults}
+                            unrecognizedHeaders={unrecognizedHeaders}
                         />
                     </div>
                 )}

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useContext, useMemo, useState, useCallback, useEffect } from "react";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
@@ -539,22 +540,67 @@ const CategoryPage = () => {
                         config[category]?.forms?.create?.values?.length > 0 &&
                         config[category]?.perm[category]?.create &&
                         !config[category]?.preventNewItemFromCategoryPage ? (
-                            <SolidButton
-                                className="w-full md:w-auto"
-                                href={`/dashboard/${
-                                    activeTenant?.slug
-                                        ? activeTenant.slug + "/"
-                                        : ""
-                                }${category}/new`}
-                            >
-                                <span className="flex justify-center items-center">
-                                    <span className="mr-2">
-                                        Create new{" "}
-                                        {config[category]?.data?.singularName}
+                            config[category]?.allowCreateInBulk ? (
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <SolidButton className="w-full md:w-auto">
+                                            <span className="flex justify-center items-center">
+                                                <span className="mr-2">
+                                                    New{" "}
+                                                    {config[category]?.data?.singularName}
+                                                </span>
+                                                <FaPlus className="w-4 h-4" />
+                                            </span>
+                                        </SolidButton>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent
+                                        align="end"
+                                        className="bg-primary border-gray-hover"
+                                    >
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={`/dashboard/${
+                                                    activeTenant?.slug
+                                                        ? activeTenant.slug + "/"
+                                                        : ""
+                                                }${category}/new`}
+                                                className="cursor-pointer"
+                                            >
+                                                Single item
+                                            </Link>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={`/dashboard/${
+                                                    activeTenant?.slug
+                                                        ? activeTenant.slug + "/"
+                                                        : ""
+                                                }${category}/bulk-create`}
+                                                className="cursor-pointer"
+                                            >
+                                                Bulk create
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            ) : (
+                                <SolidButton
+                                    className="w-full md:w-auto"
+                                    href={`/dashboard/${
+                                        activeTenant?.slug
+                                            ? activeTenant.slug + "/"
+                                            : ""
+                                    }${category}/new`}
+                                >
+                                    <span className="flex justify-center items-center">
+                                        <span className="mr-2">
+                                            Create new{" "}
+                                            {config[category]?.data?.singularName}
+                                        </span>
+                                        <FaPlus className="w-4 h-4" />
                                     </span>
-                                    <FaPlus className="w-4 h-4" />
-                                </span>
-                            </SolidButton>
+                                </SolidButton>
+                            )
                         ) : undefined
                     }
                 />
