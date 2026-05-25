@@ -8,53 +8,111 @@ import {
     ReactNode,
 } from "react";
 
-type Theme = "light" | "dark";
+type Theme = "light" | "dark" | "system";
 
 interface ThemeContextType {
     theme: Theme;
     toggleTheme: () => void;
+    setThemeValue: (value: Theme) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 interface ThemeProviderProps {
     children: ReactNode;
+    /**
+     * Controlled theme value (from DB/external source).
+     * When provided, this is the source of truth and localStorage is NOT read or
+     * written — the caller is responsible for persistence via `onThemeChange`.
+     * When absent, ThemeProvider falls back to its own localStorage-based
+     * behaviour (backwards compatible).
+     */
+    theme?: Theme | null;
+    /**
+     * Callback fired when the user changes the theme.
+     * Only called when `theme` prop is provided (controlled mode).
+     */
+    onThemeChange?: (value: Theme) => void;
 }
 
-export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setTheme] = useState<Theme>("dark");
-    const [mounted, setMounted] = useState(false);
-
-    // Sync React state with localStorage on mount
-    // Note: The actual DOM class is set by an inline script in layout.tsx
-    // to prevent flash of wrong theme
-    useEffect(() => {
-        setMounted(true);
-        const stored = localStorage.getItem("theme") as Theme | null;
-        if (stored) {
-            setTheme(stored);
+/** Resolve a theme value to the actual class applied to <html>. */
+function resolveEffectiveTheme(value: Theme): "light" | "dark" {
+    if (value === "system") {
+        if (typeof window !== "undefined") {
+            return window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
         }
+        return "dark"; // SSR fallback
+    }
+    return value;
+}
+
+function applyThemeToDocument(value: Theme) {
+    const effective = resolveEffectiveTheme(value);
+    if (effective === "dark") {
+        document.documentElement.classList.add("dark");
+    } else {
+        document.documentElement.classList.remove("dark");
+    }
+}
+
+export function ThemeProvider({
+    children,
+    theme: controlledTheme,
+    onThemeChange,
+}: ThemeProviderProps) {
+    const isControlled = controlledTheme !== undefined;
+
+    // Internal state used only in uncontrolled (localStorage) mode.
+    // Initialised to "dark" to match the <html className="dark"> default in
+    // layout.tsx; the mount effect will correct it from localStorage.
+    const [internalTheme, setInternalTheme] = useState<Theme>("dark");
+
+    // Uncontrolled mode: sync from localStorage on mount.
+    useEffect(() => {
+        if (!isControlled) {
+            const stored = localStorage.getItem("theme") as Theme | null;
+            if (stored) {
+                setInternalTheme(stored);
+            }
+        }
+    // Only run on mount — isControlled is determined by the initial render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const toggleTheme = () => {
-        const newTheme = theme === "dark" ? "light" : "dark";
-        setTheme(newTheme);
-        localStorage.setItem("theme", newTheme);
+    // Controlled mode: apply the incoming theme value to the document whenever
+    // it changes (including after the async load resolves).
+    useEffect(() => {
+        if (isControlled && controlledTheme) {
+            applyThemeToDocument(controlledTheme);
+        }
+    }, [isControlled, controlledTheme]);
 
-        if (newTheme === "dark") {
-            document.documentElement.classList.add("dark");
+    // The active theme: controlled prop takes priority; fall back to internal.
+    const activeTheme: Theme =
+        isControlled && controlledTheme ? controlledTheme : internalTheme;
+
+    const setThemeValue = (value: Theme) => {
+        if (isControlled) {
+            // Optimistically apply to document; persistence is handled by caller.
+            applyThemeToDocument(value);
+            onThemeChange?.(value);
         } else {
-            document.documentElement.classList.remove("dark");
+            // Uncontrolled: write to localStorage and update internal state.
+            setInternalTheme(value);
+            localStorage.setItem("theme", value);
+            applyThemeToDocument(value);
         }
     };
 
-    // Prevent hydration mismatch
-    if (!mounted) {
-        return <>{children}</>;
-    }
+    const toggleTheme = () => {
+        const next: Theme = activeTheme === "dark" ? "light" : "dark";
+        setThemeValue(next);
+    };
 
     return (
-        <ThemeContext.Provider value={{ theme, toggleTheme }}>
+        <ThemeContext.Provider value={{ theme: activeTheme, toggleTheme, setThemeValue }}>
             {children}
         </ThemeContext.Provider>
     );
