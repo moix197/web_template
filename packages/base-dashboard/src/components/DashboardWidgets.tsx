@@ -1,8 +1,11 @@
 "use client";
 
+import { useCallback } from "react";
 import { RecentItemsWidget } from "./widgets/RecentItemsWidget";
 import { StatsWidget } from "./widgets/StatsWidget";
 import { UpcomingItemsWidget } from "./widgets/UpcomingItemsWidget";
+import { useUserPreferences } from "../hooks/useUserPreferences";
+import { getBoxState, buildBoxPatch } from "@moix197/helpers";
 
 interface DashboardWidgetsProps {
     widgets: Array<{
@@ -23,6 +26,22 @@ export function DashboardWidgets({
     tenantSlug,
     config,
 }: DashboardWidgetsProps) {
+    const { preferences, updatePreference } = useUserPreferences();
+
+    // Stable callbacks — read/write box open-state via the preferences document.
+    const getPersistedState = useCallback(
+        (sectionId: string): boolean => getBoxState(preferences, sectionId),
+        [preferences],
+    );
+
+    const onPersistState = useCallback(
+        (sectionId: string, isOpen: boolean) => {
+            const { path, value } = buildBoxPatch(sectionId, isOpen);
+            updatePreference(path, value);
+        },
+        [updatePreference],
+    );
+
     const widgetComponents = {
         recent: RecentItemsWidget,
         stats: StatsWidget,
@@ -83,6 +102,8 @@ export function DashboardWidgets({
                         <WidgetComponent
                             {...interpolatedProps}
                             config={config}
+                            getPersistedState={getPersistedState}
+                            onPersistState={onPersistState}
                         />
                     </div>
                 );

@@ -15,6 +15,9 @@ interface UpcomingItemsWidgetProps {
     filters?: Record<string, any>;
     displayFields: Array<{ key: string; label: string }>;
     linkPattern?: string;
+    /** Controlled persistence callbacks forwarded from useUserPreferences. */
+    getPersistedState?: (sectionId: string) => boolean;
+    onPersistState?: (sectionId: string, isOpen: boolean) => void;
 }
 
 export function UpcomingItemsWidget({
@@ -25,8 +28,19 @@ export function UpcomingItemsWidget({
     filters = {},
     displayFields,
     linkPattern,
+    getPersistedState,
+    onPersistState,
 }: UpcomingItemsWidgetProps) {
     const state = useWidgetData(category, filters);
+    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
+    const sectionBorderProps = {
+        title,
+        collapsible: true as const,
+        sectionId,
+        persistState: true as const,
+        getPersistedState,
+        onPersistState,
+    };
 
     // Sort by date field (upcoming = future dates first, sorted ascending)
     const displayItems = useMemo(() => {
@@ -52,7 +66,7 @@ export function UpcomingItemsWidget({
 
     if (state.status === "loading") {
         return (
-            <SectionBorder title={title} collapsible={true}>
+            <SectionBorder {...sectionBorderProps}>
                 <WidgetSkeleton
                     variant="table"
                     rows={Math.min(limit, 3)}
@@ -63,7 +77,7 @@ export function UpcomingItemsWidget({
 
     if (state.status === "error") {
         return (
-            <SectionBorder title={title} collapsible={true}>
+            <SectionBorder {...sectionBorderProps}>
                 <div className="text-center py-8 text-gray-500">
                     Failed to load items
                 </div>
@@ -75,7 +89,7 @@ export function UpcomingItemsWidget({
         state.status === "empty" || displayItems.length === 0;
 
     return (
-        <SectionBorder title={title} collapsible={true}>
+        <SectionBorder {...sectionBorderProps}>
             {isEmpty ? (
                 <div className="text-center py-8 text-gray-500">
                     No upcoming items
