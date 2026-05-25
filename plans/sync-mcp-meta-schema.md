@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-25
 **Branch:** fix/sync-mcp-meta-schema
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -74,10 +74,10 @@ No new test files — justified because: existing tests in `configMetaSchema.tes
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `fix(mcp): add allowCreateInBulk to meta-schema, update dataSource counts`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -130,9 +130,9 @@ No automated tests — justified because: pure documentation/process change with
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing — or no-tests justification accepted
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `docs: mandate MCP meta-schema updates when config shape changes` (CLAUDE.md only; skill edits are gitignored)
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -151,17 +151,17 @@ No automated tests — justified because: pure documentation/process change with
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass
-- [ ] MCP `validate_config` called on any touched configs
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually (golden path + edge cases)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass
+- [x] MCP `validate_config` called on any touched configs
+- [x] No CLAUDE.md invariants violated
+- [x] Feature tested manually (golden path + edge cases)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ## Documentation
 
