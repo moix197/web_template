@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useContext, useCallback } from "react";
+import { useState, useContext, useCallback, useRef } from "react";
 import { useDashboardData } from "./useDashboardData";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import {
@@ -60,39 +60,49 @@ export function useUserPreferences(): UseUserPreferencesReturn {
         : DEFAULT_PREFERENCES;
 
     const docId = hasDoc ? data![0]._id : null;
+    const isUpdatingRef = useRef(false);
 
     const updatePreference = useCallback(
         async (path: string, value: unknown) => {
-            if (!hasDoc) {
-                // No document yet — build a full defaults object with the
-                // override applied, then create via built-in /api/create.
-                const merged = applyDotPath(
-                    { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
-                    path,
-                    value,
-                );
-                await postCall("/api/create", {
-                    category: "userPreferences",
-                    data: {
-                        preferences: merged,
-                    },
-                });
-            } else {
-                // Document exists — issue a $set patch on the nested path.
-                await postCall("/api/update", {
-                    category: "userPreferences",
-                    id: docId,
-                    data: {
-                        $set: {
-                            [`preferences.${path}`]: value,
-                        },
-                    },
-                });
-            }
+            if (isUpdatingRef.current) return;
+            isUpdatingRef.current = true;
 
-            // Invalidate the category cache so useDashboardData re-fetches.
-            if (ctx?.clearCategoryCache) {
-                ctx.clearCategoryCache("userPreferences");
+            try {
+                let result: any;
+
+                if (!hasDoc) {
+                    const merged = applyDotPath(
+                        { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
+                        path,
+                        value,
+                    );
+                    result = await postCall("/api/create", {
+                        category: "userPreferences",
+                        data: {
+                            preferences: merged,
+                        },
+                    });
+                } else {
+                    result = await postCall("/api/update", {
+                        category: "userPreferences",
+                        id: docId,
+                        data: {
+                            $set: {
+                                [`preferences.${path}`]: value,
+                            },
+                        },
+                    });
+                }
+
+                if (result?.err) {
+                    throw new Error(result.message || "Failed to save preference");
+                }
+
+                if (ctx?.clearCategoryCache) {
+                    ctx.clearCategoryCache("userPreferences");
+                }
+            } finally {
+                isUpdatingRef.current = false;
             }
         },
         [hasDoc, docId, ctx],

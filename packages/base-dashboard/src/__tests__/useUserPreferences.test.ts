@@ -240,6 +240,30 @@ describe("useUserPreferences", () => {
         expect(clearCategoryCache).toHaveBeenCalledWith("userPreferences");
     });
 
+    it("does not invalidate cache when postCall returns an error", async () => {
+        const mockedPostCall = vi.mocked(postCall);
+        mockedPostCall.mockResolvedValueOnce({ err: true, message: "Server error" });
+
+        const clearCategoryCache = vi.fn().mockReturnValue([]);
+        const ctx = makeCtx(
+            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            { clearCategoryCache },
+        );
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        await act(async () => {
+            await expect(
+                result.current.updatePreference("theme", "dark"),
+            ).rejects.toThrow("Server error");
+        });
+
+        expect(clearCategoryCache).not.toHaveBeenCalled();
+    });
+
     it("builds correct create payload for nested path when no doc exists", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: false });
