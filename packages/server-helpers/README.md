@@ -337,6 +337,23 @@ Extracted from `apps/base-app/src/app/api/create/route.ts`. These five functions
 | `buildOperationCallback(routeSession?)` | Returns the `cb` passed to `runConfigActions`. Dispatches to `addItemToDb` (insert) or `updateItemFromDb` (update) based on `args.isUpdate`. Accepts an optional MongoDB session for transaction threading. |
 | `runCreateLifecycle(params)` | Runs the full create lifecycle: `beforeNew` hooks → pre-generate `ObjectId` → `afterNew` hooks (with main insert via `addItemsWithTransaction`) → `commitTransaction` → `executeSideEffects`. Returns the inserted document. Aborts transaction and rethrows on any error. |
 
+#### `assertValidItemsArray(items)`
+
+Validates that `items` is an array of plain objects within the allowed size limit. Throws with a descriptive message on any structural violation. Used by the `/api/bulkCreate` route to reject malformed payloads before any DB work begins.
+
+```ts
+export function assertValidItemsArray(
+    items: unknown,
+): asserts items is Record<string, unknown>[];
+```
+
+| Violation | Error message |
+|---|---|
+| Not an array | `"'items' must be an array"` |
+| Empty array | `"'items' must contain at least one item"` |
+| Length > 100 | `"'items' exceeds the maximum of 100 items per request"` |
+| Any element is `null`, non-object, or an array | `"'items[N]' must be a plain object"` |
+
 #### `RunCreateLifecycleParams`
 
 ```typescript
@@ -384,6 +401,17 @@ const insertedItem = await runCreateLifecycle({
   body, userToken, userTenant, cfgForCat, validatedValues, tenantId, broadcastCallback, deps,
 });
 ```
+
+#### `/api/bulkCreate` endpoint (app-level consumer)
+
+The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reuses the same create-lifecycle pipeline as the single-item `/api/create` route. It accepts a JSON body with `{ category, items, activeTenant? }` and processes each item sequentially through `resolveContext` + `runCreateLifecycle`. Key behaviors:
+
+- Calls `assertValidItemsArray(body.items)` before any DB work
+- Rejects categories that do not set `allowCreateInBulk: true` in their config
+- Applies the same RBAC field filtering and validation as single-item create
+- Uses continue-on-error semantics: a per-item failure does not abort the batch
+- Returns `{ results: BulkCreateResult[], succeeded: number, failed: number }`
+- Guarded categories (`tenants`, `users`, `userTenants`) are blocked via `assertTenantActive`
 
 ---
 
