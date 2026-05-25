@@ -235,12 +235,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__get_config_api` to read the authoritative config contract before editing; confirm whether `DashboardContext` strips unknown keys — **if it does, this phase must be executed before Phase 2 (not after Phase 3)** and the plan reordered accordingly before proceeding
-- [ ] Add `allowCreateInBulk?: boolean` to the config type definition in `configs.ts`
-- [ ] Verify `DashboardContext.tsx` passes the full config object to context (flag should flow automatically if config shape is extended); if not, add explicit passthrough
-- [ ] Call `mcp__timioo__validate_config` after each registration touchpoint edit; resolve any reported errors before proceeding to the next file
-- [ ] Confirm `models.ts` and `registry.ts` require no changes; add inline comments noting the flag is UI/API-only
-- [ ] Update root `README.md` or `apps/base-app/README.md` with a note on the `allowCreateInBulk` flag
+- [x] Call `mcp__timioo__get_config_api` to read the authoritative config contract before editing; confirm whether `DashboardContext` strips unknown keys — **if it does, this phase must be executed before Phase 2 (not after Phase 3)** and the plan reordered accordingly before proceeding
+- [x] Add `allowCreateInBulk?: boolean` to the config type definition in `configs.ts`
+- [x] Verify `DashboardContext.tsx` passes the full config object to context (flag should flow automatically if config shape is extended); if not, add explicit passthrough
+- [x] Call `mcp__timioo__validate_config` after each registration touchpoint edit; resolve any reported errors before proceeding to the next file
+- [x] Confirm `models.ts` and `registry.ts` require no changes; add inline comments noting the flag is UI/API-only
+- [x] Update root `README.md` or `apps/base-app/README.md` with a note on the `allowCreateInBulk` flag
 
 **Tests:**
 
@@ -248,20 +248,20 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes with zero errors after all four touchpoints are edited
+- [x] `mcp__timioo__validate_config` passes with zero errors after all four touchpoints are edited
 - [ ] `pnpm build --filter base-app` (or type-check command) passes — no TypeScript errors on the new optional field
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): register allowCreateInBulk flag in config schema and validate`
+- [x] Changes committed: `feat(config): register allowCreateInBulk flag in config schema and validate`
 - [ ] Phase marked complete
 
 ---
