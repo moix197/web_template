@@ -87,6 +87,17 @@ export function BulkCreateForm() {
             return;
         }
 
+        const hasNonObject = parsed.some(
+            (el) => el === null || typeof el !== "object" || Array.isArray(el),
+        );
+        if (hasNonObject) {
+            setParseError("Every element in the array must be a plain object ({...}).");
+            setRows([]);
+            setValidationResults([]);
+            setIsPreviewing(false);
+            return;
+        }
+
         const parsedRows = parsed as Record<string, unknown>[];
         const results = parsedRows.map((row, index) =>
             validateBulkRow(row, formFields, index),
@@ -222,6 +233,16 @@ export function BulkCreateForm() {
                             columns={formFields}
                             validationResults={validationResults}
                         />
+                    </div>
+                )}
+
+                {/* Server error block */}
+                {submitResponse?.err && (
+                    <div
+                        role="alert"
+                        className="rounded border border-red-500 bg-red-900/20 px-4 py-3 text-sm text-red-300"
+                    >
+                        {submitResponse.message ?? "Bulk create failed."}
                     </div>
                 )}
 
