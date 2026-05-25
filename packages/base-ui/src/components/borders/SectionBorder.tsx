@@ -135,11 +135,17 @@ function SectionBorder({
   };
 
   const [isExpanded, setIsExpanded] = useState(getInitialState);
+  const hasMounted = useRef(false);
 
   // Persist state when it changes — controlled mode uses the callback;
-  // uncontrolled mode falls back to localStorage.
+  // uncontrolled mode falls back to localStorage. Skips the first render
+  // to avoid a spurious write-back of the initial value on mount.
   useEffect(() => {
     if (!collapsible) return;
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
 
     if (isControlledPersistence) {
       onPersistState!(sectionId!, isExpanded);

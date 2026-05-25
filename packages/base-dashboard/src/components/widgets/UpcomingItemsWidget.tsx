@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
 import { Link } from "@moix197/next-ui";
-import { getByPath } from "@moix197/helpers";
+import { getByPath, slugify } from "@moix197/helpers";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 
 interface UpcomingItemsWidgetProps {
@@ -32,7 +32,7 @@ export function UpcomingItemsWidget({
     onPersistState,
 }: UpcomingItemsWidgetProps) {
     const state = useWidgetData(category, filters);
-    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
+    const sectionId = slugify(title);
     const sectionBorderProps = {
         title,
         collapsible: true as const,

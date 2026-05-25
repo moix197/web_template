@@ -2,6 +2,7 @@
 
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
+import { slugify } from "@moix197/helpers";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 
 interface RecentItemsWidgetProps {
@@ -29,7 +30,7 @@ export function RecentItemsWidget({
     onPersistState,
 }: RecentItemsWidgetProps) {
     const state = useWidgetData(category, filters);
-    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
+    const sectionId = slugify(title);
     const sectionBorderProps = {
         title,
         collapsible: true as const,
