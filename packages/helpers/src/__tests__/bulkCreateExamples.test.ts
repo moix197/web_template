@@ -60,6 +60,18 @@ const multiValueField: DataModelField = {
     validation: "textAllowEmptyString",
 };
 
+const multiSearchableSelectField: DataModelField = {
+    name: "roles",
+    label: "Roles",
+    type: "multiSearchableSelect",
+    validation: "text",
+    options: [
+        { value: "lead", name: "lead" },
+        { value: "customer", name: "customer" },
+        { value: "vendor", name: "vendor" },
+    ],
+};
+
 const calculatedField: DataModelField = {
     name: "totalPrice",
     label: "Total Price (Auto-calculated)",
@@ -117,7 +129,12 @@ describe("generateExampleRows", () => {
         expect(rows[0].interval).toBe("once");
     });
 
-    it("maps multiValue fields to empty string", () => {
+    it("maps multiSearchableSelect fields to the first option value", () => {
+        const rows = generateExampleRows([multiSearchableSelectField], 1);
+        expect(rows[0].roles).toBe("lead");
+    });
+
+    it("maps multiValue fields without options to empty string", () => {
         const rows = generateExampleRows([multiValueField], 1);
         expect(rows[0].tags).toBe("");
     });
@@ -184,10 +201,19 @@ describe("generateJsonSkeleton", () => {
         expect(parsed[0].price).toBe(0);
     });
 
-    it("uses empty string as default for non-number fields", () => {
-        const parsed = JSON.parse(generateJsonSkeleton([textField, selectField])) as Record<string, unknown>[];
+    it("uses empty string as default for text fields without options", () => {
+        const parsed = JSON.parse(generateJsonSkeleton([textField])) as Record<string, unknown>[];
         expect(parsed[0].name).toBe("");
-        expect(parsed[0].currency).toBe("");
+    });
+
+    it("shows available options separated by pipe for select fields", () => {
+        const parsed = JSON.parse(generateJsonSkeleton([selectField])) as Record<string, unknown>[];
+        expect(parsed[0].currency).toBe("USD | EUR");
+    });
+
+    it("shows available options separated by pipe for multiSearchableSelect fields", () => {
+        const parsed = JSON.parse(generateJsonSkeleton([multiSearchableSelectField])) as Record<string, unknown>[];
+        expect(parsed[0].roles).toBe("lead | customer | vendor");
     });
 
     it("returns '[]' when fields array is empty", () => {

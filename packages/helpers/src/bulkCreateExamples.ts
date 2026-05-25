@@ -35,8 +35,19 @@ function exampleValueForField(field: DataModelField): unknown {
             }
             return "";
         }
-        case "multiValue":
+        case "multiSearchableSelect":
+        case "multiValue": {
+            const opts = field.options as SelectOption[] | undefined;
+            if (Array.isArray(opts) && opts.length > 0) {
+                const first = opts[0];
+                const val =
+                    typeof first === "object" && first !== null
+                        ? (first as { value: string }).value
+                        : String(first);
+                return val;
+            }
             return "";
+        }
         default:
             return "";
     }
@@ -80,7 +91,21 @@ export function generateJsonSkeleton(fields: DataModelField[]): string {
 
     const skeleton: Record<string, unknown> = {};
     for (const field of userFields) {
-        skeleton[field.name] = field.type === "number" ? 0 : "";
+        if (field.type === "number") {
+            skeleton[field.name] = 0;
+        } else {
+            const opts = field.options as SelectOption[] | undefined;
+            if (Array.isArray(opts) && opts.length > 0) {
+                const values = opts.map((o) =>
+                    typeof o === "object" && o !== null
+                        ? (o as { value: string }).value
+                        : String(o),
+                );
+                skeleton[field.name] = values.join(" | ");
+            } else {
+                skeleton[field.name] = "";
+            }
+        }
     }
 
     return JSON.stringify([skeleton], null, 2);
