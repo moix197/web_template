@@ -24,10 +24,7 @@ export function ThemeSyncer() {
         if (isLoading) return;
         const storedTheme = preferences.theme ?? "system";
         setThemeValue(storedTheme as "light" | "dark" | "system");
-    // Apply once when loading resolves, and again if the preference changes.
-    // `setThemeValue` is stable across renders (comes from context).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLoading, preferences.theme]);
+    }, [isLoading, preferences.theme, setThemeValue]);
 
     return null;
 }
