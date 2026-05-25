@@ -24,6 +24,7 @@ export * from "./src/types/aiEmailTypes";
 export * from "./src/dashboardLoadingState";
 export * from "./src/bulkCreateValidation";
 export * from "./src/csvToRows";
+export * from "./src/bulkCreateExamples";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts

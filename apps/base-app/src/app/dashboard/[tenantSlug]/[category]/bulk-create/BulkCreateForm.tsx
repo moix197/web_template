@@ -11,6 +11,9 @@ import { useNotificationActions } from "@moix197/notifications";
 import {
     validateBulkRow,
     csvToRows,
+    generateExampleRows,
+    generateJsonSkeleton,
+    generateCsvTemplate,
     type BulkRowValidationResult,
 } from "@moix197/helpers";
 import { PreviewTable } from "./PreviewTable";
@@ -67,6 +70,29 @@ export function BulkCreateForm() {
     const formFields = categoryConfig?.forms?.create?.values ?? [];
     const singularName = categoryConfig?.data?.singularName ?? category;
     const pluralName = categoryConfig?.data?.pluralName ?? category;
+
+    /** Populate the textarea with 3 realistic example rows and trigger preview. */
+    function handleShowExample() {
+        const exampleRows = generateExampleRows(formFields, 3);
+        const json = JSON.stringify(exampleRows, null, 2);
+        setJsonInput(json);
+        setInputMode("json");
+        setParseError(null);
+        setSubmitResponse(null);
+        applyParsedRows(exampleRows);
+    }
+
+    /** Generate and download a CSV template file for this category. */
+    function handleDownloadCsvTemplate() {
+        const csv = generateCsvTemplate(formFields, 3);
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${category}-bulk-template.csv`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+    }
 
     /** Shared pipeline: validate parsed rows and show preview. */
     function applyParsedRows(parsedRows: Record<string, unknown>[]) {
@@ -307,6 +333,26 @@ export function BulkCreateForm() {
                 ) : (
                     /* JSON input area */
                     <div className="flex flex-col gap-2">
+                        {/* Template helper buttons */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SolidButton
+                                className="w-auto text-xs"
+                                onClick={handleShowExample}
+                                disabled={isSubmitting}
+                                aria-label="Populate textarea with example rows"
+                            >
+                                Show Example
+                            </SolidButton>
+                            <SolidButton
+                                className="w-auto text-xs"
+                                onClick={handleDownloadCsvTemplate}
+                                disabled={isSubmitting}
+                                aria-label="Download CSV template file"
+                            >
+                                Download CSV Template
+                            </SolidButton>
+                        </div>
+
                         <div className="flex items-center justify-between">
                             <label
                                 htmlFor="bulk-json-input"
@@ -344,7 +390,7 @@ export function BulkCreateForm() {
                             }}
                             disabled={isSubmitting}
                             rows={10}
-                            placeholder={`[\n  {\n    "displayName": "Alice",\n    "email": "alice@example.com"\n  }\n]`}
+                            placeholder={generateJsonSkeleton(formFields)}
                             className="w-full rounded border border-gray-hover bg-primary text-gray-200 text-xs font-mono p-3 focus:outline-none focus:ring-1 focus:ring-third-dark resize-y disabled:opacity-60"
                         />
                         {parseError && (
