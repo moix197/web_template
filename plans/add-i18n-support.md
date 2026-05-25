@@ -16,7 +16,7 @@ String rendering is scattered across multiple packages. Touching form and table 
 
 ## Dependencies & Risks
 
-- `DashboardContext.tsx` is the integration point for `LocaleContext` — any concurrent work on that file requires coordination.
+- `LocaleProvider` is rendered in the tenant layout — any concurrent work on that layout file requires coordination.
 - Config string shape is intentionally loose (`any`) — the plan avoids adding TypeScript types that would tighten the contract prematurely.
 - `InputText.tsx` hardcoded validation strings are coupled to form render logic — extraction must not change validation behavior.
 - Phase 3 touches 10+ rendering components across 3 packages (including `InputSelect`, `InputTextArea`, `InputDate` which also render labels/placeholders); monolith risk is mitigated by keeping each component change minimal (wrap property reads with `t()`).
@@ -105,47 +105,46 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 ---
 
-### Phase 2: Wire LocaleContext into DashboardContext + add TopBar language toggle
+### Phase 2: Add LocaleProvider to `@moix197/i18n` + add TopBar language toggle
 
 **Risk:** low
 **Mode:** hil
 **Type:** frontend
 **Success criteria:** A user can open the dashboard, click the language toggle in the header (next to ThemeToggle), and the selected locale persists after a page refresh (localStorage round-trip). The toggle renders correctly and shows the active locale. No strings change yet — this phase only proves the context is live and preference is saved.
-**Commit message:** `feat(i18n): add LocaleContext to DashboardContext and language toggle in TopBar`
+**Commit message:** `feat(i18n): add LocaleProvider and language toggle in TopBar`
 
-**Circular dependency note:** `LocaleContext` MUST be defined inside `@moix197/i18n`, not in `apps/base-app`. If it were defined in `apps/base-app/DashboardContext.tsx`, then `packages/i18n/src/context.ts` would need to import from an app — a package-to-app import that breaks the monorepo boundary. The correct direction: `@moix197/i18n` owns and exports `LocaleContext` and `useLocale()`; `DashboardContext.tsx` imports `LocaleContext` from `@moix197/i18n` and provides it with the live value.
+**Separation of concerns note:** `LocaleProvider` is fully self-contained inside `@moix197/i18n` — it owns the context, state, and localStorage persistence. `DashboardContext.tsx` is NOT touched. The tenant layout renders `<LocaleProvider userId={userId}>` as a sibling wrapper alongside the existing dashboard providers. This keeps locale as an independent concern with zero coupling to dashboard data.
 
 **TopBar generic-component note:** `TopBar.tsx` is a generic UI component in `@moix197/base-ui` — per CLAUDE.md it must accept callbacks only and contain no business logic. `LanguageToggle` must not call `setLocale` directly inside `TopBar`; instead `TopBar` accepts an `onLocaleChange` callback and a `locale` prop, and the caller (`apps/base-app`) wires those to the context.
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
+| create | `packages/i18n/src/LocaleProvider.tsx` | Self-contained provider component: accepts `userId` prop; initializes locale state via `detectLocale(userId)`; wraps setter to call `saveLocaleToStorage`; renders `<LocaleContext.Provider value={{ locale, setLocale }}>{children}</LocaleContext.Provider>` |
 | create | `packages/i18n/src/context.ts` | Define `LocaleContext = React.createContext<{ locale: string; setLocale: (l: string) => void }>({ locale: "en", setLocale: () => {} })`; export `useLocale()` hook as thin wrapper over `useContext(LocaleContext)` |
-| modify | `packages/i18n/src/index.ts` | Export `LocaleContext` and `useLocale` from `context.ts` |
-| modify | `apps/base-app/src/DashboardContext.tsx` | Import `LocaleContext` from `@moix197/i18n`; add `locale` state initialized via `detectLocale(userId)`; wrap setter to call `saveLocaleToStorage`; provide `LocaleContext` value in the existing provider tree |
+| modify | `packages/i18n/src/index.ts` | Export `LocaleProvider`, `LocaleContext`, and `useLocale` |
 | modify | `packages/base-ui/src/components/nav/TopBar.tsx` | Add `locale?: string` and `onLocaleChange?: (l: string) => void` props; render `LanguageToggle` (two `SolidButton` elements, EN / ES) next to `ThemeToggle` when `onLocaleChange` is provided; no context import — purely prop-driven |
-| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` (or wherever TopBar is rendered) | Wire `locale` and `onLocaleChange` props from `useLocale()` context values down to `TopBar` |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` | Import `LocaleProvider` from `@moix197/i18n`; wrap children with `<LocaleProvider userId={userId}>` (userId from session, already available in layout); wire `locale` and `onLocaleChange` props from `useLocale()` down to `TopBar` |
 
 **Steps:**
 
-- [ ] Read `apps/base-app/src/DashboardContext.tsx` to locate the correct insertion point (after existing state declarations)
-- [ ] Read `packages/base-ui/src/components/nav/TopBar.tsx` to confirm ThemeToggle location and import patterns (already done during review)
+- [ ] Read `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx` to understand the existing provider tree and where `TopBar` is rendered
+- [ ] Read `packages/base-ui/src/components/nav/TopBar.tsx` to confirm ThemeToggle location and import patterns
 - [ ] Create `packages/i18n/src/context.ts` — define `LocaleContext` with default `{ locale: "en", setLocale: () => {} }`; export `useLocale()` hook
-- [ ] Export `LocaleContext` and `useLocale` from `packages/i18n/src/index.ts`
-- [ ] In `DashboardContext.tsx`: import `LocaleContext` from `@moix197/i18n`; add `const [locale, setLocaleState] = useState(() => detectLocale(userId))`; define `setLocale = (l: string) => { saveLocaleToStorage(userId, l); setLocaleState(l); }`; provide `<LocaleContext.Provider value={{ locale, setLocale }}>` wrapping existing tree
+- [ ] Create `packages/i18n/src/LocaleProvider.tsx` — self-contained component: accepts `userId` and `children` props; `const [locale, setLocaleState] = useState(() => detectLocale(userId))`; `setLocale = (l: string) => { saveLocaleToStorage(userId, l); setLocaleState(l); }`; renders `<LocaleContext.Provider>`
+- [ ] Export `LocaleProvider`, `LocaleContext`, and `useLocale` from `packages/i18n/src/index.ts`
+- [ ] In tenant layout: import `LocaleProvider` from `@moix197/i18n`; wrap children with `<LocaleProvider userId={userId}>` alongside (not inside) existing dashboard providers
+- [ ] In the layout component that renders `TopBar`: use `useLocale()` to get `locale` and `setLocale`; pass as `locale` and `onLocaleChange` props to `TopBar`
 - [ ] In `TopBar.tsx`: add `locale` and `onLocaleChange` props; render two `SolidButton` elements (EN / ES) with active state highlighted; pass through `onLocaleChange` on click — no context import
-- [ ] Find the call site where `TopBar` is rendered in the app; pass `locale={locale}` and `onLocaleChange={setLocale}` from `useLocale()`
-- [ ] Verify `DashboardContext.tsx` still passes `validate_config` (it is a registration touchpoint)
 - [ ] Manual test: toggle EN→ES, refresh, confirm toggle initializes to ES
 
 **Tests:**
 
-No automated tests — justified because: `DashboardContext.tsx` and `TopBar.tsx` are app/UI files with no package-level test harness. The locale persistence logic (`detectLocale`, `saveLocaleToStorage`) is already covered in Phase 1 tests in `@moix197/i18n`. The context wiring and toggle render are UI interactions verified manually per the success criteria.
+No automated tests — justified because: `TopBar.tsx` is an app/UI file with no package-level test harness. The locale persistence logic (`detectLocale`, `saveLocaleToStorage`) is already covered in Phase 1 tests in `@moix197/i18n`. The provider and toggle are UI interactions verified manually per the success criteria.
 
 **Verification:**
 
 - [ ] `pnpm build --filter base-app` succeeds with no TS errors
-- [ ] `mcp__timioo__validate_config` called on any touched config registration touchpoints
 - [ ] Manual: toggle renders next to ThemeToggle; clicking EN/ES updates displayed locale state; preference survives page refresh
 
 **Phase review:**
@@ -156,9 +155,9 @@ No automated tests — justified because: `DashboardContext.tsx` and `TopBar.tsx
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [ ] Tests for this phase written and passing (manual-only, justified above)
-- [ ] Documentation updated (`packages/i18n/README.md` — add `useLocale()` hook to API section)
+- [ ] Documentation updated (`packages/i18n/README.md` — add `LocaleProvider` and `useLocale()` hook to API section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): add LocaleContext to DashboardContext and language toggle in TopBar`
+- [ ] Changes committed: `feat(i18n): add LocaleProvider and language toggle in TopBar`
 - [ ] Phase marked complete
 
 ---
@@ -349,7 +348,7 @@ No automated tests — justified because: config shape correctness is verified b
 
 **How the phases connect:**
 - Phase 1 builds the standalone `@moix197/i18n` package — the translation engine, storage utilities, and validation message dictionary. Zero risk: nothing consumes it yet.
-- Phase 2 wires the context into the live app and adds the visible toggle. Users can now switch locale even though nothing translates yet — the infrastructure is provably live.
+- Phase 2 adds `LocaleProvider` (self-contained in `@moix197/i18n`) to the tenant layout and the visible toggle in TopBar. DashboardContext is untouched — locale is an independent concern. Users can now switch locale even though nothing translates yet — the infrastructure is provably live.
 - Phase 3 makes the rendering layer locale-aware. All input and display components now route string resolution through `t()`. Because all configs still use plain strings, nothing changes visually — but the system is ready.
 - Phase 4 converts `videography_projects` to bilingual objects. The first real Spanish UI appears.
 - Phase 5 is a full end-to-end manual verification pass.
