@@ -362,41 +362,39 @@ export function BulkCreateForm() {
                     /* JSON input area */
                     <div className="flex flex-col gap-2">
                         {/* Template helper buttons */}
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <SolidButton
-                                className="w-auto text-xs"
+                                className="w-full text-xs"
                                 onClick={handleShowExample}
                                 disabled={isSubmitting}
                                 aria-label="Populate textarea with example JSON rows"
                             >
                                 Show JSON Example
                             </SolidButton>
-                            <div className="flex flex-wrap items-center gap-2 ml-auto">
-                                <SolidButton
-                                    className="w-auto text-xs"
-                                    onClick={() => csvFileRef.current?.click()}
-                                    disabled={isSubmitting}
-                                    aria-label="Upload a CSV file"
-                                >
-                                    Upload CSV
-                                </SolidButton>
-                                <input
-                                    ref={csvFileRef}
-                                    type="file"
-                                    accept=".csv"
-                                    onChange={handleCsvChange}
-                                    disabled={isSubmitting}
-                                    className="sr-only"
-                                />
-                                <SolidButton
-                                    className="w-auto text-xs"
-                                    onClick={handleDownloadCsvTemplate}
-                                    disabled={isSubmitting}
-                                    aria-label="Download CSV template file"
-                                >
-                                    Download CSV Template
-                                </SolidButton>
-                            </div>
+                            <SolidButton
+                                className="w-full text-xs"
+                                onClick={() => csvFileRef.current?.click()}
+                                disabled={isSubmitting}
+                                aria-label="Upload a CSV file"
+                            >
+                                Upload CSV
+                            </SolidButton>
+                            <input
+                                ref={csvFileRef}
+                                type="file"
+                                accept=".csv"
+                                onChange={handleCsvChange}
+                                disabled={isSubmitting}
+                                className="sr-only"
+                            />
+                            <SolidButton
+                                className="w-full text-xs"
+                                onClick={handleDownloadCsvTemplate}
+                                disabled={isSubmitting}
+                                aria-label="Download CSV template file"
+                            >
+                                Download CSV Template
+                            </SolidButton>
                         </div>
 
                         <label
