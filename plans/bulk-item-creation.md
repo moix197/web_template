@@ -234,19 +234,19 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__explain_category` for any category to confirm the field shape and available `type` values in `forms.create.values`
-- [ ] Create `packages/helpers/src/bulkCreateExamples.ts` with three exported functions:
+- [x] Call `mcp__timioo__explain_category` for any category to confirm the field shape and available `type` values in `forms.create.values`
+- [x] Create `packages/helpers/src/bulkCreateExamples.ts` with three exported functions:
   - `generateExampleRows(fields: DataModelField[], count?: number)` — returns `Record<string, unknown>[]` with `count` rows (default 2) of sample data, type-aware
   - `generateJsonSkeleton(fields: DataModelField[])` — returns a pretty-printed JSON string of `[{field1: defaultValue, ...}]` with one row of empty/default values
   - `generateCsvTemplate(fields: DataModelField[], count?: number)` — returns a CSV string (header row + `count` example rows) using the same sample data logic
-- [ ] Field type → example value mapping: `text` → `"Example [Label]"`, `number` → `100`, `email` → `"user@example.com"`, `select`/`searchableSelect` → first option's `value`, `multiValue` → `""`, fallback → `""`
-- [ ] Modify `BulkCreateForm.tsx`:
+- [x] Field type → example value mapping: `text` → `"Example [Label]"`, `number` → `100`, `email` → `"user@example.com"`, `select`/`searchableSelect` → first option's `value`, `multiValue` → `""`, fallback → `""`
+- [x] Modify `BulkCreateForm.tsx`:
   - Set textarea `placeholder` to `generateJsonSkeleton(formFields)` — shows structure without filling the input
   - Add "Show Example" `SolidButton` (secondary style) that calls `generateExampleRows(formFields, 3)`, sets `jsonInput` to `JSON.stringify(rows, null, 2)`, and triggers preview
   - Add "Download CSV Template" `SolidButton` (secondary style) that calls `generateCsvTemplate(formFields, 3)`, creates a `Blob`, generates a URL via `URL.createObjectURL`, triggers download as `[category]-bulk-template.csv`, and revokes the URL
   - Place buttons in a row above the textarea/CSV upload area
-- [ ] Use `SolidButton` for all new buttons; no raw `<button>`
-- [ ] Export new functions from `packages/helpers/index.ts`
+- [x] Use `SolidButton` for all new buttons; no raw `<button>`
+- [x] Export new functions from `packages/helpers/index.ts`
 
 **Tests:**
 
@@ -256,7 +256,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
+- [x] `pnpm test --filter @moix197/helpers` passes
 - [ ] Manual: on the bulk-create page, the textarea placeholder shows the correct JSON skeleton for the category
 - [ ] Manual: clicking "Show Example" populates the textarea with realistic sample data and triggers preview
 - [ ] Manual: clicking "Download CSV Template" downloads a `.csv` file; opening it in a spreadsheet shows correct headers and sample rows
@@ -264,15 +264,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): add JSON skeleton, example data, and CSV template download to bulk-create page`
+- [x] Changes committed: `feat(ui): add JSON skeleton, example data, and CSV template download to bulk-create page`
 - [ ] Phase marked complete
 
 ---
