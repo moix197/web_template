@@ -2,8 +2,10 @@
 
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
+    useMemo,
     useState,
     ReactNode,
 } from "react";
@@ -93,26 +95,32 @@ export function ThemeProvider({
     const activeTheme: Theme =
         isControlled && controlledTheme ? controlledTheme : internalTheme;
 
-    const setThemeValue = (value: Theme) => {
-        if (isControlled) {
-            // Optimistically apply to document; persistence is handled by caller.
-            applyThemeToDocument(value);
-            onThemeChange?.(value);
-        } else {
-            // Uncontrolled: write to localStorage and update internal state.
-            setInternalTheme(value);
-            localStorage.setItem("theme", value);
-            applyThemeToDocument(value);
-        }
-    };
+    const setThemeValue = useCallback(
+        (value: Theme) => {
+            if (isControlled) {
+                applyThemeToDocument(value);
+                onThemeChange?.(value);
+            } else {
+                setInternalTheme(value);
+                localStorage.setItem("theme", value);
+                applyThemeToDocument(value);
+            }
+        },
+        [isControlled, onThemeChange],
+    );
 
-    const toggleTheme = () => {
+    const toggleTheme = useCallback(() => {
         const next: Theme = activeTheme === "dark" ? "light" : "dark";
         setThemeValue(next);
-    };
+    }, [activeTheme, setThemeValue]);
+
+    const ctxValue = useMemo(
+        () => ({ theme: activeTheme, toggleTheme, setThemeValue }),
+        [activeTheme, toggleTheme, setThemeValue],
+    );
 
     return (
-        <ThemeContext.Provider value={{ theme: activeTheme, toggleTheme, setThemeValue }}>
+        <ThemeContext.Provider value={ctxValue}>
             {children}
         </ThemeContext.Provider>
     );
