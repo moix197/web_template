@@ -41,6 +41,7 @@ import ShootSession from "./ShootSession.model";
 import WebhookEventModel from "./WebhookEvent.model";
 import QueueJobHistory from "./QueueJobHistory.model";
 import UserActivity from "./UserActivity.model";
+import UserPreferences from "./UserPreferences.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -87,6 +88,7 @@ const basicModels = {
     webhookEvents: WebhookEventModel,
     queueJobHistory: QueueJobHistory,
     userActivity: UserActivity,
+    userPreferences: UserPreferences,
     //usage: Usage,
 };
 

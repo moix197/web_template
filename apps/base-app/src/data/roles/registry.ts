@@ -49,6 +49,7 @@ export const industryRoleRegistry: Record<
         "addons:*",
         "applied_addons:*",
         "filterPresets:*",
+        "userPreferences:*",
         // Observability — pre-granted in Phase 2 so Phases 3 & 4 configs
         // are immediately accessible to system owner upon creation,
         // without a follow-up RBAC edit. See plans/observability-completion.md.
@@ -68,6 +69,7 @@ export const industryRoleRegistry: Record<
         "invites:read",
         "invites:update",
         "filterPresets:*",
+        "userPreferences:*",
       ],
     },
   },
@@ -99,6 +101,7 @@ export const industryRoleRegistry: Record<
         "notifications:*",
         "checkoutSessions:*",
         "filterPresets:*",
+        "userPreferences:*",
         "fileSystem:*",
         "comments:*",
         "tenants:create",
@@ -162,6 +165,7 @@ export const industryRoleRegistry: Record<
         "fileSystem:*",
         "roles:read",
         "filterPresets:*",
+        "userPreferences:*",
         "incomingEmails:read",
         "discardedEmails:read",
         // aiEmailDrafts exposes cross-category data via contextSnapshot — owner/admin only
@@ -188,6 +192,7 @@ export const industryRoleRegistry: Record<
         "fileSystem:*",
         "comments:*",
         "filterPresets:*",
+        "userPreferences:*",
         "projects:create",
         "projects:read",
         "projects:update",
@@ -212,6 +217,7 @@ export const industryRoleRegistry: Record<
         "fileSystem:*",
         "comments:*",
         "filterPresets:*",
+        "userPreferences:*",
         "contacts:create",
         "contacts:read",
         "contacts:update",
@@ -240,6 +246,7 @@ export const industryRoleRegistry: Record<
         "tenants:read",
         "comments:*",
         "filterPresets:*",
+        "userPreferences:*",
         "weddings:read",
         "shoot_sessions:read",
         "applied_plans:read",
@@ -354,6 +361,7 @@ export const industryRoleRegistry: Record<
         "notifications:update",
         "notifications:delete",
         "filterPresets:*",
+        "userPreferences:*",
       ],
       fieldPermissions: {
         projects: {
@@ -473,22 +481,23 @@ export const industryRoleRegistry: Record<
         "aiEmailDrafts:update",
         "aiContexts:read",
         "aiContexts:update",
+        "userPreferences:*",
       ],
     },
     trainer: {
       key: "trainer",
       label: "Trainer",
-      permissions: ["members:read", "sessions:update"],
+      permissions: ["members:read", "sessions:update", "userPreferences:*"],
     },
     subscriber: {
       key: "subscriber",
       label: "Subscriber",
-      permissions: ["plans:read"],
+      permissions: ["plans:read", "userPreferences:*"],
     },
     viewer: {
       key: "viewer",
       label: "Viewer",
-      permissions: ["tenants:read", "plans:read"],
+      permissions: ["tenants:read", "plans:read", "userPreferences:*"],
     },
   },
 };
