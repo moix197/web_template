@@ -84,7 +84,7 @@ export function PreviewTable({ rows, columns, validationResults }: PreviewTableP
                                                 >
                                                     <span className="line-through opacity-50">
                                                         {cellValue !== undefined && cellValue !== null
-                                                            ? String(cellValue)
+                                                            ? typeof cellValue === "object" && cellValue !== null ? JSON.stringify(cellValue) : String(cellValue)
                                                             : "—"}
                                                     </span>
                                                     <span className="text-red-400 text-xs">
@@ -94,7 +94,7 @@ export function PreviewTable({ rows, columns, validationResults }: PreviewTableP
                                             ) : (
                                                 <span>
                                                     {cellValue !== undefined && cellValue !== null
-                                                        ? String(cellValue)
+                                                        ? typeof cellValue === "object" && cellValue !== null ? JSON.stringify(cellValue) : String(cellValue)
                                                         : "—"}
                                                 </span>
                                             )}
