@@ -367,45 +367,44 @@ export function BulkCreateForm() {
                                 className="w-auto text-xs"
                                 onClick={handleShowExample}
                                 disabled={isSubmitting}
-                                aria-label="Populate textarea with example rows"
+                                aria-label="Populate textarea with example JSON rows"
                             >
-                                Show Example
+                                Show JSON Example
                             </SolidButton>
-                            <SolidButton
-                                className="w-auto text-xs"
-                                onClick={handleDownloadCsvTemplate}
-                                disabled={isSubmitting}
-                                aria-label="Download CSV template file"
-                            >
-                                Download CSV Template
-                            </SolidButton>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                            <label
-                                htmlFor="bulk-json-input"
-                                className="text-sm font-medium text-gray-300"
-                            >
-                                JSON Input
-                            </label>
-                            <label
-                                htmlFor="bulk-csv-input-trigger"
-                                className="text-xs text-third-dark underline cursor-pointer hover:opacity-80"
-                            >
-                                Or upload a CSV file
+                            <div className="flex flex-wrap items-center gap-2 ml-auto">
+                                <SolidButton
+                                    className="w-auto text-xs"
+                                    onClick={() => csvFileRef.current?.click()}
+                                    disabled={isSubmitting}
+                                    aria-label="Upload a CSV file"
+                                >
+                                    Upload CSV
+                                </SolidButton>
                                 <input
-                                    id="bulk-csv-input-trigger"
                                     ref={csvFileRef}
                                     type="file"
                                     accept=".csv"
-                                    onChange={(e) => {
-                                        handleCsvChange(e);
-                                    }}
+                                    onChange={handleCsvChange}
                                     disabled={isSubmitting}
                                     className="sr-only"
                                 />
-                            </label>
+                                <SolidButton
+                                    className="w-auto text-xs"
+                                    onClick={handleDownloadCsvTemplate}
+                                    disabled={isSubmitting}
+                                    aria-label="Download CSV template file"
+                                >
+                                    Download CSV Template
+                                </SolidButton>
+                            </div>
                         </div>
+
+                        <label
+                            htmlFor="bulk-json-input"
+                            className="text-sm font-medium text-gray-300"
+                        >
+                            JSON Input
+                        </label>
                         <textarea
                             id="bulk-json-input"
                             aria-label="JSON array input for bulk creation"
