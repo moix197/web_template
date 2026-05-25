@@ -62,6 +62,7 @@ import discardedEmailsConfig from "@/data/config/discardedEmails";
 import shootSessionsConfig from "@/data/config/shoot_sessions";
 import queueJobHistoryConfig from "@/data/config/queueJobHistory";
 import userActivityConfig from "@/data/config/userActivity";
+import userPreferencesConfig from "@/data/config/userPreferences";
 
 // Metadata map for non-serializable properties (icons, customActions, etc.)
 const configMetadata: Record<string, any> = {
@@ -98,6 +99,7 @@ const configMetadata: Record<string, any> = {
     shoot_sessions: { icon: (shootSessionsConfig.data as any)?.icon },
     queueJobHistory: { icon: (queueJobHistoryConfig.data as any)?.icon },
     userActivity: { icon: (userActivityConfig.data as any)?.icon },
+    userPreferences: { icon: (userPreferencesConfig.data as any)?.icon },
 };
 
 // Auto-discover navParentDef from all imported configs and merge into configMetadata.
@@ -111,6 +113,7 @@ const _allImportedConfigs = [
     invoicesConfig, fileSystemConfig, commentsConfig, emailIntegrationsConfig, incomingEmailsConfig,
     aiEmailDraftsConfig, discardedEmailsConfig, shootSessionsConfig, queueJobHistoryConfig,
     userActivityConfig,
+    userPreferencesConfig,
 ];
 _allImportedConfigs.forEach((cfg) => {
     const parentDef = (cfg.data as any)?.navParentDef;
@@ -374,6 +377,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                                     "discardedEmails",
                                     "queueJobHistory",
                                     "userActivity",
+                                    "userPreferences",
                                 ].includes(name),
                             )
                             .map(([name, config]) => ({ name, config })),

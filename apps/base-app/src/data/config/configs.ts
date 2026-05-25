@@ -42,6 +42,7 @@ import discardedEmails from "./discardedEmails";
 import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
 import userActivity from "./userActivity";
+import userPreferences from "./userPreferences";
 
 const basicConfigs = {
     books,
@@ -85,6 +86,7 @@ const basicConfigs = {
     shoot_sessions,
     queueJobHistory,
     userActivity,
+    userPreferences,
 };
 
 const dashboardConfig = {
@@ -122,6 +124,7 @@ const dashboardConfig = {
         discardedEmails,
         queueJobHistory,
         userActivity,
+        userPreferences,
     },
     weddings: {
         projects: videography_projects,
