@@ -33,6 +33,7 @@ import {
   type UrlParamSpecMap,
 } from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
+import { ThemeSyncer } from "@/components/ThemeSyncer";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -317,6 +318,8 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   });
   return (
     <div className="flex h-screen bg-primary">
+      {/* Syncs the stored theme preference from DB into the root ThemeProvider */}
+      <ThemeSyncer />
       <SidebarProvider
         className="flex w-full"
         style={{ "--sidebar-width": "250px" } as React.CSSProperties}
