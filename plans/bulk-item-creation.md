@@ -343,11 +343,11 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Read current `packages/helpers/README.md` to understand existing structure
-- [ ] Add a `Bulk Create Helpers` section documenting: `validateBulkRow(row, dataModel, index?)`, `csvToRows(data, meta, knownFieldKeys)`, `generateExampleRows(fields, count?)`, `generateJsonSkeleton(fields)`, `generateCsvTemplate(fields, count?)` — with brief descriptions and parameter types
-- [ ] Read current `packages/server-helpers/README.md` and add `assertValidItemsArray` to the createLifecycle section
-- [ ] Read current `apps/base-app/README.md` and add `allowCreateInBulk` to a config flags section — document: flag name, type (`boolean`), default (`undefined`/absent = disabled), what it enables (bulk-create dropdown, `/bulk-create` page, `/api/bulkCreate` endpoint), example usage
-- [ ] Ensure docs match the actual current API signatures (read the source files to verify)
+- [x] Read current `packages/helpers/README.md` to understand existing structure
+- [x] Add a `Bulk Create Helpers` section documenting: `validateBulkRow(row, dataModel, index?)`, `csvToRows(data, meta, knownFieldKeys)`, `generateExampleRows(fields, count?)`, `generateJsonSkeleton(fields)`, `generateCsvTemplate(fields, count?)` — with brief descriptions and parameter types
+- [x] Read current `packages/server-helpers/README.md` and add `assertValidItemsArray` to the createLifecycle section
+- [x] Read current `apps/base-app/README.md` and add `allowCreateInBulk` to a config flags section — document: flag name, type (`boolean`), default (`undefined`/absent = disabled), what it enables (bulk-create dropdown, `/bulk-create` page, `/api/bulkCreate` endpoint), example usage
+- [x] Ensure docs match the actual current API signatures (read the source files to verify)
 
 **Tests:**
 
@@ -355,15 +355,15 @@ No automated tests — documentation only.
 
 **Verification:**
 
-- [ ] All three README files updated with accurate information matching the current code
+- [x] All three README files updated with accurate information matching the current code
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer agent has verified this phase
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `docs: add bulk-create feature documentation to helpers and server-helpers READMEs`
+- [x] Changes committed: `docs: add bulk-create feature documentation to helpers and server-helpers READMEs`
 - [ ] Phase marked complete
 
 ---
