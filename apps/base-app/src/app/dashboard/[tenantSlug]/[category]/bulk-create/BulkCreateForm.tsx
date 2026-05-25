@@ -208,6 +208,34 @@ export function BulkCreateForm() {
         if (csvFileRef.current) csvFileRef.current.value = "";
     }
 
+    function coerceMultiSelectFields(
+        items: Record<string, unknown>[],
+    ): Record<string, unknown>[] {
+        const multiFieldNames = new Set(
+            formFields
+                .filter(
+                    (f: { type?: string }) =>
+                        f.type === "multiSearchableSelect" ||
+                        f.type === "multiValue",
+                )
+                .map((f: { name: string }) => f.name),
+        );
+        if (multiFieldNames.size === 0) return items;
+
+        return items.map((row) => {
+            const coerced = { ...row };
+            for (const key of multiFieldNames) {
+                const val = coerced[key];
+                if (typeof val === "string" && val.length > 0) {
+                    coerced[key] = val.split("|").map((s) => s.trim());
+                } else if (typeof val === "string" && val.length === 0) {
+                    coerced[key] = [];
+                }
+            }
+            return coerced;
+        });
+    }
+
     async function handleSubmit() {
         if (rows.length === 0 || rows.length > MAX_ROWS) return;
 
@@ -216,7 +244,7 @@ export function BulkCreateForm() {
             const result = await postCall("/api/bulkCreate", {
                 category,
                 activeTenant: activeTenant ?? null,
-                items: rows,
+                items: coerceMultiSelectFields(rows),
             }) as BulkCreateResponse;
 
             setSubmitResponse(result);
