@@ -46,15 +46,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` | Add `allowCreateInBulk` key to `uiExtensionKeys`; update `dataSource` usedByCount from 1→3, exampleConfigs to include queueJobHistory + userActivity; update `getAll` subkey usedByCount from 0→2 |
 **Steps:**
 
-- [ ] Add `allowCreateInBulk` entry to `uiExtensionKeys` array in `categoryConfigMetaSchema.ts`:
+- [x] Add `allowCreateInBulk` entry to `uiExtensionKeys` array in `categoryConfigMetaSchema.ts`:
   - `name: "allowCreateInBulk"`, `type: "boolean"`, `tier: "ui-extensions"`, `required: false`
   - `description: "When true, enables bulk creation UI for this category (multi-item create form + /api/bulkCreate endpoint)."`
   - `usedByCount: 2`, `exampleConfigs: ["contacts", "plans"]`
-- [ ] Update `dataSource` entry in `rareKeys`:
+- [x] Update `dataSource` entry in `rareKeys`:
   - `usedByCount`: 1 → 3
   - `exampleConfigs`: `["invites"]` → `["invites", "queueJobHistory", "userActivity"]`
   - `getAll` subkey `usedByCount`: 0 → 2
-- [ ] Run meta-schema tests: `pnpm test --filter mcp-server` (existing tests use dynamic assertions — no hardcoded counts to update)
+- [x] Run meta-schema tests: `pnpm test --filter mcp-server` (existing tests use dynamic assertions — no hardcoded counts to update)
 
 **Tests:**
 
@@ -62,21 +62,21 @@ No new test files — justified because: existing tests in `configMetaSchema.tes
 
 **Verification:**
 
-- [ ] Automated tests pass: `pnpm test --filter mcp-server`
-- [ ] `validate_config` called on `contacts` — no "unknown key" warning for `allowCreateInBulk`
-- [ ] `validate_config` called on `plans` — no "unknown key" warning for `allowCreateInBulk`
+- [x] Automated tests pass: `pnpm test --filter mcp-server`
+- [x] `validate_config` called on `contacts` — no "unknown key" warning for `allowCreateInBulk`
+- [x] `validate_config` called on `plans` — no "unknown key" warning for `allowCreateInBulk`
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(mcp): add allowCreateInBulk to meta-schema, update dataSource counts`
+- [x] Changes committed: `fix(mcp): add allowCreateInBulk to meta-schema, update dataSource counts`
 - [ ] Phase marked complete
 
 ---
@@ -102,14 +102,14 @@ No new test files — justified because: existing tests in `configMetaSchema.tes
 
 **Steps:**
 
-- [ ] **CLAUDE.md §5** — Add step 8: `8. **Update MCP meta-schema** — if any phase adds or removes a config top-level key, update \`apps/mcp-server/src/data/categoryConfigMetaSchema.ts\` (add/remove the key, set correct tier/type/counts/examples) and run \`pnpm test --filter mcp-server\` to verify. This keeps \`validate_config\` and \`get_config_api\` accurate.`
-- [ ] **CLAUDE.md §6** — Add mandatory call: `- After adding/removing a config top-level key → update \`categoryConfigMetaSchema.ts\` + run meta-schema tests`
-- [ ] **plan-sequential** (edit in main dir) — In the phase verification template (line ~100), add: `- [ ] If this phase adds/removes a config top-level key: \`categoryConfigMetaSchema.ts\` updated + \`pnpm test --filter mcp-server\` passes`
-- [ ] **plan-sequential** (edit in main dir) — In the Final-Verification checklist (line ~140), add: `- [ ] MCP meta-schema reflects any new/removed config top-level keys (check \`categoryConfigMetaSchema.ts\`)`
-- [ ] **plan-issues** (edit in main dir) — In the acceptance criteria guidance (line ~237-241), add MCP meta-schema update as an acceptable verification step alongside `validate_config`
-- [ ] **plan-issues** (edit in main dir) — In the Final-Verification card rules (line ~406-412), add: `meta-schema updated for any new/removed config keys`
-- [ ] **write-prd** (edit in main dir) — In the specialist agent prompt requirements (line ~125-139), add a bullet: `- **MCP meta-schema awareness** — if the plan introduces a new config top-level key, include a step in the relevant phase to update \`apps/mcp-server/src/data/categoryConfigMetaSchema.ts\` and run \`pnpm test --filter mcp-server\`.`
-- [ ] **execute-prd** (edit in main dir) — In the Final-Verification checklist (line ~407-412), add: `- MCP meta-schema updated for any new/removed config top-level keys`
+- [x] **CLAUDE.md §5** — Add step 8: `8. **Update MCP meta-schema** — if any phase adds or removes a config top-level key, update \`apps/mcp-server/src/data/categoryConfigMetaSchema.ts\` (add/remove the key, set correct tier/type/counts/examples) and run \`pnpm test --filter mcp-server\` to verify. This keeps \`validate_config\` and \`get_config_api\` accurate.`
+- [x] **CLAUDE.md §6** — Add mandatory call: `- After adding/removing a config top-level key → update \`categoryConfigMetaSchema.ts\` + run meta-schema tests`
+- [x] **plan-sequential** (edit in main dir) — In the phase verification template (line ~100), add: `- [ ] If this phase adds/removes a config top-level key: \`categoryConfigMetaSchema.ts\` updated + \`pnpm test --filter mcp-server\` passes`
+- [x] **plan-sequential** (edit in main dir) — In the Final-Verification checklist (line ~140), add: `- [ ] MCP meta-schema reflects any new/removed config top-level keys (check \`categoryConfigMetaSchema.ts\`)`
+- [x] **plan-issues** (edit in main dir) — In the acceptance criteria guidance (line ~237-241), add MCP meta-schema update as an acceptable verification step alongside `validate_config`
+- [x] **plan-issues** (edit in main dir) — In the Final-Verification card rules (line ~406-412), add: `meta-schema updated for any new/removed config keys`
+- [x] **write-prd** (edit in main dir) — In the specialist agent prompt requirements (line ~125-139), add a bullet: `- **MCP meta-schema awareness** — if the plan introduces a new config top-level key, include a step in the relevant phase to update \`apps/mcp-server/src/data/categoryConfigMetaSchema.ts\` and run \`pnpm test --filter mcp-server\`.`
+- [x] **execute-prd** (edit in main dir) — In the Final-Verification checklist (line ~407-412), add: `- MCP meta-schema updated for any new/removed config top-level keys`
 
 **Tests:**
 
@@ -117,21 +117,21 @@ No automated tests — justified because: pure documentation/process change with
 
 **Verification:**
 
-- [ ] CLAUDE.md renders valid markdown with no broken formatting
-- [ ] The new guidance is consistent between CLAUDE.md §5, §6, and all 4 skill files (same trigger condition: "adds/removes a config top-level key")
-- [ ] Each edited skill file is valid markdown with no broken formatting
-- [ ] No existing guidance was accidentally removed or broken
+- [x] CLAUDE.md renders valid markdown with no broken formatting
+- [x] The new guidance is consistent between CLAUDE.md §5, §6, and all 4 skill files (same trigger condition: "adds/removes a config top-level key")
+- [x] Each edited skill file is valid markdown with no broken formatting
+- [x] No existing guidance was accidentally removed or broken
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing — or no-tests justification accepted
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing — or no-tests justification accepted
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `docs: mandate MCP meta-schema updates when config shape changes` (CLAUDE.md only; skill edits are gitignored)
+- [x] Changes committed: `docs: mandate MCP meta-schema updates when config shape changes` (CLAUDE.md only; skill edits are gitignored)
 - [ ] Phase marked complete
 
 ---
