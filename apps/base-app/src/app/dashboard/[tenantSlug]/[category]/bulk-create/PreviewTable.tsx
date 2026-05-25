@@ -7,6 +7,8 @@ interface PreviewTableProps {
     rows: Record<string, unknown>[];
     columns: DataModelField[];
     validationResults: (BulkRowValidationResult | null)[];
+    /** CSV headers that did not match any config field (shown as ignored columns). */
+    unrecognizedHeaders?: string[];
 }
 
 /**
@@ -14,7 +16,12 @@ interface PreviewTableProps {
  * Renders error indicators per row when validationResults[rowIndex] has errors.
  * No business logic — accepts data and validation state as props only.
  */
-export function PreviewTable({ rows, columns, validationResults }: PreviewTableProps) {
+export function PreviewTable({
+    rows,
+    columns,
+    validationResults,
+    unrecognizedHeaders = [],
+}: PreviewTableProps) {
     if (rows.length === 0) return null;
 
     return (
@@ -35,6 +42,21 @@ export function PreviewTable({ rows, columns, validationResults }: PreviewTableP
                                         *
                                     </span>
                                 )}
+                            </th>
+                        ))}
+                        {unrecognizedHeaders.map((header) => (
+                            <th
+                                key={`unrecognized-${header}`}
+                                className="px-3 py-2 text-yellow-500 font-medium whitespace-nowrap"
+                                title="This CSV column does not match any config field and will be ignored"
+                            >
+                                {header}
+                                <span
+                                    className="ml-1 text-yellow-500 text-xs"
+                                    aria-label="unrecognized column"
+                                >
+                                    (unrecognized)
+                                </span>
                             </th>
                         ))}
                     </tr>
