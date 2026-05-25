@@ -129,8 +129,8 @@ export default function TenantLayout({
                         image: session.user.image,
                     } : undefined}
                     onUserSettingsClick={() => {
-                        if (activeTenant?.slug && userTenantId) {
-                            router.push(`/dashboard/${activeTenant.slug}/userTenants/${userTenantId}`);
+                        if (activeTenant?.slug) {
+                            router.push(`/dashboard/${activeTenant.slug}/settings/preferences`);
                         }
                     }}
                     onLogout={() => authSignOut()}
