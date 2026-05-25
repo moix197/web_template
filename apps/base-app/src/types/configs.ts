@@ -37,6 +37,7 @@ export type CategoryConfig = {
     itemsTable?: any;
     access?: any;
     dataSource?: DataSourceMap;
+    allowCreateInBulk?: boolean;
     [key: string]: any;
 };
 
