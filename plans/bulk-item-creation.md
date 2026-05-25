@@ -326,7 +326,49 @@ No automated tests — justified because: pure config registration with `validat
 
 ---
 
-### Phase 6: Final Verification
+### Phase 6: Documentation
+
+**Risk:** low
+**Mode:** afk
+**Type:** docs
+**Success criteria:** All new public APIs, helpers, and config flags introduced in this feature are documented in the appropriate README files. A developer reading the docs can understand how to enable bulk creation for a category, what helpers are available, and how the API endpoint works.
+**Commit message:** `docs: add bulk-create feature documentation to helpers and server-helpers READMEs`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/helpers/README.md` | Add bulk-create helpers to API section: `validateBulkRow`, `csvToRows`, `generateExampleRows`, `generateJsonSkeleton`, `generateCsvTemplate` |
+| modify | `packages/server-helpers/README.md` | Add `assertValidItemsArray` to the createLifecycle section; add `/api/bulkCreate` endpoint summary |
+| modify | `apps/base-app/README.md` | Add `allowCreateInBulk` config flag documentation: purpose, type, default, usage example |
+
+**Steps:**
+
+- [ ] Read current `packages/helpers/README.md` to understand existing structure
+- [ ] Add a `Bulk Create Helpers` section documenting: `validateBulkRow(row, dataModel, index?)`, `csvToRows(data, meta, knownFieldKeys)`, `generateExampleRows(fields, count?)`, `generateJsonSkeleton(fields)`, `generateCsvTemplate(fields, count?)` — with brief descriptions and parameter types
+- [ ] Read current `packages/server-helpers/README.md` and add `assertValidItemsArray` to the createLifecycle section
+- [ ] Read current `apps/base-app/README.md` and add `allowCreateInBulk` to a config flags section — document: flag name, type (`boolean`), default (`undefined`/absent = disabled), what it enables (bulk-create dropdown, `/bulk-create` page, `/api/bulkCreate` endpoint), example usage
+- [ ] Ensure docs match the actual current API signatures (read the source files to verify)
+
+**Tests:**
+
+No automated tests — documentation only.
+
+**Verification:**
+
+- [ ] All three README files updated with accurate information matching the current code
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `docs: add bulk-create feature documentation to helpers and server-helpers READMEs`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Final Verification
 
 **Mode:** hil
 
