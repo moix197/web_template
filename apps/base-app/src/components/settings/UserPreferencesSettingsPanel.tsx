@@ -1,6 +1,7 @@
 "use client";
 
 import type { UserPreferences } from "@moix197/helpers";
+import { detectBrowserLocale } from "@moix197/helpers";
 import { SolidButton } from "@moix197/base-ui";
 
 interface UserPreferencesSettingsPanelProps {
@@ -18,6 +19,13 @@ const THEME_OPTIONS: { value: ThemeOption; label: string }[] = [
     { value: "system", label: "System" },
 ];
 
+type LocaleOption = "en" | "es";
+
+const LOCALE_OPTIONS: { value: LocaleOption; label: string }[] = [
+    { value: "en", label: "English" },
+    { value: "es", label: "Español" },
+];
+
 /**
  * Presentational panel for user preference settings.
  *
@@ -31,6 +39,9 @@ export function UserPreferencesSettingsPanel({
 }: UserPreferencesSettingsPanelProps) {
     const activeTheme: ThemeOption =
         (preferences.theme as ThemeOption) ?? "system";
+
+    const activeLocale: LocaleOption =
+        ((preferences.locale || detectBrowserLocale()) as LocaleOption) ?? "en";
 
     return (
         <div className="space-y-6">
@@ -66,14 +77,28 @@ export function UserPreferencesSettingsPanel({
                 </p>
             </div>
 
-            {/* Locale preference (Phase 4 will add the selector UI) */}
-            <div className="space-y-1">
+            {/* Locale selector */}
+            <div className="space-y-2">
                 <p className="text-sm font-medium">Locale</p>
-                <p className="text-sm text-muted-foreground">
-                    Current:{" "}
-                    <span className="font-mono">
-                        {preferences.locale || "(browser default)"}
-                    </span>
+                <div className="flex gap-2">
+                    {LOCALE_OPTIONS.map(({ value, label }) => (
+                        <SolidButton
+                            key={value}
+                            onClick={() => onUpdate("locale", value)}
+                            className={
+                                activeLocale === value
+                                    ? "ring-2 ring-offset-1 ring-third-dark"
+                                    : "opacity-60"
+                            }
+                            aria-pressed={activeLocale === value}
+                        >
+                            {label}
+                        </SolidButton>
+                    ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                    Choose the language used throughout the app. When no preference is set,
+                    your browser&rsquo;s default language is used.
                 </p>
             </div>
         </div>

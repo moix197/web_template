@@ -291,4 +291,33 @@ describe("useUserPreferences", () => {
             }),
         );
     });
+
+    it("sends correct PATCH payload for updatePreference('locale', 'es')", async () => {
+        const mockedPostCall = vi.mocked(postCall);
+        mockedPostCall.mockResolvedValueOnce({ err: false });
+
+        const ctx = makeCtx([
+            { _id: "doc1", preferences: { ...DEFAULT_PREFS } },
+        ]);
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        await act(async () => {
+            await result.current.updatePreference("locale", "es");
+        });
+
+        expect(mockedPostCall).toHaveBeenCalledWith(
+            "/api/update",
+            expect.objectContaining({
+                category: "userPreferences",
+                id: "doc1",
+                data: expect.objectContaining({
+                    $set: { "preferences.locale": "es" },
+                }),
+            }),
+        );
+    });
 });
