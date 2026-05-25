@@ -39,14 +39,14 @@ function exampleValueForField(field: DataModelField): unknown {
         case "multiValue": {
             const opts = field.options as SelectOption[] | undefined;
             if (Array.isArray(opts) && opts.length > 0) {
-                const first = opts[0];
-                const val =
-                    typeof first === "object" && first !== null
-                        ? (first as { value: string }).value
-                        : String(first);
-                return val;
+                const values = opts.slice(0, 2).map((o) =>
+                    typeof o === "object" && o !== null
+                        ? (o as { value: string }).value
+                        : String(o),
+                );
+                return values;
             }
-            return "";
+            return [];
         }
         default:
             return "";
@@ -89,10 +89,25 @@ export function generateJsonSkeleton(fields: DataModelField[]): string {
 
     if (userFields.length === 0) return "[]";
 
+    const isMultiType = (t: string | undefined) =>
+        t === "multiSearchableSelect" || t === "multiValue";
+
     const skeleton: Record<string, unknown> = {};
     for (const field of userFields) {
         if (field.type === "number") {
             skeleton[field.name] = 0;
+        } else if (isMultiType(field.type)) {
+            const opts = field.options as SelectOption[] | undefined;
+            if (Array.isArray(opts) && opts.length > 0) {
+                const values = opts.map((o) =>
+                    typeof o === "object" && o !== null
+                        ? (o as { value: string }).value
+                        : String(o),
+                );
+                skeleton[field.name] = values;
+            } else {
+                skeleton[field.name] = [];
+            }
         } else {
             const opts = field.options as SelectOption[] | undefined;
             if (Array.isArray(opts) && opts.length > 0) {
@@ -116,7 +131,12 @@ export function generateJsonSkeleton(fields: DataModelField[]): string {
  * double-quote, or newline, and escape internal double-quotes.
  */
 function escapeCsvCell(value: unknown): string {
-    const str = value === null || value === undefined ? "" : String(value);
+    const str =
+        value === null || value === undefined
+            ? ""
+            : Array.isArray(value)
+              ? value.join("|")
+              : String(value);
     if (str.includes(",") || str.includes('"') || str.includes("\n")) {
         return `"${str.replace(/"/g, '""')}"`;
     }

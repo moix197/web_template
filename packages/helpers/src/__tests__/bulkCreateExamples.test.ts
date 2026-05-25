@@ -129,14 +129,14 @@ describe("generateExampleRows", () => {
         expect(rows[0].interval).toBe("once");
     });
 
-    it("maps multiSearchableSelect fields to the first option value", () => {
+    it("maps multiSearchableSelect fields to an array of the first two option values", () => {
         const rows = generateExampleRows([multiSearchableSelectField], 1);
-        expect(rows[0].roles).toBe("lead");
+        expect(rows[0].roles).toEqual(["lead", "customer"]);
     });
 
-    it("maps multiValue fields without options to empty string", () => {
+    it("maps multiValue fields without options to an empty array", () => {
         const rows = generateExampleRows([multiValueField], 1);
-        expect(rows[0].tags).toBe("");
+        expect(rows[0].tags).toEqual([]);
     });
 
     it("skips calculated fields", () => {
@@ -211,9 +211,9 @@ describe("generateJsonSkeleton", () => {
         expect(parsed[0].currency).toBe("USD | EUR");
     });
 
-    it("shows available options separated by pipe for multiSearchableSelect fields", () => {
+    it("shows available options as an array for multiSearchableSelect fields", () => {
         const parsed = JSON.parse(generateJsonSkeleton([multiSearchableSelectField])) as Record<string, unknown>[];
-        expect(parsed[0].roles).toBe("lead | customer | vendor");
+        expect(parsed[0].roles).toEqual(["lead", "customer", "vendor"]);
     });
 
     it("returns '[]' when fields array is empty", () => {
