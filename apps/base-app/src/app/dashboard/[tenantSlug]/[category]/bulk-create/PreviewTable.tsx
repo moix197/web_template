@@ -123,6 +123,11 @@ export function PreviewTable({
                                         </td>
                                     );
                                 })}
+                                {unrecognizedHeaders.map((header) => (
+                                    <td key={`unrecognized-${header}`} className="px-3 py-2 text-yellow-500 opacity-50">
+                                        {row[header] !== undefined ? String(row[header]) : "—"}
+                                    </td>
+                                ))}
                             </tr>
                         );
                     })}

@@ -237,7 +237,7 @@ export function BulkCreateForm() {
                         Bulk Create {pluralName}
                     </h1>
                     <p className="text-sm text-gray-400 mt-1">
-                        Paste a JSON array of {pluralName} below. Maximum {MAX_ROWS} items per
+                        Paste a JSON array or upload a CSV file of {pluralName}. Maximum {MAX_ROWS} items per
                         submission.
                     </p>
                 </div>
@@ -364,13 +364,15 @@ export function BulkCreateForm() {
 
                 {/* Action buttons */}
                 <div className="flex flex-wrap gap-3">
-                    <SolidButton
-                        className="w-auto"
-                        onClick={handlePreview}
-                        disabled={isPreviewDisabled}
-                    >
-                        Preview
-                    </SolidButton>
+                    {inputMode === "json" && (
+                        <SolidButton
+                            className="w-auto"
+                            onClick={handlePreview}
+                            disabled={isPreviewDisabled}
+                        >
+                            Preview
+                        </SolidButton>
+                    )}
 
                     <SolidButton
                         className="w-auto"
