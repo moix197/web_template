@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useWidgetData } from "../../hooks/useWidgetData";
 import { SectionBorder } from "@moix197/base-ui";
-import { getByPath } from "@moix197/helpers";
+import { getByPath, slugify } from "@moix197/helpers";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import * as FaIcons from "@react-icons/all-files/";
 
@@ -30,7 +30,7 @@ export function StatsWidget({
     onPersistState,
 }: StatsWidgetProps) {
     // Stable sectionId derived from the widget title so box state is keyed consistently.
-    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
+    const sectionId = slugify(title);
     const state = useWidgetData(category, filters);
 
     // Calculate stat
