@@ -211,7 +211,7 @@ export function BulkCreateForm() {
     function coerceMultiSelectFields(
         items: Record<string, unknown>[],
     ): Record<string, unknown>[] {
-        const multiFieldNames = new Set(
+        const multiFieldNames = new Set<string>(
             formFields
                 .filter(
                     (f: { type?: string }) =>
