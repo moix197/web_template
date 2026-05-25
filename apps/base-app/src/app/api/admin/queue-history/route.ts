@@ -61,7 +61,8 @@ async function listQueueHistory(req: Request): Promise<{
     const offset = parseInt(searchParams.get("_offset") || "0", 10);
 
     const records = await getDataFromDb({
-        model: basicModels.queueJobHistory,
+        models: basicModels,
+        category: "queueJobHistory",
         data: filter,
         sort: { completedAt: -1 },
         limit,
