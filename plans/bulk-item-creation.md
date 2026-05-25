@@ -217,7 +217,67 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 ---
 
-### Phase 4: `allowCreateInBulk` config flag registration
+### Phase 4: UX helpers — JSON skeleton, example data, and CSV template download
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** On the bulk-create page, the JSON textarea shows a placeholder skeleton matching the category's create form fields. A "Show Example" button populates the textarea with 2–3 realistic sample rows. A "Download CSV Template" button generates and downloads a `.csv` file client-side with a header row and 2–3 example rows matching the category's fields. All generated from `config[category].forms.create.values` — no hardcoded values.
+**Commit message:** `feat(ui): add JSON skeleton, example data, and CSV template download to bulk-create page`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/helpers/src/bulkCreateExamples.ts` | New pure helper: `generateExampleRows(fields, count)` returns sample row objects; `generateJsonSkeleton(fields)` returns a JSON string skeleton; `generateCsvTemplate(fields, count)` returns a CSV string with headers + example rows. Field-type-aware: `text` → `"Example [label]"`, `number` → `100`, `select` → first option value, `email` → `"user@example.com"`, fallback → `""` |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/bulk-create/BulkCreateForm.tsx` | Add placeholder text on textarea from `generateJsonSkeleton`; add "Show Example" `SolidButton` that calls `generateExampleRows` and populates textarea; add "Download CSV Template" `SolidButton` that calls `generateCsvTemplate`, creates a Blob, and triggers download via `URL.createObjectURL` |
+| modify | `packages/helpers/index.ts` | Export new `bulkCreateExamples` functions |
+
+**Steps:**
+
+- [ ] Call `mcp__timioo__explain_category` for any category to confirm the field shape and available `type` values in `forms.create.values`
+- [ ] Create `packages/helpers/src/bulkCreateExamples.ts` with three exported functions:
+  - `generateExampleRows(fields: DataModelField[], count?: number)` — returns `Record<string, unknown>[]` with `count` rows (default 2) of sample data, type-aware
+  - `generateJsonSkeleton(fields: DataModelField[])` — returns a pretty-printed JSON string of `[{field1: defaultValue, ...}]` with one row of empty/default values
+  - `generateCsvTemplate(fields: DataModelField[], count?: number)` — returns a CSV string (header row + `count` example rows) using the same sample data logic
+- [ ] Field type → example value mapping: `text` → `"Example [Label]"`, `number` → `100`, `email` → `"user@example.com"`, `select`/`searchableSelect` → first option's `value`, `multiValue` → `""`, fallback → `""`
+- [ ] Modify `BulkCreateForm.tsx`:
+  - Set textarea `placeholder` to `generateJsonSkeleton(formFields)` — shows structure without filling the input
+  - Add "Show Example" `SolidButton` (secondary style) that calls `generateExampleRows(formFields, 3)`, sets `jsonInput` to `JSON.stringify(rows, null, 2)`, and triggers preview
+  - Add "Download CSV Template" `SolidButton` (secondary style) that calls `generateCsvTemplate(formFields, 3)`, creates a `Blob`, generates a URL via `URL.createObjectURL`, triggers download as `[category]-bulk-template.csv`, and revokes the URL
+  - Place buttons in a row above the textarea/CSV upload area
+- [ ] Use `SolidButton` for all new buttons; no raw `<button>`
+- [ ] Export new functions from `packages/helpers/index.ts`
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/bulkCreateExamples.test.ts` | `generateExampleRows`: text field → "Example [label]", number → 100, select → first option, email → "user@example.com", respects `count` param. `generateJsonSkeleton`: returns valid JSON, includes all field names, values are empty/defaults. `generateCsvTemplate`: header matches field names, row count matches `count`, valid CSV format (parseable by papaparse). Edge: empty fields array → empty skeleton/template. |
+
+**Verification:**
+
+- [ ] `pnpm test --filter @moix197/helpers` passes
+- [ ] Manual: on the bulk-create page, the textarea placeholder shows the correct JSON skeleton for the category
+- [ ] Manual: clicking "Show Example" populates the textarea with realistic sample data and triggers preview
+- [ ] Manual: clicking "Download CSV Template" downloads a `.csv` file; opening it in a spreadsheet shows correct headers and sample rows
+- [ ] Manual: the downloaded CSV can be re-uploaded to the same bulk-create page and preview renders correctly
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (see Documentation section)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(ui): add JSON skeleton, example data, and CSV template download to bulk-create page`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: `allowCreateInBulk` config flag registration
 
 **Risk:** low
 **Mode:** afk
@@ -266,7 +326,7 @@ No automated tests — justified because: pure config registration with `validat
 
 ---
 
-### Phase 5: Final Verification
+### Phase 6: Final Verification
 
 **Mode:** hil
 
@@ -276,6 +336,7 @@ No automated tests — justified because: pure config registration with `validat
 - Category listing page shows the dropdown only for opted-in categories; original button unchanged otherwise
 - Bulk-create page accepts JSON array input: preview table shows per-row validation state; submission returns inline results
 - Bulk-create page accepts CSV upload via papaparse; exact header match maps to config fields; unrecognized headers flagged in preview
+- Bulk-create page shows a JSON skeleton placeholder matching the category's fields; "Show Example" populates with realistic sample data; "Download CSV Template" downloads a category-specific CSV template
 - Partial failures do not roll back successes; failed rows show error messages inline
 - Max 100 items enforced at both client and server
 - A user without `create` permission on the category cannot access `/api/bulkCreate` (403)
@@ -306,7 +367,8 @@ No automated tests — justified because: pure config registration with `validat
 | Change | Documentation location |
 |---|---|
 | `createLifecycle` extracted helpers (Phase 1) | `packages/server-helpers/README.md` — add to API / Available Methods section |
-| `allowCreateInBulk` config flag (Phase 4) | Root `README.md` or `apps/base-app/README.md` — config flags reference |
+| `bulkCreateExamples` helpers (Phase 4) | `packages/helpers/README.md` — add to API section if README exists |
+| `allowCreateInBulk` config flag (Phase 5) | Root `README.md` or `apps/base-app/README.md` — config flags reference |
 
 Documentation is added as a step within each relevant phase, not as a separate phase.
 
@@ -320,7 +382,8 @@ Documentation is added as a step within each relevant phase, not as a separate p
 | Phase 1 | `/api/bulkCreate` handler: all-success, partial failure, >100 items, `allowCreateInBulk` guard, RBAC field stripping | `packages/server-helpers/src/__tests__/bulkCreate.test.ts` |
 | Phase 2 | `validateBulkRow(row, dataModel)` — new pure helper extracted to `@moix197/helpers` (no mongoose; client-safe) | `packages/helpers/src/__tests__/bulkCreateValidation.test.ts` |
 | Phase 3 | CSV-to-rows mapping helper (extracted to `@moix197/helpers`) | `packages/helpers/src/__tests__/csvToRows.test.ts` |
-| Phase 4 | Pure config registration — covered by `validate_config` | N/A |
+| Phase 4 | `generateExampleRows`, `generateJsonSkeleton`, `generateCsvTemplate` helpers | `packages/helpers/src/__tests__/bulkCreateExamples.test.ts` |
+| Phase 5 | Pure config registration — covered by `validate_config` | N/A |
 
 ---
 
@@ -332,9 +395,10 @@ Documentation is added as a step within each relevant phase, not as a separate p
 - Phase 1 extracts the existing create lifecycle into a reusable package helper and builds the `/api/bulkCreate` endpoint on top of it. QA can exercise the full backend immediately.
 - Phase 2 adds the bulk-create page with JSON input and inline results. The feature is end-to-end usable (JSON only) after this phase.
 - Phase 3 adds CSV upload (papaparse) and wires the category listing page dropdown. The complete user flow — CSV → preview → submit → results — is live.
-- Phase 4 formally registers the `allowCreateInBulk` flag in the config schema and validates all registration touchpoints. This is last because the flag was already being read by routes and UI in Phases 1-3; formalizing it is a cleanup step with zero behavior change.
+- Phase 4 adds UX helpers: a JSON skeleton placeholder, a "Show Example" button with realistic sample data, and a "Download CSV Template" button — all generated client-side from the category's config fields.
+- Phase 5 formally registers the `allowCreateInBulk` flag in the config schema and validates all registration touchpoints. This is last because the flag was already being read by routes and UI in Phases 1-3; formalizing it is a cleanup step with zero behavior change.
 
-**End result:** Any category author adds `allowCreateInBulk: true` to their config, and their users get a "Bulk create" dropdown option, a CSV/JSON upload page, an inline preview with validation feedback, and a per-row results summary after submission.
+**End result:** Any category author adds `allowCreateInBulk: true` to their config, and their users get a "Bulk create" dropdown option, a CSV/JSON upload page with a JSON skeleton, example data generation, CSV template download, an inline preview with validation feedback, and a per-row results summary after submission.
 
 **Key trade-offs:**
 - Per-item transactions (not a single batch transaction) were chosen to enable `continueOnError` partial-failure UX. Failed items are shown inline; users can fix and resubmit. A single batch transaction would be all-or-nothing.
