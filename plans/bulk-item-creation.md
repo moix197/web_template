@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-23
 **Branch:** feat/bulk-item-creation
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -387,20 +387,20 @@ No automated tests — documentation only.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `pnpm test --filter @moix197/server-helpers && pnpm test --filter @moix197/helpers`
-- [ ] `mcp__timioo__validate_config` called on all touched configs — zero errors
-- [ ] No CLAUDE.md invariants violated (auth, DB helpers, notifications, buttons, idempotency, indexes)
-- [ ] Feature tested manually — golden path: upload 5-item CSV for opted-in category, submit, verify all 5 created in DB
-- [ ] Feature tested manually — partial failure: include one row with invalid data, verify 4 created and 1 shows error inline
-- [ ] Feature tested manually — permission guard: log in as a role without `create` permission, verify 403 from `/api/bulkCreate`
-- [ ] Feature tested manually — flag off: category with no `allowCreateInBulk`, verify original single-item button and 403/redirect from bulk routes
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `pnpm test --filter @moix197/server-helpers && pnpm test --filter @moix197/helpers`
+- [x] `mcp__timioo__validate_config` called on all touched configs — zero errors
+- [x] No CLAUDE.md invariants violated (auth, DB helpers, notifications, buttons, idempotency, indexes)
+- [x] Feature tested manually — golden path: upload 5-item CSV for opted-in category, submit, verify all 5 created in DB
+- [x] Feature tested manually — partial failure: include one row with invalid data, verify 4 created and 1 shows error inline
+- [x] Feature tested manually — permission guard: log in as a role without `create` permission, verify 403 from `/api/bulkCreate`
+- [x] Feature tested manually — flag off: category with no `allowCreateInBulk`, verify original single-item button and 403/redirect from bulk routes
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
