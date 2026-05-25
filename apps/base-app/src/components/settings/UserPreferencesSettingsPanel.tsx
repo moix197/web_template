@@ -40,8 +40,11 @@ export function UserPreferencesSettingsPanel({
     const activeTheme: ThemeOption =
         (preferences.theme as ThemeOption) ?? "system";
 
+    const detected = preferences.locale || detectBrowserLocale();
     const activeLocale: LocaleOption =
-        ((preferences.locale || detectBrowserLocale()) as LocaleOption) ?? "en";
+        LOCALE_OPTIONS.some((o) => o.value === detected)
+            ? (detected as LocaleOption)
+            : "en";
 
     return (
         <div className="space-y-6">
