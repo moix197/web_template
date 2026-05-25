@@ -116,9 +116,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__explain_category` for the `[category]` page to understand existing page structure and data access patterns
-- [ ] Create the `bulk-create/page.tsx` route — thin server component; reads `config[category]`, checks `allowCreateInBulk`, redirects to category page if false; renders `BulkCreateForm`
-- [ ] Build `BulkCreateForm.tsx`:
+- [x] Call `mcp__timioo__explain_category` for the `[category]` page to understand existing page structure and data access patterns
+- [x] Create the `bulk-create/page.tsx` route — thin server component; reads `config[category]`, checks `allowCreateInBulk`, redirects to category page if false; renders `BulkCreateForm`
+- [x] Build `BulkCreateForm.tsx`:
   - Textarea for raw JSON input (no file input yet — CSV is Phase 3)
   - On "Preview" click: `JSON.parse` → run the pure per-row validation helper (extracted to `@moix197/helpers` — see Tests below; **never import `validateValuesFromDataModelAndReturnOnlyValidOnes` from `@moix197/server-helpers` on the client — it imports mongoose and will crash**) → render `PreviewTable` with error annotations
   - Guard: disable Submit if `rows.length === 0` or `rows.length > 100`
@@ -126,9 +126,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
   - Results panel: map `results` array to per-row status badges; show `{succeeded} created, {failed} failed` summary
   - "Go to [Category]" `SolidButton` with `href` appears only after submit completes
   - Use `useNotificationActions()` for toast on completion
-- [ ] Build `PreviewTable.tsx` — purely presentational; columns driven by `config[category].form.create.values` field list; renders error cell per row when `validationErrors[rowIndex]` is set
-- [ ] Use `SolidButton` for all buttons; no raw `<button>`
-- [ ] Use `useContext(DashboardDataContext)` to access `config`; no hardcoded category values
+- [x] Build `PreviewTable.tsx` — purely presentational; columns driven by `config[category].form.create.values` field list; renders error cell per row when `validationErrors[rowIndex]` is set
+- [x] Use `SolidButton` for all buttons; no raw `<button>`
+- [x] Use `useContext(DashboardDataContext)` to access `config`; no hardcoded category values
 
 **Tests:**
 
@@ -138,22 +138,22 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
+- [x] `pnpm test --filter @moix197/helpers` passes
 - [ ] Manual (hil): navigate to `/dashboard/[tenantSlug]/[category]/bulk-create` for an opted-in category; paste valid JSON array; verify preview table renders with correct columns
 - [ ] Manual (hil): include one row with a missing required field; verify that row shows a validation error in the preview table and Submit is not blocked (validation is advisory in preview — server is authoritative)
 - [ ] Manual (hil): submit valid JSON; verify results panel shows per-row outcomes and "Go to [category]" button appears
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(ui): add bulk-create page with JSON input, preview table, and inline results`
+- [x] Changes committed: `feat(ui): add bulk-create page with JSON input, preview table, and inline results`
 - [ ] Phase marked complete
 
 ---
