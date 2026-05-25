@@ -12,6 +12,9 @@ interface RecentItemsWidgetProps {
     displayFields: Array<{ key: string; label: string }>;
     linkPattern?: string;
     config?: any;
+    /** Controlled persistence callbacks forwarded from useUserPreferences. */
+    getPersistedState?: (sectionId: string) => boolean;
+    onPersistState?: (sectionId: string, isOpen: boolean) => void;
 }
 
 export function RecentItemsWidget({
@@ -22,8 +25,19 @@ export function RecentItemsWidget({
     displayFields,
     linkPattern,
     config,
+    getPersistedState,
+    onPersistState,
 }: RecentItemsWidgetProps) {
     const state = useWidgetData(category, filters);
+    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
+    const sectionBorderProps = {
+        title,
+        collapsible: true as const,
+        sectionId,
+        persistState: true as const,
+        getPersistedState,
+        onPersistState,
+    };
 
     // Convert displayFields to TableHover's valuesToUse format and add QuickMenu
     const valuesToUse = [
@@ -43,7 +57,7 @@ export function RecentItemsWidget({
 
     if (state.status === "loading") {
         return (
-            <SectionBorder title={title} collapsible={true} className="h-full">
+            <SectionBorder {...sectionBorderProps} className="h-full">
                 <WidgetSkeleton variant="list" rows={limit} />
             </SectionBorder>
         );
@@ -51,7 +65,7 @@ export function RecentItemsWidget({
 
     if (state.status === "empty") {
         return (
-            <SectionBorder title={title} collapsible={true} className="h-full">
+            <SectionBorder {...sectionBorderProps} className="h-full">
                 <div className="text-center py-8 text-gray-500">
                     No items found
                 </div>
@@ -61,7 +75,7 @@ export function RecentItemsWidget({
 
     if (state.status === "error") {
         return (
-            <SectionBorder title={title} collapsible={true} className="h-full">
+            <SectionBorder {...sectionBorderProps} className="h-full">
                 <div className="text-center py-8 text-gray-500">
                     Failed to load items
                 </div>
@@ -72,7 +86,7 @@ export function RecentItemsWidget({
     const displayItems = state.data.slice(0, limit);
 
     return (
-        <SectionBorder title={title} collapsible={true} className="h-full">
+        <SectionBorder {...sectionBorderProps} className="h-full">
             <TableHover
                 data={displayItems}
                 valuesToUse={valuesToUse}

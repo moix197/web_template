@@ -36,6 +36,21 @@ interface SectionBorderProps {
   pageKey?: string; // Category identifier for shared layout (e.g., "projects" = all projects share, "projects/timeline" = all timeline tabs share)
   persistState?: boolean;
 
+  /**
+   * Controlled persistence callbacks.
+   *
+   * When both are provided AND `persistState={true}`, the component reads its
+   * initial state from `getPersistedState(sectionId)` and writes changes via
+   * `onPersistState(sectionId, isOpen)` instead of using localStorage.
+   *
+   * When either is absent, the component falls back to the existing
+   * localStorage behaviour (backwards compatible).
+   *
+   * Requires `sectionId` to be set so the caller can key the state correctly.
+   */
+  getPersistedState?: (sectionId: string) => boolean;
+  onPersistState?: (sectionId: string, isOpen: boolean) => void;
+
   // Visual enhancements
   badge?: BadgeConfig;
   required?: boolean;
@@ -52,6 +67,8 @@ function SectionBorder({
   sectionId,
   pageKey,
   persistState = true,
+  getPersistedState,
+  onPersistState,
   badge,
   required = false,
   headerActions = [],
@@ -91,11 +108,24 @@ function SectionBorder({
     }
   }, [collapsible, persistState, pageKey, sectionId, title]);
 
-  // Get initial state from localStorage on mount
+  // Determine whether controlled persistence callbacks are active.
+  // Controlled mode requires both callbacks AND a sectionId to key the state.
+  const isControlledPersistence =
+    persistState &&
+    sectionId !== undefined &&
+    getPersistedState !== undefined &&
+    onPersistState !== undefined;
+
+  // Get initial state from the appropriate persistence source on mount.
   const getInitialState = (): boolean => {
     if (!collapsible) return true;
 
-    // Check localStorage if we have persistState and storageKey
+    // Controlled mode: delegate to caller-provided getter
+    if (isControlledPersistence) {
+      return getPersistedState!(sectionId!);
+    }
+
+    // Uncontrolled mode: fall back to localStorage
     if (persistState && storageKey) {
       const saved = getLocalStorage<boolean>(storageKey);
       return saved !== null ? saved : defaultExpanded;
@@ -106,12 +136,20 @@ function SectionBorder({
 
   const [isExpanded, setIsExpanded] = useState(getInitialState);
 
-  // Save to localStorage when state changes
+  // Persist state when it changes — controlled mode uses the callback;
+  // uncontrolled mode falls back to localStorage.
   useEffect(() => {
-    if (collapsible && persistState && storageKey) {
+    if (!collapsible) return;
+
+    if (isControlledPersistence) {
+      onPersistState!(sectionId!, isExpanded);
+      return;
+    }
+
+    if (persistState && storageKey) {
       setLocalStorage(storageKey, isExpanded);
     }
-  }, [isExpanded, collapsible, persistState, storageKey]);
+  }, [isExpanded, collapsible, persistState, storageKey, isControlledPersistence, onPersistState, sectionId]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {

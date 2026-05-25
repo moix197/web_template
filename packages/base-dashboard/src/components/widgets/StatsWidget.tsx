@@ -14,6 +14,9 @@ interface StatsWidgetProps {
     statType: "count" | "sum" | "average";
     field?: string; // Required for sum/average
     icon?: string; // Icon name like "FaBriefcase"
+    /** Controlled persistence callbacks forwarded from useUserPreferences. */
+    getPersistedState?: (sectionId: string) => boolean;
+    onPersistState?: (sectionId: string, isOpen: boolean) => void;
 }
 
 export function StatsWidget({
@@ -23,7 +26,11 @@ export function StatsWidget({
     statType,
     field,
     icon,
+    getPersistedState,
+    onPersistState,
 }: StatsWidgetProps) {
+    // Stable sectionId derived from the widget title so box state is keyed consistently.
+    const sectionId = title.toLowerCase().replace(/\s+/g, "-");
     const state = useWidgetData(category, filters);
 
     // Calculate stat
@@ -58,9 +65,18 @@ export function StatsWidget({
     // Get icon component
     const IconComponent = icon ? (FaIcons as any)[icon] : null;
 
+    const sectionBorderProps = {
+        title,
+        collapsible: true as const,
+        sectionId,
+        persistState: true as const,
+        getPersistedState,
+        onPersistState,
+    };
+
     if (state.status === "loading") {
         return (
-            <SectionBorder title={title} collapsible={true} className="h-full">
+            <SectionBorder {...sectionBorderProps} className="h-full">
                 <WidgetSkeleton variant="stat" />
             </SectionBorder>
         );
@@ -68,7 +84,7 @@ export function StatsWidget({
 
     if (state.status === "error") {
         return (
-            <SectionBorder title={title} collapsible={true} className="h-full">
+            <SectionBorder {...sectionBorderProps} className="h-full">
                 <div className="text-center py-8 text-gray-500">
                     Failed to load stat
                 </div>
@@ -77,7 +93,7 @@ export function StatsWidget({
     }
 
     return (
-        <SectionBorder title={title} collapsible={true} className="h-full">
+        <SectionBorder {...sectionBorderProps} className="h-full">
             <div className="flex items-center justify-between py-0">
                 <div className="flex-1">
                     <div className="flex items-center  text-8xl font-bold text-gray-900 dark:text-white">

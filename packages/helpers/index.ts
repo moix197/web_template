@@ -27,6 +27,7 @@ export * from "./src/csvToRows";
 export * from "./src/bulkCreateExamples";
 export * from "./src/userPreferencesDefaults";
 export * from "./src/detectBrowserLocale";
+export * from "./src/userPreferencesBoxes";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts
