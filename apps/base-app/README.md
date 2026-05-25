@@ -125,6 +125,30 @@ Categories outside this list continue to load the full tenant-scoped collection 
 
 > **Adding `itemsTable.sort` to a pilot category requires re-running the index-check against the new sort field.** The current pilot reasoning relies on `parseFiltersAndSort` returning `sortObject: {}` when `_sort` is absent, which lets Mongo's planner pick any usable `tenantId`-prefixed compound index. Once a category opts in to a specific sort field, the planner is constrained to indexes that cover `{ tenantId, <sortField> }` — confirm one exists before merging.
 
+## Config Flags
+
+### `allowCreateInBulk`
+
+| Property | Value |
+|---|---|
+| Type | `boolean` (optional) |
+| Default | `undefined` (disabled) |
+
+When set to `true` on a category config, enables bulk creation for that category:
+
+- The "New" button on the category listing page becomes a dropdown with a "Bulk create" option
+- The `/dashboard/[tenantSlug]/[category]/bulk-create` page is accessible for that category
+- The `/api/bulkCreate` endpoint accepts requests for that category (rejects with an error otherwise)
+
+Items are validated and created sequentially through the same lifecycle pipeline as single-item create (RBAC, validation, `beforeNew`/`afterNew` hooks, access mirroring, realtime broadcast). A maximum of 100 items per request is enforced.
+
+```ts
+// In any category config:
+allowCreateInBulk: true,
+```
+
+---
+
 ## API / Available Methods & Components
 
 ### Hooks

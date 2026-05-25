@@ -296,6 +296,95 @@ const showPagerControls = shouldShowPagerControls(
 
 ---
 
+### Bulk Create Helpers
+
+Pure, client-safe utilities for the bulk-create feature. None of these import backend-only packages.
+
+#### `bulkCreateValidation.ts` — `validateBulkRow`
+
+Validates and strips a single bulk-create row against a flat `dataModel` field list.
+
+```ts
+export function validateBulkRow(
+    row: Record<string, unknown>,
+    dataModel: DataModelField[],
+    rowIndex?: number,
+): BulkRowValidationResult;
+```
+
+| `DataModelField` properties used | Effect |
+|---|---|
+| `name` | Defines allowed keys — extra keys are silently stripped |
+| `label` | Used in error messages (falls back to `name`) |
+| `required` | Missing or empty value produces an error |
+| `validation: "email"` | Present non-empty value must match a basic email regex |
+
+Guard: when `rowIndex >= 100` the function short-circuits with an `_row` error and an empty `strippedRow`.
+
+Returns `BulkRowValidationResult`:
+```ts
+{ isValid: boolean; errors: Record<string, string>; strippedRow: Record<string, unknown> }
+```
+
+#### `csvToRows.ts` — `csvToRows`
+
+Maps PapaParse `{ header: true }` output to bulk-create rows with unrecognized-header detection.
+
+```ts
+export function csvToRows(
+    data: Record<string, string>[],
+    meta: { fields?: string[] },
+    knownFieldKeys: Set<string>,
+): CsvToRowsResult;
+```
+
+- `data` — `ParseResult<Record<string, string>>["data"]` from PapaParse
+- `meta` — `ParseResult["meta"]` (supplies `fields` for header inspection)
+- `knownFieldKeys` — set of valid field names from the category config
+
+Returns `CsvToRowsResult`:
+```ts
+{ rows: CsvRow[]; unrecognizedHeaders: string[] }
+```
+
+Empty rows (all values whitespace or missing) are filtered out.
+
+#### `bulkCreateExamples.ts` — Example Data Generators
+
+Three functions that produce example/template data from a category's field definitions. All skip fields with `type === "calculated"`. Values cycle across rows so each row differs.
+
+**`generateExampleRows(fields, count?)`**
+
+```ts
+export function generateExampleRows(
+    fields: DataModelField[],
+    count?: number,   // default: 2
+): Record<string, unknown>[];
+```
+
+Returns `count` rows of example data. Type-aware: `text` fields get `"Example Label N"`, `number` fields get `100 + N`, `email` fields get `userN@example.com`, select fields cycle through `options`, multi-select fields pick two options per row.
+
+**`generateJsonSkeleton(fields)`**
+
+```ts
+export function generateJsonSkeleton(fields: DataModelField[]): string;
+```
+
+Returns a JSON-with-comments string for use as a textarea placeholder. Shows the expected structure with available values for select/multi-select fields. Not valid JSON — intended as a human-readable hint.
+
+**`generateCsvTemplate(fields, count?)`**
+
+```ts
+export function generateCsvTemplate(
+    fields: DataModelField[],
+    count?: number,   // default: 2
+): string;
+```
+
+Returns a CSV string with a header row plus `count` example data rows. Cell values are RFC 4180 escaped. Multi-value fields are joined with `|`.
+
+---
+
 ### `dashboardLoadingState.ts` — `shouldShowDashboardSkeleton`
 
 Pure boolean gate for the dashboard layout's `ContentAreaSkeleton`. Extracted so the truth-table is unit-testable and the accept-invite "skeleton forever" regression is locked down.
