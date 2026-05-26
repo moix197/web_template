@@ -4,7 +4,7 @@ Internationalization package for the platform. Provides translatable string reso
 
 ## Overview
 
-The `t()` helper resolves `TranslatableString` values (plain strings or locale-keyed objects) to a plain string for the active locale. Plain strings pass through unchanged, ensuring full backward compatibility with existing configs.
+The `translateString()` helper resolves `TranslatableString` values (plain strings or locale-keyed objects) to a plain string for the active locale. Plain strings pass through unchanged, ensuring full backward compatibility with existing configs.
 
 Locale preference is stored per-user in localStorage following the same key pattern as `lastTenantSlug` in `@moix197/helpers`.
 
@@ -22,10 +22,10 @@ A value that is either a plain English string (backward-compatible) or a locale-
 
 ### Functions
 
-#### `t(value, locale)`
+#### `translateString(value, locale)`
 
 ```ts
-function t(value: TranslatableString | null | undefined, locale: string): string;
+function translateString(value: TranslatableString | null | undefined, locale: string): string;
 ```
 
 Resolves a translatable value to a plain string.
@@ -39,10 +39,10 @@ Resolves a translatable value to a plain string.
 **Examples:**
 
 ```ts
-t("Name", "es");                          // "Name"
-t({ en: "Name", es: "Nombre" }, "es");    // "Nombre"
-t({ en: "Name", es: "Nombre" }, "fr");    // "Name" (en fallback)
-t(null, "en");                            // ""
+translateString("Name", "es");                          // "Name"
+translateString({ en: "Name", es: "Nombre" }, "es");    // "Nombre"
+translateString({ en: "Name", es: "Nombre" }, "fr");    // "Name" (en fallback)
+translateString(null, "en");                            // ""
 ```
 
 #### `getLocaleFromStorage(userId)`
