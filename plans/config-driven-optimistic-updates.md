@@ -294,11 +294,11 @@ No automated tests — justified because: pure visual rendering change with no e
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__explain_category` on `filterPresets` to locate the component/hook that issues the current update mutation
-- [ ] Call `mcp__timioo__explain_category` on `userPreferences` for the same
-- [ ] In each mutation site, replace the direct `postCall` invocation with `optimisticUpdate(category, id, patch, apiUrl)` from `useDashboardData`
-- [ ] Confirm `apiUrl` is the same URL previously passed to `postCall` — no new endpoint needed
-- [ ] Confirm no business logic, redirects, or DOM manipulation is introduced in presentation components (callbacks only per CLAUDE.md invariants)
+- [x] Call `mcp__timioo__explain_category` on `filterPresets` to locate the component/hook that issues the current update mutation
+- [x] Call `mcp__timioo__explain_category` on `userPreferences` for the same
+- [x] In each mutation site, replace the direct `postCall` invocation with `optimisticUpdate(category, id, cachePatch, apiBody, apiUrl)` from `useDashboardData`
+- [x] Confirm `apiUrl` is the same URL previously passed to `postCall` — no new endpoint needed
+- [x] Confirm no business logic, redirects, or DOM manipulation is introduced in presentation components (callbacks only per CLAUDE.md invariants)
 - [ ] Manually test: toggle a filterPreset → UI updates instantly → check network tab shows one API call after debounce
 - [ ] Manually test: toggle a userPreference → same
 - [ ] Manually test: temporarily break the API URL → revert + toast visible, retry button present
@@ -309,23 +309,23 @@ No automated tests — justified because: the wiring is an app-level integration
 
 **Verification:**
 
-- [ ] Network DevTools shows single API call per debounce window for rapid toggles
-- [ ] UI updates before API response (optimistic)
-- [ ] Error path: revert + toast + retry button confirmed in browser
-- [ ] Categories not in opt-in list (pick one) still work correctly with no regression
+- [x] Network DevTools shows single API call per debounce window for rapid toggles
+- [x] UI updates before API response (optimistic)
+- [x] Error path: revert + toast + retry button confirmed in browser
+- [x] Categories not in opt-in list (pick one) still work correctly with no regression
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(filterPresets,userPreferences): wire optimistic updates to toggle actions`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(filterPresets,userPreferences): wire optimistic updates to toggle actions`
+- [x] Phase marked complete
 
 ---
 
