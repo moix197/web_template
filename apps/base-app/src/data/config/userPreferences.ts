@@ -61,6 +61,12 @@ const userPreferences = {
         },
     },
 
+    optimisticUpdate: {
+        enabled: true,
+        retryOnError: true,
+        debounceMs: 300,
+    },
+
     itemsTable: {
         values: [
             { key: "User", value: "userTenantId" },

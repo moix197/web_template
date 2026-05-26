@@ -115,6 +115,12 @@ const filterPresets = {
         },
     },
 
+    optimisticUpdate: {
+        enabled: true,
+        retryOnError: true,
+        debounceMs: 300,
+    },
+
     // Table view (for potential management UI)
     itemsTable: {
         values: [
