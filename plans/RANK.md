@@ -1,7 +1,7 @@
 # Plans ROI Ranking
 
-> Last updated: 2026-05-23
-> **Post-launch context:** platform went live week of 2026-05-04. Tiers are now reorganized around DX velocity, revenue enablement, and user-facing wins — in that order. Production ops stack (observability, rate-limiting) is fully shipped.
+> Last updated: 2026-05-26
+> **Post-launch context:** platform went live week of 2026-05-04. Tiers are now reorganized around DX velocity, revenue enablement, and user-facing wins — in that order. Production ops stack (observability, rate-limiting) is fully shipped. Bulk import, user preferences, datasource config, and MCP meta-schema sync all landed — the remaining queue is dominated by infrastructure hardening (wcar, pnpm, lint) and monetization (limits).
 
 ## Already Done / Not Actionable
 
@@ -41,6 +41,10 @@
 | **DONE_rate-limit-package** | **All 9 phases done (2026-05-23)** — `@moix197/rate-limit` package shipped (Redis-backed, discriminated `RateLimitPolicy` union: fixed-window, sliding-window, token-bucket). Wires in via `routeConfig.rateLimit`. |
 | **DONE_global-rate-limit-defaults** | **All phases done (2026-05-23)** — `DEFAULT_RATE_LIMIT_POLICY` exported, `routeConfig.rateLimit` accepts `false` for opt-out, tailored policies on 10 high-risk routes. |
 | **DONE_system-owner-admin-routes** | **All phases done (2026-05-23)** — system-owner pages migrated under system tenant slug (`/dashboard/<systemTenantSlug>/...`), conditional sidebar nav, `NEXT_PUBLIC_SYSTEM_TENANT_SLUG` env var. |
+| **DONE_bulk-item-creation** | **All phases done (2026-05-25)** — config-driven `allowCreateInBulk` flag, `/api/bulkCreate` endpoint reusing per-item lifecycle, bulk-create page (JSON + CSV), dropdown entry on listing page. |
+| **DONE_add-datasource-config** | **Done (2026-05-23)** — `dataSource` config field for custom API endpoints per action; `useDataFetcher` reads `dataSource.getAll` / `dataSource.getOne` to override default routes. |
+| **DONE_add-user-preferences** | **Done (2026-05-25)** — `userPreferences` config category: user-scoped persistent document per tenant in MongoDB (theme, locale, layout states, active filter preset). Follows `filterPresets` pattern — lazy creation on first write, hidden from nav. |
+| **DONE_sync-mcp-meta-schema** | **Done (2026-05-25)** — synced `categoryConfigMetaSchema.ts` with recently added keys (`allowCreateInBulk`, `dataSource`); updated planning skills to mandate MCP meta-schema updates when config shape changes. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -55,94 +59,117 @@
 
 ## Tier 1 — DX velocity (small effort, large payoff for everything after)
 
-Both prereqs for WCAR are done. Landing it first means every subsequent config addition (limits, audit-log, any new category) rides codegen automatically.
+Both prereqs for WCAR are done. Landing it first means every subsequent config addition (limits, audit-log, any new category) rides codegen automatically. The pnpm migration fixes foundational tooling issues (phantom deps, npm vulns) and is best done before more packages are added.
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
 | 1 | **WRITING_CONFIG_AUTO_REGISTRATION** | Internal (DX) | ~3-5 days | High | Build-time codegen for the 4 config registration files (`configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts`). Eliminates the "forgot DashboardContext" silent-failure class of bugs entirely. Both prereqs (CONFIG_META_SCHEMA_MCP + DASHBOARD_CONTEXT_REFACTOR) are done. **Sequence before LIMITS** — LIMITS adds two new config categories (PlanLimits, LimitOverrides) that benefit directly. |
-| 2 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` is currently red. Unblocked since dashboard refactor landed. Cheap to fix; best to start AFTER wcar lands to avoid double-editing the same files. Can run in parallel with Tier 2 work. |
+| 2 | **migrate-npm-to-pnpm** | Internal (DX) | ~2-3 days | High | Fixes npm security vulnerabilities, eliminates phantom dependency problem, enforces strict hoisting. Content-addressable storage = faster installs + smaller disk. Affects CI, Docker, and local dev — best done early in a quiet window before more packages are added. Stub `pnpm-workspace.yaml` already exists. |
+| 3 | **LINT_CLEANUP_NEXT16** | Internal (DX) | ~1-2 days | Medium | 332 lint problems exposed by `eslint-config-next@16`'s stricter TS defaults. None block the build, but `npm run lint` / `pnpm lint` is currently red. Unblocked since dashboard refactor landed. Cheap to fix; best to start AFTER wcar lands to avoid double-editing the same files. |
 
 ## Tier 2 — Revenue enablement (every week without these = no upgrades)
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 3 | **limits-and-usage-tracking** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. New `@moix197/limits` package, PlanLimits + LimitOverrides models, enforcement via `routeConfig.usageLimit` middleware module (framework integration nailed down in API_MIDDLEWARE_FRAMEWORK Phase 9). The single longest feature in the queue, but it is monetization-blocking — every week without it = lost upgrade revenue. Sequence after WRITING_CONFIG_AUTO_REGISTRATION (Tier 1) lands so the new PlanLimits / LimitOverrides configs go through codegen. |
+| 4 | **limits-and-usage-tracking** | User-facing | ~3 weeks | Critical (monetization) | No usage limits = no plan differentiation = no upgrade incentive. New `@moix197/limits` package, PlanLimits + LimitOverrides models, enforcement via `routeConfig.usageLimit` middleware module (framework integration nailed down in API_MIDDLEWARE_FRAMEWORK Phase 9). The single longest feature in the queue, but it is monetization-blocking — every week without it = lost upgrade revenue. Sequence after WRITING_CONFIG_AUTO_REGISTRATION (Tier 1) lands so the new PlanLimits / LimitOverrides configs go through codegen. |
 
 ## Tier 3 — User-facing wins
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 4 | **BULK_IMPORT** | User-facing | ~6-8h | High | Power users creating 10+ items one-by-one is painful. Config-driven `allowCreateInBulk` flag — works across all categories once built. JSON + CSV support. Common SaaS expectation. Best cost-to-impact ratio of any user-facing item in the queue. Fully independent — can run in parallel with anything. |
+| 5 | **add-i18n-support** | User-facing | ~1-2 weeks | Medium | Opens non-English markets. New `@moix197/i18n` package, locale toggle in TopBar, `t()` helper with fallback for untranslated strings. Validates end-to-end on `videography_projects` with Spanish. Deliberately bounded scope — one locale, one config. Independent of all other plans. |
 
 ## Tier 4 — Compliance & deep features
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 5 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks (reduced — Phases 3-4 largely obsolete per framework alignment) | Medium | GDPR audit trail, user activity feed, retention policies. Phase 9 of API_MIDDLEWARE_FRAMEWORK gutted the explicit `auditContext` propagation — DB helpers now read `tryGetRequestContext()` from the framework's ALS. Only call sites *outside* a request scope (webhooks, background jobs) still need explicit `runWithRequestContext` seeding. Promote to Tier 2 the moment a regulated client signs. |
-| 6 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity (already in place). Substantial feature, not a quick win. |
+| 6 | **AUDIT_LOG_IMPLEMENTATION_PLAN** | User-facing | ~2 weeks (reduced — Phases 3-4 largely obsolete per framework alignment) | Medium | GDPR audit trail, user activity feed, retention policies. Phase 9 of API_MIDDLEWARE_FRAMEWORK gutted the explicit `auditContext` propagation — DB helpers now read `tryGetRequestContext()` from the framework's ALS. Only call sites *outside* a request scope (webhooks, background jobs) still need explicit `runWithRequestContext` seeding. Promote to Tier 2 the moment a regulated client signs. |
+| 7 | **CALENDAR_INT** | User-facing | ~3+ weeks | Medium | Provider-agnostic calendar layer, 6-state approval machine, OAuth scope extension, BullMQ worker, idempotent Google Calendar API calls, cleanup job. Depends on AI email pipeline maturity (already in place). Substantial feature, not a quick win. |
 
 ## Tier 5 — Backlog / niche
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 7 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
-| 8 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness — only worth doing during a lull. |
+| 8 | **migrate-system-admin-to-config-driven** | Internal (DX) | ~1-2 days | Low | Migrate `queueJobHistory` + `userActivity` from custom pages to config-driven standard dashboard UI using `dataSource.getAll`. Plan exists (DONE_-prefixed but status says "not started" — likely premature rename). Low priority — pages work fine as-is. |
+| 9 | **migrate-queue-management (draft)** | Internal (DX) | ~3-5 days | Low | Config-driven migration of queue-management admin page. Still in draft — needs user decisions before implementation. |
+| 10 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
+| 11 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness — only worth doing during a lull. |
 
 ---
 
 ## Parallel Worktree Safety Matrix
 
-With the ops stack (observability + rate-limiting) fully shipped, the remaining queue is dominated by config-touching plans. The primary constraint is WRITING_CONFIG_AUTO_REGISTRATION's blast radius across `configs.ts` / `models.ts` / `DashboardContext.tsx` / `registry.ts` — any plan that adds a new config category will collide hard if run concurrently with it.
+With bulk import, datasource config, user preferences, and the ops stack all shipped, the remaining queue is dominated by infrastructure hardening (wcar, pnpm, lint) and monetization (limits). The primary constraint remains WRITING_CONFIG_AUTO_REGISTRATION's blast radius across `configs.ts` / `models.ts` / `DashboardContext.tsx` / `registry.ts`.
 
 **Legend:** ✅ safe in parallel · ⚠️ trivial mechanical conflict (10-line resolve) · ❌ semantic conflict / dependency · — same plan
 
-| | wcar | lint-cleanup | limits | bulk-import | audit-log | calendar |
-|---|---|---|---|---|---|---|
-| **wcar** (WRITING_CONFIG_AUTO_REG) | — | ⚠️ overlapping files | ❌ blocks | ⚠️ plans.ts | ❌ blocks | ✅ |
-| **lint-cleanup** | ⚠️ | — | ⚠️ app files | ✅ | ⚠️ app files | ✅ |
-| **limits** | ❌ wants wcar | ⚠️ | — | ✅ | ⚠️ | ✅ |
-| **bulk-import** | ⚠️ plans.ts | ✅ | ✅ | — | ✅ | ✅ |
-| **audit-log** | ❌ | ⚠️ | ⚠️ | ✅ | — | ✅ |
-| **calendar** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| | wcar | pnpm | lint-cleanup | limits | i18n | audit-log | calendar |
+|---|---|---|---|---|---|---|---|
+| **wcar** (WRITING_CONFIG_AUTO_REG) | — | ✅ | ⚠️ overlapping files | ❌ blocks | ✅ | ❌ blocks | ✅ |
+| **pnpm** | ✅ | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **lint-cleanup** | ⚠️ | ✅ | — | ⚠️ app files | ⚠️ component files | ⚠️ app files | ✅ |
+| **limits** | ❌ wants wcar | ✅ | ⚠️ | — | ✅ | ⚠️ | ✅ |
+| **i18n** | ✅ | ✅ | ⚠️ | ✅ | — | ✅ | ✅ |
+| **audit-log** | ❌ | ✅ | ⚠️ | ⚠️ | ✅ | — | ✅ |
+| **calendar** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 
 **Pinch points by file:**
 - `configs.ts` / `models.ts` / `DashboardContext.tsx` / `registry.ts` — WRITING_CONFIG_AUTO_REGISTRATION rewrites all four. Any new config category (limits' PlanLimits + LimitOverrides, audit-log's records) lands in these files and will collide hard. Sequence wcar first OR after all new configs land — not concurrently with them.
 - `apps/base-app/src/lib/customApiHandler.ts` (`buildExtraModules`) — limits and audit-log each append one branch. Conflicts are textually adjacent but semantically independent.
 - `packages/next-server/src/middleware/types.ts` — limits and audit-log each narrow a different property on `RouteConfig` (`usageLimit` / `audit`). Conflicts are pure import-list/union ordering.
-- `apps/base-app/src/data/config/plans.ts` — BULK_IMPORT adds a single `allowCreateInBulk: true` line; wcar will reformat the same file. Trivial conflict.
+- `package.json` / lockfile / CI workflows / Dockerfiles — pnpm migration touches all of these. Parallel-safe with everything else because changes are orthogonal (tooling, not app code), but merge-order matters: land pnpm migration before or after wcar, not mid-flight.
 
 ---
 
 ## Recommended Sprint Order
 
-**Sprint A — DX foundation + quick user win, 2-way parallel (~1 week)**
+**Sprint A — DX foundation, 2-way parallel (~1 week)**
 
 | Worktree | Plan | Touches | Why parallel-safe |
 |---|---|---|---|
 | `develop` (serial) | WRITING_CONFIG_AUTO_REGISTRATION | Rewrites `configs.ts`, `models.ts`, `DashboardContext.tsx`, `registry.ts` | High blast radius — run exclusively on develop, no parallel config-touching worktrees |
-| `feat/bulk-import` | BULK_IMPORT | new `/api/bulkCreate` route, new bulk-create page, `plans.ts` flag flip | Zero overlap with wcar's codegen rewrite |
+| `feat/migrate-npm-to-pnpm` | migrate-npm-to-pnpm | `package.json`, lockfile, CI workflows, Dockerfiles, `.npmrc` | Zero overlap with wcar — pure tooling, no app code changes |
 
-Merge order: wcar first (unblocks everything downstream), then BULK_IMPORT.
+Merge order: wcar first (unblocks limits downstream), then pnpm (so CI/Docker use pnpm for everything after).
 
 **Sprint B — Lint cleanup (~1 week, after Sprint A merges)**
 
-3. LINT_CLEANUP_NEXT16 — restore green lint baseline. Best after wcar lands to avoid double-editing the same `apps/base-app/src/` files. Split by directory across Phase A/B/C worktrees if desired.
+3. LINT_CLEANUP_NEXT16 — restore green lint baseline. Best after wcar lands to avoid double-editing the same `apps/base-app/src/` files. Now using `pnpm lint` instead of `npm run lint`.
 
 **Sprint C — Monetization (~3 weeks, mostly serial)**
 
 4. limits-and-usage-tracking — the longest single feature. New PlanLimits + LimitOverrides configs ride wcar codegen. `routeConfig.usageLimit` middleware module + `trackUsage` lifecycle hook + UI warnings.
 
-**Sprint D — Compliance / Calendar (only when triggered)**
+**Sprint D — i18n (~1-2 weeks, after Sprint C or in parallel)**
 
-5. AUDIT_LOG_IMPLEMENTATION_PLAN — when a regulated client signs or quarterly compliance window opens.
-6. CALENDAR_INT — when AI email feature parity demands it.
+5. add-i18n-support — independent of limits. Can start during Sprint C if bandwidth allows (zero file overlap). Spanish locale for `videography_projects` as validation.
+
+**Sprint E — Compliance / Calendar (only when triggered)**
+
+6. AUDIT_LOG_IMPLEMENTATION_PLAN — when a regulated client signs or quarterly compliance window opens.
+7. CALENDAR_INT — when AI email feature parity demands it.
 
 **Backlog**
 
-7. TEST_PAYMENT_INTEGRATION (loose ends).
-8. MCP_PLAN remaining (v1.5+).
+8. migrate-system-admin-to-config-driven — clean up custom admin pages.
+9. migrate-queue-management (draft) — needs user decisions.
+10. TEST_PAYMENT_INTEGRATION (loose ends).
+11. MCP_PLAN remaining (v1.5+).
 
 ---
+
+## Changes in this update (2026-05-26)
+
+- **4 plans marked DONE** — `bulk-item-creation`, `add-datasource-config`, `add-user-preferences`, and `sync-mcp-meta-schema` all completed and moved to Already Done. `add-user-preferences` and `sync-mcp-meta-schema` were renamed with `DONE_` prefix in this session.
+- **BULK_IMPORT removed from Tier 3** — landed as `DONE_bulk-item-creation.md`. The config-driven `allowCreateInBulk` flag, `/api/bulkCreate` endpoint, and bulk-create page (JSON + CSV) are all shipped.
+- **migrate-npm-to-pnpm added to Tier 1 #2** — new plan. Fixes npm security vulns, eliminates phantom dependencies, enforces strict hoisting. Stub `pnpm-workspace.yaml` already exists. Best done early before more packages are added.
+- **add-i18n-support added to Tier 3 #5** — new plan. Opens non-English markets with `@moix197/i18n` package, locale toggle, and `t()` helper. Validates on `videography_projects` with Spanish.
+- **migrate-system-admin-to-config-driven added to Tier 5 #8** — plan file has `DONE_` prefix but status says "not started" (likely premature rename). Low priority.
+- **migrate-queue-management (draft) added to Tier 5 #9** — draft plan, needs user decisions before starting.
+- **Sprint A reshaped** — was wcar + bulk-import (2-way). Now wcar + pnpm migration (2-way). Bulk import is done, pnpm replaces it as the parallel worktree candidate.
+- **Sprint D added** — i18n support. Independent of limits, can run in parallel with Sprint C.
+- **Parallel Worktree Safety Matrix updated** — removed bulk-import column (done), added pnpm and i18n columns. pnpm is ✅ with everything (pure tooling). i18n is ✅ with everything except ⚠️ with lint-cleanup (overlapping component files).
+- **Note on `DONE_migrate-system-admin-to-config-driven.md`** — filename has `DONE_` prefix but internal status says "not started". This appears to be a premature rename or an abandoned plan. Flagged in Tier 5 for user review.
 
 ## Changes in this update (2026-05-23)
 
