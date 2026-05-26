@@ -48,7 +48,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     const ctx = useContext(DashboardDataContext);
 
     // Always tenant-scoped — no `system.` prefix.
-    useDashboardData("userPreferences", setData);
+    const { optimisticUpdate } = useDashboardData("userPreferences", setData);
 
     // `data === null`  → fetch not yet resolved (loading)
     // `data.length === 0` → resolved but no doc exists (first-time user)
@@ -68,52 +68,58 @@ export function useUserPreferences(): UseUserPreferencesReturn {
             isUpdatingRef.current = true;
 
             try {
-                let result: any;
                 const activeTenant = ctx?.activeTenantId
                     ? { _id: ctx.activeTenantId }
                     : null;
 
                 if (!hasDoc) {
+                    // No existing document — must create first; no id to patch optimistically.
                     const merged = applyDotPath(
                         { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
                         path,
                         value,
                     );
-                    result = await postCall("/api/create", {
+                    const result = await postCall("/api/create", {
                         category: "userPreferences",
                         activeTenant,
                         data: {
                             preferences: merged,
                         },
                     });
+
+                    if (result?.err) {
+                        throw new Error(result.message || "Failed to save preference");
+                    }
+
+                    if (ctx?.clearCategoryCache) {
+                        ctx.clearCategoryCache("userPreferences");
+                    }
                 } else {
+                    // Document exists — apply optimistic update immediately; debounce API call.
                     const merged = applyDotPath(
                         { ...preferences } as Record<string, unknown>,
                         path,
                         value,
                     );
-                    result = await postCall("/api/update", {
-                        category: "userPreferences",
-                        activeTenant,
-                        id: docId,
-                        data: {
-                            preferences: merged,
+                    optimisticUpdate(
+                        "userPreferences",
+                        docId!,
+                        {
+                            category: "userPreferences",
+                            activeTenant,
+                            id: docId,
+                            data: {
+                                preferences: merged,
+                            },
                         },
-                    });
-                }
-
-                if (result?.err) {
-                    throw new Error(result.message || "Failed to save preference");
-                }
-
-                if (ctx?.clearCategoryCache) {
-                    ctx.clearCategoryCache("userPreferences");
+                        "/api/update",
+                    );
                 }
             } finally {
                 isUpdatingRef.current = false;
             }
         },
-        [hasDoc, docId, ctx, preferences],
+        [hasDoc, docId, ctx, preferences, optimisticUpdate],
     );
 
     return { preferences, isLoading, updatePreference };
