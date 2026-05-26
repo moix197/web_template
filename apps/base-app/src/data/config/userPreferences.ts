@@ -19,10 +19,14 @@ const userPreferences = {
                 tenantId: "userTenant.tenantId._id",
             },
         },
-        // One preferences document per user per tenant
         {
             type: "preventDuplicateCreate",
-            scopeFields: ["userTenantId", "tenantId"],
+            category: "userPreferences",
+            matchFields: {
+                userTenantId: "userTenant._id",
+                tenantId: "userTenant.tenantId._id",
+            },
+            errorMessage: "A preferences document already exists for this user",
         },
     ],
 
