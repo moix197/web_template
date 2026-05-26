@@ -17,6 +17,7 @@ import {
 } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
+import { LocaleProvider, useLocale } from "@moix197/i18n";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
@@ -26,6 +27,22 @@ export default function TenantLayout({
 }: {
     children: React.ReactNode;
 }) {
+    const { session } = useContext(UserSessionDataContext);
+    const userId = session?.user?.id ?? "";
+
+    return (
+        <LocaleProvider userId={userId}>
+            <TenantLayoutInner>{children}</TenantLayoutInner>
+        </LocaleProvider>
+    );
+}
+
+/**
+ * Inner layout component rendered inside LocaleProvider so that `useLocale()`
+ * can read from the context. Bridges `locale` and `setLocale` down to TopBar
+ * as plain props — TopBar itself has no context import.
+ */
+function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const params = useParams();
     const { session } = useContext(UserSessionDataContext);
@@ -34,6 +51,7 @@ export default function TenantLayout({
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const [notifications, setNotifications] = useState<any>(null);
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+    const { locale, setLocale } = useLocale();
 
     // Store router in ref for maximum stability
     // useRouter() may return new references, but we want a stable callback
@@ -134,6 +152,8 @@ export default function TenantLayout({
                         }
                     }}
                     onLogout={() => authSignOut()}
+                    locale={locale}
+                    onLocaleChange={setLocale}
                 />
 
                 {/* Frozen Workspace Alert */}
