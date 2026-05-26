@@ -73,6 +73,54 @@ Detects the best locale using a three-step fallback chain:
 2. `navigator.language` (browser preference, stripped to base language code)
 3. `"en"` (ultimate default)
 
+#### `resolveConfigLocales(configs, locale)`
+
+```ts
+function resolveConfigLocales(configs: Record<string, unknown>, locale: string): Record<string, unknown>;
+```
+
+Deep-walks an entire configs object and resolves every locale object (e.g. `{ en: "Name", es: "Nombre" }`) to a plain string for the given locale. Plain string values pass through unchanged, so calling this on configs that contain no locale objects is a safe no-op.
+
+Used internally by `DashboardContext` to resolve all config-derived strings before any component sees the data.
+
+**Example:**
+
+```ts
+const resolved = resolveConfigLocales({
+    projects: {
+        data: { label: { en: "Projects", es: "Proyectos" }, icon: FaBox },
+        fields: [{ label: { en: "Name", es: "Nombre" } }],
+    },
+}, "es");
+// Result: { projects: { data: { label: "Proyectos", icon: FaBox }, fields: [{ label: "Nombre" }] } }
+```
+
+#### `isLocaleObject(value)`
+
+```ts
+function isLocaleObject(value: unknown): boolean;
+```
+
+Returns `true` when `value` is a locale-keyed translation object. Detection heuristic requires: non-null plain object, every key matches `/^[a-z]{2,3}$/`, every value is a string, at least one key exists, and at least one key is a known supported locale (`"en"` or `"es"`).
+
+**Examples:**
+
+```ts
+isLocaleObject({ en: "Name", es: "Nombre" }); // true
+isLocaleObject({ en: "Name" });                // true (single known locale)
+isLocaleObject({ iv: "abc", ct: "def" });      // false (no known locale key)
+isLocaleObject({ name: "X", value: 1 });       // false (non-string value)
+isLocaleObject({});                            // false (empty)
+```
+
+#### `SUPPORTED_LOCALES`
+
+```ts
+const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
+```
+
+List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
+
 ### Dictionaries
 
 #### `validationMessages`
