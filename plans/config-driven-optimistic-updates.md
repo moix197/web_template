@@ -247,11 +247,11 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Identify the list item rendering component used by `filterPresets` and `userPreferences` (call `mcp__timioo__find_owner` for the symbol responsible for rendering list rows in these categories)
-- [ ] Add conditional class: when `item._isPending === true`, apply reduced opacity (e.g., `opacity-50 pointer-events-none`) to the row wrapper
-- [ ] Optionally render a small inline loading indicator (spinner or pulsing dot) next to the item label when `_isPending` — keep it subtle; use existing icon/spinner patterns from `@moix197/base-ui` if available
-- [ ] Ensure `_isPending` is stripped before any DOM attribute spread to avoid React unknown-prop warnings
-- [ ] Verify the indicator disappears immediately after `updateFrontData` clears `_isPending` on success, and after rollback
+- [x] Identify the list item rendering component used by `filterPresets` and `userPreferences` (call `mcp__timioo__find_owner` for the symbol responsible for rendering list rows in these categories)
+- [x] Add conditional class: when `item._isPending === true`, apply reduced opacity (e.g., `opacity-50 pointer-events-none`) to the row wrapper
+- [x] Optionally render a small inline loading indicator (spinner or pulsing dot) next to the item label when `_isPending` — keep it subtle; use existing icon/spinner patterns from `@moix197/base-ui` if available
+- [x] Ensure `_isPending` is stripped before any DOM attribute spread to avoid React unknown-prop warnings
+- [x] Verify the indicator disappears immediately after `updateFrontData` clears `_isPending` on success, and after rollback
 
 **Tests:**
 
@@ -259,22 +259,22 @@ No automated tests — justified because: pure visual rendering change with no e
 
 **Verification:**
 
-- [ ] No React prop warnings in console when `_isPending` items render
-- [ ] `opacity-50` (or chosen class) present on pending items, absent on resolved items — verified manually in browser
-- [ ] Items without `_isPending` flag are visually identical to pre-plan behavior
+- [x] No React prop warnings in console when `_isPending` items render
+- [x] `opacity-50` (or chosen class) present on pending items, absent on resolved items — verified manually in browser
+- [x] Items without `_isPending` flag are visually identical to pre-plan behavior
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): add _isPending visual indicator to optimistically updated items`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): add _isPending visual indicator to optimistically updated items`
+- [x] Phase marked complete
 
 ---
 
