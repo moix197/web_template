@@ -48,7 +48,7 @@ export function UserPreferencesSettingsPanel({
 
     return (
         <div className="space-y-4">
-            <SectionBorder title="Theme">
+            <SectionBorder title="Theme" collapsible persistState={false} sectionId="prefs-theme">
                 <div className="space-y-2">
                     <div className="flex gap-2">
                         {THEME_OPTIONS.map(({ value, label }) => (
@@ -72,7 +72,7 @@ export function UserPreferencesSettingsPanel({
                 </div>
             </SectionBorder>
 
-            <SectionBorder title="Locale">
+            <SectionBorder title="Locale" collapsible persistState={false} sectionId="prefs-locale">
                 <div className="space-y-2">
                     <div className="flex gap-2">
                         {LOCALE_OPTIONS.map(({ value, label }) => (
