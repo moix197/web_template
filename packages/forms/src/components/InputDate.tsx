@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { DatePicker } from "@moix197/base-ui";
 import FormLabel from "./FormLabel";
 import {
@@ -7,7 +7,7 @@ import {
     useAutoSave,
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
-import { useLocale, translateString } from "@moix197/i18n";
+import { useLocale, t } from "@moix197/i18n";
 import InputTime from "./InputTime";
 
 interface InputDateProps {
@@ -145,7 +145,7 @@ function InputDate({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{translateString(label, locale)}</FormLabel>
+                    <FormLabel>{t(label, locale)}</FormLabel>
                 </div>
             )}
             <div className="flex gap-2">
@@ -162,7 +162,7 @@ function InputDate({
                         <DatePicker
                             value={selectedDate}
                             onChange={handleDateChange}
-                            placeholder={translateString(placeholder, locale)}
+                            placeholder={t(placeholder, locale)}
                             disabled={disable}
                             minDate={minDate}
                             maxDate={maxDate}

@@ -1,8 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useLocale, translateString } from "@moix197/i18n";
+import { useLocale, t } from "@moix197/i18n";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { SortToggle } from "./SortToggle";
@@ -192,7 +192,7 @@ const TableHover = ({
               const isSortable = sortableFields.includes(fieldValue);
               const rawLabel =
                 typeof val === "object" && val ? val?.label || val?.key : val;
-              const label = translateString(rawLabel, locale);
+              const label = t(rawLabel, locale);
 
               return (
                 <div
@@ -256,7 +256,7 @@ const TableHover = ({
                                                          } ${val?.className || ""}`}
                         >
                           <div className="flex sm:hidden items-center  opacity-70">
-                            {translateString(val?.label ? val?.label : val?.key, locale)}
+                            {t(val?.label ? val?.label : val?.key, locale)}
                           </div>
                           {(!val?.type || val?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis">

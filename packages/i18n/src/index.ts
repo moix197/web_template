@@ -1,4 +1,4 @@
-export { translateString } from "./t";
+export { t } from "./t";
 export type { TranslatableString } from "./types";
 export {
     getLocaleFromStorage,

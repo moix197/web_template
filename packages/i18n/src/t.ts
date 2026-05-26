@@ -17,12 +17,12 @@ import type { TranslatableString } from "./types";
  * @returns The resolved plain string
  *
  * @example
- * translateString("Name", "es");                              // "Name"
- * translateString({ en: "Name", es: "Nombre" }, "es");         // "Nombre"
- * translateString({ en: "Name", es: "Nombre" }, "fr");         // "Name" (en fallback)
- * translateString(null, "en");                                  // ""
+ * t("Name", "es");                              // "Name"
+ * t({ en: "Name", es: "Nombre" }, "es");         // "Nombre"
+ * t({ en: "Name", es: "Nombre" }, "fr");         // "Name" (en fallback)
+ * t(null, "en");                                  // ""
  */
-export function translateString(
+export function t(
     value: TranslatableString | null | undefined,
     locale: string,
 ): string {
