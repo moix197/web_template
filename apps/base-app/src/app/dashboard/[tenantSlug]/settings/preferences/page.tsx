@@ -1,22 +1,20 @@
 "use client";
 
 import { useUserPreferences } from "@moix197/dashboard";
+import { CategoryPageHeader } from "@moix197/base-ui";
+import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
 import { UserPreferencesSettingsPanel } from "@/components/settings/UserPreferencesSettingsPanel";
 
-/**
- * Thin route page for user preference settings.
- *
- * Data fetching is delegated to `useUserPreferences` (from @moix197/dashboard).
- * Rendering is delegated to `UserPreferencesSettingsPanel` (presentational only).
- *
- * Route: /dashboard/[tenantSlug]/settings/preferences
- */
 export default function UserPreferencesPage() {
     const { preferences, isLoading, updatePreference } = useUserPreferences();
 
     if (isLoading) {
         return (
-            <div className="p-4">
+            <div className="flex-1 py-6 p-0 md:px-0 md:py-0">
+                <CategoryPageHeader
+                    icon={FaUserCog}
+                    title="User Preferences"
+                />
                 <p className="text-sm text-muted-foreground">
                     Loading preferences…
                 </p>
@@ -25,11 +23,17 @@ export default function UserPreferencesPage() {
     }
 
     return (
-        <div className="p-4 md:p-6 max-w-2xl">
-            <UserPreferencesSettingsPanel
-                preferences={preferences}
-                onUpdate={updatePreference}
+        <main className="flex-1 py-6 p-0 md:px-0 md:py-0">
+            <CategoryPageHeader
+                icon={FaUserCog}
+                title="User Preferences"
             />
-        </div>
+            <div className="max-w-2xl">
+                <UserPreferencesSettingsPanel
+                    preferences={preferences}
+                    onUpdate={updatePreference}
+                />
+            </div>
+        </main>
     );
 }
