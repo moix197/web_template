@@ -1,7 +1,7 @@
-import FormLabel from "./FormLabel";
+﻿import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
-import { useLocale, t } from "@moix197/i18n";
+import { useLocale, translateString } from "@moix197/i18n";
 import {
     LoadingCont,
     SolidButton,
@@ -220,7 +220,7 @@ function InputSelectSearchable({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{t(label, locale)}</FormLabel>
+                    <FormLabel>{translateString(label, locale)}</FormLabel>
                 </div>
             )}
             <div className="flex relative">
