@@ -5,6 +5,12 @@
 import type { DataSourceMap } from "@moix197/dashboard";
 export type { DataSourceMap };
 
+export type OptimisticUpdateConfig = {
+    enabled: boolean;
+    retryOnError: boolean;
+    debounceMs: number;
+};
+
 export type CategoryConfig = {
     data?: {
         name?: string;
@@ -38,6 +44,7 @@ export type CategoryConfig = {
     access?: any;
     dataSource?: DataSourceMap;
     allowCreateInBulk?: boolean;
+    optimisticUpdate?: OptimisticUpdateConfig;
     [key: string]: any;
 };
 

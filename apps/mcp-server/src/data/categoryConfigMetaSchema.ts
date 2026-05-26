@@ -259,6 +259,21 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         usedByCount: 2,
         exampleConfigs: ["contacts", "plans"],
     },
+    {
+        name: "optimisticUpdate",
+        type: "object",
+        tier: "ui-extensions",
+        required: false,
+        description:
+            "Enables config-driven optimistic updates for the category. When enabled, the UI patches the cache immediately on mutation, calls the API in the background, and reverts on failure.",
+        usedByCount: 2,
+        exampleConfigs: ["filterPresets", "userPreferences"],
+        subKeys: [
+            { name: "enabled", type: "boolean", required: true, description: "Whether optimistic updates are active for this category", usedByCount: 2 },
+            { name: "retryOnError", type: "boolean", required: true, description: "When true, the error toast includes a retry action button", usedByCount: 2 },
+            { name: "debounceMs", type: "number", required: true, description: "Milliseconds to debounce before dispatching the API call (e.g. 300)", usedByCount: 2 },
+        ],
+    },
 ];
 
 const accessControlKeys: MetaSchemaKey[] = [
