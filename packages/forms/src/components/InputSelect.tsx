@@ -220,7 +220,7 @@ function InputSelect({
                     key={`${item._id}_${index}`}
                     className="uppercase"
                   >
-                    {item[keyToDisplay]}
+                    {translateString(item[keyToDisplay], locale)}
                   </SelectItem>
                 );
               })}
