@@ -166,8 +166,8 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Read `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` and `packages/base-dashboard/src/hooks/useCacheManager.ts` to confirm the existing hook composition pattern and `updateFrontData` signature before writing
-- [ ] Create `packages/base-dashboard/src/hooks/useOptimisticUpdate.ts` following the same hook-per-concern pattern as `useInflightManager` and `useBulkFetch`:
+- [x] Read `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` and `packages/base-dashboard/src/hooks/useCacheManager.ts` to confirm the existing hook composition pattern and `updateFrontData` signature before writing
+- [x] Create `packages/base-dashboard/src/hooks/useOptimisticUpdate.ts` following the same hook-per-concern pattern as `useInflightManager` and `useBulkFetch`:
   - Owns `debounceTimerRefs = useRef(new Map<string, ReturnType<typeof setTimeout>>())` and `versionCounterRefs = useRef(new Map<string, number>())`
   - Implements `optimisticUpdate(category, id, patch, apiUrl)`:
     1. Read config for category via `config[category]?.optimisticUpdate`; if `enabled` is falsy, fall through to normal `postCall` (no optimistic behavior)
@@ -183,10 +183,10 @@ No automated tests — justified because: pure config registration with `validat
        - On success: call `updateFrontData(category, id, { ...responseData, _isPending: false }, false)`
        - On error (`result.err`): call `updateFrontData(category, id, snapshot, false)` (rollback); call `showNotification` with error message and optional retry action if `retryOnError: true`
   - Exposes `cancelPendingTimers()` — iterates `debounceTimerRefs.current` and calls `clearTimeout` on all entries; for cleanup on unmount
-- [ ] In `DashboardDataContextProvider.tsx`: call `useOptimisticUpdate({ cacheManager, config })`, add `useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers])` for unmount cleanup, spread `optimisticUpdate` into `ctxValue` and add it to the `useMemo` dep array
-- [ ] Add `optimisticUpdate` to `DashboardContextValue` interface in `dashboard.types.ts` with correct signature (no `any`)
-- [ ] Expose `optimisticUpdate` from `useDashboardData` hook destructuring
-- [ ] Write integration tests (injecting mock `postCall`, `updateFrontData`, `showNotification`):
+- [x] In `DashboardDataContextProvider.tsx`: call `useOptimisticUpdate({ cacheManager, config })`, add `useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers])` for unmount cleanup, spread `optimisticUpdate` into `ctxValue` and add it to the `useMemo` dep array
+- [x] Add `optimisticUpdate` to `DashboardContextValue` interface in `dashboard.types.ts` with correct signature (no `any`)
+- [x] Expose `optimisticUpdate` from `useDashboardData` hook destructuring
+- [x] Write integration tests (injecting mock `postCall`, `updateFrontData`, `showNotification`):
   - Category with flag disabled: `updateFrontData` called only after API resolves (pessimistic path)
   - `getItem` returns null: falls through to pessimistic path, no optimistic patch applied
   - `apiUrl` undefined: rolls back immediately, `postCall` never called
@@ -207,27 +207,27 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
-- [ ] `optimisticUpdate` typed correctly in `DashboardContextValue` (no `any`)
-- [ ] All `updateFrontData` mock assertions use the 4-arg form `(category, id, data, false)` — never 3 args
-- [ ] `_isPending` does not appear in any `postCall` payload in tests
-- [ ] `getItem` returning null test case present and falling through to pessimistic path
-- [ ] `apiUrl` undefined guard test case present
-- [ ] Mid-flight new change scenario covered
-- [ ] Unmount mid-debounce test case present (timer should not fire)
+- [x] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
+- [x] `optimisticUpdate` typed correctly in `DashboardContextValue` (no `any`)
+- [x] All `updateFrontData` mock assertions use the 4-arg form `(category, id, data, false)` — never 3 args
+- [x] `_isPending` does not appear in any `postCall` payload in tests
+- [x] `getItem` returning null test case present and falling through to pessimistic path
+- [x] `apiUrl` undefined guard test case present
+- [x] Mid-flight new change scenario covered
+- [x] Unmount mid-debounce test case present (timer should not fire)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): add optimisticUpdate method to DashboardContext`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): add optimisticUpdate method to DashboardContext`
+- [x] Phase marked complete
 
 ---
 
