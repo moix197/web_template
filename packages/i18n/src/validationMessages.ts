@@ -14,6 +14,6 @@
 export const validationMessages: Record<string, Record<string, string>> = {
     duplicateAdmin: {
         en: "That address is already an admin",
-        es: "Esa direccion ya es un administrador",
+        es: "Esa dirección ya es un administrador",
     },
 };
