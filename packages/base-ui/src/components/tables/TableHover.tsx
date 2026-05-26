@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, t } from "@moix197/i18n";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { SortToggle } from "./SortToggle";
@@ -90,6 +91,7 @@ const TableHover = ({
   initialLimit,
   indexOffset = 0,
 }: TableProps) => {
+  const { locale } = useLocale();
   const router = useRouter();
   const [headKeys, setHeadKeys] = useState(valuesToUse);
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
@@ -188,8 +190,9 @@ const TableHover = ({
               const val = value as any;
               const fieldValue = typeof val === "object" ? val.value : val;
               const isSortable = sortableFields.includes(fieldValue);
-              const label =
+              const rawLabel =
                 typeof val === "object" && val ? val?.label || val?.key : val;
+              const label = t(rawLabel, locale);
 
               return (
                 <div
@@ -253,7 +256,7 @@ const TableHover = ({
                                                          } ${val?.className || ""}`}
                         >
                           <div className="flex sm:hidden items-center  opacity-70">
-                            {val?.label ? val?.label : val?.key}
+                            {t(val?.label ? val?.label : val?.key, locale)}
                           </div>
                           {(!val?.type || val?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis">

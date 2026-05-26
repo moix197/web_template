@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { TitleXl } from "@moix197/base-ui";
+import { useLocale, t } from "@moix197/i18n";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
 import Toggle from "./Toggle";
@@ -58,6 +59,7 @@ function BasicForm({
   config,
   activeTenant,
 }: BasicFormProps) {
+  const { locale } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
   const [validationValues, setValidationValues] = useState({});
   const [formFields, setFormFields] = useState(formValues || []);
@@ -255,8 +257,8 @@ function BasicForm({
                   value={getNestedValue(state, item.name)}
                   name={item.name}
                   setValue={setters[item.name]}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   validation={item.validation}
                   type={item.type}
                   disable={item.disabled}
@@ -311,8 +313,8 @@ function BasicForm({
                   value={state[item.name]}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   options={item.options}
                   disable={disabled}
                   cb={cb}
@@ -337,8 +339,8 @@ function BasicForm({
                   value={state[item.name]}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   options={item.options}
                   disable={disabled}
                   cb={cb}
@@ -366,8 +368,8 @@ function BasicForm({
                   value={state[item.name] || []}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.liabel}
-                  placeholder={item.placeholder}
+                  label={t(item.liabel, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   options={item.options}
                   disable={disabled}
                   cb={cb}
@@ -388,8 +390,8 @@ function BasicForm({
                   value={getNestedValue(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   disable={item.disabled}
                   cb={cb}
                   operationType={operationType}
@@ -412,8 +414,8 @@ function BasicForm({
                 <InputMultiValue
                   value={state[item.name]}
                   setValue={setters[item.name]}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   validation={item.validation}
                   options={item.options}
                   getOptions={item.getOptions}
@@ -428,8 +430,8 @@ function BasicForm({
                   value={getNestedValue(state, item.name)}
                   name={item.name}
                   setValue={setters[item.name]}
-                  label={item.label}
-                  placeholder={item.placeholder}
+                  label={t(item.label, locale)}
+                  placeholder={t(item.placeholder, locale)}
                   cb={cb}
                   operationType={operationType}
                   disable={item.disabled}
@@ -513,7 +515,7 @@ function BasicForm({
                   value={getNestedValue(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
-                  label={item.label}
+                  label={t(item.label, locale)}
                   calculation={item.calculation}
                   fieldValues={fieldValues}
                   disabled={item.disabled ?? true}

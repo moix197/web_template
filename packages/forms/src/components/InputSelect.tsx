@@ -1,6 +1,7 @@
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
+import { useLocale, t } from "@moix197/i18n";
 import {
   LoadingCont,
   SaveStatusIndicator,
@@ -65,6 +66,7 @@ function InputSelect({
   allowedTransitions,
   hasReceivedData,
 }: InputSelectProps) {
+  const { locale } = useLocale();
   const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
   // Store selected option in ref for customDataBuilder
   const selectedOptionRef = useRef<any>(null);
@@ -146,7 +148,7 @@ function InputSelect({
     <div className="mb-1">
       {label && (
         <div>
-          <FormLabel>{label}</FormLabel>
+          <FormLabel>{t(label, locale)}</FormLabel>
         </div>
       )}
       <div className="flex relative ">

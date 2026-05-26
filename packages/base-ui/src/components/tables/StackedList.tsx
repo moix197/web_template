@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
+import { useLocale, t } from "@moix197/i18n";
 import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { SolidButton } from "../buttons/GeneralButtons";
@@ -86,6 +87,7 @@ const StackedList = ({
   initialLimit,
   indexOffset = 0,
 }: TableProps) => {
+  const { locale } = useLocale();
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
 
@@ -268,7 +270,7 @@ const StackedList = ({
                       key={`stacked_meta_${index}_${i}`}
                       className="text-xs text-secondary/60 truncate"
                     >
-                      <span className="opacity-60">{field.label || field.key}:</span>{" "}
+                      <span className="opacity-60">{t(field.label || field.key, locale)}:</span>{" "}
                       {getNestedValue(item, field.value)}
                     </span>
                   ))}
@@ -277,7 +279,7 @@ const StackedList = ({
                       key={`stacked_date_${index}_${i}`}
                       className="text-xs text-secondary/50"
                     >
-                      <span className="opacity-60">{field.label || field.key}:</span>{" "}
+                      <span className="opacity-60">{t(field.label || field.key, locale)}:</span>{" "}
                       {renderCellValue(field, item)}
                     </span>
                   ))}
