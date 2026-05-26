@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-25
 **Branch:** feature/add-user-preferences
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -37,9 +37,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Confirm branch name `feature/add-user-preferences` and base ref `develop` with the user
-- [ ] Run `git-wt create feature/add-user-preferences --from develop --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name `feature/add-user-preferences` and base ref `develop` with the user
+- [x] Run `git-wt create feature/add-user-preferences --from develop --local`
+- [x] Verify worktree is active and on the correct branch
 
 ---
 
@@ -65,13 +65,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `get_config_api` to confirm authoritative config shape before writing `userPreferences.ts`
-- [ ] Call `explain_category` on `filterPresets` to confirm the hook + scope pattern to replicate
-- [ ] Invoke the `new-config-category` skill to scaffold the config and all registration touchpoints
-- [ ] Verify `beforeNew` hook injects `userTenantId` and `tenantId` from session (mirror `filterPresets` pattern)
-- [ ] Add compound unique index `{ userTenantId: 1, tenantId: 1 }` and compound query index `{ tenantId: 1, userTenantId: 1 }` to model
-- [ ] Define `DEFAULT_PREFERENCES` constant in `packages/helpers/src/userPreferencesDefaults.ts`
-- [ ] Call `validate_config` after all registration edits and resolve any errors
+- [x] Call `get_config_api` to confirm authoritative config shape before writing `userPreferences.ts`
+- [x] Call `explain_category` on `filterPresets` to confirm the hook + scope pattern to replicate
+- [x] Invoke the `new-config-category` skill to scaffold the config and all registration touchpoints
+- [x] Verify `beforeNew` hook injects `userTenantId` and `tenantId` from session (mirror `filterPresets` pattern)
+- [x] Add compound unique index `{ userTenantId: 1, tenantId: 1 }` and compound query index `{ tenantId: 1, userTenantId: 1 }` to model
+- [x] Define `DEFAULT_PREFERENCES` constant in `packages/helpers/src/userPreferencesDefaults.ts`
+- [x] Call `validate_config` after all registration edits and resolve any errors
 
 **Tests:**
 
@@ -83,22 +83,22 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
-- [ ] `validate_config` returns zero errors for `userPreferences`
-- [ ] Manual verification: `useDashboardData("userPreferences", ...)` fetches data through the built-in CRUD (confirmed in Phase 2)
+- [x] `pnpm test --filter @moix197/helpers` passes
+- [x] `validate_config` returns zero errors for `userPreferences`
+- [x] Manual verification: `useDashboardData("userPreferences", ...)` fetches data through the built-in CRUD (confirmed in Phase 2)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): register config category and model`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(user-preferences): register config category and model`
+- [x] Phase marked complete
 
 ---
 
@@ -120,15 +120,15 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Steps:**
 
-- [ ] Locate the app-layer component that renders `TopBar` and passes `onUserSettingsClick` — wire it to navigate to `/settings/preferences`
-- [ ] Create `useUserPreferences` hook in `packages/base-dashboard`:
+- [x] Locate the app-layer component that renders `TopBar` and passes `onUserSettingsClick` — wire it to navigate to `/settings/preferences`
+- [x] Create `useUserPreferences` hook in `packages/base-dashboard`:
   - Wraps `useDashboardData("userPreferences", setData)` — always returns an array
   - Unwraps `data[0]?.preferences` to expose a single `preferences` object; defaults to `DEFAULT_PREFERENCES` when array is empty
   - Tracks whether a doc exists (`data.length > 0`) to decide create vs update
   - `updatePreference(path, value)`: calls built-in `/api/create` (with full defaults + override) if no doc, or `/api/update` (with `$set` on nested path) if doc exists; invalidates `useDashboardData` cache after success
-- [ ] Create the settings page route at the correct path within the app's `(dashboard)` layout
-- [ ] Create `UserPreferencesSettingsPanel` as a generic presentational component (callback-only, no redirects, no DOM manipulation)
-- [ ] Confirm `useDashboardData` fetches `"userPreferences"` (tenant-scoped, not `system.userPreferences`)
+- [x] Create the settings page route at the correct path within the app's `(dashboard)` layout
+- [x] Create `UserPreferencesSettingsPanel` as a generic presentational component (callback-only, no redirects, no DOM manipulation)
+- [x] Confirm `useDashboardData` fetches `"userPreferences"` (tenant-scoped, not `system.userPreferences`)
 
 **Tests:**
 
@@ -138,23 +138,23 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/base-dashboard` passes
-- [ ] Manually navigate to `/settings/preferences` — page renders without crash
-- [ ] Top-bar "account settings" button routes to preferences page
-- [ ] Browser network tab shows the built-in getData fetch for `userPreferences` category on page load
+- [x] `pnpm test --filter @moix197/base-dashboard` passes
+- [x] Manually navigate to `/settings/preferences` — page renders without crash
+- [x] Top-bar "account settings" button routes to preferences page
+- [x] Browser network tab shows the built-in getData fetch for `userPreferences` category on page load
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): add useUserPreferences hook and settings page scaffold`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(user-preferences): add useUserPreferences hook and settings page scaffold`
+- [x] Phase marked complete
 
 ---
 
@@ -175,12 +175,12 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Steps:**
 
-- [ ] Read current `ThemeProvider.tsx` implementation to understand existing localStorage usage
-- [ ] Add optional `theme?: string` and `onThemeChange?: (theme: string) => void` props to `ThemeProvider`; when `theme` prop is provided, use it as controlled source of truth; when absent, fall back to existing localStorage behavior (no breaking change)
-- [ ] In the app layer, create a wrapper that bridges `useUserPreferences` → `ThemeProvider`: reads `preferences.theme ?? "system"`, passes it as `theme` prop, and passes `updatePreference("theme", value)` as `onThemeChange`
-- [ ] Add theme selector to `UserPreferencesSettingsPanel` — three options: `"light"`, `"dark"`, `"system"`
-- [ ] Confirm the app handles the async load gracefully (show system default while `useUserPreferences` is loading, apply stored theme once resolved — no flash)
-- [ ] Remove direct `localStorage.setItem("theme")` / `localStorage.getItem("theme")` usage from the app layer (ThemeProvider's internal localStorage fallback remains for backwards compat when no `theme` prop is passed)
+- [x] Read current `ThemeProvider.tsx` implementation to understand existing localStorage usage
+- [x] Add optional `theme?: string` and `onThemeChange?: (theme: string) => void` props to `ThemeProvider`; when `theme` prop is provided, use it as controlled source of truth; when absent, fall back to existing localStorage behavior (no breaking change)
+- [x] In the app layer, create a wrapper that bridges `useUserPreferences` → `ThemeProvider`: reads `preferences.theme ?? "system"`, passes it as `theme` prop, and passes `updatePreference("theme", value)` as `onThemeChange`
+- [x] Add theme selector to `UserPreferencesSettingsPanel` — three options: `"light"`, `"dark"`, `"system"`
+- [x] Confirm the app handles the async load gracefully (show system default while `useUserPreferences` is loading, apply stored theme once resolved — no flash)
+- [x] Remove direct `localStorage.setItem("theme")` / `localStorage.getItem("theme")` usage from the app layer (ThemeProvider's internal localStorage fallback remains for backwards compat when no `theme` prop is passed)
 
 **Tests:**
 
@@ -190,23 +190,23 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/base-ui` passes
-- [ ] Select "dark" on settings page → reload → dark mode active
-- [ ] Open incognito (no localStorage) → theme from DB still applied after sign-in
-- [ ] No circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard` (grep to confirm)
+- [x] `pnpm test --filter @moix197/base-ui` passes
+- [x] Select "dark" on settings page → reload → dark mode active
+- [x] Open incognito (no localStorage) → theme from DB still applied after sign-in
+- [x] No circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard` (grep to confirm)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): persist theme preference to database via useUserPreferences`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(user-preferences): persist theme preference to database via useUserPreferences`
+- [x] Phase marked complete
 
 ---
 
@@ -226,10 +226,10 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Steps:**
 
-- [ ] Create `detectBrowserLocale` helper in `packages/helpers` (pure function, no React — safe for universal use)
-- [ ] Add locale selector to `UserPreferencesSettingsPanel`; read current value from `preferences.locale || detectBrowserLocale()`
-- [ ] On selection call `onUpdate("locale", value)` — the parent page wires this to `updatePreference`
-- [ ] Do NOT touch any `LocaleProvider` or i18n wiring — that belongs to the `add-i18n-support` plan
+- [x] Create `detectBrowserLocale` helper in `packages/helpers` (pure function, no React — safe for universal use)
+- [x] Add locale selector to `UserPreferencesSettingsPanel`; read current value from `preferences.locale || detectBrowserLocale()`
+- [x] On selection call `onUpdate("locale", value)` — the parent page wires this to `updatePreference`
+- [x] Do NOT touch any `LocaleProvider` or i18n wiring — that belongs to the `add-i18n-support` plan
 
 **Tests:**
 
@@ -240,24 +240,24 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
-- [ ] `pnpm test --filter @moix197/base-dashboard` passes
-- [ ] Locale selector renders on settings page and selecting a value triggers a PATCH (visible in network tab)
-- [ ] Stored locale value is shown as the selected option on page reload
-- [ ] No `LocaleProvider` file created or modified
+- [x] `pnpm test --filter @moix197/helpers` passes
+- [x] `pnpm test --filter @moix197/base-dashboard` passes
+- [x] Locale selector renders on settings page and selecting a value triggers a PATCH (visible in network tab)
+- [x] Stored locale value is shown as the selected option on page reload
+- [x] No `LocaleProvider` file created or modified
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): add locale field selector to settings page`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(user-preferences): add locale field selector to settings page`
+- [x] Phase marked complete
 
 ---
 
@@ -278,12 +278,12 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Steps:**
 
-- [ ] Read current `SectionBorder.tsx` to understand `persistState` / localStorage usage (lines 98, 109)
-- [ ] Add optional `getPersistedState` and `onPersistState` callback props to `SectionBorder`; when provided and `persistState={true}`, use callbacks instead of localStorage; when absent, preserve existing localStorage fallback (no breaking change)
-- [ ] Extract `getBoxState` and `buildBoxPatch` helpers into `packages/helpers`
-- [ ] In the app layer where `SectionBorder` is rendered, bridge `useUserPreferences` → `SectionBorder` props using the extracted helpers
-- [ ] Confirm `updatePreference` uses dot-notation path (`boxes.statsPanel`) so nested `$set` merges correctly without overwriting other boxes
-- [ ] Verify no circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard`
+- [x] Read current `SectionBorder.tsx` to understand `persistState` / localStorage usage (lines 98, 109)
+- [x] Add optional `getPersistedState` and `onPersistState` callback props to `SectionBorder`; when provided and `persistState={true}`, use callbacks instead of localStorage; when absent, preserve existing localStorage fallback (no breaking change)
+- [x] Extract `getBoxState` and `buildBoxPatch` helpers into `packages/helpers`
+- [x] In the app layer where `SectionBorder` is rendered, bridge `useUserPreferences` → `SectionBorder` props using the extracted helpers
+- [x] Confirm `updatePreference` uses dot-notation path (`boxes.statsPanel`) so nested `$set` merges correctly without overwriting other boxes
+- [x] Verify no circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard`
 
 **Tests:**
 
@@ -294,25 +294,25 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Verification:**
 
-- [ ] `pnpm test --filter @moix197/helpers` passes
-- [ ] `pnpm test --filter @moix197/base-ui` passes
-- [ ] Collapse a box → reload → box is collapsed
-- [ ] Expand box → reload → box is expanded
-- [ ] New user (no doc) → all boxes open by default
-- [ ] No circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard` (grep to confirm)
+- [x] `pnpm test --filter @moix197/helpers` passes
+- [x] `pnpm test --filter @moix197/base-ui` passes
+- [x] Collapse a box → reload → box is collapsed
+- [x] Expand box → reload → box is expanded
+- [x] New user (no doc) → all boxes open by default
+- [x] No circular dependency: `packages/base-ui` does NOT import from `packages/base-dashboard` (grep to confirm)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): persist layout box open/closed states via useUserPreferences`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(user-preferences): persist layout box open/closed states via useUserPreferences`
+- [x] Phase marked complete
 
 ---
 
@@ -334,17 +334,17 @@ No automated tests for the config registration itself — covered by `validate_c
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `pnpm test`
-- [ ] MCP `validate_config` called on `userPreferences` — zero errors
-- [ ] No CLAUDE.md invariants violated (auth pattern, DB helpers, notification pattern, button pattern)
-- [ ] Feature tested manually: golden path (new user → set theme/locale/boxes → reload → all restored) and edge cases (no doc exists, user with no `userTenantId`)
-- [ ] Cross-device test: sign out, sign into different browser, confirm preferences load from DB
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `pnpm test`
+- [x] MCP `validate_config` called on `userPreferences` — zero errors
+- [x] No CLAUDE.md invariants violated (auth pattern, DB helpers, notification pattern, button pattern)
+- [x] Feature tested manually: golden path (new user → set theme/locale/boxes → reload → all restored) and edge cases (no doc exists, user with no `userTenantId`)
+- [x] Cross-device test: sign out, sign into different browser, confirm preferences load from DB
+- [x] All phase checkboxes above are ticked
 
 ---
 
