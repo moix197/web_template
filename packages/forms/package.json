@@ -20,7 +20,8 @@
         "react-dom": "*",
         "@moix197/validation": "*",
         "@moix197/base-ui": "*",
-        "@moix197/dashboard": "*"
+        "@moix197/dashboard": "*",
+        "@moix197/i18n": "*"
     },
     "devDependencies": {
         "postcss": "*",

@@ -6,6 +6,7 @@ import {
     DropdownButton,
     HoverTooltip,
 } from "@moix197/base-ui";
+import { useLocale, t } from "@moix197/i18n";
 import type { DropdownAction } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
@@ -75,6 +76,7 @@ function ArrayList({
     groupOrder,
     allowGroupToggle = false,
 }: ArrayListProps) {
+    const { locale } = useLocale();
     const { showNotification } = useNotificationActions();
     const [componentValues, setComponentValues] = useState(existingValues);
     const [drawerValues, setDrawerValues] = useState({} as Record<string, any>);
@@ -118,10 +120,10 @@ function ArrayList({
                     v.type !== "quickMenu" && v.type !== "indexValueName",
             )
             .map((v: any) => ({
-                label: v.label || v.key || v.value,
+                label: t(v.label || v.key || v.value, locale),
                 value: v.value,
             }));
-    }, [arrayListItem?.itemsTable?.values]);
+    }, [arrayListItem?.itemsTable?.values, locale]);
 
     // Compute grouped data when activeGroupField is set
     const dataSource = componentValues[arrayListItem.name]
@@ -306,7 +308,7 @@ function ArrayList({
                     <FormModal
                         itemValues={formValues}
                         category={category}
-                        sectionTitle={sectionTitle}
+                        sectionTitle={t(sectionTitle, locale)}
                         itemName={
                             arrayListItem?.sectionTitleSingular
                                 ? arrayListItem.sectionTitleSingular
@@ -348,7 +350,7 @@ function ArrayList({
     return (
         <div className="w-full">
             <SectionBorder
-                title={sectionTitle}
+                title={t(sectionTitle, locale)}
                 collapsible={true}
                 headerContent={formAndButton}
                 pageKey={`${parentCategory}_${category}_${sectionTitle.replace(
