@@ -28,7 +28,7 @@ import {
     shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
-import { useLocale, translateString } from "@moix197/i18n";
+import { useLocale, t } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
 
@@ -215,10 +215,10 @@ const CategoryPage = () => {
             )
             .map((field: any) => ({
                 name: field.value,
-                label: translateString(field.key || field.label || field.value, locale),
+                label: t(field.key || field.label || field.value, locale),
                 type: field.type || "text",
                 validation: "text",
-                placeholder: `Filter by ${translateString(field.key || field.value, locale)}...`,
+                placeholder: `Filter by ${t(field.key || field.value, locale)}...`,
             }));
     }, [categoryConfig, locale]);
 
@@ -527,8 +527,8 @@ const CategoryPage = () => {
                 <CategoryPageHeader
                     icon={Icon}
                     title={
-                        translateString(config[category]?.data?.pluralName, locale) ||
-                        translateString(config[category]?.data?.singularName, locale)
+                        t(config[category]?.data?.pluralName, locale) ||
+                        t(config[category]?.data?.singularName, locale)
                     }
                     itemCount={displayData?.length}
                     action={
@@ -536,7 +536,7 @@ const CategoryPage = () => {
                             <CreateActionButton
                                 createAction={config[category].createAction}
                                 activeTenantId={activeTenant?._id}
-                                singularName={translateString(config[category]?.data?.singularName, locale)}
+                                singularName={t(config[category]?.data?.singularName, locale)}
                             />
                         ) : category !== "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&
@@ -549,7 +549,7 @@ const CategoryPage = () => {
                                             <span className="flex justify-center items-center">
                                                 <span className="mr-2">
                                                     New{" "}
-                                                    {translateString(config[category]?.data?.singularName, locale)}
+                                                    {t(config[category]?.data?.singularName, locale)}
                                                 </span>
                                                 <FaPlus className="w-4 h-4" />
                                             </span>
@@ -597,7 +597,7 @@ const CategoryPage = () => {
                                     <span className="flex justify-center items-center">
                                         <span className="mr-2">
                                             Create new{" "}
-                                            {translateString(config[category]?.data?.singularName, locale)}
+                                            {t(config[category]?.data?.singularName, locale)}
                                         </span>
                                         <FaPlus className="w-4 h-4" />
                                     </span>
@@ -700,7 +700,7 @@ const CategoryPage = () => {
                                             >
                                                 <FaUsers className="h-4 w-4 mr-2" />
                                                 All{" "}
-                                                {translateString(
+                                                {t(
                                                     config[category]?.data
                                                         ?.pluralName,
                                                     locale,
@@ -720,7 +720,7 @@ const CategoryPage = () => {
                                             >
                                                 <FaUser className="h-4 w-4 mr-2" />
                                                 My{" "}
-                                                {translateString(
+                                                {t(
                                                     config[category]?.data
                                                         ?.pluralName,
                                                     locale,

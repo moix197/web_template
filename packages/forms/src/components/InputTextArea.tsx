@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import FormLabel from "./FormLabel";
 import {
     LoadingCont,
@@ -8,7 +8,7 @@ import {
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
 import { validateAmpleText } from "@moix197/validation";
-import { useLocale, translateString } from "@moix197/i18n";
+import { useLocale, t } from "@moix197/i18n";
 
 interface InputTextAreaProps {
     value: string;
@@ -89,7 +89,7 @@ function InputTextArea({
 
     return (
         <div>
-            <FormLabel>{translateString(label, locale)}</FormLabel>
+            <FormLabel>{t(label, locale)}</FormLabel>
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
@@ -120,7 +120,7 @@ function InputTextArea({
                             markModified();
                         }}
                         value={value}
-                        placeholder={translateString(placeholder, locale)}
+                        placeholder={t(placeholder, locale)}
                         maxLength={maxLength}
                     />
                 </div>
