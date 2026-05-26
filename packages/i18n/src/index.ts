@@ -8,3 +8,6 @@ export {
 export { validationMessages } from "./validationMessages";
 export { LocaleContext, useLocale } from "./context";
 export { LocaleProvider } from "./LocaleProvider";
+export { SUPPORTED_LOCALES } from "./supportedLocales";
+export { isLocaleObject } from "./isLocaleObject";
+export { resolveConfigLocales } from "./resolveConfigLocales";

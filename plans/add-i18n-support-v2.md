@@ -92,18 +92,18 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__find_owner` for `DashboardContext` to confirm the exact file path before reading
-- [ ] Read `apps/base-app/src/DashboardContext.tsx` lines 290–360 to understand the exact enrichedConfigs block shape (variable names, reduce structure, where `setCachedConfigs` is called)
-- [ ] Read `packages/i18n/src/index.ts` to understand current exports before modifying
-- [ ] Read `packages/i18n/src/translateString.ts` (or equivalent) to understand the existing `translateString()` signature before implementing the resolver
-- [ ] Create `packages/i18n/src/isLocaleObject.ts` — implement the predicate per the heuristic above (all-lowercase-2-3-char keys, all-string values, at least one known locale key); keep the function under 20 lines; import the supported-locales list from within `@moix197/i18n` rather than hardcoding `["en", "es"]`
-- [ ] Create `packages/i18n/src/resolveConfigLocales.ts` — implement the recursive deep-walker; split into `walkNode(node, locale)` (the recursive inner) and `resolveConfigLocales(configs, locale)` (the entry point); at the leaf case call `translateString(node, locale)` rather than re-implementing the fallback chain; each function under 30 lines
-- [ ] Write `packages/i18n/src/__tests__/resolveConfigLocales.test.ts` covering all cases listed in the Tests section below
-- [ ] Export `resolveConfigLocales` and `isLocaleObject` from `packages/i18n/src/index.ts`
-- [ ] Run `npm test --filter @moix197/i18n` — all tests pass before touching DashboardContext
-- [ ] Wire into `DashboardContext.tsx`: `DashboardContext` does **not** currently import `useLocale` — this wiring adds that import for the first time. Import `resolveConfigLocales` and `useLocale` from `@moix197/i18n`; call `useLocale()` at the component top (it is a "use client" component so hooks are valid); in the enrichedConfigs block, after the reduce, apply `resolveConfigLocales(enrichedConfigs, locale)`; add `locale` to the dependency array of the surrounding useMemo or useEffect so re-resolution fires on every locale change
-- [ ] Confirm `resolveConfigLocales` is called on the result of the reduce, not inside it — one call at the boundary, not per-config
-- [ ] Update `packages/i18n/README.md` — add `resolveConfigLocales` and `isLocaleObject` to the API section with usage example
+- [x] Call `mcp__timioo__find_owner` for `DashboardContext` to confirm the exact file path before reading
+- [x] Read `apps/base-app/src/DashboardContext.tsx` lines 290–360 to understand the exact enrichedConfigs block shape (variable names, reduce structure, where `setCachedConfigs` is called)
+- [x] Read `packages/i18n/src/index.ts` to understand current exports before modifying
+- [x] Read `packages/i18n/src/translateString.ts` (or equivalent) to understand the existing `translateString()` signature before implementing the resolver
+- [x] Create `packages/i18n/src/isLocaleObject.ts` — implement the predicate per the heuristic above (all-lowercase-2-3-char keys, all-string values, at least one known locale key); keep the function under 20 lines; import the supported-locales list from within `@moix197/i18n` rather than hardcoding `["en", "es"]`
+- [x] Create `packages/i18n/src/resolveConfigLocales.ts` — implement the recursive deep-walker; split into `walkNode(node, locale)` (the recursive inner) and `resolveConfigLocales(configs, locale)` (the entry point); at the leaf case call `translateString(node, locale)` rather than re-implementing the fallback chain; each function under 30 lines
+- [x] Write `packages/i18n/src/__tests__/resolveConfigLocales.test.ts` covering all cases listed in the Tests section below
+- [x] Export `resolveConfigLocales` and `isLocaleObject` from `packages/i18n/src/index.ts`
+- [x] Run `npm test --filter @moix197/i18n` — all tests pass before touching DashboardContext
+- [x] Wire into `DashboardContext.tsx`: `DashboardContext` does **not** currently import `useLocale` — this wiring adds that import for the first time. Import `resolveConfigLocales` and `useLocale` from `@moix197/i18n`; call `useLocale()` at the component top (it is a "use client" component so hooks are valid); in the enrichedConfigs block, after the reduce, apply `resolveConfigLocales(enrichedConfigs, locale)`; add `locale` to the dependency array of the surrounding useMemo or useEffect so re-resolution fires on every locale change
+- [x] Confirm `resolveConfigLocales` is called on the result of the reduce, not inside it — one call at the boundary, not per-config
+- [x] Update `packages/i18n/README.md` — add `resolveConfigLocales` and `isLocaleObject` to the API section with usage example
 
 **Tests:**
 
@@ -113,7 +113,7 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 **Verification:**
 
-- [ ] `npm test --filter @moix197/i18n` passes (all resolver tests green)
+- [x] `npm test --filter @moix197/i18n` passes (all resolver tests green)
 - [ ] `npm run build --filter base-app` succeeds with no TypeScript errors
 - [ ] Switch locale to ES in TopBar — all existing pages render identically to EN (no visible change, no broken strings, no "Objects are not valid" errors)
 - [ ] Switch locale back to EN — confirm no regressions
@@ -124,12 +124,12 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md` — `resolveConfigLocales` and `isLocaleObject` API section)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md` — `resolveConfigLocales` and `isLocaleObject` API section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): add resolveConfigLocales deep-walker + wire into DashboardContext enrichment`
+- [x] Changes committed: `feat(i18n): add resolveConfigLocales deep-walker + wire into DashboardContext enrichment`
 - [ ] Phase marked complete
 
 ---

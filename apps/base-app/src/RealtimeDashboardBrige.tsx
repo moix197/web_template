@@ -7,9 +7,22 @@ type Props = { tenantId?: string | null };
 export default function RealtimeDashboardBridge({ tenantId }: Props) {
     const ctx = useContext(DashboardDataContext);
 
+    const updateFrontData = ctx?.updateFrontData;
+    const attachItemToFrontData = ctx?.attachItemToFrontData;
+    const removeItemFromFrontData = ctx?.removeItemFromFrontData;
+    const clearCategoryCache = ctx?.clearCategoryCache;
+    const getAllItems = ctx?.getAllItems;
+
     useEffect(() => {
-        if (!ctx) return;
-        if (!tenantId) return;
+        if (
+            !tenantId ||
+            !updateFrontData ||
+            !attachItemToFrontData ||
+            !removeItemFromFrontData ||
+            !clearCategoryCache ||
+            !getAllItems
+        )
+            return;
 
         // Get socket with tenantId in query params for authentication
         const socket = getClientSocket(tenantId);
@@ -38,7 +51,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             // Always call updateFrontData - it handles both main arrays and filtered caches
             // Even if item not in main array, it updates filtered caches and increments cacheVersion
 
-            ctx.updateFrontData(category, id, patch, false);
+            updateFrontData(category, id, patch, false);
         };
 
         const onCreated = (p: any) => {
@@ -46,7 +59,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             const { category, id, item } = p;
 
             // Always call attachItemToFrontData - handles both main arrays and filtered caches
-            ctx.attachItemToFrontData(category, id, item, false);
+            attachItemToFrontData(category, id, item, false);
         };
 
         const onDeleted = (p: any) => {
@@ -54,7 +67,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             const { category, id } = p;
 
             // Always call removeItemFromFrontData - handles both main arrays and filtered caches
-            ctx.removeItemFromFrontData?.(category, id, false);
+            removeItemFromFrontData(category, id, false);
         };
 
         const onScopeRefetch = (p: any) => {
@@ -63,8 +76,8 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
 
             // Clear cache first, then refetch to get updated data with proper permissions
             if (scope) {
-                ctx.clearCategoryCache?.(scope); // Clear cache to force API call
-                ctx.getAllItems(scope); // Refetch with security layers
+                clearCategoryCache(scope);
+                getAllItems(scope);
             }
         };
 
@@ -75,11 +88,11 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
 
             if (changeType === "deleted") {
                 // Remove from cache immediately (no refetch needed)
-                ctx.removeItemFromFrontData?.(category, itemId, false);
+                removeItemFromFrontData(category, itemId, false);
             } else if (changeType === "created" || changeType === "updated") {
                 // Clear cache and increment version to trigger refetch
                 // All components watching cacheVersion will refetch with their filters
-                ctx.clearCategoryCache?.(category);
+                clearCategoryCache(category);
             }
         };
 
@@ -109,7 +122,7 @@ export default function RealtimeDashboardBridge({ tenantId }: Props) {
             socket.off("connect_error", onConnErr);
             socket.off("disconnect", onDisconnect);
         };
-    }, [tenantId, ctx]);
+    }, [tenantId, updateFrontData, attachItemToFrontData, removeItemFromFrontData, clearCategoryCache, getAllItems]);
 
     return null;
 }
