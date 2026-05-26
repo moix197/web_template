@@ -22,7 +22,7 @@ import type { TranslatableString } from "./types";
  * t({ en: "Name", es: "Nombre" }, "fr");         // "Name" (en fallback)
  * t(null, "en");                                  // ""
  */
-export function t(
+export function translateString(
     value: TranslatableString | null | undefined,
     locale: string,
 ): string {
