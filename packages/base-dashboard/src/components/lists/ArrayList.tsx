@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+﻿import { useContext, useEffect, useMemo, useState } from "react";
 import {
     LoadingCont,
     SectionBorder,
@@ -6,7 +6,7 @@ import {
     DropdownButton,
     HoverTooltip,
 } from "@moix197/base-ui";
-import { useLocale, t } from "@moix197/i18n";
+import { useLocale, translateString } from "@moix197/i18n";
 import type { DropdownAction } from "@moix197/base-ui";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
@@ -120,7 +120,7 @@ function ArrayList({
                     v.type !== "quickMenu" && v.type !== "indexValueName",
             )
             .map((v: any) => ({
-                label: t(v.label || v.key || v.value, locale),
+                label: translateString(v.label || v.key || v.value, locale),
                 value: v.value,
             }));
     }, [arrayListItem?.itemsTable?.values, locale]);
@@ -308,7 +308,7 @@ function ArrayList({
                     <FormModal
                         itemValues={formValues}
                         category={category}
-                        sectionTitle={t(sectionTitle, locale)}
+                        sectionTitle={translateString(sectionTitle, locale)}
                         itemName={
                             arrayListItem?.sectionTitleSingular
                                 ? arrayListItem.sectionTitleSingular
@@ -350,7 +350,7 @@ function ArrayList({
     return (
         <div className="w-full">
             <SectionBorder
-                title={t(sectionTitle, locale)}
+                title={translateString(sectionTitle, locale)}
                 collapsible={true}
                 headerContent={formAndButton}
                 pageKey={`${parentCategory}_${category}_${sectionTitle.replace(

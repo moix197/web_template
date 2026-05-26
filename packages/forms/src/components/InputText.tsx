@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
     validateNumbers,
     validatePlainTextNumber,
@@ -18,7 +18,7 @@ import {
     useAutoSave,
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
-import { useLocale, t, validationMessages } from "@moix197/i18n";
+import { useLocale, translateString, validationMessages } from "@moix197/i18n";
 
 interface InputTextProps {
     value: any;
@@ -150,7 +150,7 @@ function InputText({
 
     return (
         <div>
-            <FormLabel>{t(label, locale)}</FormLabel>
+            <FormLabel>{translateString(label, locale)}</FormLabel>
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
@@ -168,7 +168,7 @@ function InputText({
                     )}
                     <Input
                         className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
-                        placeholder={t(placeholder, locale)}
+                        placeholder={translateString(placeholder, locale)}
                         value={
                             !isChild ? (value ?? "") : (value[childName] ?? "")
                         }
