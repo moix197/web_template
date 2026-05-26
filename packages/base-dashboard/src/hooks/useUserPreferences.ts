@@ -62,14 +62,24 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     const docId = hasDoc ? data![0]._id : null;
     const isUpdatingRef = useRef(false);
 
+    // Refs for values used inside updatePreference — reading via refs keeps
+    // the callback identity stable across re-renders (deps only include
+    // primitives that genuinely change the callback's behavior).
+    const preferencesRef = useRef(preferences);
+    preferencesRef.current = preferences;
+    const ctxRef = useRef(ctx);
+    ctxRef.current = ctx;
+    const optimisticUpdateRef = useRef(optimisticUpdate);
+    optimisticUpdateRef.current = optimisticUpdate;
+
     const updatePreference = useCallback(
         async (path: string, value: unknown) => {
             if (isUpdatingRef.current) return;
             isUpdatingRef.current = true;
 
             try {
-                const activeTenant = ctx?.activeTenantId
-                    ? { _id: ctx.activeTenantId }
+                const activeTenant = ctxRef.current?.activeTenantId
+                    ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
                 if (!hasDoc) {
@@ -91,17 +101,17 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                         throw new Error(result.message || "Failed to save preference");
                     }
 
-                    if (ctx?.clearCategoryCache) {
-                        ctx.clearCategoryCache("userPreferences");
+                    if (ctxRef.current?.clearCategoryCache) {
+                        ctxRef.current.clearCategoryCache("userPreferences");
                     }
                 } else {
                     // Document exists — apply optimistic update immediately; debounce API call.
                     const merged = applyDotPath(
-                        { ...preferences } as Record<string, unknown>,
+                        { ...preferencesRef.current } as Record<string, unknown>,
                         path,
                         value,
                     );
-                    optimisticUpdate(
+                    optimisticUpdateRef.current(
                         "userPreferences",
                         docId!,
                         { preferences: merged },
@@ -120,7 +130,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 isUpdatingRef.current = false;
             }
         },
-        [hasDoc, docId, ctx, preferences, optimisticUpdate],
+        [hasDoc, docId],
     );
 
     return { preferences, isLoading, updatePreference };
