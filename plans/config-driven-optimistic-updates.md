@@ -63,13 +63,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level config shape before writing
-- [ ] Add `optimisticUpdate` to `categoryConfigMetaSchema.ts` under the `ui-extensions` tier as an optional object key with sub-schema for `enabled: boolean`, `retryOnError: boolean`, `debounceMs: number`; add a realistic example
-- [ ] Add `OptimisticUpdateConfig` named type to `apps/base-app/src/types/configs.ts` and add `optimisticUpdate?: OptimisticUpdateConfig` to `CategoryConfig`
-- [ ] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `filterPresetsConfig.ts`
-- [ ] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `userPreferencesConfig.ts`
-- [ ] Call `mcp__timioo__validate_config` on `filterPresets`
-- [ ] Call `mcp__timioo__validate_config` on `userPreferences`
+- [x] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level config shape before writing
+- [x] Add `optimisticUpdate` to `categoryConfigMetaSchema.ts` under the `ui-extensions` tier as an optional object key with sub-schema for `enabled: boolean`, `retryOnError: boolean`, `debounceMs: number`; add a realistic example
+- [x] Add `OptimisticUpdateConfig` named type to `apps/base-app/src/types/configs.ts` and add `optimisticUpdate?: OptimisticUpdateConfig` to `CategoryConfig`
+- [x] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `filterPresetsConfig.ts`
+- [x] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `userPreferencesConfig.ts`
+- [x] Call `mcp__timioo__validate_config` on `filterPresets`
+- [x] Call `mcp__timioo__validate_config` on `userPreferences`
 
 **Tests:**
 
@@ -77,23 +77,23 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter mcp-server`
-- [ ] `categoryConfigMetaSchema.ts` updated + `pnpm test --filter mcp-server` passes
-- [ ] `validate_config` on `filterPresets` returns no errors
-- [ ] `validate_config` on `userPreferences` returns no errors
+- [x] Automated tests for this phase pass: `pnpm test --filter mcp-server`
+- [x] `categoryConfigMetaSchema.ts` updated + `pnpm test --filter mcp-server` passes
+- [x] `validate_config` on `filterPresets` returns no errors
+- [x] `validate_config` on `userPreferences` returns no errors
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): add optimisticUpdate config key to filterPresets and userPreferences`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(config): add optimisticUpdate config key to filterPresets and userPreferences`
+- [x] Phase marked complete
 
 ---
 
@@ -113,12 +113,12 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Create `optimisticUpdateUtils.ts` with the following exports:
+- [x] Create `optimisticUpdateUtils.ts` with the following exports:
   - `stripTransientFields(patch: Record<string, unknown>): Record<string, unknown>` — removes `_isPending` and any other `_`-prefixed transient keys before API dispatch
   - `buildOptimisticPatch(existingItem: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown>` — merges patch onto existing item, sets `_isPending: true`
   - `makeVersionKey(category: string, id: string): string` — returns `${category}::${id}`
   - `shouldDiscardResponse(currentVersion: number, responseVersion: number): boolean` — returns true when `responseVersion < currentVersion` (stale)
-- [ ] Write unit tests covering: patch merges correctly, `_isPending` present after build, `_isPending` absent after strip, no other fields stripped, stale version discarded, non-stale version accepted, version key format
+- [x] Write unit tests covering: patch merges correctly, `_isPending` present after build, `_isPending` absent after strip, no other fields stripped, stale version discarded, non-stale version accepted, version key format
 
 **Tests:**
 
@@ -128,22 +128,22 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
-- [ ] All four utilities exported from the module
-- [ ] No imports from app-level code (pure utility, no side effects)
+- [x] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
+- [x] All four utilities exported from the module
+- [x] No imports from app-level code (pure utility, no side effects)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): extract optimistic update pure utilities`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): extract optimistic update pure utilities`
+- [x] Phase marked complete
 
 ---
 
