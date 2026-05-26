@@ -96,6 +96,7 @@ When implementing a feature:
 5. Make minimal changes rather than large refactors
 6. Preserve existing behavior unless explicitly asked to change it
 7. **Update the related README** — after executing a plan, update the relevant README (`packages/<pkg>/README.md` for package changes, or the root `README.md` for general changes) with documentation covering general functionality and an **API / Available Methods & Components** section listing the public interface (exported functions, hooks, components, etc.)
+8. **Update MCP meta-schema** — if any phase adds or removes a config top-level key, update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (add/remove the key, set correct tier/type/counts/examples) and run `pnpm test --filter mcp-server` to verify. This keeps `validate_config` and `get_config_api` accurate.
 
 ## 6. MCP Server — Mandatory Usage
 
@@ -108,6 +109,7 @@ MCP tools are the source of truth for architecture understanding; file reading i
 - Before opening any config file → `get_config`
 - Before writing/editing a config's top-level shape → `get_config_api`
 - After editing a config or registration touchpoint → `validate_config`
+- After adding/removing a config top-level key → update `categoryConfigMetaSchema.ts` + run meta-schema tests
 - Before building a new UI component from scratch → `mcp__shadcn__search_items_in_registries`
 
 ---
