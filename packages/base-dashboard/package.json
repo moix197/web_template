@@ -20,8 +20,7 @@
         "react-dom": "*",
         "@moix197/notifications": "*",
         "@moix197/base-ui": "*",
-        "@moix197/helpers": "*",
-        "@moix197/i18n": "*"
+        "@moix197/helpers": "*"
     },
     "devDependencies": {
         "tailwindcss": "*",

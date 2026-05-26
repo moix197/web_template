@@ -28,7 +28,6 @@ import {
     shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
-import { useLocale, t } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
 
@@ -105,7 +104,6 @@ const CategoryPage = () => {
     const { category } = useParams() as {
         category: string;
     };
-    const { locale } = useLocale();
     const { config, isLoading, activeUserTenant, bulkFetch, ...ctx } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -215,12 +213,12 @@ const CategoryPage = () => {
             )
             .map((field: any) => ({
                 name: field.value,
-                label: t(field.key || field.label || field.value, locale),
+                label: field.key || field.label || field.value,
                 type: field.type || "text",
                 validation: "text",
-                placeholder: `Filter by ${t(field.key || field.value, locale)}...`,
+                placeholder: `Filter by ${field.key || field.value}...`,
             }));
-    }, [categoryConfig, locale]);
+    }, [categoryConfig]);
 
     // Generate sortable fields list (all non-quickMenu fields)
     const sortableFields = useMemo(() => {
@@ -527,8 +525,8 @@ const CategoryPage = () => {
                 <CategoryPageHeader
                     icon={Icon}
                     title={
-                        t(config[category]?.data?.pluralName, locale) ||
-                        t(config[category]?.data?.singularName, locale)
+                        config[category]?.data?.pluralName ||
+                        config[category]?.data?.singularName
                     }
                     itemCount={displayData?.length}
                     action={
@@ -536,7 +534,7 @@ const CategoryPage = () => {
                             <CreateActionButton
                                 createAction={config[category].createAction}
                                 activeTenantId={activeTenant?._id}
-                                singularName={t(config[category]?.data?.singularName, locale)}
+                                singularName={config[category]?.data?.singularName}
                             />
                         ) : category !== "usersData" &&
                         config[category]?.forms?.create?.values?.length > 0 &&
@@ -549,7 +547,7 @@ const CategoryPage = () => {
                                             <span className="flex justify-center items-center">
                                                 <span className="mr-2">
                                                     New{" "}
-                                                    {t(config[category]?.data?.singularName, locale)}
+                                                    {config[category]?.data?.singularName}
                                                 </span>
                                                 <FaPlus className="w-4 h-4" />
                                             </span>
@@ -597,7 +595,7 @@ const CategoryPage = () => {
                                     <span className="flex justify-center items-center">
                                         <span className="mr-2">
                                             Create new{" "}
-                                            {t(config[category]?.data?.singularName, locale)}
+                                            {config[category]?.data?.singularName}
                                         </span>
                                         <FaPlus className="w-4 h-4" />
                                     </span>
@@ -700,11 +698,10 @@ const CategoryPage = () => {
                                             >
                                                 <FaUsers className="h-4 w-4 mr-2" />
                                                 All{" "}
-                                                {t(
+                                                {
                                                     config[category]?.data
-                                                        ?.pluralName,
-                                                    locale,
-                                                )}
+                                                        ?.pluralName
+                                                }
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 onClick={() =>
@@ -720,11 +717,10 @@ const CategoryPage = () => {
                                             >
                                                 <FaUser className="h-4 w-4 mr-2" />
                                                 My{" "}
-                                                {t(
+                                                {
                                                     config[category]?.data
-                                                        ?.pluralName,
-                                                    locale,
-                                                )}
+                                                        ?.pluralName
+                                                }
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>

@@ -8,7 +8,6 @@ import {
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
 import { validateAmpleText } from "@moix197/validation";
-import { useLocale, t } from "@moix197/i18n";
 
 interface InputTextAreaProps {
     value: string;
@@ -41,7 +40,6 @@ function InputTextArea({
     getCalculatedFieldValue,
     maxLength,
 }: InputTextAreaProps) {
-    const { locale } = useLocale();
     const currentLength = value?.length || 0;
     const counterColor = maxLength
         ? currentLength >= maxLength
@@ -89,7 +87,7 @@ function InputTextArea({
 
     return (
         <div>
-            <FormLabel>{t(label, locale)}</FormLabel>
+            <FormLabel>{label}</FormLabel>
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
@@ -120,7 +118,7 @@ function InputTextArea({
                             markModified();
                         }}
                         value={value}
-                        placeholder={t(placeholder, locale)}
+                        placeholder={placeholder}
                         maxLength={maxLength}
                     />
                 </div>

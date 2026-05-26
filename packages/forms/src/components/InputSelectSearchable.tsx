@@ -1,7 +1,6 @@
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
-import { useLocale, t } from "@moix197/i18n";
 import {
     LoadingCont,
     SolidButton,
@@ -71,7 +70,6 @@ function InputSelectSearchable({
     getCalculatedFieldValue,
     allowedTransitions,
 }: InputSelectSearchableProps) {
-    const { locale } = useLocale();
     const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
     const [selectedOption, setSelectedOption] = useState<any>(null);
@@ -220,7 +218,7 @@ function InputSelectSearchable({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{t(label, locale)}</FormLabel>
+                    <FormLabel>{label}</FormLabel>
                 </div>
             )}
             <div className="flex relative">
