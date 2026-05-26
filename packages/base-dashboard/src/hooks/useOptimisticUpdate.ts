@@ -62,6 +62,15 @@ export function useOptimisticUpdate(
         showNotification = defaultShowNotification,
     } = params;
 
+    const getItemRef = useRef(getItem);
+    getItemRef.current = getItem;
+    const updateFrontDataRef = useRef(updateFrontData);
+    updateFrontDataRef.current = updateFrontData;
+    const configRef = useRef(config);
+    configRef.current = config;
+    const showNotificationRef = useRef(showNotification);
+    showNotificationRef.current = showNotification;
+
     const debounceTimerRefs = useRef<
         Map<string, ReturnType<typeof setTimeout>>
     >(new Map());
@@ -77,10 +86,10 @@ export function useOptimisticUpdate(
             postCall(apiUrl, stripTransientFields(apiBody))
                 .then((result: any) => {
                     if (result?.err) {
-                        showNotification(result);
+                        showNotificationRef.current(result);
                         return;
                     }
-                    updateFrontData(
+                    updateFrontDataRef.current(
                         category,
                         id,
                         result?.result ?? apiBody,
@@ -88,7 +97,7 @@ export function useOptimisticUpdate(
                     );
                 })
                 .catch((error: unknown) => {
-                    showNotification({
+                    showNotificationRef.current({
                         err: true,
                         message:
                             error instanceof Error
@@ -97,7 +106,7 @@ export function useOptimisticUpdate(
                     });
                 });
         },
-        [updateFrontData, showNotification],
+        [],
     );
 
     const optimisticUpdate = useCallback(
@@ -108,14 +117,14 @@ export function useOptimisticUpdate(
             apiBody: Record<string, unknown>,
             apiUrl: string,
         ): void => {
-            const categoryConfig = config[category]?.optimisticUpdate;
+            const categoryConfig = configRef.current[category]?.optimisticUpdate;
 
             if (!categoryConfig?.enabled) {
                 pessimisticFallback(category, id, apiBody, apiUrl);
                 return;
             }
 
-            const currentItem = getItem(category, id);
+            const currentItem = getItemRef.current(category, id);
             if (currentItem == null) {
                 console.warn(
                     `[useOptimisticUpdate] Item "${id}" not found in cache for category "${category}". Falling through to pessimistic path.`,
@@ -135,11 +144,11 @@ export function useOptimisticUpdate(
 
             // Apply optimistic patch immediately (cachePatch = flat item fields)
             const optimisticItem = buildOptimisticPatch(currentItem, cachePatch);
-            updateFrontData(category, id, optimisticItem, false);
+            updateFrontDataRef.current(category, id, optimisticItem, false);
 
             // Guard: apiUrl must be defined
             if (!apiUrl) {
-                updateFrontData(category, id, snapshot, false);
+                updateFrontDataRef.current(category, id, snapshot, false);
                 throw new Error(
                     `[useOptimisticUpdate] apiUrl is required for category "${category}" item "${id}"`,
                 );
@@ -170,7 +179,7 @@ export function useOptimisticUpdate(
 
                     if (result?.err) {
                         // Rollback to snapshot
-                        updateFrontData(category, id, snapshot, false);
+                        updateFrontDataRef.current(category, id, snapshot, false);
 
                         const notification: any = {
                             err: true,
@@ -192,13 +201,13 @@ export function useOptimisticUpdate(
                             };
                         }
 
-                        showNotification(notification);
+                        showNotificationRef.current(notification);
                         return;
                     }
 
                     // Success — clear _isPending
                     const responseData = result?.result ?? cachePatch;
-                    updateFrontData(
+                    updateFrontDataRef.current(
                         category,
                         id,
                         { ...responseData, _isPending: false },
@@ -212,7 +221,7 @@ export function useOptimisticUpdate(
                         return;
                     }
 
-                    updateFrontData(category, id, snapshot, false);
+                    updateFrontDataRef.current(category, id, snapshot, false);
 
                     const notification: any = {
                         err: true,
@@ -236,13 +245,13 @@ export function useOptimisticUpdate(
                         };
                     }
 
-                    showNotification(notification);
+                    showNotificationRef.current(notification);
                 }
             }, debounceMs);
 
             debounceTimerRefs.current.set(key, timer);
         },
-        [config, getItem, updateFrontData, showNotification, pessimisticFallback],
+        [pessimisticFallback],
     );
 
     const cancelPendingTimers = useCallback((): void => {
