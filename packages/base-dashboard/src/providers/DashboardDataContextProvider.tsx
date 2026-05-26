@@ -56,7 +56,8 @@ import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 //   optimisticUpdate: (                                    // Phase 3 (optimistic-updates plan) — additive
 //     category: string,
 //     id: string,
-//     patch: Record<string, unknown>,
+//     cachePatch: Record<string, unknown>,
+//     apiBody: Record<string, unknown>,
 //     apiUrl: string,
 //   ) => void;
 // }

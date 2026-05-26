@@ -36,7 +36,8 @@ type UseOptimisticUpdateReturn = {
     optimisticUpdate: (
         category: string,
         id: string,
-        patch: Record<string, unknown>,
+        cachePatch: Record<string, unknown>,
+        apiBody: Record<string, unknown>,
         apiUrl: string,
     ) => void;
     cancelPendingTimers: () => void;
@@ -70,10 +71,10 @@ export function useOptimisticUpdate(
         (
             category: string,
             id: string,
-            patch: Record<string, unknown>,
+            apiBody: Record<string, unknown>,
             apiUrl: string,
         ): void => {
-            postCall(apiUrl, stripTransientFields(patch))
+            postCall(apiUrl, stripTransientFields(apiBody))
                 .then((result: any) => {
                     if (result?.err) {
                         showNotification(result);
@@ -82,7 +83,7 @@ export function useOptimisticUpdate(
                     updateFrontData(
                         category,
                         id,
-                        result?.result ?? patch,
+                        result?.result ?? apiBody,
                         false,
                     );
                 })
@@ -103,13 +104,14 @@ export function useOptimisticUpdate(
         (
             category: string,
             id: string,
-            patch: Record<string, unknown>,
+            cachePatch: Record<string, unknown>,
+            apiBody: Record<string, unknown>,
             apiUrl: string,
         ): void => {
             const categoryConfig = config[category]?.optimisticUpdate;
 
             if (!categoryConfig?.enabled) {
-                pessimisticFallback(category, id, patch, apiUrl);
+                pessimisticFallback(category, id, apiBody, apiUrl);
                 return;
             }
 
@@ -118,7 +120,7 @@ export function useOptimisticUpdate(
                 console.warn(
                     `[useOptimisticUpdate] Item "${id}" not found in cache for category "${category}". Falling through to pessimistic path.`,
                 );
-                pessimisticFallback(category, id, patch, apiUrl);
+                pessimisticFallback(category, id, apiBody, apiUrl);
                 return;
             }
 
@@ -131,8 +133,8 @@ export function useOptimisticUpdate(
                 (versionCounterRefs.current.get(key) ?? 0) + 1;
             versionCounterRefs.current.set(key, myVersion);
 
-            // Apply optimistic patch immediately
-            const optimisticItem = buildOptimisticPatch(currentItem, patch);
+            // Apply optimistic patch immediately (cachePatch = flat item fields)
+            const optimisticItem = buildOptimisticPatch(currentItem, cachePatch);
             updateFrontData(category, id, optimisticItem, false);
 
             // Guard: apiUrl must be defined
@@ -156,7 +158,7 @@ export function useOptimisticUpdate(
                 try {
                     const result = await postCall(
                         apiUrl,
-                        stripTransientFields(patch),
+                        stripTransientFields(apiBody),
                     );
 
                     // Check if this response is stale
@@ -183,7 +185,8 @@ export function useOptimisticUpdate(
                                     optimisticUpdate(
                                         category,
                                         id,
-                                        patch,
+                                        cachePatch,
+                                        apiBody,
                                         apiUrl,
                                     ),
                             };
@@ -194,7 +197,7 @@ export function useOptimisticUpdate(
                     }
 
                     // Success — clear _isPending
-                    const responseData = result?.result ?? patch;
+                    const responseData = result?.result ?? cachePatch;
                     updateFrontData(
                         category,
                         id,
@@ -226,7 +229,8 @@ export function useOptimisticUpdate(
                                 optimisticUpdate(
                                     category,
                                     id,
-                                    patch,
+                                    cachePatch,
+                                    apiBody,
                                     apiUrl,
                                 ),
                         };
