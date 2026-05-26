@@ -55,10 +55,10 @@ function mountHook(params: {
     return {
         ...renderHook(() =>
             useOptimisticUpdate({
-                getItem,
-                updateFrontData,
+                getItem: getItem as (category: string, identifier: string) => any | undefined,
+                updateFrontData: updateFrontData as (category: string, id: string, data: any, isError: boolean) => void,
                 config,
-                showNotification,
+                showNotification: showNotification as (result: any) => void,
             }),
         ),
         mocks: { getItem, updateFrontData, showNotification },
