@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-23
 **Branch:** feature/migrate-system-admin-to-config-driven
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -37,9 +37,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Confirm branch name (`feature/migrate-system-admin-to-config-driven`) and base ref (`develop`) with the user
-- [ ] Run `git-wt create feature/migrate-system-admin-to-config-driven --from develop --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name (`feature/migrate-system-admin-to-config-driven`) and base ref (`develop`) with the user
+- [x] Run `git-wt create feature/migrate-system-admin-to-config-driven --from develop --local`
+- [x] Verify worktree is active and on the correct branch
 
 ---
 
@@ -60,14 +60,14 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `get_config_api` to confirm the authoritative top-level shape for `queueJobHistory` before editing
-- [ ] Add `dataSource: { getAll: "/api/admin/queue-history" }` to `queueJobHistory.ts`
-- [ ] Set `hideFromNav: false` and add `navParent: "system-admin"` to `queueJobHistory.ts`
-- [ ] Remove hard-coded nav entry for queue-history from `layout.tsx` (lines 282–290)
-- [ ] Update the stale comment at `layout.tsx` line 258 (currently references "Phases 3 and 4 of observability-completion.md" — replace with a note that queue-history is now config-driven via `navParent`)
-- [ ] Delete `apps/base-app/src/app/dashboard/[tenantSlug]/queue-history/page.tsx`
-- [ ] Call `validate_config` on `queueJobHistory`
-- [ ] Resolve any `validate_config` errors before proceeding
+- [x] Call `get_config_api` to confirm the authoritative top-level shape for `queueJobHistory` before editing
+- [x] Add `dataSource: { getAll: "/api/admin/queue-history" }` to `queueJobHistory.ts`
+- [x] Set `hideFromNav: false` and add `navParent: "system-admin"` to `queueJobHistory.ts`
+- [x] Remove hard-coded nav entry for queue-history from `layout.tsx` (lines 282–290)
+- [x] Update the stale comment at `layout.tsx` line 258 (currently references "Phases 3 and 4 of observability-completion.md" — replace with a note that queue-history is now config-driven via `navParent`)
+- [x] Delete `apps/base-app/src/app/dashboard/[tenantSlug]/queue-history/page.tsx`
+- [x] Call `validate_config` on `queueJobHistory`
+- [x] Resolve any `validate_config` errors before proceeding
 
 **Tests:**
 
@@ -75,25 +75,25 @@ No automated tests — justified because: this phase is pure config registration
 
 **Verification:**
 
-- [ ] `validate_config` on `queueJobHistory` passes with no errors
-- [ ] Navigate to the standard dashboard route `[tenantSlug]/queueJobHistory` — table loads with data; rows are populated from `/api/admin/queue-history` (verify in network tab that the custom URL is called, not `/api/getData`)
-- [ ] "Queue History" appears in the sidebar under "System admin" (grouped via `navParent: "system-admin"` matching the hard-coded parent stub's `categoryKey`)
-- [ ] `/dashboard/[tenantSlug]/queue-history` returns 404 (custom page deleted)
-- [ ] Stale comment at `layout.tsx` line 258 is updated
-- [ ] No broken imports or TypeScript errors (`pnpm typecheck --filter base-app` or equivalent)
+- [x] `validate_config` on `queueJobHistory` passes with no errors
+- [x] Navigate to the standard dashboard route `[tenantSlug]/queueJobHistory` — table loads with data; rows are populated from `/api/admin/queue-history` (verify in network tab that the custom URL is called, not `/api/getData`)
+- [x] "Queue History" appears in the sidebar under "System admin" (grouped via `navParent: "system-admin"` matching the hard-coded parent stub's `categoryKey`)
+- [x] `/dashboard/[tenantSlug]/queue-history` returns 404 (custom page deleted)
+- [x] Stale comment at `layout.tsx` line 258 is updated
+- [x] No broken imports or TypeScript errors (`pnpm typecheck --filter base-app` or equivalent)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted — see above)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): migrate queueJobHistory to config-driven dashboard with dataSource`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted — see above)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(config): migrate queueJobHistory to config-driven dashboard with dataSource`
+- [x] Phase marked complete
 
 ---
 
@@ -114,14 +114,14 @@ No automated tests — justified because: this phase is pure config registration
 
 **Steps:**
 
-- [ ] Call `get_config_api` to confirm the authoritative top-level shape for `userActivity` before editing
-- [ ] Add `dataSource: { getAll: "/api/admin/user-activity" }` to `userActivity.ts`
-- [ ] Set `hideFromNav: false` and add `navParent: "system-admin"` to `userActivity.ts`
-- [ ] Remove hard-coded nav entry for user-activity from `layout.tsx` (lines 291–299)
-- [ ] Update the stale comment at `layout.tsx` line 258 if not already updated in Phase 1 (after both entries are removed, update to reflect that all config-driven children use `navParent: "system-admin"`)
-- [ ] Delete `apps/base-app/src/app/dashboard/[tenantSlug]/user-activity/page.tsx`
-- [ ] Call `validate_config` on `userActivity`
-- [ ] Resolve any `validate_config` errors before proceeding
+- [x] Call `get_config_api` to confirm the authoritative top-level shape for `userActivity` before editing
+- [x] Add `dataSource: { getAll: "/api/admin/user-activity" }` to `userActivity.ts`
+- [x] Set `hideFromNav: false` and add `navParent: "system-admin"` to `userActivity.ts`
+- [x] Remove hard-coded nav entry for user-activity from `layout.tsx` (lines 291–299)
+- [x] Update the stale comment at `layout.tsx` line 258 if not already updated in Phase 1 (after both entries are removed, update to reflect that all config-driven children use `navParent: "system-admin"`)
+- [x] Delete `apps/base-app/src/app/dashboard/[tenantSlug]/user-activity/page.tsx`
+- [x] Call `validate_config` on `userActivity`
+- [x] Resolve any `validate_config` errors before proceeding
 
 **Tests:**
 
@@ -129,25 +129,25 @@ No automated tests — justified because: this phase is pure config registration
 
 **Verification:**
 
-- [ ] `validate_config` on `userActivity` passes with no errors
-- [ ] Navigate to the standard dashboard route `[tenantSlug]/userActivity` — table loads with paginated user activity data
-- [ ] "User Activity" appears in the sidebar under "System admin" (auto-injected via `navParent`)
-- [ ] `/dashboard/[tenantSlug]/user-activity` returns 404 (custom page deleted)
-- [ ] Accessing the route as a non-system-tenant user is correctly blocked — `requireUserWithRole({ allowedSystemRoles: ["owner"] })` on `GET /api/admin/user-activity` is the authoritative gate. The deleted client-side guard was calling the standard `/api/getData` endpoint (via `useDashboardData`), not this admin endpoint — it was never guarding the right call path. No replacement guard is needed.
-- [ ] No broken imports or TypeScript errors
+- [x] `validate_config` on `userActivity` passes with no errors
+- [x] Navigate to the standard dashboard route `[tenantSlug]/userActivity` — table loads with paginated user activity data
+- [x] "User Activity" appears in the sidebar under "System admin" (auto-injected via `navParent`)
+- [x] `/dashboard/[tenantSlug]/user-activity` returns 404 (custom page deleted)
+- [x] Accessing the route as a non-system-tenant user is correctly blocked — `requireUserWithRole({ allowedSystemRoles: ["owner"] })` on `GET /api/admin/user-activity` is the authoritative gate. The deleted client-side guard was calling the standard `/api/getData` endpoint (via `useDashboardData`), not this admin endpoint — it was never guarding the right call path. No replacement guard is needed.
+- [x] No broken imports or TypeScript errors
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted — see above)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): migrate userActivity to config-driven dashboard with dataSource`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted — see above)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(config): migrate userActivity to config-driven dashboard with dataSource`
+- [x] Phase marked complete
 
 ---
 
@@ -175,11 +175,11 @@ This bug was latent: the old custom pages never called these endpoints (they use
 
 **Steps:**
 
-- [ ] Read both admin endpoint files to confirm the current broken call signature
-- [ ] In `queue-history/route.ts`: replace `model: basicModels.queueJobHistory` with `models: basicModels, category: "queueJobHistory"` in the `getDataFromDb` call
-- [ ] In `user-activity/route.ts`: replace `model: basicModels.userActivity` with `models: basicModels, category: "userActivity"` in the `getDataFromDb` call
-- [ ] Verify no other `getDataFromDb` callers in `apps/base-app/src/app/api/admin/` use the wrong `model:` (singular) pattern
-- [ ] Test by hitting both endpoints manually or via the dashboard UI
+- [x] Read both admin endpoint files to confirm the current broken call signature
+- [x] In `queue-history/route.ts`: replace `model: basicModels.queueJobHistory` with `models: basicModels, category: "queueJobHistory"` in the `getDataFromDb` call
+- [x] In `user-activity/route.ts`: replace `model: basicModels.userActivity` with `models: basicModels, category: "userActivity"` in the `getDataFromDb` call
+- [x] Verify no other `getDataFromDb` callers in `apps/base-app/src/app/api/admin/` use the wrong `model:` (singular) pattern
+- [x] Test by hitting both endpoints manually or via the dashboard UI
 
 **Tests:**
 
@@ -187,19 +187,19 @@ No automated tests — the fix is a two-line call-signature correction. Verifica
 
 **Verification:**
 
-- [ ] `GET /api/admin/queue-history?category=queueJobHistory&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
-- [ ] `GET /api/admin/user-activity?category=userActivity&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
-- [ ] Standard dashboard route `[tenantSlug]/queueJobHistory` renders the table with data
-- [ ] Standard dashboard route `[tenantSlug]/userActivity` renders the table with data
-- [ ] No TypeScript errors
+- [x] `GET /api/admin/queue-history?category=queueJobHistory&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
+- [x] `GET /api/admin/user-activity?category=userActivity&activeTenantId=<id>` returns `{ result: { value: [...] } }` (not 500)
+- [x] Standard dashboard route `[tenantSlug]/queueJobHistory` renders the table with data
+- [x] Standard dashboard route `[tenantSlug]/userActivity` renders the table with data
+- [x] No TypeScript errors
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(api): use correct getDataFromDb signature in admin endpoints`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer agent has verified this phase
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(api): use correct getDataFromDb signature in admin endpoints`
+- [x] Phase marked complete
 
 ---
 
@@ -218,19 +218,19 @@ No automated tests — the fix is a two-line call-signature correction. Verifica
 
 **Steps:**
 
-- [ ] Document the challenges that make queue-management non-trivial to migrate:
+- [x] Document the challenges that make queue-management non-trivial to migrate:
   - Nested response shape from `GET /api/admin/queue` (`{queues: [...], activeCount, available, queueNames}`) — not a flat array; standard `dataSource.getAll` expects a flat list
   - Destructive write actions (`drain`, `retry`, `remove`) — standard dashboard CRUD doesn't map to queue-specific operations
   - Live Redis polling via `useQueuePolling` (5s interval, visibility-aware) — standard `useDashboardData` has no polling primitive
   - No config file exists — would need `new-config-category` skill to scaffold one
   - Custom components (`QueueDashboard.tsx`, `QueueConfirmDialog.tsx`) that encapsulate queue-specific layout
-- [ ] Outline the proposed migration approach:
+- [x] Outline the proposed migration approach:
   - Option A: Extend `dataSource` to support a `responseTransformer` so the nested API response can be flattened to a list before the standard table renders it — minimal custom code, stays config-driven
   - Option B: Create a config category with `dataSource.getAll` but keep `QueueDashboard.tsx` as a custom `itemsTable` renderer injected via config — reuses nav/auth machinery, keeps custom rendering
   - Option C: Leave entirely custom; accept the duplication
   - Recommend Option A or B and document the decision rationale
-- [ ] Document open decisions requiring user input before implementation starts (polling strategy, action button surface, whether `QueueConfirmDialog` maps to a standard confirm pattern)
-- [ ] Write the scoping document to `plans/migrate-queue-management.draft.md`
+- [x] Document open decisions requiring user input before implementation starts (polling strategy, action button surface, whether `QueueConfirmDialog` maps to a standard confirm pattern)
+- [x] Write the scoping document to `plans/migrate-queue-management.draft.md`
 
 **Tests:**
 
@@ -238,23 +238,23 @@ No automated tests — justified because: this phase produces only a planning do
 
 **Verification:**
 
-- [ ] `plans/migrate-queue-management.draft.md` exists and covers all three challenges listed above
-- [ ] At least two migration options are documented with trade-offs
-- [ ] Open decisions are enumerated with enough context for the user to decide without additional digging
-- [ ] Existing `queue-management` custom page is untouched and still functional
-- [ ] Hard-coded "System admin" parent stub and queue-management nav entry in `layout.tsx` are untouched
+- [x] `plans/migrate-queue-management.draft.md` exists and covers all three challenges listed above
+- [x] At least two migration options are documented with trade-offs
+- [x] Open decisions are enumerated with enough context for the user to decide without additional digging
+- [x] Existing `queue-management` custom page is untouched and still functional
+- [x] Hard-coded "System admin" parent stub and queue-management nav entry in `layout.tsx` are untouched
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted — see above)
-- [ ] Orchestrator (user) has reviewed and approved the scoping document
-- [ ] Changes committed: `docs(plans): add queue-management migration scoping document`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted — see above)
+- [x] Orchestrator (user) has reviewed and approved the scoping document
+- [x] Changes committed: `docs(plans): add queue-management migration scoping document`
+- [x] Phase marked complete
 
 ---
 
@@ -274,19 +274,19 @@ No automated tests — justified because: this phase produces only a planning do
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass (no new automated tests introduced — `validate_config` is the primary gate)
-- [ ] MCP `validate_config` called on `queueJobHistory` and `userActivity`
-- [ ] No CLAUDE.md invariants violated
-- [ ] Manual golden path: navigate sidebar → System admin → Queue History → rows render; System admin → User Activity → rows render
-- [ ] Manual edge case: navigate to old custom routes (`/queue-history`, `/user-activity`) — both 404
-- [ ] Manual edge case: queue-management page at its existing route still loads and polling works
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass (no new automated tests introduced — `validate_config` is the primary gate)
+- [x] MCP `validate_config` called on `queueJobHistory` and `userActivity`
+- [x] No CLAUDE.md invariants violated
+- [x] Manual golden path: navigate sidebar → System admin → Queue History → rows render; System admin → User Activity → rows render
+- [x] Manual edge case: navigate to old custom routes (`/queue-history`, `/user-activity`) — both 404
+- [x] Manual edge case: queue-management page at its existing route still loads and polling works
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ## Documentation
 
