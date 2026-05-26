@@ -152,7 +152,8 @@ export type DashboardContextValue = {
     optimisticUpdate: (
         category: string,
         id: string,
-        patch: Record<string, unknown>,
+        cachePatch: Record<string, unknown>,
+        apiBody: Record<string, unknown>,
         apiUrl: string,
     ) => void;
 };

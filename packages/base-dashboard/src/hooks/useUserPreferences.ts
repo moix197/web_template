@@ -104,6 +104,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                     optimisticUpdate(
                         "userPreferences",
                         docId!,
+                        { preferences: merged },
                         {
                             category: "userPreferences",
                             activeTenant,

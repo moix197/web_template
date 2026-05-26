@@ -144,6 +144,7 @@ function PresetManager({
         optimisticUpdate(
             "filterPresets",
             editingPreset._id,
+            { name: presetName, isDefault: setAsDefault },
             {
                 category: "filterPresets",
                 activeTenant: activeTenant || null,

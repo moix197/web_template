@@ -97,6 +97,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "New" },
+                { name: "New" },
                 "/api/update",
             );
         });
@@ -139,6 +140,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "New" },
+                { name: "New" },
                 "/api/update",
             );
         });
@@ -177,6 +179,7 @@ describe("useOptimisticUpdate", () => {
                     "filterPresets",
                     "item1",
                     { name: "New" },
+                    { name: "New" },
                     "",
                 );
             });
@@ -213,6 +216,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "New" },
                 { name: "New" },
                 "/api/update",
             );
@@ -263,6 +267,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "New" },
                 { name: "New" },
                 "/api/update",
             );
@@ -326,6 +331,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "First" },
+                { name: "First" },
                 "/api/update",
             );
         });
@@ -340,6 +346,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "Second" },
                 { name: "Second" },
                 "/api/update",
             );
@@ -401,6 +408,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "A" },
+                { name: "A" },
                 "/api/update",
             );
         });
@@ -413,6 +421,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "B" },
+                { name: "B" },
                 "/api/update",
             );
         });
@@ -424,6 +433,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "C" },
                 { name: "C" },
                 "/api/update",
             );
@@ -466,6 +476,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "First" },
+                { name: "First" },
                 "/api/update",
             );
         });
@@ -482,6 +493,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "Second" },
                 { name: "Second" },
                 "/api/update",
             );
@@ -535,6 +547,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "New", _isPending: true },
+                { name: "New", _isPending: true },
                 "/api/update",
             );
         });
@@ -567,6 +580,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "New" },
                 { name: "New" },
                 "/api/update",
             );
@@ -604,6 +618,7 @@ describe("useOptimisticUpdate", () => {
                 "filterPresets",
                 "item1",
                 { name: "New" },
+                { name: "New" },
                 "/api/update",
             );
         });
@@ -629,6 +644,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "New" },
                 { name: "New" },
                 "/api/update",
             );
@@ -666,6 +682,7 @@ describe("useOptimisticUpdate", () => {
             result.current.optimisticUpdate(
                 "filterPresets",
                 "item1",
+                { name: "New" },
                 { name: "New" },
                 "/api/update",
             );

@@ -179,6 +179,9 @@ describe("useUserPreferences", () => {
             "userPreferences",
             "doc1",
             expect.objectContaining({
+                preferences: expect.objectContaining({ theme: "dark" }),
+            }),
+            expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
                 id: "doc1",
@@ -211,6 +214,13 @@ describe("useUserPreferences", () => {
         expect(optimisticUpdate).toHaveBeenCalledWith(
             "userPreferences",
             "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({
+                    boxes: { statsPanel: false },
+                    theme: "system",
+                    locale: "",
+                }),
+            }),
             expect.objectContaining({
                 data: {
                     preferences: expect.objectContaining({
@@ -317,6 +327,9 @@ describe("useUserPreferences", () => {
         expect(optimisticUpdate).toHaveBeenCalledWith(
             "userPreferences",
             "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({ locale: "es" }),
+            }),
             expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
