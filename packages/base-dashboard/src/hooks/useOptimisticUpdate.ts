@@ -66,6 +66,39 @@ export function useOptimisticUpdate(
     >(new Map());
     const versionCounterRefs = useRef<Map<string, number>>(new Map());
 
+    const pessimisticFallback = useCallback(
+        (
+            category: string,
+            id: string,
+            patch: Record<string, unknown>,
+            apiUrl: string,
+        ): void => {
+            postCall(apiUrl, stripTransientFields(patch))
+                .then((result: any) => {
+                    if (result?.err) {
+                        showNotification(result);
+                        return;
+                    }
+                    updateFrontData(
+                        category,
+                        id,
+                        result?.result ?? patch,
+                        false,
+                    );
+                })
+                .catch((error: unknown) => {
+                    showNotification({
+                        err: true,
+                        message:
+                            error instanceof Error
+                                ? error.message
+                                : "Update failed",
+                    });
+                });
+        },
+        [updateFrontData, showNotification],
+    );
+
     const optimisticUpdate = useCallback(
         (
             category: string,
@@ -75,46 +108,17 @@ export function useOptimisticUpdate(
         ): void => {
             const categoryConfig = config[category]?.optimisticUpdate;
 
-            // If optimistic updates not enabled for this category, fall through
-            // to a normal (pessimistic) postCall.
             if (!categoryConfig?.enabled) {
-                postCall(apiUrl, stripTransientFields(patch)).then(
-                    (result: any) => {
-                        if (result?.err) {
-                            showNotification(result);
-                            return;
-                        }
-                        updateFrontData(
-                            category,
-                            id,
-                            result?.result ?? patch,
-                            false,
-                        );
-                    },
-                );
+                pessimisticFallback(category, id, patch, apiUrl);
                 return;
             }
 
-            // Guard: item must exist in cache to apply optimistic patch
             const currentItem = getItem(category, id);
             if (currentItem == null) {
                 console.warn(
                     `[useOptimisticUpdate] Item "${id}" not found in cache for category "${category}". Falling through to pessimistic path.`,
                 );
-                postCall(apiUrl, stripTransientFields(patch)).then(
-                    (result: any) => {
-                        if (result?.err) {
-                            showNotification(result);
-                            return;
-                        }
-                        updateFrontData(
-                            category,
-                            id,
-                            result?.result ?? patch,
-                            false,
-                        );
-                    },
-                );
+                pessimisticFallback(category, id, patch, apiUrl);
                 return;
             }
 
@@ -234,7 +238,7 @@ export function useOptimisticUpdate(
 
             debounceTimerRefs.current.set(key, timer);
         },
-        [config, getItem, updateFrontData, showNotification],
+        [config, getItem, updateFrontData, showNotification, pessimisticFallback],
     );
 
     const cancelPendingTimers = useCallback((): void => {
