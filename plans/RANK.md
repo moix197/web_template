@@ -45,6 +45,7 @@
 | **DONE_add-datasource-config** | **Done (2026-05-23)** — `dataSource` config field for custom API endpoints per action; `useDataFetcher` reads `dataSource.getAll` / `dataSource.getOne` to override default routes. |
 | **DONE_add-user-preferences** | **Done (2026-05-25)** — `userPreferences` config category: user-scoped persistent document per tenant in MongoDB (theme, locale, layout states, active filter preset). Follows `filterPresets` pattern — lazy creation on first write, hidden from nav. |
 | **DONE_sync-mcp-meta-schema** | **Done (2026-05-25)** — synced `categoryConfigMetaSchema.ts` with recently added keys (`allowCreateInBulk`, `dataSource`); updated planning skills to mandate MCP meta-schema updates when config shape changes. |
+| **DONE_migrate-system-admin-to-config-driven** | **Done (2026-05-23)** — migrated `queueJobHistory` and `userActivity` from custom pages to config-driven standard dashboard UI via `dataSource.getAll`; fixed `getDataFromDb` call signature in admin endpoints; scoped `queue-management` migration in draft plan. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -90,10 +91,9 @@ Both prereqs for WCAR are done. Landing it first means every subsequent config a
 
 | # | Plan | Type | Effort | Impact | Why |
 |---|------|------|--------|--------|-----|
-| 8 | **migrate-system-admin-to-config-driven** | Internal (DX) | ~1-2 days | Low | Migrate `queueJobHistory` + `userActivity` from custom pages to config-driven standard dashboard UI using `dataSource.getAll`. Plan exists (DONE_-prefixed but status says "not started" — likely premature rename). Low priority — pages work fine as-is. |
-| 9 | **migrate-queue-management (draft)** | Internal (DX) | ~3-5 days | Low | Config-driven migration of queue-management admin page. Still in draft — needs user decisions before implementation. |
-| 10 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
-| 11 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness — only worth doing during a lull. |
+| 8 | **migrate-queue-management (draft)** | Internal (DX) | ~3-5 days | Low | Config-driven migration of queue-management admin page. Still in draft — needs user decisions before implementation. |
+| 9 | **TEST_PAYMENT_INTEGRATION (loose ends)** | Internal (testing infra) | ~1-2 days | Low-Medium | Wire the config-driven lifecycle-hook engine into the integration harness so the one SKIPPED Phase 5 test ("lifecycle hook throws mid-flow") can be written. Optional Phase 7 CI integration. Nice-to-have, not blocking. |
+| 10 | **MCP_PLAN (remaining)** | Internal (DX) | ~3-5 days | Medium | v1 shipped. Remaining: additional synthesis tools, live MongoDB (read-only), caching improvements. Improves Claude Code effectiveness — only worth doing during a lull. |
 
 ---
 
@@ -151,10 +151,9 @@ Merge order: wcar first (unblocks limits downstream), then pnpm (so CI/Docker us
 
 **Backlog**
 
-8. migrate-system-admin-to-config-driven — clean up custom admin pages.
-9. migrate-queue-management (draft) — needs user decisions.
-10. TEST_PAYMENT_INTEGRATION (loose ends).
-11. MCP_PLAN remaining (v1.5+).
+8. migrate-queue-management (draft) — needs user decisions.
+9. TEST_PAYMENT_INTEGRATION (loose ends).
+10. MCP_PLAN remaining (v1.5+).
 
 ---
 
@@ -164,13 +163,11 @@ Merge order: wcar first (unblocks limits downstream), then pnpm (so CI/Docker us
 - **BULK_IMPORT removed from Tier 3** — landed as `DONE_bulk-item-creation.md`. The config-driven `allowCreateInBulk` flag, `/api/bulkCreate` endpoint, and bulk-create page (JSON + CSV) are all shipped.
 - **migrate-npm-to-pnpm added to Tier 1 #2** — new plan. Fixes npm security vulns, eliminates phantom dependencies, enforces strict hoisting. Stub `pnpm-workspace.yaml` already exists. Best done early before more packages are added.
 - **add-i18n-support added to Tier 3 #5** — new plan. Opens non-English markets with `@moix197/i18n` package, locale toggle, and `t()` helper. Validates on `videography_projects` with Spanish.
-- **migrate-system-admin-to-config-driven added to Tier 5 #8** — plan file has `DONE_` prefix but status says "not started" (likely premature rename). Low priority.
-- **migrate-queue-management (draft) added to Tier 5 #9** — draft plan, needs user decisions before starting.
+- **migrate-system-admin-to-config-driven moved to Already Done** — all work merged into develop (commits `076200e` through `70b77b4`); plan file had `DONE_` prefix but status/checkboxes were never updated. Fixed: status flipped to "done", all checkboxes checked.
+- **migrate-queue-management (draft) added to Tier 5 #8** — draft plan, needs user decisions before starting.
 - **Sprint A reshaped** — was wcar + bulk-import (2-way). Now wcar + pnpm migration (2-way). Bulk import is done, pnpm replaces it as the parallel worktree candidate.
 - **Sprint D added** — i18n support. Independent of limits, can run in parallel with Sprint C.
 - **Parallel Worktree Safety Matrix updated** — removed bulk-import column (done), added pnpm and i18n columns. pnpm is ✅ with everything (pure tooling). i18n is ✅ with everything except ⚠️ with lint-cleanup (overlapping component files).
-- **Note on `DONE_migrate-system-admin-to-config-driven.md`** — filename has `DONE_` prefix but internal status says "not started". This appears to be a premature rename or an abandoned plan. Flagged in Tier 5 for user review.
-
 ## Changes in this update (2026-05-23)
 
 - **5 plans marked DONE** — `observability-foundation`, `observability-completion`, `rate-limit-package`, `global-rate-limit-defaults`, and `system-owner-admin-routes` all had their work fully shipped but were missing the `DONE_` prefix and/or status update. All five renamed and moved to Already Done. `rate-limit-package` had all 9 phase checkboxes ticked + branch merged but status still said "not started". `system-owner-admin-routes` had both phases fully verified (including orchestrator manual sign-off) but status still said "not started".
