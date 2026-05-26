@@ -46,6 +46,8 @@
 | **DONE_add-user-preferences** | **Done (2026-05-25)** — `userPreferences` config category: user-scoped persistent document per tenant in MongoDB (theme, locale, layout states, active filter preset). Follows `filterPresets` pattern — lazy creation on first write, hidden from nav. |
 | **DONE_sync-mcp-meta-schema** | **Done (2026-05-25)** — synced `categoryConfigMetaSchema.ts` with recently added keys (`allowCreateInBulk`, `dataSource`); updated planning skills to mandate MCP meta-schema updates when config shape changes. |
 | **DONE_migrate-system-admin-to-config-driven** | **Done (2026-05-23)** — migrated `queueJobHistory` and `userActivity` from custom pages to config-driven standard dashboard UI via `dataSource.getAll`; fixed `getDataFromDb` call signature in admin endpoints; scoped `queue-management` migration in draft plan. |
+| **DONE_config-driven-optimistic-updates** | **All 7 phases done (2026-05-26)** — config-driven `optimisticUpdate` key (`{ enabled, retryOnError, debounceMs }`) in `CategoryConfig`; new `useOptimisticUpdate` hook in `@moix197/dashboard` with debounce, version-counter stale-response discard, `_isPending` visual indicator, rollback-on-error with retry toast; meta-schema updated; `filterPresets` and `userPreferences` opted in; 11 integration test scenarios + 7 pure-utility tests (all 1838 monorepo tests pass). |
+| **DONE_fix-optimistic-update-render-loop** | **All 3 phases done (2026-05-26)** — fixed infinite re-render loop ("Maximum update depth exceeded") caused by unstable React identities in the optimistic-updates feature branch. Ref-stabilized `useOptimisticUpdate` callbacks (empty deps), memoized `preferences` in `useUserPreferences` with JSON-hash guard, extracted specific `ctx` fields into refs for `updatePreference`, narrowed `cacheVersion` scope in `useDashboardData` to filtered-cache consumers only. Dashboard loads cleanly, all 1838 tests pass. |
 | roadmap.md | Strategic doc (not actionable) |
 
 ## Partially Done
@@ -156,6 +158,10 @@ Merge order: wcar first (unblocks limits downstream), then pnpm (so CI/Docker us
 10. MCP_PLAN remaining (v1.5+).
 
 ---
+
+## Changes in this update (2026-05-26, later)
+
+- **2 plans marked DONE** — `config-driven-optimistic-updates` and `fix-optimistic-update-render-loop` both completed and renamed with `DONE_` prefix, moved to Already Done. The optimistic-updates feature is fully shipped: config-driven `optimisticUpdate` flag, `useOptimisticUpdate` hook with debounce/version-counter/rollback, `_isPending` visual indicator, `filterPresets` and `userPreferences` opted in. The render-loop fix stabilized the React identity cascade that caused "Maximum update depth exceeded" on page load.
 
 ## Changes in this update (2026-05-26)
 
