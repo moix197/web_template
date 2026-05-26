@@ -3,7 +3,6 @@ import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
 import { ArrayList } from "../lists/ArrayList";
-import { useLocale, t } from "@moix197/i18n";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 
 interface GeneralTabProps {
@@ -43,8 +42,6 @@ function GeneralTab({
     sourceConfig,
     isCollapsible = true,
 }: GeneralTabProps) {
-    const { locale } = useLocale();
-
     return (
         <div className="flex flex-wrap">
             {activationToggle && (
@@ -84,7 +81,7 @@ function GeneralTab({
                         pageKey={`${parentCategory}_${category}`}
                         title={`${
                             config
-                                ? t(config[category]?.data?.singularName, locale)
+                                ? config[category]?.data?.singularName
                                 : category
                         } data`}
                     >

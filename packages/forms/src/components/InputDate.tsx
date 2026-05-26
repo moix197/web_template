@@ -7,7 +7,6 @@ import {
     useAutoSave,
 } from "@moix197/base-ui";
 import { setNestedValue } from "@moix197/helpers";
-import { useLocale, t } from "@moix197/i18n";
 import InputTime from "./InputTime";
 
 interface InputDateProps {
@@ -46,7 +45,6 @@ function InputDate({
     getCalculatedFieldValue,
     includeTime = false,
 }: InputDateProps) {
-    const { locale } = useLocale();
     const [selectedDate, setSelectedDate] = useState<Date | null>();
 
     // Auto-save hook with date formatting
@@ -145,7 +143,7 @@ function InputDate({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{t(label, locale)}</FormLabel>
+                    <FormLabel>{label}</FormLabel>
                 </div>
             )}
             <div className="flex gap-2">
@@ -162,7 +160,7 @@ function InputDate({
                         <DatePicker
                             value={selectedDate}
                             onChange={handleDateChange}
-                            placeholder={t(placeholder, locale)}
+                            placeholder={placeholder}
                             disabled={disable}
                             minDate={minDate}
                             maxDate={maxDate}
