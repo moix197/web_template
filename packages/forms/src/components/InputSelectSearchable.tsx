@@ -142,7 +142,7 @@ function InputSelectSearchable({
     // Transform options to Combobox format
     const comboboxOptions: ComboboxOption[] = filteredOptions.map((option) => ({
         value: String(option[keyToUseAsValue] || option.value),
-        label: translateString(getNestedValue(option, keyToDisplay) || "", locale),
+        label: getNestedValue(option, keyToDisplay) || "",
         _original: option, // Store original for extra value extraction
     }));
 
