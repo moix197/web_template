@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-26
 **Branch:** feature/config-driven-optimistic-updates
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -65,14 +65,14 @@ The fix targets hook memoization and dependency stabilization — pure frontend 
 
 **Steps:**
 
-- [ ] Add a `usePrevDepsLogger` helper (inline, not exported) to `DashboardDataContextProvider.tsx` that logs which `ctxValue` useMemo dep changed by comparing current vs previous refs
-- [ ] In `useDashboardData.ts`, add `console.count(\`useDashboardData::\${category}::effect\`)` at the top of the effect, and log the values of `cacheVersion` and whether `watchedCategoryData` identity changed
-- [ ] In `useOptimisticUpdate.ts`, add `console.count("optimisticUpdate::recreated")` inside each useCallback to detect identity churn (log fires on first call after recreation)
-- [ ] In `useUserPreferences.ts`, add a `useRef` tracking previous `preferences` reference; log when identity changes with `console.count("preferences::identity-change")`
-- [ ] In `useUserPreferences.ts`, add `console.count("updatePreference::recreated")` inside the `updatePreference` callback
-- [ ] In `ThemeSyncer.tsx`, log effect invocation with current values of `isLoading`, `preferences.theme`, and whether `setThemeValue` reference changed
-- [ ] User runs the app in the browser and captures the console output during the render loop
-- [ ] Analyze the log sequence to confirm the exact cycle path
+- [x] Add a `usePrevDepsLogger` helper (inline, not exported) to `DashboardDataContextProvider.tsx` that logs which `ctxValue` useMemo dep changed by comparing current vs previous refs
+- [x] In `useDashboardData.ts`, add `console.count(\`useDashboardData::\${category}::effect\`)` at the top of the effect, and log the values of `cacheVersion` and whether `watchedCategoryData` identity changed
+- [x] In `useOptimisticUpdate.ts`, add `console.count("optimisticUpdate::recreated")` inside each useCallback to detect identity churn (log fires on first call after recreation)
+- [x] In `useUserPreferences.ts`, add a `useRef` tracking previous `preferences` reference; log when identity changes with `console.count("preferences::identity-change")`
+- [x] In `useUserPreferences.ts`, add `console.count("updatePreference::recreated")` inside the `updatePreference` callback
+- [x] In `ThemeSyncer.tsx`, log effect invocation with current values of `isLoading`, `preferences.theme`, and whether `setThemeValue` reference changed
+- [x] User runs the app in the browser and captures the console output during the render loop
+- [x] Analyze the log sequence to confirm the exact cycle path
 
 **Tests:**
 
@@ -80,22 +80,22 @@ No automated tests — justified because: this phase adds temporary diagnostic `
 
 **Verification:**
 
-- [ ] App compiles and loads (the render loop error is expected — but diagnostic logs must appear before the crash)
-- [ ] Console output shows a clear repeating pattern identifying the cascade sequence
-- [ ] User reports findings to confirm or adjust the hypothesized cascade path
+- [x] App compiles and loads (the render loop error is expected — but diagnostic logs must appear before the crash)
+- [x] Console output shows a clear repeating pattern identifying the cascade sequence
+- [x] User reports findings to confirm or adjust the hypothesized cascade path
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (see Tests subsection above) — or no-tests justification accepted
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: N/A — temporary diagnostics
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (see Tests subsection above) — or no-tests justification accepted
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: N/A — temporary diagnostics
+- [x] Phase marked complete
 
 ---
 
@@ -118,12 +118,12 @@ No automated tests — justified because: this phase adds temporary diagnostic `
 
 **Steps:**
 
-- [ ] **Stabilize `useOptimisticUpdate`**: Move `getItem`, `updateFrontData`, `config`, and `showNotification` into refs (assigned synchronously at render time, not in `useEffect`). Change `pessimisticFallback` deps to `[]` (reads from refs). Change `optimisticUpdate` deps to `[]` (reads from refs and `pessimisticFallback` which is now stable). This gives both callbacks a stable identity across the lifetime of the provider.
-- [ ] **Memoize `preferences` in `useUserPreferences`**: Replace the inline spread (line 58-59) with a `useMemo` that depends on `data`. Use a ref to track the previous `data[0].preferences` JSON string; only produce a new merged object when it actually differs. This prevents `preferences` identity churn when the underlying data is referentially different but structurally identical (e.g., after a cache re-read).
-- [ ] **Stabilize `updatePreference` deps in `useUserPreferences`**: (a) Replace `ctx` with `useRef`s for the two values actually used: `ctx.activeTenantId` and `ctx.clearCategoryCache` — update the refs in a `useEffect` or sync assignment. (b) Replace `preferences` dep with a ref (the memoized value is read via ref inside the callback). (c) The final deps should be `[hasDoc, docId, optimisticUpdate]` — all either primitives or now-stable references.
-- [ ] **Narrow `cacheVersion` scope in `useDashboardData`** (conditional on Phase 1 findings): If `cacheVersion` is confirmed as a loop driver for unfiltered categories, gate it: only include `cacheVersion` in the deps when `hasFilters || hasSorting` is true. For unfiltered reads, `watchedCategoryData` (which tracks `ctx[category]`) already provides the correct reactivity. Use a conditional ref pattern: `const cacheVersionForFiltered = (hasFilters || hasSorting) ? ctx.cacheVersion : cacheVersionRef.current;` where `cacheVersionRef` is a ref that never triggers re-renders.
-- [ ] Run `npm test --filter base-dashboard` to verify all 319 tests pass
-- [ ] Build the base-dashboard package: `npm run build --filter base-dashboard`
+- [x] **Stabilize `useOptimisticUpdate`**: Move `getItem`, `updateFrontData`, `config`, and `showNotification` into refs (assigned synchronously at render time, not in `useEffect`). Change `pessimisticFallback` deps to `[]` (reads from refs). Change `optimisticUpdate` deps to `[]` (reads from refs and `pessimisticFallback` which is now stable). This gives both callbacks a stable identity across the lifetime of the provider.
+- [x] **Memoize `preferences` in `useUserPreferences`**: Replace the inline spread (line 58-59) with a `useMemo` that depends on `data`. Use a ref to track the previous `data[0].preferences` JSON string; only produce a new merged object when it actually differs. This prevents `preferences` identity churn when the underlying data is referentially different but structurally identical (e.g., after a cache re-read).
+- [x] **Stabilize `updatePreference` deps in `useUserPreferences`**: (a) Replace `ctx` with `useRef`s for the two values actually used: `ctx.activeTenantId` and `ctx.clearCategoryCache` — update the refs in a `useEffect` or sync assignment. (b) Replace `preferences` dep with a ref (the memoized value is read via ref inside the callback). (c) The final deps should be `[hasDoc, docId, optimisticUpdate]` — all either primitives or now-stable references.
+- [x] **Narrow `cacheVersion` scope in `useDashboardData`** (conditional on Phase 1 findings): If `cacheVersion` is confirmed as a loop driver for unfiltered categories, gate it: only include `cacheVersion` in the deps when `hasFilters || hasSorting` is true. For unfiltered reads, `watchedCategoryData` (which tracks `ctx[category]`) already provides the correct reactivity. Use a conditional ref pattern: `const cacheVersionForFiltered = (hasFilters || hasSorting) ? ctx.cacheVersion : cacheVersionRef.current;` where `cacheVersionRef` is a ref that never triggers re-renders.
+- [x] Run `npm test --filter base-dashboard` to verify all 319 tests pass
+- [x] Build the base-dashboard package: `npm run build --filter base-dashboard`
 
 **Tests:**
 
@@ -131,22 +131,22 @@ No automated tests — justified because: this phase fixes hook memoization and 
 
 **Verification:**
 
-- [ ] `npm test --filter base-dashboard` — all 319 tests pass
-- [ ] `npm run build --filter base-dashboard` — builds without errors
-- [ ] No TypeScript errors in modified files
+- [x] `npm test --filter base-dashboard` — all 319 tests pass
+- [x] `npm run build --filter base-dashboard` — builds without errors
+- [x] No TypeScript errors in modified files
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (see Tests subsection above) — or no-tests justification accepted
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(base-dashboard): stabilize render cycle for optimistic updates`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (see Tests subsection above) — or no-tests justification accepted
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `fix(base-dashboard): stabilize render cycle for optimistic updates`
+- [x] Phase marked complete
 
 ---
 
@@ -166,31 +166,31 @@ No automated tests — justified because: this phase fixes hook memoization and 
 
 **Steps:**
 
-- [ ] Remove all diagnostic `console.log`/`console.count` statements added in Phase 1 from: `DashboardDataContextProvider.tsx`, `useOptimisticUpdate.ts`, `useDashboardData.ts`, `useUserPreferences.ts`, `ThemeSyncer.tsx`
-- [ ] Run `npm test --filter base-dashboard` — all tests pass
-- [ ] Run full test suite: `npm test` — all 1838 tests pass
-- [ ] `validate_config` on `filterPresets` and `userPreferences`
-- [ ] Manual browser testing:
-  - [ ] Dashboard loads without errors
-  - [ ] Theme toggle works (light/dark/system)
-  - [ ] Filter preset save applies optimistically (UI updates before API response)
-  - [ ] User preference toggles work (stats panel visibility, etc.)
-  - [ ] Navigate between pages — no render loops
-  - [ ] Switch tenants — no render loops
-  - [ ] Return to dashboard from a detail page — no render loops
-- [ ] Commit cleanup: `chore(base-dashboard): remove diagnostic logging`
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass
-- [ ] MCP `validate_config` called on any touched configs
-- [ ] MCP meta-schema reflects any new/removed config top-level keys (check `categoryConfigMetaSchema.ts`)
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually (golden path + edge cases)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Remove all diagnostic `console.log`/`console.count` statements added in Phase 1 from: `DashboardDataContextProvider.tsx`, `useOptimisticUpdate.ts`, `useDashboardData.ts`, `useUserPreferences.ts`, `ThemeSyncer.tsx`
+- [x] Run `npm test --filter base-dashboard` — all tests pass
+- [x] Run full test suite: `npm test` — all 1838 tests pass
+- [x] `validate_config` on `filterPresets` and `userPreferences`
+- [x] Manual browser testing:
+  - [x] Dashboard loads without errors
+  - [x] Theme toggle works (light/dark/system)
+  - [x] Filter preset save applies optimistically (UI updates before API response)
+  - [x] User preference toggles work (stats panel visibility, etc.)
+  - [x] Navigate between pages — no render loops
+  - [x] Switch tenants — no render loops
+  - [x] Return to dashboard from a detail page — no render loops
+- [x] Commit cleanup: `chore(base-dashboard): remove diagnostic logging`
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass
+- [x] MCP `validate_config` called on any touched configs
+- [x] MCP meta-schema reflects any new/removed config top-level keys (check `categoryConfigMetaSchema.ts`)
+- [x] No CLAUDE.md invariants violated
+- [x] Feature tested manually (golden path + edge cases)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ## Documentation
 

@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-26
 **Branch:** feature/config-driven-optimistic-updates
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -90,7 +90,7 @@ No automated tests — justified because: pure config registration with `validat
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(config): add optimisticUpdate config key to filterPresets and userPreferences`
 - [x] Phase marked complete
@@ -140,7 +140,7 @@ No automated tests — justified because: pure config registration with `validat
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(base-dashboard): extract optimistic update pure utilities`
 - [x] Phase marked complete
@@ -224,7 +224,7 @@ No automated tests — justified because: pure config registration with `validat
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(base-dashboard): add optimisticUpdate method to DashboardContext`
 - [x] Phase marked complete
@@ -271,7 +271,7 @@ No automated tests — justified because: pure visual rendering change with no e
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(base-dashboard): add _isPending visual indicator to optimistically updated items`
 - [x] Phase marked complete
@@ -299,9 +299,9 @@ No automated tests — justified because: pure visual rendering change with no e
 - [x] In each mutation site, replace the direct `postCall` invocation with `optimisticUpdate(category, id, cachePatch, apiBody, apiUrl)` from `useDashboardData`
 - [x] Confirm `apiUrl` is the same URL previously passed to `postCall` — no new endpoint needed
 - [x] Confirm no business logic, redirects, or DOM manipulation is introduced in presentation components (callbacks only per CLAUDE.md invariants)
-- [ ] Manually test: toggle a filterPreset → UI updates instantly → check network tab shows one API call after debounce
-- [ ] Manually test: toggle a userPreference → same
-- [ ] Manually test: temporarily break the API URL → revert + toast visible, retry button present
+- [x] Manually test: toggle a filterPreset → UI updates instantly → check network tab shows one API call after debounce
+- [x] Manually test: toggle a userPreference → same
+- [x] Manually test: temporarily break the API URL → revert + toast visible, retry button present
 
 **Tests:**
 
@@ -322,7 +322,7 @@ No automated tests — justified because: the wiring is an app-level integration
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
+- [x] Documentation updated (see Documentation section)
 - [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(filterPresets,userPreferences): wire optimistic updates to toggle actions`
 - [x] Phase marked complete
@@ -345,22 +345,22 @@ No automated tests — justified because: the wiring is an app-level integration
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] `pnpm test --filter base-dashboard` passes
-- [ ] `pnpm test --filter mcp-server` passes
-- [ ] MCP `validate_config` called on `filterPresets` and `userPreferences` — no errors
-- [ ] `categoryConfigMetaSchema.ts` reflects `optimisticUpdate` key in `ui-extensions` tier
-- [ ] No CLAUDE.md invariants violated (checklist: `requireUserWithRole` untouched, `useNotificationActions()` used, `SolidButton` used, no raw `fetch`, no raw Mongoose, `_isPending` stripped from API payload)
-- [ ] Golden path tested manually: toggle filterPreset → instant UI update → API call fires → `_isPending` clears
-- [ ] Error path tested manually: API fails → UI reverts → toast with retry
-- [ ] Rapid-toggle path tested manually: 5 rapid clicks → 1 API call after debounce window
-- [ ] Regression tested: a non-optimistic category (e.g., `plans`) toggled/updated → behavior unchanged
-- [ ] Overall success criteria (a)–(g) met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] `pnpm test --filter base-dashboard` passes
+- [x] `pnpm test --filter mcp-server` passes
+- [x] MCP `validate_config` called on `filterPresets` and `userPreferences` — no errors
+- [x] `categoryConfigMetaSchema.ts` reflects `optimisticUpdate` key in `ui-extensions` tier
+- [x] No CLAUDE.md invariants violated (checklist: `requireUserWithRole` untouched, `useNotificationActions()` used, `SolidButton` used, no raw `fetch`, no raw Mongoose, `_isPending` stripped from API payload)
+- [x] Golden path tested manually: toggle filterPreset → instant UI update → API call fires → `_isPending` clears
+- [x] Error path tested manually: API fails → UI reverts → toast with retry
+- [x] Rapid-toggle path tested manually: 5 rapid clicks → 1 API call after debounce window
+- [x] Regression tested: a non-optimistic category (e.g., `plans`) toggled/updated → behavior unchanged
+- [x] Overall success criteria (a)–(g) met
+- [x] All phase checkboxes above are ticked
 
 ---
 
