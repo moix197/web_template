@@ -9,8 +9,6 @@ import { HiMenu } from "@react-icons/all-files/hi/HiMenu";
 import { HiX } from "@react-icons/all-files/hi/HiX";
 import { useSidebar } from "../ui/sidebar";
 
-const SUPPORTED_LOCALES = ["en", "es"] as const;
-
 interface TopBarProps {
     userTenantId?: string;
     activeTenantId?: string;
@@ -26,10 +24,9 @@ interface TopBarProps {
     };
     onUserSettingsClick?: () => void;
     onLogout?: () => void;
-    /** Currently active locale code (e.g. "en", "es"). Renders LanguageToggle when provided alongside onLocaleChange. */
     locale?: string;
-    /** Callback invoked when the user selects a different locale. No context import — purely prop-driven. */
     onLocaleChange?: (locale: string) => void;
+    availableLocales?: string[];
 }
 
 export function TopBar({
@@ -45,6 +42,7 @@ export function TopBar({
     onLogout,
     locale,
     onLocaleChange,
+    availableLocales = ["en", "es"],
 }: TopBarProps) {
     const { openMobile, toggleSidebar } = useSidebar();
 
@@ -68,7 +66,7 @@ export function TopBar({
                 {/* Language Toggle — only rendered when caller provides both locale and onLocaleChange */}
                 {locale !== undefined && onLocaleChange && (
                     <div className="hidden md:flex items-center gap-1" role="group" aria-label="Language selection">
-                        {SUPPORTED_LOCALES.map((code) => (
+                        {availableLocales.map((code) => (
                             <SolidButton
                                 key={code}
                                 onClick={() => onLocaleChange(code)}
@@ -77,7 +75,7 @@ export function TopBar({
                                         ? "bg-third-dark text-white"
                                         : "opacity-60 hover:opacity-100"
                                 }`}
-                                aria-label={`Switch to ${code === "en" ? "English" : "Spanish"}`}
+                                aria-label={`Switch to ${code.toUpperCase()}`}
                                 aria-pressed={locale === code}
                             >
                                 {code.toUpperCase()}
