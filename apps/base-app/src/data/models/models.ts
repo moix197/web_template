@@ -42,6 +42,7 @@ import WebhookEventModel from "./WebhookEvent.model";
 import QueueJobHistory from "./QueueJobHistory.model";
 import UserActivity from "./UserActivity.model";
 import UserPreferences from "./UserPreferences.model";
+import PwaLoginSessionModel from "./PwaLoginSession.model";
 //import Usage from "./Usage";
 
 const basicModels = {
@@ -89,6 +90,7 @@ const basicModels = {
     queueJobHistory: QueueJobHistory,
     userActivity: UserActivity,
     userPreferences: UserPreferences,
+    pwaLoginSessions: PwaLoginSessionModel,
     //usage: Usage,
 };
 
