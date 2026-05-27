@@ -9,9 +9,13 @@
  */
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { UserFacingError } from "@moix197/next-server";
+import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
 
-const ALLOWED_PROVIDERS = ["google", "gmail"] as const;
+export const ALLOWED_PROVIDERS = ["google", "gmail"] as const;
 type AllowedProvider = (typeof ALLOWED_PROVIDERS)[number];
+
+const STATUS_PENDING: RequestStatus = RequestStatusValues[0];   // "pending"
+const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1];  // "accepted"
 
 /** TTL for a bridge session: 300 seconds (5 minutes). */
 const SESSION_TTL_MS = 300_000;
@@ -62,9 +66,8 @@ export async function createBridgeSession(
         data: {
             loginSessionId,
             provider,
-            status: "pending",
+            status: STATUS_PENDING,
             expiresAt,
-            createdAt: new Date(),
         },
         models,
     });
@@ -80,7 +83,7 @@ export async function createBridgeSession(
 export async function getBridgeSession(
     loginSessionId: string,
     models: Models,
-    db: DbFunctions = { addItemToDb, getDataFromDb, updateItemFromDb },
+    db: Pick<DbFunctions, "getDataFromDb"> = { getDataFromDb },
 ) {
     const results = await db.getDataFromDb({
         category: "pwaLoginSessions",
@@ -115,14 +118,14 @@ export async function completeBridgeSession(
     const existing = await getBridgeSession(loginSessionId, models, db);
 
     // Idempotent: already completed — nothing to do
-    if (!existing || existing.status === "accepted") {
+    if (!existing || existing.status === STATUS_ACCEPTED) {
         return existing;
     }
 
     const updated = await db.updateItemFromDb({
         id: existing._id,
         category: "pwaLoginSessions",
-        data: { status: "accepted", sessionToken },
+        data: { status: STATUS_ACCEPTED, sessionToken },
         models,
     });
 

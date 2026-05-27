@@ -20,7 +20,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
+import { connectToDatabase, getDataFromDb } from "@moix197/db/server";
 import { getBridgeSession } from "@/lib/pwaBridgeSession";
 import { NextResponse } from "next/server";
 
@@ -34,18 +34,21 @@ async function handlePoll(req: Request) {
 
     await connectToDatabase();
 
-    const doc = await getBridgeSession(loginSessionId, basicModels, {
-        addItemToDb,
-        getDataFromDb,
-        updateItemFromDb,
-    });
+    const doc = await getBridgeSession(loginSessionId, basicModels, { getDataFromDb });
+
+    const noStore = { "Cache-Control": "no-store" };
 
     if (!doc) {
-        throw new UserFacingError("Session not found or expired", 404);
+        return NextResponse.json(
+            { err: true, message: "Session not found or expired" },
+            { status: 404, headers: noStore },
+        );
     }
 
     // Return only the status — never expose sessionToken to the polling client.
-    return { status: doc.status };
+    // Cache-Control: no-store prevents CDN/proxy layers from caching a "pending"
+    // response and incorrectly serving it to a later poll that should see "accepted".
+    return NextResponse.json({ status: doc.status }, { headers: noStore });
 }
 
 export const GET = apiHandler({ GET: handlePoll });

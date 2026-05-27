@@ -54,11 +54,6 @@ const PwaLoginSessionSchema = new Schema<PwaLoginSessionDoc>(
             type: Date,
             required: true,
         },
-        createdAt: {
-            type: Date,
-            required: true,
-            default: Date.now,
-        },
     },
     { timestamps: true },
 );
