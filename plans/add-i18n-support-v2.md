@@ -218,11 +218,11 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 **Steps:**
 
-- [ ] Read `videography_projects.ts` to enumerate all `itemsTable.values` arrays (main table + embedded sections: shoot_sessions, tasks, applied_plans, applied_addons, applied_expenses, applied_deliverables, memberships)
-- [ ] For each entry, add `label: { en: "<current key text>", es: "<Spanish translation>" }` — keep `key` unchanged
-- [ ] Fix the filter label fallback order in `page.tsx` (~line 219): `field.label || field.key || field.value`
-- [ ] Call `mcp__timioo__validate_config` on `videography_projects` — resolve any errors
-- [ ] Verify no TypeScript errors: `npx tsc --noEmit --project apps/base-app/tsconfig.json`
+- [x] Read `videography_projects.ts` to enumerate all `itemsTable.values` arrays (main table + embedded sections: shoot_sessions, tasks, applied_plans, applied_addons, applied_expenses, applied_deliverables, memberships)
+- [x] For each entry, add `label: { en: "<current key text>", es: "<Spanish translation>" }` — keep `key` unchanged
+- [x] Fix the filter label fallback order in `page.tsx` (~line 219): `field.label || field.key || field.value`
+- [x] Call `mcp__timioo__validate_config` on `videography_projects` — resolve any errors
+- [x] Verify no TypeScript errors: `npx tsc --noEmit --project apps/base-app/tsconfig.json`
 
 **Tests:**
 
@@ -230,8 +230,8 @@ No new test files — this is a config-only change. The existing `validate_confi
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` returns no errors for `videography_projects`
-- [ ] `npm run build --filter base-app` succeeds with no new TypeScript errors
+- [x] `mcp__timioo__validate_config` returns no errors for `videography_projects`
+- [x] `npm run build --filter base-app` succeeds with no new TypeScript errors
 - [ ] Category page table: toggle to ES — column headers show Spanish translations
 - [ ] Detail page embedded tables (shoot sessions, tasks, etc.): toggle to ES — column headers show Spanish translations
 - [ ] Toggle back to EN — all column headers show English
@@ -241,10 +241,10 @@ No new test files — this is a config-only change. The existing `validate_confi
 **Phase review:**
 
 - [ ] All Steps and Verification checkboxes above ticked
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Tests passing, documentation updated if needed
+- [x] Code-reviewer agent has verified this phase
+- [x] Tests passing, documentation updated if needed
 - [ ] Orchestrator (user) has verified and approved
-- [ ] Changes committed: `feat(i18n): add translated label field to videography_projects table columns`
+- [x] Changes committed: `feat(i18n): add translated label field to videography_projects table columns`
 - [ ] Phase marked complete
 
 ---
