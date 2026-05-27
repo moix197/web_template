@@ -74,7 +74,11 @@ function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, cate
   const field = formFields.find((f: any) => f.name === fieldPath);
   if (!field?.options) return rawValue;
   const option = field.options.find((o: any) => o.value === rawValue);
-  return option?.name ?? rawValue;
+  if (!option) return rawValue;
+  const name = option.name;
+  if (typeof name === "string") return name;
+  if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
+  return rawValue;
 }
 
 const dotColorMap: Record<string, string> = {
