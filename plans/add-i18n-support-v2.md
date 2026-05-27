@@ -52,6 +52,8 @@ String resolution happens inside `DashboardContext`, which is the central data h
 
 ### Phase 3: Build `resolveConfigLocales` + wire into DashboardContext
 
+**Status: DONE**
+
 **Risk:** medium
 **Mode:** afk
 **Type:** typescript
@@ -114,23 +116,23 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 **Verification:**
 
 - [x] `npm test --filter @moix197/i18n` passes (all resolver tests green)
-- [ ] `npm run build --filter base-app` succeeds with no TypeScript errors
-- [ ] Switch locale to ES in TopBar — all existing pages render identically to EN (no visible change, no broken strings, no "Objects are not valid" errors)
-- [ ] Switch locale back to EN — confirm no regressions
-- [ ] **Observable vertical-slice test (required before marking phase done):** temporarily change one field label in any config to `{ en: "Test Label", es: "Etiqueta de Prueba" }`, run the app, toggle to ES — confirm "Etiqueta de Prueba" appears in the UI, toggle back to EN — confirm "Test Label" reappears. Revert the temporary change before committing. This is the observable proof that resolution fires on locale change even though no config is fully translated yet.
+- [x] `npm run build --filter base-app` succeeds with no TypeScript errors
+- [x] Switch locale to ES in TopBar — all existing pages render identically to EN (no visible change, no broken strings, no "Objects are not valid" errors)
+- [x] Switch locale back to EN — confirm no regressions
+- [x] **Observable vertical-slice test (required before marking phase done):** temporarily change one field label in any config to `{ en: "Test Label", es: "Etiqueta de Prueba" }`, run the app, toggle to ES — confirm "Etiqueta de Prueba" appears in the UI, toggle back to EN — confirm "Test Label" reappears. Revert the temporary change before committing. This is the observable proof that resolution fires on locale change even though no config is fully translated yet.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/i18n/README.md` — `resolveConfigLocales` and `isLocaleObject` API section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): add resolveConfigLocales deep-walker + wire into DashboardContext enrichment`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
