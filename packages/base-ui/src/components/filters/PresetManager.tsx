@@ -57,7 +57,7 @@ function PresetManager({
     const { showNotification } = useNotificationActions();
 
     // Load presets for this category (filtered by userTenantId and category)
-    useDashboardData("filterPresets", setPresets, false, null, {
+    const { optimisticUpdate } = useDashboardData("filterPresets", setPresets, false, null, {
         userTenantId,
         category,
     });
@@ -129,7 +129,7 @@ function PresetManager({
         }
     };
 
-    const handleEditPreset = async () => {
+    const handleEditPreset = () => {
         if (!editingPreset || !presetName.trim()) {
             showNotification({
                 err: true,
@@ -138,36 +138,29 @@ function PresetManager({
             return;
         }
 
-        setIsSaving(true);
-
-        try {
-            const result = await postCall("/api/update", {
+        // Optimistically apply the patch to the cache and debounce the API call.
+        // On error, useOptimisticUpdate reverts the cache and fires an error toast
+        // with a retry button (retryOnError is enabled in filterPresets config).
+        optimisticUpdate(
+            "filterPresets",
+            editingPreset._id,
+            { name: presetName, isDefault: setAsDefault },
+            {
                 category: "filterPresets",
                 activeTenant: activeTenant || null,
-                itemId: editingPreset._id,
+                id: editingPreset._id,
                 data: {
                     name: presetName,
                     isDefault: setAsDefault,
                 },
-            });
+            },
+            "/api/update",
+        );
 
-            showNotification(result);
-
-            if (!result.err) {
-                setShowEditModal(false);
-                setEditingPreset(null);
-                setPresetName("");
-                setSetAsDefault(false);
-            }
-        } catch (error) {
-            console.error("Error updating preset:", error);
-            showNotification({
-                err: true,
-                message: "Failed to update preset",
-            });
-        } finally {
-            setIsSaving(false);
-        }
+        setShowEditModal(false);
+        setEditingPreset(null);
+        setPresetName("");
+        setSetAsDefault(false);
     };
 
     const handleDeletePreset = async (presetId: string) => {

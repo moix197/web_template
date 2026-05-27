@@ -23,6 +23,8 @@ export function useDashboardData(
         );
     }
 
+    const { optimisticUpdate } = ctx;
+
     const reqIdRef = useRef(0);
     const lastCategoryRef = useRef<string>("");
 
@@ -145,4 +147,6 @@ export function useDashboardData(
         watchedCategoryData, // Stable reference - always present, only changes when needed
         ctx.cacheVersion, // Watch for filtered cache invalidations
     ]);
+
+    return { optimisticUpdate };
 }
