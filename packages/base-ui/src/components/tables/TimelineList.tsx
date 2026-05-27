@@ -224,7 +224,9 @@ const TimelineList = ({
           size="xs"
           status={String(getNestedValue(item, field.value) || "")}
           prefix={prefix}
-        />
+        >
+          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+        </StatusBadge>
       );
     }
     if (field.type === "date") {
