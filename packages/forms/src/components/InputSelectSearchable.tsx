@@ -1,6 +1,7 @@
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import {
     LoadingCont,
     SolidButton,
@@ -48,7 +49,7 @@ function InputSelectSearchable({
     setValue,
     name,
     label = "",
-    placeholder = "Select an option...",
+    placeholder,
     children = null,
     disable = false,
     multiValue = null,
@@ -74,6 +75,8 @@ function InputSelectSearchable({
     const [filteredOptions, setFilteredOptions] = useState<any[]>([]);
     const [selectedOption, setSelectedOption] = useState<any>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const { locale } = useLocale();
+    const resolvedPlaceholder = placeholder ?? (uiStrings.selectAnOption[locale] ?? uiStrings.selectAnOption.en);
 
     // Store label value in ref for customDataBuilder
     const labelValueRef = useRef<any>(null);
@@ -235,9 +238,9 @@ function InputSelectSearchable({
                         value={value}
                         onValueChange={handleOptionSelect}
                         options={comboboxOptions}
-                        placeholder={placeholder}
-                        searchPlaceholder="Search options..."
-                        emptyMessage="No options found"
+                        placeholder={resolvedPlaceholder}
+                        searchPlaceholder={uiStrings.searchOptions[locale] ?? uiStrings.searchOptions.en}
+                        emptyMessage={uiStrings.noOptionsFound[locale] ?? uiStrings.noOptionsFound.en}
                         disabled={disable}
                         className="w-full text-secondary uppercase w-full"
                         renderOption={(option, isSelected) => (

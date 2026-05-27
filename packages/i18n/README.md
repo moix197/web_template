@@ -136,3 +136,98 @@ Static dictionary of locale-aware validation messages, keyed by message identifi
 | Key | en | es |
 |---|---|---|
 | `duplicateAdmin` | That address is already an admin | Esa direccion ya es un administrador |
+
+#### `uiStrings`
+
+```ts
+const uiStrings: Record<string, Record<string, string>>;
+```
+
+Static dictionary for hardcoded UI chrome strings — strings that appear in components and are not config-driven. Every key maps to a locale map containing at minimum `"en"` and `"es"` values.
+
+**Usage in a component:**
+
+```tsx
+import { uiStrings, useLocale } from "@moix197/i18n";
+
+function MyComponent() {
+    const { locale } = useLocale();
+    return (
+        <button>{uiStrings.save[locale] ?? uiStrings.save.en}</button>
+    );
+}
+```
+
+**Available keys:**
+
+| Key | en | es |
+|---|---|---|
+| `create` | Create | Crear |
+| `save` | Save | Guardar |
+| `cancel` | Cancel | Cancelar |
+| `delete` | Delete | Eliminar |
+| `confirm` | Confirm | Confirmar |
+| `edit` | Edit | Editar |
+| `view` | View | Ver |
+| `back` | Back | Atrás |
+| `next` | Next | Siguiente |
+| `remove` | Remove | Eliminar |
+| `selectAnOption` | Select an option... | Selecciona una opción... |
+| `filterBy` | Filter by | Filtrar por |
+| `createNew` | Create new | Crear nuevo |
+| `createNewItem` | Create New | Crear Nuevo |
+| `loading` | Loading... | Cargando... |
+| `noResults` | No results | Sin resultados |
+| `noResultsFor` | No results for | Sin resultados para |
+| `noRelatedItemsFound` | No related items found | No se encontraron elementos relacionados |
+| `areYouSure` | Are you sure? | ¿Estás seguro? |
+| `areYouSureDelete` | Are you sure you want to delete this item? | ¿Estás seguro de que deseas eliminar este elemento? |
+| `yesImSure` | Yes, I'm sure | Sí, estoy seguro |
+| `noCancel` | No, cancel | No, cancelar |
+| `moreActions` | More actions | Más acciones |
+| `moveUp` | Move Up | Subir |
+| `moveDown` | Move Down | Bajar |
+
+---
+
+## How to translate a config
+
+To make a config fully bilingual, replace every user-facing string property with a `{ en: "...", es: "..." }` object. The `resolveConfigLocales` deep-walker in `DashboardContext` automatically resolves these objects to plain strings for the active locale before any component sees the data — **no component changes are needed** for config-driven strings.
+
+**Properties to translate in a config:**
+- `data.singularName`, `data.pluralName`
+- `navParentDef.label` (if present)
+- Every `field.label`, `field.placeholder`, `field.description`
+- Every option `name` in enum/select fields
+- Every `customActions[i].label` (and `confirmModal` text fields)
+- Every `quickMenu[i].label` (if present)
+- All table column headers (`itemsTable.values[i].key`)
+- Related section titles (`sectionTitle`, `sectionTitleSingular`)
+
+**Do NOT translate:** field `name` keys, `configName`, API URLs, status values, icon references, or any non-user-facing string.
+
+**Example:**
+
+```ts
+// Before
+{
+  name: "priority",
+  label: "Priority",
+  options: [
+    { value: "low", name: "low" },
+    { value: "high", name: "high" },
+  ],
+}
+
+// After
+{
+  name: "priority",                         // field key — do NOT translate
+  label: { en: "Priority", es: "Prioridad" },
+  options: [
+    { value: "low", name: { en: "Low", es: "Baja" } },   // value — do NOT translate
+    { value: "high", name: { en: "High", es: "Alta" } },
+  ],
+}
+```
+
+After editing the config, run `mcp__timioo__validate_config` to confirm the shape is still valid.

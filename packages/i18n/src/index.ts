@@ -11,3 +11,4 @@ export { LocaleProvider } from "./LocaleProvider";
 export { SUPPORTED_LOCALES } from "./supportedLocales";
 export { isLocaleObject } from "./isLocaleObject";
 export { resolveConfigLocales } from "./resolveConfigLocales";
+export { uiStrings } from "./uiStrings";
