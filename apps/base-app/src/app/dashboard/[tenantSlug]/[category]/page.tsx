@@ -216,7 +216,7 @@ const CategoryPage = () => {
             )
             .map((field: any) => ({
                 name: field.value,
-                label: field.key || field.label || field.value,
+                label: field.label || field.key || field.value,
                 type: field.type || "text",
                 validation: "text",
                 placeholder: `${uiStrings.filterBy[locale] ?? uiStrings.filterBy.en} ${field.key || field.value}...`,
