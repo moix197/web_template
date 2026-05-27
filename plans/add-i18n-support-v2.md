@@ -200,6 +200,55 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 ---
 
+### Phase 4.5: Translate table column headers via `label` field
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** Table column headers on the `videography_projects` category page and all embedded detail-page tables (shoot sessions, tasks, plans, addons, expenses, deliverables, memberships) render translated headers when locale is ES. All other configs and non-videography tables are unaffected. Data lookups and sorting continue to work (they use `value`, not `key`).
+**Commit message:** `feat(i18n): add translated label field to videography_projects table columns`
+
+**Background:** `itemsTable.values[].key` serves as both the column display header and a human-readable identifier. The table components (`TableHover`, `StackedList`, `TimelineList`) already support an optional `label` field on the `TableValue` type and already implement the `label ?? key` fallback pattern. No component changes are needed — only config changes to add `label: { en, es }` to each table column.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/videography_projects.ts` | Add `label: { en: "...", es: "..." }` to every entry in every `itemsTable.values` array (main table + 7 embedded section tables). `key` stays as-is (plain string). |
+| modify | `apps/base-app/src/app/dashboard/[tenantSlug]/[category]/page.tsx` | Fix filter label fallback order at ~line 219: change `field.key \|\| field.label \|\| field.value` to `field.label \|\| field.key \|\| field.value` so translated `label` takes precedence |
+
+**Steps:**
+
+- [ ] Read `videography_projects.ts` to enumerate all `itemsTable.values` arrays (main table + embedded sections: shoot_sessions, tasks, applied_plans, applied_addons, applied_expenses, applied_deliverables, memberships)
+- [ ] For each entry, add `label: { en: "<current key text>", es: "<Spanish translation>" }` — keep `key` unchanged
+- [ ] Fix the filter label fallback order in `page.tsx` (~line 219): `field.label || field.key || field.value`
+- [ ] Call `mcp__timioo__validate_config` on `videography_projects` — resolve any errors
+- [ ] Verify no TypeScript errors: `npx tsc --noEmit --project apps/base-app/tsconfig.json`
+
+**Tests:**
+
+No new test files — this is a config-only change. The existing `validate_config` call and manual verification cover it.
+
+**Verification:**
+
+- [ ] `mcp__timioo__validate_config` returns no errors for `videography_projects`
+- [ ] `npm run build --filter base-app` succeeds with no new TypeScript errors
+- [ ] Category page table: toggle to ES — column headers show Spanish translations
+- [ ] Detail page embedded tables (shoot sessions, tasks, etc.): toggle to ES — column headers show Spanish translations
+- [ ] Toggle back to EN — all column headers show English
+- [ ] Data values in table cells still display correctly (sorting, badge rendering, date formatting all work)
+- [ ] Other config categories — table headers unchanged
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Tests passing, documentation updated if needed
+- [ ] Orchestrator (user) has verified and approved
+- [ ] Changes committed: `feat(i18n): add translated label field to videography_projects table columns`
+- [ ] Phase marked complete
+
+---
+
 ### Phase 5: Final Verification
 
 **Mode:** hil
@@ -255,6 +304,7 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 | Phase 3 | `isLocaleObject` predicate; `resolveConfigLocales` deep-walker: passthrough, resolution, fallbacks, nested, arrays, functions preserved, non-locale objects intact | `packages/i18n/src/__tests__/resolveConfigLocales.test.ts` |
 | Phase 4 | `uiStrings` dict completeness — every key used in modified components has `en` + `es` | `packages/i18n/src/__tests__/uiStrings.test.ts` |
 | Phase 4 | Config shape correctness — covered by `validate_config` (pure config change, no behavioral logic) | — |
+| Phase 4.5 | Config-only change — covered by `validate_config` and manual table header verification | — |
 
 ---
 
