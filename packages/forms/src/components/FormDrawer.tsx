@@ -6,6 +6,7 @@ import { SolidButton } from "@moix197/base-ui";
 import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface FormDrawerProps {
     triggerBtnText?: string;
@@ -34,6 +35,7 @@ function FormDrawer({
     const [drawerItem, setDrawerItem] = useState<any>(null);
     const { config } = useContext(DashboardDataContext);
     const isEmbeddedArrayItem = !config[updateValues?.name];
+    const { locale } = useLocale();
 
     useEffect(() => {
         if (!item || triggerBtnText) return;
@@ -70,7 +72,7 @@ function FormDrawer({
                 title={title}
             >
                 <GeneralTab
-                    btnText={operationType === "create" ? "Create" : "Save"}
+                    btnText={operationType === "create" ? (uiStrings.create[locale] ?? uiStrings.create.en) : (uiStrings.save[locale] ?? uiStrings.save.en)}
                     formValues={formValues}
                     fieldList={
                         operationType === "update" && !isEmbeddedArrayItem
