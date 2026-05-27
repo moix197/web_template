@@ -17,7 +17,7 @@ import {
 } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
-import { LocaleProvider, useLocale } from "@moix197/i18n";
+import { useLocale } from "@moix197/i18n";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
@@ -27,14 +27,7 @@ export default function TenantLayout({
 }: {
     children: React.ReactNode;
 }) {
-    const { session } = useContext(UserSessionDataContext);
-    const userId = session?.user?.id ?? "";
-
-    return (
-        <LocaleProvider userId={userId}>
-            <TenantLayoutInner>{children}</TenantLayoutInner>
-        </LocaleProvider>
-    );
+    return <TenantLayoutInner>{children}</TenantLayoutInner>;
 }
 
 /**
