@@ -62,6 +62,17 @@ function getNestedValue(obj: any, path: string) {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
+function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, category?: string) {
+  if (rawValue == null || !config || !category) return rawValue;
+  const catConfig = config[category];
+  const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+  if (!formFields) return rawValue;
+  const field = formFields.find((f: any) => f.name === fieldPath);
+  if (!field?.options) return rawValue;
+  const option = field.options.find((o: any) => o.value === rawValue);
+  return option?.name ?? rawValue;
+}
+
 const StackedList = ({
   data,
   valuesToUse,
@@ -156,7 +167,7 @@ const StackedList = ({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {getNestedValue(item, field.value)}
+          {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
         </span>
       );
     }
@@ -184,7 +195,7 @@ const StackedList = ({
     }
     return (
       <span className="tracking-wide truncate">
-        {getNestedValue(item, field.value)}
+        {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
       </span>
     );
   }
