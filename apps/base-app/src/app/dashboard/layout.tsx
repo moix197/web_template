@@ -18,6 +18,7 @@ import {
   UserSessionDataContainer,
   UserSessionDataContext,
 } from "@moix197/auth";
+import { LocaleProvider } from "@moix197/i18n";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { FaServer } from "@react-icons/all-files/fa/FaServer";
@@ -380,6 +381,12 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   );
 }
 
+function DashboardLocaleWrapper({ children }: { children: React.ReactNode }) {
+  const { session } = useContext(UserSessionDataContext);
+  const userId = session?.user?.id ?? "";
+  return <LocaleProvider userId={userId}>{children}</LocaleProvider>;
+}
+
 function DashboardLayoutAuthProvider({
   children,
 }: {
@@ -387,9 +394,11 @@ function DashboardLayoutAuthProvider({
 }) {
   return (
     <UserSessionDataContainer>
-      <DashboardContext>
-        <DashboardLayoutContent>{children}</DashboardLayoutContent>
-      </DashboardContext>
+      <DashboardLocaleWrapper>
+        <DashboardContext>
+          <DashboardLayoutContent>{children}</DashboardLayoutContent>
+        </DashboardContext>
+      </DashboardLocaleWrapper>
     </UserSessionDataContainer>
   );
 }
