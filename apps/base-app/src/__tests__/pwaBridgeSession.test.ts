@@ -4,7 +4,8 @@
  * DB functions are injected as mocks — no live MongoDB required.
  * All fixtures include tenantId where applicable per CLAUDE.md testing rules.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { RequestStatusValues, type RequestStatus } from "@moix197/helpers";
 
 // ─── Module-level mocks ───────────────────────────────────────────────────────
 // Short-circuit the deep import chain pulled in by @moix197/db/server.
@@ -15,12 +16,24 @@ vi.mock("@moix197/db/server", () => ({
     connectToDatabase: vi.fn(),
 }));
 
+// @moix197/helpers barrel imports roleHelpers.ts which requires @moix197/auth/config —
+// not available in the unit test environment. Stub the barrel but re-export the real
+// statusTypes values so our code under test receives the correct constants.
+vi.mock("@moix197/helpers", async () => {
+    const statusTypes = await import("@moix197/helpers/src/types/statusTypes");
+    return { ...statusTypes };
+});
+
 // ─── Imports (after mocks are registered) ────────────────────────────────────
 import {
     createBridgeSession,
     getBridgeSession,
     completeBridgeSession,
 } from "../lib/pwaBridgeSession";
+
+// ─── Status constants ────────────────────────────────────────────────────────
+const STATUS_PENDING: RequestStatus = RequestStatusValues[0];   // "pending"
+const STATUS_ACCEPTED: RequestStatus = RequestStatusValues[1];  // "accepted"
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 const TENANT_ID = "tenant-abc-123";
@@ -30,10 +43,9 @@ function makeDoc(overrides: Record<string, unknown> = {}) {
         _id: "doc-id-001",
         loginSessionId: "uuid-test-001",
         provider: "google",
-        status: "pending",
+        status: STATUS_PENDING,
         tenantId: TENANT_ID,
         expiresAt: new Date(Date.now() + 300_000),
-        createdAt: new Date(),
         ...overrides,
     };
 }
@@ -67,7 +79,7 @@ describe("createBridgeSession", () => {
         expect(callArg.category).toBe("pwaLoginSessions");
         expect(callArg.data.loginSessionId).toBe("uuid-test-001");
         expect(callArg.data.provider).toBe("google");
-        expect(callArg.data.status).toBe("pending");
+        expect(callArg.data.status).toBe(STATUS_PENDING);
         expect(callArg.data.expiresAt).toBeInstanceOf(Date);
         expect(result).toEqual(expectedDoc);
     });
@@ -142,8 +154,8 @@ describe("getBridgeSession", () => {
 // ─── completeBridgeSession ───────────────────────────────────────────────────
 describe("completeBridgeSession", () => {
     it("updates status to 'accepted' and stores sessionToken", async () => {
-        const pendingDoc = makeDoc({ status: "pending" });
-        const acceptedDoc = makeDoc({ status: "accepted", sessionToken: "tok-xyz" });
+        const pendingDoc = makeDoc({ status: STATUS_PENDING });
+        const acceptedDoc = makeDoc({ status: STATUS_ACCEPTED, sessionToken: "tok-xyz" });
 
         const db = makeMockDb({
             getDataFromDb: vi.fn().mockResolvedValue([pendingDoc]),
@@ -159,13 +171,13 @@ describe("completeBridgeSession", () => {
 
         expect(db.updateItemFromDb).toHaveBeenCalledOnce();
         const updateCall = (db.updateItemFromDb as ReturnType<typeof vi.fn>).mock.calls[0][0];
-        expect(updateCall.data.status).toBe("accepted");
+        expect(updateCall.data.status).toBe(STATUS_ACCEPTED);
         expect(updateCall.data.sessionToken).toBe("tok-xyz");
         expect(result).toEqual(acceptedDoc);
     });
 
     it("is idempotent — second call on an already-accepted doc does not call updateItemFromDb again", async () => {
-        const acceptedDoc = makeDoc({ status: "accepted", sessionToken: "tok-xyz" });
+        const acceptedDoc = makeDoc({ status: STATUS_ACCEPTED, sessionToken: "tok-xyz" });
 
         const db = makeMockDb({
             getDataFromDb: vi.fn().mockResolvedValue([acceptedDoc]),

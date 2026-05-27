@@ -11,20 +11,15 @@
  * is silently ignored. This prevents session fixation: an attacker cannot
  * pre-seed a known id and then social-engineer a victim into using it.
  *
- * Idempotency: checks for an existing unexpired "pending" session for the
- * same requesting IP + provider before inserting. Returns the existing
- * session if found, preventing burst-create abuse from the same client.
- *
  * Rate limit: 10 req / 60 s per IP (sliding window).
  */
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { connectToDatabase, getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
-import { createBridgeSession } from "@/lib/pwaBridgeSession";
+import { connectToDatabase, addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { createBridgeSession, ALLOWED_PROVIDERS } from "@/lib/pwaBridgeSession";
 import crypto from "crypto";
 
-const ALLOWED_PROVIDERS = ["google", "gmail"] as const;
 type AllowedProvider = (typeof ALLOWED_PROVIDERS)[number];
 
 async function handleCreate(req: Request) {
@@ -43,31 +38,6 @@ async function handleCreate(req: Request) {
     }
 
     await connectToDatabase();
-
-    // Soft idempotency guard: return existing unexpired "pending" session
-    // for the same IP + provider to prevent burst-create abuse.
-    const forwardedFor = req.headers.get("x-forwarded-for");
-    const requestIp = forwardedFor ? forwardedFor.split(",")[0].trim() : "unknown";
-
-    const ttlCutoff = new Date(Date.now());
-    const existing = await getDataFromDb({
-        category: "pwaLoginSessions",
-        data: {
-            provider,
-            status: "pending",
-            createdBy_ip: requestIp,
-            expiresAt: { $gt: ttlCutoff },
-        },
-        models: basicModels,
-    });
-
-    if (existing && Array.isArray(existing) && existing.length > 0) {
-        const existingDoc = existing[0];
-        return {
-            loginSessionId: existingDoc.loginSessionId,
-            expiresAt: existingDoc.expiresAt,
-        };
-    }
 
     // Generate loginSessionId server-side — never accept from client body.
     const loginSessionId = crypto.randomUUID();
