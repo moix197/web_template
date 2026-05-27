@@ -4,6 +4,38 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `pwa/isPwaStandaloneMode.ts` — PWA Standalone Mode Detection
+
+Pure utility that detects whether the app is running as an installed PWA in standalone mode (added to home screen on iOS or Android). Safe for SSR — returns `false` on the server.
+
+#### Signature
+
+```ts
+export function isPwaStandaloneMode(): boolean;
+```
+
+#### Behavior
+
+| Context | Return value |
+|---|---|
+| Server (SSR/SSG) — `window` is `undefined` | `false` |
+| Browser, normal tab | `false` |
+| Browser, PWA standalone (home screen) | `true` |
+
+Uses `window.matchMedia("(display-mode: standalone)").matches`. Supported on iOS Safari and Android Chrome for installed PWAs.
+
+#### Example
+
+```ts
+import { isPwaStandaloneMode } from "@moix197/helpers";
+
+if (isPwaStandaloneMode()) {
+  // Use polling-based OAuth instead of direct NextAuth redirect
+}
+```
+
+---
+
 ### `buildDateWindowFilter.ts` — Date-Window Filter Builder
 
 Pure helper that builds a MongoDB filter clause selecting records whose `dateField` falls in an "upcoming" or "past" window relative to a caller-supplied `now`. The caller owns `now` so the function stays deterministic under test.
