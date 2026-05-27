@@ -281,7 +281,9 @@ const TableHover = ({
                               <StatusBadge
                                 size="xs"
                                 status={String(getNestedValue(item, val.value) || "")}
-                              />
+                              >
+                                {String(resolveDisplayValue(val.value, getNestedValue(item, val.value)) || "")}
+                              </StatusBadge>
                             </div>
                           )}
                           {val?.type == "indexValueName"

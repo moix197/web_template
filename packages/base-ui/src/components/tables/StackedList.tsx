@@ -176,7 +176,9 @@ const StackedList = ({
         <StatusBadge
           size="xs"
           status={String(getNestedValue(item, field.value) || "")}
-        />
+        >
+          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+        </StatusBadge>
       );
     }
     if (field.type === "date") {
