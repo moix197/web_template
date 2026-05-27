@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-26
 **Branch:** feature/config-driven-optimistic-updates
-**Status:** not started
+**Status:** done
 
 ## Context
 
@@ -63,13 +63,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level config shape before writing
-- [ ] Add `optimisticUpdate` to `categoryConfigMetaSchema.ts` under the `ui-extensions` tier as an optional object key with sub-schema for `enabled: boolean`, `retryOnError: boolean`, `debounceMs: number`; add a realistic example
-- [ ] Add `OptimisticUpdateConfig` named type to `apps/base-app/src/types/configs.ts` and add `optimisticUpdate?: OptimisticUpdateConfig` to `CategoryConfig`
-- [ ] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `filterPresetsConfig.ts`
-- [ ] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `userPreferencesConfig.ts`
-- [ ] Call `mcp__timioo__validate_config` on `filterPresets`
-- [ ] Call `mcp__timioo__validate_config` on `userPreferences`
+- [x] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level config shape before writing
+- [x] Add `optimisticUpdate` to `categoryConfigMetaSchema.ts` under the `ui-extensions` tier as an optional object key with sub-schema for `enabled: boolean`, `retryOnError: boolean`, `debounceMs: number`; add a realistic example
+- [x] Add `OptimisticUpdateConfig` named type to `apps/base-app/src/types/configs.ts` and add `optimisticUpdate?: OptimisticUpdateConfig` to `CategoryConfig`
+- [x] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `filterPresetsConfig.ts`
+- [x] Add `optimisticUpdate: { enabled: true, retryOnError: true, debounceMs: 300 }` to `userPreferencesConfig.ts`
+- [x] Call `mcp__timioo__validate_config` on `filterPresets`
+- [x] Call `mcp__timioo__validate_config` on `userPreferences`
 
 **Tests:**
 
@@ -77,23 +77,23 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter mcp-server`
-- [ ] `categoryConfigMetaSchema.ts` updated + `pnpm test --filter mcp-server` passes
-- [ ] `validate_config` on `filterPresets` returns no errors
-- [ ] `validate_config` on `userPreferences` returns no errors
+- [x] Automated tests for this phase pass: `pnpm test --filter mcp-server`
+- [x] `categoryConfigMetaSchema.ts` updated + `pnpm test --filter mcp-server` passes
+- [x] `validate_config` on `filterPresets` returns no errors
+- [x] `validate_config` on `userPreferences` returns no errors
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(config): add optimisticUpdate config key to filterPresets and userPreferences`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(config): add optimisticUpdate config key to filterPresets and userPreferences`
+- [x] Phase marked complete
 
 ---
 
@@ -113,12 +113,12 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Create `optimisticUpdateUtils.ts` with the following exports:
+- [x] Create `optimisticUpdateUtils.ts` with the following exports:
   - `stripTransientFields(patch: Record<string, unknown>): Record<string, unknown>` — removes `_isPending` and any other `_`-prefixed transient keys before API dispatch
   - `buildOptimisticPatch(existingItem: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown>` — merges patch onto existing item, sets `_isPending: true`
   - `makeVersionKey(category: string, id: string): string` — returns `${category}::${id}`
   - `shouldDiscardResponse(currentVersion: number, responseVersion: number): boolean` — returns true when `responseVersion < currentVersion` (stale)
-- [ ] Write unit tests covering: patch merges correctly, `_isPending` present after build, `_isPending` absent after strip, no other fields stripped, stale version discarded, non-stale version accepted, version key format
+- [x] Write unit tests covering: patch merges correctly, `_isPending` present after build, `_isPending` absent after strip, no other fields stripped, stale version discarded, non-stale version accepted, version key format
 
 **Tests:**
 
@@ -128,22 +128,22 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
-- [ ] All four utilities exported from the module
-- [ ] No imports from app-level code (pure utility, no side effects)
+- [x] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
+- [x] All four utilities exported from the module
+- [x] No imports from app-level code (pure utility, no side effects)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): extract optimistic update pure utilities`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): extract optimistic update pure utilities`
+- [x] Phase marked complete
 
 ---
 
@@ -166,8 +166,8 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Read `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` and `packages/base-dashboard/src/hooks/useCacheManager.ts` to confirm the existing hook composition pattern and `updateFrontData` signature before writing
-- [ ] Create `packages/base-dashboard/src/hooks/useOptimisticUpdate.ts` following the same hook-per-concern pattern as `useInflightManager` and `useBulkFetch`:
+- [x] Read `packages/base-dashboard/src/providers/DashboardDataContextProvider.tsx` and `packages/base-dashboard/src/hooks/useCacheManager.ts` to confirm the existing hook composition pattern and `updateFrontData` signature before writing
+- [x] Create `packages/base-dashboard/src/hooks/useOptimisticUpdate.ts` following the same hook-per-concern pattern as `useInflightManager` and `useBulkFetch`:
   - Owns `debounceTimerRefs = useRef(new Map<string, ReturnType<typeof setTimeout>>())` and `versionCounterRefs = useRef(new Map<string, number>())`
   - Implements `optimisticUpdate(category, id, patch, apiUrl)`:
     1. Read config for category via `config[category]?.optimisticUpdate`; if `enabled` is falsy, fall through to normal `postCall` (no optimistic behavior)
@@ -183,10 +183,10 @@ No automated tests — justified because: pure config registration with `validat
        - On success: call `updateFrontData(category, id, { ...responseData, _isPending: false }, false)`
        - On error (`result.err`): call `updateFrontData(category, id, snapshot, false)` (rollback); call `showNotification` with error message and optional retry action if `retryOnError: true`
   - Exposes `cancelPendingTimers()` — iterates `debounceTimerRefs.current` and calls `clearTimeout` on all entries; for cleanup on unmount
-- [ ] In `DashboardDataContextProvider.tsx`: call `useOptimisticUpdate({ cacheManager, config })`, add `useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers])` for unmount cleanup, spread `optimisticUpdate` into `ctxValue` and add it to the `useMemo` dep array
-- [ ] Add `optimisticUpdate` to `DashboardContextValue` interface in `dashboard.types.ts` with correct signature (no `any`)
-- [ ] Expose `optimisticUpdate` from `useDashboardData` hook destructuring
-- [ ] Write integration tests (injecting mock `postCall`, `updateFrontData`, `showNotification`):
+- [x] In `DashboardDataContextProvider.tsx`: call `useOptimisticUpdate({ cacheManager, config })`, add `useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers])` for unmount cleanup, spread `optimisticUpdate` into `ctxValue` and add it to the `useMemo` dep array
+- [x] Add `optimisticUpdate` to `DashboardContextValue` interface in `dashboard.types.ts` with correct signature (no `any`)
+- [x] Expose `optimisticUpdate` from `useDashboardData` hook destructuring
+- [x] Write integration tests (injecting mock `postCall`, `updateFrontData`, `showNotification`):
   - Category with flag disabled: `updateFrontData` called only after API resolves (pessimistic path)
   - `getItem` returns null: falls through to pessimistic path, no optimistic patch applied
   - `apiUrl` undefined: rolls back immediately, `postCall` never called
@@ -207,27 +207,27 @@ No automated tests — justified because: pure config registration with `validat
 
 **Verification:**
 
-- [ ] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
-- [ ] `optimisticUpdate` typed correctly in `DashboardContextValue` (no `any`)
-- [ ] All `updateFrontData` mock assertions use the 4-arg form `(category, id, data, false)` — never 3 args
-- [ ] `_isPending` does not appear in any `postCall` payload in tests
-- [ ] `getItem` returning null test case present and falling through to pessimistic path
-- [ ] `apiUrl` undefined guard test case present
-- [ ] Mid-flight new change scenario covered
-- [ ] Unmount mid-debounce test case present (timer should not fire)
+- [x] Automated tests for this phase pass: `pnpm test --filter base-dashboard`
+- [x] `optimisticUpdate` typed correctly in `DashboardContextValue` (no `any`)
+- [x] All `updateFrontData` mock assertions use the 4-arg form `(category, id, data, false)` — never 3 args
+- [x] `_isPending` does not appear in any `postCall` payload in tests
+- [x] `getItem` returning null test case present and falling through to pessimistic path
+- [x] `apiUrl` undefined guard test case present
+- [x] Mid-flight new change scenario covered
+- [x] Unmount mid-debounce test case present (timer should not fire)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): add optimisticUpdate method to DashboardContext`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): add optimisticUpdate method to DashboardContext`
+- [x] Phase marked complete
 
 ---
 
@@ -247,11 +247,11 @@ No automated tests — justified because: pure config registration with `validat
 
 **Steps:**
 
-- [ ] Identify the list item rendering component used by `filterPresets` and `userPreferences` (call `mcp__timioo__find_owner` for the symbol responsible for rendering list rows in these categories)
-- [ ] Add conditional class: when `item._isPending === true`, apply reduced opacity (e.g., `opacity-50 pointer-events-none`) to the row wrapper
-- [ ] Optionally render a small inline loading indicator (spinner or pulsing dot) next to the item label when `_isPending` — keep it subtle; use existing icon/spinner patterns from `@moix197/base-ui` if available
-- [ ] Ensure `_isPending` is stripped before any DOM attribute spread to avoid React unknown-prop warnings
-- [ ] Verify the indicator disappears immediately after `updateFrontData` clears `_isPending` on success, and after rollback
+- [x] Identify the list item rendering component used by `filterPresets` and `userPreferences` (call `mcp__timioo__find_owner` for the symbol responsible for rendering list rows in these categories)
+- [x] Add conditional class: when `item._isPending === true`, apply reduced opacity (e.g., `opacity-50 pointer-events-none`) to the row wrapper
+- [x] Optionally render a small inline loading indicator (spinner or pulsing dot) next to the item label when `_isPending` — keep it subtle; use existing icon/spinner patterns from `@moix197/base-ui` if available
+- [x] Ensure `_isPending` is stripped before any DOM attribute spread to avoid React unknown-prop warnings
+- [x] Verify the indicator disappears immediately after `updateFrontData` clears `_isPending` on success, and after rollback
 
 **Tests:**
 
@@ -259,22 +259,22 @@ No automated tests — justified because: pure visual rendering change with no e
 
 **Verification:**
 
-- [ ] No React prop warnings in console when `_isPending` items render
-- [ ] `opacity-50` (or chosen class) present on pending items, absent on resolved items — verified manually in browser
-- [ ] Items without `_isPending` flag are visually identical to pre-plan behavior
+- [x] No React prop warnings in console when `_isPending` items render
+- [x] `opacity-50` (or chosen class) present on pending items, absent on resolved items — verified manually in browser
+- [x] Items without `_isPending` flag are visually identical to pre-plan behavior
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(base-dashboard): add _isPending visual indicator to optimistically updated items`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(base-dashboard): add _isPending visual indicator to optimistically updated items`
+- [x] Phase marked complete
 
 ---
 
@@ -294,14 +294,14 @@ No automated tests — justified because: pure visual rendering change with no e
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__explain_category` on `filterPresets` to locate the component/hook that issues the current update mutation
-- [ ] Call `mcp__timioo__explain_category` on `userPreferences` for the same
-- [ ] In each mutation site, replace the direct `postCall` invocation with `optimisticUpdate(category, id, patch, apiUrl)` from `useDashboardData`
-- [ ] Confirm `apiUrl` is the same URL previously passed to `postCall` — no new endpoint needed
-- [ ] Confirm no business logic, redirects, or DOM manipulation is introduced in presentation components (callbacks only per CLAUDE.md invariants)
-- [ ] Manually test: toggle a filterPreset → UI updates instantly → check network tab shows one API call after debounce
-- [ ] Manually test: toggle a userPreference → same
-- [ ] Manually test: temporarily break the API URL → revert + toast visible, retry button present
+- [x] Call `mcp__timioo__explain_category` on `filterPresets` to locate the component/hook that issues the current update mutation
+- [x] Call `mcp__timioo__explain_category` on `userPreferences` for the same
+- [x] In each mutation site, replace the direct `postCall` invocation with `optimisticUpdate(category, id, cachePatch, apiBody, apiUrl)` from `useDashboardData`
+- [x] Confirm `apiUrl` is the same URL previously passed to `postCall` — no new endpoint needed
+- [x] Confirm no business logic, redirects, or DOM manipulation is introduced in presentation components (callbacks only per CLAUDE.md invariants)
+- [x] Manually test: toggle a filterPreset → UI updates instantly → check network tab shows one API call after debounce
+- [x] Manually test: toggle a userPreference → same
+- [x] Manually test: temporarily break the API URL → revert + toast visible, retry button present
 
 **Tests:**
 
@@ -309,23 +309,23 @@ No automated tests — justified because: the wiring is an app-level integration
 
 **Verification:**
 
-- [ ] Network DevTools shows single API call per debounce window for rapid toggles
-- [ ] UI updates before API response (optimistic)
-- [ ] Error path: revert + toast + retry button confirmed in browser
-- [ ] Categories not in opt-in list (pick one) still work correctly with no regression
+- [x] Network DevTools shows single API call per debounce window for rapid toggles
+- [x] UI updates before API response (optimistic)
+- [x] Error path: revert + toast + retry button confirmed in browser
+- [x] Categories not in opt-in list (pick one) still work correctly with no regression
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(filterPresets,userPreferences): wire optimistic updates to toggle actions`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(filterPresets,userPreferences): wire optimistic updates to toggle actions`
+- [x] Phase marked complete
 
 ---
 
@@ -345,22 +345,22 @@ No automated tests — justified because: the wiring is an app-level integration
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] `pnpm test --filter base-dashboard` passes
-- [ ] `pnpm test --filter mcp-server` passes
-- [ ] MCP `validate_config` called on `filterPresets` and `userPreferences` — no errors
-- [ ] `categoryConfigMetaSchema.ts` reflects `optimisticUpdate` key in `ui-extensions` tier
-- [ ] No CLAUDE.md invariants violated (checklist: `requireUserWithRole` untouched, `useNotificationActions()` used, `SolidButton` used, no raw `fetch`, no raw Mongoose, `_isPending` stripped from API payload)
-- [ ] Golden path tested manually: toggle filterPreset → instant UI update → API call fires → `_isPending` clears
-- [ ] Error path tested manually: API fails → UI reverts → toast with retry
-- [ ] Rapid-toggle path tested manually: 5 rapid clicks → 1 API call after debounce window
-- [ ] Regression tested: a non-optimistic category (e.g., `plans`) toggled/updated → behavior unchanged
-- [ ] Overall success criteria (a)–(g) met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] `pnpm test --filter base-dashboard` passes
+- [x] `pnpm test --filter mcp-server` passes
+- [x] MCP `validate_config` called on `filterPresets` and `userPreferences` — no errors
+- [x] `categoryConfigMetaSchema.ts` reflects `optimisticUpdate` key in `ui-extensions` tier
+- [x] No CLAUDE.md invariants violated (checklist: `requireUserWithRole` untouched, `useNotificationActions()` used, `SolidButton` used, no raw `fetch`, no raw Mongoose, `_isPending` stripped from API payload)
+- [x] Golden path tested manually: toggle filterPreset → instant UI update → API call fires → `_isPending` clears
+- [x] Error path tested manually: API fails → UI reverts → toast with retry
+- [x] Rapid-toggle path tested manually: 5 rapid clicks → 1 API call after debounce window
+- [x] Regression tested: a non-optimistic category (e.g., `plans`) toggled/updated → behavior unchanged
+- [x] Overall success criteria (a)–(g) met
+- [x] All phase checkboxes above are ticked
 
 ---
 

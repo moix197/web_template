@@ -5,6 +5,7 @@ import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { StatusBadge } from "../badges/StatusBadge";
+import { Spinner } from "../ui/spinner";
 import {
   getStatusBadgeColor,
   getStatusBorderColor,
@@ -266,6 +267,7 @@ const TimelineList = ({
           const highlighted = isItemHighlighted(item, index, displayedData.length, highlight, statusField);
           const isLast = index === displayedData.length - 1;
           const isActive = activeItemIndex === originalIndex;
+          const isPending = !!item._isPending;
 
           const rowStatusColor = statusField
             ? getStatusBorderColor(String(getNestedValue(item, statusField) || ""))
@@ -327,6 +329,7 @@ const TimelineList = ({
                        ${hasAnyHighlighted ? "opacity-65 scale-[0.93] group-hover/timeline:scale-100 group-hover/timeline:opacity-100" : ""}
                        ${isActive ? "ring-1 ring-blue-500/50" : "hover:bg-primary/80"}`
                   }
+                  ${isPending ? "opacity-50 pointer-events-none" : ""}
                   focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2
                 `}
                 tabIndex={0}
@@ -346,13 +349,16 @@ const TimelineList = ({
                     {/* Title (left) */}
                     {primaryField && (
                       <span
-                        className={`truncate flex-shrink-0 ${
+                        className={`truncate flex-shrink-0 flex items-center gap-1.5 ${
                           highlighted
                             ? "text-base font-bold text-secondary uppercase tracking-wide"
                             : "text-sm font-medium text-secondary"
                         }`}
                       >
                         {renderCellValue(primaryField, item)}
+                        {isPending && (
+                          <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                        )}
                       </span>
                     )}
 

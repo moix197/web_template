@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
@@ -10,6 +10,7 @@ import { useCategoryStatusManager } from "../hooks/useCategoryStatus";
 import { useScopeManager } from "../hooks/useScopeManager";
 import { useBulkFetch } from "../hooks/useBulkFetch";
 import { useDataFetcher } from "../hooks/useDataFetcher";
+import { useOptimisticUpdate } from "../hooks/useOptimisticUpdate";
 
 // ---------------------------------------------------------------------------
 // CONTEXT_SHAPE_SNAPSHOT (Phase 1 anchor — DO NOT remove until Phase 9)
@@ -52,6 +53,13 @@ import { useDataFetcher } from "../hooks/useDataFetcher";
 //     parentCategory?: string;
 //     parentItemId?: string;
 //   }>) => Promise<void>;
+//   optimisticUpdate: (                                    // Phase 3 (optimistic-updates plan) — additive
+//     category: string,
+//     id: string,
+//     cachePatch: Record<string, unknown>,
+//     apiBody: Record<string, unknown>,
+//     apiUrl: string,
+//   ) => void;
 // }
 // ---------------------------------------------------------------------------
 // The DashboardDataContext object itself is defined in ./dashboardDataContext
@@ -110,6 +118,15 @@ function DashboardDataContainer({
         inflightManager,
     });
 
+    const { optimisticUpdate, cancelPendingTimers } = useOptimisticUpdate({
+        getItem: cacheManager.getItem,
+        updateFrontData: cacheManager.updateFrontData,
+        config: cacheManager.configObject,
+    });
+
+    // Cancel pending optimistic-update debounce timers on unmount
+    useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers]);
+
     // Wraps cache-manager's clearCategoryCache to also evict matching in-
     // flight entries, preserving the pre-extraction "immediate refetch after
     // clear" behavior (otherwise a re-issued fetch would dedup against the
@@ -160,6 +177,7 @@ function DashboardDataContainer({
             clearCategoryCache,
             getCategoryStatus: statusManager.getStatus,
             bulkFetch,
+            optimisticUpdate,
         }),
         [
             cacheManager.dataByCategory,
@@ -180,6 +198,7 @@ function DashboardDataContainer({
             clearCategoryCache,
             statusManager.getStatus,
             bulkFetch,
+            optimisticUpdate,
         ],
     );
 

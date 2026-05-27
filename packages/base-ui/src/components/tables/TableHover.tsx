@@ -9,6 +9,7 @@ import { LoadingCont } from "../loaders/LoadingCont";
 import { SectionBorder } from "../borders/SectionBorder";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { StatusBadge } from "../badges/StatusBadge";
+import { Spinner } from "../ui/spinner";
 import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
@@ -225,10 +226,11 @@ const TableHover = ({
                         String(getNestedValue(item, statusField)),
                       )
                     : "";
+                const isPending = !!item._isPending;
                 return (
                   <div
                     key={`table_items_${index}`}
-                    className={`p-3 sm:p-0 sm:grid ${gridColumns} color-black border-b last:border-b-0 border-gray-700 ${rowStatusColor ? `border-l-4 ${rowStatusColor} last:rounded-bl-lg` : ""}`}
+                    className={`p-3 sm:p-0 sm:grid ${gridColumns} color-black border-b last:border-b-0 border-gray-700 ${rowStatusColor ? `border-l-4 ${rowStatusColor} last:rounded-bl-lg` : ""} ${isPending ? "opacity-50 pointer-events-none" : ""}`}
                     onClick={() => {
                       //handleRowClick(item, originalIndex);
                     }}
@@ -256,8 +258,11 @@ const TableHover = ({
                             {val?.label ? val?.label : val?.key}
                           </div>
                           {(!val?.type || val?.type == "text") && (
-                            <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis">
+                            <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
                               {getNestedValue(item, val.value)}
+                              {isPending && isPrimary && (
+                                <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                              )}
                             </span>
                           )}
                           {val?.type == "badge" && (

@@ -65,6 +65,7 @@ function makeCtx(
         clearCategoryCache: vi.fn().mockReturnValue([]),
         getCategoryStatus: vi.fn().mockReturnValue({ phase: "idle" }),
         bulkFetch: vi.fn(),
+        optimisticUpdate: vi.fn(),
         ...overrides,
     } as unknown as DashboardContextValue;
 }
@@ -158,13 +159,12 @@ describe("useUserPreferences", () => {
         );
     });
 
-    it("calls /api/update when a document already exists", async () => {
-        const mockedPostCall = vi.mocked(postCall);
-        mockedPostCall.mockResolvedValueOnce({ err: false });
-
-        const ctx = makeCtx([
-            { _id: "doc1", preferences: { ...DEFAULT_PREFS, theme: "system" } },
-        ]);
+    it("calls optimisticUpdate (not postCall) when a document already exists", async () => {
+        const optimisticUpdate = vi.fn();
+        const ctx = makeCtx(
+            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS, theme: "system" } }],
+            { optimisticUpdate },
+        );
         const { result } = renderHook(() => useUserPreferences(), {
             wrapper: makeWrapper(ctx),
         });
@@ -175,8 +175,12 @@ describe("useUserPreferences", () => {
             await result.current.updatePreference("theme", "dark");
         });
 
-        expect(mockedPostCall).toHaveBeenCalledWith(
-            "/api/update",
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({ theme: "dark" }),
+            }),
             expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
@@ -185,21 +189,18 @@ describe("useUserPreferences", () => {
                     preferences: expect.objectContaining({ theme: "dark" }),
                 },
             }),
+            "/api/update",
         );
-        // Should NOT call /api/create
-        expect(mockedPostCall).not.toHaveBeenCalledWith(
-            "/api/create",
-            expect.anything(),
-        );
+        // Should NOT call postCall at all for an existing document
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
     });
 
-    it("sends the full merged preferences for nested updates (boxes.statsPanel)", async () => {
-        const mockedPostCall = vi.mocked(postCall);
-        mockedPostCall.mockResolvedValueOnce({ err: false });
-
-        const ctx = makeCtx([
-            { _id: "doc1", preferences: { ...DEFAULT_PREFS } },
-        ]);
+    it("passes the full merged preferences for nested updates (boxes.statsPanel) via optimisticUpdate", async () => {
+        const optimisticUpdate = vi.fn();
+        const ctx = makeCtx(
+            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            { optimisticUpdate },
+        );
         const { result } = renderHook(() => useUserPreferences(), {
             wrapper: makeWrapper(ctx),
         });
@@ -210,8 +211,16 @@ describe("useUserPreferences", () => {
             await result.current.updatePreference("boxes.statsPanel", false);
         });
 
-        expect(mockedPostCall).toHaveBeenCalledWith(
-            "/api/update",
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({
+                    boxes: { statsPanel: false },
+                    theme: "system",
+                    locale: "",
+                }),
+            }),
             expect.objectContaining({
                 data: {
                     preferences: expect.objectContaining({
@@ -221,16 +230,17 @@ describe("useUserPreferences", () => {
                     }),
                 },
             }),
+            "/api/update",
         );
     });
 
-    it("invalidates the userPreferences cache after a successful update", async () => {
+    it("invalidates the userPreferences cache after a successful create (no doc exists)", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: false });
 
         const clearCategoryCache = vi.fn().mockReturnValue([]);
         const ctx = makeCtx(
-            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            [],
             { clearCategoryCache },
         );
         const { result } = renderHook(() => useUserPreferences(), {
@@ -246,13 +256,13 @@ describe("useUserPreferences", () => {
         expect(clearCategoryCache).toHaveBeenCalledWith("userPreferences");
     });
 
-    it("does not invalidate cache when postCall returns an error", async () => {
+    it("does not invalidate cache when postCall returns an error during create", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: true, message: "Server error" });
 
         const clearCategoryCache = vi.fn().mockReturnValue([]);
         const ctx = makeCtx(
-            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            [],
             { clearCategoryCache },
         );
         const { result } = renderHook(() => useUserPreferences(), {
@@ -298,13 +308,12 @@ describe("useUserPreferences", () => {
         );
     });
 
-    it("sends correct PATCH payload for updatePreference('locale', 'es')", async () => {
-        const mockedPostCall = vi.mocked(postCall);
-        mockedPostCall.mockResolvedValueOnce({ err: false });
-
-        const ctx = makeCtx([
-            { _id: "doc1", preferences: { ...DEFAULT_PREFS } },
-        ]);
+    it("passes correct patch payload for updatePreference('locale', 'es') via optimisticUpdate", async () => {
+        const optimisticUpdate = vi.fn();
+        const ctx = makeCtx(
+            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            { optimisticUpdate },
+        );
         const { result } = renderHook(() => useUserPreferences(), {
             wrapper: makeWrapper(ctx),
         });
@@ -315,8 +324,12 @@ describe("useUserPreferences", () => {
             await result.current.updatePreference("locale", "es");
         });
 
-        expect(mockedPostCall).toHaveBeenCalledWith(
-            "/api/update",
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({ locale: "es" }),
+            }),
             expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
@@ -325,6 +338,7 @@ describe("useUserPreferences", () => {
                     preferences: expect.objectContaining({ locale: "es" }),
                 },
             }),
+            "/api/update",
         );
     });
 });

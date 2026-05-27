@@ -5,6 +5,7 @@ import { TrueFalseWithIcons } from "../others/TrueFalseWithIcons";
 import { QuickMenuWithIcons } from "../others/QuickMenuWithIcons";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { StatusBadge } from "../badges/StatusBadge";
+import { Spinner } from "../ui/spinner";
 import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
@@ -211,6 +212,7 @@ const StackedList = ({
 
           const isActive = activeItemIndex === originalIndex;
           const hasBottomLine = metadataFields.length > 0 || dateFields.length > 0;
+          const isPending = !!item._isPending;
 
           return (
             <div
@@ -218,16 +220,20 @@ const StackedList = ({
               className={`flex flex-col ${hasBottomLine ? "gap-1 py-3" : "py-2"} px-4 rounded-lg border border-gray-700 bg-primary transition-colors
                 ${rowStatusColor ? `border-l-4 ${rowStatusColor}` : ""}
                 ${isActive ? "ring-1 ring-blue-500/50" : "hover:bg-gray-800/50"}
+                ${isPending ? "opacity-50 pointer-events-none" : ""}
               `}
               onClick={() => handleRowClick(item, originalIndex)}
             >
               {/* Top line: title + badges + actions */}
               <div className="flex items-center gap-2">
                 {primaryField && (
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 flex items-center gap-1.5">
                     <span className="font-semibold text-sm text-secondary uppercase truncate block">
                       {renderCellValue(primaryField, item)}
                     </span>
+                    {isPending && (
+                      <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                    )}
                   </div>
                 )}
                 <div className="flex items-center gap-2 flex-shrink-0">

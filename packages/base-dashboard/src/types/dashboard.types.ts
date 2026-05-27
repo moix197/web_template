@@ -145,4 +145,15 @@ export type DashboardContextValue = {
             parentItemId?: string;
         }>,
     ) => Promise<void>;
+    // Additive in Phase 3 (config-driven-optimistic-updates plan). Applies a
+    // patch to the cache immediately with `_isPending: true`, debounces the
+    // API call, and on success clears `_isPending` / on error reverts to the
+    // snapshot and fires an error notification.
+    optimisticUpdate: (
+        category: string,
+        id: string,
+        cachePatch: Record<string, unknown>,
+        apiBody: Record<string, unknown>,
+        apiUrl: string,
+    ) => void;
 };

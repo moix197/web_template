@@ -48,7 +48,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     const ctx = useContext(DashboardDataContext);
 
     // Always tenant-scoped — no `system.` prefix.
-    useDashboardData("userPreferences", setData);
+    const { optimisticUpdate } = useDashboardData("userPreferences", setData);
 
     // `data === null`  → fetch not yet resolved (loading)
     // `data.length === 0` → resolved but no doc exists (first-time user)
@@ -62,58 +62,75 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     const docId = hasDoc ? data![0]._id : null;
     const isUpdatingRef = useRef(false);
 
+    // Refs for values used inside updatePreference — reading via refs keeps
+    // the callback identity stable across re-renders (deps only include
+    // primitives that genuinely change the callback's behavior).
+    const preferencesRef = useRef(preferences);
+    preferencesRef.current = preferences;
+    const ctxRef = useRef(ctx);
+    ctxRef.current = ctx;
+    const optimisticUpdateRef = useRef(optimisticUpdate);
+    optimisticUpdateRef.current = optimisticUpdate;
+
     const updatePreference = useCallback(
         async (path: string, value: unknown) => {
             if (isUpdatingRef.current) return;
             isUpdatingRef.current = true;
 
             try {
-                let result: any;
-                const activeTenant = ctx?.activeTenantId
-                    ? { _id: ctx.activeTenantId }
+                const activeTenant = ctxRef.current?.activeTenantId
+                    ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
                 if (!hasDoc) {
+                    // No existing document — must create first; no id to patch optimistically.
                     const merged = applyDotPath(
                         { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
                         path,
                         value,
                     );
-                    result = await postCall("/api/create", {
+                    const result = await postCall("/api/create", {
                         category: "userPreferences",
                         activeTenant,
                         data: {
                             preferences: merged,
                         },
                     });
+
+                    if (result?.err) {
+                        throw new Error(result.message || "Failed to save preference");
+                    }
+
+                    if (ctxRef.current?.clearCategoryCache) {
+                        ctxRef.current.clearCategoryCache("userPreferences");
+                    }
                 } else {
+                    // Document exists — apply optimistic update immediately; debounce API call.
                     const merged = applyDotPath(
-                        { ...preferences } as Record<string, unknown>,
+                        { ...preferencesRef.current } as Record<string, unknown>,
                         path,
                         value,
                     );
-                    result = await postCall("/api/update", {
-                        category: "userPreferences",
-                        activeTenant,
-                        id: docId,
-                        data: {
-                            preferences: merged,
+                    optimisticUpdateRef.current(
+                        "userPreferences",
+                        docId!,
+                        { preferences: merged },
+                        {
+                            category: "userPreferences",
+                            activeTenant,
+                            id: docId,
+                            data: {
+                                preferences: merged,
+                            },
                         },
-                    });
-                }
-
-                if (result?.err) {
-                    throw new Error(result.message || "Failed to save preference");
-                }
-
-                if (ctx?.clearCategoryCache) {
-                    ctx.clearCategoryCache("userPreferences");
+                        "/api/update",
+                    );
                 }
             } finally {
                 isUpdatingRef.current = false;
             }
         },
-        [hasDoc, docId, ctx, preferences],
+        [hasDoc, docId],
     );
 
     return { preferences, isLoading, updatePreference };
