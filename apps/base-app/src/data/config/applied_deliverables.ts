@@ -3,8 +3,8 @@ import { FaFileAlt } from "@react-icons/all-files/fa/FaFileAlt";
 const applied_deliverables = {
   data: {
     name: "applied_deliverables",
-    singularName: "Deliverable",
-    pluralName: "Deliverables",
+    singularName: { en: "Deliverable", es: "Entregable" },
+    pluralName: { en: "Deliverables", es: "Entregables" },
     icon: FaFileAlt,
     hideFromNav: false,
   },
@@ -13,26 +13,30 @@ const applied_deliverables = {
     groupBy: "status",
     groupOrder: ["draft", "in_progress", "sent", "revision", "approved"],
     values: [
-      { key: "Deliverable", value: "deliverableName", className: "col-span-2" },
+      { key: "Deliverable", label: { en: "Deliverable", es: "Entregable" }, value: "deliverableName", className: "col-span-2" },
       {
         key: "Version",
+        label: { en: "Version", es: "Versión" },
         value: "currentVersion",
         className: "sm:justify-center",
       },
       {
         key: "Assigned",
+        label: { en: "Assigned", es: "Asignado" },
         value: "assignedToDisplay.name",
         className: "sm:justify-center",
       },
-      { key: "Status", value: "status", className: "sm:justify-center" },
+      { key: "Status", label: { en: "Status", es: "Estado" }, value: "status", className: "sm:justify-center" },
       {
         key: "Sent On",
+        label: { en: "Sent On", es: "Enviado el" },
         value: "appliedAt",
         type: "date",
         className: "sm:justify-center",
       },
       {
         key: "Actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
         className: "sm:justify-center",
@@ -181,7 +185,7 @@ const applied_deliverables = {
       values: [
         {
           name: "deliverableId",
-          label: "Select Deliverable",
+          label: { en: "Select Deliverable", es: "Seleccionar Entregable" },
           type: "searchableSelect",
           allowAddNew: true,
           validation: "text",
@@ -261,7 +265,7 @@ const applied_deliverables = {
       values: [
         {
           name: "assignedTo",
-          label: "Assigned To",
+          label: { en: "Assigned To", es: "Asignado a" },
           type: "searchableSelect",
           validation: "textAllowEmptyString",
           keyToUseAsValue: "_id",
@@ -271,14 +275,14 @@ const applied_deliverables = {
         },
         {
           name: "content",
-          label: "Content",
-          placeholder: "Paste the deliverable content sent to the client",
+          label: { en: "Content", es: "Contenido" },
+          placeholder: { en: "Paste the deliverable content sent to the client", es: "Pega el contenido del entregable enviado al cliente" },
           type: "textarea",
           validation: "textAllowEmptyString",
         },
         {
           name: "status",
-          label: "Status",
+          label: { en: "Status", es: "Estado" },
           type: "select",
           validation: "text",
           allowedTransitions: {
@@ -289,45 +293,49 @@ const applied_deliverables = {
             approved: ["in_progress", "sent", "revision"],
           },
           options: [
-            { value: "draft", name: "Draft" },
-            { value: "in_progress", name: "In Progress" },
-            { value: "sent", name: "Sent" },
-            { value: "approved", name: "Approved" },
-            { value: "revision", name: "Revision" },
+            { value: "draft", name: { en: "Draft", es: "Borrador" } },
+            { value: "in_progress", name: { en: "In Progress", es: "En Progreso" } },
+            { value: "sent", name: { en: "Sent", es: "Enviado" } },
+            { value: "approved", name: { en: "Approved", es: "Aprobado" } },
+            { value: "revision", name: { en: "Revision", es: "Revisión" } },
           ],
         },
       ],
       fieldList: [
         {
           name: "versions",
-          sectionTitle: "Version History",
-          sectionTitleSingular: "Version",
+          sectionTitle: { en: "Version History", es: "Historial de Versiones" },
+          sectionTitleSingular: { en: "Version", es: "Versión" },
           useDrawerToUpdate: true,
           itemsTable: {
             displayMode: "timeline",
             allowDisplayModeToggle: true,
             highlight: ["latest"],
             values: [
-              { key: "Version", value: "version", prefix: "V" },
+              { key: "Version", label: { en: "Version", es: "Versión" }, value: "version", prefix: "V" },
               {
                 key: "Status",
+                label: { en: "Status", es: "Estado" },
                 value: "status",
                 type: "badge",
                 className: "sm:justify-center",
               },
               {
                 key: "Assigned",
+                label: { en: "Assigned", es: "Asignado" },
                 value: "assignedToDisplay.name",
                 className: "sm:justify-center",
               },
               {
                 key: "Sent",
+                label: { en: "Sent", es: "Enviado" },
                 value: "sentAt",
                 type: "date",
                 className: "sm:justify-center",
               },
               {
                 key: "Actions",
+                label: { en: "Actions", es: "Acciones" },
                 value: "actions",
                 type: "quickMenu",
                 className: "sm:justify-center",
@@ -337,34 +345,34 @@ const applied_deliverables = {
           values: [
             {
               name: "status",
-              label: "Status",
+              label: { en: "Status", es: "Estado" },
               type: "select",
               validation: "text",
               options: [
-                { value: "draft", name: "Draft" },
-                { value: "in_progress", name: "In Progress" },
-                { value: "sent", name: "Sent" },
-                { value: "approved", name: "Approved" },
-                { value: "revision", name: "Revision" },
+                { value: "draft", name: { en: "Draft", es: "Borrador" } },
+                { value: "in_progress", name: { en: "In Progress", es: "En Progreso" } },
+                { value: "sent", name: { en: "Sent", es: "Enviado" } },
+                { value: "approved", name: { en: "Approved", es: "Aprobado" } },
+                { value: "revision", name: { en: "Revision", es: "Revisión" } },
               ],
             },
             {
               name: "content",
-              label: "Content",
-              placeholder: "Version content or deliverable link",
+              label: { en: "Content", es: "Contenido" },
+              placeholder: { en: "Version content or deliverable link", es: "Contenido de la versión o enlace al entregable" },
               type: "textarea",
               validation: "textAllowEmptyString",
             },
             {
               name: "feedback",
-              label: "Client Feedback",
-              placeholder: "Feedback from client on this version",
+              label: { en: "Client Feedback", es: "Comentarios del Cliente" },
+              placeholder: { en: "Feedback from client on this version", es: "Comentarios del cliente sobre esta versión" },
               type: "textarea",
               validation: "textAllowEmptyString",
             },
             {
               name: "assignedTo",
-              label: "Assigned To",
+              label: { en: "Assigned To", es: "Asignado a" },
               type: "searchableSelect",
               validation: "textAllowEmptyString",
               keyToUseAsValue: "_id",
