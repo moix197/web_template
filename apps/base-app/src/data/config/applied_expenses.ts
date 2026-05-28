@@ -3,8 +3,8 @@ import { GiPayMoney } from "@react-icons/all-files/gi/GiPayMoney";
 const applied_expenses = {
     data: {
         name: "applied_expenses",
-        singularName: "Applied Expense",
-        pluralName: "Applied Expenses",
+        singularName: { en: "Applied Expense", es: "Gasto Aplicado" },
+        pluralName: { en: "Applied Expenses", es: "Gastos Aplicados" },
         icon: GiPayMoney,
         hideFromNav: true,
         scope: "related",
@@ -14,36 +14,43 @@ const applied_expenses = {
         values: [
             {
                 key: "Expense",
+                label: { en: "Expense", es: "Gasto" },
                 value: "expenseTitle",
                 className: "col-span-2",
             },
             {
                 key: "Category",
+                label: { en: "Category", es: "Categoría" },
                 value: "category",
                 className: "justify-center",
             },
             {
                 key: "Amount",
+                label: { en: "Amount", es: "Monto" },
                 value: "amountSnapshot",
                 className: "justify-center",
             },
             {
                 key: "Qty",
+                label: { en: "Qty", es: "Cant." },
                 value: "quantity",
                 className: "justify-center",
             },
             {
                 key: "Total",
+                label: { en: "Total", es: "Total" },
                 value: "totalAmount",
                 className: "justify-center",
             },
             {
                 key: "Status",
+                label: { en: "Status", es: "Estado" },
                 value: "status",
                 className: "justify-center",
             },
             {
                 key: "Actions",
+                label: { en: "Actions", es: "Acciones" },
                 value: "actions",
                 type: "quickMenu",
                 className: "sm:justify-center",
@@ -192,7 +199,7 @@ const applied_expenses = {
             values: [
                 {
                     name: "expenseId",
-                    label: "Select Expense",
+                    label: { en: "Select Expense", es: "Seleccionar Gasto" },
                     type: "searchableSelect",
                     allowAddNew: true,
                     validation: "text",
@@ -206,16 +213,19 @@ const applied_expenses = {
                 },
                 {
                     name: "quantity",
-                    label: "Quantity",
-                    placeholder: "Enter quantity",
+                    label: { en: "Quantity", es: "Cantidad" },
+                    placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
                     defaultValue: 1,
                     validation: "number",
                 },
                 {
                     name: "notes",
-                    label: "Notes (Optional)",
-                    placeholder: "Add any notes about this expense",
+                    label: { en: "Notes (Optional)", es: "Notas (Opcional)" },
+                    placeholder: {
+                        en: "Add any notes about this expense",
+                        es: "Agrega cualquier nota sobre este gasto",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
@@ -261,21 +271,21 @@ const applied_expenses = {
             values: [
                 {
                     name: "amountSnapshot",
-                    label: "Unit Amount",
-                    placeholder: "Enter the unit amount",
+                    label: { en: "Unit Amount", es: "Monto Unitario" },
+                    placeholder: { en: "Enter the unit amount", es: "Ingresa el monto unitario" },
                     type: "number",
                     validation: "price",
                 },
                 {
                     name: "quantity",
-                    label: "Quantity",
-                    placeholder: "Enter quantity",
+                    label: { en: "Quantity", es: "Cantidad" },
+                    placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "totalAmount",
-                    label: "Total Amount (Auto-calculated)",
+                    label: { en: "Total Amount (Auto-calculated)", es: "Monto Total (Auto-calculado)" },
                     type: "calculated",
                     calculation: "priceWithTaxDiscountAndQuantity",
                     calculationFields: {
@@ -289,28 +299,31 @@ const applied_expenses = {
                 },
                 {
                     name: "customPricing",
-                    label: "Custom Pricing",
+                    label: { en: "Custom Pricing", es: "Precio Personalizado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: false, name: "No (Use Calculated)" },
-                        { value: true, name: "Yes (Manual Pricing)" },
+                        { value: false, name: { en: "No (Use Calculated)", es: "No (Usar Calculado)" } },
+                        { value: true, name: { en: "Yes (Manual Pricing)", es: "Sí (Precio Manual)" } },
                     ],
                 },
                 {
                     name: "status",
-                    label: "Status",
+                    label: { en: "Status", es: "Estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "active", name: "Active" },
-                        { value: "cancelled", name: "Cancelled" },
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "cancelled", name: { en: "Cancelled", es: "Cancelado" } },
                     ],
                 },
                 {
                     name: "notes",
-                    label: "Notes",
-                    placeholder: "Add any notes about this expense",
+                    label: { en: "Notes", es: "Notas" },
+                    placeholder: {
+                        en: "Add any notes about this expense",
+                        es: "Agrega cualquier nota sobre este gasto",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
