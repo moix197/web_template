@@ -1,15 +1,15 @@
 const tasks = {
     data: {
         name: "projects",
-        singularName: "Project",
-        pluralName: "Projects",
+        singularName: { en: "Project", es: "Proyecto" },
+        pluralName: { en: "Projects", es: "Proyectos" },
     },
     itemsTable: {
         values: [
-            { key: "title", value: "title" },
-            { key: "clientDisplay.name", value: "clientDisplay.name" },
-            { key: "stage", value: "stage" },
-            { key: "status", value: "status" },
+            { key: "title", label: { en: "Title", es: "Título" }, value: "title" },
+            { key: "clientDisplay.name", label: { en: "Client", es: "Cliente" }, value: "clientDisplay.name" },
+            { key: "stage", label: { en: "Stage", es: "Etapa" }, value: "stage" },
+            { key: "status", label: { en: "Status", es: "Estado" }, value: "status" },
         ],
     },
     forms: {
