@@ -10,6 +10,7 @@ import {
     registerWatch,
 } from "@moix197/email-integrations/server";
 import jwt from "jsonwebtoken";
+import { completeBridgeSession } from "@/lib/pwaBridgeSession";
 
 export async function GET(req: Request): Promise<NextResponse> {
     // Ensure config is loaded (this route is not wrapped in customApiHandler)
@@ -34,9 +35,10 @@ export async function GET(req: Request): Promise<NextResponse> {
             tenantId: string;
             userTenantId: string;
             nonce: string;
+            loginSessionId?: string;
         };
 
-        const { tenantId } = payload;
+        const { tenantId, loginSessionId } = payload;
 
         // Exchange code for tokens
         const tokens = await exchangeCodeForTokens(code);
@@ -101,6 +103,15 @@ export async function GET(req: Request): Promise<NextResponse> {
             if (created) {
                 await secureBroadcast({ event: "category:itemCreated", category: "emailIntegrations", itemId: created._id.toString(), tenantId }).catch(() => {});
             }
+        }
+
+        // If this connect was initiated from a PWA bridge flow, signal completion
+        // and redirect to the bridge-done page so the system browser shows context.
+        if (loginSessionId) {
+            await completeBridgeSession(loginSessionId, "", basicModels);
+            return NextResponse.redirect(
+                new URL("/auth/pwa-bridge-done?result=emailConnect=success", req.url),
+            );
         }
 
         return NextResponse.redirect(new URL("/dashboard?emailConnect=success", req.url));
