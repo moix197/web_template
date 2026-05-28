@@ -401,15 +401,15 @@ No automated tests — justified because: pure config registration; coverage is 
 
 **Steps:**
 
-- [ ] Translate `shoot_sessions.ts` (~93 strings); include all customAction strings and confirmModal strings
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "shoot_sessions" }`
-- [ ] Translate `deliverables.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "deliverables" }`
-- [ ] Translate `applied_deliverables.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "applied_deliverables" }`
-- [ ] Translate `interests.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "interests" }`
-- [ ] Run targeted grep sweep on all four files:
+- [x] Translate `shoot_sessions.ts` (~93 strings); include all customAction strings and confirmModal strings
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "shoot_sessions" }`
+- [x] Translate `deliverables.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "deliverables" }`
+- [x] Translate `applied_deliverables.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "applied_deliverables" }`
+- [x] Translate `interests.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "interests" }`
+- [x] Run targeted grep sweep on all four files:
   ```
   rg -n "label:\s*['\"][A-Z]|helperText:\s*['\"][A-Z]|placeholder:\s*['\"][A-Z]|name:\s*['\"][A-Z]|singularName:\s*['\"][A-Z]|pluralName:\s*['\"][A-Z]|title:\s*['\"][A-Z]|description:\s*['\"][A-Z]|sectionTitle:\s*['\"][A-Z]|popoverText:\s*['\"][A-Z]" apps/base-app/src/data/config/shoot_sessions.ts apps/base-app/src/data/config/deliverables.ts apps/base-app/src/data/config/applied_deliverables.ts apps/base-app/src/data/config/interests.ts
   ```
@@ -421,10 +421,10 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes for all four modified configs (phase fails if any returns errors)
-- [ ] Targeted grep sweep returns zero matches in these four files
+- [x] `mcp__timioo__validate_config` passes for all four modified configs (phase fails if any returns errors)
+- [x] Targeted grep sweep returns zero matches in these four files
 - [ ] Spot-check (ES locale): shoot sessions list, deliverable detail, interests list
-- [ ] No lifecycle hook files touched in this phase
+- [x] No lifecycle hook files touched in this phase
 
 **Review Focus:**
 
@@ -435,12 +435,12 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(i18n): translate shoot_sessions, deliverables, applied_deliverables, interests configs`

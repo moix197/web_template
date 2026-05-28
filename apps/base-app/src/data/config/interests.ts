@@ -3,8 +3,8 @@ import { FaHandPaper } from "@react-icons/all-files/fa/FaHandPaper";
 const interests = {
     data: {
         name: "interests",
-        singularName: "Interest",
-        pluralName: "Interests",
+        singularName: { en: "Interest", es: "Interés" },
+        pluralName: { en: "Interests", es: "Intereses" },
         icon: FaHandPaper,
         hideFromNav: true,
     },
