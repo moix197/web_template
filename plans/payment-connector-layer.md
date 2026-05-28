@@ -72,6 +72,10 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `packages/payments/src/index.ts` | Re-export `PaymentProvider`, `CanonicalPaymentEvent`, `ProviderRegistry`, `providerRegistry` |
 | modify | `packages/payments/src/server.ts` | Re-export everything from `interface.ts` and `registry.ts` |
 
+> **Execution note (deviations from plan):**
+> 1. `index.ts` / `server.ts` live at the package root (`packages/payments/index.ts`, `packages/payments/server.ts`), not under `src/`. Edited at their actual locations.
+> 2. **PayPal factory registration was pulled forward into Phase 1.** Refactoring `initializePaymentProvider` to resolve from `providerRegistry` left the singleton empty at import time, which broke all live PayPal routes at runtime (`Unknown payment provider: paypal`). To honour Phase 1's "nothing breaks" invariant, a new side-effect module `packages/payments/src/providers/register.ts` registers the PayPal factory (preserving `validatePayPalCredentials` and the existing `PayPalProvider` construction, cast `as unknown as PaymentProvider` until Phase 2 makes it implement the interface). It is imported for its side-effect from `server.ts` only — NOT from the client-safe `index.ts`, so the PayPal SDK stays out of client bundles. Phase 2's "register PayPalProvider factory" line item is therefore already satisfied; Phase 2 only needs to make `PayPalProvider implements PaymentProvider` and rename methods.
+
 **Interface methods to define in `interface.ts`:**
 - `createOneTimePayment(params): Promise<CheckoutSessionResponse>` — one-time checkout
 - `capturePayment(orderId): Promise<CaptureResponse>` — capture authorized one-time payment
@@ -111,11 +115,11 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Create `packages/payments/src/interface.ts` with `PaymentProvider` interface and `CanonicalPaymentEvent` type; also define supporting return types (`CaptureResponse`, `PaymentDetails`, `SubscriptionDetails`) as interfaces in the same file
-- [ ] Create `packages/payments/src/registry.ts` with `ProviderRegistry` class and `providerRegistry` singleton
-- [ ] Refactor `initializePaymentProvider` in `helpers/provider.ts`: call `providerRegistry.resolve(provider)` to get a factory function, pass `{ merchantAccount, tenantId }` to the factory, return `PaymentProvider`
-- [ ] Update `index.ts` and `server.ts` exports
-- [ ] Write unit test for registry
+- [x] Create `packages/payments/src/interface.ts` with `PaymentProvider` interface and `CanonicalPaymentEvent` type; also define supporting return types (`CaptureResponse`, `PaymentDetails`, `SubscriptionDetails`) as interfaces in the same file
+- [x] Create `packages/payments/src/registry.ts` with `ProviderRegistry` class and `providerRegistry` singleton
+- [x] Refactor `initializePaymentProvider` in `helpers/provider.ts`: call `providerRegistry.resolve(provider)` to get a factory function, pass `{ merchantAccount, tenantId }` to the factory, return `PaymentProvider`
+- [x] Update `index.ts` and `server.ts` exports
+- [x] Write unit test for registry
 
 **Tests:**
 
@@ -125,22 +129,22 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] Automated tests pass: `npm run test --workspace=packages/payments`
-- [ ] `npm run typecheck` passes (or equivalent tsc check for the payments package)
-- [ ] No config top-level keys added/removed — `categoryConfigMetaSchema.ts` NOT changed; no meta-schema test run needed
-- [ ] Confirm `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction`, `proration.ts`, `periods.ts`, `deduplication.ts` already exist; do NOT reimplement them — note their locations as a comment in `interface.ts` so Phase 2 knows where to wire them
+- [x] Automated tests pass: `npm run test --workspace=packages/payments` (120/120 unit; integration 18 pass / 1 skip / 2 pre-existing baseline failures, 0 provider-resolution errors)
+- [x] `npm run typecheck` passes (or equivalent tsc check for the payments package) — no `typecheck` script exists; `tsc --noEmit -p tsconfig.base.json` holds at the 546-error baseline (no new errors introduced)
+- [x] No config top-level keys added/removed — `categoryConfigMetaSchema.ts` NOT changed; no meta-schema test run needed
+- [x] Confirm `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction`, `proration.ts`, `periods.ts`, `deduplication.ts` already exist; do NOT reimplement them — note their locations as a comment in `interface.ts` so Phase 2 knows where to wire them
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer agent has verified this phase (red → fix → re-review green; run via `/execute-prd` subagent dispatch, replacing the manual handoff/`/clear` steps below)
+- [ ] ~~Reviewer handoff prompt emitted in a fenced code block~~ (N/A — `/execute-prd` dispatches the code-reviewer as a subagent)
+- [ ] ~~Orchestrator cleared context (`/clear`) and pasted the handoff prompt~~ (N/A — see above)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (PayPal factory registration via `register.ts` — see Execution note above)
+- [x] Tests for this phase written and passing
+- [ ] Documentation updated (deferred to Phase 8 per the Documentation section — no Phase 1 doc obligation)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(payments): define PaymentProvider interface, CanonicalPaymentEvent type, and provider registry`
+- [x] Changes committed: `feat(payments): define PaymentProvider interface, CanonicalPaymentEvent type, and provider registry`
 - [ ] Phase marked complete
 
 ---
