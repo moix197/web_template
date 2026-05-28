@@ -350,3 +350,22 @@ import {
 Radix injects `aria-expanded`, `aria-controls`, `aria-haspopup`, and `data-state` onto the trigger when it opens/closes. With `asChild`, those props arrive at `SolidButton`, are captured by its `...rest` spread, and flow through to the underlying `<button>` — so screen readers and `data-state="open"` styling work as expected without any wrapper.
 
 This pattern also works for `PopoverTrigger`, `TooltipTrigger`, `DialogTrigger`, and any other Radix trigger that uses `asChild`.
+
+---
+
+## i18n / Localization
+
+`@moix197/base-ui` depends on `@moix197/i18n`. Client Components that render user-visible chrome strings use the `useLocale()` hook to obtain the current locale and look up strings via `uiStrings`:
+
+```tsx
+import { uiStrings, useLocale } from "@moix197/i18n";
+
+export function MyComponent() {
+    const { locale } = useLocale();
+    return <span>{uiStrings.common.close[locale]}</span>;
+}
+```
+
+- `useLocale()` must only be called inside Client Components (`'use client'` directive required).
+- All translatable strings are sourced from `uiStrings` — no inline `{ en, es }` literals in component files.
+- The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/app/dashboard/layout.tsx`.

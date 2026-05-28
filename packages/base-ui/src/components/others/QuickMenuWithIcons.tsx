@@ -1,5 +1,8 @@
+"use client";
+
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useContext, useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
@@ -60,6 +63,7 @@ function QuickMenuWithIcons({
     const [delLoading, setdelLoading] = useState(false);
     const [moveLoading, setMoveLoading] = useState(false);
     const [customLoading, setCustomLoading] = useState({});
+    const { locale } = useLocale();
     const { showNotification } = useNotificationActions();
     const { handleAction: handleCustomAction, loadingItems: customActionLoadingItems } = useCustomActionHandler({
         activeTenantId: activeTenantId || "",
@@ -182,7 +186,7 @@ function QuickMenuWithIcons({
         allActions.push({
             priority: 2,
             icon: AiOutlineDelete,
-            label: "Delete",
+            label: uiStrings.common.delete[locale],
             loading: delLoading,
             onClick: async (e) => {
                 e.stopPropagation();
@@ -192,11 +196,11 @@ function QuickMenuWithIcons({
                 setdelLoading(false);
             },
             confirmModal: {
-                titleText: "Are you sure you want to delete this item?",
-                confirmText: "Yes, I'm sure",
-                closeText: "No, cancel",
+                titleText: uiStrings.confirmDialog.areYouSureDelete[locale],
+                confirmText: uiStrings.confirmDialog.yesImSure[locale],
+                closeText: uiStrings.confirmDialog.noCancel[locale],
             },
-            popoverText: "Delete",
+            popoverText: uiStrings.common.delete[locale],
         });
     }
 
@@ -205,7 +209,7 @@ function QuickMenuWithIcons({
         allActions.push({
             priority: 3,
             icon: IoChevronUpOutline,
-            label: "Move Up",
+            label: uiStrings.quickMenu.moveUp[locale],
             loading: moveLoading,
             onClick: async (e) => {
                 e.stopPropagation();
@@ -214,7 +218,7 @@ function QuickMenuWithIcons({
                 await moveItemCb(item, "up");
                 setMoveLoading(false);
             },
-            popoverText: "Move Up",
+            popoverText: uiStrings.quickMenu.moveUp[locale],
         });
     }
 
@@ -228,7 +232,7 @@ function QuickMenuWithIcons({
         allActions.push({
             priority: 4,
             icon: IoChevronDownOutline,
-            label: "Move Down",
+            label: uiStrings.quickMenu.moveDown[locale],
             loading: moveLoading,
             onClick: async (e) => {
                 e.stopPropagation();
@@ -237,7 +241,7 @@ function QuickMenuWithIcons({
                 await moveItemCb(item, "down");
                 setMoveLoading(false);
             },
-            popoverText: "Move Down",
+            popoverText: uiStrings.quickMenu.moveDown[locale],
         });
     }
 
@@ -392,12 +396,12 @@ function QuickMenuWithIcons({
                         ? {
                               titleText:
                                   action.confirmModal.titleText ||
-                                  "Are you sure?",
+                                  uiStrings.confirmDialog.areYouSure[locale],
                               confirmText:
                                   action.confirmModal.confirmText ||
-                                  "Yes, I'm sure",
+                                  uiStrings.confirmDialog.yesImSure[locale],
                               closeText:
-                                  action.confirmModal.closeText || "No, cancel",
+                                  action.confirmModal.closeText || uiStrings.confirmDialog.noCancel[locale],
                           }
                         : undefined
                 }
@@ -442,7 +446,7 @@ function QuickMenuWithIcons({
                 <DropdownButton
                     items={dropdownActions}
                     triggerIcon={<HiDotsVertical className="h-4 w-4" />}
-                    popoverText="More actions"
+                    popoverText={uiStrings.quickMenu.moreActions[locale]}
                 />
             )}
         </div>

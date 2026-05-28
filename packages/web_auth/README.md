@@ -109,3 +109,20 @@ Sign-out wrapper.
 `packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from the edge-safe `authConfig`. `apps/base-app/src/middleware.ts` re-exports it and sets the matcher (`/dashboard/:path*`).
 
 The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`.
+
+---
+
+## i18n / Localization
+
+`@moix197/web_auth` depends on `@moix197/i18n`. The `Buttons` component (`GoogleSignInButton`, `LogoutButton`) uses `useLocale()` to render button labels in the active locale via `uiStrings.auth.*`:
+
+```tsx
+import { uiStrings, useLocale } from "@moix197/i18n";
+
+const { locale } = useLocale();
+uiStrings.auth.signInWithGoogle[locale]  // "Sign in with Google" / "Iniciar sesión con Google"
+uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
+```
+
+- `useLocale()` must only be called inside Client Components (`'use client'` directive required).
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.

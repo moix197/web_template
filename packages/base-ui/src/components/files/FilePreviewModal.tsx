@@ -5,6 +5,7 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface FilePreviewModalProps {
     isOpen: boolean;
@@ -38,6 +39,7 @@ function FilePreviewModal({
 }: FilePreviewModalProps) {
     const [isLoading, setIsLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
+    const { locale } = useLocale();
 
     if (!file) return null;
 
@@ -48,7 +50,7 @@ function FilePreviewModal({
 
     // Format file size
     const formatFileSize = (bytes?: number) => {
-        if (!bytes) return "Unknown size";
+        if (!bytes) return uiStrings.common.unknownSize[locale];
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -92,7 +94,7 @@ function FilePreviewModal({
                         className="!bg-blue-600 hover:!bg-blue-700"
                     >
                         <FaDownload className="mr-2" />
-                        Download to view
+                        {uiStrings.common.download[locale]}
                     </SolidButton>
                 </div>
             );
@@ -229,7 +231,7 @@ function FilePreviewModal({
                         className="!bg-blue-600 hover:!bg-blue-700"
                     >
                         <FaDownload className="mr-2" />
-                        Download
+                        {uiStrings.common.download[locale]}
                     </SolidButton>
 
                     {allowDelete && (
@@ -238,14 +240,14 @@ function FilePreviewModal({
                             className="!bg-red-600 hover:!bg-red-700"
                             checkConfirmation={true}
                             confirmationData={{
-                                titleText: "Delete this file?",
-                                bodyText: `Are you sure you want to delete "${file.name}"? This action cannot be undone.`,
-                                confirmText: "Delete",
+                                titleText: uiStrings.confirmDialog.deleteThisPreset[locale],
+                                bodyText: uiStrings.confirmDialog.areYouSureDelete[locale],
+                                confirmText: uiStrings.common.delete[locale],
                                 actionColor: "!bg-red-600",
                             }}
                         >
                             <FaTrash className="mr-2" />
-                            Delete
+                            {uiStrings.common.delete[locale]}
                         </SolidButton>
                     )}
                 </div>

@@ -18,7 +18,7 @@ import {
   UserSessionDataContainer,
   UserSessionDataContext,
 } from "@moix197/auth";
-import { LocaleProvider } from "@moix197/i18n";
+import { LocaleProvider, uiStrings, useLocale } from "@moix197/i18n";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { FaServer } from "@react-icons/all-files/fa/FaServer";
@@ -143,6 +143,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
   const router = useRouter();
   const { activeTenant, configState } = useTenantData();
+  const { locale } = useLocale();
 
   // Shared filter for both the data fetch and the status read. Extracted
   // into a single local so the two call sites cannot drift apart — a key
@@ -195,7 +196,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const navItems = [
     {
       href: `/dashboard/${activeTenant?.slug}`,
-      label: "Home",
+      label: uiStrings.nav.home[locale],
       menuPosition: 0,
       icon: FaHome,
       categoryKey: "home",
@@ -246,7 +247,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       ? [
           {
             href: `/dashboard/${activeTenant?.slug}/import`,
-            label: "Import",
+            label: uiStrings.nav.import[locale],
             menuPosition: 999,
             icon: FaFileImport,
             categoryKey: "import",
@@ -264,7 +265,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
       ? [
           // Parent stub — renders the collapsible "System admin" group header.
           {
-            label: "System admin",
+            label: uiStrings.nav.systemAdmin[locale],
             menuPosition: 1000,
             icon: FaServer,
             categoryKey: "system-admin",
@@ -274,7 +275,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           // Child entry under the "System admin" group.
           {
             href: `/dashboard/${activeTenant.slug}/queue-management`,
-            label: "Queue management",
+            label: uiStrings.nav.queueManagement[locale],
             menuPosition: 1001,
             icon: FaServer,
             categoryKey: "queue-management",
@@ -348,11 +349,11 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
               })) || [],
             configItems: [
               {
-                label: "new workspace",
+                label: uiStrings.nav.newWorkspace[locale],
                 url: "/dashboard/workspaces/new",
               },
               {
-                label: "manage",
+                label: uiStrings.nav.manageWorkspace[locale],
                 url: activeTenant?.slug
                   ? `/dashboard/${activeTenant?.slug}/manage`
                   : "",

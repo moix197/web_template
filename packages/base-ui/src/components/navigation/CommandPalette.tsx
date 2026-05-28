@@ -10,6 +10,7 @@ import { RelatedItem } from "../../types/navigation";
 import { FaLink } from "@react-icons/all-files/fa/FaLink";
 import { FaArrowDown } from "@react-icons/all-files/fa/FaArrowDown";
 import { FaArrowRight } from "@react-icons/all-files/fa/FaArrowRight";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface CommandPaletteProps {
     isOpen: boolean;
@@ -31,6 +32,7 @@ export function CommandPalette({
     const params = useParams();
     const router = useRouter();
     const tenantSlug = (params?.tenantSlug as string) || "";
+    const { locale } = useLocale();
 
     // Detect mobile screen size
     useEffect(() => {
@@ -106,11 +108,7 @@ export function CommandPalette({
                     <div className="px-4 py-3 mb-3  bg-gray-50 dark:bg-gray-900 text-xs text-gray-500 dark:text-gray-400">
                         <div className="flex items-center justify-between">
                             <span>
-                                Press{" "}
-                                <kbd className="px-2 py-1 bg-gray-200 dark:bg-gray-700 rounded">
-                                    Esc
-                                </kbd>{" "}
-                                to close
+                                {uiStrings.common.pressEscToClose[locale]}
                             </span>
                         </div>
                     </div>
@@ -124,7 +122,7 @@ export function CommandPalette({
                                 <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2 mx-auto"></div>
                             </div>
                             <p className="text-xs mt-3">
-                                Loading related items...
+                                {uiStrings.common.loadingRelatedItems[locale]}
                             </p>
                         </div>
                     ) : relatedItems.length > 0 ? (
@@ -132,7 +130,7 @@ export function CommandPalette({
                             {/* Section Header */}
                             <div className="mb-2 px-3 py-2 text-xs uppercase font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-2">
                                 <FaLink className="text-gray-400" />
-                                Related to "{currentItemTitle}"
+                                {uiStrings.nav.relatedTo[locale]} "{currentItemTitle}"
                             </div>
 
                             {/* Parent Items */}
@@ -140,7 +138,7 @@ export function CommandPalette({
                                 <div className="mb-4 pl-2">
                                     <div className="px-3 mb-2 text-xs font-medium text-gray-400 dark:text-gray-500 flex items-center gap-2">
                                         <FaArrowDown className="text-xs" />
-                                        Parent {parentItems[0].category}
+                                        {uiStrings.nav.parentOf[locale]} {parentItems[0].category}
                                     </div>
                                     <div className="ml-0">
                                         {parentItems.map((item) => (
@@ -162,7 +160,7 @@ export function CommandPalette({
                                 <div className="pl-4">
                                     <div className="px-3 mb-2 text-xs font-medium text-gray-400 dark:text-gray-500 flex items-center gap-2">
                                         <FaArrowRight className="text-xs" />
-                                        Sibling {currentCategory} (
+                                        {uiStrings.nav.siblingOf[locale]} {currentCategory} (
                                         {siblingItems.length})
                                     </div>
                                     <div className="ml-6">
@@ -189,7 +187,7 @@ export function CommandPalette({
                                 }}
                                 className="cursor-pointer w-full mt-2 px-3 py-2 text-sm text-blue-600 dark:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors text-center font-medium"
                             >
-                                View All{" "}
+                                {uiStrings.nav.viewAll[locale]}{" "}
                                 {dashboardContext?.config?.[currentCategory]
                                     ?.data?.pluralName || currentCategory}
                             </button>
@@ -198,19 +196,18 @@ export function CommandPalette({
                         <div className="p-8 text-center text-gray-500 dark:text-gray-400">
                             <FaLink className="mx-auto mb-3 text-3xl opacity-30" />
                             <p className="text-sm">
-                                No results for "{searchQuery}"
+                                {uiStrings.common.noResultsFor[locale]} "{searchQuery}"
                             </p>
                             <p className="text-xs mt-1 opacity-70">
-                                Try a different search term
+                                {uiStrings.common.tryDifferentSearch[locale]}
                             </p>
                         </div>
                     ) : relatedItems.length === 0 ? (
                         <div className="p-8 text-center text-gray-500 dark:text-gray-400">
                             <FaLink className="mx-auto mb-3 text-3xl opacity-30" />
-                            <p className="text-sm">No related items found</p>
+                            <p className="text-sm">{uiStrings.common.noRelatedItemsFound[locale]}</p>
                             <p className="text-xs mt-1 opacity-70">
-                                Related items will appear here based on your
-                                current page
+                                {uiStrings.common.relatedItemsWillAppear[locale]}
                             </p>
                         </div>
                     ) : null}
@@ -224,7 +221,7 @@ export function CommandPalette({
                     <div className="relative">
                         <input
                             type="text"
-                            placeholder="Search or jump to..."
+                            placeholder={uiStrings.common.searchOrJumpTo[locale]}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full px-4 py-3 pr-12 text-base bg-primary dark:bg-fourth border-1 rounded-lg focus:ring-2 focus:ring-blue-600  border-gray-600 text-secondary placeholder-gray-500"

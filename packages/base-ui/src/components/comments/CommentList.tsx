@@ -6,6 +6,7 @@ import { InlineCommentForm } from "./InlineCommentForm";
 import { SectionBorder } from "../borders/SectionBorder";
 import { useTenantData } from "@moix197/workspaces";
 import { DashboardDataContext } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface CommentListProps {
     relatedItemData?: any[];
@@ -22,6 +23,7 @@ export function CommentList({
 }: CommentListProps) {
     const { activeTenant } = useTenantData();
     const { config, activeUserTenant } = useContext(DashboardDataContext);
+    const { locale } = useLocale();
 
     // Get parent ID from relatedItemData or use direct prop
     const parentId = directParentId || relatedItemData?.[0]?._id;
@@ -43,7 +45,7 @@ export function CommentList({
     }
 
     if (!parentId) {
-        return <div className="text-gray-500">Loading...</div>;
+        return <div className="text-gray-500">{uiStrings.common.loading[locale]}</div>;
     }
 
     // Sort comments newest first

@@ -7,6 +7,7 @@ import {
     postCall,
     useFileDownload,
 } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
@@ -61,6 +62,7 @@ function FileListDisplay({
     const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const { locale } = useLocale();
 
     // Open file preview
     const handleFileClick = (file: FileItem) => {
@@ -125,7 +127,7 @@ function FileListDisplay({
 
     // Format file size
     const formatFileSize = (bytes?: number) => {
-        if (!bytes) return "Unknown size";
+        if (!bytes) return uiStrings.common.unknownSize[locale];
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
