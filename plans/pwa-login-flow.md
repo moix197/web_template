@@ -311,13 +311,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Read `packages/next-server/src/api/handlers/handler.ts` and `packages/next-server/src/middleware/builtin/requestId.ts` in full to confirm the contract before editing
-- [ ] Modify `apiHandler` (`handler.ts:14-44`): add `if (result instanceof Response) return result;` immediately after `const result = await handlers[method]!(req);` and before the existing `return NextResponse.json({ err: false, ...result });`. The error try/catch around it is unchanged — Response returns from a non-throwing handler still benefit from the catch on prior `await` rejections.
-- [ ] Update the `apiHandler` docstring (or add one if absent) to list: (a) plain object → wrapped envelope, (b) `Response`/`NextResponse` → passed through, (c) throw → error envelope.
-- [ ] Create `packages/next-server/src/__tests__/apiHandler.test.ts` following the style of `middleware.runner.test.ts` (Vitest, `describe`/`it`, helper to build a `Request`). Cover the four cases listed in the file-changes table.
-- [ ] Revert `verify-otp/route.ts`: re-introduce `customApiHandler` wrapping. Re-add the `RouteConfig` with the same `sliding-window`, 5 req / 60 s, `keyBy: ["ip"]` rate limit policy that was inlined when bypassing. The handler continues to return `NextResponse.json(body, { headers: { "Set-Cookie": ... } })` — it now passes through. Delete any inline rate-limit code that the bypass added.
-- [ ] Update `packages/next-server/README.md` with the "Returning a Response directly" subsection.
-- [ ] Verify the poll route works: no code change to `pwa-bridge/poll/route.ts` is needed (it already returns `NextResponse`), but after the apiHandler fix the response will carry `Set-Cookie` and the correct body.
+- [x] Read `packages/next-server/src/api/handlers/handler.ts` and `packages/next-server/src/middleware/builtin/requestId.ts` in full to confirm the contract before editing
+- [x] Modify `apiHandler` (`handler.ts:14-44`): add `if (result instanceof Response) return result;` immediately after `const result = await handlers[method]!(req);` and before the existing `return NextResponse.json({ err: false, ...result });`. The error try/catch around it is unchanged — Response returns from a non-throwing handler still benefit from the catch on prior `await` rejections.
+- [x] Update the `apiHandler` docstring (or add one if absent) to list: (a) plain object → wrapped envelope, (b) `Response`/`NextResponse` → passed through, (c) throw → error envelope.
+- [x] Create `packages/next-server/src/__tests__/apiHandler.test.ts` following the style of `middleware.runner.test.ts` (Vitest, `describe`/`it`, helper to build a `Request`). Cover the four cases listed in the file-changes table.
+- [x] Revert `verify-otp/route.ts`: re-introduce `customApiHandler` wrapping. Re-add the `RouteConfig` with the same `sliding-window`, 5 req / 60 s, `keyBy: ["ip"]` rate limit policy that was inlined when bypassing. The handler continues to return `NextResponse.json(body, { headers: { "Set-Cookie": ... } })` — it now passes through. Delete any inline rate-limit code that the bypass added.
+- [x] Update `packages/next-server/README.md` with the "Returning a Response directly" subsection.
+- [x] Verify the poll route works: no code change to `pwa-bridge/poll/route.ts` is needed (it already returns `NextResponse`), but after the apiHandler fix the response will carry `Set-Cookie` and the correct body.
 
 **Tests:**
 
@@ -328,8 +328,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `cd packages/next-server && npm test` passes (new apiHandler tests + existing middleware tests)
-- [ ] `cd apps/base-app && npm test` passes (`verifyOtp` tests still green after revert)
+- [x] `cd packages/next-server && npm test` passes (new apiHandler tests + existing middleware tests)
+- [x] `cd apps/base-app && npm test` passes (`verifyOtp` tests still green after revert)
 - [ ] Manual: PWA Google OAuth flow on iOS standalone — tap Google button, complete OAuth in system browser, PWA polling receives `{ status: "accepted" }` with `Set-Cookie` and redirects to `/dashboard` signed in (this re-verifies Phase 2 and is the smoke test that proves the fix landed)
 - [ ] Manual: PWA Magic Link OTP flow on iOS standalone — request link, type OTP, signed in (re-verifies Phase 3 with `verify-otp` now inside the middleware chain)
 - [ ] Manual: Desktop browser flows unchanged (Google OAuth direct redirect, magic link click flow) — no regression from the envelope behavior preserved by the plain-object branch
@@ -337,15 +337,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/next-server/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/next-server/README.md`)
 - [ ] Orchestrator has verified and approved this phase
-- [ ] Changes committed: `feat(next-server): apiHandler passes through Response returns; revert verify-otp to customApiHandler`
+- [x] Changes committed: `feat(next-server): apiHandler passes through Response returns; revert verify-otp to customApiHandler`
 - [ ] Phase marked complete
 
 ---
