@@ -370,23 +370,23 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] All tests pass: `npm test --filter helpers` + `npm test --filter base-app` (or equivalent)
-- [ ] No CLAUDE.md invariants violated (no raw `fetch()` for dashboard data, no `useNotifications()`, all buttons are `SolidButton` where applicable, no `requireUserWithRole` with wrong `category`)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [x] All tests pass: `npm test --filter helpers` + `npm test --filter base-app` (or equivalent) — helpers 303/303, next-server 86/86, base-app 72/72
+- [x] No CLAUDE.md invariants violated (no raw `fetch()` for dashboard data, no `useNotifications()`, all buttons are `SolidButton` where applicable, no `requireUserWithRole` with wrong `category`)
 - [ ] Feature tested manually on real devices (iOS Safari standalone + Android Chrome standalone)
 - [ ] Verify bridge session TTL: create a session, wait 5 min, confirm `poll` returns 404
-- [ ] Verify OTP brute-force guard: 5 wrong codes → doc deleted
+- [x] Verify OTP brute-force guard: 5 wrong codes → doc deleted (unit-tested in `verifyOtp.test.ts:111-124`)
 - [ ] Verify desktop flows untouched (regression test)
 - [ ] Verify `loginSessionId` is generated server-side: POST `pwa-bridge/create` with a body that includes a `loginSessionId` field — confirm the response id does NOT match the supplied value
 - [ ] Verify session consumed after poll: after OAuth completes, first poll returns `"accepted"` with `Set-Cookie`; second poll for the same id returns 404
-- [ ] Verify `Cache-Control: no-store` is present on all `pwa-bridge/poll` responses
+- [x] Verify `Cache-Control: no-store` is present on all `pwa-bridge/poll` responses (confirmed in `poll/route.ts:63,68,76,114`)
 - [ ] Verify second magic-link request: request a magic link twice for the same email — confirm only one `verificationTokens` doc exists in DB and OTP from the first request is invalid
 - [ ] Verify `provider` validation: POST `pwa-bridge/create` with `{ "provider": "facebook" }` returns 400
-- [ ] Verify no `Set-Cookie` on poll when `provider === "gmail"` (already listed; confirm this is in test suite)
+- [x] Verify no `Set-Cookie` on poll when `provider === "gmail"` (confirmed in `gmailBridgeComplete.test.ts:162,185` and `poll/route.ts:83`)
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
