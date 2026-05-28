@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { interpolate } from "../interpolate";
+import { uiStrings } from "../uiStrings";
 
 describe("interpolate()", () => {
     describe("passthrough — no vars", () => {
@@ -56,6 +57,20 @@ describe("interpolate()", () => {
             expect(
                 interpolate("{{known}} and {{unknown}}", { known: "yes" }),
             ).toBe("yes and {{unknown}}");
+        });
+    });
+
+    describe("uiStrings.common.noXYet pattern", () => {
+        it('interpolates noXYet.en with label "contacts"', () => {
+            expect(
+                interpolate(uiStrings.common.noXYet.en, { label: "contacts" }),
+            ).toBe("No contacts yet");
+        });
+
+        it('interpolates noXYet.es with label "contactos"', () => {
+            expect(
+                interpolate(uiStrings.common.noXYet.es, { label: "contactos" }),
+            ).toBe("Sin contactos aún");
         });
     });
 

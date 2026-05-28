@@ -39,6 +39,10 @@ const common = {
     noResults:      { en: "No results",     es: "Sin resultados" },
     noResultsFor:   { en: "No results for", es: "Sin resultados para" },
     noRelatedItemsFound: { en: "No related items found", es: "No se encontraron elementos relacionados" },
+    /**
+     * Used with interpolate(): "No {{label}} yet"
+     */
+    noXYet:         { en: "No {{label}} yet", es: "Sin {{label}} aún" },
     unknownSize:    { en: "Unknown size",   es: "Tamaño desconocido" },
     tryDifferentSearch: { en: "Try a different search term", es: "Intenta un término diferente" },
     relatedItemsWillAppear: { en: "Related items will appear here based on your current page", es: "Los elementos relacionados aparecerán aquí según la página actual" },
@@ -56,6 +60,7 @@ const forms = {
     selectAnOption:     { en: "Select an option...",   es: "Selecciona una opción..." },
     searchOptions:      { en: "Search options...",     es: "Buscar opciones..." },
     noOptionsFound:     { en: "No options found",      es: "No se encontraron opciones" },
+    amountPlaceholder:  { en: "AMOUNT",                es: "MONTO" },
     filterBy:           { en: "Filter by",             es: "Filtrar por" },
     email:              { en: "Email",                 es: "Correo electrónico" },
     emailPlaceholder:   { en: "you@example.com",       es: "tú@ejemplo.com" },
@@ -100,18 +105,21 @@ const createNs = {
 const nav = {
     home:               { en: "Home",                   es: "Inicio" },
     import:             { en: "Import",                 es: "Importar" },
-    systemAdmin:        { en: "System admin",           es: "Admin del sistema" },
-    queueManagement:    { en: "Queue management",       es: "Gestión de cola" },
-    newWorkspace:       { en: "Create new workspace",   es: "Crear nuevo espacio" },
+    jumpTo:             { en: "Jump to...",             es: "Saltar a..." },
+    jumpToSection:      { en: "Jump to Section",        es: "Saltar a sección" },
     manageWorkspace:    { en: "Manage workspace",       es: "Gestionar espacio" },
+    navigateToSection:  { en: "Navigate to section",    es: "Ir a la sección" },
+    newWorkspace:       { en: "Create new workspace",   es: "Crear nuevo espacio" },
+    none:               { en: "None",                   es: "Ninguno" },
+    parentOf:           { en: "Parent",                 es: "Padre" },
+    queueManagement:    { en: "Queue management",       es: "Gestión de cola" },
+    relatedTo:          { en: "Related to",             es: "Relacionado con" },
+    selectWorkspace:    { en: "Select workspace",       es: "Seleccionar espacio" },
+    siblingOf:          { en: "Sibling",                es: "Hermano" },
+    systemAdmin:        { en: "System admin",           es: "Admin del sistema" },
+    viewAll:            { en: "View All",               es: "Ver todo" },
     workspace:          { en: "Workspace",              es: "Espacio de trabajo" },
     workspaces:         { en: "Workspaces",             es: "Espacios de trabajo" },
-    selectWorkspace:    { en: "Select workspace",       es: "Seleccionar espacio" },
-    none:               { en: "None",                   es: "Ninguno" },
-    viewAll:            { en: "View All",               es: "Ver todo" },
-    relatedTo:          { en: "Related to",             es: "Relacionado con" },
-    parentOf:           { en: "Parent",                 es: "Padre" },
-    siblingOf:          { en: "Sibling",                es: "Hermano" },
 };
 
 // ---------------------------------------------------------------------------
@@ -132,10 +140,11 @@ const notifications = {
 // Namespace: status — UI status label strings (not enum values)
 // ---------------------------------------------------------------------------
 const status = {
-    active:     { en: "Active",       es: "Activo" },
-    inactive:   { en: "Inactive",     es: "Inactivo" },
-    all:        { en: "All",          es: "Todos" },
-    filterAll:  { en: "All statuses", es: "Todos los estados" },
+    active:       { en: "Active",       es: "Activo" },
+    deactivated:  { en: "Deactivated",  es: "Desactivado" },
+    inactive:     { en: "Inactive",     es: "Inactivo" },
+    all:          { en: "All",          es: "Todos" },
+    filterAll:    { en: "All statuses", es: "Todos los estados" },
 };
 
 // ---------------------------------------------------------------------------
