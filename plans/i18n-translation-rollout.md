@@ -158,6 +158,8 @@ No automated tests — justified because: pure verification gate with no behavio
 - No inline `{en, es}` literals added to component files in this phase (package only)
 - No lifecycle hook files touched
 
+Note (post-impl): namespaces renamed from `confirm` → `confirmDialog` and `create` → `creation` to avoid TypeScript collision with the flat aliases of the same name. Flat aliases preserved unchanged.
+
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file

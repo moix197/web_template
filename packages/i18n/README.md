@@ -224,8 +224,8 @@ uiStrings.common.save[locale]
 |---|---|---|
 | `common` | 28 | Generic action labels (save, cancel, delete, loading, etc.) |
 | `forms` | 14 | Form labels, placeholders, and helper text |
-| `confirm` | 7 + `en`/`es` | Confirmation modal defaults; dual-purpose (see below) |
-| `create` | 4 + `en`/`es` | Creation/bulk-create action labels; dual-purpose (see below) |
+| `confirmDialog` | 7 | Confirmation modal defaults (areYouSure, yesImSure, etc.) |
+| `creation` | 4 | Creation/bulk-create action labels (createNew, bulkCreate, etc.) |
 | `nav` | 14 | Sidebar and topbar navigation labels |
 | `notifications` | 8 | Notification dropdown chrome strings |
 | `status` | 4 | UI status filter label strings (not enum values) |
@@ -237,9 +237,9 @@ uiStrings.common.save[locale]
 | `quickMenu` | 3 | Inline row-action menu labels |
 | `files` | 8 | File management component strings |
 
-**Note on `confirm` and `create` (dual-purpose namespaces):**
+**Note on `confirm` and `create` flat aliases:**
 
-These two namespaces also carry `en`/`es` string values directly at the top level so that the legacy flat-alias contract (`uiStrings.confirm[locale]`) continues to work without modification. Sub-keys (`areYouSure`, `createNew`, etc.) are still accessible via `uiStrings.confirm.areYouSure`, `uiStrings.create.createNew`, etc.
+The flat aliases `uiStrings.confirm` and `uiStrings.create` remain as plain `LocaleValue` objects (`{ en: "Confirm", es: "Confirmar" }` and `{ en: "Create", es: "Crear" }`), unchanged for all legacy consumers. Their grouped sub-keys live under the renamed namespaces `uiStrings.confirmDialog.*` and `uiStrings.creation.*` respectively. The rename avoids the TypeScript collision that arises when a top-level property name is declared both as a `LocaleValue` (flat alias) and as a namespace object in the same type.
 
 ---
 
@@ -252,28 +252,28 @@ Phase 1a introduces namespaces. The 28 existing flat keys continue to work uncha
 | `uiStrings.save` | `uiStrings.common.save` |
 | `uiStrings.cancel` | `uiStrings.common.cancel` |
 | `uiStrings.delete` | `uiStrings.common.delete` |
-| `uiStrings.confirm` | `uiStrings.confirm` (dual-purpose namespace) |
+| `uiStrings.confirm` | `uiStrings.confirmDialog.confirm` (or keep flat alias — same `LocaleValue`) |
 | `uiStrings.edit` | `uiStrings.common.edit` |
 | `uiStrings.view` | `uiStrings.common.view` |
 | `uiStrings.back` | `uiStrings.common.back` |
 | `uiStrings.next` | `uiStrings.common.next` |
 | `uiStrings.remove` | `uiStrings.common.remove` |
-| `uiStrings.create` | `uiStrings.create` (dual-purpose namespace) |
+| `uiStrings.create` | `uiStrings.creation.create` (or keep flat alias — same `LocaleValue`) |
 | `uiStrings.selectAnOption` | `uiStrings.forms.selectAnOption` |
 | `uiStrings.searchOptions` | `uiStrings.forms.searchOptions` |
 | `uiStrings.noOptionsFound` | `uiStrings.forms.noOptionsFound` |
 | `uiStrings.filterBy` | `uiStrings.forms.filterBy` |
-| `uiStrings.createNew` | `uiStrings.create.createNew` |
-| `uiStrings.bulkCreate` | `uiStrings.create.bulkCreate` |
-| `uiStrings.singleItem` | `uiStrings.create.singleItem` |
+| `uiStrings.createNew` | `uiStrings.creation.createNew` |
+| `uiStrings.bulkCreate` | `uiStrings.creation.bulkCreate` |
+| `uiStrings.singleItem` | `uiStrings.creation.singleItem` |
 | `uiStrings.loading` | `uiStrings.common.loading` |
 | `uiStrings.noResults` | `uiStrings.common.noResults` |
 | `uiStrings.noResultsFor` | `uiStrings.common.noResultsFor` |
 | `uiStrings.noRelatedItemsFound` | `uiStrings.common.noRelatedItemsFound` |
-| `uiStrings.areYouSure` | `uiStrings.confirm.areYouSure` |
-| `uiStrings.areYouSureDelete` | `uiStrings.confirm.areYouSureDelete` |
-| `uiStrings.yesImSure` | `uiStrings.confirm.yesImSure` |
-| `uiStrings.noCancel` | `uiStrings.confirm.noCancel` |
+| `uiStrings.areYouSure` | `uiStrings.confirmDialog.areYouSure` |
+| `uiStrings.areYouSureDelete` | `uiStrings.confirmDialog.areYouSureDelete` |
+| `uiStrings.yesImSure` | `uiStrings.confirmDialog.yesImSure` |
+| `uiStrings.noCancel` | `uiStrings.confirmDialog.noCancel` |
 | `uiStrings.moreActions` | `uiStrings.quickMenu.moreActions` |
 | `uiStrings.moveUp` | `uiStrings.quickMenu.moveUp` |
 | `uiStrings.moveDown` | `uiStrings.quickMenu.moveDown` |

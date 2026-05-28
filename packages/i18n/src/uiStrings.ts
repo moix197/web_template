@@ -5,12 +5,12 @@
  * Flat top-level aliases (e.g. `uiStrings.save`) are assigned at the bottom
  * so existing consumers continue to work without change.
  *
- * Note on "confirm" and "create" namespaces:
- *   The 28 original flat keys include `confirm` and `create` which collide with
- *   namespace names. These two namespace objects are constructed so that they also
- *   carry `en`/`es` at the top level (matching their legacy flat-alias values).
- *   That way `uiStrings.confirm[locale]` still resolves to "Confirm"/"Confirmar"
- *   AND `uiStrings.confirm.areYouSure` resolves to the sub-key.
+ * Note on "confirm" and "create" flat aliases:
+ *   The 28 original flat keys include `confirm` and `create`. These are pure
+ *   LocaleValue aliases: `{ en: "Confirm", es: "Confirmar" }` and
+ *   `{ en: "Create", es: "Crear" }`. The grouped sub-keys live under the
+ *   renamed namespaces `confirmDialog` and `creation` respectively, avoiding
+ *   the TypeScript collision that arises when a property name is declared twice.
  */
 
 export type LocaleValue = { en: string; es: string };
@@ -70,16 +70,10 @@ const forms = {
 };
 
 // ---------------------------------------------------------------------------
-// Namespace: confirm — confirmation modal defaults
-//
-// Also carries top-level `en`/`es` so that the legacy flat alias
-// `uiStrings.confirm[locale]` resolves to "Confirm"/"Confirmar".
+// Namespace: confirmDialog — confirmation modal defaults
+// (renamed from "confirm" to avoid TypeScript collision with the flat alias)
 // ---------------------------------------------------------------------------
 const confirmNs = {
-    // Legacy flat-alias value embedded directly in the namespace
-    en: "Confirm",
-    es: "Confirmar",
-    // Sub-keys
     confirm:          { en: "Confirm",                                          es: "Confirmar" },
     areYouSure:       { en: "Are you sure?",                                    es: "¿Estás seguro?" },
     areYouSureDelete: { en: "Are you sure you want to delete this item?",       es: "¿Estás seguro de que deseas eliminar este elemento?" },
@@ -90,16 +84,10 @@ const confirmNs = {
 };
 
 // ---------------------------------------------------------------------------
-// Namespace: create — creation / bulk-create labels
-//
-// Also carries top-level `en`/`es` so that the legacy flat alias
-// `uiStrings.create[locale]` resolves to "Create"/"Crear".
+// Namespace: creation — creation / bulk-create labels
+// (renamed from "create" to avoid TypeScript collision with the flat alias)
 // ---------------------------------------------------------------------------
 const createNs = {
-    // Legacy flat-alias value embedded directly in the namespace
-    en: "Create",
-    es: "Crear",
-    // Sub-keys
     create:      { en: "Create",       es: "Crear" },
     createNew:   { en: "Create new",   es: "Crear nuevo" },
     bulkCreate:  { en: "Bulk create",  es: "Creación masiva" },
@@ -262,24 +250,14 @@ const files = {
 // Build the exported object
 // ---------------------------------------------------------------------------
 
-/**
- * `confirm` and `create` are both namespace objects AND carry `en`/`es` at the
- * top level so that the 28 existing flat-alias consumers — which read
- * `uiStrings.confirm[locale]` and `uiStrings.create[locale]` — continue to
- * work unmodified.  The sub-keys (`areYouSure`, etc.) are still reachable via
- * `uiStrings.confirm.areYouSure`.
- */
-type ConfirmNs = typeof confirmNs;
-type CreateNs = typeof createNs;
-
 type UiStrings = {
     // Namespaces
     common: typeof common;
     forms: typeof forms;
-    /** Dual-purpose: namespace AND legacy locale value { en: "Confirm", es: "Confirmar" } */
-    confirm: ConfirmNs;
-    /** Dual-purpose: namespace AND legacy locale value { en: "Create", es: "Crear" } */
-    create: CreateNs;
+    /** Confirmation modal sub-keys (areYouSure, yesImSure, etc.) */
+    confirmDialog: typeof confirmNs;
+    /** Creation/bulk-create sub-keys (createNew, bulkCreate, etc.) */
+    creation: typeof createNs;
     nav: typeof nav;
     notifications: typeof notifications;
     status: typeof status;
@@ -300,6 +278,10 @@ type UiStrings = {
     back: LocaleValue;
     next: LocaleValue;
     remove: LocaleValue;
+    /** Pure LocaleValue: { en: "Confirm", es: "Confirmar" } */
+    confirm: LocaleValue;
+    /** Pure LocaleValue: { en: "Create", es: "Crear" } */
+    create: LocaleValue;
     selectAnOption: LocaleValue;
     searchOptions: LocaleValue;
     noOptionsFound: LocaleValue;
@@ -324,10 +306,8 @@ export const uiStrings: UiStrings = {
     // Namespaces
     common,
     forms,
-    // confirm and create serve as both the namespace and the flat locale value.
-    // The `en`/`es` keys on the namespace objects satisfy the flat alias contract.
-    confirm: confirmNs,
-    create: createNs,
+    confirmDialog: confirmNs,
+    creation: createNs,
     nav,
     notifications,
     status,
@@ -349,6 +329,10 @@ export const uiStrings: UiStrings = {
     back:               common.back,
     next:               common.next,
     remove:             common.remove,
+    // confirm and create are pure LocaleValue aliases (pointing to the sub-key
+    // inside their respective namespaces so the string value is the same object)
+    confirm:            confirmNs.confirm,
+    create:             createNs.create,
     selectAnOption:     forms.selectAnOption,
     searchOptions:      forms.searchOptions,
     noOptionsFound:     forms.noOptionsFound,
