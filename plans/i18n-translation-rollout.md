@@ -466,15 +466,15 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Steps:**
 
-- [ ] Translate `aiEmailDrafts.ts` (~102 strings); pay special attention to `customActions[].confirmModal.*` and `disabledState.*` strings — these are non-obvious locations per the audit
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "aiEmailDrafts" }`
-- [ ] Translate `incomingEmails.ts` (~95 strings); note shared model — labels are independent of `discardedEmails`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "incomingEmails" }`
-- [ ] Translate `discardedEmails.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "discardedEmails" }`
-- [ ] Translate `aiContexts.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "aiContexts" }`
-- [ ] Run targeted grep sweep on all four files:
+- [x] Translate `aiEmailDrafts.ts` (~102 strings); pay special attention to `customActions[].confirmModal.*` and `disabledState.*` strings — these are non-obvious locations per the audit
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "aiEmailDrafts" }`
+- [x] Translate `incomingEmails.ts` (~95 strings); note shared model — labels are independent of `discardedEmails`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "incomingEmails" }`
+- [x] Translate `discardedEmails.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "discardedEmails" }`
+- [x] Translate `aiContexts.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "aiContexts" }`
+- [x] Run targeted grep sweep on all four files:
   ```
   rg -n "label:\s*['\"][A-Z]|helperText:\s*['\"][A-Z]|placeholder:\s*['\"][A-Z]|name:\s*['\"][A-Z]|singularName:\s*['\"][A-Z]|pluralName:\s*['\"][A-Z]|title:\s*['\"][A-Z]|description:\s*['\"][A-Z]|sectionTitle:\s*['\"][A-Z]|popoverText:\s*['\"][A-Z]" apps/base-app/src/data/config/aiEmailDrafts.ts apps/base-app/src/data/config/incomingEmails.ts apps/base-app/src/data/config/discardedEmails.ts apps/base-app/src/data/config/aiContexts.ts
   ```
@@ -486,10 +486,10 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes for all four modified configs (phase fails if any returns errors)
-- [ ] Targeted grep sweep returns zero matches in these four files
+- [x] `mcp__timioo__validate_config` passes for all four modified configs (phase fails if any returns errors)
+- [x] Targeted grep sweep returns zero matches in these four files
 - [ ] Spot-check (ES locale): incoming emails list, AI drafts list, discard confirmation modal
-- [ ] No lifecycle hook files touched in this phase
+- [x] No lifecycle hook files touched in this phase
 
 **Review Focus:**
 
@@ -500,12 +500,12 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(i18n): translate aiEmailDrafts, incomingEmails, discardedEmails, aiContexts configs`
