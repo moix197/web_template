@@ -4,6 +4,7 @@ import { useContext } from "react";
 import { GeneralTab } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import type { UpdateCbOptions, UpdateCbFn } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface FormInlineProps {
     item?: any;
@@ -25,6 +26,7 @@ function FormInline({
     operationType = "update",
 }: FormInlineProps) {
     const { config } = useContext(DashboardDataContext);
+    const { locale } = useLocale();
 
     if (!show) return null;
 
@@ -38,7 +40,7 @@ function FormInline({
     return (
         <div className="w-full">
             <GeneralTab
-                btnText={operationType === "create" ? "Create" : "Save"}
+                btnText={operationType === "create" ? (uiStrings.create[locale] ?? uiStrings.create.en) : (uiStrings.save[locale] ?? uiStrings.save.en)}
                 formValues={formValues}
                 activationToggle={updateValues?.hasSepareteActivationToggle}
                 activationList={updateValues?.activationList}

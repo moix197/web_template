@@ -26,6 +26,7 @@ export default defineConfig({
             "packages/db",
             "packages/email-integrations",
             "packages/helpers",
+            "packages/i18n",
             "packages/next-server",
             "packages/next-ui",
             "packages/payments",

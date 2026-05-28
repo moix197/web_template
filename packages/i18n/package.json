@@ -1,0 +1,24 @@
+{
+    "name": "@moix197/i18n",
+    "type": "module",
+    "version": "0.0.1",
+    "description": "Internationalization helpers: translatable strings, locale storage, and validation message dictionaries",
+    "main": "index.ts",
+    "scripts": {
+        "test": "vitest run"
+    },
+    "author": "",
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/moix197/web_template.git"
+    },
+    "dependencies": {
+        "@moix197/helpers": "*"
+    },
+    "peerDependencies": {
+        "react": "*"
+    }
+}

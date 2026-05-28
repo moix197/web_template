@@ -21,6 +21,7 @@
         "@moix197/file_explorer": "*",
         "@moix197/forms": "*",
         "@moix197/helpers": "*",
+        "@moix197/i18n": "*",
         "@moix197/mailer": "*",
         "@moix197/next-server": "*",
         "@moix197/next-ui": "*",

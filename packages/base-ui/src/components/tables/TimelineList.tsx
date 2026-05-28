@@ -66,6 +66,21 @@ function getNestedValue(obj: any, path: string) {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
+function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, category?: string) {
+  if (rawValue == null || !config || !category) return rawValue;
+  const catConfig = config[category];
+  const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+  if (!formFields) return rawValue;
+  const field = formFields.find((f: any) => f.name === fieldPath);
+  if (!field?.options) return rawValue;
+  const option = field.options.find((o: any) => o.value === rawValue);
+  if (!option) return rawValue;
+  const name = option.name;
+  if (typeof name === "string") return name;
+  if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
+  return rawValue;
+}
+
 const dotColorMap: Record<string, string> = {
   success: "bg-green-500",
   completed: "bg-emerald-600",
@@ -203,7 +218,7 @@ const TimelineList = ({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {prefix}{getNestedValue(item, field.value)}
+          {prefix}{resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
         </span>
       );
     }
@@ -213,7 +228,9 @@ const TimelineList = ({
           size="xs"
           status={String(getNestedValue(item, field.value) || "")}
           prefix={prefix}
-        />
+        >
+          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+        </StatusBadge>
       );
     }
     if (field.type === "date") {
@@ -238,7 +255,7 @@ const TimelineList = ({
     }
     return (
       <span className="tracking-wide truncate">
-        {prefix}{getNestedValue(item, field.value)}
+        {prefix}{resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
       </span>
     );
   }
@@ -372,7 +389,7 @@ const TimelineList = ({
                           >
                             <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                             <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                              {field.type === "date" ? renderCellValue(field, item) : getNestedValue(item, field.value)}
+                              {field.type === "date" ? renderCellValue(field, item) : resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
                             </span>
                           </span>
                         ))}
@@ -420,7 +437,7 @@ const TimelineList = ({
                         >
                           <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                           <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                            {field.type === "date" ? renderCellValue(field, item) : getNestedValue(item, field.value)}
+                            {field.type === "date" ? renderCellValue(field, item) : resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
                           </span>
                         </span>
                       ))}
