@@ -6,9 +6,17 @@
 
 export * from "./src/helpers/tenantStatus";
 
+// Connector contract + provider registry
+export * from "./src/interface";
+export * from "./src/registry";
+
 // Payment providers (PayPal SDK, MercadoPago SDK)
 export * from "./src/providers/mercadopago";
 export * from "./src/providers/paypal";
+
+// Side-effect: register built-in provider factories on the singleton registry
+// at import time, so initializePaymentProvider can resolve them at runtime.
+import "./src/providers/register";
 
 // Payment helpers (use @moix197/db/server)
 export * from "./src/helpers";

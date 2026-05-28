@@ -92,7 +92,7 @@ async function capturePayPalOrder(): Promise<CaptureOrderResponse> {
         provider: "paypal",
         merchantAccount,
         tenantId,
-    }) as PayPalProvider;
+    }) as unknown as PayPalProvider;
 
     try {
         // 6. Capture the order - PayPal validates everything

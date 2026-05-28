@@ -387,7 +387,7 @@ async function upgradeSubscription(req: Request): Promise<UpgradeSubscriptionRes
                 provider: "paypal",
                 merchantAccount,
                 tenantId: userTenantId,
-            }) as PayPalProvider;
+            }) as unknown as PayPalProvider;
 
             // Get or create billing plan
             const { billingPlanId, productId } = await getOrCreateBillingPlan(

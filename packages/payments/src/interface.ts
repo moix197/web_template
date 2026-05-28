@@ -1,0 +1,237 @@
+/**
+ * Provider-agnostic payment connector contract.
+ *
+ * Every payment provider (PayPal, MercadoPago, …) implements the
+ * {@link PaymentProvider} interface so the rest of the platform can drive
+ * one-time checkouts, subscription billing, and webhook processing without
+ * knowing which provider is behind a given merchant account.
+ *
+ * This file is pure types — it introduces NO runtime behaviour. It is the
+ * infrastructure prerequisite for the connector layer: the registry
+ * (`registry.ts`) resolves provider factories that return objects shaped like
+ * `PaymentProvider`, and `helpers/provider.ts#initializePaymentProvider`
+ * returns this interface instead of a provider union.
+ *
+ * ----------------------------------------------------------------------------
+ * Phase 2 wiring map — these helpers ALREADY EXIST; do NOT reimplement them.
+ * The shared webhook dispatcher built in Phase 2 must consume them as-is:
+ *   - processPaymentWebhook              → src/helpers/webhook.ts
+ *   - updateSubscriptionFromWebhook      → src/helpers/webhook.ts
+ *   - createRecurringInvoiceAndTransaction → src/helpers/webhook.ts
+ *   - calculateProratedCharge / shouldProrate → src/helpers/proration.ts
+ *   - calculatePeriodEnd / calculateDaysBetween / calculateDaysInInterval
+ *                                        → src/helpers/periods.ts
+ *   - findOrReturnExistingPaymentSession (dedup) → src/helpers/deduplication.ts
+ * ----------------------------------------------------------------------------
+ *
+ * @package @moix197/payments
+ */
+
+import type { PaymentStatus } from "@moix197/helpers";
+import type {
+    CreateCheckoutSessionParams,
+    CheckoutSessionResponse,
+} from "./types";
+
+/**
+ * Result of capturing an authorized one-time payment.
+ *
+ * Normalized across providers — the underlying provider response (e.g.
+ * `PayPalCaptureResponse`) is mapped into this shape by the provider's
+ * `capturePayment` implementation.
+ */
+export interface CaptureResponse {
+    /** Provider capture id (e.g. PayPal capture id) — used as `captureId` on the canonical event. */
+    captureId: string;
+    /** Normalized payment status from `statusTypes.ts`. */
+    status: PaymentStatus;
+    /** Captured amount as a number (major units). */
+    amount: number;
+    /** ISO-4217 currency code (e.g. "USD", "ARS"). */
+    currency: string;
+}
+
+/**
+ * Normalized payment status snapshot returned by `getPaymentDetails`.
+ */
+export interface PaymentDetails {
+    /** Provider payment / order id. */
+    paymentId: string;
+    /** Normalized payment status from `statusTypes.ts`. */
+    status: PaymentStatus;
+    /** Amount as a number (major units), when the provider exposes it. */
+    amount?: number;
+    /** ISO-4217 currency code, when the provider exposes it. */
+    currency?: string;
+}
+
+/**
+ * Normalized subscription status snapshot returned by `getSubscriptionDetails`.
+ */
+export interface SubscriptionDetails {
+    /** Provider subscription id (PayPal subscription id / MP PreApproval id). */
+    providerSubscriptionId: string;
+    /** Raw provider status string (provider-specific vocabulary). */
+    status: string;
+    /** Provider billing-plan id this subscription is bound to, when available. */
+    billingPlanId?: string;
+}
+
+/**
+ * Dependencies injected into `createSubscriptionPlan` so providers can read and
+ * cache the provider-side billing-plan id on `Plan.meta` without importing the
+ * DB layer directly (keeps providers unit-testable).
+ */
+export interface CreateSubscriptionPlanDeps {
+    getDataFromDb: (...args: any[]) => Promise<any>;
+    updateItemFromDb: (...args: any[]) => Promise<any>;
+    models: any;
+}
+
+/**
+ * Dependencies injected into `parseWebhookEvent`. MercadoPago needs to GET full
+ * event details from its API and resolve our subscription `_id` from the
+ * external reference, so the parser needs DB and tenant context.
+ */
+export interface ParseWebhookEventDeps {
+    systemTenantId: string;
+    models: any;
+    getDataFromDb: (...args: any[]) => Promise<any>;
+}
+
+/**
+ * Parameters for creating a per-subscriber subscription.
+ *
+ * `proration` is optional and only populated on upgrades (added in a later
+ * phase); providers that support it create a two-cycle plan, others ignore it.
+ */
+export interface CreateSubscriptionParams {
+    billingPlanId: string;
+    tenantId: string;
+    /** Our MongoDB subscription `_id`, embedded into the provider external reference. */
+    subscriptionId: string;
+    successUrl: string;
+    cancelUrl: string;
+    payerEmail?: string;
+}
+
+/**
+ * Canonical, provider-agnostic webhook event.
+ *
+ * Each provider's `parseWebhookEvent` translates its native event vocabulary
+ * into one of these. The shared dispatcher (Phase 2) acts ONLY on this shape,
+ * so no DB-writing logic is provider-specific.
+ *
+ * `subscriptionId` is OUR MongoDB `_id`, resolved by the provider from the
+ * external reference / `custom_id` (`"${systemTenantId}:${subscriptionId}"`).
+ */
+export interface CanonicalPaymentEvent {
+    type:
+        | "payment.completed"
+        | "payment.failed"
+        | "payment.refunded"
+        | "payment.reversed"
+        | "subscription.activated"
+        | "subscription.cancelled"
+        | "subscription.suspended"
+        | "subscription.payment_completed"
+        | "subscription.payment_failed"
+        | "ignored";
+    /** Tenant the event belongs to (system tenant for platform billing). */
+    tenantId: string;
+    /** Stable per-event id used for the `WebhookEvent` dedup unique index. */
+    providerEventId: string;
+    /** Provider subscription id (PayPal subscription id / MP PreApproval id). */
+    providerSubscriptionId?: string;
+    /** Invoice id resolved from the event, when applicable. */
+    invoiceId?: string;
+    /** Our MongoDB subscription `_id`, resolved from external_reference / custom_id. */
+    subscriptionId?: string;
+    /** Amount as a number (major units), when applicable. */
+    amount?: number;
+    /** ISO-4217 currency code, when applicable. */
+    currency?: string;
+    /** Provider capture / payment id, used to resolve invoices on refunds/reversals. */
+    captureId?: string;
+    /** The untouched provider payload, for auditing/debugging. */
+    raw: unknown;
+}
+
+/**
+ * The contract every payment provider implements.
+ *
+ * All methods are async and normalized: callers never branch on provider type.
+ * Providers that do not support a capability (e.g. MercadoPago one-time
+ * payments) throw `new Error(...)` from the corresponding method rather than
+ * silently no-op.
+ *
+ * @example
+ * const provider = providerRegistry.resolve("paypal")({ merchantAccount, tenantId });
+ * const session = await provider.createOneTimePayment(params);
+ */
+export interface PaymentProvider {
+    /** Create a one-time checkout session and return its approval URL. */
+    createOneTimePayment(
+        params: CreateCheckoutSessionParams
+    ): Promise<CheckoutSessionResponse>;
+
+    /** Capture a previously authorized one-time payment. */
+    capturePayment(orderId: string): Promise<CaptureResponse>;
+
+    /** Fetch the current status of a one-time payment. */
+    getPaymentDetails(paymentId: string): Promise<PaymentDetails>;
+
+    /**
+     * Idempotently create or retrieve the provider-side billing plan for a
+     * `Plan`, caching its id in `Plan.meta`.
+     */
+    createSubscriptionPlan(
+        plan: any,
+        deps: CreateSubscriptionPlanDeps
+    ): Promise<{ billingPlanId: string; productId?: string }>;
+
+    /** Create a per-subscriber subscription and return its approval URL. */
+    createSubscription(
+        params: CreateSubscriptionParams
+    ): Promise<{ subscriptionId: string; approvalUrl: string }>;
+
+    /** Fetch normalized details for a provider subscription. */
+    getSubscriptionDetails(
+        providerSubscriptionId: string
+    ): Promise<SubscriptionDetails>;
+
+    /** Cancel a provider subscription. */
+    cancelSubscription(
+        providerSubscriptionId: string,
+        reason?: string
+    ): Promise<void>;
+
+    /**
+     * Verify the authenticity of an inbound webhook. MUST return `false` when
+     * the signing secret is absent — never silently accept unsigned webhooks.
+     */
+    verifyWebhookSignature(headers: any, body: any): Promise<boolean>;
+
+    /**
+     * Translate a verified provider webhook into a {@link CanonicalPaymentEvent}.
+     *
+     * Async because MercadoPago must GET full event details from its API; on a
+     * failed API call the implementation must throw so the route returns a
+     * non-2xx status and the provider retries delivery.
+     */
+    parseWebhookEvent(
+        headers: any,
+        body: any,
+        deps: ParseWebhookEventDeps
+    ): Promise<CanonicalPaymentEvent>;
+}
+
+/**
+ * A provider factory resolved from the registry. Receives the decrypted
+ * merchant account and the tenant it is scoped to, and returns a fully
+ * constructed {@link PaymentProvider}.
+ */
+export type ProviderFactory = (deps: {
+    merchantAccount: any;
+    tenantId: string;
+}) => PaymentProvider;
