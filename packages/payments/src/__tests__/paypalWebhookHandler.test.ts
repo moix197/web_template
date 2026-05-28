@@ -1950,5 +1950,63 @@ describe("WebhookEvent dedup (Phase 1.1)", () => {
     });
 });
 
+// ==================== PHASE 2: parseWebhookEvent canonical type mapping ====================
+
+describe("PayPalProvider.parseWebhookEvent — canonical event type mapping (Phase 2)", () => {
+    it.each([
+        ["BILLING.SUBSCRIPTION.ACTIVATED",     "subscription.activated"],
+        ["BILLING.SUBSCRIPTION.CANCELLED",     "subscription.cancelled"],
+        ["BILLING.SUBSCRIPTION.SUSPENDED",     "subscription.suspended"],
+        ["BILLING.SUBSCRIPTION.PAYMENT.FAILED","subscription.payment_failed"],
+        ["BILLING.SUBSCRIPTION.EXPIRED",       "subscription.expired"],
+        ["PAYMENT.SALE.COMPLETED",             "subscription.payment_completed"],
+        ["PAYMENT.CAPTURE.COMPLETED",          "payment.completed"],
+        ["PAYMENT.CAPTURE.DENIED",             "payment.failed"],
+        ["PAYMENT.CAPTURE.REFUNDED",           "payment.refunded"],
+        ["PAYMENT.REFUND.COMPLETED",           "payment.refunded"],
+        ["PAYMENT.CAPTURE.REVERSED",           "payment.reversed"],
+        ["BILLING.SUBSCRIPTION.CREATED",       "ignored"],
+        ["UNKNOWN.EVENT.TYPE",                 "ignored"],
+    ])(
+        "maps PayPal '%s' → canonical type '%s'",
+        async (paypalEventType, expectedCanonicalType) => {
+            // Build a minimal synthetic PayPal event body for parseWebhookEvent.
+            const syntheticEvent = {
+                id: `evt-test-${paypalEventType}`,
+                event_type: paypalEventType,
+                resource: {
+                    id: "I-TESTSUBID",
+                    billing_agreement_id: "I-BILLAGREEMENT",
+                    amount: { value: "10.00", currency_code: "USD" },
+                    custom_id: `${SYSTEM_TENANT_ID}:ref-001`,
+                },
+            };
+
+            // Construct a minimal PayPalProvider — credentials are not used
+            // by parseWebhookEvent (it only branches on event_type).
+            const { PayPalProvider } = await import("../providers/paypal");
+            const provider = new PayPalProvider(
+                { pp_client_id: "test-id", pp_client_secret: "test-secret" },
+                SYSTEM_TENANT_ID,
+                "sandbox"
+            );
+
+            const canonical = await provider.parseWebhookEvent(
+                {}, // headers (not used for type mapping)
+                syntheticEvent,
+                {
+                    systemTenantId: SYSTEM_TENANT_ID,
+                    models: MODELS,
+                    getDataFromDb: vi.fn(),
+                }
+            );
+
+            expect(canonical.type).toBe(expectedCanonicalType);
+            expect(canonical.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(canonical.providerEventId).toBe(syntheticEvent.id);
+        }
+    );
+});
+
 export { runWebhookHandler, SYSTEM_TENANT_ID, MODELS };
 export type { RunWebhookHandlerOptions, RunWebhookHandlerResult };

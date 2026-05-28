@@ -1,6 +1,16 @@
-// PayPal provider integration
+// PayPal provider — implements the PaymentProvider interface (Phase 2).
 import paypal from "@paypal/checkout-server-sdk";
 import type { PaymentStatus } from "@moix197/helpers";
+import type {
+    PaymentProvider,
+    CaptureResponse,
+    PaymentDetails,
+    SubscriptionDetails,
+    CreateSubscriptionPlanDeps,
+    ParseWebhookEventDeps,
+    CanonicalPaymentEvent,
+    CreateSubscriptionParams,
+} from "../interface";
 import type {
     PayPalCredentials,
     CreateCheckoutSessionParams,
@@ -9,7 +19,7 @@ import type {
     PayPalCaptureResponse,
 } from "../types";
 
-export class PayPalProvider {
+export class PayPalProvider implements PaymentProvider {
     private client: paypal.core.PayPalHttpClient;
     private tenantId: string;
     private mode: "sandbox" | "live";
@@ -37,10 +47,14 @@ export class PayPalProvider {
         this.client = new paypal.core.PayPalHttpClient(environment);
     }
 
+    // =========================================================================
+    // PaymentProvider interface — canonical method names
+    // =========================================================================
+
     /**
-     * Create a one-time payment order
+     * Create a one-time payment order (canonical name required by PaymentProvider).
      */
-    async createOneTimeOrder(
+    async createOneTimePayment(
         params: CreateCheckoutSessionParams
     ): Promise<CheckoutSessionResponse> {
         try {
@@ -82,77 +96,287 @@ export class PayPalProvider {
                 providerSessionId: order.id,
             };
         } catch (error) {
-            console.error("PayPal createOneTimeOrder error:", error);
+            console.error("PayPal createOneTimePayment error:", error);
             throw new Error(`Failed to create PayPal order: ${error}`);
         }
     }
 
     /**
-     * Get order details from PayPal
+     * Capture a previously authorized one-time payment (canonical name).
+     * Maps the raw PayPal capture response into a normalized CaptureResponse.
      */
-    async getOrderDetails(orderId: string): Promise<PayPalOrderResponse> {
+    async capturePayment(orderId: string): Promise<CaptureResponse> {
+        const raw = await this.captureOrder(orderId);
+        const capture = raw.purchase_units?.[0]?.payments?.captures?.[0];
+        const captureId = capture?.id ?? raw.id ?? orderId;
+        const rawStatus = capture?.status ?? raw.status ?? "UNKNOWN";
+        const amount = parseFloat(capture?.amount?.value ?? "0");
+        const currency = capture?.amount?.currency_code ?? "USD";
+
+        return {
+            captureId,
+            status: this.mapPaymentStatus(rawStatus),
+            amount,
+            currency,
+        };
+    }
+
+    /**
+     * Fetch the current status of a one-time payment (canonical name).
+     */
+    async getPaymentDetails(paymentId: string): Promise<PaymentDetails> {
+        const order = await this.getOrderDetails(paymentId);
+        // PayPalOrderResponse.purchase_units items don't include captures;
+        // use the top-level order status directly.
+        const rawStatus = order.status ?? "UNKNOWN";
+
+        return {
+            paymentId: order.id ?? paymentId,
+            status: this.mapPaymentStatus(rawStatus),
+        };
+    }
+
+    /**
+     * Idempotently create or retrieve the PayPal billing plan for a Plan,
+     * caching the result in Plan.meta (canonical PaymentProvider method).
+     *
+     * This extracts the logic previously in `getOrCreateBillingPlan` in
+     * subscription.ts, making it provider-owned and testable in isolation.
+     */
+    async createSubscriptionPlan(
+        plan: any,
+        deps: CreateSubscriptionPlanDeps
+    ): Promise<{ billingPlanId: string; productId?: string }> {
+        const { updateItemFromDb, models } = deps;
+        const billingPlanIdKey = "paypal_billing_plan_id";
+        const productIdKey = "paypal_product_id";
+
+        const existingBillingPlanId = plan.meta?.[billingPlanIdKey];
+        const existingProductId = plan.meta?.[productIdKey];
+
+        // Both cached — return immediately
+        if (existingBillingPlanId && existingProductId) {
+            console.log(`Using existing PayPal billing plan: ${existingBillingPlanId}`);
+            return { billingPlanId: existingBillingPlanId, productId: existingProductId };
+        }
+
+        // STEP 1: Get or create PayPal product (required for billing plan)
+        let productId: string = existingProductId || "";
+        if (!productId) {
+            console.log(`Creating PayPal product for plan: ${plan.name}`);
+            productId = await this.getOrCreateProduct({
+                name: `Product: ${plan.name}`,
+                description:
+                    plan.description || `Subscription product for ${plan.name}`,
+            });
+
+            const updatedMeta = { ...plan.meta, [productIdKey]: productId };
+            await updateItemFromDb({
+                category: "plans",
+                id: plan._id.toString(),
+                data: { meta: updatedMeta },
+                models,
+            });
+            console.log(`Saved PayPal product ID to Plan.meta`);
+        } else {
+            console.log(`Using existing PayPal product: ${productId}`);
+        }
+
+        // STEP 2: Create billing plan (only if it doesn't exist yet)
+        if (existingBillingPlanId) {
+            return { billingPlanId: existingBillingPlanId, productId };
+        }
+
+        const intervalMapping: Record<string, "MONTH" | "YEAR"> = {
+            month: "MONTH",
+            year: "YEAR",
+        };
+        const interval = intervalMapping[plan.interval] || "MONTH";
+
+        const billingPlanId = await this.createBillingPlan({
+            productId,
+            name: plan.name,
+            description: plan.description || `Subscription to ${plan.name}`,
+            amount: plan.price,
+            currency: plan.currency || "USD",
+            interval,
+        });
+
+        const updatedMeta = { ...plan.meta, [billingPlanIdKey]: billingPlanId };
+        await updateItemFromDb({
+            category: "plans",
+            id: plan._id.toString(),
+            data: { meta: updatedMeta },
+            models,
+        });
+        console.log(`Saved PayPal billing plan ID to Plan.meta`);
+
+        return { billingPlanId, productId };
+    }
+
+    /**
+     * Create a per-subscriber subscription and return its approval URL.
+     */
+    async createSubscription(
+        params: CreateSubscriptionParams
+    ): Promise<{ subscriptionId: string; approvalUrl: string }> {
         try {
-            const request = new paypal.orders.OrdersGetRequest(orderId);
-            const response = await this.client.execute(request);
-            return response.result as PayPalOrderResponse;
+            const accessToken = await this.getAccessToken();
+
+            const subscriptionData = {
+                plan_id: params.billingPlanId,
+                custom_id: `${params.tenantId}:${params.subscriptionId}`,
+                application_context: {
+                    brand_name: "Your Brand", // TODO: Make configurable
+                    locale: "en-US",
+                    shipping_preference: "NO_SHIPPING",
+                    user_action: "SUBSCRIBE_NOW",
+                    payment_method: {
+                        payer_selected: "PAYPAL",
+                        payee_preferred: "IMMEDIATE_PAYMENT_REQUIRED",
+                    },
+                    return_url: params.successUrl,
+                    cancel_url: params.cancelUrl,
+                },
+            };
+
+            const response = await fetch(
+                `https://api-m.${
+                    this.mode === "live" ? "" : "sandbox."
+                }paypal.com/v1/billing/subscriptions`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: accessToken,
+                    },
+                    body: JSON.stringify(subscriptionData),
+                }
+            );
+
+            if (!response.ok) {
+                const error = await response.text();
+                throw new Error(
+                    `PayPal subscription creation failed: ${error}`
+                );
+            }
+
+            const result = await response.json();
+
+            // Find approval URL
+            const approvalUrl =
+                result.links.find((link: any) => link.rel === "approve")
+                    ?.href || "";
+
+            return {
+                subscriptionId: result.id,
+                approvalUrl,
+            };
         } catch (error) {
-            console.error("PayPal getOrderDetails error:", error);
-            throw new Error(`Failed to get PayPal order details: ${error}`);
+            console.error("PayPal createSubscription error:", error);
+            throw new Error(`Failed to create PayPal subscription: ${error}`);
         }
     }
 
     /**
-     * Capture an approved order
+     * Fetch normalized details for a PayPal subscription.
      */
-    async captureOrder(orderId: string): Promise<PayPalCaptureResponse> {
+    async getSubscriptionDetails(
+        providerSubscriptionId: string
+    ): Promise<SubscriptionDetails> {
         try {
-            const request = new paypal.orders.OrdersCaptureRequest(orderId);
-            request.requestBody({});
-            const response = await this.client.execute(request);
-            return response.result as PayPalCaptureResponse;
+            const accessToken = await this.getAccessToken();
+
+            const response = await fetch(
+                `https://api-m.${
+                    this.mode === "live" ? "" : "sandbox."
+                }paypal.com/v1/billing/subscriptions/${providerSubscriptionId}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: accessToken,
+                    },
+                }
+            );
+
+            if (!response.ok) {
+                const error = await response.text();
+                throw new Error(`Failed to get subscription details: ${error}`);
+            }
+
+            const data = await response.json();
+            return {
+                providerSubscriptionId: data.id ?? providerSubscriptionId,
+                status: data.status ?? "UNKNOWN",
+                billingPlanId: data.plan_id,
+            };
         } catch (error) {
-            console.error("PayPal captureOrder error:", error);
-            throw new Error(`Failed to capture PayPal order: ${error}`);
+            console.error("PayPal getSubscriptionDetails error:", error);
+            throw new Error(
+                `Failed to get PayPal subscription details: ${error}`
+            );
         }
     }
 
     /**
-     * Map PayPal order/payment status to our internal status
+     * Cancel a PayPal subscription.
      */
-    mapPaymentStatus(paypalStatus: string): PaymentStatus {
-        switch (paypalStatus.toUpperCase()) {
-            case "COMPLETED":
-            case "APPROVED":
-                return "paid";
-            case "CREATED":
-            case "SAVED":
-            case "PAYER_ACTION_REQUIRED":
-                return "pending";
-            case "VOIDED":
-                return "void";
-            case "DENIED":
-            case "DECLINED":
-            case "FAILED":
-                return "failed";
-            case "REFUNDED":
-            case "PARTIALLY_REFUNDED":
-                return "refunded";
-            default:
-                return "pending";
-        }
-    }
-
-    /**
-     * Verify webhook signature
-     * @see https://developer.paypal.com/api/rest/webhooks/rest/#verify-webhook-signature
-     */
-    async verifyWebhookSignature(
-        webhookId: string,
-        headers: any,
-        body: any
-    ): Promise<boolean> {
+    async cancelSubscription(
+        subscriptionId: string,
+        reason?: string
+    ): Promise<void> {
         try {
-            // Build verification request
+            const accessToken = await this.getAccessToken();
+
+            const response = await fetch(
+                `https://api-m.${
+                    this.mode === "live" ? "" : "sandbox."
+                }paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: accessToken,
+                    },
+                    body: JSON.stringify({
+                        reason: reason || "Customer requested downgrade",
+                    }),
+                }
+            );
+
+            if (!response.ok) {
+                const error = await response.text();
+                throw new Error(`Failed to cancel subscription: ${error}`);
+            }
+
+            console.log(
+                `PayPal subscription ${subscriptionId} cancelled successfully`
+            );
+        } catch (error) {
+            console.error("PayPal cancelSubscription error:", error);
+            throw new Error(`Failed to cancel PayPal subscription: ${error}`);
+        }
+    }
+
+    /**
+     * Verify the authenticity of an inbound webhook.
+     *
+     * The `webhookId` param was dropped — reads `process.env.PAYPAL_WEBHOOK_ID`
+     * internally so callers (route + shim) don't need to thread it through.
+     * Returns `false` when the env var is absent (never silently accept unsigned
+     * webhooks).
+     */
+    async verifyWebhookSignature(headers: any, body: any): Promise<boolean> {
+        const webhookId = process.env.PAYPAL_WEBHOOK_ID;
+        if (!webhookId) {
+            console.error(
+                "PayPal webhook verification skipped: PAYPAL_WEBHOOK_ID not set"
+            );
+            return false;
+        }
+
+        try {
             const verifyRequest = {
                 auth_algo: headers["paypal-auth-algo"],
                 cert_url: headers["paypal-cert-url"],
@@ -163,7 +387,6 @@ export class PayPalProvider {
                 webhook_event: body,
             };
 
-            // Make verification request to PayPal
             const response = await fetch(
                 `https://api-m.${
                     this.mode === "live" ? "" : "sandbox."
@@ -187,8 +410,201 @@ export class PayPalProvider {
     }
 
     /**
-     * Get or create a PayPal product for subscriptions
-     * Products are required before creating billing plans
+     * Translate a verified PayPal webhook into a CanonicalPaymentEvent.
+     *
+     * All PayPal-to-canonical event-type mappings live here; the shared
+     * dispatcher (webhookDispatcher.ts) acts only on the canonical shape.
+     */
+    async parseWebhookEvent(
+        headers: any,
+        body: any,
+        deps: ParseWebhookEventDeps
+    ): Promise<CanonicalPaymentEvent> {
+        const event = body as {
+            id: string;
+            event_type: string;
+            resource: any;
+        };
+        const { systemTenantId } = deps;
+
+        const base = {
+            tenantId: systemTenantId,
+            providerEventId: event.id,
+            raw: event,
+        };
+
+        const providerSubscriptionId: string | undefined =
+            event.resource?.id || event.resource?.billing_agreement_id;
+
+        // Subscription state events
+        switch (event.event_type) {
+            case "BILLING.SUBSCRIPTION.ACTIVATED":
+                return {
+                    ...base,
+                    type: "subscription.activated",
+                    providerSubscriptionId: event.resource?.id,
+                };
+
+            case "BILLING.SUBSCRIPTION.CANCELLED":
+                return {
+                    ...base,
+                    type: "subscription.cancelled",
+                    providerSubscriptionId: event.resource?.id,
+                };
+
+            case "BILLING.SUBSCRIPTION.SUSPENDED":
+                return {
+                    ...base,
+                    type: "subscription.suspended",
+                    providerSubscriptionId: event.resource?.id,
+                };
+
+            case "BILLING.SUBSCRIPTION.PAYMENT.FAILED":
+                return {
+                    ...base,
+                    type: "subscription.payment_failed",
+                    providerSubscriptionId: event.resource?.id,
+                };
+
+            case "PAYMENT.SALE.COMPLETED":
+                return {
+                    ...base,
+                    type: "subscription.payment_completed",
+                    providerSubscriptionId:
+                        event.resource?.billing_agreement_id,
+                    amount: parseFloat(event.resource?.amount?.value ?? "0"),
+                    currency: event.resource?.amount?.currency_code ?? "USD",
+                    captureId: event.resource?.id,
+                };
+
+            case "BILLING.SUBSCRIPTION.EXPIRED":
+                return {
+                    ...base,
+                    type: "subscription.expired",
+                    providerSubscriptionId: event.resource?.id,
+                };
+
+            // One-time payment capture events
+            case "PAYMENT.CAPTURE.COMPLETED": {
+                const resource = event.resource;
+                let captureId: string;
+                let amount: number;
+                let currency: string;
+                let customId: string;
+
+                if (resource?.id && resource?.status) {
+                    captureId = resource.id;
+                    amount = parseFloat(resource.amount?.value ?? "0");
+                    currency = resource.amount?.currency_code ?? "USD";
+                    customId = resource.custom_id ?? "";
+                } else {
+                    const capture =
+                        resource?.purchase_units?.[0]?.payments?.captures?.[0];
+                    captureId = capture?.id ?? "";
+                    amount = parseFloat(capture?.amount?.value ?? "0");
+                    currency = capture?.amount?.currency_code ?? "USD";
+                    customId =
+                        resource?.purchase_units?.[0]?.custom_id ?? "";
+                }
+
+                return {
+                    ...base,
+                    type: "payment.completed",
+                    amount,
+                    currency,
+                    captureId,
+                    raw: event,
+                };
+            }
+
+            case "PAYMENT.CAPTURE.DENIED": {
+                const resource = event.resource;
+                const captureId = resource?.id ?? "";
+                const amount = parseFloat(resource?.amount?.value ?? "0");
+                const currency = resource?.amount?.currency_code ?? "USD";
+
+                return {
+                    ...base,
+                    type: "payment.failed",
+                    amount,
+                    currency,
+                    captureId,
+                };
+            }
+
+            case "PAYMENT.CAPTURE.REFUNDED":
+            case "PAYMENT.REFUND.COMPLETED":
+                return {
+                    ...base,
+                    type: "payment.refunded",
+                    captureId: this.resolveCaptureId(event),
+                };
+
+            case "PAYMENT.CAPTURE.REVERSED":
+                return {
+                    ...base,
+                    type: "payment.reversed",
+                    captureId: this.resolveCaptureId(event),
+                };
+
+            default:
+                return { ...base, type: "ignored" };
+        }
+    }
+
+    // =========================================================================
+    // Legacy method aliases — backward compat for live routes (Phase 3 deletes)
+    // =========================================================================
+
+    /**
+     * @deprecated Use createOneTimePayment. Kept for live route compat until Phase 3.
+     * TODO(Phase 3): remove legacy alias once old routes are deleted.
+     */
+    async createOneTimeOrder(
+        params: CreateCheckoutSessionParams
+    ): Promise<CheckoutSessionResponse> {
+        return this.createOneTimePayment(params);
+    }
+
+    /**
+     * @deprecated Use capturePayment + captureOrder for raw PayPal response.
+     * Kept as a raw-response alias for live routes until Phase 3.
+     * TODO(Phase 3): remove legacy alias once old routes are deleted.
+     */
+    async captureOrder(orderId: string): Promise<PayPalCaptureResponse> {
+        try {
+            const request = new paypal.orders.OrdersCaptureRequest(orderId);
+            request.requestBody({});
+            const response = await this.client.execute(request);
+            return response.result as PayPalCaptureResponse;
+        } catch (error) {
+            console.error("PayPal captureOrder error:", error);
+            throw new Error(`Failed to capture PayPal order: ${error}`);
+        }
+    }
+
+    /**
+     * @deprecated Use getPaymentDetails. Kept for live route compat until Phase 3.
+     * TODO(Phase 3): remove legacy alias once old routes are deleted.
+     */
+    async getOrderDetails(orderId: string): Promise<PayPalOrderResponse> {
+        try {
+            const request = new paypal.orders.OrdersGetRequest(orderId);
+            const response = await this.client.execute(request);
+            return response.result as PayPalOrderResponse;
+        } catch (error) {
+            console.error("PayPal getOrderDetails error:", error);
+            throw new Error(`Failed to get PayPal order details: ${error}`);
+        }
+    }
+
+    // =========================================================================
+    // Subscription helpers (used internally + by create-subscription routes)
+    // =========================================================================
+
+    /**
+     * Get or create a PayPal product for subscriptions.
+     * Products are required before creating billing plans.
      */
     async getOrCreateProduct(params: {
         productId?: string;
@@ -216,7 +632,6 @@ export class PayPalProvider {
                 if (verifyResponse.ok) {
                     return params.productId;
                 }
-                // If not found, create new product below
                 console.warn(
                     `Product ${params.productId} not found, creating new product`
                 );
@@ -258,7 +673,7 @@ export class PayPalProvider {
     }
 
     /**
-     * Create a billing plan for subscriptions
+     * Create a billing plan for subscriptions.
      */
     async createBillingPlan(params: {
         productId: string;
@@ -330,8 +745,8 @@ export class PayPalProvider {
     }
 
     /**
-     * Create a dynamic billing plan with custom billing cycles (for proration)
-     * Creates a NEW plan specifically for this subscription with TRIAL + REGULAR cycles
+     * Create a dynamic billing plan with custom billing cycles (for proration).
+     * Creates a NEW plan specifically for this subscription with TRIAL + REGULAR cycles.
      */
     async createDynamicBillingPlan(params: {
         productId: string;
@@ -359,7 +774,6 @@ export class PayPalProvider {
             // Map billing cycles to include required frequency fields
             const mappedCycles = params.billingCycles.map((cycle) => ({
                 ...cycle,
-                // Use provided frequency or default to MONTH for REGULAR cycles
                 frequency: cycle.frequency || {
                     interval_unit: "MONTH",
                     interval_count: 1,
@@ -412,154 +826,9 @@ export class PayPalProvider {
     }
 
     /**
-     * Create a subscription
-     */
-    async createSubscription(params: {
-        billingPlanId: string;
-        tenantId: string;
-        subscriptionId: string;
-        successUrl: string;
-        cancelUrl: string;
-    }): Promise<{ subscriptionId: string; approvalUrl: string }> {
-        try {
-            const accessToken = await this.getAccessToken();
-
-            const subscriptionData = {
-                plan_id: params.billingPlanId,
-                custom_id: `${params.tenantId}:${params.subscriptionId}`,
-                application_context: {
-                    brand_name: "Your Brand", // TODO: Make configurable
-                    locale: "en-US",
-                    shipping_preference: "NO_SHIPPING",
-                    user_action: "SUBSCRIBE_NOW",
-                    payment_method: {
-                        payer_selected: "PAYPAL",
-                        payee_preferred: "IMMEDIATE_PAYMENT_REQUIRED",
-                    },
-                    return_url: params.successUrl,
-                    cancel_url: params.cancelUrl,
-                },
-            };
-
-            const response = await fetch(
-                `https://api-m.${
-                    this.mode === "live" ? "" : "sandbox."
-                }paypal.com/v1/billing/subscriptions`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: accessToken,
-                    },
-                    body: JSON.stringify(subscriptionData),
-                }
-            );
-
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(
-                    `PayPal subscription creation failed: ${error}`
-                );
-            }
-
-            const result = await response.json();
-
-            // Find approval URL
-            const approvalUrl =
-                result.links.find((link: any) => link.rel === "approve")
-                    ?.href || "";
-
-            return {
-                subscriptionId: result.id,
-                approvalUrl,
-            };
-        } catch (error) {
-            console.error("PayPal createSubscription error:", error);
-            throw new Error(`Failed to create PayPal subscription: ${error}`);
-        }
-    }
-
-    /**
-     * Get subscription details
-     */
-    async getSubscriptionDetails(subscriptionId: string): Promise<any> {
-        try {
-            const accessToken = await this.getAccessToken();
-
-            const response = await fetch(
-                `https://api-m.${
-                    this.mode === "live" ? "" : "sandbox."
-                }paypal.com/v1/billing/subscriptions/${subscriptionId}`,
-                {
-                    method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: accessToken,
-                    },
-                }
-            );
-
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(`Failed to get subscription details: ${error}`);
-            }
-
-            return await response.json();
-        } catch (error) {
-            console.error("PayPal getSubscriptionDetails error:", error);
-            throw new Error(
-                `Failed to get PayPal subscription details: ${error}`
-            );
-        }
-    }
-
-    /**
-     * Cancel a subscription
-     * The subscription will remain active until the end of the current billing cycle
-     * @param subscriptionId - PayPal subscription ID
-     * @param reason - Optional reason for cancellation
-     */
-    async cancelSubscription(
-        subscriptionId: string,
-        reason?: string
-    ): Promise<void> {
-        try {
-            const accessToken = await this.getAccessToken();
-
-            const response = await fetch(
-                `https://api-m.${
-                    this.mode === "live" ? "" : "sandbox."
-                }paypal.com/v1/billing/subscriptions/${subscriptionId}/cancel`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: accessToken,
-                    },
-                    body: JSON.stringify({
-                        reason: reason || "Customer requested downgrade",
-                    }),
-                }
-            );
-
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(`Failed to cancel subscription: ${error}`);
-            }
-
-            console.log(
-                `PayPal subscription ${subscriptionId} cancelled successfully`
-            );
-        } catch (error) {
-            console.error("PayPal cancelSubscription error:", error);
-            throw new Error(`Failed to cancel PayPal subscription: ${error}`);
-        }
-    }
-
-    /**
-     * Create a subscription (works with both standard and dynamic billing plans)
-     * @param params - Subscription parameters
-     * @returns Subscription ID and approval URL
+     * Create a subscription (works with both standard and dynamic billing plans).
+     * @deprecated Prefer createSubscription (PaymentProvider interface method).
+     * TODO(Phase 3): remove legacy alias once old routes are deleted.
      */
     async createSubscriptionWithCycles(params: {
         billingPlanId: string;
@@ -568,68 +837,56 @@ export class PayPalProvider {
         successUrl: string;
         cancelUrl: string;
     }): Promise<{ subscriptionId: string; approvalUrl: string }> {
-        try {
-            const accessToken = await this.getAccessToken();
+        return this.createSubscription(params);
+    }
 
-            const subscriptionData: any = {
-                plan_id: params.billingPlanId,
-                custom_id: `${params.tenantId}:${params.subscriptionId}`,
-                application_context: {
-                    brand_name: "Your Brand",
-                    locale: "en-US",
-                    shipping_preference: "NO_SHIPPING",
-                    user_action: "SUBSCRIBE_NOW",
-                    payment_method: {
-                        payer_selected: "PAYPAL",
-                        payee_preferred: "IMMEDIATE_PAYMENT_REQUIRED",
-                    },
-                    return_url: params.successUrl,
-                    cancel_url: params.cancelUrl,
-                },
-            };
+    // =========================================================================
+    // Helpers
+    // =========================================================================
 
-            const response = await fetch(
-                `https://api-m.${
-                    this.mode === "live" ? "" : "sandbox."
-                }paypal.com/v1/billing/subscriptions`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: accessToken,
-                    },
-                    body: JSON.stringify(subscriptionData),
-                }
-            );
-
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(
-                    `PayPal subscription creation failed: ${error}`
-                );
-            }
-
-            const result = await response.json();
-
-            // Find approval URL
-            const approvalUrl =
-                result.links.find((link: any) => link.rel === "approve")
-                    ?.href || "";
-
-            return {
-                subscriptionId: result.id,
-                approvalUrl,
-            };
-        } catch (error) {
-            console.error("PayPal createSubscriptionWithCycles error:", error);
-            throw new Error(
-                `Failed to create PayPal subscription with cycles: ${error}`
-            );
+    /**
+     * Map PayPal order/payment status to our internal status.
+     */
+    mapPaymentStatus(paypalStatus: string): PaymentStatus {
+        switch (paypalStatus.toUpperCase()) {
+            case "COMPLETED":
+            case "APPROVED":
+                return "paid";
+            case "CREATED":
+            case "SAVED":
+            case "PAYER_ACTION_REQUIRED":
+                return "pending";
+            case "VOIDED":
+                return "void";
+            case "DENIED":
+            case "DECLINED":
+            case "FAILED":
+                return "failed";
+            case "REFUNDED":
+            case "PARTIALLY_REFUNDED":
+                return "refunded";
+            default:
+                return "pending";
         }
     }
 
     /**
-     * Get OAuth access token for API calls
+     * Resolve the original capture id from a refund/reversal event.
+     * Mirrors the resolveCaptureTransactionId logic from paypalWebhookHandler.ts.
+     */
+    private resolveCaptureId(event: any): string | undefined {
+        const resource: any = event?.resource;
+        if (resource?.capture_id) return resource.capture_id;
+        const upLink = resource?.links?.find?.((l: any) => l?.rel === "up");
+        if (upLink?.href) {
+            const match = upLink.href.match(/\/captures\/([^/?]+)/);
+            if (match) return match[1];
+        }
+        return resource?.id ?? undefined;
+    }
+
+    /**
+     * Get OAuth access token for API calls.
      */
     private async getAccessToken(): Promise<string> {
         const auth = Buffer.from(

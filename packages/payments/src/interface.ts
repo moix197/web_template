@@ -133,6 +133,7 @@ export interface CanonicalPaymentEvent {
         | "payment.reversed"
         | "subscription.activated"
         | "subscription.cancelled"
+        | "subscription.expired"
         | "subscription.suspended"
         | "subscription.payment_completed"
         | "subscription.payment_failed"

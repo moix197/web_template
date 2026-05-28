@@ -1,17 +1,29 @@
-// Subscription billing plan helpers for all payment providers
+// Subscription billing plan helpers for all payment providers.
 // DRY helper that can be reused for PayPal, MercadoPago, Stripe, etc.
+//
+// Callers of cancelPayPalSubscription (renamed to cancelProviderSubscription):
+//   - packages/payments/src/helpers/subscriptionLifecycle.ts (cancelPayPalSubscriptionsBeforeExpiry)
+//   - apps/base-app/src/app/api/payments/upgrade-subscription/route.ts (inside DISABLED comment)
+// Callers of getOrCreateBillingPlan:
+//   - apps/base-app/src/app/api/payments/paypal/create-subscription/route.ts
+//   - apps/base-app/src/app/api/payments/upgrade-subscription/route.ts
+// Callers of processPaypalWebhookEvent: (in paypalWebhookHandler.ts — not this file)
 
 interface GetOrCreateBillingPlanParams {
     provider: "paypal" | "mercadopago";
     plan: any; // Plan from database
-    providerInstance: any; // PayPalProvider | MercadoPagoProvider
+    providerInstance: any; // PayPalProvider | MercadoPagoProvider (legacy shape kept for compat)
     tenantId: string;
     models: any;
 }
 
 /**
- * Get or create billing plan for a provider
- * Caches billing plan ID in Plan.meta[`${provider}_billing_plan_id`]
+ * Get or create billing plan for a provider.
+ * Caches billing plan ID in Plan.meta[`${provider}_billing_plan_id`].
+ *
+ * Delegates to provider.createSubscriptionPlan when the provider supports the
+ * PaymentProvider interface; falls back to the legacy providerInstance API for
+ * providers that do not yet implement it.
  *
  * Why this matters:
  * - Each Plan should have ONE billing plan per provider
@@ -27,6 +39,21 @@ export async function getOrCreateBillingPlan(
 ): Promise<{ billingPlanId: string; productId?: string }> {
     const { provider, plan, providerInstance, tenantId, models } = params;
     const { getDataFromDb, updateItemFromDb } = deps;
+
+    // Delegate to the provider interface method if it is available.
+    // PayPalProvider implements this as of Phase 2.
+    if (typeof providerInstance?.createSubscriptionPlan === "function") {
+        return providerInstance.createSubscriptionPlan(plan, {
+            getDataFromDb,
+            updateItemFromDb,
+            models,
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Legacy fallback path — for providers that do NOT yet implement
+    // PaymentProvider.createSubscriptionPlan (e.g. future MercadoPago).
+    // -------------------------------------------------------------------------
 
     // Check if billing plan already exists for this provider
     const billingPlanIdKey = `${provider}_billing_plan_id`;
@@ -56,21 +83,14 @@ export async function getOrCreateBillingPlan(
     }
 
     // Create missing IDs
-    // If existingBillingPlanId is set, we only need to create product
-    // Otherwise, create both product and billing plan
     if (!existingBillingPlanId) {
         console.log(`Creating new ${provider} billing plan for plan:`, plan.name);
     }
 
     // Map interval to provider-specific format
-    let intervalMapping: any = {
-        month: "MONTH",
-        year: "YEAR",
-    };
-
+    const intervalMapping: any = { month: "MONTH", year: "YEAR" };
     const interval = intervalMapping[plan.interval] || "MONTH";
 
-    // Create billing plan via provider
     let billingPlanId: string = existingBillingPlanId || "";
     let productId: string | undefined;
 
@@ -80,16 +100,14 @@ export async function getOrCreateBillingPlan(
             productId = plan.meta?.[productIdKey];
 
             if (!productId) {
-                console.log(
-                    `Creating PayPal product for plan: ${plan.name}`
-                );
+                console.log(`Creating PayPal product for plan: ${plan.name}`);
                 productId = await providerInstance.getOrCreateProduct({
                     name: `Product: ${plan.name}`,
                     description:
-                        plan.description || `Subscription product for ${plan.name}`,
+                        plan.description ||
+                        `Subscription product for ${plan.name}`,
                 });
 
-                // Save product ID to Plan.meta
                 const updatedMeta = {
                     ...plan.meta,
                     [productIdKey]: productId,
@@ -115,7 +133,8 @@ export async function getOrCreateBillingPlan(
                 billingPlanId = await providerInstance.createBillingPlan({
                     productId: productId,
                     name: plan.name,
-                    description: plan.description || `Subscription to ${plan.name}`,
+                    description:
+                        plan.description || `Subscription to ${plan.name}`,
                     amount: plan.price,
                     currency: plan.currency || "USD",
                     interval: interval,
@@ -149,34 +168,28 @@ export async function getOrCreateBillingPlan(
         console.log(`Saved ${provider} billing plan ID to Plan.meta`);
     }
 
-    return {
-        billingPlanId,
-        productId,
-    };
+    return { billingPlanId, productId };
 }
 
 /**
- * Map plan interval to provider-specific interval format
+ * Map plan interval to provider-specific interval format.
  */
 export function mapIntervalToProvider(
     interval: string,
     provider: "paypal" | "mercadopago"
 ): string {
     const mapping: Record<string, Record<string, string>> = {
-        paypal: {
-            month: "MONTH",
-            year: "YEAR",
-        },
-        mercadopago: {
-            month: "monthly",
-            year: "yearly",
-        },
+        paypal: { month: "MONTH", year: "YEAR" },
+        mercadopago: { month: "monthly", year: "yearly" },
     };
-
     return mapping[provider]?.[interval] || interval.toUpperCase();
 }
 
-interface CancelPayPalSubscriptionParams {
+// ============================================================================
+// cancelProviderSubscription (renamed from cancelPayPalSubscription)
+// ============================================================================
+
+interface CancelProviderSubscriptionParams {
     subscriptionId: string;
     systemTenantId: string;
     reason?: string;
@@ -185,7 +198,9 @@ interface CancelPayPalSubscriptionParams {
 }
 
 /**
- * Cancel PayPal subscription for a given subscription record
+ * Cancel the provider subscription for a given subscription record.
+ * Provider is resolved dynamically from the checkoutSession.provider field,
+ * so this works for any registered provider (PayPal, MercadoPago, etc.).
  *
  * Reusable helper for:
  * - Scheduled downgrades (upgrade-subscription route)
@@ -193,8 +208,8 @@ interface CancelPayPalSubscriptionParams {
  *
  * @returns Success/failure status with optional error message
  */
-export async function cancelPayPalSubscription(
-    params: CancelPayPalSubscriptionParams,
+export async function cancelProviderSubscription(
+    params: CancelProviderSubscriptionParams,
     deps: {
         getDataFromDb: any;
         updateItemFromDb: any;
@@ -220,7 +235,7 @@ export async function cancelPayPalSubscription(
 
         const subscription = subscriptions[0];
 
-        // 2. Find approved CheckoutSession to get PayPal subscription ID
+        // 2. Find approved CheckoutSession to get provider subscription ID
         const checkoutSessions = await getDataFromDb({
             category: "checkoutSessions",
             data: {
@@ -239,16 +254,14 @@ export async function cancelPayPalSubscription(
         ) {
             return {
                 success: false,
-                message: "No PayPal subscription found for this subscription",
+                message: "No provider subscription found for this subscription",
             };
         }
 
         const checkoutSession = checkoutSessions[0];
 
-        // 3. Only proceed if it's a PayPal subscription
-        if (checkoutSession.provider !== "paypal") {
-            return { success: false, message: "Not a PayPal subscription" };
-        }
+        // 3. Resolve provider from checkoutSession.provider
+        const providerName: string = checkoutSession.provider ?? "paypal";
 
         // 4. Get merchant account
         const merchantAccounts = await getDataFromDb({
@@ -261,15 +274,15 @@ export async function cancelPayPalSubscription(
             return { success: false, message: "Merchant account not found" };
         }
 
-        // 5. Initialize PayPal provider
-        const paypalProvider = initializePaymentProvider({
-            provider: "paypal",
+        // 5. Initialize provider via registry (resolves any registered provider)
+        const provider = initializePaymentProvider({
+            provider: providerName,
             merchantAccount: merchantAccounts[0],
             tenantId: systemTenantId,
         });
 
-        // 6. Cancel PayPal subscription
-        await paypalProvider.cancelSubscription(
+        // 6. Cancel provider subscription
+        await provider.cancelSubscription(
             checkoutSession.providerSessionId,
             reason || "Subscription cancelled"
         );
@@ -281,26 +294,25 @@ export async function cancelPayPalSubscription(
                 id: subscription._id.toString(),
                 data: {
                     cancelAt: subscription.currentPeriodEnd,
-                    paypalCancelledAt: new Date(), // Track when PayPal was cancelled
+                    providerCancelledAt: new Date(),
                 },
                 models,
             });
         } else if (updateCancelAt) {
-            // Just mark as cancelled in PayPal
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
-                data: { paypalCancelledAt: new Date() },
+                data: { providerCancelledAt: new Date() },
                 models,
             });
         }
 
         return {
             success: true,
-            message: "PayPal subscription cancelled successfully",
+            message: "Provider subscription cancelled successfully",
         };
     } catch (error) {
-        console.error("Failed to cancel PayPal subscription:", error);
+        console.error("Failed to cancel provider subscription:", error);
         return {
             success: false,
             error,
@@ -308,4 +320,20 @@ export async function cancelPayPalSubscription(
                 error instanceof Error ? error.message : "Unknown error",
         };
     }
+}
+
+/**
+ * @deprecated Renamed to cancelProviderSubscription. Kept for backward compat
+ * until all call sites are updated to the generic form.
+ * TODO(Phase 3): remove legacy alias once old routes are deleted.
+ */
+export async function cancelPayPalSubscription(
+    params: CancelProviderSubscriptionParams,
+    deps: {
+        getDataFromDb: any;
+        updateItemFromDb: any;
+        initializePaymentProvider: any;
+    }
+): Promise<{ success: boolean; message?: string; error?: any }> {
+    return cancelProviderSubscription(params, deps);
 }
