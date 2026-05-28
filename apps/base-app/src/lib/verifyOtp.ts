@@ -41,6 +41,9 @@ export async function verifyOtpCode(
         return { ok: false, message: "Email is required", status: 400 };
     }
 
+    // Normalize email to prevent lookup failures from whitespace or mixed case
+    email = email.trim().toLowerCase();
+
     if (!otpCode || typeof otpCode !== "string") {
         return { ok: false, message: "Verification code is required", status: 400 };
     }

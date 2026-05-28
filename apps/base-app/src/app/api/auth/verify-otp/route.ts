@@ -50,7 +50,8 @@ function getSessionCookieName(): string {
 }
 
 export async function POST(req: Request) {
-    // Rate limit: 5 req / 60 s by IP (sliding window)
+    // Rate limited by IP only (not composite IP+email) — the 5-attempt
+    // doc-level guard is the primary brute-force wall.
     try {
         await rateLimit(req, {
             strategy: "sliding-window",
@@ -131,13 +132,17 @@ export async function POST(req: Request) {
             );
         }
 
-        // Build response with session cookie
+        // Build response with session cookie.
+        // Max-Age matches NextAuth's default session.maxAge (30 days) so the
+        // cookie persists across PWA restarts instead of being a session cookie.
+        const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // 2592000 seconds
         const isSecure = cookieName.startsWith("__Secure-");
         const cookieParts = [
             `${cookieName}=${result.sessionToken}`,
             "Path=/",
             "HttpOnly",
             "SameSite=Lax",
+            `Max-Age=${SESSION_MAX_AGE}`,
         ];
         if (isSecure) {
             cookieParts.push("Secure");
