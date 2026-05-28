@@ -15,7 +15,10 @@ import {
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
 import { isPwaStandaloneMode } from "@moix197/helpers";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    NotificationContainer,
+    useNotificationActions,
+} from "@moix197/notifications";
 import { heroData, featuresData } from "@/data/landing";
 import { PwaOAuthButton } from "@/components/auth/PwaOAuthButton";
 import { OtpInput } from "@/components/auth/OtpInput";
@@ -285,8 +288,10 @@ function LoginContent() {
 
 export default function LoginPage() {
     return (
-        <Suspense fallback={<div>Loading...</div>}>
-            <LoginContent />
-        </Suspense>
+        <NotificationContainer>
+            <Suspense fallback={<div>Loading...</div>}>
+                <LoginContent />
+            </Suspense>
+        </NotificationContainer>
     );
 }
