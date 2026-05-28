@@ -27,6 +27,27 @@ export const POST = apiHandler({
 - Unsupported HTTP methods return `405 Method Not Allowed`
 - Raw errors are logged server-side via `console.error` for debugging
 
+#### Returning a Response directly
+
+If your handler returns a `Response` or `NextResponse`, `apiHandler` passes it through **unchanged** — the body, status code, and all headers (including `Set-Cookie`) are preserved. This is necessary whenever your handler needs to set custom response headers that must survive to the client.
+
+```typescript
+// Handler that sets a session cookie — headers are not stripped
+const POST = apiHandler({
+  POST: async (req) => {
+    const sessionToken = await buildSessionJwt(req);
+    const res = NextResponse.json({ ok: true });
+    res.headers.set(
+      "Set-Cookie",
+      `authjs.session-token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`
+    );
+    return res; // passed through as-is; Set-Cookie reaches the client
+  },
+});
+```
+
+Handlers that return a plain object continue to be wrapped in `{ err: false, ...result }` — there is no behavior change for existing routes. The precedent for this contract is in `requestId.ts`, which already uses `instanceof Response` to stamp `X-Request-Id` only when the handler builds the `Response` itself.
+
 ### `UserFacingError`
 
 Error subclass that marks a message as safe to display to the user. Accepts an optional HTTP status code (defaults to `400`).
