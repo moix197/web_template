@@ -3,8 +3,8 @@ import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 const memberships = {
     data: {
         name: "memberships",
-        singularName: "Access",
-        pluralName: "Access",
+        singularName: { en: "Access", es: "Acceso" },
+        pluralName: { en: "Access", es: "Accesos" },
         hideFromNav: true,
         icon: FaUsers,
     },
@@ -173,7 +173,7 @@ const memberships = {
                 },
                 {
                     name: "userTenantId",
-                    label: "User",
+                    label: { en: "User", es: "Usuario" },
                     type: "searchableSelect",
                     validation: "text",
                     keyToUseAsValue: "_id",
@@ -183,15 +183,15 @@ const memberships = {
                 },
                 {
                     name: "role",
-                    label: "Role",
+                    label: { en: "Role", es: "Rol" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "assignee", name: "Assignee" },
-                        { value: "viewer", name: "Viewer" },
-                        { value: "owner", name: "Owner" },
-                        { value: "creator", name: "Creator" },
-                        { value: "editor", name: "Editor" },
+                        { value: "assignee", name: { en: "Assignee", es: "Asignado" } },
+                        { value: "viewer", name: { en: "Viewer", es: "Espectador" } },
+                        { value: "owner", name: { en: "Owner", es: "Propietario" } },
+                        { value: "creator", name: { en: "Creator", es: "Creador" } },
+                        { value: "editor", name: { en: "Editor", es: "Editor" } },
                     ],
                 },
             ],
@@ -200,20 +200,20 @@ const memberships = {
             values: [
                 {
                     name: "role",
-                    label: "Role",
+                    label: { en: "Role", es: "Rol" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "assignee", name: "Assignee" },
-                        { value: "viewer", name: "Viewer" },
-                        { value: "owner", name: "Owner" },
-                        { value: "creator", name: "Creator" },
-                        { value: "editor", name: "Editor" },
+                        { value: "assignee", name: { en: "Assignee", es: "Asignado" } },
+                        { value: "viewer", name: { en: "Viewer", es: "Espectador" } },
+                        { value: "owner", name: { en: "Owner", es: "Propietario" } },
+                        { value: "creator", name: { en: "Creator", es: "Creador" } },
+                        { value: "editor", name: { en: "Editor", es: "Editor" } },
                         {
                             value: "lead_videographer",
-                            name: "Lead Videographer",
+                            name: { en: "Lead Videographer", es: "Videógrafo Principal" },
                         },
-                        { value: "videographer", name: "Videographer" },
+                        { value: "videographer", name: { en: "Videographer", es: "Videógrafo" } },
                     ],
                 },
                 /*{

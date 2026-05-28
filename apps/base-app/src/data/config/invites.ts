@@ -1,8 +1,8 @@
 const invites = {
     data: {
         name: "invites",
-        singularName: "Invite",
-        pluralName: "Invites",
+        singularName: { en: "Invite", es: "Invitación" },
+        pluralName: { en: "Invites", es: "Invitaciones" },
         hideFromNav: true,
     },
     dataSource: {
@@ -12,18 +12,22 @@ const invites = {
         values: [
             {
                 key: "Email",
+                label: { en: "Email", es: "Correo" },
                 value: "account",
             },
             {
                 key: "role",
+                label: { en: "Role", es: "Rol" },
                 value: "role",
             },
             {
                 key: "status",
+                label: { en: "Status", es: "Estado" },
                 value: "status",
             },
             {
                 key: "expires at",
+                label: { en: "Expires at", es: "Expira el" },
                 value: "expiresAt",
                 className: "",
             },
@@ -63,14 +67,17 @@ const invites = {
             values: [
                 {
                     name: "account",
-                    label: "Invitee Email",
-                    placeholder: "Enter the invited user email here",
+                    label: { en: "Invitee Email", es: "Correo del Invitado" },
+                    placeholder: {
+                        en: "Enter the invited user email here",
+                        es: "Ingresa el correo del usuario invitado aquí",
+                    },
                     type: "text",
                     validation: "email",
                 },
                 {
                     name: "role",
-                    label: "Role",
+                    label: { en: "Role", es: "Rol" },
                     type: "select",
                     validation: "text",
                     defaultValue: "user",
@@ -82,14 +89,14 @@ const invites = {
             values: [
                 {
                     name: "status",
-                    label: "Update Status",
+                    label: { en: "Update Status", es: "Actualizar Estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "accepted", name: "accepted" },
-                        { value: "declined", name: "declined" },
-                        { value: "revoked", name: "revoked" },
-                        { value: "expired", name: "expired" },
+                        { value: "accepted", name: { en: "Accepted", es: "Aceptada" } },
+                        { value: "declined", name: { en: "Declined", es: "Rechazada" } },
+                        { value: "revoked", name: { en: "Revoked", es: "Revocada" } },
+                        { value: "expired", name: { en: "Expired", es: "Expirada" } },
                     ],
                 },
             ],
