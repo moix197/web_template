@@ -19,6 +19,7 @@ const NAMESPACE_KEYS = new Set([
     "preferences",
     "pwa",
     "import",
+    "queue",
     "workspace",
     "quickMenu",
     "files",

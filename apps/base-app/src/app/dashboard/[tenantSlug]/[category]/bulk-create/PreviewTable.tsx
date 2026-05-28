@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { DataModelField, BulkRowValidationResult } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface PreviewTableProps {
     rows: Record<string, unknown>[];
@@ -22,6 +23,8 @@ export function PreviewTable({
     validationResults,
     unrecognizedHeaders = [],
 }: PreviewTableProps) {
+    const { locale } = useLocale();
+
     if (rows.length === 0) return null;
 
     return (
@@ -30,7 +33,7 @@ export function PreviewTable({
                 <thead>
                     <tr className="bg-primary border-b border-gray-hover">
                         <th className="px-3 py-2 text-gray-400 font-medium w-10">#</th>
-                        <th className="px-3 py-2 text-gray-400 font-medium w-16">Status</th>
+                        <th className="px-3 py-2 text-gray-400 font-medium w-16">{uiStrings.status.status[locale]}</th>
                         {columns.map((col) => (
                             <th
                                 key={col.name}
@@ -55,7 +58,7 @@ export function PreviewTable({
                                     className="ml-1 text-yellow-500 text-xs"
                                     aria-label="unrecognized column"
                                 >
-                                    (unrecognized)
+                                    ({uiStrings.status.unrecognized[locale]})
                                 </span>
                             </th>
                         ))}
@@ -81,11 +84,11 @@ export function PreviewTable({
                                             className="inline-flex items-center px-1.5 py-0.5 rounded text-red-400 bg-red-900/30 text-xs font-medium"
                                             title={Object.values(validation.errors).join("; ")}
                                         >
-                                            Error
+                                            {uiStrings.status.error[locale]}
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center px-1.5 py-0.5 rounded text-green-400 bg-green-900/30 text-xs font-medium">
-                                            OK
+                                            {uiStrings.status.ok[locale]}
                                         </span>
                                     )}
                                 </td>

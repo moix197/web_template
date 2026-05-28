@@ -93,10 +93,69 @@ const confirmNs = {
 // (renamed from "create" to avoid TypeScript collision with the flat alias)
 // ---------------------------------------------------------------------------
 const createNs = {
-    create:      { en: "Create",       es: "Crear" },
-    createNew:   { en: "Create new",   es: "Crear nuevo" },
-    bulkCreate:  { en: "Bulk create",  es: "Creación masiva" },
-    singleItem:  { en: "Single item",  es: "Elemento individual" },
+    arrayEmpty:              { en: "The array is empty. Add at least one item.", es: "El array está vacío. Agrega al menos un elemento." },
+    bulkCreate:              { en: "Bulk create",  es: "Creación masiva" },
+    /**
+     * Used with interpolate(): "Bulk Create {{pluralName}}"
+     */
+    bulkCreateTitle:         { en: "Bulk Create {{pluralName}}",                es: "Creación masiva de {{pluralName}}" },
+    /**
+     * Used with interpolate(): "Paste a JSON array or upload a CSV file of {{pluralName}}. Maximum {{max}} items per submission."
+     */
+    bulkCreateSubtitle:      { en: "Paste a JSON array or upload a CSV file of {{pluralName}}. Maximum {{max}} items per submission.", es: "Pega un array JSON o sube un archivo CSV de {{pluralName}}. Máximo {{max}} elementos por envío." },
+    bulkCreateFailed:        { en: "Bulk create failed.",                        es: "La creación masiva falló." },
+    /**
+     * Used with interpolate(): "Bulk create complete: {{succeeded}} created, {{failed}} failed."
+     */
+    bulkCreateComplete:      { en: "Bulk create complete: {{succeeded}} created, {{failed}} failed.", es: "Creación masiva completa: {{succeeded}} creados, {{failed}} fallidos." },
+    clickToSelectCsv:        { en: "Click to select a .csv file",               es: "Haz clic para seleccionar un archivo .csv" },
+    create:                  { en: "Create",       es: "Crear" },
+    createNew:               { en: "Create new",   es: "Crear nuevo" },
+    created:                 { en: "created",      es: "creados" },
+    csvFile:                 { en: "CSV File",     es: "Archivo CSV" },
+    /**
+     * Used with interpolate(): "CSV parse error: {{message}}"
+     */
+    csvParseError:           { en: "CSV parse error: {{message}}",              es: "Error al parsear CSV: {{message}}" },
+    downloadCsvTemplate:     { en: "Download CSV Template",                     es: "Descargar plantilla CSV" },
+    everyElementMustBeObject:{ en: "Every element in the array must be a plain object ({...}).", es: "Cada elemento del array debe ser un objeto simple ({...})." },
+    failed:                  { en: "failed",       es: "fallidos" },
+    /**
+     * Used with interpolate(): "Go to {{pluralName}}"
+     */
+    goTo:                    { en: "Go to {{pluralName}}",                      es: "Ir a {{pluralName}}" },
+    invalidJsonArray:        { en: "Invalid JSON. Please paste a valid JSON array.", es: "JSON inválido. Por favor pega un array JSON válido." },
+    invalidJsonMustBeArray:  { en: "JSON must be an array (e.g. [{...}, {...}]).", es: "El JSON debe ser un array (ej. [{...}, {...}])." },
+    jsonInput:               { en: "JSON Input",   es: "Entrada JSON" },
+    noDataRows:              { en: "No data rows found. Add at least one item.", es: "No se encontraron filas de datos. Agrega al menos un elemento." },
+    /**
+     * Used with interpolate(): "Preview — {{count}} row{{plural}} parsed. Rows with errors will still be submitted; the server is authoritative."
+     * Note: plural suffix handled in component.
+     */
+    previewParsedRows:       { en: "Preview — {{count}} row{{plural}} parsed. Rows with errors will still be submitted; the server is authoritative.", es: "Vista previa — {{count}} fila{{plural}} procesada{{plural}}. Las filas con errores igualmente se enviarán; el servidor es la autoridad." },
+    preview:                 { en: "Preview",      es: "Vista previa" },
+    results:                 { en: "Results:",     es: "Resultados:" },
+    /**
+     * Used with interpolate(): "Row {{n}}:"
+     */
+    row:                     { en: "Row {{n}}:",   es: "Fila {{n}}:" },
+    rowCreated:              { en: "Created",      es: "Creado" },
+    rowsWithErrors:          { en: "Rows with errors will still be submitted; the server is authoritative.", es: "Las filas con errores igualmente se enviarán; el servidor es la autoridad." },
+    showJsonExample:         { en: "Show JSON Example",                         es: "Mostrar ejemplo JSON" },
+    singleItem:              { en: "Single item",  es: "Elemento individual" },
+    /**
+     * Used with interpolate(): "Submit ({{count}} items)"
+     */
+    submitWithCount:         { en: "Submit ({{count}} items)",                  es: "Enviar ({{count}} elementos)" },
+    submit:                  { en: "Submit",       es: "Enviar" },
+    switchToJson:            { en: "Switch to JSON",                            es: "Cambiar a JSON" },
+    /**
+     * Used with interpolate(): "Too many items ({{count}}). Maximum allowed is {{max}}."
+     */
+    tooManyItems:            { en: "Too many items ({{count}}). Maximum allowed is {{max}}.", es: "Demasiados elementos ({{count}}). El máximo permitido es {{max}}." },
+    unexpectedError:         { en: "Unexpected error during submission.",        es: "Error inesperado durante el envío." },
+    unrecognizedColumns:     { en: "Unrecognized columns (will be ignored):",   es: "Columnas no reconocidas (serán ignoradas):" },
+    uploadCsv:               { en: "Upload CSV",   es: "Subir CSV" },
 };
 
 // ---------------------------------------------------------------------------
@@ -141,10 +200,14 @@ const notifications = {
 // ---------------------------------------------------------------------------
 const status = {
     active:       { en: "Active",       es: "Activo" },
-    deactivated:  { en: "Deactivated",  es: "Desactivado" },
-    inactive:     { en: "Inactive",     es: "Inactivo" },
     all:          { en: "All",          es: "Todos" },
+    deactivated:  { en: "Deactivated",  es: "Desactivado" },
+    error:        { en: "Error",        es: "Error" },
     filterAll:    { en: "All statuses", es: "Todos los estados" },
+    inactive:     { en: "Inactive",     es: "Inactivo" },
+    ok:           { en: "OK",           es: "OK" },
+    status:       { en: "Status",       es: "Estado" },
+    unrecognized: { en: "unrecognized", es: "no reconocida" },
 };
 
 // ---------------------------------------------------------------------------
@@ -171,13 +234,68 @@ const auth = {
 // Namespace: preferences — user preferences panel strings
 // ---------------------------------------------------------------------------
 const preferences = {
-    preferences:    { en: "Preferences",   es: "Preferencias" },
-    language:       { en: "Language",      es: "Idioma" },
-    theme:          { en: "Theme",         es: "Tema" },
-    dark:           { en: "Dark",          es: "Oscuro" },
-    light:          { en: "Light",         es: "Claro" },
-    system:         { en: "System",        es: "Sistema" },
-    save:           common.save,
+    dark:                   { en: "Dark",          es: "Oscuro" },
+    language:               { en: "Language",      es: "Idioma" },
+    light:                  { en: "Light",         es: "Claro" },
+    loadingPreferences:     { en: "Loading preferences…", es: "Cargando preferencias…" },
+    locale:                 { en: "Locale",        es: "Idioma" },
+    localeDescription:      { en: "Choose the language used throughout the app. When no preference is set, your browser's default language is used.", es: "Elige el idioma usado en toda la aplicación. Cuando no hay preferencia establecida, se usa el idioma predeterminado de tu navegador." },
+    preferences:            { en: "Preferences",   es: "Preferencias" },
+    save:                   common.save,
+    system:                 { en: "System",        es: "Sistema" },
+    systemThemeDesc:        { en: "\"System\" follows your device's color scheme setting.", es: "\"Sistema\" sigue la configuración del esquema de color de tu dispositivo." },
+    theme:                  { en: "Theme",         es: "Tema" },
+    userPreferences:        { en: "User Preferences", es: "Preferencias de usuario" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: queue — queue management dashboard strings
+// ---------------------------------------------------------------------------
+const queueNs = {
+    activeJobs:              { en: "Active jobs",                              es: "Trabajos activos" },
+    actions:                 { en: "Actions",                                  es: "Acciones" },
+    attempts:                { en: "Attempts",                                 es: "Intentos" },
+    /**
+     * Used with interpolate(): "Confirm queue action"
+     */
+    confirmQueueAction:      { en: "Confirm queue action",                     es: "Confirmar acción de cola" },
+    degraded:                { en: "Degraded",                                 es: "Degradado" },
+    /**
+     * Used with interpolate(): "Drain ALL waiting + delayed jobs from \"{{queueName}}\"? This cannot be undone."
+     */
+    drainConfirm:            { en: "Drain ALL waiting + delayed jobs from \"{{queueName}}\"? This cannot be undone.", es: "¿Vaciar TODOS los trabajos en espera + diferidos de \"{{queueName}}\"? Esta acción no se puede deshacer." },
+    drainAQueue:             { en: "Drain a queue",                            es: "Vaciar una cola" },
+    /**
+     * Used with interpolate(): "Drain {{queueName}}"
+     */
+    drainQueue:              { en: "Drain {{queueName}}",                      es: "Vaciar {{queueName}}" },
+    failedReason:            { en: "Failed reason",                            es: "Motivo del fallo" },
+    healthy:                 { en: "Healthy",                                  es: "Saludable" },
+    jobId:                   { en: "Job id",                                   es: "ID de trabajo" },
+    /**
+     * Used with interpolate(): "Last poll failed: {{error}}"
+     */
+    lastPollFailed:          { en: "Last poll failed: {{error}}",              es: "Último sondeo falló: {{error}}" },
+    liveView:                { en: "Live view of background-job state. Polls every 5 seconds while this tab is visible.", es: "Vista en vivo del estado de trabajos en segundo plano. Actualiza cada 5 segundos mientras esta pestaña está visible." },
+    name:                    { en: "Name",                                     es: "Nombre" },
+    noJobsToDisplay:         { en: "No jobs to display.",                      es: "Sin trabajos para mostrar." },
+    notAvailableForWorkspace:{ en: "Not available for this workspace",         es: "No disponible para este espacio" },
+    queue:                   { en: "Queue",                                    es: "Cola" },
+    queueManagement:         { en: "Queue management",                         es: "Gestión de cola" },
+    redisUnavailable:        { en: "Redis unavailable",                        es: "Redis no disponible" },
+    redisUnavailableMessage: { en: "Redis is currently unavailable — the dashboard will resume automatically once the connection is restored.", es: "Redis no está disponible actualmente — el panel se reanudará automáticamente cuando se restaure la conexión." },
+    /**
+     * Used with interpolate(): "Remove job {{jobId}} from \"{{queueName}}\"? This cannot be undone."
+     */
+    removeConfirm:           { en: "Remove job {{jobId}} from \"{{queueName}}\"? This cannot be undone.", es: "¿Eliminar trabajo {{jobId}} de \"{{queueName}}\"? Esta acción no se puede deshacer." },
+    removeJob:               { en: "Remove",                                   es: "Eliminar" },
+    /**
+     * Used with interpolate(): "Retry job {{jobId}} on \"{{queueName}}\"?"
+     */
+    retryConfirm:            { en: "Retry job {{jobId}} on \"{{queueName}}\"?", es: "¿Reintentar trabajo {{jobId}} en \"{{queueName}}\"?" },
+    retryJob:                { en: "Retry",                                    es: "Reintentar" },
+    state:                   { en: "State",                                    es: "Estado" },
+    systemWorkspaceOnly:     { en: "Queue management is only available in the system workspace.", es: "La gestión de cola solo está disponible en el espacio del sistema." },
 };
 
 // ---------------------------------------------------------------------------
@@ -218,6 +336,10 @@ const importNs = {
     importComplete:     { en: "Import complete — {{succeeded}} succeeded, {{failed}} failed", es: "Importación completa — {{succeeded}} exitosos, {{failed}} fallidos" },
     noActiveTenant:     { en: "No active tenant selected",      es: "No hay espacio activo seleccionado" },
     invalidJson:        { en: "Invalid JSON",                   es: "JSON inválido" },
+    /**
+     * Used with interpolate(): "Invalid JSON: {{message}}"
+     */
+    invalidJsonMessage: { en: "Invalid JSON: {{message}}",      es: "JSON inválido: {{message}}" },
 };
 
 // ---------------------------------------------------------------------------
@@ -274,6 +396,8 @@ type UiStrings = {
     preferences: typeof preferences;
     pwa: typeof pwa;
     import: typeof importNs;
+    /** Queue management dashboard strings */
+    queue: typeof queueNs;
     workspace: typeof workspace;
     quickMenu: typeof quickMenu;
     files: typeof files;
@@ -324,6 +448,7 @@ export const uiStrings: UiStrings = {
     preferences,
     pwa,
     import: importNs,
+    queue: queueNs,
     workspace,
     quickMenu,
     files,
