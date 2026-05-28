@@ -24,6 +24,9 @@ export * from "./src/helpers";
 // PayPal webhook handler (extracted for testability)
 export * from "./src/helpers/paypalWebhookHandler";
 
+// Provider-agnostic webhook dispatcher (Phase 2)
+export * from "./src/helpers/webhookDispatcher";
+
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";
 

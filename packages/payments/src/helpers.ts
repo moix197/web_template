@@ -87,6 +87,8 @@ export {
 export {
     getOrCreateBillingPlan,
     mapIntervalToProvider,
+    cancelProviderSubscription,
+    cancelPayPalSubscription,
 } from "./helpers/subscription";
 
 // Export period calculation helpers (provider-agnostic)

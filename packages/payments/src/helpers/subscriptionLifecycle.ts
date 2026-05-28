@@ -11,7 +11,7 @@ import {
     getAllActiveSubscriptionsQuery,
     executeSubscriptionQuery,
 } from "./subscriptionQueries";
-import { cancelPayPalSubscription } from "./subscription";
+import { cancelProviderSubscription } from "./subscription";
 import { updateTenantStatusFromPlan } from "./tenantStatus";
 import { checkDateNotification } from "@moix197/helpers";
 
@@ -290,7 +290,7 @@ export async function cancelPayPalSubscriptionsBeforeExpiry(
         for (const subscription of subscriptions) {
             try {
                 // Use existing helper to cancel PayPal subscription
-                const cancelResult = await cancelPayPalSubscription(
+                const cancelResult = await cancelProviderSubscription(
                     {
                         subscriptionId: subscription._id.toString(),
                         systemTenantId,

@@ -1,0 +1,652 @@
+/**
+ * Tests for the provider-agnostic webhook dispatcher (Phase 2).
+ *
+ * Each test provides a CanonicalPaymentEvent and fully-mocked DB deps,
+ * then asserts the correct DB operations, idempotency behavior, and
+ * status transitions.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { makeDbMocks, type DbMocks } from "@moix197/test-utils/mocks";
+import {
+    dispatchWebhookEvent,
+    type WebhookDispatchDeps,
+    type WebhookDispatchResult,
+} from "../helpers/webhookDispatcher";
+import type { CanonicalPaymentEvent } from "../interface";
+
+// ==================== CONSTANTS ====================
+
+const SYSTEM_TENANT_ID = "system-tenant-000";
+const MODELS = {};
+const PROVIDER_NAME = "paypal";
+
+// ==================== HELPERS ====================
+
+function businessAddCalls(mock: { mock: { calls: any[][] } }): any[][] {
+    return mock.mock.calls.filter(
+        ([args]) => args?.category !== "webhookEvents"
+    );
+}
+function businessUpdateCalls(mock: { mock: { calls: any[][] } }): any[][] {
+    return mock.mock.calls.filter(
+        ([args]) => args?.category !== "webhookEvents"
+    );
+}
+
+function makeBaseEvent(
+    overrides: Partial<CanonicalPaymentEvent> = {}
+): CanonicalPaymentEvent {
+    return {
+        type: "ignored",
+        tenantId: SYSTEM_TENANT_ID,
+        providerEventId: "evt-001",
+        raw: {},
+        ...overrides,
+    };
+}
+
+interface RunDispatchOptions {
+    getSequence?: unknown[];
+    addReturn?: unknown;
+    addSequence?: unknown[];
+    updateReturn?: unknown;
+    mapPaymentStatus?: (s: string) => any;
+}
+
+interface RunDispatchResult {
+    result: WebhookDispatchResult;
+    mocks: DbMocks;
+    secureBroadcast: ReturnType<typeof vi.fn>;
+}
+
+async function runDispatch(
+    event: CanonicalPaymentEvent,
+    options: RunDispatchOptions = {}
+): Promise<RunDispatchResult> {
+    const mocks = makeDbMocks();
+
+    if (options.getSequence) {
+        for (const value of options.getSequence) {
+            mocks.getDataFromDb.mockResolvedValueOnce(value as never);
+        }
+    }
+
+    const addSequenceQueue: unknown[] = options.addSequence
+        ? [...options.addSequence]
+        : [];
+    mocks.addItemToDb.mockImplementation(async (args: any) => {
+        if (args?.category === "webhookEvents") {
+            return { _id: "wh-evt-stub" } as never;
+        }
+        if (addSequenceQueue.length > 0) {
+            return addSequenceQueue.shift() as never;
+        }
+        if (options.addReturn !== undefined) {
+            return options.addReturn as never;
+        }
+        return undefined as never;
+    });
+
+    if (options.updateReturn !== undefined) {
+        mocks.updateItemFromDb.mockResolvedValue(options.updateReturn as never);
+    }
+
+    const secureBroadcast = vi.fn();
+
+    const deps: WebhookDispatchDeps = {
+        getDataFromDb: mocks.getDataFromDb,
+        addItemToDb: mocks.addItemToDb,
+        updateItemFromDb: mocks.updateItemFromDb,
+        secureBroadcast,
+        mapPaymentStatus: options.mapPaymentStatus,
+        models: MODELS,
+    };
+
+    const result = await dispatchWebhookEvent(event, deps, PROVIDER_NAME);
+    return { result, mocks, secureBroadcast };
+}
+
+// ==================== FIXTURES ====================
+
+function makeMockSubscription(overrides: Record<string, any> = {}) {
+    return {
+        _id: "sub-001",
+        parent_id: "tenant-001",
+        status: "payment_session_pending",
+        planId: "plan-paid-001",
+        interval: "month",
+        intervalCount: 1,
+        currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
+        ...overrides,
+    };
+}
+
+function makeMockSubCheckoutSession(overrides: Record<string, any> = {}) {
+    return {
+        _id: "cs-sub-001",
+        tenantId: SYSTEM_TENANT_ID,
+        targetModel: "Subscription",
+        targetId: "sub-001",
+        providerSessionId: "I-399GFYB3AB01",
+        status: "pending",
+        ...overrides,
+    };
+}
+
+function makeMockTenant(overrides: Record<string, any> = {}) {
+    return {
+        _id: "tenant-001",
+        status: "paused",
+        ...overrides,
+    };
+}
+
+function makeMockInvoice(overrides: Record<string, any> = {}) {
+    return {
+        _id: "inv-001",
+        tenantId: SYSTEM_TENANT_ID,
+        status: "pending",
+        transactions: [],
+        payerCustomerId: "cust-001",
+        billToEmail: "buyer@example.com",
+        ...overrides,
+    };
+}
+
+function makeMockTransaction(overrides: Record<string, any> = {}) {
+    return {
+        _id: "txn-001",
+        tenantId: SYSTEM_TENANT_ID,
+        transactionId: "CAPTURE-001",
+        status: "paid",
+        invoiceId: "inv-001",
+        ...overrides,
+    };
+}
+
+// ==================== DEDUP / IDEMPOTENCY ====================
+
+describe("dispatchWebhookEvent — dedup (idempotency)", () => {
+    it("duplicate providerEventId → returns already_processed with zero business writes", async () => {
+        const event = makeBaseEvent({ type: "ignored" });
+        const mocks = makeDbMocks();
+
+        const duplicateError: any = new Error("duplicate key");
+        duplicateError.code = 11000;
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") throw duplicateError;
+            return undefined as never;
+        });
+
+        const secureBroadcast = vi.fn();
+        const deps: WebhookDispatchDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast,
+            models: MODELS,
+        };
+
+        const result = await dispatchWebhookEvent(event, deps, PROVIDER_NAME);
+
+        expect(result.status).toBe("already_processed");
+        expect(mocks.addItemToDb).toHaveBeenCalledTimes(1);
+        expect(mocks.addItemToDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "webhookEvents" })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+
+    it("non-11000 addItemToDb error is re-thrown", async () => {
+        const event = makeBaseEvent({ type: "ignored" });
+        const mocks = makeDbMocks();
+
+        const dbError = new Error("DB connection lost");
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") throw dbError;
+            return undefined as never;
+        });
+
+        const deps: WebhookDispatchDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast: vi.fn(),
+            models: MODELS,
+        };
+
+        await expect(
+            dispatchWebhookEvent(event, deps, PROVIDER_NAME)
+        ).rejects.toThrow("DB connection lost");
+    });
+});
+
+// ==================== subscription.activated ====================
+
+describe("subscription.activated", () => {
+    const originalDefaultPlanId = process.env.SYSTEM_DEFAULT_PLAN_ID;
+
+    beforeEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = "plan-default-001";
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        process.env.SYSTEM_DEFAULT_PLAN_ID = originalDefaultPlanId;
+        vi.restoreAllMocks();
+    });
+
+    it("activates subscription, approves checkout session, unfreezes tenant", async () => {
+        const sub = makeMockSubscription({ status: "pending_activation" });
+        const cs = makeMockSubCheckoutSession();
+        const tenant = makeMockTenant({ status: "paused" });
+
+        const event = makeBaseEvent({
+            type: "subscription.activated",
+            providerSubscriptionId: cs.providerSessionId,
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [
+                [cs],     // checkoutSessions fast-path
+                [sub],    // subscription by _id
+                [],       // no old active subs
+                [tenant], // tenant for status update
+            ],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Subscription activated");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "active" }),
+            })
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "checkoutSessions",
+                id: "cs-sub-001",
+                data: expect.objectContaining({ status: "approved" }),
+            })
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "tenants",
+                id: "tenant-001",
+                data: expect.objectContaining({ status: "active" }),
+            })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(secureBroadcast).toHaveBeenCalledTimes(3);
+    });
+});
+
+// ==================== subscription.payment_completed ====================
+
+describe("subscription.payment_completed", () => {
+    beforeEach(() => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("creates invoice+transaction and moves sub to pending_activation on first payment", async () => {
+        const sub = makeMockSubscription({ status: "payment_session_pending" });
+        const cs = makeMockSubCheckoutSession();
+        const mockInvoice = { _id: "inv-r-001", status: "paid", kind: "recurring" };
+        const mockTxn = { _id: "txn-r-001", transactionId: "SALE-001", status: "paid" };
+
+        const event = makeBaseEvent({
+            type: "subscription.payment_completed",
+            providerSubscriptionId: cs.providerSessionId,
+            captureId: "SALE-001",
+            amount: 29.99,
+            currency: "USD",
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [
+                [cs],  // checkoutSessions fast-path
+                [sub], // subscription by _id
+                [],    // no existing transaction (idempotency check)
+            ],
+            addSequence: [mockInvoice, mockTxn],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Recurring payment processed");
+        expect(result.transactionId).toBe("txn-r-001");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "pending_activation" }),
+            })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
+        );
+    });
+
+    it("is idempotent — existing transaction returns existing records, no creates", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession();
+        const existingTxn = { _id: "txn-r-001", transactionId: "SALE-001", invoiceId: "inv-r-001", status: "paid" };
+        const existingInv = { _id: "inv-r-001", status: "paid" };
+
+        const event = makeBaseEvent({
+            type: "subscription.payment_completed",
+            providerSubscriptionId: cs.providerSessionId,
+            captureId: "SALE-001",
+            amount: 29.99,
+            currency: "USD",
+        });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [
+                [cs],
+                [sub],
+                [existingTxn],
+                [existingInv],
+            ],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+});
+
+// ==================== payment.refunded ====================
+
+describe("payment.refunded", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("marks transaction and invoice refunded, broadcasts both", async () => {
+        const transaction = {
+            _id: "txn-ref-001",
+            tenantId: SYSTEM_TENANT_ID,
+            transactionId: "CAPTURE-REF",
+            invoiceId: "inv-ref-001",
+            status: "paid",
+        };
+        const invoice = {
+            _id: "inv-ref-001",
+            tenantId: SYSTEM_TENANT_ID,
+            status: "paid",
+        };
+
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-REF",
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [
+                [transaction],
+                [invoice],
+            ],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Refund processed");
+        expect(result.invoiceStatus).toBe("refunded");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                id: "txn-ref-001",
+                data: expect.objectContaining({ status: "refunded" }),
+            })
+        );
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "invoices",
+                id: "inv-ref-001",
+                data: expect.objectContaining({ status: "refunded" }),
+            })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "transactions", itemId: "txn-ref-001" })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices", itemId: "inv-ref-001" })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+
+    it("idempotent — already-refunded transaction short-circuits with no writes", async () => {
+        const refundedTxn = {
+            _id: "txn-ref-002",
+            tenantId: SYSTEM_TENANT_ID,
+            transactionId: "CAPTURE-ALREADY",
+            invoiceId: "inv-ref-002",
+            status: "refunded",
+        };
+
+        const event = makeBaseEvent({
+            type: "payment.refunded",
+            captureId: "CAPTURE-ALREADY",
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[refundedTxn]],
+        });
+
+        expect(result.status).toBe("already_processed");
+        expect(result.invoiceStatus).toBe("refunded");
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+});
+
+// ==================== payment.reversed ====================
+
+describe("payment.reversed", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("marks transaction failed WITHOUT touching invoice", async () => {
+        const transaction = {
+            _id: "txn-rev-001",
+            tenantId: SYSTEM_TENANT_ID,
+            transactionId: "CAPTURE-REV",
+            invoiceId: "inv-rev-001",
+            status: "paid",
+        };
+
+        const event = makeBaseEvent({
+            type: "payment.reversed",
+            captureId: "CAPTURE-REV",
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[transaction]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Payment reversal recorded");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "transactions",
+                id: "txn-rev-001",
+                data: expect.objectContaining({ status: "failed" }),
+            })
+        );
+
+        // Invoice MUST NOT be touched
+        expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices" })
+        );
+
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "transactions", itemId: "txn-rev-001" })
+        );
+        expect(secureBroadcast).not.toHaveBeenCalledWith(
+            expect.objectContaining({ category: "invoices" })
+        );
+    });
+});
+
+// ==================== ignored ====================
+
+describe("ignored event type", () => {
+    it("returns ignored with no DB writes", async () => {
+        const event = makeBaseEvent({ type: "ignored" });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event);
+
+        expect(result.status).toBe("ignored");
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        expect(mocks.getDataFromDb).not.toHaveBeenCalled();
+        expect(secureBroadcast).not.toHaveBeenCalled();
+    });
+});
+
+// ==================== subscription.cancelled ====================
+
+describe("subscription.cancelled", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("sets cancelAt to currentPeriodEnd, keeps status active", async () => {
+        const periodEnd = new Date("2026-05-11T00:00:00Z");
+        const sub = makeMockSubscription({ status: "active", cancelAt: null, currentPeriodEnd: periodEnd });
+        const cs = makeMockSubCheckoutSession();
+
+        const event = makeBaseEvent({
+            type: "subscription.cancelled",
+            providerSubscriptionId: cs.providerSessionId,
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[cs], [sub]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Subscription will remain active until end of billing period");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ cancelAt: periodEnd }),
+            })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+});
+
+// ==================== subscription.expired ====================
+
+describe("subscription.expired", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("sets status to expired with cancelAt=now", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession();
+
+        const event = makeBaseEvent({
+            type: "subscription.expired",
+            providerSubscriptionId: cs.providerSessionId,
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[cs], [sub]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Subscription expired");
+
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-001",
+                data: expect.objectContaining({ status: "expired", cancelAt: expect.any(Date) }),
+            })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+});
+
+// ==================== subscription.suspended ====================
+
+describe("subscription.suspended", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("sets status to suspended and broadcasts", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession();
+
+        const event = makeBaseEvent({
+            type: "subscription.suspended",
+            providerSubscriptionId: cs.providerSessionId,
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[cs], [sub]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toBe("Subscription suspended");
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "suspended" }),
+            })
+        );
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions", itemId: "sub-001" })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+});
+
+// ==================== subscription.payment_failed ====================
+
+describe("subscription.payment_failed", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("maps to suspended status with payment-failed message", async () => {
+        const sub = makeMockSubscription({ status: "active" });
+        const cs = makeMockSubCheckoutSession();
+
+        const event = makeBaseEvent({
+            type: "subscription.payment_failed",
+            providerSubscriptionId: cs.providerSessionId,
+        });
+
+        const { result, mocks } = await runDispatch(event, {
+            getSequence: [[cs], [sub]],
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toContain("payment failed");
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                data: expect.objectContaining({ status: "suspended" }),
+            })
+        );
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+});
