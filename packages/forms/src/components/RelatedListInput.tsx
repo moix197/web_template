@@ -3,7 +3,7 @@
 import { Modal, ModalHeader, ModalBody, Badge } from "@moix197/base-ui";
 import { useState } from "react";
 import { SectionBorder, SolidButton } from "@moix197/base-ui";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { FaCheck } from "@react-icons/all-files/fa/FaCheck";
 import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
@@ -171,7 +171,7 @@ function RelatedListInput({
             )}
             {itemCount === 0 ? (
                 <div className="text-center text-secondary py-8">
-                    No {relatedItem?.label} yet
+                    {interpolate(uiStrings.common.noXYet[locale], { label: typeof relatedItem?.label === "object" ? relatedItem.label[locale] : (relatedItem?.label ?? "") })}
                 </div>
             ) : (
                 <div className="space-y-3">

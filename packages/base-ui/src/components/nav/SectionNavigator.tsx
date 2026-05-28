@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { HiMenu } from "@react-icons/all-files/hi/HiMenu";
 import { HiArrowRight } from "@react-icons/all-files/hi/HiArrowRight";
 import { DrawerBasic } from "../drawers/DrawerBasic";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface Section {
     id: string;
@@ -43,6 +44,7 @@ function SectionNavigator({
 }: SectionNavigatorProps) {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [detectedSections, setDetectedSections] = useState<Section[]>([]);
+    const { locale } = useLocale();
 
     // Auto-detect sections if not provided
     useEffect(() => {
@@ -148,11 +150,11 @@ function SectionNavigator({
                         min-h-[44px] min-w-[44px]
                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
                     `}
-                    aria-label="Navigate to section"
-                    title="Jump to section"
+                    aria-label={uiStrings.nav.navigateToSection[locale]}
+                    title={uiStrings.nav.jumpToSection[locale]}
                 >
                     <HiMenu className="w-5 h-5" aria-hidden="true" />
-                    <span className="text-sm hidden sm:inline">Jump to...</span>
+                    <span className="text-sm hidden sm:inline">{uiStrings.nav.jumpTo[locale]}</span>
                 </button>
             </div>
 
@@ -160,7 +162,7 @@ function SectionNavigator({
             <DrawerBasic
                 openDrawer={isDrawerOpen}
                 setOpenDrawer={setIsDrawerOpen}
-                title="Jump to Section"
+                title={uiStrings.nav.jumpToSection[locale]}
                 position="bottom"
                 className="max-h-[60vh]"
             >
