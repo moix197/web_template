@@ -12,3 +12,5 @@ export { SUPPORTED_LOCALES } from "./supportedLocales";
 export { isLocaleObject } from "./isLocaleObject";
 export { resolveConfigLocales } from "./resolveConfigLocales";
 export { uiStrings } from "./uiStrings";
+export type { LocaleValue } from "./uiStrings";
+export { interpolate } from "./interpolate";
