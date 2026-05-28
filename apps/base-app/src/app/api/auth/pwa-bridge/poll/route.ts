@@ -31,7 +31,7 @@ import { RequestStatusValues } from "@moix197/helpers";
 import { NextResponse } from "next/server";
 
 const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
-const STATUS_REVOKED = RequestStatusValues[4];  // "revoked"
+const STATUS_REVOKED = RequestStatusValues[5];  // "revoked"
 
 /**
  * Determine the correct session cookie name for the current environment.

@@ -1,14 +1,34 @@
 /**
  * /auth/pwa-bridge-done
  *
- * Static page shown in the system browser after OAuth completes and the
- * bridge session is marked as accepted. Its only purpose is to give the
- * system browser a landing page — the PWA's polling loop detects completion
- * independently.
+ * Page shown in the system browser after OAuth completes. Shows a success
+ * message when the bridge session was accepted, or an error message when the
+ * complete endpoint redirected with an error query param.
  *
  * No hooks, no client state, no interactive elements.
  */
-export default function PwaBridgeDonePage() {
+type PwaBridgeDonePageProps = {
+    searchParams: Promise<{ error?: string }>;
+};
+
+export default async function PwaBridgeDonePage({ searchParams }: PwaBridgeDonePageProps) {
+    const { error } = await searchParams;
+
+    if (error) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
+                <div className="text-center max-w-sm">
+                    <p className="text-xl font-semibold mb-2 text-red-600">
+                        Something went wrong
+                    </p>
+                    <p className="text-muted-foreground text-sm">
+                        Something went wrong. Please return to the app and try again.
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
             <div className="text-center max-w-sm">

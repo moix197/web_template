@@ -21,11 +21,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { isPwaStandaloneMode } from "@moix197/helpers";
+import { isPwaStandaloneMode, RequestStatusValues } from "@moix197/helpers";
 import { googleSignIn } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import { FcGoogle } from "@react-icons/all-files/fc/FcGoogle";
+
+const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
 
 /** Maximum number of poll attempts before giving up (75 * 2s = 150s). */
 const MAX_POLL_ATTEMPTS = 75;
@@ -102,7 +104,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                         return res.json().then((data) => {
                             if (abortedRef.current) return;
 
-                            if (data.status === "accepted") {
+                            if (data.status === STATUS_ACCEPTED) {
                                 // Session accepted — cookie is set via Set-Cookie header
                                 setIsPolling(false);
                                 setIsLoading(false);
@@ -132,6 +134,10 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
     const handlePwaSignIn = useCallback(async () => {
         setIsLoading(true);
 
+        // Open a blank window synchronously to preserve the user-gesture context.
+        // Doing this after an `await` would lose the gesture and get popup-blocked.
+        const popup = window.open("", "_blank");
+
         try {
             const res = await fetch("/api/auth/pwa-bridge/create", {
                 method: "POST",
@@ -140,6 +146,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             });
 
             if (!res.ok) {
+                popup?.close();
                 const data = await res.json().catch(() => ({}));
                 handleError(data.message || "Failed to start sign-in. Please try again.");
                 return;
@@ -148,18 +155,25 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             const { loginSessionId } = await res.json();
 
             if (!loginSessionId) {
+                popup?.close();
                 handleError("Failed to start sign-in. Please try again.");
                 return;
             }
 
-            // Open the system browser with the bridge start page
+            // Navigate the already-opened popup to the bridge start page
             const startUrl = `/auth/pwa-bridge-start?loginSessionId=${encodeURIComponent(loginSessionId)}`;
-            window.open(startUrl, "_blank");
+            if (popup) {
+                popup.location = startUrl;
+            } else {
+                // Fallback if popup was blocked despite the synchronous open
+                window.open(startUrl, "_blank");
+            }
 
             // Start polling for completion
             setIsPolling(true);
             startPolling(loginSessionId);
         } catch {
+            popup?.close();
             handleError("Failed to start sign-in. Please try again.");
         }
     }, [handleError, startPolling]);

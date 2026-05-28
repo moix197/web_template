@@ -23,7 +23,7 @@
  */
 import { NextResponse } from "next/server";
 import { getAuthToken } from "@moix197/auth";
-import { connectToDatabase, getDataFromDb, updateItemFromDb, addItemToDb } from "@moix197/db/server";
+import { connectToDatabase } from "@moix197/db/server";
 import { basicModels } from "@/data/models/models";
 import { completeBridgeSession } from "@/lib/pwaBridgeSession";
 
@@ -63,6 +63,14 @@ export async function GET(req: Request) {
         return NextResponse.redirect(new URL("/dashboard", baseUrl));
     }
 
+    // Validate loginSessionId format (must be a UUID)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(loginSessionId)) {
+        return NextResponse.redirect(
+            new URL("/auth/pwa-bridge-done?error=invalid_session", baseUrl),
+        );
+    }
+
     try {
         // Authenticate: verify the NextAuth session cookie is present and valid
         const token = await getAuthToken({ req });
@@ -85,11 +93,7 @@ export async function GET(req: Request) {
         await connectToDatabase();
 
         // Store the session token in the bridge doc
-        await completeBridgeSession(loginSessionId, rawCookieValue, basicModels, {
-            addItemToDb,
-            getDataFromDb,
-            updateItemFromDb,
-        });
+        await completeBridgeSession(loginSessionId, rawCookieValue, basicModels);
 
         return NextResponse.redirect(new URL("/auth/pwa-bridge-done", baseUrl));
     } catch (error) {
