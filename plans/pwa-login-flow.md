@@ -291,7 +291,66 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 ---
 
-### Phase 5: Final Verification
+### Phase 5: Fix apiHandler Response pass-through
+
+**Risk:** low
+**Mode:** afk
+**Type:** backend
+**Success criteria:** A route handler dispatched through `customApiHandler` that returns a `Response` (or `NextResponse`) has both its body and its headers (including `Set-Cookie`) reach the client unchanged. Handlers that return a plain object continue to be wrapped in `{ err: false, ...result }` (zero behavior change for existing routes). The PWA Google OAuth flow now delivers the NextAuth session cookie to the PWA via the `pwa-bridge/poll` response, completing the bridge end-to-end. The `verify-otp` route is reverted to use `customApiHandler` so it regains the middleware chain (rate-limit, observability, request-id).
+**Commit message:** `feat(next-server): apiHandler passes through Response returns; revert verify-otp to customApiHandler`
+
+**Why this exists:** The platform's middleware framework already documents this as the intended contract — `packages/next-server/src/middleware/builtin/requestId.ts:9-13` states "the header still ends up on the response only when the handler builds the `Response` itself, which is the documented contract." But the contract is not realized in `apiHandler` itself: `handler.ts:26-30` unconditionally wraps every result in `NextResponse.json({ err: false, ...result })`, which destroys any `Response`-shaped return value (headers like `Set-Cookie`, redirects, custom `Content-Type`). This caused the `pwa-bridge/poll` endpoint (Phase 2) to silently deliver an empty `{ err: false }` envelope instead of `{ status: "accepted" }` with the session cookie. It is also why `verify-otp` (Phase 3) currently bypasses `customApiHandler`. The fix realizes the documented contract via a small, additive `instanceof Response` branch.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/next-server/src/api/handlers/handler.ts` | After awaiting the handler result, branch: `if (result instanceof Response) return result;` BEFORE the existing `NextResponse.json({ err: false, ...result })` wrap. Update the function docstring to document the new contract explicitly (one bullet stating that a `Response` return is passed through unchanged). |
+| modify | `packages/next-server/README.md` | Add a short subsection under the `apiHandler` documentation (or create one if missing) titled "Returning a Response directly" with a 3–5 line example showing a handler returning `NextResponse.json(body, { headers })` and noting that headers/cookies survive the chain. Reference `requestId.ts` for the existing precedent. |
+| modify | `apps/base-app/src/app/api/auth/verify-otp/route.ts` | Revert the customApiHandler bypass: wrap the handler with `customApiHandler({ POST: handleVerifyOtp })` (re-add the `RouteConfig` with the existing `rateLimit` policy that was inlined when bypassing). Return the existing `NextResponse` with `Set-Cookie` from inside the handler — it now passes through. Remove the inline rate-limit duplication. |
+| create | `packages/next-server/src/__tests__/apiHandler.test.ts` | New test file (matches existing pattern in `src/__tests__/`). Covers: (1) handler returning plain object → wrapped in `{ err: false, ...result }`; (2) handler returning `Response` → returned as-is (status, headers, body all preserved); (3) handler returning `NextResponse` with `Set-Cookie` → cookie header survives; (4) handler that throws → still produces the `{ err: true, message }` envelope (regression). |
+
+**Steps:**
+
+- [ ] Read `packages/next-server/src/api/handlers/handler.ts` and `packages/next-server/src/middleware/builtin/requestId.ts` in full to confirm the contract before editing
+- [ ] Modify `apiHandler` (`handler.ts:14-44`): add `if (result instanceof Response) return result;` immediately after `const result = await handlers[method]!(req);` and before the existing `return NextResponse.json({ err: false, ...result });`. The error try/catch around it is unchanged — Response returns from a non-throwing handler still benefit from the catch on prior `await` rejections.
+- [ ] Update the `apiHandler` docstring (or add one if absent) to list: (a) plain object → wrapped envelope, (b) `Response`/`NextResponse` → passed through, (c) throw → error envelope.
+- [ ] Create `packages/next-server/src/__tests__/apiHandler.test.ts` following the style of `middleware.runner.test.ts` (Vitest, `describe`/`it`, helper to build a `Request`). Cover the four cases listed in the file-changes table.
+- [ ] Revert `verify-otp/route.ts`: re-introduce `customApiHandler` wrapping. Re-add the `RouteConfig` with the same `sliding-window`, 5 req / 60 s, `keyBy: ["ip"]` rate limit policy that was inlined when bypassing. The handler continues to return `NextResponse.json(body, { headers: { "Set-Cookie": ... } })` — it now passes through. Delete any inline rate-limit code that the bypass added.
+- [ ] Update `packages/next-server/README.md` with the "Returning a Response directly" subsection.
+- [ ] Verify the poll route works: no code change to `pwa-bridge/poll/route.ts` is needed (it already returns `NextResponse`), but after the apiHandler fix the response will carry `Set-Cookie` and the correct body.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/next-server/src/__tests__/apiHandler.test.ts` | apiHandler wraps plain-object returns in `{ err: false, ...result }` (regression); Response return is passed through unchanged (status, headers, body); NextResponse return with `Set-Cookie` preserves the cookie header; handler that throws still produces the `{ err: true, message }` envelope with the correct status |
+| modify | `apps/base-app/src/__tests__/verifyOtp.test.ts` (if assertions are coupled to the bypass shape) | Update any assertion that depended on the bypass-only response shape; if the existing tests assert behavior at the pure-function layer (`verifyOtp.ts`), no change is needed |
+
+**Verification:**
+
+- [ ] `cd packages/next-server && npm test` passes (new apiHandler tests + existing middleware tests)
+- [ ] `cd apps/base-app && npm test` passes (`verifyOtp` tests still green after revert)
+- [ ] Manual: PWA Google OAuth flow on iOS standalone — tap Google button, complete OAuth in system browser, PWA polling receives `{ status: "accepted" }` with `Set-Cookie` and redirects to `/dashboard` signed in (this re-verifies Phase 2 and is the smoke test that proves the fix landed)
+- [ ] Manual: PWA Magic Link OTP flow on iOS standalone — request link, type OTP, signed in (re-verifies Phase 3 with `verify-otp` now inside the middleware chain)
+- [ ] Manual: Desktop browser flows unchanged (Google OAuth direct redirect, magic link click flow) — no regression from the envelope behavior preserved by the plain-object branch
+- [ ] Manual: rate-limit on `verify-otp` still kicks in after 5 attempts per IP per 60 s (now via the middleware chain, not the inlined version)
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/next-server/README.md`)
+- [ ] Orchestrator has verified and approved this phase
+- [ ] Changes committed: `feat(next-server): apiHandler passes through Response returns; revert verify-otp to customApiHandler`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Final Verification
 
 **This phase runs after all other phases are complete.**
 **Mode:** hil
@@ -353,6 +412,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | Phase 2 | `completeBridgeSession` idempotency on double-complete | `apps/base-app/src/__tests__/pwaBridgeComplete.test.ts` |
 | Phase 3 | OTP match → session; mismatch → increment counter; 5 failures → doc deleted; expired token; double-use of valid OTP | `apps/base-app/src/__tests__/verifyOtp.test.ts` |
 | Phase 4 | Gmail callback with/without `loginSessionId`; poll does not emit `Set-Cookie` for `provider === "gmail"` | `apps/base-app/src/__tests__/gmailBridgeComplete.test.ts` |
+| Phase 5 | apiHandler — plain-object wrap (regression); Response pass-through; NextResponse with `Set-Cookie` survives; throw still produces error envelope | `packages/next-server/src/__tests__/apiHandler.test.ts` |
 
 ---
 
@@ -366,6 +426,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - Phase 2 wires Google OAuth into the bridge: the PWA opens the system browser, OAuth completes there, the bridge doc is marked done, and the next poll response carries the session cookie back to the PWA. This is the highest-impact phase.
 - Phase 3 is independent of Phase 2 — it adds a 6-digit code to the magic link email so users who prefer not to switch apps can type the code directly. Standalone-mode only.
 - Phase 4 reuses the Phase 1 bridge for Gmail email-connect OAuth. Lower risk than Phase 2 because it doesn't set a session cookie — it only signals completion.
+- Phase 5 fixes a latent bug in `@moix197/next-server`'s `apiHandler` discovered during Phase 2 manual verification: the wrapper unconditionally re-built the response envelope, silently stripping `Set-Cookie` and other custom headers from handlers that returned a `Response`. The middleware framework already documented this as the intended contract; the fix realizes it via a small `instanceof Response` branch. This unblocks the PWA Google OAuth flow end-to-end and lets `verify-otp` move back inside the middleware chain.
 
 **End result:** Users on installed PWAs (iOS or Android) can sign up and log in using Google or a magic-link OTP code. They can also connect Gmail for email features. Desktop users see no changes. The bridge sessions self-expire after 5 minutes via MongoDB TTL.
 
