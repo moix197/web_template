@@ -1,18 +1,39 @@
 /**
  * /auth/pwa-bridge-done
  *
- * Page shown in the system browser after OAuth completes. Shows a success
- * message when the bridge session was accepted, or an error message when the
- * complete endpoint redirected with an error query param.
+ * Page shown in the system browser after OAuth completes. Shows a contextual
+ * success message based on the `result` query param, or an error message when
+ * the complete endpoint redirected with an `error` query param.
+ *
+ * Supported `result` values:
+ *   - "emailConnect=success" — shown after Gmail connect (not a login)
+ *   - (absent)               — default success, shown after Google sign-in
  *
  * No hooks, no client state, no interactive elements.
  */
 type PwaBridgeDonePageProps = {
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; result?: string }>;
 };
 
+function resolveSuccessMessage(result: string | undefined): {
+    heading: string;
+    subtext: string;
+} {
+    if (result === "emailConnect=success") {
+        return {
+            heading: "Gmail connected!",
+            subtext: "You can close this tab and return to the app.",
+        };
+    }
+
+    return {
+        heading: "You are signed in!",
+        subtext: "You can close this tab and return to the app.",
+    };
+}
+
 export default async function PwaBridgeDonePage({ searchParams }: PwaBridgeDonePageProps) {
-    const { error } = await searchParams;
+    const { error, result } = await searchParams;
 
     if (error) {
         return (
@@ -29,14 +50,16 @@ export default async function PwaBridgeDonePage({ searchParams }: PwaBridgeDoneP
         );
     }
 
+    const { heading, subtext } = resolveSuccessMessage(result);
+
     return (
         <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
             <div className="text-center max-w-sm">
                 <p className="text-xl font-semibold mb-2">
-                    You are signed in!
+                    {heading}
                 </p>
                 <p className="text-muted-foreground text-sm">
-                    You can close this tab and return to the app.
+                    {subtext}
                 </p>
             </div>
         </div>
