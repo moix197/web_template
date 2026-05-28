@@ -43,12 +43,6 @@ vi.mock("@moix197/next-server", () => {
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 import { completeBridgeSession } from "../lib/pwaBridgeSession";
-import {
-    addItemToDb as mockAddItemToDb,
-    getDataFromDb as mockGetDataFromDb,
-    updateItemFromDb as mockUpdateItemFromDb,
-    connectToDatabase as mockConnectToDatabase,
-} from "@moix197/db/server";
 
 // ─── Status constants ─────────────────────────────────────────────────────────
 const STATUS_PENDING: RequestStatus = RequestStatusValues[0];  // "pending"
