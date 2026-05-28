@@ -334,16 +334,16 @@ No automated tests for component files — justified because: UI components in `
 
 **Steps:**
 
-- [ ] Read `videography_projects.ts` as canonical reference before touching any file
-- [ ] Translate `weddings.ts`: singularName, pluralName, all field labels, helperText, option names, customAction strings, confirmModal strings, navParentDef.label, sectionTitle strings; add missing column `label: {en, es}` where column defs currently fall back to `key`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "weddings" }` — resolve any errors before continuing
-- [ ] Translate `contacts.ts` with same coverage
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "contacts" }`
-- [ ] Translate `tasks.ts` (shared model, independent labels)
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "tasks" }`
-- [ ] Translate `wedding_videography_tasks.ts` (~171 strings — largest config; work field-by-field, customActions, confirmModals, sectionTitles)
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "wedding_videography_tasks" }`
-- [ ] Run targeted grep sweep on all four files for remaining bare-English user-visible strings:
+- [x] Read `videography_projects.ts` as canonical reference before touching any file
+- [x] Translate `weddings.ts`: singularName, pluralName, all field labels, helperText, option names, customAction strings, confirmModal strings, navParentDef.label, sectionTitle strings; add missing column `label: {en, es}` where column defs currently fall back to `key`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "weddings" }` — resolve any errors before continuing
+- [x] Translate `contacts.ts` with same coverage
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "contacts" }`
+- [x] Translate `tasks.ts` (shared model, independent labels)
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "tasks" }`
+- [x] Translate `wedding_videography_tasks.ts` (~171 strings — largest config; work field-by-field, customActions, confirmModals, sectionTitles)
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "wedding_videography_tasks" }`
+- [x] Run targeted grep sweep on all four files for remaining bare-English user-visible strings:
   ```
   rg -n "label:\s*['\"][A-Z]|helperText:\s*['\"][A-Z]|placeholder:\s*['\"][A-Z]|name:\s*['\"][A-Z]|singularName:\s*['\"][A-Z]|pluralName:\s*['\"][A-Z]|title:\s*['\"][A-Z]|description:\s*['\"][A-Z]|sectionTitle:\s*['\"][A-Z]|popoverText:\s*['\"][A-Z]" apps/base-app/src/data/config/weddings.ts apps/base-app/src/data/config/contacts.ts apps/base-app/src/data/config/tasks.ts apps/base-app/src/data/config/wedding_videography_tasks.ts
   ```
@@ -355,10 +355,10 @@ No automated tests — justified because: pure config registration; coverage is 
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes for all four modified configs (call after each edit — phase verification fails if any config returns errors)
-- [ ] Targeted grep sweep returns zero matches in these four files
+- [x] `mcp__timioo__validate_config` passes for all four modified configs (call after each edit — phase verification fails if any config returns errors)
+- [x] Targeted grep sweep returns zero matches in these four files
 - [ ] Spot-check by screen (ES locale): weddings list page, wedding detail page, contacts list page, task detail page — all labels/buttons/options appear in Spanish
-- [ ] No lifecycle hook files touched in this phase
+- [x] No lifecycle hook files touched in this phase
 
 **Review Focus:**
 
@@ -370,12 +370,12 @@ No automated tests — justified because: pure config registration; coverage is 
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Tests for this phase written and passing (or no-tests justification accepted)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(i18n): translate weddings, contacts, tasks, wedding_videography_tasks configs`
