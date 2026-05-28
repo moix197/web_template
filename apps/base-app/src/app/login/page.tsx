@@ -1,6 +1,5 @@
 "use client";
 
-import { LogInButton } from "@moix197/auth";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import InputText from "@moix197/forms/src/components/InputText";
@@ -15,6 +14,7 @@ import {
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
 import { heroData, featuresData } from "@/data/landing";
+import { PwaOAuthButton } from "@/components/auth/PwaOAuthButton";
 
 function LoginContent() {
     const searchParams = useSearchParams();
@@ -129,7 +129,7 @@ function LoginContent() {
                                     </div>
                                 </div>
 
-                                <LogInButton callbackUrl={callbackUrl || "/dashboard"} />
+                                <PwaOAuthButton callbackUrl={callbackUrl || "/dashboard"} />
                             </div>
                         )}
                     </CardContent>
