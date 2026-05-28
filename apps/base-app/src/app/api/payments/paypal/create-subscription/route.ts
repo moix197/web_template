@@ -108,7 +108,7 @@ async function createPayPalSubscription(req: Request): Promise<CreateSubscriptio
         provider: "paypal",
         merchantAccount,
         tenantId,
-    }) as PayPalProvider;
+    }) as unknown as PayPalProvider;
 
     // Build base URL from request or environment
     const baseUrl =

@@ -200,7 +200,7 @@ async function createPayPalOrder(req: Request): Promise<CreateOrderResponse> {
         provider: "paypal",
         merchantAccount,
         tenantId,
-    }) as PayPalProvider;
+    }) as unknown as PayPalProvider;
 
     // Build base URL from request or environment
     const baseUrl =
