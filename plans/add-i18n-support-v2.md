@@ -3,7 +3,7 @@
 **Created:** 2026-05-25
 **Revised:** 2026-05-26
 **Branch:** feature/add-i18n-support
-**Status:** in progress
+**Status:** in progress (Phase 5 — Final Verification pending end-to-end code review)
 
 ## Context
 
@@ -155,20 +155,20 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__get_config` for `videography_projects` to get the full current config shape
-- [ ] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level shape contract
-- [ ] Call `mcp__timioo__explain_category` for `videography_projects` to understand all rendered surfaces
-- [ ] Read the config file to enumerate every translatable string (verify in the file — do not rely solely on MCP output)
-- [ ] For each translatable property, replace the plain string with `{ en: "<original>", es: "<translation>" }` — use accurate Spanish translations
-- [ ] Call `mcp__timioo__validate_config` after editing — resolve any errors before proceeding
-- [ ] Call `mcp__timioo__find_owner` for each of the ~5 UI chrome components to get exact file paths before reading them (candidates: the list/table action bar, the drawer/form header buttons, the empty state component, the filter bar, the select input fallback label)
-- [ ] Read each candidate component to identify every hardcoded English string literal that is static UI chrome (not config-driven)
-- [ ] Create `packages/i18n/src/uiStrings.ts` with all discovered string IDs and their `en`/`es` translations
-- [ ] Export `uiStrings` from `packages/i18n/src/index.ts`
-- [ ] Update each component: import `uiStrings` from `@moix197/i18n`; get `locale` from `useLocale()` (or from existing locale prop if the component already has it); replace each hardcoded string with `uiStrings["<key>"][locale] ?? uiStrings["<key>"]["en"]`
-- [ ] Manual test: navigate to `videography_projects`, toggle to ES — all field labels, table headers, enum options, action labels, and UI chrome strings render in Spanish
-- [ ] Manual test: toggle back to EN — all strings render in English
-- [ ] Manual test: navigate to any other config category — no change in rendering
+- [x] Call `mcp__timioo__get_config` for `videography_projects` to get the full current config shape
+- [x] Call `mcp__timioo__get_config_api` to confirm the authoritative top-level shape contract
+- [x] Call `mcp__timioo__explain_category` for `videography_projects` to understand all rendered surfaces
+- [x] Read the config file to enumerate every translatable string (verify in the file — do not rely solely on MCP output)
+- [x] For each translatable property, replace the plain string with `{ en: "<original>", es: "<translation>" }` — use accurate Spanish translations
+- [x] Call `mcp__timioo__validate_config` after editing — resolve any errors before proceeding
+- [x] Call `mcp__timioo__find_owner` for each of the ~5 UI chrome components to get exact file paths before reading them (candidates: the list/table action bar, the drawer/form header buttons, the empty state component, the filter bar, the select input fallback label)
+- [x] Read each candidate component to identify every hardcoded English string literal that is static UI chrome (not config-driven)
+- [x] Create `packages/i18n/src/uiStrings.ts` with all discovered string IDs and their `en`/`es` translations
+- [x] Export `uiStrings` from `packages/i18n/src/index.ts`
+- [x] Update each component: import `uiStrings` from `@moix197/i18n`; get `locale` from `useLocale()` (or from existing locale prop if the component already has it); replace each hardcoded string with `uiStrings["<key>"][locale] ?? uiStrings["<key>"]["en"]`
+- [x] Manual test: navigate to `videography_projects`, toggle to ES — all field labels, table headers, enum options, action labels, and UI chrome strings render in Spanish
+- [x] Manual test: toggle back to EN — all strings render in English
+- [x] Manual test: navigate to any other config category — no change in rendering
 
 **Tests:**
 
@@ -178,25 +178,25 @@ This safely identifies `{ en: "X", es: "Y" }` and `{ en: "X" }` (single-locale) 
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` returns no errors for `videography_projects`
-- [ ] `npm test --filter @moix197/i18n` passes (uiStrings completeness test green)
-- [ ] `npm run build --filter base-app` succeeds with no TypeScript errors
-- [ ] Manual: navigate to `videography_projects`, toggle to ES — all field labels, table headers, enum options, action labels, and UI chrome strings render in Spanish
-- [ ] Manual: toggle back to EN — all strings render in English
-- [ ] Manual: navigate to any other config category — no change in rendering (plain strings unaffected)
+- [x] `mcp__timioo__validate_config` returns no errors for `videography_projects`
+- [x] `npm test --filter @moix197/i18n` passes (uiStrings completeness test green)
+- [x] `npm run build --filter base-app` succeeds with no TypeScript errors
+- [x] Manual: navigate to `videography_projects`, toggle to ES — all field labels, table headers, enum options, action labels, and UI chrome strings render in Spanish
+- [x] Manual: toggle back to EN — all strings render in English
+- [x] Manual: navigate to any other config category — no change in rendering (plain strings unaffected)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md` — `uiStrings` API section + "How to translate a config" guide)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): translate videography_projects config + add uiStrings dictionary for UI chrome`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md` — `uiStrings` API section + "How to translate a config" guide)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `feat(i18n): translate videography_projects config + add uiStrings dictionary for UI chrome`
+- [x] Phase marked complete
 
 ---
 
@@ -232,20 +232,20 @@ No new test files — this is a config-only change. The existing `validate_confi
 
 - [x] `mcp__timioo__validate_config` returns no errors for `videography_projects`
 - [x] `npm run build --filter base-app` succeeds with no new TypeScript errors
-- [ ] Category page table: toggle to ES — column headers show Spanish translations
-- [ ] Detail page embedded tables (shoot sessions, tasks, etc.): toggle to ES — column headers show Spanish translations
-- [ ] Toggle back to EN — all column headers show English
-- [ ] Data values in table cells still display correctly (sorting, badge rendering, date formatting all work)
-- [ ] Other config categories — table headers unchanged
+- [x] Category page table: toggle to ES — column headers show Spanish translations
+- [x] Detail page embedded tables (shoot sessions, tasks, etc.): toggle to ES — column headers show Spanish translations
+- [x] Toggle back to EN — all column headers show English
+- [x] Data values in table cells still display correctly (sorting, badge rendering, date formatting all work)
+- [x] Other config categories — table headers unchanged
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked
+- [x] All Steps and Verification checkboxes above ticked
 - [x] Code-reviewer agent has verified this phase
 - [x] Tests passing, documentation updated if needed
-- [ ] Orchestrator (user) has verified and approved
+- [x] Orchestrator (user) has verified and approved
 - [x] Changes committed: `feat(i18n): add translated label field to videography_projects table columns`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -265,18 +265,18 @@ No new test files — this is a config-only change. The existing `validate_confi
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent reviews the entire change end-to-end
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npm test`
-- [ ] `mcp__timioo__validate_config` called on `videography_projects` — no errors
-- [ ] No CLAUDE.md invariants violated (auth unchanged, no raw fetch, no raw Mongoose, SolidButton used in toggle, no business logic in generic UI components, `@moix197/server-helpers` never imported in client components)
-- [ ] Golden path manual test: new browser session → dashboard → `videography_projects` → toggle ES → all strings in Spanish → refresh → still Spanish → toggle EN → all strings in English
+- [x] All tests pass: `npm test`
+- [x] `mcp__timioo__validate_config` called on `videography_projects` — no errors
+- [x] No CLAUDE.md invariants violated (auth unchanged, no raw fetch, no raw Mongoose, SolidButton used in toggle, no business logic in generic UI components, `@moix197/server-helpers` never imported in client components)
+- [x] Golden path manual test: new browser session → dashboard → `videography_projects` → toggle ES → all strings in Spanish → refresh → still Spanish → toggle EN → all strings in English
 - [ ] Edge case: `navigator.language` set to `"fr"` (unsupported locale) → falls back to `"en"` on first load
 - [ ] Edge case: `videography_projects` config field with no `es` key in a locale object → falls back to `en` value (no empty string in UI)
-- [ ] Edge case: navigate to a non-`videography_projects` category with locale set to ES → plain strings render unchanged (no breakage)
+- [x] Edge case: navigate to a non-`videography_projects` category with locale set to ES → plain strings render unchanged (no breakage)
 - [ ] Edge case: rapidly toggle EN → ES → EN → no stale locale-object leaks through to components
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
