@@ -1,8 +1,8 @@
 const comments = {
     data: {
         name: "comments",
-        singularName: "Comment",
-        pluralName: "Comments",
+        singularName: { en: "Comment", es: "Comentario" },
+        pluralName: { en: "Comments", es: "Comentarios" },
         hideFromNav: true,
         scope: "related",
     },
@@ -106,10 +106,13 @@ const comments = {
                 },
                 {
                     name: "body",
-                    label: "Comment",
+                    label: { en: "Comment", es: "Comentario" },
                     type: "textarea",
                     validation: "richText",
-                    placeholder: "Write a comment...",
+                    placeholder: {
+                        en: "Write a comment...",
+                        es: "Escribe un comentario...",
+                    },
                 },
                 {
                     name: "mentions",
@@ -118,15 +121,15 @@ const comments = {
                 },
                 {
                     name: "visibility",
-                    label: "Visibility",
+                    label: { en: "Visibility", es: "Visibilidad" },
                     type: "select",
                     validation: "text",
                     defaultValue: "team",
                     options: [
-                        { value: "internal", name: "Internal Only" },
-                        { value: "team", name: "Team" },
-                        { value: "assignees", name: "Assignees Only" },
-                        { value: "client", name: "Visible to Client" },
+                        { value: "internal", name: { en: "Internal Only", es: "Solo interno" } },
+                        { value: "team", name: { en: "Team", es: "Equipo" } },
+                        { value: "assignees", name: { en: "Assignees Only", es: "Solo asignados" } },
+                        { value: "client", name: { en: "Visible to Client", es: "Visible para el cliente" } },
                     ],
                 },
             ],
@@ -135,20 +138,20 @@ const comments = {
             values: [
                 {
                     name: "body",
-                    label: "Comment",
+                    label: { en: "Comment", es: "Comentario" },
                     type: "textarea",
                     validation: "richText",
                 },
                 {
                     name: "visibility",
-                    label: "Visibility",
+                    label: { en: "Visibility", es: "Visibilidad" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "internal", name: "Internal Only" },
-                        { value: "team", name: "Team" },
-                        { value: "assignees", name: "Assignees Only" },
-                        { value: "client", name: "Visible to Client" },
+                        { value: "internal", name: { en: "Internal Only", es: "Solo interno" } },
+                        { value: "team", name: { en: "Team", es: "Equipo" } },
+                        { value: "assignees", name: { en: "Assignees Only", es: "Solo asignados" } },
+                        { value: "client", name: { en: "Visible to Client", es: "Visible para el cliente" } },
                     ],
                 },
             ],

@@ -3,8 +3,8 @@ import { FaBell } from "@react-icons/all-files/fa/FaBell";
 const notifications = {
     data: {
         name: "notifications",
-        singularName: "Notification",
-        pluralName: "Notifications",
+        singularName: { en: "Notification", es: "Notificación" },
+        pluralName: { en: "Notifications", es: "Notificaciones" },
         icon: FaBell,
         scopeField: "recipientId", // Scope by recipientId instead of default userTenantId
         scope: "userOnly",

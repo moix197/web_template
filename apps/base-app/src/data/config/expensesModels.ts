@@ -1,8 +1,8 @@
 const expensesModels = {
     data: {
         name: "expensesModel",
-        singularName: "expense model",
-        pluralName: "expenses models",
+        singularName: { en: "expense model", es: "modelo de gasto" },
+        pluralName: { en: "expenses models", es: "modelos de gastos" },
     },
     itemsTable: {
         values: [{}],

@@ -3,8 +3,8 @@ import { FaMoneyCheckAlt } from "@react-icons/all-files/fa/FaMoneyCheckAlt";
 const merchantAccount = {
     data: {
         name: "merchantAccounts",
-        singularName: "Payment Provider",
-        pluralName: "Payment Providers",
+        singularName: { en: "Payment Provider", es: "Proveedor de pago" },
+        pluralName: { en: "Payment Providers", es: "Proveedores de pago" },
         hideFromNav: true,
         icon: FaMoneyCheckAlt,
     },
@@ -44,7 +44,10 @@ const merchantAccount = {
                 {
                     name: "provider",
                     type: "select",
-                    label: "Select the payment provider",
+                    label: {
+                        en: "Select the payment provider",
+                        es: "Selecciona el proveedor de pago",
+                    },
                     defaultValue: "mercadopago",
                     validation: "text",
                     options: [
@@ -93,7 +96,10 @@ const merchantAccount = {
                 {
                     name: "provider",
                     type: "radio",
-                    label: "Payment Provider Configuration",
+                    label: {
+                        en: "Payment Provider Configuration",
+                        es: "Configuración del proveedor de pago",
+                    },
                     disabled: true,
                     options: [
                         { value: "mercadopago", name: "mercadopago" },
@@ -106,13 +112,19 @@ const merchantAccount = {
                                 {
                                     parentName: "credentials",
                                     name: "mp_user_id",
-                                    label: "Mercadopago id de usuario",
+                                    label: {
+                                        en: "Mercadopago user id",
+                                        es: "ID de usuario de Mercadopago",
+                                    },
                                     validation: "apiCredential",
                                 },
                                 {
                                     parentName: "credentials",
                                     name: "mp_access_token",
-                                    label: "Mercadopago access token",
+                                    label: {
+                                        en: "Mercadopago access token",
+                                        es: "Token de acceso de Mercadopago",
+                                    },
                                     validation: "apiCredential",
                                 },
                             ],
@@ -123,19 +135,28 @@ const merchantAccount = {
                                 {
                                     parentName: "credentials",
                                     name: "pp_client_id",
-                                    label: "Paypal client id",
+                                    label: {
+                                        en: "Paypal client id",
+                                        es: "ID de cliente de Paypal",
+                                    },
                                     validation: "apiCredential",
                                 },
                                 {
                                     parentName: "credentials",
                                     name: "pp_client_secret",
-                                    label: "Paypal client secret",
+                                    label: {
+                                        en: "Paypal client secret",
+                                        es: "Secreto de cliente de Paypal",
+                                    },
                                     validation: "apiCredential",
                                 },
                                 {
                                     parentName: "credentials",
                                     name: "pp_merchant_id",
-                                    label: "Paypal merchant id",
+                                    label: {
+                                        en: "Paypal merchant id",
+                                        es: "ID de comerciante de Paypal",
+                                    },
                                     validation: "apiCredential",
                                 },
                             ],
