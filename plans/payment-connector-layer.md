@@ -167,19 +167,27 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `packages/payments/src/server.ts` | Export `dispatchWebhookEvent`, `WebhookDispatchResult` |
 | modify | `packages/payments/src/registry.ts` | Register PayPalProvider factory in the singleton `providerRegistry` so it is available at import time |
 
+> **Execution note (deviations from plan):**
+> 1. **Registration already done in Phase 1** via `providers/register.ts` — Phase 2 only dropped the transient `as unknown` cast there once `PayPalProvider implements PaymentProvider`. `registry.ts` itself was not modified.
+> 2. **Method renames kept legacy aliases.** `createOneTimeOrder`/`captureOrder`/`getOrderDetails`/`createSubscriptionWithCycles` remain as `@deprecated` thin delegates so the un-deleted Phase-3 routes + existing tests stay green without modification. Marked `TODO(Phase 3): remove`.
+> 3. **Added `subscription.expired` to the `CanonicalPaymentEvent` union** (beyond the plan's 10-member list). Required to preserve the existing `BILLING.SUBSCRIPTION.EXPIRED → status:"expired"` test — `expired` and `cancelled` are distinct terminal statuses in `statusTypes.ts`, so collapsing them would lose information. Reviewer confirmed sound. Dispatcher has a `dispatchSubscriptionExpired` path.
+> 4. Caller of the renamed `cancelPayPalSubscription` updated in `subscriptionLifecycle.ts`; old name retained as a deprecated re-export (zero live callers — the only textual match is inside a `/* DISABLED */` comment block).
+>
+> **➜ Phase 3 cleanup carried forward (code-review nit):** when the thin shim `paypalWebhookHandler.ts` is deleted in Phase 3, also retire its inline `parsePayPalEventToCanonical` duplicate — the canonical mapping should live only in `paypal.ts` `parseWebhookEvent`.
+
 **Steps:**
 
-- [ ] Before any edits, run `npm run test --workspace=packages/payments` to record the current green baseline
-- [ ] **Reuse check**: confirm `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction`, `proration.ts`, `periods.ts`, `deduplication.ts`, `contact.ts`, `invoice.ts` all exist; wire them into `webhookDispatcher.ts` — do NOT reimplement any of their logic
-- [ ] Grep for all callers of `cancelPayPalSubscription` across the repo (`apps/`, `packages/`, `subscriptionWorkers.ts` explicitly); list them in a comment in `subscription.ts` before renaming
-- [ ] Grep for all callers of `getOrCreateBillingPlan` and `processPaypalWebhookEvent` to ensure no callers are missed
-- [ ] Implement `PaymentProvider` on `PayPalProvider`: add missing interface methods; rename methods as specified; ensure existing internal method bodies are preserved (only signatures change at the class boundary)
-- [ ] Extract all event-branching logic from `paypalWebhookHandler.ts` into `providers/paypal.ts`'s `parseWebhookEvent` (returns `Promise<CanonicalPaymentEvent>` — wrap synchronous parse in `Promise.resolve()`)
-- [ ] Create `webhookDispatcher.ts` with `dispatchWebhookEvent`: wire in `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction` from existing helpers; the dedup `WebhookEvent` insert moves here (provider-agnostic, uses existing `deduplication.ts`)
-- [ ] Thin down `paypalWebhookHandler.ts` to: `provider.parseWebhookEvent(headers, body, deps)` → `dispatchWebhookEvent(canonicalEvent, deps)` (dedup is now inside dispatcher)
-- [ ] Update `subscription.ts`: `cancelProviderSubscription` reads `checkoutSession.provider` and dispatches via registry; update all grepped call sites
-- [ ] Register `PayPalProvider` factory in `registry.ts`
-- [ ] Run all tests; all must be green
+- [x] Before any edits, run `npm run test --workspace=packages/payments` to record the current green baseline
+- [x] **Reuse check**: confirm `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction`, `proration.ts`, `periods.ts`, `deduplication.ts`, `contact.ts`, `invoice.ts` all exist; wire them into `webhookDispatcher.ts` — do NOT reimplement any of their logic
+- [x] Grep for all callers of `cancelPayPalSubscription` across the repo (`apps/`, `packages/`, `subscriptionWorkers.ts` explicitly); list them in a comment in `subscription.ts` before renaming
+- [x] Grep for all callers of `getOrCreateBillingPlan` and `processPaypalWebhookEvent` to ensure no callers are missed
+- [x] Implement `PaymentProvider` on `PayPalProvider`: add missing interface methods; rename methods as specified (legacy names kept as deprecated aliases — see Execution note); ensure existing internal method bodies are preserved
+- [x] Extract all event-branching logic from `paypalWebhookHandler.ts` into `providers/paypal.ts`'s `parseWebhookEvent` (returns `Promise<CanonicalPaymentEvent>`)
+- [x] Create `webhookDispatcher.ts` with `dispatchWebhookEvent`: wire in `processPaymentWebhook`, `updateSubscriptionFromWebhook`, `createRecurringInvoiceAndTransaction` from existing helpers; the dedup `WebhookEvent` insert moves here (provider-agnostic, uses existing `deduplication.ts`)
+- [x] Thin down `paypalWebhookHandler.ts` to: parse → `dispatchWebhookEvent(canonicalEvent, deps)` (dedup is now inside dispatcher)
+- [x] Update `subscription.ts`: `cancelProviderSubscription` reads `checkoutSession.provider` and dispatches via registry; update all grepped call sites
+- [x] Register `PayPalProvider` factory in `registry.ts` (already satisfied in Phase 1 via `register.ts`)
+- [x] Run all tests; all must be green
 
 **Tests:**
 
@@ -190,21 +198,20 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] All existing test files pass unchanged: `npm run test --workspace=packages/payments`
-- [ ] New `webhookDispatcher.test.ts` passes
-- [ ] No config top-level keys added/removed — no meta-schema change needed
+- [x] All existing test files pass unchanged: `npm run test --workspace=packages/payments` (146 unit pass; integration 18 pass / 1 skip / 2 known baseline failures, unchanged)
+- [x] New `webhookDispatcher.test.ts` passes
+- [x] No config top-level keys added/removed — no meta-schema change needed
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer agent has verified this phase (verdict: green; 2 non-blocking nits noted, deferred to Phase 3)
+- [ ] ~~Reviewer handoff prompt emitted~~ / ~~Orchestrator cleared context & pasted handoff~~ (N/A — `/execute-prd` dispatches the code-reviewer as a subagent)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (subscription.expired rationale + Phase 3 cleanup item recorded in Execution note)
+- [x] Tests for this phase written and passing
+- [ ] Documentation updated (deferred to Phase 8 per the Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(payments): PayPalProvider implements PaymentProvider interface; canonical webhook dispatcher`
+- [x] Changes committed: `refactor(payments): PayPalProvider implements PaymentProvider interface; canonical webhook dispatcher`
 - [ ] Phase marked complete
 
 ---
