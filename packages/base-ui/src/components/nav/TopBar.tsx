@@ -24,6 +24,9 @@ interface TopBarProps {
     };
     onUserSettingsClick?: () => void;
     onLogout?: () => void;
+    locale?: string;
+    onLocaleChange?: (locale: string) => void;
+    availableLocales?: string[];
 }
 
 export function TopBar({
@@ -37,6 +40,9 @@ export function TopBar({
     user,
     onUserSettingsClick,
     onLogout,
+    locale,
+    onLocaleChange,
+    availableLocales = ["en", "es"],
 }: TopBarProps) {
     const { openMobile, toggleSidebar } = useSidebar();
 
@@ -53,9 +59,30 @@ export function TopBar({
                 )}
             </div>
 
-            {/* Right side - Theme Toggle, Command Palette, Notifications & User Menu */}
+            {/* Right side - Theme Toggle, Language Toggle, Command Palette, Notifications & User Menu */}
             <div className="flex w-full justify-end items-center gap-3">
                 <ThemeToggle />
+
+                {/* Language Toggle — only rendered when caller provides both locale and onLocaleChange */}
+                {locale !== undefined && onLocaleChange && (
+                    <div className="hidden md:flex items-center gap-1" role="group" aria-label="Language selection">
+                        {availableLocales.map((code) => (
+                            <SolidButton
+                                key={code}
+                                onClick={() => onLocaleChange(code)}
+                                className={`px-2 h-9 text-xs uppercase ${
+                                    locale === code
+                                        ? "bg-third-dark text-white"
+                                        : "opacity-60 hover:opacity-100"
+                                }`}
+                                aria-label={`Switch to ${code.toUpperCase()}`}
+                                aria-pressed={locale === code}
+                            >
+                                {code.toUpperCase()}
+                            </SolidButton>
+                        ))}
+                    </div>
+                )}
 
                 {/* Command Palette Button (Desktop only) */}
                 {onCommandPaletteOpen && (

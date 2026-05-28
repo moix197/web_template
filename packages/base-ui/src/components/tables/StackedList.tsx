@@ -62,6 +62,21 @@ function getNestedValue(obj: any, path: string) {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
+function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, category?: string) {
+  if (rawValue == null || !config || !category) return rawValue;
+  const catConfig = config[category];
+  const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+  if (!formFields) return rawValue;
+  const field = formFields.find((f: any) => f.name === fieldPath);
+  if (!field?.options) return rawValue;
+  const option = field.options.find((o: any) => o.value === rawValue);
+  if (!option) return rawValue;
+  const name = option.name;
+  if (typeof name === "string") return name;
+  if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
+  return rawValue;
+}
+
 const StackedList = ({
   data,
   valuesToUse,
@@ -156,7 +171,7 @@ const StackedList = ({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {getNestedValue(item, field.value)}
+          {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
         </span>
       );
     }
@@ -165,7 +180,9 @@ const StackedList = ({
         <StatusBadge
           size="xs"
           status={String(getNestedValue(item, field.value) || "")}
-        />
+        >
+          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+        </StatusBadge>
       );
     }
     if (field.type === "date") {
@@ -184,7 +201,7 @@ const StackedList = ({
     }
     return (
       <span className="tracking-wide truncate">
-        {getNestedValue(item, field.value)}
+        {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
       </span>
     );
   }

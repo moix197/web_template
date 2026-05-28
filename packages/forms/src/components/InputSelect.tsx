@@ -1,6 +1,7 @@
 import FormLabel from "./FormLabel";
 import { useEffect, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import {
   LoadingCont,
   SaveStatusIndicator,
@@ -68,6 +69,7 @@ function InputSelect({
   const [optionsToUse, setOptionsToUse] = useState<any[]>([]);
   // Store selected option in ref for customDataBuilder
   const selectedOptionRef = useRef<any>(null);
+  const { locale } = useLocale();
 
   // Auto-save hook with custom data builder for multi-field extraction
   const { saveState, triggerSave, markModified } = useAutoSave({
@@ -203,7 +205,7 @@ function InputSelect({
           disabled={disable}
         >
           <SelectTrigger className="w-full text-secondary uppercase border-1 border-third-darker ">
-            <SelectValue placeholder="Select an option..." />
+            <SelectValue placeholder={uiStrings.selectAnOption[locale] ?? uiStrings.selectAnOption.en} />
           </SelectTrigger>
           <SelectContent>
             {optionsToUse &&

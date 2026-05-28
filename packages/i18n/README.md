@@ -1,0 +1,233 @@
+# @moix197/i18n
+
+Internationalization package for the platform. Provides translatable string resolution, locale persistence, and validation message dictionaries.
+
+## Overview
+
+The `translateString()` helper resolves `TranslatableString` values (plain strings or locale-keyed objects) to a plain string for the active locale. Plain strings pass through unchanged, ensuring full backward compatibility with existing configs.
+
+Locale preference is stored per-user in localStorage following the same key pattern as `lastTenantSlug` in `@moix197/helpers`.
+
+## API / Available Methods & Components
+
+### Types
+
+#### `TranslatableString`
+
+```ts
+type TranslatableString = string | Record<string, string>;
+```
+
+A value that is either a plain English string (backward-compatible) or a locale-keyed object like `{ en: "Name", es: "Nombre" }`.
+
+### Functions
+
+#### `translateString(value, locale)`
+
+```ts
+function translateString(value: TranslatableString | null | undefined, locale: string): string;
+```
+
+Resolves a translatable value to a plain string.
+
+| Input | Result |
+|---|---|
+| `null` / `undefined` | `""` |
+| Plain string | Returned as-is |
+| Locale object | `value[locale]` -> `value["en"]` -> `""` |
+
+**Examples:**
+
+```ts
+translateString("Name", "es");                          // "Name"
+translateString({ en: "Name", es: "Nombre" }, "es");    // "Nombre"
+translateString({ en: "Name", es: "Nombre" }, "fr");    // "Name" (en fallback)
+translateString(null, "en");                            // ""
+```
+
+#### `getLocaleFromStorage(userId)`
+
+```ts
+function getLocaleFromStorage(userId: string): string | null;
+```
+
+Retrieves the stored locale preference for a user from localStorage. Returns `null` if none is stored.
+
+#### `saveLocaleToStorage(userId, locale)`
+
+```ts
+function saveLocaleToStorage(userId: string, locale: string): boolean;
+```
+
+Persists the user's locale preference to localStorage. Returns `true` if successful.
+
+#### `detectLocale(userId)`
+
+```ts
+function detectLocale(userId: string): string;
+```
+
+Detects the best locale using a three-step fallback chain:
+
+1. localStorage (user's previously saved preference)
+2. `navigator.language` (browser preference, stripped to base language code)
+3. `"en"` (ultimate default)
+
+#### `resolveConfigLocales(configs, locale)`
+
+```ts
+function resolveConfigLocales(configs: Record<string, unknown>, locale: string): Record<string, unknown>;
+```
+
+Deep-walks an entire configs object and resolves every locale object (e.g. `{ en: "Name", es: "Nombre" }`) to a plain string for the given locale. Plain string values pass through unchanged, so calling this on configs that contain no locale objects is a safe no-op.
+
+Used internally by `DashboardContext` to resolve all config-derived strings before any component sees the data.
+
+**Example:**
+
+```ts
+const resolved = resolveConfigLocales({
+    projects: {
+        data: { label: { en: "Projects", es: "Proyectos" }, icon: FaBox },
+        fields: [{ label: { en: "Name", es: "Nombre" } }],
+    },
+}, "es");
+// Result: { projects: { data: { label: "Proyectos", icon: FaBox }, fields: [{ label: "Nombre" }] } }
+```
+
+#### `isLocaleObject(value)`
+
+```ts
+function isLocaleObject(value: unknown): boolean;
+```
+
+Returns `true` when `value` is a locale-keyed translation object. Detection heuristic requires: non-null plain object, every key matches `/^[a-z]{2,3}$/`, every value is a string, at least one key exists, and at least one key is a known supported locale (`"en"` or `"es"`).
+
+**Examples:**
+
+```ts
+isLocaleObject({ en: "Name", es: "Nombre" }); // true
+isLocaleObject({ en: "Name" });                // true (single known locale)
+isLocaleObject({ iv: "abc", ct: "def" });      // false (no known locale key)
+isLocaleObject({ name: "X", value: 1 });       // false (non-string value)
+isLocaleObject({});                            // false (empty)
+```
+
+#### `SUPPORTED_LOCALES`
+
+```ts
+const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
+```
+
+List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
+
+### Dictionaries
+
+#### `validationMessages`
+
+```ts
+const validationMessages: Record<string, Record<string, string>>;
+```
+
+Static dictionary of locale-aware validation messages, keyed by message identifier then locale code. Covers hardcoded validation strings extracted from form components.
+
+**Available keys:**
+
+| Key | en | es |
+|---|---|---|
+| `duplicateAdmin` | That address is already an admin | Esa direccion ya es un administrador |
+
+#### `uiStrings`
+
+```ts
+const uiStrings: Record<string, Record<string, string>>;
+```
+
+Static dictionary for hardcoded UI chrome strings — strings that appear in components and are not config-driven. Every key maps to a locale map containing at minimum `"en"` and `"es"` values.
+
+**Usage in a component:**
+
+```tsx
+import { uiStrings, useLocale } from "@moix197/i18n";
+
+function MyComponent() {
+    const { locale } = useLocale();
+    return (
+        <button>{uiStrings.save[locale] ?? uiStrings.save.en}</button>
+    );
+}
+```
+
+**Available keys:**
+
+| Key | en | es |
+|---|---|---|
+| `create` | Create | Crear |
+| `save` | Save | Guardar |
+| `cancel` | Cancel | Cancelar |
+| `delete` | Delete | Eliminar |
+| `confirm` | Confirm | Confirmar |
+| `edit` | Edit | Editar |
+| `view` | View | Ver |
+| `back` | Back | Atrás |
+| `next` | Next | Siguiente |
+| `remove` | Remove | Eliminar |
+| `selectAnOption` | Select an option... | Selecciona una opción... |
+| `filterBy` | Filter by | Filtrar por |
+| `createNew` | Create new | Crear nuevo |
+| `createNewItem` | Create New | Crear Nuevo |
+| `loading` | Loading... | Cargando... |
+| `noResults` | No results | Sin resultados |
+| `noResultsFor` | No results for | Sin resultados para |
+| `noRelatedItemsFound` | No related items found | No se encontraron elementos relacionados |
+| `areYouSure` | Are you sure? | ¿Estás seguro? |
+| `areYouSureDelete` | Are you sure you want to delete this item? | ¿Estás seguro de que deseas eliminar este elemento? |
+| `yesImSure` | Yes, I'm sure | Sí, estoy seguro |
+| `noCancel` | No, cancel | No, cancelar |
+| `moreActions` | More actions | Más acciones |
+| `moveUp` | Move Up | Subir |
+| `moveDown` | Move Down | Bajar |
+
+---
+
+## How to translate a config
+
+To make a config fully bilingual, replace every user-facing string property with a `{ en: "...", es: "..." }` object. The `resolveConfigLocales` deep-walker in `DashboardContext` automatically resolves these objects to plain strings for the active locale before any component sees the data — **no component changes are needed** for config-driven strings.
+
+**Properties to translate in a config:**
+- `data.singularName`, `data.pluralName`
+- `navParentDef.label` (if present)
+- Every `field.label`, `field.placeholder`, `field.description`
+- Every option `name` in enum/select fields
+- Every `customActions[i].label` (and `confirmModal` text fields)
+- Every `quickMenu[i].label` (if present)
+- All table column headers (`itemsTable.values[i].key`)
+- Related section titles (`sectionTitle`, `sectionTitleSingular`)
+
+**Do NOT translate:** field `name` keys, `configName`, API URLs, status values, icon references, or any non-user-facing string.
+
+**Example:**
+
+```ts
+// Before
+{
+  name: "priority",
+  label: "Priority",
+  options: [
+    { value: "low", name: "low" },
+    { value: "high", name: "high" },
+  ],
+}
+
+// After
+{
+  name: "priority",                         // field key — do NOT translate
+  label: { en: "Priority", es: "Prioridad" },
+  options: [
+    { value: "low", name: { en: "Low", es: "Baja" } },   // value — do NOT translate
+    { value: "high", name: { en: "High", es: "Alta" } },
+  ],
+}
+```
+
+After editing the config, run `mcp__timioo__validate_config` to confirm the shape is still valid.

@@ -28,6 +28,7 @@ import {
     shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
 
@@ -53,6 +54,7 @@ function CreateActionButton({
 }) {
     const [isLoading, setIsLoading] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     const handleClick = async () => {
         setIsLoading(true);
@@ -92,7 +94,7 @@ function CreateActionButton({
         >
             <span className="flex justify-center items-center">
                 <span className="mr-2">
-                    {createAction.label || `Create new ${singularName}`}
+                    {createAction.label || `${uiStrings.createNew[locale] ?? uiStrings.createNew.en} ${singularName}`}
                 </span>
                 <FaPlus className="w-4 h-4" />
             </span>
@@ -107,6 +109,7 @@ const CategoryPage = () => {
     const { config, isLoading, activeUserTenant, bulkFetch, ...ctx } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
+    const { locale } = useLocale();
 
     // Extract userTenantId early so it's available for localStorage keys
     const userTenantId = activeUserTenant?._id;
@@ -213,12 +216,12 @@ const CategoryPage = () => {
             )
             .map((field: any) => ({
                 name: field.value,
-                label: field.key || field.label || field.value,
+                label: field.label || field.key || field.value,
                 type: field.type || "text",
                 validation: "text",
-                placeholder: `Filter by ${field.key || field.value}...`,
+                placeholder: `${uiStrings.filterBy[locale] ?? uiStrings.filterBy.en} ${field.key || field.value}...`,
             }));
-    }, [categoryConfig]);
+    }, [categoryConfig, locale]);
 
     // Generate sortable fields list (all non-quickMenu fields)
     const sortableFields = useMemo(() => {
@@ -566,7 +569,7 @@ const CategoryPage = () => {
                                                 }${category}/new`}
                                                 className="cursor-pointer"
                                             >
-                                                Single item
+                                                {uiStrings.singleItem[locale] ?? uiStrings.singleItem.en}
                                             </Link>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem asChild>
@@ -578,7 +581,7 @@ const CategoryPage = () => {
                                                 }${category}/bulk-create`}
                                                 className="cursor-pointer"
                                             >
-                                                Bulk create
+                                                {uiStrings.bulkCreate[locale] ?? uiStrings.bulkCreate.en}
                                             </Link>
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
@@ -594,7 +597,7 @@ const CategoryPage = () => {
                                 >
                                     <span className="flex justify-center items-center">
                                         <span className="mr-2">
-                                            Create new{" "}
+                                            {uiStrings.createNew[locale] ?? uiStrings.createNew.en}{" "}
                                             {config[category]?.data?.singularName}
                                         </span>
                                         <FaPlus className="w-4 h-4" />

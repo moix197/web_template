@@ -175,6 +175,21 @@ const TableHover = ({
     return path.split(".").reduce((acc, key) => acc?.[key], obj);
   }
 
+  function resolveDisplayValue(fieldPath: string, rawValue: any) {
+    if (rawValue == null || !config || !category) return rawValue;
+    const catConfig = config[category];
+    const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
+    if (!formFields) return rawValue;
+    const field = formFields.find((f: any) => f.name === fieldPath);
+    if (!field?.options) return rawValue;
+    const option = field.options.find((o: any) => o.value === rawValue);
+    if (!option) return rawValue;
+    const name = option.name;
+    if (typeof name === "string") return name;
+    if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
+    return rawValue;
+  }
+
   return (
     <>
       {data?.length > 0 ? (
@@ -259,7 +274,7 @@ const TableHover = ({
                           </div>
                           {(!val?.type || val?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
-                              {getNestedValue(item, val.value)}
+                              {resolveDisplayValue(val.value, getNestedValue(item, val.value))}
                               {isPending && isPrimary && (
                                 <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
                               )}
@@ -270,7 +285,9 @@ const TableHover = ({
                               <StatusBadge
                                 size="xs"
                                 status={String(getNestedValue(item, val.value) || "")}
-                              />
+                              >
+                                {String(resolveDisplayValue(val.value, getNestedValue(item, val.value)) || "")}
+                              </StatusBadge>
                             </div>
                           )}
                           {val?.type == "indexValueName"

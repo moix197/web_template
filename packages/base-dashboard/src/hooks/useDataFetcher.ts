@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
 import type {
     DataSourceMap,
@@ -70,6 +70,9 @@ export function useDataFetcher(
         configObject,
     } = cacheManager;
 
+    const configObjectRef = useRef(configObject);
+    configObjectRef.current = configObject;
+
     const {
         deduplicateOrRun,
         nextRequestId,
@@ -134,7 +137,7 @@ export function useDataFetcher(
                 getFilteredData,
             });
             if (cached) return cached;
-            const dataSourceUrl = getDataSourceUrl(configObject, category, "getAll");
+            const dataSourceUrl = getDataSourceUrl(configObjectRef.current, category, "getAll");
             return deduplicateOrRun(key, () =>
                 runGetAllFetch(
                     {
@@ -168,7 +171,6 @@ export function useDataFetcher(
             setCategoryData,
             setFilteredData,
             putItems,
-            configObject,
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,

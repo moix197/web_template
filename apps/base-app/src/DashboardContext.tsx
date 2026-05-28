@@ -2,7 +2,7 @@ import { NotificationContainer } from "@moix197/notifications";
 import { DashboardDataContainer } from "@moix197/dashboard";
 import { TenantDataContainer } from "@moix197/workspaces";
 import { useParams, useRouter, usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useRef } from "react";
 import { getCall } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import {
@@ -13,6 +13,7 @@ import {
     getUserLastTenantSlug,
     setUserLastTenantSlug,
 } from "@moix197/helpers";
+import { resolveConfigLocales, useLocale } from "@moix197/i18n";
 
 // Context for user-level dashboard data (not tenant-specific)
 // This exposes the list of tenants the user has access to
@@ -142,6 +143,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     const { session } = useContext(UserSessionDataContext);
     const router = useRouter();
     const pathname = usePathname();
+    const { locale } = useLocale();
 
     // Tenant resolution state (discriminated union)
     const [tenantState, setTenantState] = useState<TenantState>({
@@ -446,6 +448,11 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
         fetchFilteredConfigs();
     }, [tenantState, session?.user?.id]);
 
+    const resolvedConfigData = useMemo(() => {
+        if (configState.status !== "success" || !configState.data) return null;
+        return resolveConfigLocales(configState.data, locale);
+    }, [configState, locale]);
+
     // Empty config structure for loading/new user state
     const emptyConfig = {
         common: {
@@ -559,7 +566,7 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
     // 4. Tenant resolved - render with configs
     // TypeScript knows tenantState.status === "resolved" here due to exhaustive checks above
     const configByTenant =
-        configState.status === "success" ? configState.data : loadingConfig;
+        configState.status === "success" ? resolvedConfigData : loadingConfig;
 
     return (
         <DashboardRootContext.Provider value={{ availableTenants }}>

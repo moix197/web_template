@@ -147,7 +147,10 @@ function BasicForm({
     let newTempObj: any = { ...validationValues };
     formFields.forEach((item) => {
       if (item.defaultValue) {
-        setters[item.name](item.defaultValue);
+        const currentValue = getNestedValue(stateRef.current, item.name);
+        if (currentValue === undefined || currentValue === "" || currentValue === null) {
+          setters[item.name](item.defaultValue);
+        }
       }
       // Build validation map in new format with required flag
       newTempObj[item.name] = {
