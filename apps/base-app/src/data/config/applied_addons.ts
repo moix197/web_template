@@ -3,33 +3,37 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 const applied_addons = {
     data: {
         name: "applied_addons",
-        singularName: "Applied Addon",
-        pluralName: "Applied Addons",
+        singularName: { en: "Applied Addon", es: "Complemento Aplicado" },
+        pluralName: { en: "Applied Addons", es: "Complementos Aplicados" },
         icon: FaPlus,
         hideFromNav: true, // Like memberships/interests - managed through parent items
     },
 
     itemsTable: {
         values: [
-            { key: "Addon", value: "addonName", className: "col-span-2" },
-            { key: "Qty", value: "quantity", className: "justify-center" },
+            { key: "Addon", label: { en: "Addon", es: "Complemento" }, value: "addonName", className: "col-span-2" },
+            { key: "Qty", label: { en: "Qty", es: "Cant." }, value: "quantity", className: "justify-center" },
             {
                 key: "Price",
+                label: { en: "Price", es: "Precio" },
                 value: "priceSnapshot",
                 className: "justify-center",
             },
             {
                 key: "Total",
+                label: { en: "Total", es: "Total" },
                 value: "totalPrice",
                 className: "justify-center",
             },
             {
                 key: "Status",
+                label: { en: "Status", es: "Estado" },
                 value: "status",
                 className: "justify-center",
             },
             {
                 key: "Actions",
+                label: { en: "Actions", es: "Acciones" },
                 value: "actions",
                 type: "quickMenu",
                 className: "sm:justify-center",
@@ -177,7 +181,7 @@ const applied_addons = {
             values: [
                 {
                     name: "addonId",
-                    label: "Select Addon",
+                    label: { en: "Select Addon", es: "Seleccionar Complemento" },
                     type: "searchableSelect",
                     allowAddNew: true,
                     validation: "text",
@@ -192,16 +196,19 @@ const applied_addons = {
                 },
                 {
                     name: "quantity",
-                    label: "Quantity",
-                    placeholder: "Enter quantity",
+                    label: { en: "Quantity", es: "Cantidad" },
+                    placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
                     defaultValue: 1,
                     validation: "number",
                 },
                 {
                     name: "notes",
-                    label: "Notes (Optional)",
-                    placeholder: "Add any notes about this addon",
+                    label: { en: "Notes (Optional)", es: "Notas (Opcional)" },
+                    placeholder: {
+                        en: "Add any notes about this addon",
+                        es: "Agrega cualquier nota sobre este complemento",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
@@ -246,35 +253,35 @@ const applied_addons = {
             values: [
                 {
                     name: "quantity",
-                    label: "Quantity",
-                    placeholder: "Enter quantity",
+                    label: { en: "Quantity", es: "Cantidad" },
+                    placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "priceSnapshot",
-                    label: "base Price",
-                    placeholder: "Enter the base price",
+                    label: { en: "Base Price", es: "Precio Base" },
+                    placeholder: { en: "Enter the base price", es: "Ingresa el precio base" },
                     type: "number",
                     validation: "price",
                 },
                 {
                     name: "taxSnapshot",
-                    label: "tax %",
-                    placeholder: "Enter the plan tax here",
+                    label: { en: "Tax %", es: "Impuesto %" },
+                    placeholder: { en: "Enter the plan tax here", es: "Ingresa el impuesto del plan aquí" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "discountSnapshot",
-                    label: "discount %",
-                    placeholder: "Enter the plan discount here",
+                    label: { en: "Discount %", es: "Descuento %" },
+                    placeholder: { en: "Enter the plan discount here", es: "Ingresa el descuento del plan aquí" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "totalPrice",
-                    label: "Total Price (Auto-calculated)",
+                    label: { en: "Total Price (Auto-calculated)", es: "Precio Total (Auto-calculado)" },
                     type: "calculated",
                     calculation: "priceWithTaxDiscountAndQuantity",
                     calculationFields: {
@@ -288,19 +295,22 @@ const applied_addons = {
                 },
                 {
                     name: "status",
-                    label: "Status",
+                    label: { en: "Status", es: "Estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "pending", name: "Pending" },
-                        { value: "active", name: "Active" },
-                        { value: "cancelled", name: "Cancelled" },
+                        { value: "pending", name: { en: "Pending", es: "Pendiente" } },
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "cancelled", name: { en: "Cancelled", es: "Cancelado" } },
                     ],
                 },
                 {
                     name: "notes",
-                    label: "Notes",
-                    placeholder: "Add any notes about this addon",
+                    label: { en: "Notes", es: "Notas" },
+                    placeholder: {
+                        en: "Add any notes about this addon",
+                        es: "Agrega cualquier nota sobre este complemento",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },

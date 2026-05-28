@@ -3,8 +3,8 @@ import { GiWhiteBook } from "@react-icons/all-files/gi/GiWhiteBook";
 const books = {
     data: {
         name: "books",
-        singularName: "book",
-        pluralName: "books",
+        singularName: { en: "Book", es: "Libro" },
+        pluralName: { en: "Books", es: "Libros" },
         menuPosition: 1,
         icon: GiWhiteBook,
     },
@@ -25,12 +25,13 @@ const books = {
     itemsTable: {
         //values: ["name", "isActive"],
         values: [
-            { key: "name", value: "name" },
-            { key: "client", value: "contactDisplay" },
-            { key: "Status", value: "status", type: "badge" },
-            { key: "Asignee", value: "ownerDisplay", className: "!col-span-3" },
+            { key: "name", label: { en: "Name", es: "Nombre" }, value: "name" },
+            { key: "client", label: { en: "Client", es: "Cliente" }, value: "contactDisplay" },
+            { key: "Status", label: { en: "Status", es: "Estado" }, value: "status", type: "badge" },
+            { key: "Asignee", label: { en: "Assignee", es: "Asignado" }, value: "ownerDisplay", className: "!col-span-3" },
             {
                 key: "Live",
+                label: { en: "Live", es: "En Vivo" },
                 type: "isActive",
                 value: "isActive",
                 className: "sm:justify-center sm:!col-span-1",
@@ -101,21 +102,21 @@ const books = {
             values: [
                 {
                     name: "name",
-                    label: "Book Name",
-                    placeholder: "Enter the book name here",
+                    label: { en: "Book Name", es: "Nombre del Libro" },
+                    placeholder: { en: "Enter the book name here", es: "Ingresa el nombre del libro aquí" },
                     type: "text",
                     validation: "letters",
                 },
                 {
                     name: "plan",
-                    label: "Plan",
+                    label: { en: "Plan", es: "Plan" },
                     type: "searchableSelect",
                     validation: "text",
                     options: "plans",
                 },
                 {
                     name: "customers",
-                    label: "Customer",
+                    label: { en: "Customer", es: "Cliente" },
                     type: "searchableSelect",
                     validation: "text",
                     options: "plans",
@@ -126,32 +127,35 @@ const books = {
             //hasSepareteActivationToggle: true,
             related: [
                 /*{
-					name: "payments",
-					relatedValue: "parent_id",
-					passedValue: "_id",
-				},*/
+						name: "payments",
+						relatedValue: "parent_id",
+						passedValue: "_id",
+					},*/
             ],
             arrayList: [
                 {
                     name: "pages",
-                    sectionTitle: "Pages",
-                    sectionTitleSingular: "Page",
+                    sectionTitle: { en: "Pages", es: "Páginas" },
+                    sectionTitleSingular: { en: "Page", es: "Página" },
                     useDrawerToUpdate: true,
                     itemsTable: {
                         values: [
                             {
                                 key: "Page #",
+                                label: { en: "Page #", es: "Página #" },
                                 type: "indexValueName",
                                 value: "",
                                 className: "sm:justify-center !col-span-1",
                             },
                             {
                                 key: "title",
+                                label: { en: "Title", es: "Título" },
                                 value: "title",
                                 className: "!col-span-3",
                             },
                             {
                                 key: "type",
+                                label: { en: "Type", es: "Tipo" },
                                 value: "type",
                                 className: "sm:justify-center",
                             },
@@ -163,37 +167,37 @@ const books = {
                         ],
                     },
                     /*newItem: {
-						title: "My Title",
-						type: "page",
-						content: "New Page content",
-					},*/
+							title: "My Title",
+							type: "page",
+							content: "New Page content",
+						},*/
                     values: [
                         {
                             name: "title",
-                            label: "Page Title",
-                            placeholder: "Add a title here",
+                            label: { en: "Page Title", es: "Título de la Página" },
+                            placeholder: { en: "Add a title here", es: "Agrega un título aquí" },
                             type: "text",
                             validation: "textAllowEmptyString",
                         },
                         {
                             name: "type",
-                            label: "Page type",
+                            label: { en: "Page Type", es: "Tipo de Página" },
                             defaultValue: "page",
                             type: "select",
                             validation: "text",
                             options: [
-                                { value: "page", name: "Page" },
-                                { value: "front", name: "Front Cover" },
+                                { value: "page", name: { en: "Page", es: "Página" } },
+                                { value: "front", name: { en: "Front Cover", es: "Portada" } },
                                 {
                                     value: "frontInner",
-                                    name: "Front Inner Cover",
+                                    name: { en: "Front Inner Cover", es: "Contraportada Interior" },
                                 },
-                                { value: "back", name: "Back Cover" },
+                                { value: "back", name: { en: "Back Cover", es: "Contraportada" } },
                             ],
                         },
                         {
                             name: "content",
-                            label: "Page Content",
+                            label: { en: "Page Content", es: "Contenido de la Página" },
                             type: "texteditor",
                             validation: "title",
                             imageCategory: "books",
@@ -203,18 +207,20 @@ const books = {
                 },
                 {
                     name: "participants",
-                    sectionTitle: "Collaborators",
-                    sectionTitleSingular: "Collaborator",
+                    sectionTitle: { en: "Collaborators", es: "Colaboradores" },
+                    sectionTitleSingular: { en: "Collaborator", es: "Colaborador" },
                     useDrawerToUpdate: true,
                     itemsTable: {
                         values: [
                             {
                                 key: "user",
+                                label: { en: "User", es: "Usuario" },
                                 value: "displayName",
                                 className: "!col-span-3",
                             },
                             {
                                 key: "role",
+                                label: { en: "Role", es: "Rol" },
                                 value: "role",
                                 className: "justify-center !col-span-1",
                             },
@@ -228,7 +234,7 @@ const books = {
                     values: [
                         {
                             name: "subjectId",
-                            label: "user",
+                            label: { en: "User", es: "Usuario" },
                             type: "searchableSelect",
                             validation: "text",
                             keyToUseAsValue: "_id",
@@ -249,14 +255,14 @@ const books = {
                         },
                         {
                             name: "role",
-                            label: "collaborator role",
+                            label: { en: "Collaborator Role", es: "Rol del Colaborador" },
                             defaultValue: "viewer",
                             type: "select",
                             validation: "text",
                             options: [
-                                { value: "viewer", name: "viewer" },
-                                { value: "lead", name: "Lead Editor" },
-                                { value: "editor", name: "editor" },
+                                { value: "viewer", name: { en: "Viewer", es: "Espectador" } },
+                                { value: "lead", name: { en: "Lead Editor", es: "Editor Principal" } },
+                                { value: "editor", name: { en: "Editor", es: "Editor" } },
                             ],
                         },
                     ],
@@ -271,7 +277,7 @@ const books = {
                 },
                 {
                     name: "contact",
-                    label: "customer",
+                    label: { en: "Customer", es: "Cliente" },
                     type: "searchableSelect",
                     validation: "text",
                     keyToUseAsValue: "_id",
@@ -296,7 +302,7 @@ const books = {
                 },
                 {
                     name: "owner",
-                    label: "Asignee status",
+                    label: { en: "Assignee Status", es: "Estado del Asignado" },
                     type: "searchableSelect",
                     validation: "text",
                     keyToUseAsValue: "_id",
@@ -317,38 +323,38 @@ const books = {
                 },
                 {
                     name: "name",
-                    label: "Book Name",
-                    placeholder: "Enter the book name here",
+                    label: { en: "Book Name", es: "Nombre del Libro" },
+                    placeholder: { en: "Enter the book name here", es: "Ingresa el nombre del libro aquí" },
                     type: "text",
                     validation: "letters",
                 },
                 {
                     name: "status",
-                    label: "Book status",
+                    label: { en: "Book Status", es: "Estado del Libro" },
                     type: "searchableSelect",
                     validation: "text",
                     options: [
-                        { value: "on hold", name: "On Hold" },
-                        { value: "paused", name: "Paused" },
-                        { value: "preparation", name: "Preparation" },
-                        { value: "review", name: "Review" },
+                        { value: "on hold", name: { en: "On Hold", es: "En Espera" } },
+                        { value: "paused", name: { en: "Paused", es: "Pausado" } },
+                        { value: "preparation", name: { en: "Preparation", es: "Preparación" } },
+                        { value: "review", name: { en: "Review", es: "Revisión" } },
                         {
                             value: "wating for client assets",
-                            name: "Wating For Client Assets",
+                            name: { en: "Waiting For Client Assets", es: "Esperando Recursos del Cliente" },
                         },
-                        { value: "ready to build", name: "ready to build" },
-                        { value: "building", name: "building" },
-                        { value: "qa", name: "qa" },
-                        { value: "client review", name: "client review" },
+                        { value: "ready to build", name: { en: "Ready to Build", es: "Listo para Construir" } },
+                        { value: "building", name: { en: "Building", es: "Construyendo" } },
+                        { value: "qa", name: { en: "QA", es: "QA" } },
+                        { value: "client review", name: { en: "Client Review", es: "Revisión del Cliente" } },
                         {
                             value: "done",
-                            name: "done",
+                            name: { en: "Done", es: "Completado" },
                         },
                     ],
                 },
                 {
                     name: "plan",
-                    label: "Plan",
+                    label: { en: "Plan", es: "Plan" },
                     type: "select",
                     validation: "text",
                     keyToUseAsValue: "_id",
