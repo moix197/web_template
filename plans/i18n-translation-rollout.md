@@ -129,12 +129,12 @@ No automated tests — justified because: pure verification gate with no behavio
 
 **Steps:**
 
-- [ ] Restructure `packages/i18n/src/uiStrings.ts` to nested namespaces per audit §7; add all net-new keys with ES translations; export flat aliases (`uiStrings.save` → `uiStrings.common.save`) for the 28 existing keys
-- [ ] Create `packages/i18n/src/interpolate.ts`: function signature `interpolate(template: string, vars: Record<string, string | number>): string`; replace `{{key}}` tokens; return template unchanged if no vars
-- [ ] Update `packages/i18n/src/index.ts` to export `interpolate`
-- [ ] Write tests in `uiStrings-namespaces.test.ts`, update `translateString.test.ts`, write `interpolate.test.ts`
-- [ ] Run `npm test --filter i18n` — all must pass
-- [ ] Update `packages/i18n/README.md` with nested-namespace shape, namespace list, migration guide, and `interpolate` API
+- [x] Restructure `packages/i18n/src/uiStrings.ts` to nested namespaces per audit §7; add all net-new keys with ES translations; export flat aliases (`uiStrings.save` → `uiStrings.common.save`) for the 28 existing keys
+- [x] Create `packages/i18n/src/interpolate.ts`: function signature `interpolate(template: string, vars: Record<string, string | number>): string`; replace `{{key}}` tokens; return template unchanged if no vars
+- [x] Update `packages/i18n/src/index.ts` to export `interpolate`
+- [x] Write tests in `uiStrings-namespaces.test.ts`, update `translateString.test.ts`, write `interpolate.test.ts`
+- [x] Run `npm test --filter i18n` — all must pass
+- [x] Update `packages/i18n/README.md` with nested-namespace shape, namespace list, migration guide, and `interpolate` API
 
 **Tests:**
 
@@ -146,9 +146,9 @@ No automated tests — justified because: pure verification gate with no behavio
 
 **Verification:**
 
-- [ ] `npm test --filter i18n` passes (all three test files green)
-- [ ] TypeScript compiles clean for `packages/i18n` (`npx tsc --noEmit` scoped to package)
-- [ ] No existing consumer of `uiStrings.save`, `uiStrings.cancel`, etc. is broken (flat aliases preserved)
+- [x] `npm test --filter i18n` passes (all three test files green)
+- [x] TypeScript compiles clean for `packages/i18n` (`npx tsc --noEmit` scoped to package)
+- [x] No existing consumer of `uiStrings.save`, `uiStrings.cancel`, etc. is broken (flat aliases preserved)
 
 **Review Focus:**
 
@@ -160,13 +160,13 @@ No automated tests — justified because: pure verification gate with no behavio
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(i18n): namespace uiStrings and add interpolate helper`
 - [ ] Phase marked complete

@@ -1,12 +1,14 @@
 # @moix197/i18n
 
-Internationalization package for the platform. Provides translatable string resolution, locale persistence, and validation message dictionaries.
+Internationalization package for the platform. Provides translatable string resolution, locale persistence, validation message dictionaries, a bilingual UI-string dictionary (`uiStrings`), and an `interpolate` template helper.
 
 ## Overview
 
 The `translateString()` helper resolves `TranslatableString` values (plain strings or locale-keyed objects) to a plain string for the active locale. Plain strings pass through unchanged, ensuring full backward compatibility with existing configs.
 
 Locale preference is stored per-user in localStorage following the same key pattern as `lastTenantSlug` in `@moix197/helpers`.
+
+---
 
 ## API / Available Methods & Components
 
@@ -19,6 +21,14 @@ type TranslatableString = string | Record<string, string>;
 ```
 
 A value that is either a plain English string (backward-compatible) or a locale-keyed object like `{ en: "Name", es: "Nombre" }`.
+
+#### `LocaleValue`
+
+```ts
+type LocaleValue = { en: string; es: string };
+```
+
+A bilingual locale entry used throughout `uiStrings`.
 
 ### Functions
 
@@ -43,6 +53,46 @@ translateString("Name", "es");                          // "Name"
 translateString({ en: "Name", es: "Nombre" }, "es");    // "Nombre"
 translateString({ en: "Name", es: "Nombre" }, "fr");    // "Name" (en fallback)
 translateString(null, "en");                            // ""
+```
+
+#### `interpolate(template, vars)`
+
+```ts
+function interpolate(template: string, vars: Record<string, string | number>): string;
+```
+
+Replaces `{{token}}` placeholders in a template string with values from `vars`.
+
+- If a token has no matching key in `vars`, the literal `{{token}}` is left intact.
+- Numeric values are coerced to strings.
+- If `vars` is empty the template is returned unchanged.
+
+**Examples:**
+
+```ts
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
+
+const { locale } = useLocale();
+
+// Simple token replacement
+interpolate("Hello, {{name}}!", { name: "Ana" });
+// → "Hello, Ana!"
+
+// Numeric token
+interpolate("{{count}} records validated", { count: 42 });
+// → "42 records validated"
+
+// Used with uiStrings interpolation keys:
+interpolate(uiStrings.import.dryRunComplete[locale], { count: 100 });
+// (en) → "Dry run complete — 100 records validated"
+// (es) → "Prueba completa — 100 registros validados"
+
+interpolate(uiStrings.import.importComplete[locale], { succeeded: 98, failed: 2 });
+// (en) → "Import complete — 98 succeeded, 2 failed"
+
+// Missing var — left intact
+interpolate("Missing {{token}} here", {});
+// → "Missing {{token}} here"
 ```
 
 #### `getLocaleFromStorage(userId)`
@@ -140,12 +190,12 @@ Static dictionary of locale-aware validation messages, keyed by message identifi
 #### `uiStrings`
 
 ```ts
-const uiStrings: Record<string, Record<string, string>>;
+const uiStrings: UiStrings;
 ```
 
-Static dictionary for hardcoded UI chrome strings — strings that appear in components and are not config-driven. Every key maps to a locale map containing at minimum `"en"` and `"es"` values.
+Static dictionary for hardcoded UI chrome strings — strings that appear in components and are not config-driven. Structured as nested namespaces where every leaf is a `LocaleValue` (`{ en: string; es: string }`). All 28 original flat keys are preserved as top-level aliases so existing consumers do not break.
 
-**Usage in a component:**
+**Usage pattern (component):**
 
 ```tsx
 import { uiStrings, useLocale } from "@moix197/i18n";
@@ -153,40 +203,80 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 function MyComponent() {
     const { locale } = useLocale();
     return (
-        <button>{uiStrings.save[locale] ?? uiStrings.save.en}</button>
+        <button>{uiStrings.common.save[locale]}</button>
     );
 }
 ```
 
-**Available keys:**
+**Legacy flat-alias usage (still works):**
 
-| Key | en | es |
+```tsx
+// Both of these resolve to the same { en: "Save", es: "Guardar" } object:
+uiStrings.save[locale]
+uiStrings.common.save[locale]
+```
+
+---
+
+### Namespaces
+
+| Namespace | Keys | Description |
 |---|---|---|
-| `create` | Create | Crear |
-| `save` | Save | Guardar |
-| `cancel` | Cancel | Cancelar |
-| `delete` | Delete | Eliminar |
-| `confirm` | Confirm | Confirmar |
-| `edit` | Edit | Editar |
-| `view` | View | Ver |
-| `back` | Back | Atrás |
-| `next` | Next | Siguiente |
-| `remove` | Remove | Eliminar |
-| `selectAnOption` | Select an option... | Selecciona una opción... |
-| `filterBy` | Filter by | Filtrar por |
-| `createNew` | Create new | Crear nuevo |
-| `createNewItem` | Create New | Crear Nuevo |
-| `loading` | Loading... | Cargando... |
-| `noResults` | No results | Sin resultados |
-| `noResultsFor` | No results for | Sin resultados para |
-| `noRelatedItemsFound` | No related items found | No se encontraron elementos relacionados |
-| `areYouSure` | Are you sure? | ¿Estás seguro? |
-| `areYouSureDelete` | Are you sure you want to delete this item? | ¿Estás seguro de que deseas eliminar este elemento? |
-| `yesImSure` | Yes, I'm sure | Sí, estoy seguro |
-| `noCancel` | No, cancel | No, cancelar |
-| `moreActions` | More actions | Más acciones |
-| `moveUp` | Move Up | Subir |
-| `moveDown` | Move Down | Bajar |
+| `common` | 28 | Generic action labels (save, cancel, delete, loading, etc.) |
+| `forms` | 14 | Form labels, placeholders, and helper text |
+| `confirm` | 7 + `en`/`es` | Confirmation modal defaults; dual-purpose (see below) |
+| `create` | 4 + `en`/`es` | Creation/bulk-create action labels; dual-purpose (see below) |
+| `nav` | 14 | Sidebar and topbar navigation labels |
+| `notifications` | 8 | Notification dropdown chrome strings |
+| `status` | 4 | UI status filter label strings (not enum values) |
+| `auth` | 14 | Login / logout / magic-link strings |
+| `preferences` | 7 | User preferences panel strings |
+| `pwa` | 6 | PWA install banner strings |
+| `import` | 14 | Data import page strings (includes interpolation-token keys) |
+| `workspace` | 6 | Workspace-level alert and error strings |
+| `quickMenu` | 3 | Inline row-action menu labels |
+| `files` | 8 | File management component strings |
+
+**Note on `confirm` and `create` (dual-purpose namespaces):**
+
+These two namespaces also carry `en`/`es` string values directly at the top level so that the legacy flat-alias contract (`uiStrings.confirm[locale]`) continues to work without modification. Sub-keys (`areYouSure`, `createNew`, etc.) are still accessible via `uiStrings.confirm.areYouSure`, `uiStrings.create.createNew`, etc.
+
+---
+
+### Flat-key migration guide
+
+Phase 1a introduces namespaces. The 28 existing flat keys continue to work unchanged (they are aliases pointing to the same object references in their namespaces). Migration to namespace paths is optional for new code and required for Phase 1b consumer migration.
+
+| Old flat key | New namespace path |
+|---|---|
+| `uiStrings.save` | `uiStrings.common.save` |
+| `uiStrings.cancel` | `uiStrings.common.cancel` |
+| `uiStrings.delete` | `uiStrings.common.delete` |
+| `uiStrings.confirm` | `uiStrings.confirm` (dual-purpose namespace) |
+| `uiStrings.edit` | `uiStrings.common.edit` |
+| `uiStrings.view` | `uiStrings.common.view` |
+| `uiStrings.back` | `uiStrings.common.back` |
+| `uiStrings.next` | `uiStrings.common.next` |
+| `uiStrings.remove` | `uiStrings.common.remove` |
+| `uiStrings.create` | `uiStrings.create` (dual-purpose namespace) |
+| `uiStrings.selectAnOption` | `uiStrings.forms.selectAnOption` |
+| `uiStrings.searchOptions` | `uiStrings.forms.searchOptions` |
+| `uiStrings.noOptionsFound` | `uiStrings.forms.noOptionsFound` |
+| `uiStrings.filterBy` | `uiStrings.forms.filterBy` |
+| `uiStrings.createNew` | `uiStrings.create.createNew` |
+| `uiStrings.bulkCreate` | `uiStrings.create.bulkCreate` |
+| `uiStrings.singleItem` | `uiStrings.create.singleItem` |
+| `uiStrings.loading` | `uiStrings.common.loading` |
+| `uiStrings.noResults` | `uiStrings.common.noResults` |
+| `uiStrings.noResultsFor` | `uiStrings.common.noResultsFor` |
+| `uiStrings.noRelatedItemsFound` | `uiStrings.common.noRelatedItemsFound` |
+| `uiStrings.areYouSure` | `uiStrings.confirm.areYouSure` |
+| `uiStrings.areYouSureDelete` | `uiStrings.confirm.areYouSureDelete` |
+| `uiStrings.yesImSure` | `uiStrings.confirm.yesImSure` |
+| `uiStrings.noCancel` | `uiStrings.confirm.noCancel` |
+| `uiStrings.moreActions` | `uiStrings.quickMenu.moreActions` |
+| `uiStrings.moveUp` | `uiStrings.quickMenu.moveUp` |
+| `uiStrings.moveDown` | `uiStrings.quickMenu.moveDown` |
 
 ---
 
