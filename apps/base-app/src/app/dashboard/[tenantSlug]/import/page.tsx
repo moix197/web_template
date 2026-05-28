@@ -18,11 +18,13 @@ import { useNotificationActions } from "@moix197/notifications";
 import { useTenantData } from "@moix197/workspaces";
 import type { ImportResult, RecordResult, StepResult } from "@moix197/data-importer";
 import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
 export default function ImportPage() {
     const { activeTenant } = useTenantData();
     const { showNotification } = useNotificationActions();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const { locale } = useLocale();
 
     const [jsonText, setJsonText] = useState("");
     const [configKey, setConfigKey] = useState("");
@@ -41,7 +43,7 @@ export default function ImportPage() {
 
     const handleSubmit = async () => {
         if (!activeTenant?._id) {
-            showNotification({ err: true, message: "No active tenant selected" });
+            showNotification({ err: true, message: uiStrings.import.noActiveTenant[locale] });
             return;
         }
 
@@ -50,7 +52,10 @@ export default function ImportPage() {
             records = JSON.parse(jsonText);
             if (!Array.isArray(records)) throw new Error("Top-level value must be an array");
         } catch (e: any) {
-            showNotification({ err: true, message: `Invalid JSON: ${e.message}` });
+            showNotification({
+                err: true,
+                message: interpolate(uiStrings.import.invalidJsonMessage[locale], { message: e.message }),
+            });
             return;
         }
 
@@ -78,21 +83,27 @@ export default function ImportPage() {
         showNotification({
             err: importResult.errorCount > 0,
             message: dryRun
-                ? `Dry run complete — ${importResult.totalRecords} records validated`
-                : `Import complete — ${importResult.successCount} succeeded, ${importResult.errorCount} failed`,
+                ? interpolate(uiStrings.import.dryRunComplete[locale], { count: importResult.totalRecords })
+                : interpolate(uiStrings.import.importComplete[locale], {
+                      succeeded: importResult.successCount,
+                      failed: importResult.errorCount,
+                  }),
         });
     };
 
     return (
         <div className="p-6 max-w-5xl">
-            <CategoryPageHeader icon={FaFileImport} title="Data Import" />
+            <CategoryPageHeader icon={FaFileImport} title={uiStrings.import.dataImport[locale]} />
             <p className="text-sm text-gray-500 mb-6">
-                Paste a JSON array or upload a <code>.json</code> file. System owners only.
+                {uiStrings.import.pasteOrUpload[locale]}
             </p>
 
             {/* Config key */}
             <div className="mb-4">
-                <Label className="block mb-1">Config key <span className="text-gray-400 font-normal">(leave blank to use tenant industry)</span></Label>
+                <Label className="block mb-1">
+                    {uiStrings.import.configKey[locale]}{" "}
+                    <span className="text-gray-400 font-normal">({uiStrings.import.configKeyHelper[locale]})</span>
+                </Label>
                 <Input
                     placeholder="e.g. contacts, plans, addons, wedding_videography"
                     value={configKey}
@@ -103,7 +114,7 @@ export default function ImportPage() {
 
             {/* JSON input */}
             <div className="mb-4">
-                <Label className="block mb-1">JSON records</Label>
+                <Label className="block mb-1">{uiStrings.import.jsonRecords[locale]}</Label>
                 <Textarea
                     className="h-64 font-mono text-sm"
                     placeholder={'[\n  {\n    "contact": { "email": "...", "name": "..." },\n    "project": { "title": "..." }\n  }\n]'}
@@ -114,7 +125,7 @@ export default function ImportPage() {
 
             {/* File upload */}
             <div className="mb-6">
-                <Label className="block mb-1">Or upload a .json file</Label>
+                <Label className="block mb-1">{uiStrings.import.orUploadFile[locale]}</Label>
                 <input
                     ref={fileInputRef}
                     type="file"
@@ -133,7 +144,7 @@ export default function ImportPage() {
                         onCheckedChange={(v) => setDryRun(!!v)}
                     />
                     <Label htmlFor="dryRun" className="cursor-pointer text-sm">
-                        <strong>Dry run</strong> — validate without writing to the database
+                        <strong>{uiStrings.import.dryRun[locale]}</strong> — {uiStrings.import.dryRunDesc[locale]}
                     </Label>
                 </div>
                 <div className="flex items-center gap-2">
@@ -143,13 +154,13 @@ export default function ImportPage() {
                         onCheckedChange={(v) => setContinueOnError(!!v)}
                     />
                     <Label htmlFor="continueOnError" className="cursor-pointer text-sm">
-                        <strong>Continue on error</strong> — don&apos;t stop when a record fails
+                        <strong>{uiStrings.import.continueOnError[locale]}</strong> — {uiStrings.import.continueOnErrorDesc[locale]}
                     </Label>
                 </div>
             </div>
 
             <SolidButton onClick={handleSubmit} isLoading={isLoading}>
-                {dryRun ? "Run dry run" : "Import data"}
+                {dryRun ? uiStrings.import.runDryRun[locale] : uiStrings.import.importData[locale]}
             </SolidButton>
 
             {/* Results */}

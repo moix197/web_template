@@ -17,6 +17,7 @@ import {
     type BulkRowValidationResult,
 } from "@moix197/helpers";
 import { PreviewTable } from "./PreviewTable";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
 const MAX_ROWS = 100;
 
@@ -50,6 +51,7 @@ export function BulkCreateForm() {
     const { config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // "json" | "csv" — selecting one mode clears the other's input
     const [inputMode, setInputMode] = useState<"json" | "csv">("json");
@@ -97,7 +99,7 @@ export function BulkCreateForm() {
     /** Shared pipeline: validate parsed rows and show preview. */
     function applyParsedRows(parsedRows: Record<string, unknown>[]) {
         if (parsedRows.length === 0) {
-            setParseError("No data rows found. Add at least one item.");
+            setParseError(uiStrings.creation.noDataRows[locale]);
             setRows([]);
             setValidationResults([]);
             setIsPreviewing(false);
@@ -119,7 +121,7 @@ export function BulkCreateForm() {
         try {
             parsed = JSON.parse(jsonInput.trim());
         } catch {
-            setParseError("Invalid JSON. Please paste a valid JSON array.");
+            setParseError(uiStrings.creation.invalidJsonArray[locale]);
             setRows([]);
             setValidationResults([]);
             setIsPreviewing(false);
@@ -127,7 +129,7 @@ export function BulkCreateForm() {
         }
 
         if (!Array.isArray(parsed)) {
-            setParseError("JSON must be an array (e.g. [{...}, {...}]).");
+            setParseError(uiStrings.creation.invalidJsonMustBeArray[locale]);
             setRows([]);
             setValidationResults([]);
             setIsPreviewing(false);
@@ -135,7 +137,7 @@ export function BulkCreateForm() {
         }
 
         if (parsed.length === 0) {
-            setParseError("The array is empty. Add at least one item.");
+            setParseError(uiStrings.creation.arrayEmpty[locale]);
             setRows([]);
             setValidationResults([]);
             setIsPreviewing(false);
@@ -146,7 +148,7 @@ export function BulkCreateForm() {
             (el) => el === null || typeof el !== "object" || Array.isArray(el),
         );
         if (hasNonObject) {
-            setParseError("Every element in the array must be a plain object ({...}).");
+            setParseError(uiStrings.creation.everyElementMustBeObject[locale]);
             setRows([]);
             setValidationResults([]);
             setIsPreviewing(false);
@@ -180,7 +182,7 @@ export function BulkCreateForm() {
             complete(result) {
                 if (result.errors.length > 0) {
                     setParseError(
-                        `CSV parse error: ${result.errors[0].message}`,
+                        interpolate(uiStrings.creation.csvParseError[locale], { message: result.errors[0].message }),
                     );
                     setCsvFileName(null);
                     return;
@@ -250,11 +252,14 @@ export function BulkCreateForm() {
             setSubmitResponse(result);
 
             if (result?.err) {
-                showNotification({ err: true, message: result.message ?? "Bulk create failed." });
+                showNotification({ err: true, message: result.message ?? uiStrings.creation.bulkCreateFailed[locale] });
             } else {
                 showNotification({
                     err: false,
-                    message: `Bulk create complete: ${result.succeeded ?? 0} created, ${result.failed ?? 0} failed.`,
+                    message: interpolate(uiStrings.creation.bulkCreateComplete[locale], {
+                        succeeded: result.succeeded ?? 0,
+                        failed: result.failed ?? 0,
+                    }),
                 });
             }
         } catch {
@@ -263,7 +268,7 @@ export function BulkCreateForm() {
                 succeeded: 0,
                 failed: rows.length,
                 err: true,
-                message: "Unexpected error during submission.",
+                message: uiStrings.creation.unexpectedError[locale],
             };
             setSubmitResponse(fallback);
             showNotification({ err: true, message: fallback.message! });
@@ -288,11 +293,10 @@ export function BulkCreateForm() {
                 {/* Header */}
                 <div>
                     <h1 className="text-lg font-semibold text-gray-100">
-                        Bulk Create {pluralName}
+                        {interpolate(uiStrings.creation.bulkCreateTitle[locale], { pluralName })}
                     </h1>
                     <p className="text-sm text-gray-400 mt-1">
-                        Paste a JSON array or upload a CSV file of {pluralName}. Maximum {MAX_ROWS} items per
-                        submission.
+                        {interpolate(uiStrings.creation.bulkCreateSubtitle[locale], { pluralName, max: MAX_ROWS })}
                     </p>
                 </div>
 
@@ -301,14 +305,14 @@ export function BulkCreateForm() {
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between">
                             <label className="text-sm font-medium text-gray-300">
-                                CSV File
+                                {uiStrings.creation.csvFile[locale]}
                             </label>
                             <SolidButton
                                 className="w-auto text-xs"
                                 onClick={handleSwitchToJson}
                                 disabled={isSubmitting}
                             >
-                                Switch to JSON
+                                {uiStrings.creation.switchToJson[locale]}
                             </SolidButton>
                         </div>
 
@@ -322,7 +326,7 @@ export function BulkCreateForm() {
                                     onClick={handleSwitchToJson}
                                     disabled={isSubmitting}
                                 >
-                                    Remove
+                                    {uiStrings.common.remove[locale]}
                                 </SolidButton>
                             </div>
                         ) : (
@@ -331,7 +335,7 @@ export function BulkCreateForm() {
                                 className="flex items-center justify-center rounded border border-dashed border-gray-hover bg-primary px-4 py-6 cursor-pointer hover:border-third-dark transition-colors"
                             >
                                 <span className="text-sm text-gray-400">
-                                    Click to select a .csv file
+                                    {uiStrings.creation.clickToSelectCsv[locale]}
                                 </span>
                                 <input
                                     id="bulk-csv-input"
@@ -347,7 +351,7 @@ export function BulkCreateForm() {
 
                         {unrecognizedHeaders.length > 0 && (
                             <p role="status" className="text-yellow-400 text-xs">
-                                Unrecognized columns (will be ignored):{" "}
+                                {uiStrings.creation.unrecognizedColumns[locale]}{" "}
                                 {unrecognizedHeaders.join(", ")}
                             </p>
                         )}
@@ -369,7 +373,7 @@ export function BulkCreateForm() {
                                 disabled={isSubmitting}
                                 aria-label="Populate textarea with example JSON rows"
                             >
-                                Show JSON Example
+                                {uiStrings.creation.showJsonExample[locale]}
                             </SolidButton>
                             <div className="flex flex-col sm:flex-row gap-2 sm:ml-auto">
                                 <SolidButton
@@ -378,7 +382,7 @@ export function BulkCreateForm() {
                                     disabled={isSubmitting}
                                     aria-label="Upload a CSV file"
                                 >
-                                    Upload CSV
+                                    {uiStrings.creation.uploadCsv[locale]}
                                 </SolidButton>
                                 <input
                                     ref={csvFileRef}
@@ -394,7 +398,7 @@ export function BulkCreateForm() {
                                     disabled={isSubmitting}
                                     aria-label="Download CSV template file"
                                 >
-                                    Download CSV Template
+                                    {uiStrings.creation.downloadCsvTemplate[locale]}
                                 </SolidButton>
                             </div>
                         </div>
@@ -403,7 +407,7 @@ export function BulkCreateForm() {
                             htmlFor="bulk-json-input"
                             className="text-sm font-medium text-gray-300"
                         >
-                            JSON Input
+                            {uiStrings.creation.jsonInput[locale]}
                         </label>
                         <textarea
                             id="bulk-json-input"
@@ -431,7 +435,7 @@ export function BulkCreateForm() {
                 {/* Row count guard warning */}
                 {rows.length > MAX_ROWS && (
                     <p role="alert" className="text-red-400 text-xs">
-                        Too many items ({rows.length}). Maximum allowed is {MAX_ROWS}.
+                        {interpolate(uiStrings.creation.tooManyItems[locale], { count: rows.length, max: MAX_ROWS })}
                     </p>
                 )}
 
@@ -443,7 +447,7 @@ export function BulkCreateForm() {
                             onClick={handlePreview}
                             disabled={isPreviewDisabled}
                         >
-                            Preview
+                            {uiStrings.creation.preview[locale]}
                         </SolidButton>
                     )}
 
@@ -453,7 +457,9 @@ export function BulkCreateForm() {
                         disabled={isSubmitDisabled}
                         isLoading={isSubmitting}
                     >
-                        Submit {rows.length > 0 ? `(${rows.length} items)` : ""}
+                        {rows.length > 0
+                            ? interpolate(uiStrings.creation.submitWithCount[locale], { count: rows.length })
+                            : uiStrings.creation.submit[locale]}
                     </SolidButton>
                 </div>
 
@@ -461,9 +467,10 @@ export function BulkCreateForm() {
                 {isPreviewing && rows.length > 0 && rows.length <= MAX_ROWS && (
                     <div>
                         <p className="text-sm text-gray-400 mb-2">
-                            Preview — {rows.length} row{rows.length !== 1 ? "s" : ""} parsed.
-                            Rows with errors will still be submitted; the server is
-                            authoritative.
+                            {interpolate(uiStrings.creation.previewParsedRows[locale], {
+                                count: rows.length,
+                                plural: rows.length !== 1 ? "s" : "",
+                            })}
                         </p>
                         <PreviewTable
                             rows={rows}
@@ -480,7 +487,7 @@ export function BulkCreateForm() {
                         role="alert"
                         className="rounded border border-red-500 bg-red-900/20 px-4 py-3 text-sm text-red-300"
                     >
-                        {submitResponse.message ?? "Bulk create failed."}
+                        {submitResponse.message ?? uiStrings.creation.bulkCreateFailed[locale]}
                     </div>
                 )}
 
@@ -511,19 +518,20 @@ function ResultsPanel({
     pluralName,
     categoryListUrl,
 }: ResultsPanelProps) {
+    const { locale } = useLocale();
     return (
         <div className="flex flex-col gap-4 border border-gray-hover rounded p-4 bg-primary">
             {/* Summary */}
             <div className="flex flex-wrap gap-4 items-center">
                 <span className="text-sm font-medium text-gray-200">
-                    Results:
+                    {uiStrings.creation.results[locale]}
                 </span>
                 <span className="px-2 py-1 rounded text-green-400 bg-green-900/30 text-xs font-medium">
-                    {response.succeeded} created
+                    {response.succeeded} {uiStrings.creation.created[locale]}
                 </span>
                 {response.failed > 0 && (
                     <span className="px-2 py-1 rounded text-red-400 bg-red-900/30 text-xs font-medium">
-                        {response.failed} failed
+                        {response.failed} {uiStrings.creation.failed[locale]}
                     </span>
                 )}
                 <SolidButton
@@ -531,7 +539,7 @@ function ResultsPanel({
                     className="w-auto ml-auto"
                     aria-label={`Go to ${pluralName} list`}
                 >
-                    Go to {pluralName}
+                    {interpolate(uiStrings.creation.goTo[locale], { pluralName })}
                 </SolidButton>
             </div>
 
@@ -548,17 +556,17 @@ function ResultsPanel({
                             }`}
                         >
                             <span className="font-medium shrink-0">
-                                Row {item.index + 1}:
+                                {interpolate(uiStrings.creation.row[locale], { n: item.index + 1 })}
                             </span>
                             {item.success ? (
                                 <span>
-                                    Created{" "}
+                                    {uiStrings.creation.rowCreated[locale]}{" "}
                                     <span className="font-mono text-gray-400">
                                         {item.id ?? ""}
                                     </span>
                                 </span>
                             ) : (
-                                <span>{item.error ?? `Failed to create ${singularName}.`}</span>
+                                <span>{item.error ?? interpolate(uiStrings.creation.bulkCreateFailed[locale], {})}</span>
                             )}
                         </li>
                     ))}
