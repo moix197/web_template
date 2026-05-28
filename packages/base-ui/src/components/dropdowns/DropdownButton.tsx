@@ -10,6 +10,7 @@ import { HiDotsVertical } from "@react-icons/all-files/hi/HiDotsVertical";
 import { LoadingCont } from "../loaders/LoadingCont";
 import { useState } from "react";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 export interface DropdownAction {
     icon?: React.ComponentType<{ className?: string }>;
@@ -40,8 +41,10 @@ export function DropdownButton({
     triggerIcon = <HiDotsVertical className="h-4 w-4" />,
     triggerLabel,
     className = "",
-    popoverText = "More actions",
+    popoverText,
 }: DropdownButtonProps) {
+    const { locale } = useLocale();
+    const resolvedPopoverText = popoverText ?? uiStrings.quickMenu.moreActions[locale];
     const [loadingStates, setLoadingStates] = useState<Record<number, boolean>>(
         {}
     );
@@ -169,15 +172,15 @@ export function DropdownButton({
                     onClose={handleCancel}
                     titleText={
                         pendingAction.action.confirmModal.titleText ||
-                        "Are you sure?"
+                        uiStrings.confirmDialog.areYouSure[locale]
                     }
                     bodyText={pendingAction.action.confirmModal.bodyText}
                     confirmText={
                         pendingAction.action.confirmModal.confirmText ||
-                        "Confirm"
+                        uiStrings.confirmDialog.confirm[locale]
                     }
                     closeText={
-                        pendingAction.action.confirmModal.closeText || "Cancel"
+                        pendingAction.action.confirmModal.closeText || uiStrings.common.cancel[locale]
                     }
                 />
             )}

@@ -1,0 +1,52 @@
+# @moix197/notifications
+
+Notification system for the platform. Provides a toast/bell notification stack, dropdown panel, and hooks for triggering notifications from any component.
+
+---
+
+## Overview
+
+- **`useNotificationActions()`** — hook to fire toast notifications (`showNotification`). Always use this; never call `useNotifications()` or `alert()` directly (CLAUDE.md invariant).
+- **`NotificationDropdown`** — bell icon + dropdown panel with unread count, mark-all-read, and relative timestamps.
+- **`NotificationContainer`** — wraps a page with the notification toast stack. Used on the login page which lives outside `DashboardLayout`.
+- **`Notification`** — standalone notification panel rendered inside the dashboard layout.
+
+---
+
+## Usage
+
+```tsx
+import { useNotificationActions } from "@moix197/notifications";
+
+export function MyButton() {
+    const { showNotification } = useNotificationActions();
+
+    return (
+        <button onClick={() => showNotification({ err: false, message: "Saved!" })}>
+            Save
+        </button>
+    );
+}
+```
+
+---
+
+## i18n / Localization
+
+`@moix197/notifications` depends on `@moix197/i18n`. The `NotificationDropdown` component uses the `useLocale()` hook to render chrome strings ("Notifications", "Mark all read", etc.) in the active locale, and uses `Intl.RelativeTimeFormat(locale, { numeric: "auto" })` for relative timestamps — no static per-unit string keys.
+
+```tsx
+import { uiStrings, useLocale } from "@moix197/i18n";
+
+const { locale } = useLocale();
+// Static chrome:
+uiStrings.notifications.notifications[locale]   // "Notifications" / "Notificaciones"
+uiStrings.notifications.markAllRead[locale]     // "Mark all read" / "Marcar todo como leído"
+
+// Relative timestamps via Intl (not uiStrings):
+new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-5, "minute")
+// en → "5 minutes ago", es → "hace 5 minutos"
+```
+
+- `useLocale()` must only be called inside Client Components.
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.

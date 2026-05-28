@@ -5,6 +5,7 @@ import { cn } from "../../lib/utils";
 import { ReactNode } from "react";
 import { Info, CheckCircle, AlertTriangle, AlertCircle } from "lucide-react";
 import { CloseButton } from "../buttons/CloseButton";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 export interface AlertBannerProps {
     type: "warning" | "success" | "info" | "error";
@@ -39,6 +40,7 @@ export function AlertBanner({
     className = "",
     onDismiss,
 }: AlertBannerProps) {
+    const { locale } = useLocale();
     const IconComponent = icon ? null : defaultIcons[type];
     const isStringIcon = typeof icon === "string";
     const isCustomIcon = icon && typeof icon !== "string";
@@ -49,7 +51,7 @@ export function AlertBanner({
                 <div className="absolute top-1 right-1">
                     <CloseButton
                         onClick={onDismiss}
-                        label="Dismiss"
+                        label={uiStrings.common.dismiss[locale]}
                         size="sm"
                         variant="ghost"
                     />

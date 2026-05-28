@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Suspense, useState, useCallback } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import InputText from "@moix197/forms/src/components/InputText";
 import {
     Card,
@@ -28,6 +29,7 @@ function LoginContent() {
     const router = useRouter();
     const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
     const [email, setEmail] = useState("");
     const [emailSent, setEmailSent] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -126,10 +128,10 @@ function LoginContent() {
                         <HiOutlineMail className="h-12 w-12 text-blue-500" />
                     </div>
                     <h3 className="text-lg font-semibold mb-2">
-                        Enter your 6-digit code
+                        {uiStrings.auth.enterYourCode[locale]}
                     </h3>
                     <p className="text-sm text-muted-foreground mb-1">
-                        We sent a verification code to
+                        {uiStrings.auth.weSentCodeTo[locale]}
                     </p>
                     <p className="font-medium mb-6">{email}</p>
 
@@ -147,18 +149,18 @@ function LoginContent() {
                             isLoading={isVerifyingOtp}
                             disabled={otpValue.length !== 6}
                         >
-                            Verify code
+                            {uiStrings.auth.verifyCode[locale]}
                         </SolidButton>
                     </div>
 
                     <p className="text-xs text-muted-foreground mt-4">
-                        Check your email for the 6-digit code
+                        {uiStrings.auth.checkEmailForCode[locale]}
                     </p>
                     <SolidButton
                         onClick={handleTryDifferentEmail}
                         className="!bg-transparent !text-blue-500 text-sm mt-4 hover:underline !p-0 !shadow-none"
                     >
-                        Try a different email
+                        {uiStrings.auth.tryDifferentEmail[locale]}
                     </SolidButton>
                 </div>
             );
@@ -171,20 +173,20 @@ function LoginContent() {
                     <HiCheckCircle className="h-16 w-16 text-green-500" />
                 </div>
                 <h3 className="text-lg font-semibold mb-2">
-                    Check your email!
+                    {uiStrings.auth.checkYourEmail[locale]}
                 </h3>
                 <p className="text-sm text-muted-foreground mb-1">
-                    We sent a magic link to
+                    {uiStrings.auth.weSentMagicLinkTo[locale]}
                 </p>
                 <p className="font-medium">{email}</p>
                 <p className="text-xs text-muted-foreground mt-3">
-                    The link expires in 24 hours
+                    {uiStrings.auth.linkExpiresIn24h[locale]}
                 </p>
                 <SolidButton
                     onClick={handleTryDifferentEmail}
                     className="!bg-transparent !text-blue-500 text-sm mt-6 hover:underline !p-0 !shadow-none"
                 >
-                    Try a different email
+                    {uiStrings.auth.tryDifferentEmail[locale]}
                 </SolidButton>
             </div>
         );
@@ -196,13 +198,13 @@ function LoginContent() {
                 <Card className="max-w-md w-full">
                     <CardHeader className="text-center space-y-1">
                         <CardTitle className="text-2xl font-bold leading-tight">
-                            Welcome back to
+                            {uiStrings.auth.welcomeBackTo[locale]}
                             <span className="block text-third text-3xl font-bold tracking-wide uppercase">
                                 TIMIOO
                             </span>
                         </CardTitle>
                         <CardDescription>
-                            Sign in to your account to continue
+                            {uiStrings.auth.signInToContinue[locale]}
                         </CardDescription>
                     </CardHeader>
 
@@ -214,14 +216,14 @@ function LoginContent() {
                                 <div className="space-y-4">
                                     <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                                         <HiOutlineMail className="h-4 w-4" />
-                                        <span>Sign in with email</span>
+                                        <span>{uiStrings.auth.signInWithEmail[locale]}</span>
                                     </div>
                                     <InputText
                                         value={email}
                                         setValue={setEmail}
                                         name="email"
-                                        label="Email"
-                                        placeholder="you@example.com"
+                                        label={uiStrings.forms.email[locale]}
+                                        placeholder={uiStrings.forms.emailPlaceholder[locale]}
                                         validation="email"
                                     />
                                     <SolidButton
@@ -229,7 +231,7 @@ function LoginContent() {
                                         className="w-full"
                                         isLoading={isLoading}
                                     >
-                                        Send magic link
+                                        {uiStrings.auth.sendMagicLink[locale]}
                                     </SolidButton>
                                 </div>
 
@@ -239,7 +241,7 @@ function LoginContent() {
                                     </div>
                                     <div className="relative flex justify-center text-xs uppercase">
                                         <span className="bg-card px-2 text-muted-foreground">
-                                            or continue with
+                                            {uiStrings.forms.orContinueWith[locale]}
                                         </span>
                                     </div>
                                 </div>

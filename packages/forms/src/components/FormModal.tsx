@@ -8,6 +8,7 @@ import {
     ModalHeader,
     ModalBody,
 } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { GeneralTab } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
@@ -59,6 +60,7 @@ function FormModal({
     const { showNotification } = useNotificationActions();
     const [internalShow, setInternalShow] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
+    const { locale } = useLocale();
 
     // Controlled mode: use external show prop
     // Uncontrolled mode: use internal state
@@ -124,7 +126,7 @@ function FormModal({
                     <SolidButton
                         className="md:w-auto group bg-third-dark hover:bg-third"
                         onClick={handleOpen}
-                        popoverText={`Add New ${itemName}`}
+                        popoverText={`${uiStrings.common.add[locale]} ${itemName}`}
                     >
                         <span className="flex justify-center items-center">
                             <FaPlus className="w-4 h-4 inline-block group-hover:animate-wiggle" />
@@ -143,7 +145,7 @@ function FormModal({
                     className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-lg transition-colors"
                 >
                     <FaPlus className="h-4 w-4" />
-                    <span>Create New {itemName}</span>
+                    <span>{uiStrings.creation.createNew[locale]} {itemName}</span>
                 </button>
             )}
 
@@ -154,7 +156,7 @@ function FormModal({
                 size={size}
             >
                 <ModalHeader className="uppercase">
-                    {sectionTitle || `New ${itemName}`}
+                    {sectionTitle || `${uiStrings.creation.create[locale]} ${itemName}`}
                 </ModalHeader>
                 <ModalBody>
                     {itemValues && (
@@ -167,7 +169,7 @@ function FormModal({
                             isCollapsible={false}
                             activationList={itemValues?.activationList}
                             category={category}
-                            btnText={autoCreate ? "Create" : "ADD"}
+                            btnText={autoCreate ? uiStrings.creation.create[locale] : uiStrings.common.add[locale]}
                             operationType="create"
                             updateCb={handleFormSubmit}
                             config={config}

@@ -7,6 +7,7 @@ export {
 } from "./storage";
 export { validationMessages } from "./validationMessages";
 export { LocaleContext, useLocale } from "./context";
+export type { Locale } from "./context";
 export { LocaleProvider } from "./LocaleProvider";
 export { SUPPORTED_LOCALES } from "./supportedLocales";
 export { isLocaleObject } from "./isLocaleObject";

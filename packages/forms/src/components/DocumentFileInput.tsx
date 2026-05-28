@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
 import { FaImage } from "@react-icons/all-files/fa/FaImage";
 import { FaFilePdf } from "@react-icons/all-files/fa/FaFilePdf";
