@@ -1,18 +1,15 @@
 // Subscription billing plan helpers for all payment providers.
 // DRY helper that can be reused for PayPal, MercadoPago, Stripe, etc.
 //
-// Callers of cancelPayPalSubscription (renamed to cancelProviderSubscription):
-//   - packages/payments/src/helpers/subscriptionLifecycle.ts (cancelPayPalSubscriptionsBeforeExpiry)
-//   - apps/base-app/src/app/api/payments/upgrade-subscription/route.ts (inside DISABLED comment)
 // Callers of getOrCreateBillingPlan:
-//   - apps/base-app/src/app/api/payments/paypal/create-subscription/route.ts
-//   - apps/base-app/src/app/api/payments/upgrade-subscription/route.ts
-// Callers of processPaypalWebhookEvent: (in paypalWebhookHandler.ts — not this file)
+//   - packages/payments/src/helpers.ts (re-export)
+// The generic subscription route now drives provider.createSubscriptionPlan
+// directly via the registry; getOrCreateBillingPlan remains as a DRY wrapper.
 
 interface GetOrCreateBillingPlanParams {
     provider: "paypal" | "mercadopago";
     plan: any; // Plan from database
-    providerInstance: any; // PayPalProvider | MercadoPagoProvider (legacy shape kept for compat)
+    providerInstance: any; // PaymentProvider instance resolved from the registry
     tenantId: string;
     models: any;
 }

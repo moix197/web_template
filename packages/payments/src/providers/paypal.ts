@@ -553,23 +553,12 @@ export class PayPalProvider implements PaymentProvider {
     }
 
     // =========================================================================
-    // Legacy method aliases — backward compat for live routes (Phase 3 deletes)
+    // Internal raw-response PayPal helpers (used by the canonical methods above)
     // =========================================================================
 
     /**
-     * @deprecated Use createOneTimePayment. Kept for live route compat until Phase 3.
-     * TODO(Phase 3): remove legacy alias once old routes are deleted.
-     */
-    async createOneTimeOrder(
-        params: CreateCheckoutSessionParams
-    ): Promise<CheckoutSessionResponse> {
-        return this.createOneTimePayment(params);
-    }
-
-    /**
-     * @deprecated Use capturePayment + captureOrder for raw PayPal response.
-     * Kept as a raw-response alias for live routes until Phase 3.
-     * TODO(Phase 3): remove legacy alias once old routes are deleted.
+     * Capture a PayPal order and return the RAW PayPal response.
+     * Used internally by `capturePayment` (which normalizes the result).
      */
     async captureOrder(orderId: string): Promise<PayPalCaptureResponse> {
         try {
@@ -584,8 +573,8 @@ export class PayPalProvider implements PaymentProvider {
     }
 
     /**
-     * @deprecated Use getPaymentDetails. Kept for live route compat until Phase 3.
-     * TODO(Phase 3): remove legacy alias once old routes are deleted.
+     * Fetch a PayPal order and return the RAW PayPal response.
+     * Used internally by `getPaymentDetails` (which normalizes the result).
      */
     async getOrderDetails(orderId: string): Promise<PayPalOrderResponse> {
         try {
@@ -823,21 +812,6 @@ export class PayPalProvider implements PaymentProvider {
                 `Failed to create dynamic PayPal billing plan: ${error}`
             );
         }
-    }
-
-    /**
-     * Create a subscription (works with both standard and dynamic billing plans).
-     * @deprecated Prefer createSubscription (PaymentProvider interface method).
-     * TODO(Phase 3): remove legacy alias once old routes are deleted.
-     */
-    async createSubscriptionWithCycles(params: {
-        billingPlanId: string;
-        tenantId: string;
-        subscriptionId: string;
-        successUrl: string;
-        cancelUrl: string;
-    }): Promise<{ subscriptionId: string; approvalUrl: string }> {
-        return this.createSubscription(params);
     }
 
     // =========================================================================
