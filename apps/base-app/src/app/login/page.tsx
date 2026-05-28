@@ -1,7 +1,8 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Suspense, useState, useCallback } from "react";
 import InputText from "@moix197/forms/src/components/InputText";
 import {
     Card,
@@ -13,15 +14,24 @@ import {
 } from "@moix197/base-ui";
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
+import { isPwaStandaloneMode } from "@moix197/helpers";
+import { useNotificationActions } from "@moix197/notifications";
 import { heroData, featuresData } from "@/data/landing";
 import { PwaOAuthButton } from "@/components/auth/PwaOAuthButton";
+import { OtpInput } from "@/components/auth/OtpInput";
 
 function LoginContent() {
     const searchParams = useSearchParams();
-    const callbackUrl = searchParams.get("callbackUrl");
+    const router = useRouter();
+    const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+    const { showNotification } = useNotificationActions();
     const [email, setEmail] = useState("");
     const [emailSent, setEmailSent] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+
+    // OTP state (standalone mode only)
+    const [otpValue, setOtpValue] = useState("");
+    const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
 
     const handleEmailLogin = async () => {
         if (!email) return;
@@ -35,7 +45,7 @@ function LoginContent() {
                 },
                 body: JSON.stringify({
                     email,
-                    callbackUrl: callbackUrl || "/dashboard",
+                    callbackUrl,
                 }),
             });
 
@@ -44,16 +54,138 @@ function LoginContent() {
             if (response.ok) {
                 setEmailSent(true);
             } else {
-                console.error("Error sending magic link:", data.error);
-                console.log(data.error || "Failed to send magic link");
+                showNotification({
+                    type: "error",
+                    message: data.message || "Failed to send magic link",
+                });
             }
         } catch (error) {
-            console.error("Error sending magic link:", error);
-            console.log("Failed to send magic link. Please try again.");
+            showNotification({
+                type: "error",
+                message: "Failed to send magic link. Please try again.",
+            });
         } finally {
             setIsLoading(false);
         }
     };
+
+    const handleVerifyOtp = useCallback(async () => {
+        if (otpValue.length !== 6) return;
+
+        setIsVerifyingOtp(true);
+        try {
+            const response = await fetch("/api/auth/verify-otp", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    email,
+                    otpCode: otpValue,
+                }),
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.ok) {
+                router.push(callbackUrl);
+            } else {
+                showNotification({
+                    type: "error",
+                    message: data.message || "Invalid verification code",
+                });
+                setOtpValue("");
+            }
+        } catch (error) {
+            showNotification({
+                type: "error",
+                message: "Failed to verify code. Please try again.",
+            });
+        } finally {
+            setIsVerifyingOtp(false);
+        }
+    }, [otpValue, email, callbackUrl, router, showNotification]);
+
+    const handleTryDifferentEmail = useCallback(() => {
+        setEmailSent(false);
+        setOtpValue("");
+    }, []);
+
+    /** Renders the post-send confirmation screen. */
+    function renderEmailSentScreen() {
+        const isStandalone = isPwaStandaloneMode();
+
+        if (isStandalone) {
+            // Standalone PWA mode — show OTP input
+            return (
+                <div className="text-center py-4">
+                    <div className="flex justify-center mb-4">
+                        <HiOutlineMail className="h-12 w-12 text-blue-500" />
+                    </div>
+                    <h3 className="text-lg font-semibold mb-2">
+                        Enter your 6-digit code
+                    </h3>
+                    <p className="text-sm text-muted-foreground mb-1">
+                        We sent a verification code to
+                    </p>
+                    <p className="font-medium mb-6">{email}</p>
+
+                    <OtpInput
+                        value={otpValue}
+                        onChange={setOtpValue}
+                        disabled={isVerifyingOtp}
+                        error={false}
+                    />
+
+                    <div className="mt-6">
+                        <SolidButton
+                            onClick={handleVerifyOtp}
+                            className="w-full"
+                            isLoading={isVerifyingOtp}
+                            disabled={otpValue.length !== 6}
+                        >
+                            Verify code
+                        </SolidButton>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground mt-4">
+                        Check your email for the 6-digit code
+                    </p>
+                    <SolidButton
+                        onClick={handleTryDifferentEmail}
+                        className="!bg-transparent !text-blue-500 text-sm mt-4 hover:underline !p-0 !shadow-none"
+                    >
+                        Try a different email
+                    </SolidButton>
+                </div>
+            );
+        }
+
+        // Desktop/browser mode — show "check your email" screen
+        return (
+            <div className="text-center py-4">
+                <div className="flex justify-center mb-4">
+                    <HiCheckCircle className="h-16 w-16 text-green-500" />
+                </div>
+                <h3 className="text-lg font-semibold mb-2">
+                    Check your email!
+                </h3>
+                <p className="text-sm text-muted-foreground mb-1">
+                    We sent a magic link to
+                </p>
+                <p className="font-medium">{email}</p>
+                <p className="text-xs text-muted-foreground mt-3">
+                    The link expires in 24 hours
+                </p>
+                <SolidButton
+                    onClick={handleTryDifferentEmail}
+                    className="!bg-transparent !text-blue-500 text-sm mt-6 hover:underline !p-0 !shadow-none"
+                >
+                    Try a different email
+                </SolidButton>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen grid md:grid-cols-2 bg-fourth">
@@ -73,27 +205,7 @@ function LoginContent() {
 
                     <CardContent>
                         {emailSent ? (
-                            <div className="text-center py-4">
-                                <div className="flex justify-center mb-4">
-                                    <HiCheckCircle className="h-16 w-16 text-green-500" />
-                                </div>
-                                <h3 className="text-lg font-semibold mb-2">
-                                    Check your email!
-                                </h3>
-                                <p className="text-sm text-muted-foreground mb-1">
-                                    We sent a magic link to
-                                </p>
-                                <p className="font-medium">{email}</p>
-                                <p className="text-xs text-muted-foreground mt-3">
-                                    The link expires in 24 hours
-                                </p>
-                                <button
-                                    onClick={() => setEmailSent(false)}
-                                    className="text-blue-500 text-sm mt-6 hover:underline cursor-pointer"
-                                >
-                                    Try a different email
-                                </button>
-                            </div>
+                            renderEmailSentScreen()
                         ) : (
                             <div className="space-y-6">
                                 <div className="space-y-4">
@@ -129,7 +241,7 @@ function LoginContent() {
                                     </div>
                                 </div>
 
-                                <PwaOAuthButton callbackUrl={callbackUrl || "/dashboard"} />
+                                <PwaOAuthButton callbackUrl={callbackUrl} />
                             </div>
                         )}
                     </CardContent>

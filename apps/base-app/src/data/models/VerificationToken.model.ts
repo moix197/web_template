@@ -11,6 +11,14 @@ const verificationTokenSchema = new mongoose.Schema(
             required: true,
             unique: true,
         },
+        otpCode: {
+            type: String,
+            default: null,
+        },
+        failedOtpAttempts: {
+            type: Number,
+            default: 0,
+        },
         createdAt: {
             type: Date,
             required: true,
