@@ -168,7 +168,7 @@ const preferences = {
     dark:           { en: "Dark",          es: "Oscuro" },
     light:          { en: "Light",         es: "Claro" },
     system:         { en: "System",        es: "Sistema" },
-    save:           { en: "Save",          es: "Guardar" },
+    save:           common.save,
 };
 
 // ---------------------------------------------------------------------------
@@ -236,12 +236,12 @@ const quickMenu = {
 // Namespace: files — file-management component strings
 // ---------------------------------------------------------------------------
 const files = {
-    preview:        { en: "Preview",            es: "Vista previa" },
-    open:           { en: "Open",               es: "Abrir" },
-    delete:         { en: "Delete",             es: "Eliminar" },
-    unknownSize:    { en: "Unknown size",        es: "Tamaño desconocido" },
-    upload:         { en: "Upload",             es: "Subir" },
-    replace:        { en: "Replace",            es: "Reemplazar" },
+    preview:        common.preview,
+    open:           common.open,
+    delete:         common.delete,
+    unknownSize:    common.unknownSize,
+    upload:         common.upload,
+    replace:        common.replace,
     extractPdf:     { en: "Extract from PDF",   es: "Extraer del PDF" },
     noFile:         { en: "No file",            es: "Sin archivo" },
 };
