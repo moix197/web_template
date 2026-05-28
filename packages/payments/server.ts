@@ -10,8 +10,7 @@ export * from "./src/helpers/tenantStatus";
 export * from "./src/interface";
 export * from "./src/registry";
 
-// Payment providers (PayPal SDK, MercadoPago SDK)
-export * from "./src/providers/mercadopago";
+// Payment providers (PayPal SDK)
 export * from "./src/providers/paypal";
 
 // Side-effect: register built-in provider factories on the singleton registry

@@ -51,11 +51,12 @@ export function parseExternalReference(externalRef: string): { tenantId: string;
 }
 
 /**
- * Generate webhook URL for environment
+ * Generate the provider-agnostic webhook URL for an environment.
+ * Routes resolve through the dynamic `/api/webhooks/[provider]` handler.
  */
-export function generateWebhookUrl(baseUrl?: string): string {
+export function generateWebhookUrl(provider: string, baseUrl?: string): string {
     const base = baseUrl || process.env.WEBHOOK_BASE_URL || "http://localhost:3000";
-    return `${base}/api/webhooks/mercadopago`;
+    return `${base}/api/webhooks/${provider}`;
 }
 
 /**

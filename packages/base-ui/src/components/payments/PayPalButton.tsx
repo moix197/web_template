@@ -116,7 +116,7 @@ export function PayPalButton({
                 }
 
                 const response = await fetch(
-                    "/api/payments/paypal/create-order",
+                    "/api/payments/checkout",
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
@@ -158,7 +158,7 @@ export function PayPalButton({
                 console.log("activeTenant:", activeTenant);
 
                 const response = await fetch(
-                    "/api/payments/upgrade-subscription",
+                    "/api/payments/subscription",
                     {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
@@ -219,7 +219,7 @@ export function PayPalButton({
                 onSuccess(data.subscriptionID || "");
             } else {
                 // For one-time payments, capture the payment
-                const response = await fetch("/api/payments/paypal/capture", {
+                const response = await fetch("/api/payments/capture", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
