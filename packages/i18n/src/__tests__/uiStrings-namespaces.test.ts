@@ -7,8 +7,8 @@ import { uiStrings } from "../uiStrings";
 const EXPECTED_NAMESPACES = [
     "common",
     "forms",
-    "confirm",
-    "create",
+    "confirmDialog",
+    "creation",
     "nav",
     "notifications",
     "status",
@@ -21,50 +21,42 @@ const EXPECTED_NAMESPACES = [
     "files",
 ] as const;
 
-/**
- * "confirm" and "create" are dual-purpose namespaces: they carry top-level
- * `en`/`es` strings (for the legacy flat alias) in addition to sub-keys that
- * are themselves locale objects.  The completeness check must skip the raw
- * `en`/`es` string entries on these two namespaces.
- */
-const DUAL_PURPOSE_NAMESPACES = new Set(["confirm", "create"]);
-
 // ---------------------------------------------------------------------------
 // Flat aliases that must remain on uiStrings for backward compatibility.
-// "confirm" and "create" are dual-purpose: they ARE their namespace objects,
-// which carry top-level `en`/`es` strings.
+// "confirm" and "create" are pure LocaleValue aliases pointing to the
+// `confirm` sub-key in `confirmDialog` and the `create` sub-key in `creation`.
 // ---------------------------------------------------------------------------
-const FLAT_ALIAS_TO_NAMESPACE: Record<string, [string, string] | "dual"> = {
-    save:                ["common",    "save"],
-    cancel:              ["common",    "cancel"],
-    delete:              ["common",    "delete"],
-    /** confirm IS the confirm namespace — carries en/es at top level */
-    confirm:             "dual",
-    edit:                ["common",    "edit"],
-    view:                ["common",    "view"],
-    back:                ["common",    "back"],
-    next:                ["common",    "next"],
-    remove:              ["common",    "remove"],
-    /** create IS the create namespace — carries en/es at top level */
-    create:              "dual",
-    selectAnOption:      ["forms",     "selectAnOption"],
-    searchOptions:       ["forms",     "searchOptions"],
-    noOptionsFound:      ["forms",     "noOptionsFound"],
-    filterBy:            ["forms",     "filterBy"],
-    createNew:           ["create",    "createNew"],
-    bulkCreate:          ["create",    "bulkCreate"],
-    singleItem:          ["create",    "singleItem"],
-    loading:             ["common",    "loading"],
-    noResults:           ["common",    "noResults"],
-    noResultsFor:        ["common",    "noResultsFor"],
-    noRelatedItemsFound: ["common",    "noRelatedItemsFound"],
-    areYouSure:          ["confirm",   "areYouSure"],
-    areYouSureDelete:    ["confirm",   "areYouSureDelete"],
-    yesImSure:           ["confirm",   "yesImSure"],
-    noCancel:            ["confirm",   "noCancel"],
-    moreActions:         ["quickMenu", "moreActions"],
-    moveUp:              ["quickMenu", "moveUp"],
-    moveDown:            ["quickMenu", "moveDown"],
+const FLAT_ALIAS_TO_NAMESPACE: Record<string, [string, string]> = {
+    save:                ["common",         "save"],
+    cancel:              ["common",         "cancel"],
+    delete:              ["common",         "delete"],
+    /** confirm → confirmDialog.confirm (pure LocaleValue) */
+    confirm:             ["confirmDialog",  "confirm"],
+    edit:                ["common",         "edit"],
+    view:                ["common",         "view"],
+    back:                ["common",         "back"],
+    next:                ["common",         "next"],
+    remove:              ["common",         "remove"],
+    /** create → creation.create (pure LocaleValue) */
+    create:              ["creation",       "create"],
+    selectAnOption:      ["forms",          "selectAnOption"],
+    searchOptions:       ["forms",          "searchOptions"],
+    noOptionsFound:      ["forms",          "noOptionsFound"],
+    filterBy:            ["forms",          "filterBy"],
+    createNew:           ["creation",       "createNew"],
+    bulkCreate:          ["creation",       "bulkCreate"],
+    singleItem:          ["creation",       "singleItem"],
+    loading:             ["common",         "loading"],
+    noResults:           ["common",         "noResults"],
+    noResultsFor:        ["common",         "noResultsFor"],
+    noRelatedItemsFound: ["common",         "noRelatedItemsFound"],
+    areYouSure:          ["confirmDialog",  "areYouSure"],
+    areYouSureDelete:    ["confirmDialog",  "areYouSureDelete"],
+    yesImSure:           ["confirmDialog",  "yesImSure"],
+    noCancel:            ["confirmDialog",  "noCancel"],
+    moreActions:         ["quickMenu",      "moreActions"],
+    moveUp:              ["quickMenu",      "moveUp"],
+    moveDown:            ["quickMenu",      "moveDown"],
 };
 
 // ---------------------------------------------------------------------------
@@ -90,18 +82,13 @@ describe("uiStrings namespaces — existence", () => {
 
 // ---------------------------------------------------------------------------
 // 2. Every sub-key inside every namespace has non-empty `en` and `es` strings
-//    (skips the raw string `en`/`es` entries on dual-purpose namespaces)
 // ---------------------------------------------------------------------------
 describe("uiStrings namespaces — bilingual completeness", () => {
     for (const ns of EXPECTED_NAMESPACES) {
         describe(`namespace: "${ns}"`, () => {
             const nsObj = (uiStrings as Record<string, Record<string, unknown>>)[ns];
 
-            // For dual-purpose namespaces, skip the bare string "en"/"es" entries.
-            const subKeys = Object.keys(nsObj ?? {}).filter((k) => {
-                if (!DUAL_PURPOSE_NAMESPACES.has(ns)) return true;
-                return k !== "en" && k !== "es";
-            });
+            const subKeys = Object.keys(nsObj ?? {});
 
             it(`has at least one sub-key`, () => {
                 expect(subKeys.length).toBeGreaterThan(0);
@@ -127,29 +114,17 @@ describe("uiStrings namespaces — bilingual completeness", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 3. Flat aliases resolve to the correct values
-//    - Regular aliases: same object reference as namespace sub-key
-//    - Dual-purpose aliases ("confirm", "create"): IS the namespace object
-//      AND carries top-level `en`/`es` strings
+// 3. Flat aliases resolve to the correct values (same object reference as
+//    the corresponding namespace sub-key)
 // ---------------------------------------------------------------------------
 describe("uiStrings flat aliases — correctness", () => {
     for (const [alias, mapping] of Object.entries(FLAT_ALIAS_TO_NAMESPACE)) {
-        if (mapping === "dual") {
-            it(`uiStrings.${alias} carries en and es strings (dual-purpose namespace)`, () => {
-                const entry = (uiStrings as Record<string, Record<string, unknown>>)[alias];
-                expect(typeof entry.en).toBe("string");
-                expect((entry.en as string).length).toBeGreaterThan(0);
-                expect(typeof entry.es).toBe("string");
-                expect((entry.es as string).length).toBeGreaterThan(0);
-            });
-        } else {
-            const [ns, key] = mapping;
-            it(`uiStrings.${alias} === uiStrings.${ns}.${key}`, () => {
-                const flatValue = (uiStrings as Record<string, unknown>)[alias];
-                const nsValue = getNamespaceKey(ns, key);
-                expect(flatValue).toBe(nsValue);
-            });
-        }
+        const [ns, key] = mapping;
+        it(`uiStrings.${alias} === uiStrings.${ns}.${key}`, () => {
+            const flatValue = (uiStrings as Record<string, unknown>)[alias];
+            const nsValue = getNamespaceKey(ns, key);
+            expect(flatValue).toBe(nsValue);
+        });
     }
 });
 
@@ -165,26 +140,26 @@ describe("uiStrings flat aliases — presence", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5. Dual-purpose namespaces: sub-keys are still accessible
+// 5. Renamed namespaces: sub-keys are accessible via confirmDialog / creation
 // ---------------------------------------------------------------------------
-describe("uiStrings dual-purpose namespaces — sub-key access", () => {
-    it("uiStrings.confirm.areYouSure is a locale value", () => {
-        expect(typeof uiStrings.confirm.areYouSure.en).toBe("string");
-        expect(typeof uiStrings.confirm.areYouSure.es).toBe("string");
+describe("uiStrings renamed namespaces — sub-key access", () => {
+    it("uiStrings.confirmDialog.areYouSure is a locale value", () => {
+        expect(typeof uiStrings.confirmDialog.areYouSure.en).toBe("string");
+        expect(typeof uiStrings.confirmDialog.areYouSure.es).toBe("string");
     });
 
-    it("uiStrings.confirm.confirm is a locale value", () => {
-        expect(typeof uiStrings.confirm.confirm.en).toBe("string");
-        expect(typeof uiStrings.confirm.confirm.es).toBe("string");
+    it("uiStrings.confirmDialog.confirm is a locale value", () => {
+        expect(typeof uiStrings.confirmDialog.confirm.en).toBe("string");
+        expect(typeof uiStrings.confirmDialog.confirm.es).toBe("string");
     });
 
-    it("uiStrings.create.createNew is a locale value", () => {
-        expect(typeof uiStrings.create.createNew.en).toBe("string");
-        expect(typeof uiStrings.create.createNew.es).toBe("string");
+    it("uiStrings.creation.createNew is a locale value", () => {
+        expect(typeof uiStrings.creation.createNew.en).toBe("string");
+        expect(typeof uiStrings.creation.createNew.es).toBe("string");
     });
 
-    it("uiStrings.create.bulkCreate is a locale value", () => {
-        expect(typeof uiStrings.create.bulkCreate.en).toBe("string");
-        expect(typeof uiStrings.create.bulkCreate.es).toBe("string");
+    it("uiStrings.creation.bulkCreate is a locale value", () => {
+        expect(typeof uiStrings.creation.bulkCreate.en).toBe("string");
+        expect(typeof uiStrings.creation.bulkCreate.es).toBe("string");
     });
 });

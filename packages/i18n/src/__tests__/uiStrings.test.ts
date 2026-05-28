@@ -10,8 +10,8 @@ import { uiStrings } from "../uiStrings";
 const NAMESPACE_KEYS = new Set([
     "common",
     "forms",
-    "confirm",
-    "create",
+    "confirmDialog",
+    "creation",
     "nav",
     "notifications",
     "status",
@@ -43,13 +43,13 @@ describe("uiStrings flat-alias completeness", () => {
     for (const key of flatKeys) {
         describe(`flat key: "${key}"`, () => {
             it("has an English value", () => {
-                const entry = (uiStrings as Record<string, Record<string, string>>)[key];
+                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key];
                 expect(typeof entry.en).toBe("string");
                 expect(entry.en.length).toBeGreaterThan(0);
             });
 
             it("has a Spanish value", () => {
-                const entry = (uiStrings as Record<string, Record<string, string>>)[key];
+                const entry = (uiStrings as unknown as Record<string, Record<string, string>>)[key];
                 expect(typeof entry.es).toBe("string");
                 expect(entry.es.length).toBeGreaterThan(0);
             });
@@ -109,18 +109,18 @@ describe("uiStrings namespace-path access", () => {
         expect(uiStrings.common.save).toBe(uiStrings.save);
     });
 
-    it("uiStrings.confirm.areYouSure resolves to the same value as uiStrings.areYouSure", () => {
-        expect(uiStrings.confirm.areYouSure).toBe(uiStrings.areYouSure);
+    it("uiStrings.confirmDialog.areYouSure resolves to the same value as uiStrings.areYouSure", () => {
+        expect(uiStrings.confirmDialog.areYouSure).toBe(uiStrings.areYouSure);
     });
 
-    it("uiStrings.confirm carries en/es at the top level (dual-purpose namespace)", () => {
+    it("uiStrings.confirm is a pure LocaleValue with en='Confirm' and es='Confirmar'", () => {
         expect(typeof uiStrings.confirm.en).toBe("string");
         expect(uiStrings.confirm.en).toBe("Confirm");
         expect(typeof uiStrings.confirm.es).toBe("string");
         expect(uiStrings.confirm.es).toBe("Confirmar");
     });
 
-    it("uiStrings.create carries en/es at the top level (dual-purpose namespace)", () => {
+    it("uiStrings.create is a pure LocaleValue with en='Create' and es='Crear'", () => {
         expect(typeof uiStrings.create.en).toBe("string");
         expect(uiStrings.create.en).toBe("Create");
         expect(typeof uiStrings.create.es).toBe("string");
