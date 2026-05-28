@@ -28,15 +28,26 @@ async function sendMagicLink(req: Request) {
     // Generate a random token
     const token = crypto.randomBytes(32).toString("hex");
 
+    // Generate a 6-digit OTP code for PWA standalone mode
+    const otpCode = crypto.randomInt(100000, 999999).toString();
+
     // Ensure database connection before creating token
     await connectToDatabase();
 
-    // Store token in database
+    // Delete any existing verification token for this email to prevent
+    // OTP accumulation and ensure verify-otp always finds the latest code.
+    await basicModels["verificationTokens"].deleteMany({
+        identifier: email,
+    });
+
+    // Store token in database with OTP code
     await addItemToDb({
         category: "verificationTokens",
         data: {
             identifier: email,
             token: token,
+            otpCode: otpCode,
+            failedOtpAttempts: 0,
             createdAt: new Date(),
         },
         models: basicModels,
@@ -50,10 +61,11 @@ async function sendMagicLink(req: Request) {
         email
     )}&token=${token}${callbackUrl ? `&callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`;
 
-    // Send email
+    // Send email with magic link and OTP code
     await sendVerificationEmail({
         to: email,
         magicLink: magicLink,
+        otpCode: otpCode,
         appName: process.env.SYSTEM_TENANT_NAME || "Timioo",
     });
 

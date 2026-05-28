@@ -68,18 +68,29 @@ async function sendWorkspaceInviteEmail({
 type VerificationEmailParams = {
     to: string;
     magicLink: string;
+    otpCode?: string;
     appName?: string;
 };
 
 async function sendVerificationEmail({
     to,
     magicLink,
+    otpCode,
     appName = "Timioo",
 }: VerificationEmailParams) {
     const { emailFrom } = getMailConfig();
 
     const transporter = getMailer();
     const from = emailFrom;
+
+    const otpBlock = otpCode
+        ? `
+      <div style="margin:24px 0;padding:20px;background:#f0f4ff;border-radius:10px;text-align:center">
+        <p style="margin:0 0 8px;color:#374151;font-size:14px;font-weight:500">Or enter this code in the app:</p>
+        <p style="margin:0;font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:#1e40af">${escapeHtml(otpCode)}</p>
+      </div>
+      `
+        : "";
 
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
@@ -90,6 +101,7 @@ async function sendVerificationEmail({
           Sign in to ${escapeHtml(appName)}
         </a>
       </p>
+      ${otpBlock}
       <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
       <p style="color:#6b7280;font-size:12px">If the button doesn't work, paste this link in your browser:<br>${magicLink}</p>
       <p style="color:#6b7280;font-size:12px;margin-top:16px">If you didn't request this email, you can safely ignore it.</p>
