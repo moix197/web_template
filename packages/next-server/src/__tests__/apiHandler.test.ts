@@ -1,0 +1,135 @@
+import { describe, it, expect } from "vitest";
+import { NextResponse } from "next/server";
+import { apiHandler } from "../api/handlers/handler";
+import { UserFacingError } from "../api/handlers/UserFacingError";
+
+function makeRequest(method = "POST", url = "https://example.com/api/test"): Request {
+    return new Request(url, { method });
+}
+
+describe("apiHandler — plain object return", () => {
+    it("wraps a plain-object result in { err: false, ...result }", async () => {
+        const handler = apiHandler({
+            POST: async () => ({ message: "created", id: "abc123" }),
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body).toEqual({ err: false, message: "created", id: "abc123" });
+    });
+
+    it("wraps an empty-object result in { err: false }", async () => {
+        const handler = apiHandler({
+            POST: async () => ({}),
+        });
+
+        const res = await handler(makeRequest("POST"));
+        const body = await res.json();
+        expect(body).toEqual({ err: false });
+    });
+});
+
+describe("apiHandler — Response pass-through", () => {
+    it("returns a raw Response unchanged (status, headers, body all preserved)", async () => {
+        const customBody = JSON.stringify({ status: "accepted" });
+        const customResponse = new Response(customBody, {
+            status: 200,
+            headers: {
+                "Content-Type": "application/json",
+                "X-Custom-Header": "custom-value",
+            },
+        });
+
+        const handler = apiHandler({
+            GET: async () => customResponse,
+        });
+
+        const res = await handler(makeRequest("GET"));
+
+        expect(res).toBe(customResponse); // exact same object — not re-wrapped
+        expect(res.status).toBe(200);
+        expect(res.headers.get("X-Custom-Header")).toBe("custom-value");
+        const body = await res.json();
+        expect(body).toEqual({ status: "accepted" });
+    });
+
+    it("preserves Set-Cookie header when handler returns a NextResponse", async () => {
+        const cookieValue =
+            "authjs.session-token=jwt-payload; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000";
+
+        const handler = apiHandler({
+            POST: async () => {
+                const res = NextResponse.json({ ok: true });
+                res.headers.set("Set-Cookie", cookieValue);
+                return res;
+            },
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        // NextResponse extends Response — the instanceof check must pass it through
+        expect(res instanceof Response).toBe(true);
+        expect(res.headers.get("Set-Cookie")).toBe(cookieValue);
+        const body = await res.json();
+        // Body must NOT be re-wrapped in the { err: false } envelope
+        expect(body).toEqual({ ok: true });
+    });
+
+    it("returns a NextResponse with custom status code unchanged", async () => {
+        const handler = apiHandler({
+            POST: async () => NextResponse.json({ message: "not found" }, { status: 404 }),
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(404);
+        const body = await res.json();
+        expect(body).toEqual({ message: "not found" });
+    });
+});
+
+describe("apiHandler — error envelope (regression)", () => {
+    it("produces { err: true, message } envelope when the handler throws a plain Error", async () => {
+        const handler = apiHandler({
+            POST: async () => {
+                throw new Error("something went wrong");
+            },
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body).toEqual(
+            expect.objectContaining({ err: true, message: expect.any(String) })
+        );
+    });
+
+    it("uses the UserFacingError message and statusCode for the error envelope", async () => {
+        const handler = apiHandler({
+            POST: async () => {
+                throw new UserFacingError("Email is required", 400);
+            },
+        });
+
+        const res = await handler(makeRequest("POST"));
+
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body).toEqual({ err: true, message: "Email is required" });
+    });
+
+    it("returns 405 for an unsupported method", async () => {
+        const handler = apiHandler({
+            POST: async () => ({ ok: true }),
+        });
+
+        const res = await handler(makeRequest("DELETE"));
+
+        expect(res.status).toBe(405);
+        const body = await res.json();
+        expect(body).toEqual({ err: true, message: "Method Not Allowed" });
+    });
+});
