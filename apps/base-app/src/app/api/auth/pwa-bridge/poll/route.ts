@@ -69,15 +69,18 @@ async function handlePoll(req: Request) {
         );
     }
 
-    // Session is accepted — emit cookie (for google only) and consume the doc
-    if (doc.status === STATUS_ACCEPTED && doc.sessionToken) {
+    // Session is accepted — emit cookie (for google only) and consume the doc.
+    // Guard on status only: Gmail sessions have an empty sessionToken ("") which
+    // is falsy, so gating on `&& doc.sessionToken` would skip revocation entirely.
+    if (doc.status === STATUS_ACCEPTED) {
         const headers: Record<string, string> = { "Cache-Control": "no-store" };
 
         const response = NextResponse.json({ status: doc.status }, { headers });
 
-        // Only set the session cookie for Google OAuth (login flow).
-        // Gmail connect is not a login — it only signals completion.
-        if (doc.provider === "google") {
+        // Only set the session cookie for Google OAuth (login flow) AND only when
+        // a real sessionToken was stored. Gmail connect is not a login — it only
+        // signals completion via status; no cookie is needed.
+        if (doc.provider === "google" && doc.sessionToken) {
             const cookieName = getSessionCookieName();
             const isSecure = cookieName.startsWith("__Secure-");
 
