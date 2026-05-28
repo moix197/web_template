@@ -1,8 +1,8 @@
 const payments = {
     data: {
         name: "payments",
-        singularName: "Payment",
-        pluralName: "Payments",
+        singularName: { en: "Payment", es: "Pago" },
+        pluralName: { en: "Payments", es: "Pagos" },
         hideFromNav: true,
     },
     itemsTable: {
@@ -25,70 +25,70 @@ const payments = {
                         values: ["transactionId", "amount", "status"],
                     },
                     /*newItem: {
-						amount: "0",
-						paymentMethod: null,
-						status: "pending",
-						transactionId: "0f",
-					},*/
+							amount: "0",
+							paymentMethod: null,
+							status: "pending",
+							transactionId: "0f",
+						},*/
                 },
             ],
 
             /*arrayList: [
-				{
-					name: "transactions",
-					sectionTitle: "Transactions",
-					itemsTable: {
-						values: ["transactionId", "amount", "paymentMethod"],
-						indexValueName: "transaction",
+					{
+						name: "transactions",
+						sectionTitle: "Transactions",
+						itemsTable: {
+							values: ["transactionId", "amount", "paymentMethod"],
+							indexValueName: "transaction",
+						},
+						newItem: {
+							title: "My Title",
+							type: "page",
+							content: "New Page content",
+						},
 					},
-					newItem: {
-						title: "My Title",
-						type: "page",
-						content: "New Page content",
-					},
-				},
-			],*/
+				],*/
 
             values: [
                 {
                     name: "totalAmount",
-                    label: "total Amount",
-                    placeholder: "Enter the final Amount",
+                    label: { en: "total Amount", es: "Monto total" },
+                    placeholder: { en: "Enter the final Amount", es: "Introduce el monto final" },
                     type: "text",
                     validation: "price",
                 },
                 {
                     name: "parts",
-                    label: "Divide the payment in parts",
-                    placeholder: "Enter the number of parts here",
+                    label: { en: "Divide the payment in parts", es: "Divide el pago en partes" },
+                    placeholder: { en: "Enter the number of parts here", es: "Introduce el numero de partes aqui" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "status",
-                    label: "Select the status",
+                    label: { en: "Select the status", es: "Selecciona el estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "pending", name: "Pending" },
-                        { value: "paid", name: "Paid" },
-                        { value: "unpaid", name: "Unpaid" },
-                        { value: "failed", name: "Failed" },
-                        { value: "void", name: "Void" },
-                        { value: "refunded", name: "Refunded" },
+                        { value: "pending", name: { en: "Pending", es: "Pendiente" } },
+                        { value: "paid", name: { en: "Paid", es: "Pagado" } },
+                        { value: "unpaid", name: { en: "Unpaid", es: "Sin pagar" } },
+                        { value: "failed", name: { en: "Failed", es: "Fallido" } },
+                        { value: "void", name: { en: "Void", es: "Anulado" } },
+                        { value: "refunded", name: { en: "Refunded", es: "Reembolsado" } },
                     ],
                 },
                 {
                     name: "discount",
-                    label: "Discount",
-                    placeholder: "Enter your discount percentage here",
+                    label: { en: "Discount", es: "Descuento" },
+                    placeholder: { en: "Enter your discount percentage here", es: "Introduce tu porcentaje de descuento aqui" },
                     type: "number",
                     validation: "price",
                 },
                 {
                     name: "notes",
-                    label: "Payment notes",
-                    placeholder: "Enter your payment notes here",
+                    label: { en: "Payment notes", es: "Notas del pago" },
+                    placeholder: { en: "Enter your payment notes here", es: "Introduce las notas del pago aqui" },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },

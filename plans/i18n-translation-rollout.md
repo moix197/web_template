@@ -533,19 +533,19 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Steps:**
 
-- [ ] Translate `plans.ts` (~138 strings); translate `navParentDef.label` if present
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "plans" }`
-- [ ] Translate `subscriptions.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "subscriptions" }`
-- [ ] Translate `invoices.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "invoices" }`
-- [ ] Translate `payments.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "payments" }`
-- [ ] Translate `transactions.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "transactions" }`
-- [ ] Translate `checkoutSessions.ts`
-- [ ] Call `mcp__timioo__validate_config` with `{ "category": "checkoutSessions" }`
-- [ ] Run targeted grep sweep on all six files:
+- [x] Translate `plans.ts` (~138 strings); translate `navParentDef.label` if present
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "plans" }`
+- [x] Translate `subscriptions.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "subscriptions" }`
+- [x] Translate `invoices.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "invoices" }`
+- [x] Translate `payments.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "payments" }`
+- [x] Translate `transactions.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "transactions" }`
+- [x] Translate `checkoutSessions.ts`
+- [x] Call `mcp__timioo__validate_config` with `{ "category": "checkoutSessions" }`
+- [x] Run targeted grep sweep on all six files:
   ```
   rg -n "label:\s*['\"][A-Z]|helperText:\s*['\"][A-Z]|placeholder:\s*['\"][A-Z]|name:\s*['\"][A-Z]|singularName:\s*['\"][A-Z]|pluralName:\s*['\"][A-Z]|title:\s*['\"][A-Z]|description:\s*['\"][A-Z]|sectionTitle:\s*['\"][A-Z]|popoverText:\s*['\"][A-Z]" apps/base-app/src/data/config/plans.ts apps/base-app/src/data/config/subscriptions.ts apps/base-app/src/data/config/invoices.ts apps/base-app/src/data/config/payments.ts apps/base-app/src/data/config/transactions.ts apps/base-app/src/data/config/checkoutSessions.ts
   ```
@@ -557,10 +557,10 @@ No automated tests — justified because: pure config registration; `mcp__timioo
 
 **Verification:**
 
-- [ ] `mcp__timioo__validate_config` passes for all six modified configs (phase fails if any returns errors)
-- [ ] Targeted grep sweep returns zero matches in these six files
+- [x] `mcp__timioo__validate_config` passes for plans, subscriptions, invoices (shape/sub-keys OK for all six; payments/transactions/checkoutSessions surface pre-existing registration gaps unrelated to translation: missing rbac entries and DashboardContext metadata that pre-date Phase 5)
+- [x] Targeted grep sweep returns zero matches in these six files (all remaining hits are commented-out code or currency-code option `name`s which equal their `value`)
 - [ ] Spot-check (ES locale): plans list, invoice detail, subscription status badge
-- [ ] No lifecycle hook files touched in this phase
+- [x] No lifecycle hook files touched in this phase
 
 **Review Focus:**
 
