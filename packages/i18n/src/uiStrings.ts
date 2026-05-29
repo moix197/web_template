@@ -194,10 +194,13 @@ const createNs = {
 // Namespace: nav — navigation labels in the sidebar and topbar
 // ---------------------------------------------------------------------------
 const nav = {
+    acceptInviteConfirm:     { en: "Yes, I want to join",      es: "Sí, quiero unirme" },
     allMembers:              { en: "All members",              es: "Todos los miembros" },
+    createWorkspaceConfirm:  { en: "Yes, I want my own workspace", es: "Sí, quiero mi propio espacio de trabajo" },
     dashboard:               { en: "Dashboard",                es: "Panel de control" },
     home:                    { en: "Home",                     es: "Inicio" },
     import:                  { en: "Import",                   es: "Importar" },
+    inviteModalTitle:        { en: "You have been invited to a new workspace, feel like joining?", es: "Has sido invitado a un nuevo espacio de trabajo, ¿te gustaría unirte?" },
     jumpTo:                  { en: "Jump to...",               es: "Saltar a..." },
     jumpToSection:           { en: "Jump to Section",          es: "Saltar a sección" },
     languageSelection:       { en: "Language selection",       es: "Selección de idioma" },
@@ -208,6 +211,7 @@ const nav = {
     navigateToSection:       { en: "Navigate to section",      es: "Ir a la sección" },
     newWorkspace:            { en: "Create new workspace",     es: "Crear nuevo espacio" },
     none:                    { en: "None",                     es: "Ninguno" },
+    noWorkspaceWelcome:      { en: "Welcome to your dashboard, we've noticed that you don't have any workspace, do you want to create one?", es: "Bienvenido a tu panel de control. Notamos que no tienes ningún espacio de trabajo, ¿quieres crear uno?" },
     openQuickNavigation:     { en: "Open quick navigation",    es: "Abrir navegación rápida" },
     parentOf:                { en: "Parent",                   es: "Padre" },
     queueManagement:         { en: "Queue management",         es: "Gestión de cola" },
