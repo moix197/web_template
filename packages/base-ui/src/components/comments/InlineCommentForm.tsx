@@ -73,7 +73,7 @@ export function InlineCommentForm({
         if (!textContent) {
             showNotification({
                 err: true,
-                message: "Comment cannot be empty",
+                message: uiStrings.comments.commentCannotBeEmpty[locale],
             });
             return;
         }
@@ -124,7 +124,7 @@ export function InlineCommentForm({
                 <Avatar
                     name={currentUserTenant?.display?.name}
                     img={currentUserTenant?.display?.image}
-                    alt={currentUserTenant?.display?.name || "User"}
+                    alt={currentUserTenant?.display?.name || uiStrings.common.user[locale]}
                 />
                 <span className="w-full p-3 text-sm bg-fourth border rounded-lg border-third-darker text-gray-500 dark:text-gray-400">
                     {uiStrings.comments.writeAComment[locale]}
@@ -139,7 +139,7 @@ export function InlineCommentForm({
             <Avatar
                 name={currentUserTenant?.display?.name}
                 img={currentUserTenant?.display?.image}
-                alt={currentUserTenant?.display?.name || "User"}
+                alt={currentUserTenant?.display?.name || uiStrings.common.user[locale]}
             />
 
             <div className="flex-1 space-y-3">
