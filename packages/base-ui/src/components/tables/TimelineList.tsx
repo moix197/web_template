@@ -11,6 +11,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { isActiveStatus } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type TableValue = {
   key: string;
@@ -146,6 +147,7 @@ const TimelineList = ({
 }: TimelineProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
+  const { locale } = useLocale();
 
   const statusField = useMemo(() => {
     if (!valuesToUse) return null;
@@ -374,7 +376,7 @@ const TimelineList = ({
                       >
                         {renderCellValue(primaryField, item)}
                         {isPending && (
-                          <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                          <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                         )}
                       </span>
                     )}

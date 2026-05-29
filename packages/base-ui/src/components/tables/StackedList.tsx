@@ -9,6 +9,7 @@ import { Spinner } from "../ui/spinner";
 import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type TableValue = {
   key: string;
@@ -104,6 +105,7 @@ const StackedList = ({
 }: TableProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
+  const { locale } = useLocale();
 
   // Detect the status/badge field for row border coloring
   const statusField = useMemo(() => {
@@ -249,7 +251,7 @@ const StackedList = ({
                       {renderCellValue(primaryField, item)}
                     </span>
                     {isPending && (
-                      <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                      <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                     )}
                   </div>
                 )}
