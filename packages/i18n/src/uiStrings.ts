@@ -324,6 +324,21 @@ const auth = {
     welcomeBackTo:               { en: "Welcome back to",                               es: "Bienvenido de vuelta a" },
     weSentCodeTo:                { en: "We sent a verification code to",                es: "Enviamos un código de verificación a" },
     weSentMagicLinkTo:           { en: "We sent a magic link to",                       es: "Enviamos un enlace mágico a" },
+
+    // --- Phase 4: pwa-bridge-done page + verify Suspense fallback ---
+
+    /** Heading shown on pwa-bridge-done when the OAuth callback returned an error */
+    pwaBridgeDoneErrorHeading:   { en: "Something went wrong",                          es: "Algo salió mal" },
+    /** Subtext shown on pwa-bridge-done when the OAuth callback returned an error */
+    pwaBridgeDoneErrorSubtext:   { en: "Something went wrong. Please return to the app and try again.", es: "Algo salió mal. Por favor vuelve a la aplicación e inténtalo de nuevo." },
+    /** Heading shown on pwa-bridge-done after a successful Gmail connect */
+    pwaBridgeDoneGmailHeading:   { en: "Gmail connected!",                              es: "¡Gmail conectado!" },
+    /** Shared subtext on pwa-bridge-done for all success variants */
+    pwaBridgeDoneSubtext:        { en: "You can close this tab and return to the app.", es: "Puedes cerrar esta pestaña y volver a la aplicación." },
+    /** Heading shown on pwa-bridge-done after a successful Google sign-in */
+    pwaBridgeDoneHeading:        { en: "You are signed in!",                            es: "¡Ya iniciaste sesión!" },
+    /** Suspense fallback loading text rendered by the /auth/verify Server Component */
+    suspenseFallback:            { en: "Loading...",                                    es: "Cargando..." },
 };
 
 // ---------------------------------------------------------------------------

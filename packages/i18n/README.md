@@ -229,7 +229,7 @@ uiStrings.common.save[locale]
 | `nav` | ~28 | Sidebar, topbar, and dashboard page chrome. Phase 9.5 added workspace/invite modal text, member filter labels, timeline aria, theme/language tooltips, etc. |
 | `notifications` | ~14 | Notification dropdown chrome + Phase 9.5 type-badge labels (`typeInfo`/`Success`/`Warning`/`Error`) + `deleteNotificationLabel` (interpolates `{{title}}`) |
 | `status` | 4 | UI status filter label strings (not enum values) |
-| `auth` | ~39 | Login / logout / magic-link strings. Phase 9.5 added the verify/pwa-bridge/OtpInput flow vocabulary (~25 keys, incl. `digitNOfM` with `{{n}}` and `{{m}}` tokens). |
+| `auth` | ~45 | Login / logout / magic-link strings. Phase 9.5 added the verify/pwa-bridge/OtpInput flow vocabulary (~25 keys, incl. `digitNOfM` with `{{n}}` and `{{m}}` tokens). Phase 4 added six pwa-bridge-done page + Suspense fallback keys: `pwaBridgeDoneErrorHeading`, `pwaBridgeDoneErrorSubtext`, `pwaBridgeDoneGmailHeading`, `pwaBridgeDoneSubtext`, `pwaBridgeDoneHeading`, `suspenseFallback`. |
 | `preferences` | 7 | User preferences panel strings |
 | `pwa` | 6 | PWA install banner strings |
 | `import` | 14 | Data import page strings (includes interpolation-token keys) |

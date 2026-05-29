@@ -117,8 +117,9 @@ function VerifyEmailContent() {
 }
 
 export default function VerifyEmailPage() {
+    const { locale } = useLocale();
     return (
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div>Loading...</div></div>}>
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div>{uiStrings.auth.suspenseFallback[locale]}</div></div>}>
             <VerifyEmailContent />
         </Suspense>
     );
