@@ -164,15 +164,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): migrate auth-family UserFacingError sites to translation keys (verify-otp, send-magic-link, pwa-bridge, acceptinvite)`
+- [x] Changes committed: `feat(i18n): migrate auth-family UserFacingError sites to translation keys (verify-otp, send-magic-link, pwa-bridge, acceptinvite)`
 - [ ] Phase marked complete
 
 ---
@@ -210,7 +210,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Identify key collisions with keys already added in Phases 1 and 2; reuse existing keys where semantically equivalent
 - [ ] Add all net-new keys to `uiStrings.ts` `errors` namespace with `en` and `es` leaves
 - [ ] Migrate all remaining call sites to object-variant: `new UserFacingError({ key: "errors.<key>", statusCode: <n> })`
-- [ ] Verify no remaining legacy string call sites: run `grep -r "new UserFacingError(\"" apps/base-app/src/app/api/` and confirm zero matches (all call sites now use the object variant)
+- [ ] **Migrate `apps/base-app/src/lib/verifyOtp.ts`** — deferred from Phase 2. This file returns `VerifyOtpResult` objects with 6 dynamic English `.message` strings (token expired, too many attempts, incorrect code, no token found, user creation failed, etc.) consumed by `verify-otp/route.ts:105` (`throw new UserFacingError(result.message, result.status)`). Migration approach: change `VerifyOtpResult` failure shape from `{ ok: false, message: string, status: number }` to `{ ok: false, key: string, args?: Record<string, unknown>, statusCode: number }`, add the 6 keys (e.g., `errors.otpTokenExpired`, `errors.otpTooManyAttempts`, `errors.otpIncorrectCode`, `errors.otpNoToken`, `errors.userCreationFailed`) to `uiStrings.ts`, then update `verify-otp/route.ts:105` to `throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode })`
+- [ ] Verify no remaining legacy string call sites: run `grep -r "new UserFacingError(\"" apps/base-app/src/app/api/ apps/base-app/src/lib/` and confirm zero matches (all call sites now use the object variant)
 - [ ] Write unit tests (see Tests section)
 - [ ] Update `packages/i18n/README.md` — append new `errors` keys to the namespace table
 
