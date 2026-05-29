@@ -15,7 +15,7 @@ import { useDashboardData } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface FilterPreset {
     _id: string;
@@ -91,7 +91,7 @@ function PresetManager({
         if (!presetName.trim()) {
             showNotification({
                 err: true,
-                message: "Please enter a preset name",
+                message: uiStrings.filters.enterPresetName[locale],
             });
             return;
         }
@@ -124,7 +124,7 @@ function PresetManager({
             console.error("Error saving preset:", error);
             showNotification({
                 err: true,
-                message: "Failed to save preset",
+                message: uiStrings.filters.failedToSavePreset[locale],
             });
         } finally {
             setIsSaving(false);
@@ -135,7 +135,7 @@ function PresetManager({
         if (!editingPreset || !presetName.trim()) {
             showNotification({
                 err: true,
-                message: "Please enter a preset name",
+                message: uiStrings.filters.enterPresetName[locale],
             });
             return;
         }
@@ -198,7 +198,7 @@ function PresetManager({
             console.error("Error deleting preset:", error);
             showNotification({
                 err: true,
-                message: "Failed to delete preset",
+                message: uiStrings.filters.failedToDeletePreset[locale],
             });
         }
     };
@@ -321,8 +321,7 @@ function PresetManager({
                             )}
                             {currentSort.field && (
                                 <p className="mt-2">
-                                    Sort: {currentSort.field} (
-                                    {currentSort.order})
+                                    {interpolate(uiStrings.filters.sortBy[locale], { field: currentSort.field, order: currentSort.order })}
                                 </p>
                             )}
                         </div>
