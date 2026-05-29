@@ -6,9 +6,11 @@ import { useNotificationActions } from "@moix197/notifications";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
 import { useRouter } from "next/navigation";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 function NewTenantPage() {
     const category = "tenants";
+    const { locale } = useLocale();
     const { showNotification } = useNotificationActions();
     const { getAllItems, config } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
@@ -37,7 +39,7 @@ function NewTenantPage() {
                 <main className="flex-1  p-6 ">
                     <BasicForm
                         formValues={config[category]?.forms["create"]?.values}
-                        title={`Create New ${config[category]?.data?.singularName}`}
+                        title={interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                         btnText={"Create"}
                         operationType="create"
                         config={config}

@@ -1,5 +1,6 @@
 "use client";
 import { postCall, getCall } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useNotificationActions } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
@@ -49,8 +50,9 @@ function AcceptInviteContent() {
 }
 
 function AcceptInvitePage() {
+    const { locale } = useLocale();
     return (
-        <Suspense fallback={<div>Loading...</div>}>
+        <Suspense fallback={<div>{uiStrings.common.loading[locale]}</div>}>
             <AcceptInviteContent />
         </Suspense>
     );

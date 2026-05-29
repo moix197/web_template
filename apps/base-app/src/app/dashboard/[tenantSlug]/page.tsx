@@ -11,6 +11,7 @@ import {
     CategoryPageHeader,
 } from "@moix197/base-ui";
 import { BsBarChartFill } from "@react-icons/all-files/bs/BsBarChartFill";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 export default function Dashboard({
     params,
@@ -18,6 +19,7 @@ export default function Dashboard({
     params: Promise<{ tenantSlug: string }>;
 }) {
     const { tenantSlug } = use(params);
+    const { locale } = useLocale();
 
     const { activeTenant } = useTenantData();
     const { activeUserTenant } = useContext(DashboardDataContext);
@@ -53,9 +55,9 @@ export default function Dashboard({
     if (widgets.length === 0) {
         return (
             <div className="p-6">
-                <TitleLg>Welcome to the Dashboard</TitleLg>
+                <TitleLg>{uiStrings.nav.welcomeToDashboard[locale]}</TitleLg>
                 <p className="mt-4 text-gray-600 dark:text-gray-400">
-                    Select an option from the sidebar to get started.
+                    {uiStrings.nav.selectOptionFromSidebar[locale]}
                 </p>
             </div>
         );
@@ -65,7 +67,7 @@ export default function Dashboard({
         <div>
             <CategoryPageHeader
                 icon={BsBarChartFill}
-                title="Dashboard"
+                title={uiStrings.nav.dashboard[locale]}
             ></CategoryPageHeader>
 
             <DashboardWidgets

@@ -28,15 +28,9 @@ import {
     shouldShowPagerControls,
 } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 type DateFilter = "all" | "upcoming" | "past";
-
-const dateFilterLabel: Record<DateFilter, string> = {
-    all: "All",
-    upcoming: "Upcoming",
-    past: "Past",
-};
 
 function CreateActionButton({
     createAction,
@@ -110,6 +104,12 @@ const CategoryPage = () => {
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const { locale } = useLocale();
+
+    const dateFilterLabel: Record<DateFilter, string> = {
+        all: uiStrings.common.allItems[locale],
+        upcoming: uiStrings.common.upcoming[locale],
+        past: uiStrings.common.past[locale],
+    };
 
     // Extract userTenantId early so it's available for localStorage keys
     const userTenantId = activeUserTenant?._id;
@@ -518,7 +518,7 @@ const CategoryPage = () => {
         }
     }, [pageSize, displayData, currentOffset, url.set]);
 
-    if (!config || !categoryConfig) return <div>There&apos;s nothing here</div>;
+    if (!config || !categoryConfig) return <div>{uiStrings.common.nothingHere[locale]}</div>;
 
     const Icon = config[category]?.data?.icon;
 
@@ -549,8 +549,7 @@ const CategoryPage = () => {
                                         <SolidButton className="w-full md:w-auto">
                                             <span className="flex justify-center items-center">
                                                 <span className="mr-2">
-                                                    New{" "}
-                                                    {config[category]?.data?.singularName}
+                                                    {interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                                                 </span>
                                                 <FaPlus className="w-4 h-4" />
                                             </span>
@@ -651,8 +650,8 @@ const CategoryPage = () => {
                                                 )
                                             }
                                             name="memberId"
-                                            label="Member"
-                                            placeholder="All Members"
+                                            label={uiStrings.nav.memberFilter[locale]}
+                                            placeholder={uiStrings.nav.allMembers[locale]}
                                             options={teamMembers}
                                             keyToUseAsValue="_id"
                                             keyToDisplay="display.name"
@@ -680,8 +679,8 @@ const CategoryPage = () => {
                                                         <FaUsers className="h-4 w-4 mr-2" />
                                                     )}
                                                     {currentView === "assigned"
-                                                        ? "Mine"
-                                                        : "All"}
+                                                        ? uiStrings.common.mine[locale]
+                                                        : uiStrings.common.allItems[locale]}
                                                 </span>
                                             </SolidButton>
                                         </DropdownMenuTrigger>
@@ -823,7 +822,7 @@ const CategoryPage = () => {
                                 )
                             }
                         >
-                            Previous
+                            {uiStrings.common.previous[locale]}
                         </SolidButton>
                         <SolidButton
                             className="w-auto"
@@ -838,7 +837,7 @@ const CategoryPage = () => {
                                 )
                             }
                         >
-                            Next
+                            {uiStrings.common.next[locale]}
                         </SolidButton>
                     </div>
                 ) : null}
