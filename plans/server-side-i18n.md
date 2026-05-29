@@ -107,15 +107,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md`, `packages/next-server/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md`, `packages/next-server/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): server-side ALS locale threading, errors namespace, UserFacingError key variant — PoC migration of delete route`
+- [x] Changes committed: `feat(i18n): server-side ALS locale threading, errors namespace, UserFacingError key variant — PoC migration of delete route`
 - [ ] Phase marked complete
 
 ---
