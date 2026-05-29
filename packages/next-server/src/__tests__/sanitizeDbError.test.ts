@@ -41,7 +41,7 @@ describe("sanitizeDbError — UserFacingError key variant", () => {
     });
 });
 
-describe("sanitizeDbError — Phase 2 representative round-trip (errors.invalidOrExpiredOtp → errors.invitationExpired)", () => {
+describe("sanitizeDbError — Phase 2 representative round-trip (errors.invitationExpired)", () => {
     it("round-trip: errors.invitationExpired → ES message matches uiStrings exactly", () => {
         const err = new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });
         const result = sanitizeDbError(err, "es");
