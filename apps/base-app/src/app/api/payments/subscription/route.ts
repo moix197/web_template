@@ -8,7 +8,6 @@ import {
     deleteItemFromDb,
 } from "@moix197/db/server";
 import {
-    PayPalProvider,
     providerRegistry,
     calculateProratedCharge,
     calculatePeriodEnd,
@@ -39,12 +38,15 @@ interface SubscriptionResponse {
  *
  * Resolves the provider from the merchant account and drives the normalized
  * `PaymentProvider` contract (`createSubscriptionPlan` + `createSubscription`).
- * The downgrade path is fully provider-agnostic (it never calls a provider
- * API — it just schedules a future subscription).
  *
- * NOTE: PayPal proration (the two-billing-cycle upgrade path) still uses
- * PayPal-specific helpers (`createDynamicBillingPlan`) until Phase 6
- * generalizes proration onto the `PaymentProvider` interface.
+ * UPGRADE (Phase 6): proration is calculated ONCE via `calculateProratedCharge`
+ * and passed to `provider.createSubscription(params, proration)` for ALL providers.
+ * Each provider's `createSubscription` is responsible for creating its two-cycle
+ * plan (PayPal: dynamic billing plan; MercadoPago: dynamic PreApprovalPlan with
+ * free_trial cycle). No provider branching remains in this route for proration.
+ *
+ * DOWNGRADE: fully provider-agnostic — sets `cancelAt` on the current subscription
+ * and creates a `scheduled` subscription. No provider API is called.
  */
 async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const ctx = getRequestContext();
@@ -340,7 +342,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.
     let approvalUrl: string;
-    let subscriptionData: { subscriptionId: string; approvalUrl: string };
+    let subscriptionData: { subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string };
 
     try {
         const provider = providerRegistry.resolve(providerName)({
@@ -365,15 +367,18 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 req.headers.get("x-forwarded-proto") || "http"
             }://${req.headers.get("host")}`;
 
-        let proration: any = null;
+        // SCENARIO 2: Upgrade — compute proration ONCE, then pass to provider.
+        // The provider's createSubscription is responsible for creating its two-cycle
+        // plan (PayPal: dynamic billing plan; MercadoPago: dynamic PreApprovalPlan).
+        // No provider branching here — this call is uniform for all providers.
+        let proration: ReturnType<typeof calculateProratedCharge> | null = null;
 
-        // SCENARIO 2: Upgrade — prorated two-billing-cycle plan.
-        // PayPal-specific until Phase 6 generalizes proration onto the interface.
         if (
             isUpgrade &&
             currentSubscription &&
             currentSubscription.currentPeriodEnd
         ) {
+            // Single shared proration calculation — same formula for ALL providers.
             proration = calculateProratedCharge({
                 oldPlanPrice: currentSubscription.price,
                 newPlanPrice: plan.price,
@@ -383,65 +388,20 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 currentPeriodEnd: currentSubscription.currentPeriodEnd,
             });
 
-            if (providerName === "paypal") {
-                const paypalProvider = provider as unknown as PayPalProvider;
+            // SCENARIO 2: Upgrade — prorated two-cycle subscription via provider interface.
+            // provider.createSubscription handles the two-cycle plan creation internally.
+            subscriptionData = await provider.createSubscription({
+                billingPlanId,
+                productId,
+                tenantId: systemTenantId,
+                subscriptionId: subscription._id.toString(),
+                successUrl: `${baseUrl}/payments/success`,
+                cancelUrl: `${baseUrl}/payments/cancel`,
+                plan,
+                proration,
+            });
 
-                const dynamicPlanId =
-                    await paypalProvider.createDynamicBillingPlan({
-                        productId: productId!,
-                        name: `${plan.name} (Prorated)`,
-                        description: `Prorated upgrade to ${plan.name}`,
-                        billingCycles: [
-                            {
-                                sequence: 1,
-                                tenure_type: "TRIAL",
-                                total_cycles: 1,
-                                frequency: {
-                                    interval_unit: "DAY",
-                                    interval_count: proration.daysRemaining,
-                                },
-                                pricing_scheme: {
-                                    fixed_price: {
-                                        value: proration.proratedAmount.toFixed(
-                                            2,
-                                        ),
-                                        currency_code: (
-                                            plan.currency || "USD"
-                                        ).toUpperCase(),
-                                    },
-                                },
-                            },
-                            {
-                                sequence: 2,
-                                tenure_type: "REGULAR",
-                                total_cycles: 0,
-                                pricing_scheme: {
-                                    fixed_price: {
-                                        value: plan.price.toFixed(2),
-                                        currency_code: (
-                                            plan.currency || "USD"
-                                        ).toUpperCase(),
-                                    },
-                                },
-                            },
-                        ],
-                    });
-
-                subscriptionData = await paypalProvider.createSubscription({
-                    billingPlanId: dynamicPlanId,
-                    tenantId: systemTenantId,
-                    subscriptionId: subscription._id.toString(),
-                    successUrl: `${baseUrl}/payments/success`,
-                    cancelUrl: `${baseUrl}/payments/cancel`,
-                });
-            } else {
-                // Other providers: proration generalized in Phase 6.
-                throw new Error(
-                    `Prorated upgrades not yet supported for provider: ${providerName}`,
-                );
-            }
-
-            // Persist proration details for reference
+            // Persist proration details to subscription.meta for reference
             await updateItemFromDb({
                 category: "subscriptions",
                 id: subscription._id.toString(),
@@ -455,9 +415,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 models: basicModels,
             });
         } else {
-            // SCENARIO 1: New subscription — standard flow
+            // SCENARIO 1: New subscription — standard flow (no proration)
             subscriptionData = await provider.createSubscription({
-                billingPlanId: billingPlanId,
+                billingPlanId,
                 tenantId: systemTenantId,
                 subscriptionId: subscription._id.toString(),
                 successUrl: `${baseUrl}/payments/success`,
@@ -523,6 +483,15 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const responseData: any = {
         subscriptionId: subscriptionData.subscriptionId, // Provider subscription ID
         approvalUrl: approvalUrl,
+        // prorationChargeUrl is set for MercadoPago upgrades only (Option B).
+        // The frontend must redirect the customer to prorationChargeUrl FIRST
+        // (immediate prorated charge via Checkout Pro), then to approvalUrl
+        // (recurring PreApproval authorisation).
+        // undefined for PayPal (proration handled natively in one approval flow)
+        // and for new subscriptions or downgrades.
+        ...(subscriptionData.prorationChargeUrl !== undefined
+            ? { prorationChargeUrl: subscriptionData.prorationChargeUrl }
+            : {}),
     };
 
     if (isUpgrade && currentSubscription && subscription.meta?.proratedAmount) {

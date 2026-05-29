@@ -32,6 +32,7 @@ import type {
     CreateCheckoutSessionParams,
     CheckoutSessionResponse,
 } from "./types";
+import type { ProratedChargeResult } from "./helpers/proration";
 
 /**
  * Result of capturing an authorized one-time payment.
@@ -102,18 +103,32 @@ export interface ParseWebhookEventDeps {
 /**
  * Parameters for creating a per-subscriber subscription.
  *
- * `proration` is optional and only populated on upgrades (added in a later
- * phase); providers that support it create a two-cycle plan, others ignore it.
+ * `proration` is populated on upgrades (Phase 6+). When present, the provider
+ * creates a two-billing-cycle plan: trial cycle = prorated amount for remaining
+ * days, then the regular plan price.
+ *
+ * Providers that do not implement proration must still accept the parameter
+ * (optional) so the route can call `provider.createSubscription(params, proration)`
+ * uniformly for all providers.
  */
 export interface CreateSubscriptionParams {
     billingPlanId: string;
+    /** The provider-side product id — required by PayPal for dynamic billing plans. */
+    productId?: string;
     tenantId: string;
     /** Our MongoDB subscription `_id`, embedded into the provider external reference. */
     subscriptionId: string;
     successUrl: string;
     cancelUrl: string;
     payerEmail?: string;
+    /** Plan metadata needed by providers that create dynamic plans for proration. */
+    plan?: any;
+    /** Proration details — when present, provider creates a two-cycle prorated plan. */
+    proration?: ProratedChargeResult;
 }
+
+// Re-export ProratedChargeResult so callers can import it from the interface module.
+export type { ProratedChargeResult };
 
 /**
  * Canonical, provider-agnostic webhook event.
@@ -191,10 +206,22 @@ export interface PaymentProvider {
         deps: CreateSubscriptionPlanDeps
     ): Promise<{ billingPlanId: string; productId?: string }>;
 
-    /** Create a per-subscriber subscription and return its approval URL. */
+    /**
+     * Create a per-subscriber subscription and return its approval URL.
+     *
+     * For MercadoPago upgrades (proration present), BOTH fields are populated:
+     *   - `approvalUrl`         — the PreApproval `init_point` for the recurring subscription.
+     *   - `prorationChargeUrl`  — the one-off Checkout Pro `init_point` for the prorated
+     *                             difference (charged immediately, before the recurring cycle
+     *                             begins). The frontend sequences these two redirects.
+     *
+     * For all other scenarios (new subscription, downgrade, PayPal in all cases),
+     * `prorationChargeUrl` is `undefined`. PayPal handles proration natively via a
+     * two-billing-cycle plan (TRIAL + REGULAR), so no separate checkout URL is needed.
+     */
     createSubscription(
         params: CreateSubscriptionParams
-    ): Promise<{ subscriptionId: string; approvalUrl: string }>;
+    ): Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }>;
 
     /** Fetch normalized details for a provider subscription. */
     getSubscriptionDetails(

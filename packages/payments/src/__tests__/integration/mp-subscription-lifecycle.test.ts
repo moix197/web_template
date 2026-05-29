@@ -24,6 +24,7 @@ import mongoose from "mongoose";
 import { getDataFromDb, addItemToDb, updateItemFromDb } from "@moix197/db/server";
 import { MercadoPagoProvider } from "../../providers/mercadopago";
 import { dispatchWebhookEvent } from "../../helpers/webhookDispatcher";
+import { calculateProratedCharge } from "../../helpers/proration";
 import type { CanonicalPaymentEvent } from "../../interface";
 import { useIntegrationDb } from "./setup";
 import {
@@ -43,6 +44,7 @@ const mockPreApprovalCreate = vi.fn();
 const mockPreApprovalGet = vi.fn();
 const mockPreApprovalUpdate = vi.fn();
 const mockPaymentGet = vi.fn();
+const mockPreferenceCreate = vi.fn();
 
 vi.mock("mercadopago", () => {
     // Use function constructors (not arrow functions) so `new` works correctly.
@@ -61,11 +63,15 @@ vi.mock("mercadopago", () => {
     function MockPayment(this: any, _config: any) {
         this.get = mockPaymentGet;
     }
+    function MockPreference(this: any, _config: any) {
+        this.create = mockPreferenceCreate;
+    }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
         PreApproval: MockPreApproval,
         PreApprovalPlan: MockPreApprovalPlan,
         Payment: MockPayment,
+        Preference: MockPreference,
     };
 });
 
@@ -589,6 +595,503 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             await expect(
                 dispatchWebhookEvent(event, makeDispatchDeps(), "mercadopago")
             ).rejects.toThrow();
+        });
+    });
+
+    // --------------------------------------------------------------------------
+    // (6) Phase 6 — Upgrade: prorated two-cycle PreApproval
+    // --------------------------------------------------------------------------
+
+    describe("(6) Phase 6 — upgrade: Option B two-redirect prorated subscription", () => {
+        it("createSubscription with proration: recurring PreApprovalPlan at FULL price + free_trial, plus one-off Preference for prorated amount; returns both URLs", async () => {
+            // Seed an active subscription so we have period dates
+            const tenantId = SYSTEM_TENANT_ID_OBJ;
+            if (!(await TenantModel.findById(tenantId).lean())) {
+                await TenantModel.create({
+                    _id: tenantId,
+                    name: "System Tenant",
+                    slug: `system-${tenantId.toString().slice(-8)}`,
+                    industry: "system",
+                    plan: "platform",
+                    status: "active",
+                });
+            }
+
+            const mongoSubId = new mongoose.Types.ObjectId().toString();
+            const DYNAMIC_PLAN_ID = "pap-dynamic-prorated-001";
+            const PRORATED_PREAPPROVAL_ID = "pap-prorated-sub-001";
+            const PRORATED_APPROVAL_URL = "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=pap-prorated-sub-001";
+            const PRORATION_CHECKOUT_URL = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-prorated-001";
+
+            // Set fixed clock for deterministic proration calculation
+            const periodStart = new Date(2026, 0, 1);  // Jan 1
+            const periodEnd   = new Date(2026, 0, 31); // Jan 31
+            vi.setSystemTime(new Date(2026, 0, 16));   // Jan 16 → 15 days remaining
+
+            const proration = calculateProratedCharge({
+                oldPlanPrice: 100,
+                newPlanPrice: 200,
+                interval: "month",
+                intervalCount: 1,
+                currentPeriodStart: periodStart,
+                currentPeriodEnd: periodEnd,
+            });
+
+            // Known example: proratedAmount = (200-100) × (15/30) = 50
+            expect(proration.proratedAmount).toBe(50);
+            expect(proration.daysRemaining).toBe(15);
+
+            // Mock 1: dynamic PreApprovalPlan (recurring at FULL price with free_trial)
+            mockPreApprovalPlanCreate.mockResolvedValueOnce({
+                id: DYNAMIC_PLAN_ID,
+                api_response: { status: 201, headers: [] },
+            });
+
+            // Mock 2: one-off Preference for prorated amount
+            mockPreferenceCreate.mockResolvedValueOnce({
+                id: "pref-prorated-001",
+                init_point: PRORATION_CHECKOUT_URL,
+                api_response: { status: 201, headers: [] },
+            });
+
+            // Mock 3: PreApproval linked to dynamic plan
+            mockPreApprovalCreate.mockResolvedValueOnce({
+                id: PRORATED_PREAPPROVAL_ID,
+                init_point: PRORATED_APPROVAL_URL,
+                status: "pending",
+                api_response: { status: 201, headers: [] },
+            });
+
+            const provider = makeProvider();
+            const plan = {
+                _id: new mongoose.Types.ObjectId(),
+                name: "Pro Plan",
+                price: 200,
+                currency: "ARS",
+                interval: "month",
+                intervalCount: 1,
+                meta: {},
+            };
+
+            const result = await provider.createSubscription({
+                billingPlanId: MP_PREAPPROVAL_PLAN_ID, // base plan (for non-prorated subs)
+                tenantId: SYSTEM_TENANT_ID,
+                subscriptionId: mongoSubId,
+                successUrl: "https://example.com/success",
+                cancelUrl: "https://example.com/cancel",
+                plan,
+                proration,
+            });
+
+            // Both URLs returned
+            expect(result.subscriptionId).toBe(PRORATED_PREAPPROVAL_ID);
+            expect(result.approvalUrl).toBe(PRORATED_APPROVAL_URL);
+            expect(result.prorationChargeUrl).toBe(PRORATION_CHECKOUT_URL);
+
+            // (A) Dynamic PreApprovalPlan MUST have recurring transaction_amount = FULL plan.price (200)
+            // and free_trial for daysRemaining — NOT transaction_amount = proratedAmount (50)
+            expect(mockPreApprovalPlanCreate).toHaveBeenCalledTimes(1);
+            expect(mockPreApprovalPlanCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        auto_recurring: expect.objectContaining({
+                            // FULL plan price — not the prorated difference
+                            transaction_amount: 200,
+                            currency_id: "ARS",
+                            // free_trial aligns the first full recurring charge to period boundary
+                            free_trial: expect.objectContaining({
+                                frequency: 15,         // daysRemaining
+                                frequency_type: "days",
+                            }),
+                        }),
+                    }),
+                })
+            );
+
+            // (B) One-off Preference MUST have been created for proratedAmount (50)
+            // with the :proration suffix in external_reference
+            expect(mockPreferenceCreate).toHaveBeenCalledTimes(1);
+            expect(mockPreferenceCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        items: expect.arrayContaining([
+                            expect.objectContaining({
+                                unit_price: 50, // proratedAmount
+                                currency_id: "ARS",
+                            }),
+                        ]),
+                        external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}:proration`,
+                    }),
+                })
+            );
+
+            // (C) PreApproval MUST be linked to the DYNAMIC plan (not the base plan)
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        preapproval_plan_id: DYNAMIC_PLAN_ID,
+                        external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}`,
+                    }),
+                })
+            );
+
+            vi.useRealTimers();
+        });
+
+        it("prorated payment webhook (payment topic, :proration suffix, approved) records a transaction against the subscription", async () => {
+            // Seed an active subscription to receive the proration charge
+            const seed = await seedTenantWithPlan({ subscriptionStatus: "active" });
+            const PRORATION_PAYMENT_ID = "pay-proration-mp-001";
+            const PRORATION_AMOUNT = 50.0;
+
+            // Simulate the `payment` webhook body that MP sends for a Checkout Pro Preference
+            const webhookBody = {
+                type: "payment",
+                data: { id: PRORATION_PAYMENT_ID },
+            };
+
+            // Mock: Payment.get returns an approved payment with :proration external_reference
+            mockPaymentGet.mockResolvedValueOnce({
+                id: parseInt(PRORATION_PAYMENT_ID.replace("pay-proration-mp-", ""), 10) || 1,
+                status: "approved",
+                transaction_amount: PRORATION_AMOUNT,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:${seed.subscription._id.toString()}:proration`,
+            });
+
+            const provider = makeProvider();
+            const canonicalEvent = await provider.parseWebhookEvent(
+                {},
+                webhookBody,
+                { systemTenantId: SYSTEM_TENANT_ID, models: paymentModels, getDataFromDb }
+            );
+
+            // Must resolve to subscription.payment_completed with subscriptionId
+            expect(canonicalEvent.type).toBe("subscription.payment_completed");
+            expect(canonicalEvent.subscriptionId).toBe(seed.subscription._id.toString());
+            expect(canonicalEvent.amount).toBe(PRORATION_AMOUNT);
+            expect(canonicalEvent.currency).toBe("ARS");
+
+            // Dispatch the event — should create invoice + transaction
+            const dispatchResult = await dispatchWebhookEvent(
+                canonicalEvent,
+                makeDispatchDeps(),
+                "mercadopago"
+            );
+            expect(dispatchResult.status).toBe("processed");
+            expect(dispatchResult.invoiceStatus).toBe("paid");
+
+            // Verify transaction was recorded with the proration payment id
+            const txns = await TransactionModel.find({
+                tenantId: SYSTEM_TENANT_ID_OBJ,
+            }).lean();
+            expect(txns).toHaveLength(1);
+            expect(txns[0]).toEqual(
+                expect.objectContaining({
+                    amount: PRORATION_AMOUNT,
+                    currency: "ARS",
+                    provider: "mercadopago",
+                })
+            );
+        });
+
+        it("prorated payment webhook — idempotent: replaying the same proration payment does not duplicate transaction", async () => {
+            const seed = await seedTenantWithPlan({ subscriptionStatus: "active" });
+            const PRORATION_PAYMENT_ID = "pay-proration-idempotent-001";
+
+            mockPaymentGet.mockResolvedValue({
+                id: 999,
+                status: "approved",
+                transaction_amount: 50,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:${seed.subscription._id.toString()}:proration`,
+            });
+
+            const provider = makeProvider();
+            const event1 = await provider.parseWebhookEvent(
+                {},
+                { type: "payment", data: { id: PRORATION_PAYMENT_ID } },
+                { systemTenantId: SYSTEM_TENANT_ID, models: paymentModels, getDataFromDb }
+            );
+
+            const deps = makeDispatchDeps();
+            await dispatchWebhookEvent(event1, deps, "mercadopago");
+
+            // Second dispatch — same providerEventId → already_processed
+            const event2 = await provider.parseWebhookEvent(
+                {},
+                { type: "payment", data: { id: PRORATION_PAYMENT_ID } },
+                { systemTenantId: SYSTEM_TENANT_ID, models: paymentModels, getDataFromDb }
+            );
+            const second = await dispatchWebhookEvent(event2, deps, "mercadopago");
+            expect(second.status).toBe("already_processed");
+
+            const txns = await TransactionModel.find({ tenantId: SYSTEM_TENANT_ID_OBJ }).lean();
+            expect(txns).toHaveLength(1);
+        });
+
+        it("prorated payment webhook — non-proration external_reference → ignored", async () => {
+            const seed = await seedTenantWithPlan({ subscriptionStatus: "active" });
+
+            // Payment with external_reference WITHOUT :proration suffix → ignored
+            mockPaymentGet.mockResolvedValueOnce({
+                id: 12345,
+                status: "approved",
+                transaction_amount: 100,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:${seed.subscription._id.toString()}`,
+            });
+
+            const provider = makeProvider();
+            const event = await provider.parseWebhookEvent(
+                {},
+                { type: "payment", data: { id: "pay-no-proration-001" } },
+                { systemTenantId: SYSTEM_TENANT_ID, models: paymentModels, getDataFromDb }
+            );
+
+            expect(event.type).toBe("ignored");
+        });
+
+        it("rejected proration payment webhook → subscription.payment_failed → subscription suspended", async () => {
+            // Seed an active subscription that will be suspended when the prorated
+            // upgrade charge is rejected by MercadoPago.
+            const seed = await seedTenantWithPlan({ subscriptionStatus: "active" });
+            const REJECTED_PAYMENT_ID = "pay-proration-rejected-001";
+
+            // Mock: Payment.get returns a REJECTED payment with :proration external_reference
+            mockPaymentGet.mockResolvedValueOnce({
+                id: 222333,
+                status: "rejected",
+                transaction_amount: 50.0,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:${seed.subscription._id.toString()}:proration`,
+            });
+
+            const provider = makeProvider();
+            const canonicalEvent = await provider.parseWebhookEvent(
+                {},
+                { type: "payment", data: { id: REJECTED_PAYMENT_ID } },
+                { systemTenantId: SYSTEM_TENANT_ID, models: paymentModels, getDataFromDb }
+            );
+
+            // Rejected proration payment → payment_failed with our subscription _id
+            expect(canonicalEvent.type).toBe("subscription.payment_failed");
+            expect(canonicalEvent.subscriptionId).toBe(seed.subscription._id.toString());
+            expect(canonicalEvent.providerSubscriptionId).toBeUndefined();
+
+            // Dispatch → dispatchSubscriptionSuspended resolves the subscription by
+            // _id (no providerSubscriptionId) and sets status to "suspended".
+            const dispatchResult = await dispatchWebhookEvent(
+                canonicalEvent,
+                makeDispatchDeps(),
+                "mercadopago"
+            );
+            expect(dispatchResult.status).toBe("processed");
+
+            const updatedSub = (await SubscriptionModel.findById(
+                seed.subscription._id
+            ).lean()) as any;
+            expect(updatedSub!.status).toBe("suspended");
+        });
+
+        it("createSubscription WITHOUT proration uses the standard billing plan (no dynamic plan created)", async () => {
+            const mongoSubId = new mongoose.Types.ObjectId().toString();
+
+            mockPreApprovalCreate.mockResolvedValueOnce({
+                id: MP_PREAPPROVAL_ID,
+                init_point: MP_APPROVAL_URL,
+                status: "pending",
+                api_response: { status: 201, headers: [] },
+            });
+
+            const provider = makeProvider();
+
+            const result = await provider.createSubscription({
+                billingPlanId: MP_PREAPPROVAL_PLAN_ID,
+                tenantId: SYSTEM_TENANT_ID,
+                subscriptionId: mongoSubId,
+                successUrl: "https://example.com/success",
+                cancelUrl: "https://example.com/cancel",
+                // No proration — standard new subscription
+            });
+
+            expect(result.subscriptionId).toBe(MP_PREAPPROVAL_ID);
+
+            // No dynamic plan should have been created
+            expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
+
+            // PreApproval linked to the standard base plan
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
+                    }),
+                })
+            );
+        });
+
+        it("createSubscription with proration and daysRemaining=0 skips dynamic plan (uses base plan)", async () => {
+            // When daysRemaining=0, no proration charge is needed — use the base plan
+            const mongoSubId = new mongoose.Types.ObjectId().toString();
+
+            mockPreApprovalCreate.mockResolvedValueOnce({
+                id: MP_PREAPPROVAL_ID,
+                init_point: MP_APPROVAL_URL,
+                status: "pending",
+                api_response: { status: 201, headers: [] },
+            });
+
+            const provider = makeProvider();
+            const zeroDayProration = {
+                proratedAmount: 0,
+                daysRemaining: 0,
+                totalDays: 30,
+                dailyRate: 0,
+            };
+
+            await provider.createSubscription({
+                billingPlanId: MP_PREAPPROVAL_PLAN_ID,
+                tenantId: SYSTEM_TENANT_ID,
+                subscriptionId: mongoSubId,
+                successUrl: "https://example.com/success",
+                cancelUrl: "https://example.com/cancel",
+                plan: { name: "Pro", price: 200, currency: "ARS", interval: "month", intervalCount: 1 },
+                proration: zeroDayProration,
+            });
+
+            // daysRemaining=0 → skip dynamic plan, use base plan
+            expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
+                    }),
+                })
+            );
+        });
+    });
+
+    // --------------------------------------------------------------------------
+    // (7) Phase 6 — Downgrade: cancelAt set + scheduled subscription created
+    // --------------------------------------------------------------------------
+
+    describe("(7) Phase 6 — downgrade: cancelAt + scheduled subscription", () => {
+        it("downgrade seeds: active subscription gets cancelAt; new scheduled subscription has correct scheduledActivationDate", async () => {
+            // Seed an active subscription with known period end
+            const periodEnd = new Date(2026, 1, 28); // Feb 28 — future cancellation date
+            const tenantId = SYSTEM_TENANT_ID_OBJ;
+            const userTenantId = new mongoose.Types.ObjectId();
+
+            if (!(await TenantModel.findById(tenantId).lean())) {
+                await TenantModel.create({
+                    _id: tenantId,
+                    name: "System Tenant",
+                    slug: `system-${tenantId.toString().slice(-8)}`,
+                    industry: "system",
+                    plan: "platform",
+                    status: "active",
+                });
+            }
+
+            const activePlan = await PlanModel.create({
+                tenantId,
+                seqId: Math.floor(Math.random() * 10000),
+                code: `mp-active-plan-${Date.now()}`,
+                name: "Pro Plan ARS",
+                price: 1500,
+                currency: "ARS",
+                interval: "month",
+                intervalCount: 1,
+                status: "active",
+                ownerType: "tenant",
+                targetType: "tenant",
+                meta: {},
+            });
+
+            const activeSub = await SubscriptionModel.create({
+                tenantId,
+                parentModel: "Tenant",
+                ownerType: "tenant",
+                parent_id: userTenantId,
+                planId: activePlan._id,
+                planName: activePlan.name,
+                price: 1500,
+                currency: "ARS",
+                interval: "month",
+                intervalCount: 1,
+                billingAccountCustomerId: userTenantId,
+                billToDisplay: { name: "Downgrade User", email: "downgrade@test.com" },
+                status: "active",
+                currentPeriodStart: new Date(2026, 0, 28),
+                currentPeriodEnd: periodEnd,
+                meta: {},
+            });
+
+            // Simulate the downgrade path from subscription/route.ts:
+            // (1) Set cancelAt on active subscription
+            await updateItemFromDb({
+                category: "subscriptions",
+                id: activeSub._id.toString(),
+                data: { cancelAt: activeSub.currentPeriodEnd },
+                models: paymentModels,
+            });
+
+            // (2) Create scheduled subscription for the lower-price plan
+            const newPlan = await PlanModel.create({
+                tenantId,
+                seqId: Math.floor(Math.random() * 10000),
+                code: `mp-basic-plan-${Date.now()}`,
+                name: "Basic Plan ARS",
+                price: 500,
+                currency: "ARS",
+                interval: "month",
+                intervalCount: 1,
+                status: "active",
+                ownerType: "tenant",
+                targetType: "tenant",
+                meta: {},
+            });
+
+            const scheduledSub = await addItemToDb({
+                category: "subscriptions",
+                data: {
+                    tenantId: SYSTEM_TENANT_ID_OBJ,
+                    parentModel: "Tenant",
+                    parent_id: userTenantId,
+                    planId: newPlan._id,
+                    planName: newPlan.name,
+                    price: newPlan.price,
+                    currency: newPlan.currency,
+                    interval: newPlan.interval,
+                    intervalCount: newPlan.intervalCount || 1,
+                    billingAccountCustomerId: userTenantId,
+                    billToDisplay: { name: "Downgrade User", email: "downgrade@test.com" },
+                    status: "scheduled",
+                    scheduledActivationDate: periodEnd,
+                    ownerType: "tenant",
+                },
+                models: paymentModels,
+            });
+
+            // Assertions: cancelAt set on active sub
+            const updatedActiveSub = await SubscriptionModel.findById(activeSub._id).lean() as any;
+            expect(updatedActiveSub!.cancelAt).toBeDefined();
+            expect(new Date(updatedActiveSub!.cancelAt).getTime()).toBe(periodEnd.getTime());
+
+            // Assertions: scheduled subscription created with correct date and status
+            const createdScheduledSub = await SubscriptionModel.findById(scheduledSub._id).lean() as any;
+            expect(createdScheduledSub).not.toBeNull();
+            expect(createdScheduledSub!.status).toBe("scheduled");
+            expect(createdScheduledSub!.planId.toString()).toBe(newPlan._id.toString());
+            expect(createdScheduledSub!.price).toBe(500);
+            // scheduledActivationDate must equal the active subscription's periodEnd
+            expect(new Date(createdScheduledSub!.scheduledActivationDate).getTime()).toBe(
+                periodEnd.getTime()
+            );
+
+            // No MP API calls should be made for a downgrade (purely local DB operations)
+            expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
+            expect(mockPreApprovalCreate).not.toHaveBeenCalled();
         });
     });
 });

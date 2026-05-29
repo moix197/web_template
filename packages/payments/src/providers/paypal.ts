@@ -216,15 +216,67 @@ export class PayPalProvider implements PaymentProvider {
 
     /**
      * Create a per-subscriber subscription and return its approval URL.
+     *
+     * PRORATION (Phase 6): when `params.proration` is present (upgrade scenario),
+     * a dynamic two-billing-cycle plan is created via `createDynamicBillingPlan`
+     * and used instead of the standard billing plan:
+     *   - Cycle 1 (TRIAL):   DAY interval, daysRemaining cycles, proratedAmount charge
+     *   - Cycle 2 (REGULAR): normal plan interval, perpetual (total_cycles: 0), plan.price
+     *
+     * When `params.proration` is absent, the standard billing plan is used.
+     *
+     * This logic was previously inlined in `subscription/route.ts` and narrowed to
+     * PayPal. Moving it here makes the route fully provider-agnostic (Phase 6).
      */
     async createSubscription(
         params: CreateSubscriptionParams
-    ): Promise<{ subscriptionId: string; approvalUrl: string }> {
+    ): Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }> {
         try {
+            // Determine the effective billing plan id.
+            // For prorated upgrades, create a transient two-cycle dynamic plan.
+            let effectivePlanId = params.billingPlanId;
+
+            if (params.proration && params.proration.daysRemaining > 0 && params.productId && params.plan) {
+                const currency = (params.plan.currency ?? "USD").toUpperCase();
+                effectivePlanId = await this.createDynamicBillingPlan({
+                    productId: params.productId,
+                    name: `${params.plan.name} (Prorated)`,
+                    description: `Prorated upgrade to ${params.plan.name}`,
+                    billingCycles: [
+                        {
+                            sequence: 1,
+                            tenure_type: "TRIAL",
+                            total_cycles: 1,
+                            frequency: {
+                                interval_unit: "DAY",
+                                interval_count: params.proration.daysRemaining,
+                            },
+                            pricing_scheme: {
+                                fixed_price: {
+                                    value: params.proration.proratedAmount.toFixed(2),
+                                    currency_code: currency,
+                                },
+                            },
+                        },
+                        {
+                            sequence: 2,
+                            tenure_type: "REGULAR",
+                            total_cycles: 0,
+                            pricing_scheme: {
+                                fixed_price: {
+                                    value: params.plan.price.toFixed(2),
+                                    currency_code: currency,
+                                },
+                            },
+                        },
+                    ],
+                });
+            }
+
             const accessToken = await this.getAccessToken();
 
             const subscriptionData = {
-                plan_id: params.billingPlanId,
+                plan_id: effectivePlanId,
                 custom_id: `${params.tenantId}:${params.subscriptionId}`,
                 application_context: {
                     brand_name: "Your Brand", // TODO: Make configurable
@@ -271,6 +323,11 @@ export class PayPalProvider implements PaymentProvider {
             return {
                 subscriptionId: result.id,
                 approvalUrl,
+                // PayPal handles proration natively via a two-billing-cycle plan
+                // (TRIAL cycle for proratedAmount + REGULAR cycle for full price).
+                // No separate checkout URL is needed — the customer approves both
+                // in a single PayPal approval flow.
+                prorationChargeUrl: undefined,
             };
         } catch (error) {
             console.error("PayPal createSubscription error:", error);
