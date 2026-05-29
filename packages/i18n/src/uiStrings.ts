@@ -71,13 +71,15 @@ const common = {
     search:         { en: "Search",         es: "Buscar" },
     switchToDarkMode:  { en: "Switch to dark mode",  es: "Cambiar a modo oscuro" },
     switchToLightMode: { en: "Switch to light mode", es: "Cambiar a modo claro" },
-    upcoming:       { en: "Upcoming",       es: "Próximos" },
+    unknownUser:    { en: "Unknown User",   es: "Usuario desconocido" },
     /**
      * Used by SaveStatusIndicator — "You have unsaved changes"
      * Decision: placed in `common` (not a separate `indicators` namespace)
      * because it's a generic UX string reusable outside the indicator widget.
      */
     unsavedChanges: { en: "You have unsaved changes", es: "Tienes cambios sin guardar" },
+    upcoming:       { en: "Upcoming",       es: "Próximos" },
+    user:           { en: "User",           es: "Usuario" },
 };
 
 // ---------------------------------------------------------------------------
@@ -512,16 +514,18 @@ const filters = {
 // Namespace: comments — comment thread component strings
 // ---------------------------------------------------------------------------
 const comments = {
-    addComment:         { en: "Add a comment...",          es: "Agrega un comentario..." },
-    cancelEdit:         { en: "Cancel edit",               es: "Cancelar edición" },
-    comment:            { en: "Comment",                   es: "Comentario" },
-    comments:           { en: "Comments",                  es: "Comentarios" },
-    deleteComment:      { en: "Delete comment",            es: "Eliminar comentario" },
-    editComment:        { en: "Edit comment",              es: "Editar comentario" },
-    noCommentsYet:      { en: "No comments yet",           es: "Sin comentarios aún" },
-    postComment:        { en: "Post comment",              es: "Publicar comentario" },
-    saveComment:        { en: "Save comment",              es: "Guardar comentario" },
-    writeAComment:      { en: "Write a comment",           es: "Escribe un comentario" },
+    addComment:           { en: "Add a comment...",          es: "Agrega un comentario..." },
+    cancelEdit:           { en: "Cancel edit",               es: "Cancelar edición" },
+    comment:              { en: "Comment",                   es: "Comentario" },
+    commentCannotBeEmpty: { en: "Comment cannot be empty",   es: "El comentario no puede estar vacío" },
+    comments:             { en: "Comments",                  es: "Comentarios" },
+    deleteComment:        { en: "Delete comment",            es: "Eliminar comentario" },
+    editComment:          { en: "Edit comment",              es: "Editar comentario" },
+    justNow:              { en: "Just now",                  es: "Justo ahora" },
+    noCommentsYet:        { en: "No comments yet",           es: "Sin comentarios aún" },
+    postComment:          { en: "Post comment",              es: "Publicar comentario" },
+    saveComment:          { en: "Save comment",              es: "Guardar comentario" },
+    writeAComment:        { en: "Write a comment",           es: "Escribe un comentario" },
 };
 
 // ---------------------------------------------------------------------------

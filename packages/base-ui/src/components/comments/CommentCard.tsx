@@ -81,7 +81,7 @@ export function CommentCard({
         const diffHours = Math.floor(diffMins / 60);
         const diffDays = Math.floor(diffHours / 24);
 
-        if (diffMins < 1) return "Just now";
+        if (diffMins < 1) return uiStrings.comments.justNow[locale];
         if (diffMins < 60) return `${diffMins}m ago`;
         if (diffHours < 24) return `${diffHours}h ago`;
         if (diffDays < 7) return `${diffDays}d ago`;
@@ -103,7 +103,7 @@ export function CommentCard({
         if (!textContent) {
             showNotification({
                 err: true,
-                message: "Comment cannot be empty",
+                message: uiStrings.comments.commentCannotBeEmpty[locale],
             });
             return;
         }
@@ -188,7 +188,7 @@ export function CommentCard({
                         className="border border-third"
                         name={comment?.createdByDisplay?.name}
                         img={comment?.createdByDisplay?.image}
-                        alt={comment?.createdByDisplay?.name || "User"}
+                        alt={comment?.createdByDisplay?.name || uiStrings.common.user[locale]}
                     />
 
                     <div className="flex-1">
@@ -197,7 +197,7 @@ export function CommentCard({
                             <div className="flex items-center gap-2">
                                 <span className="font-semibold text-sm">
                                     {comment?.createdByDisplay?.name ||
-                                        "Unknown User"}
+                                        uiStrings.common.unknownUser[locale]}
                                 </span>
                                 <span className="text-xs text-gray-400">
                                     {getRelativeTime(comment?.createdAt)}
