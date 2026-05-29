@@ -21,38 +21,38 @@ type PwaBridgeDonePageProps = {
 
 function resolveSuccessMessage(
     result: string | undefined,
-    locale: string
+    locale: "en" | "es"
 ): {
     heading: string;
     subtext: string;
 } {
     if (result === "emailConnect=success") {
         return {
-            heading: uiStrings.auth.pwaBridgeDoneGmailHeading[locale as "en" | "es"],
-            subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale as "en" | "es"],
+            heading: uiStrings.auth.pwaBridgeDoneGmailHeading[locale],
+            subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale],
         };
     }
 
     return {
-        heading: uiStrings.auth.pwaBridgeDoneHeading[locale as "en" | "es"],
-        subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale as "en" | "es"],
+        heading: uiStrings.auth.pwaBridgeDoneHeading[locale],
+        subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale],
     };
 }
 
 export default async function PwaBridgeDonePage({ searchParams }: PwaBridgeDonePageProps) {
     const { error, result } = await searchParams;
     const headersList = await headers();
-    const locale = parseAcceptLanguage(headersList.get("accept-language") ?? "");
+    const locale = parseAcceptLanguage(headersList.get("accept-language") ?? "") as "en" | "es";
 
     if (error) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
                 <div className="text-center max-w-sm">
                     <p className="text-xl font-semibold mb-2 text-red-600">
-                        {uiStrings.auth.pwaBridgeDoneErrorHeading[locale as "en" | "es"]}
+                        {uiStrings.auth.pwaBridgeDoneErrorHeading[locale]}
                     </p>
                     <p className="text-muted-foreground text-sm">
-                        {uiStrings.auth.pwaBridgeDoneErrorSubtext[locale as "en" | "es"]}
+                        {uiStrings.auth.pwaBridgeDoneErrorSubtext[locale]}
                     </p>
                 </div>
             </div>
