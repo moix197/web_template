@@ -91,8 +91,9 @@ function PaymentSuccessContent() {
         try {
             entry = JSON.parse(raw) as MpPendingApprovalEntry;
         } catch {
-            // Unparseable value — treat as invalid.
-            setUiState("success");
+            // Unparseable value — treat as invalid (consistent with the
+            // host-allowlist failure branch below).
+            setUiState("invalid");
             return;
         }
 
