@@ -524,16 +524,26 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | create | `packages/payments/src/__tests__/mp-fixtures/payment-charged-back.json` | Crafted MP `payment` webhook body with `status: charged_back` |
 | create | `packages/payments/src/__tests__/mp-fixtures/subscription-payment-failed.json` | Crafted MP `subscription_authorized_payment` body whose fetched payment has `status: rejected` |
 
+> **Execution note (deviations / confirmations):**
+> 1. **Most dispatch paths PRE-EXISTED — Phase 7 was largely confirm-and-test, as the plan anticipated.** Confirmed against the committed dispatcher:
+>    - `subscription.payment_failed` → `suspended`: pre-existed (Phase 5/6); `dispatchSubscriptionSuspended` supports a direct-`subscriptionId` lookup (no `providerSubscriptionId`), which is exactly the MP recurring-rejected path. Extended with a direct-subscriptionId test + a throw-on-not-found test.
+>    - `payment.refunded` → transaction + invoice `refunded`: pre-existed (Phase 2). `handleRefund` looks up the transaction by `transactionId: captureId`, then resolves the invoice from `transaction.invoiceId` — provider-agnostic, so it works for BOTH one-time-invoice (no `subscriptionId`) and subscription-invoice contexts. No subscription-only lookup; no change needed, both paths now tested.
+>    - `payment.reversed` → transaction `failed`, invoice untouched: pre-existed (Phase 2); confirmed with an explicit "invoice NOT touched" assertion.
+>    - Cross-provider cancel sweep: queries by `tenantId` + `parent_id` + `status: "active"` + `_id: { $ne: <newly-activated> }` — scoped by owner, NOT by provider, with the race guard already present. No fix needed.
+> 2. **NEW code (the only net-new logic this phase):** `MercadoPagoProvider.parseWebhookEvent` extended — `payment` status `refunded` → `payment.refunded`; `charged_back` → `payment.reversed`; `subscription_authorized_payment` whose fetched payment is `rejected`/`cancelled`/`refunded` → `subscription.payment_failed`.
+> 3. **Cancel sweep matches `status: "active"` only (not `active`+`suspended`).** The plan's step text said "active or suspended"; the committed dispatcher (pre-existing from Phase 2) sweeps only `active`. This satisfies success criterion (e) ("cancel-all-other-active-subs"). Whether a *suspended* same-owner sub should also be swept on cross-provider switch is a pre-existing dispatch-behaviour question — left unchanged in Phase 7 (out of scope: confirm-and-test, not re-design). Flagged for orchestrator awareness.
+> 4. **Code-review nits fixed (verdict was green; both cheap, folded into the phase commit `402cf0b`):** (a) the third `cross-provider-switch` test was mislabeled "also cancels other suspended subs" but actually seeds a *different-owner* (`parent_id`) sub and asserts it is left untouched — renamed/recommented to honestly describe parent-scoped sweep isolation; (b) added a clarifying comment in `mercadopago.ts` explaining why a `refunded` *recurring* charge maps to suspend (standalone refunds arrive as `payment` events → `payment.refunded`).
+
 **Steps:**
 
-- [ ] Read `webhookDispatcher.ts` (from Phase 2) and confirm which canonical event types already have dispatch paths; list any gaps
-- [ ] Extend `MercadoPagoProvider.parseWebhookEvent` to cover the three new event-to-canonical mappings above
-- [ ] Add or confirm dispatch paths in `webhookDispatcher.ts` for `subscription.payment_failed` → `suspended`; `payment.refunded` → mark transaction + invoice `refunded`; `payment.reversed` → mark transaction `failed`
-- [ ] Read the "cancel all other active subs on activation" logic in `dispatchWebhookEvent` (added in Phase 2): confirm it queries subscriptions by `tenantId` with status `active` or `suspended`, not by `provider` — this is what makes cross-provider switch work. If it filters by provider, fix it now.
-- [ ] **Cross-provider switch race**: the cancel-all-active-subs path must NOT re-cancel the newly activated subscription (it was just created, so its status should transition from `pending` → `active` in the same dispatch, not be caught by the cancellation sweep). Confirm the query excludes the current subscription's `_id`. Add an assertion in the test.
-- [ ] Cross-provider switch: write an integration test that (1) seeds a tenant with an active PayPal subscription, (2) dispatches an MP `subscription.activated` canonical event for the same tenant, (3) asserts the PayPal subscription's status is `cancelled` and the MP subscription is `active` — verifies cross-provider switch without provider-specific code
-- [ ] For the refund routing test: confirm `payment.refunded` resolves the invoice by `captureId` / `providerEventId` and correctly handles both a subscription-invoice context (has `subscriptionId`) and a one-time-invoice context (no `subscriptionId`). If the dispatcher uses a subscription-only lookup path, extend it now.
-- [ ] Write remaining tests (see Tests section)
+- [x] Read `webhookDispatcher.ts` (from Phase 2) and confirm which canonical event types already have dispatch paths; list any gaps
+- [x] Extend `MercadoPagoProvider.parseWebhookEvent` to cover the three new event-to-canonical mappings above
+- [x] Add or confirm dispatch paths in `webhookDispatcher.ts` for `subscription.payment_failed` → `suspended`; `payment.refunded` → mark transaction + invoice `refunded`; `payment.reversed` → mark transaction `failed` (all pre-existed — confirmed, not reimplemented)
+- [x] Read the "cancel all other active subs on activation" logic in `dispatchWebhookEvent` (added in Phase 2): confirm it queries subscriptions by `tenantId` with status `active` or `suspended`, not by `provider` — this is what makes cross-provider switch work. If it filters by provider, fix it now. (Confirmed: queries by `tenantId`+`parent_id`+`status:"active"`, NOT by provider — see Execution note #3 re: active-only)
+- [x] **Cross-provider switch race**: the cancel-all-active-subs path must NOT re-cancel the newly activated subscription (it was just created, so its status should transition from `pending` → `active` in the same dispatch, not be caught by the cancellation sweep). Confirm the query excludes the current subscription's `_id`. Add an assertion in the test. (Confirmed `_id: { $ne: ... }` race guard present; dedicated race-guard test added)
+- [x] Cross-provider switch: write an integration test that (1) seeds a tenant with an active PayPal subscription, (2) dispatches an MP `subscription.activated` canonical event for the same tenant, (3) asserts the PayPal subscription's status is `cancelled` and the MP subscription is `active` — verifies cross-provider switch without provider-specific code
+- [x] For the refund routing test: confirm `payment.refunded` resolves the invoice by `captureId` / `providerEventId` and correctly handles both a subscription-invoice context (has `subscriptionId`) and a one-time-invoice context (no `subscriptionId`). If the dispatcher uses a subscription-only lookup path, extend it now. (Resolves via `transaction.invoiceId` — provider-agnostic; both paths tested)
+- [x] Write remaining tests (see Tests section)
 
 **Tests:**
 
@@ -546,21 +556,20 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm run test --workspace=packages/payments` — all tests green
-- [ ] Cross-provider switch test explicitly asserts the old subscription's status is `cancelled`
-- [ ] No config top-level keys changed
+- [x] `npm run test --workspace=packages/payments` — all tests green (unit 185 pass; integration 46 pass / 1 skip / 2 KNOWN baseline failures unchanged — `PAYMENT.FAILED`/`EXPIRED` "freezes current production behavior"; tsc 536, 0 new)
+- [x] Cross-provider switch test explicitly asserts the old subscription's status is `cancelled`
+- [x] No config top-level keys changed
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] ~~Reviewer handoff prompt emitted~~ / ~~Orchestrator cleared context & pasted handoff~~ (N/A — `/execute-prd` dispatches the code-reviewer as a subagent)
+- [x] Code-reviewer agent has verified this phase (verdict: green; 2 cheap nits fixed — mislabeled cross-provider test relabeled, clarifying comment added in `mercadopago.ts`)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (Execution note #3/#4 above)
+- [x] Tests for this phase written and passing
+- [ ] Documentation updated (deferred to Phase 8 per the Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(payments): edge cases — failed charge suspend, refund/chargeback routing, cross-provider switch`
+- [x] Changes committed: `feat(payments): edge cases — failed charge suspend, refund/chargeback routing, cross-provider switch` (`402cf0b`)
 - [ ] Phase marked complete
 
 ---
