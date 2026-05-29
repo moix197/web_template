@@ -144,7 +144,7 @@ function DocumentFileInput({
             console.error("Failed to delete document:", error);
             showNotification({
                 err: true,
-                message: "Failed to delete file. Please try again.",
+                message: uiStrings.files.failedToDeleteFile[locale],
             });
         }
         setIsLoading(false);

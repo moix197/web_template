@@ -462,6 +462,7 @@ const files = {
     deleteFileConfirm: { en: "Are you sure you want to delete \"{{name}}\"? This cannot be undone.", es: "¿Estás seguro de que deseas eliminar \"{{name}}\"? Esta acción no se puede deshacer." },
     extractDataFromPdf: { en: "Extract data from PDF",                           es: "Extraer datos del PDF" },
     extractPdf:       { en: "Extract from PDF",                                  es: "Extraer del PDF" },
+    failedToDeleteFile: { en: "Failed to delete file. Please try again.",        es: "No se pudo eliminar el archivo. Inténtalo de nuevo." },
     failedToLoadImage: { en: "Failed to load image",                             es: "No se pudo cargar la imagen" },
     /**
      * Used with interpolate(): "\"{{name}}\" uploaded successfully"

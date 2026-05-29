@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import {
     validateNumbers,
     validatePlainTextNumber,
@@ -64,6 +65,7 @@ function InputText({
     calculatedFieldDependencies,
     getCalculatedFieldValue,
 }: InputTextProps) {
+    const { locale } = useLocale();
     // Validation error state (separate from save errors)
     const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -224,7 +226,7 @@ function InputText({
                                     if (itemExists !== -1) {
                                         handleError({
                                             message:
-                                                "That address is already an admin",
+                                                uiStrings.auth.alreadyAdmin[locale],
                                         });
                                         return;
                                     }
