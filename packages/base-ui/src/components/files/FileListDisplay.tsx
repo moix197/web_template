@@ -151,7 +151,7 @@ function FileListDisplay({
                 {/* Grid of file squares */}
                 {existingValues.length === 0 ? (
                     <div className="text-center text-secondary">
-                        No files uploaded yet
+                        {uiStrings.files.noFilesUploaded[locale]}
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">

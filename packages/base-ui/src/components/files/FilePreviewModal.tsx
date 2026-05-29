@@ -201,17 +201,17 @@ function FilePreviewModal({
                 <div className="border-b border-gray-200 dark:border-gray-600 pb-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-600 dark:text-gray-400">
                         <div>
-                            <span className="font-medium">Size:</span>{" "}
+                            <span className="font-medium">{uiStrings.files.size[locale]}:</span>{" "}
                             {formatFileSize(file.size)}
                         </div>
                         <div>
-                            <span className="font-medium">Uploaded:</span>{" "}
+                            <span className="font-medium">{uiStrings.files.uploaded[locale]}:</span>{" "}
                             {formatDate(file.createdAt)}
                         </div>
                         {file.uploadedByDisplay?.name && (
                             <div className="md:col-span-2">
                                 <span className="font-medium">
-                                    Uploaded by:
+                                    {uiStrings.files.uploadedBy[locale]}:
                                 </span>{" "}
                                 {file.uploadedByDisplay.name}
                                 {file.uploadedByDisplay.email &&

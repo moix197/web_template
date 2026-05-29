@@ -359,7 +359,7 @@ const TableHover = ({
           <LoadingCont isLoading={isLoading} size="xl"></LoadingCont>
         </div>
       ) : (
-        <div className="w-full text-center">There's no Item to show here</div>
+        <div className="w-full text-center">{uiStrings.common.noItemToShow[locale]}</div>
       )}
     </>
   );

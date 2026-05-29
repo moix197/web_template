@@ -63,6 +63,7 @@ const common = {
      * Used with interpolate(): "New {{singularName}}"
      */
     newPrefix:      { en: "New {{singularName}}", es: "Nuevo {{singularName}}" },
+    noItemToShow:   { en: "There's no item to show here", es: "No hay elementos para mostrar" },
     nothingHere:    { en: "Nothing here",   es: "Nada aquí" },
     panel:          { en: "Panel",          es: "Panel" },
     past:           { en: "Past",           es: "Pasado" },
@@ -201,6 +202,7 @@ const createNs = {
 // ---------------------------------------------------------------------------
 const nav = {
     acceptInviteConfirm:     { en: "Yes, I want to join",      es: "Sí, quiero unirme" },
+    accountSettings:         { en: "Account Settings",         es: "Configuración de cuenta" },
     allMembers:              { en: "All members",              es: "Todos los miembros" },
     createWorkspaceConfirm:  { en: "Yes, I want my own workspace", es: "Sí, quiero mi propio espacio de trabajo" },
     dashboard:               { en: "Dashboard",                es: "Panel de control" },
@@ -229,6 +231,10 @@ const nav = {
     timeline:                { en: "Timeline",                  es: "Línea de tiempo" },
     timelineItem:            { en: "Timeline item",             es: "Elemento de línea de tiempo" },
     toggleNavigationMenu:    { en: "Toggle navigation menu",   es: "Alternar menú de navegación" },
+    /**
+     * Used with interpolate(): "User menu for {{name}}"
+     */
+    userMenuFor:             { en: "User menu for {{name}}",   es: "Menú de usuario para {{name}}" },
     viewAll:                 { en: "View All",                 es: "Ver todo" },
     welcomeToDashboard:      { en: "Welcome to your dashboard", es: "Bienvenido a tu panel de control" },
     workspace:               { en: "Workspace",               es: "Espacio de trabajo" },
@@ -481,11 +487,15 @@ const files = {
     loadingImage:     { en: "Loading image...",                                  es: "Cargando imagen..." },
     loadingPdf:       { en: "Loading PDF...",                                    es: "Cargando PDF..." },
     noFile:           { en: "No file",                                           es: "Sin archivo" },
+    noFilesUploaded:  { en: "No files uploaded yet",                             es: "Aún no se han subido archivos" },
     open:             common.open,
     preview:          common.preview,
     replace:          common.replace,
+    size:             { en: "Size",                                              es: "Tamaño" },
     unknownSize:      common.unknownSize,
     upload:           common.upload,
+    uploaded:         { en: "Uploaded",                                          es: "Subido" },
+    uploadedBy:       { en: "Uploaded by",                                       es: "Subido por" },
 };
 
 // ---------------------------------------------------------------------------

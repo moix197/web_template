@@ -217,7 +217,7 @@ const StackedList = ({
   }
 
   if (!data?.length) {
-    return <div className="w-full text-center">There's no Item to show here</div>;
+    return <div className="w-full text-center">{uiStrings.common.noItemToShow[locale]}</div>;
   }
 
   return (
