@@ -29,6 +29,7 @@ export * from "./src/userPreferencesDefaults";
 export * from "./src/detectBrowserLocale";
 export * from "./src/userPreferencesBoxes";
 export * from "./src/pwa/isPwaStandaloneMode";
+export * from "./src/mercadopagoKeys";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
 // notificationHelpers is NOT exported - only used via dynamic import in addValuesFromConfig.ts
