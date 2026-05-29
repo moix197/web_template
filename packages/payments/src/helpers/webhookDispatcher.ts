@@ -404,6 +404,48 @@ async function dispatchSubscriptionSuspended(
     const { getDataFromDb, updateItemFromDb, secureBroadcast, models } = deps;
     const systemTenantId = event.tenantId;
 
+    // For proration payment_failed events (MercadoPago one-off Preference),
+    // providerSubscriptionId is absent — subscriptionId carries our MongoDB _id.
+    // In that case, look up the subscription directly by _id rather than via
+    // CheckoutSession (which is linked to the PreApproval, not the Preference).
+    if (!event.providerSubscriptionId && event.subscriptionId) {
+        const subs = await getDataFromDb({
+            category: "subscriptions",
+            data: {
+                _id: event.subscriptionId,
+                tenantId: systemTenantId,
+            },
+            models,
+        });
+
+        if (!subs || subs.length === 0) {
+            throw new Error(
+                `Subscription not found for payment_failed event: ${event.subscriptionId}`
+            );
+        }
+
+        const subscription = subs[0];
+        await updateItemFromDb({
+            category: "subscriptions",
+            id: subscription._id.toString(),
+            data: { status: "suspended" },
+            models,
+        });
+
+        await secureBroadcast({
+            event: "category:itemUpdated",
+            category: "subscriptions",
+            itemId: subscription._id.toString(),
+            tenantId: subscription.parent_id.toString(),
+        });
+
+        return {
+            status: "processed",
+            message,
+            invoiceStatus: subscription.status,
+        };
+    }
+
     const result = await updateSubscriptionFromWebhook(
         {
             providerSubscriptionId: event.providerSubscriptionId!,

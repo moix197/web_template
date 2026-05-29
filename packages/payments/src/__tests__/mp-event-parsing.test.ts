@@ -35,11 +35,15 @@ vi.mock("mercadopago", () => {
     function MockPayment(this: any, _config: any) {
         this.get = mockPaymentGet;
     }
+    function MockPreference(this: any, _config: any) {
+        this.create = vi.fn();
+    }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
         PreApproval: MockPreApproval,
         PreApprovalPlan: MockPreApprovalPlan,
         Payment: MockPayment,
+        Preference: MockPreference,
     };
 });
 
@@ -213,10 +217,49 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
         });
     });
 
+    describe("payment — rejected proration → subscription.payment_failed", () => {
+        it("returns subscription.payment_failed with resolved subscriptionId for a rejected :proration payment", async () => {
+            const provider = makeProvider();
+
+            // A one-off proration Preference payment that MP rejected.
+            // external_reference ends in ":proration" so it is our event; status
+            // is "rejected" (not "approved") → must map to payment_failed.
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status: "rejected",
+                transaction_amount: 50.0,
+                currency_id: "ARS",
+                external_reference: `${EXTERNAL_REFERENCE}:proration`,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = { type: "payment", data: { id: PAYMENT_ID_STR } };
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("subscription.payment_failed");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
+            // providerEventId = payment's id (stringified) — stable across retries
+            expect(event.providerEventId).toBe(PAYMENT_ID_STR);
+            // No providerSubscriptionId on the proration one-off path — the
+            // dispatcher resolves the subscription by our MongoDB _id.
+            expect(event.providerSubscriptionId).toBeUndefined();
+            expect(event.amount).toBe(50.0);
+            expect(event.currency).toBe("ARS");
+
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
+            expect(mockPaymentGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: PAYMENT_ID_STR })
+            );
+        });
+    });
+
     describe("unknown event types → ignored", () => {
         it("returns ignored for an unrecognized event type", async () => {
             const provider = makeProvider();
-            const body = { type: "payment", data: { id: "some-id" } };
+            // Use a truly unrecognized type (not "payment" — that is now handled
+            // by parseOneOffPaymentEvent for proration Preference webhooks).
+            const body = { type: "checkout_preference_update", data: { id: "some-id" } };
 
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
 
@@ -233,6 +276,26 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
             expect(event.type).toBe("ignored");
+        });
+
+        it("'payment' event without :proration suffix in external_reference → ignored", async () => {
+            // A `payment` webhook for a non-proration Preference should be ignored.
+            // external_reference does NOT end in ":proration".
+            const provider = makeProvider();
+
+            mockPaymentGet.mockResolvedValueOnce({
+                id: 99999,
+                status: "approved",
+                transaction_amount: 100,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:some-sub-id`, // no :proration
+            });
+
+            const body = { type: "payment", data: { id: "pay-no-suffix" } };
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("ignored");
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
         });
     });
 

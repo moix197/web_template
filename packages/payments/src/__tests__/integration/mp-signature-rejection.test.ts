@@ -260,7 +260,11 @@ describe("MercadoPago webhook signature gate (route-equivalent)", () => {
 
     it("accepts a validly-signed webhook (NOT error; ignored since parsing is stubbed)", async () => {
         const dataId = "555000222";
-        const body = { type: "payment", data: { id: dataId } };
+        // Use "merchant_order" — a real MP event type that maps to "ignored"
+        // without triggering any SDK API GET call (no Payment.get / PreApproval.get).
+        // "payment" is now handled (calls Payment.get) so it cannot be used here
+        // without a real MP API or a mock.
+        const body = { type: "merchant_order", data: { id: dataId } };
         const headers = buildSignedHeaders({
             dataId,
             requestId: "req-valid-1",

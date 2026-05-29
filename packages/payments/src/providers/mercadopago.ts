@@ -10,7 +10,7 @@
 // methods only; this file is reachable ONLY via `server.ts` (server-only),
 // never via the client-safe `index.ts`.
 import crypto from "crypto";
-import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment } from "mercadopago";
+import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment, Preference } from "mercadopago";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -32,18 +32,25 @@ import type {
 // =========================================================================
 
 /**
- * Parse `external_reference` formatted as `"${systemTenantId}:${subscriptionId}"`.
+ * Parse `external_reference` in one of two formats:
+ *   - Standard recurring:  `"${systemTenantId}:${subscriptionId}"`
+ *   - Proration one-off:   `"${systemTenantId}:${subscriptionId}:proration"`
+ *
  * Returns null if the format is invalid.
+ * `isProration` is true for the `:proration`-suffixed format.
  */
 function parseExternalReference(
     externalReference: string | undefined | null
-): { systemTenantId: string; subscriptionId: string } | null {
+): { systemTenantId: string; subscriptionId: string; isProration: boolean } | null {
     if (!externalReference || !externalReference.includes(":")) return null;
-    const colonIdx = externalReference.indexOf(":");
-    const systemTenantId = externalReference.slice(0, colonIdx);
-    const subscriptionId = externalReference.slice(colonIdx + 1);
+    const parts = externalReference.split(":");
+    if (parts.length < 2) return null;
+    const systemTenantId = parts[0];
+    // parts[1] is subscriptionId; parts[2] (if present) is "proration"
+    const subscriptionId = parts[1];
+    const isProration = parts.length >= 3 && parts[2] === "proration";
     if (!systemTenantId || !subscriptionId) return null;
-    return { systemTenantId, subscriptionId };
+    return { systemTenantId, subscriptionId, isProration };
 }
 
 // =========================================================================
@@ -231,6 +238,13 @@ export class MercadoPagoProvider implements PaymentProvider {
             return this.parseAuthorizedPaymentEvent(dataId, systemTenantId, body);
         }
 
+        // payment — one-off Checkout Pro payment (used for prorated difference)
+        // external_reference ends in ":proration" → record as subscription.payment_completed.
+        // A rejected proration payment (status != approved) → subscription.payment_failed.
+        if (eventType === "payment") {
+            return this.parseOneOffPaymentEvent(dataId, systemTenantId, body);
+        }
+
         // All other event types → ignored
         return {
             type: "ignored",
@@ -331,6 +345,81 @@ export class MercadoPagoProvider implements PaymentProvider {
             amount,
             currency,
             captureId: stablePaymentId, // used for idempotency in createRecurringInvoiceAndTransaction
+            raw: rawBody,
+        };
+    }
+
+    /**
+     * Parse a `payment` webhook event from a one-off Checkout Pro Preference.
+     *
+     * These are generated when the customer pays the prorated difference via the
+     * Preference `init_point` returned by `createSubscription` for an upgrade.
+     *
+     * external_reference format: `"${systemTenantId}:${subscriptionId}:proration"`
+     *
+     * - approved → `subscription.payment_completed` (records the prorated charge)
+     * - all other statuses → `subscription.payment_failed`
+     * - external_reference without `:proration` suffix → `ignored` (not our event)
+     *
+     * Throws if the GET to the MP API fails (causes non-2xx → MP retry).
+     */
+    private async parseOneOffPaymentEvent(
+        paymentId: string,
+        systemTenantId: string,
+        rawBody: unknown
+    ): Promise<CanonicalPaymentEvent> {
+        const config = this.buildConfig();
+        const paymentClient = new Payment(config);
+
+        let payment: Awaited<ReturnType<Payment["get"]>>;
+        try {
+            payment = await paymentClient.get({ id: paymentId });
+        } catch (err: any) {
+            throw new Error(
+                `MercadoPago: failed to GET Payment ${paymentId}: ${err?.message ?? err}`
+            );
+        }
+
+        const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
+        const externalRef = payment.external_reference ?? "";
+        const parsed = parseExternalReference(externalRef);
+
+        // Only handle events whose external_reference ends in ":proration"
+        if (!parsed || !parsed.isProration) {
+            return {
+                type: "ignored",
+                tenantId: systemTenantId,
+                providerEventId: stablePaymentId,
+                raw: rawBody,
+            };
+        }
+
+        const { subscriptionId } = parsed;
+        const amount = payment.transaction_amount ?? 0;
+        const currency = payment.currency_id ?? "ARS";
+        const mpStatus = (payment.status ?? "").toLowerCase();
+
+        // approved → record the prorated charge; any other status → payment_failed
+        if (mpStatus === "approved") {
+            return {
+                type: "subscription.payment_completed",
+                tenantId: systemTenantId,
+                providerEventId: stablePaymentId,
+                subscriptionId,
+                amount,
+                currency,
+                captureId: stablePaymentId,
+                raw: rawBody,
+            };
+        }
+
+        return {
+            type: "subscription.payment_failed",
+            tenantId: systemTenantId,
+            providerEventId: stablePaymentId,
+            subscriptionId,
+            amount,
+            currency,
             raw: rawBody,
         };
     }
@@ -486,20 +575,71 @@ export class MercadoPagoProvider implements PaymentProvider {
      * Sets external_reference to `"${systemTenantId}:${subscriptionId}"` so the
      * webhook parser can resolve our MongoDB subscription _id from the event.
      *
-     * Returns { subscriptionId: preApproval.id, approvalUrl: preApproval.init_point }
-     * where subscriptionId is the MP PreApproval id (stored as checkoutSession.providerSessionId).
+     * PRORATION — Option B (Phase 6): when `params.proration` is present and
+     * `daysRemaining > 0`, TWO things are created:
+     *
+     *   1. A recurring `PreApprovalPlan` + `PreApproval` at the FULL new plan
+     *      price (`plan.price`), with `free_trial = { frequency: daysRemaining,
+     *      frequency_type: "days" }` so the first FULL recurring charge lands at
+     *      the next period boundary. The `free_trial` period is NOT a free ride —
+     *      the customer pays the prorated difference via (2) below.
+     *
+     *   2. A one-off Checkout Pro `Preference` for `proration.proratedAmount`.
+     *      Its `external_reference` is `"${tenantId}:${subscriptionId}:proration"`
+     *      so the webhook parser can distinguish it from recurring charges.
+     *      Its `init_point` is returned as `prorationChargeUrl`.
+     *
+     * The frontend sequences the two redirects: prorationChargeUrl first (customer
+     * pays the immediate prorated charge), then approvalUrl (customer authorises
+     * the recurring PreApproval).
+     *
+     * When `params.proration` is absent, the standard (non-prorated) plan is used
+     * and `prorationChargeUrl` is `undefined`.
+     *
+     * Returns:
+     *   { subscriptionId: preApproval.id, approvalUrl, prorationChargeUrl? }
      */
     async createSubscription(
         params: CreateSubscriptionParams
-    ): Promise<{ subscriptionId: string; approvalUrl: string }> {
-        const { billingPlanId, tenantId, subscriptionId, successUrl, cancelUrl, payerEmail } = params;
+    ): Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }> {
+        const {
+            billingPlanId,
+            tenantId,
+            subscriptionId,
+            successUrl,
+            cancelUrl,
+            payerEmail,
+            proration,
+            plan,
+        } = params;
+
+        // Determine the effective plan id.
+        // For prorated upgrades, create a dynamic PreApprovalPlan at the FULL price
+        // with a free_trial for the remaining days (first full charge lands at period boundary).
+        let effectivePlanId = billingPlanId;
+        let prorationChargeUrl: string | undefined;
+
+        if (proration && proration.daysRemaining > 0 && plan) {
+            effectivePlanId = await this.createProratedPlan(proration, plan);
+
+            // Create a one-off Checkout Pro Preference for the prorated difference.
+            prorationChargeUrl = await this.createProrationPreference({
+                tenantId,
+                subscriptionId,
+                proratedAmount: proration.proratedAmount,
+                currency: (plan.currency ?? "ARS") as string,
+                planName: plan.name as string,
+                successUrl,
+                cancelUrl,
+            });
+        }
 
         const config = this.buildConfig();
         const preApprovalClient = new PreApproval(config);
 
         const result = await preApprovalClient.create({
             body: {
-                preapproval_plan_id: billingPlanId,
+                preapproval_plan_id: effectivePlanId,
                 external_reference: `${tenantId}:${subscriptionId}`,
                 back_url: successUrl,
                 ...(payerEmail ? { payer_email: payerEmail } : {}),
@@ -516,7 +656,136 @@ export class MercadoPagoProvider implements PaymentProvider {
         return {
             subscriptionId: result.id, // MP PreApproval id → stored as checkoutSession.providerSessionId
             approvalUrl: result.init_point,
+            prorationChargeUrl,
         };
+    }
+
+    /**
+     * Create a dynamic PreApprovalPlan for a prorated upgrade (Option B).
+     *
+     * Recurring `auto_recurring.transaction_amount = plan.price` (FULL new price).
+     * `free_trial = { frequency: daysRemaining, frequency_type: "days" }` ensures
+     * the first FULL recurring charge lands at the next period boundary.
+     * The customer pays the prorated difference separately via a one-off Preference.
+     *
+     * NOTE: this plan is NOT cached in plan.meta (it is per-subscription and
+     * disposable). The base plan id in plan.meta continues to be used for
+     * non-prorated subscriptions on the same plan.
+     */
+    private async createProratedPlan(
+        proration: NonNullable<CreateSubscriptionParams["proration"]>,
+        plan: any
+    ): Promise<string> {
+        const frequencyTypeMapping: Record<string, string> = {
+            month: "months",
+            year: "years",
+            week: "weeks",
+            day: "days",
+        };
+        const regularFrequencyType = frequencyTypeMapping[plan.interval] ?? "months";
+        const regularFrequencyCount = plan.intervalCount ?? 1;
+
+        const config = this.buildConfig();
+        const preApprovalPlanClient = new PreApprovalPlan(config);
+
+        const result = await preApprovalPlanClient.create({
+            body: {
+                reason: `${plan.name} (Prorated Upgrade)`,
+                auto_recurring: {
+                    frequency: regularFrequencyCount,
+                    frequency_type: regularFrequencyType,
+                    // FULL new plan price — NOT the prorated difference.
+                    // The recurring subscription charges the customer the full amount
+                    // from the first recurring invoice (after the free_trial period ends).
+                    transaction_amount: plan.price,
+                    currency_id: (plan.currency ?? "ARS") as string,
+                    billing_day: new Date().getDate(),
+                    billing_day_proportional: true,
+                    // free_trial defers the first FULL charge by daysRemaining days,
+                    // aligning it to the next period boundary. The customer pays the
+                    // prorated difference up front via the one-off Preference (NOT free).
+                    //
+                    // SDK type: AutoRecurring.free_trial: { frequency, frequency_type }
+                    // Ref: mercadopago/dist/clients/preApprovalPlan/commonTypes.d.ts
+                    free_trial: {
+                        frequency: proration.daysRemaining,
+                        frequency_type: "days",
+                    },
+                },
+            },
+        });
+
+        const dynamicPlanId = result.id;
+        if (!dynamicPlanId) {
+            throw new Error(
+                "MercadoPago: PreApprovalPlan.create() returned no id for prorated plan"
+            );
+        }
+
+        return dynamicPlanId;
+    }
+
+    /**
+     * Create a one-off Checkout Pro Preference for the prorated amount.
+     *
+     * external_reference = `"${tenantId}:${subscriptionId}:proration"` so the
+     * `payment` webhook handler can distinguish this from recurring charges and
+     * record it against the correct subscription.
+     *
+     * Returns the Preference `init_point` (the customer's checkout URL).
+     */
+    private async createProrationPreference(params: {
+        tenantId: string;
+        subscriptionId: string;
+        proratedAmount: number;
+        currency: string;
+        planName: string;
+        successUrl: string;
+        cancelUrl: string;
+    }): Promise<string> {
+        const {
+            tenantId,
+            subscriptionId,
+            proratedAmount,
+            currency,
+            planName,
+            successUrl,
+            cancelUrl,
+        } = params;
+
+        const config = this.buildConfig();
+        const preferenceClient = new Preference(config);
+
+        const result = await preferenceClient.create({
+            body: {
+                items: [
+                    {
+                        id: `proration-${subscriptionId}`,
+                        title: `Prorated upgrade to ${planName}`,
+                        quantity: 1,
+                        unit_price: proratedAmount,
+                        currency_id: currency,
+                    },
+                ],
+                // external_reference encodes tenantId:subscriptionId:proration so
+                // parseOneOffPaymentEvent can route the webhook to the right subscription.
+                external_reference: `${tenantId}:${subscriptionId}:proration`,
+                back_urls: {
+                    success: successUrl,
+                    failure: cancelUrl,
+                    pending: successUrl,
+                },
+                auto_return: "approved",
+            },
+        });
+
+        if (!result.init_point) {
+            throw new Error(
+                "MercadoPago: Preference.create() returned no init_point for prorated charge"
+            );
+        }
+
+        return result.init_point;
     }
 
     // =========================================================================

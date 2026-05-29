@@ -138,7 +138,11 @@ export async function getOrCreateBillingPlan(
                 });
             }
         } else if (provider === "mercadopago") {
-            // Future: MercadoPago billing plan creation
+            // This branch is DEAD CODE (Phase 6): MercadoPagoProvider implements
+            // createSubscriptionPlan, so the `typeof providerInstance.createSubscriptionPlan
+            // === "function"` check at the top of this function always takes the
+            // delegate path and never reaches here. The legacy fallback is kept for
+            // structural completeness but will never execute for MercadoPago.
             throw new Error("MercadoPago subscriptions not yet implemented");
         } else {
             throw new Error(`Unsupported provider: ${provider}`);
