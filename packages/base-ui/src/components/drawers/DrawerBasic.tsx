@@ -69,7 +69,7 @@ function DrawerBasic({
                     </SheetHeader>
                 ) : (
                     <SheetHeader className="sr-only">
-                        <SheetTitle>Panel</SheetTitle>
+                        <SheetTitle>{uiStrings.common.panel[locale]}</SheetTitle>
                     </SheetHeader>
                 )}
                 {children}

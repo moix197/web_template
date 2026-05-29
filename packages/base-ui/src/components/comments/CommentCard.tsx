@@ -13,6 +13,7 @@ import { postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -53,6 +54,7 @@ export function CommentCard({
     );
     const [isSaving, setIsSaving] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Fetch users for mention autocomplete
     const [usersForMentions, setUsersForMentions] = useState<any[]>([]);
@@ -225,10 +227,10 @@ export function CommentCard({
                                         onClick={handleDelete}
                                         checkConfirmation={true}
                                         confirmationData={{
-                                            titleText: "Delete Comment",
+                                            titleText: uiStrings.comments.deleteComment[locale],
                                             bodyText:
-                                                "Are you sure you want to delete this comment? This action cannot be undone.",
-                                            confirmText: "Delete",
+                                                uiStrings.confirmDialog.deleteComment[locale],
+                                            confirmText: uiStrings.common.delete[locale],
                                             actionColor: "!bg-red-600",
                                         }}
                                         className="px-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -248,7 +250,7 @@ export function CommentCard({
                                 <MentionTextarea
                                     value={editBody}
                                     onChange={handleEditorChange}
-                                    placeholder="Write a comment... (@mention users)"
+                                    placeholder={uiStrings.comments.writeAComment[locale]}
                                     usersForMentions={usersForMentions || []}
                                     activeTenantId={activeTenant?._id}
                                     rows={3}
@@ -279,7 +281,7 @@ export function CommentCard({
                                             size="sm"
                                             disabled={isSaving}
                                         >
-                                            Cancel
+                                            {uiStrings.common.cancel[locale]}
                                         </SolidButton>
                                         <SolidButton
                                             onClick={handleSaveEdit}
@@ -288,7 +290,7 @@ export function CommentCard({
                                             isLoading={isSaving}
                                             disabled={isSaving}
                                         >
-                                            Save
+                                            {uiStrings.common.save[locale]}
                                         </SolidButton>
                                     </div>
                                 </div>
