@@ -13,6 +13,7 @@ import { Spinner } from "../ui/spinner";
 import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type TableValue = {
   key: string;
@@ -92,6 +93,7 @@ const TableHover = ({
   indexOffset = 0,
 }: TableProps) => {
   const router = useRouter();
+  const { locale } = useLocale();
   const [headKeys, setHeadKeys] = useState(valuesToUse);
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [lastclickedItem, setLastClickedItem] = useState({});
@@ -276,7 +278,7 @@ const TableHover = ({
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
                               {resolveDisplayValue(val.value, getNestedValue(item, val.value))}
                               {isPending && isPrimary && (
-                                <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                                <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                               )}
                             </span>
                           )}

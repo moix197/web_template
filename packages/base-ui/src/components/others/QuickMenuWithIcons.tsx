@@ -2,7 +2,7 @@
 
 import { SolidButton } from "../buttons/GeneralButtons";
 import { useContext, useState } from "react";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { IoChevronUpOutline } from "@react-icons/all-files/io5/IoChevronUpOutline";
 import { IoChevronDownOutline } from "@react-icons/all-files/io5/IoChevronDownOutline";
 import { AiOutlineDelete } from "@react-icons/all-files/ai/AiOutlineDelete";
@@ -173,11 +173,11 @@ function QuickMenuWithIcons({
         allActions.push({
             priority: 1,
             icon: FaExternalLinkAlt,
-            label: `Open full ${category}`,
+            label: interpolate(uiStrings.quickMenu.openFull[locale], { category }),
             onClick: async (e) => {
                 // This will be rendered as a link, not used
             },
-            popoverText: `Open full ${category}`,
+            popoverText: interpolate(uiStrings.quickMenu.openFull[locale], { category }),
         });
     }
 
@@ -269,7 +269,7 @@ function QuickMenuWithIcons({
                     typeof action.icon === "string"
                         ? (iconMap[action.icon] ?? FaTasks)
                         : (typeof action.icon === "function" ? action.icon : FaTasks),
-                label: displayConfig.title || displayConfig.label || "Action",
+                label: displayConfig.title || displayConfig.label || uiStrings.quickMenu.action[locale],
                 loading: (action.actionType === "updateField" || action.actionType === "delete" || action.actionType === "backendAction")
                     ? customActionLoadingItems[item._id] || false
                     : customLoading[actionIndex] || false,
@@ -423,7 +423,7 @@ function QuickMenuWithIcons({
                     onClick={editItemCb}
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}
-                    popoverText={canEdit ? "Edit" : "View"}
+                    popoverText={canEdit ? uiStrings.quickMenu.edit[locale] : uiStrings.quickMenu.view[locale]}
                     className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
                 >
                     {canEdit ? (

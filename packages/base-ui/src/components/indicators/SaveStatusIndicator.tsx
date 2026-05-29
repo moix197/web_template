@@ -6,6 +6,7 @@ import { HiCheck } from "@react-icons/all-files/hi/HiCheck";
 import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
 import { SolidButton } from "../buttons/GeneralButtons";
 import type { AutoSaveState } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface SaveStatusIndicatorProps {
     saveState: AutoSaveState;
@@ -19,6 +20,7 @@ export function SaveStatusIndicator({
     className = "",
 }: SaveStatusIndicatorProps) {
     const { status } = saveState;
+    const { locale } = useLocale();
 
     // Don't render anything for idle or initializing states
     if (status === "idle" || status === "initializing") {
@@ -86,7 +88,7 @@ export function SaveStatusIndicator({
                 <div className="flex items-center justify-center">
                     <SolidButton
                         className="w-3 h-3 p-0 border-3 border-primary dark:border-fourth outline-1 outline-yellow-500 rounded-full bg-yellow-500 hover:bg-yellow-500"
-                        popoverText="Unsaved changes - will auto-save when you unfocus this field"
+                        popoverText={uiStrings.common.unsavedChanges[locale]}
                     />
                 </div>
             )}

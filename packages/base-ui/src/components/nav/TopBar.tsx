@@ -8,6 +8,7 @@ import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
 import { HiMenu } from "@react-icons/all-files/hi/HiMenu";
 import { HiX } from "@react-icons/all-files/hi/HiX";
 import { useSidebar } from "../ui/sidebar";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface TopBarProps {
     userTenantId?: string;
@@ -45,6 +46,7 @@ export function TopBar({
     availableLocales = ["en", "es"],
 }: TopBarProps) {
     const { openMobile, toggleSidebar } = useSidebar();
+    const { locale: uiLocale } = useLocale();
 
     return (
         <div
@@ -65,7 +67,7 @@ export function TopBar({
 
                 {/* Language Toggle — only rendered when caller provides both locale and onLocaleChange */}
                 {locale !== undefined && onLocaleChange && (
-                    <div className="hidden md:flex items-center gap-1" role="group" aria-label="Language selection">
+                    <div className="hidden md:flex items-center gap-1" role="group" aria-label={uiStrings.nav.languageSelection[uiLocale]}>
                         {availableLocales.map((code) => (
                             <SolidButton
                                 key={code}
@@ -89,8 +91,8 @@ export function TopBar({
                     <SolidButton
                         onClick={onCommandPaletteOpen}
                         className="hidden md:flex md:px-2 h-9"
-                        aria-label="Open quick navigation (⌘+K)"
-                        popoverText="Open quick navigation (⌘+K)"
+                        aria-label={uiStrings.nav.openQuickNavigation[uiLocale]}
+                        popoverText={uiStrings.nav.openQuickNavigation[uiLocale]}
                         popoverPosition="bottom"
                     >
                         <FaCompass size={20} />
@@ -119,7 +121,7 @@ export function TopBar({
                         onClick={toggleSidebar}
                         color="gray"
                         className="p-2 py-0 h-9"
-                        aria-label="Toggle navigation menu"
+                        aria-label={uiStrings.nav.toggleNavigationMenu[uiLocale]}
                     >
                         {openMobile ? (
                             <HiX size={20} />
