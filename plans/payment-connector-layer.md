@@ -452,14 +452,29 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | `packages/payments/src/providers/mercadopago.ts` | Extend `createSubscription` to accept optional `proration?: ProratedCharge` param; when present, create a `PreApprovalPlan` with two billing cycles (trial cycle: `frequency_type=days, frequency=daysRemaining, transaction_amount=proratedAmount`; regular cycle: normal plan price); pass dynamic plan id to `PreApproval` |
 | modify | `apps/base-app/src/app/api/payments/subscription/route.ts` | For MP + upgrade scenario: call `calculateProratedCharge` (same as PayPal path); pass proration to `provider.createSubscription`; for MP + downgrade: identical downgrade path as PayPal (set `cancelAt`, create `scheduled` subscription) — no provider-specific code needed since downgrade does not call the provider API |
 
+> **Execution note — Option B pivot (the plan's original MP proration design was infeasible):**
+> The plan assumed MP could mirror PayPal's in-plan two-cycle proration. It cannot: **MercadoPago has no server-side stored card to charge** (the PreApproval card token only exists after the customer approves at `init_point`), and MP `PreApprovalPlan.auto_recurring` is single-tier (`free_trial` can only be *free*, no custom trial price). The first implementation was billing-INVERTED (code-review RED): it gave the remaining days free and set the recurring `transaction_amount` to the prorated difference → perpetual under-charge.
+> **Orchestrator chose "Option B"** (two-redirect, charge-immediately, nothing deferred — deferral = abuse risk):
+> - **Recurring**: `PreApprovalPlan.auto_recurring.transaction_amount = full plan.price`, `free_trial = daysRemaining` to defer ONLY the first full recurring charge to the next period boundary (not a free ride).
+> - **Prorated difference**: a separate one-off MercadoPago **Checkout Preference** for `proratedAmount`, `external_reference = "${tenantId}:${subId}:proration"`, returned as a second URL `prorationChargeUrl`. Collected immediately via its own checkout; recorded idempotently on its `payment` webhook (rejected → `subscription.payment_failed` → suspend).
+> - `createSubscription` return type generalized to `{ subscriptionId, approvalUrl, prorationChargeUrl? }` (PayPal returns `prorationChargeUrl: undefined`; its native two-cycle plan is unchanged).
+> Code-review (Option B backend): **green** — money traced: customer pays exactly the prorated difference now + full price from the next boundary, no double-charge, no free gap, nothing deferred.
+>
+> **⚠️ REMAINING WORK — moved to Phase 8 (sandbox-coupled), MP prorated upgrade is NOT end-to-end usable yet:**
+> 1. **Backend `back_url` sequencing not wired**: the proration `Preference.back_urls.success` and the `PreApproval.back_url` are BOTH currently `successUrl`. For the two-redirect flow, the Preference's `back_url` must forward to the recurring `approvalUrl` (or to an app route that resumes to it), so after paying the prorated charge the customer is sent to approve the PreApproval. Not yet implemented.
+> 2. **Frontend two-redirect**: the upgrade UI (`PayPalButton.tsx` / upgrade flow) must consume `prorationChargeUrl` + `approvalUrl` and sequence the customer through both (pay difference → approve subscription), handling the back_url round-trip.
+> 3. **MP sandbox validation** of the whole Preference + PreApproval + webhook round-trip (Phase 8, hil).
+> These three are inherently coupled to MP-sandbox round-trip testing, so they are deferred to the Phase 8 hil sandbox walkthrough rather than built blind. The billing-correctness backend (the real-money-risk part) is complete and tested.
+
 **Steps:**
 
-- [ ] Read `packages/payments/src/helpers/proration.ts` to understand `calculateProratedCharge` signature and output shape before modifying anything
-- [ ] Read the PayPal upgrade path in `subscription/route.ts` (after Phase 3) to understand the exact two-billing-cycle structure being mirrored
-- [ ] Extend `MercadoPagoProvider.createSubscription` to accept optional `proration` and create the two-cycle dynamic plan when present
-- [ ] Update `subscription/route.ts`: extract the proration calculation into a shared helper call (not duplicated in the if/else blocks); for the upgrade path, pass proration to `provider.createSubscription` regardless of provider
-- [ ] Verify the downgrade path in `subscription/route.ts` is already provider-agnostic (it should be after Phase 3 — confirm and document)
-- [ ] Write tests
+- [x] Read `packages/payments/src/helpers/proration.ts` to understand `calculateProratedCharge` signature and output shape before modifying anything
+- [x] Read the PayPal upgrade path in `subscription/route.ts` (after Phase 3) to understand the exact two-billing-cycle structure being mirrored
+- [x] Extend `MercadoPagoProvider.createSubscription` to accept optional `proration` (Option B: full-price recurring + free_trial alignment + one-off Preference for the difference — see Execution note; the plan's original "two-cycle dynamic plan" was infeasible)
+- [x] Update `subscription/route.ts`: single shared `calculateProratedCharge` call; pass proration to `provider.createSubscription` for all providers (no provider branching); returns both urls
+- [x] Verify the downgrade path in `subscription/route.ts` is provider-agnostic (confirmed — cancelAt + scheduled sub, no provider API call)
+- [x] Write tests
+- [ ] **PENDING → Phase 8 (sandbox-coupled):** wire the Preference `back_url` to forward to `approvalUrl`; build the frontend two-redirect sequencing; validate the full round-trip in the MP sandbox
 
 **Tests:**
 
@@ -471,22 +486,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm run test --workspace=packages/payments` — all tests green including proration tests
-- [ ] Verify proration result for a known input (e.g., 15 days remaining, old price 100, new price 200 → proratedAmount = (200-100) * (15/30) = 50) is asserted in tests
-- [ ] PayPal proration tests still pass
+- [x] `npm run test --workspace=packages/payments` — all tests green including proration tests (unit 179; integration 39 pass / 1 skip / 2 known baseline failures)
+- [x] Verify proration result for a known input (15 days remaining, old price 100, new price 200 → proratedAmount = (200-100) * (15/30) = 50) is asserted in tests
+- [x] PayPal proration tests still pass (now covered by `paypal-proration.test.ts`)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All backend Steps and Verification checkboxes above ticked in the plan file (the one remaining Step — back_url/frontend/sandbox — is explicitly deferred to Phase 8)
+- [x] Code-reviewer agent has verified this phase (Option B backend verdict: **green**; the original design was RED/billing-inverted → pivoted to Option B per orchestrator; money trace confirmed correct; nits fixed — rejected-proration test added, commit message corrected)
+- [ ] ~~Reviewer handoff prompt emitted~~ / ~~Orchestrator cleared context & pasted handoff~~ (N/A — `/execute-prd` dispatches the code-reviewer as a subagent)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (Execution note above)
+- [x] Tests for this phase written and passing
+- [ ] Documentation updated (deferred to Phase 8 per the Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(payments): MercadoPago proration — prorated upgrade and scheduled downgrade`
-- [ ] Phase marked complete
+- [x] Changes committed: `feat(payments): MercadoPago proration — prorated upgrade and scheduled downgrade` (commit `7b97d8f`, billing backend only)
+- [ ] **Phase marked complete — NOT YET**: MP prorated-upgrade billing backend is done + green, but the end-to-end flow (back_url sequencing + frontend two-redirect + MP sandbox validation) is deferred to Phase 8. PayPal proration + MP downgrade are fully complete.
 
 ---
 
@@ -569,6 +583,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Configure MP sandbox credentials in system tenant merchant account (manual, in dev/staging env)
 - [ ] Walk through the full MP subscription lifecycle in sandbox manually (see success criteria above)
 - [ ] Verify forged webhook rejection manually by sending a request with a tampered `x-signature` to the sandbox webhook endpoint
+- [ ] **Complete the MP prorated-upgrade flow (carried from Phase 6 — Option B):** (a) wire the proration `Preference.back_urls.success` to forward to the recurring `approvalUrl` (or to an app route that resumes to it) so the customer is sent to approve the PreApproval after paying the prorated difference; (b) build the frontend two-redirect sequencing (`prorationChargeUrl` → `approvalUrl`) in the upgrade UI; (c) validate the full round-trip (one-off Preference payment → `:proration` webhook records the charge → PreApproval approval → `subscription.activated`) against the MP sandbox; (d) validate the crafted MP fixtures in `mp-fixtures/` against real sandbox responses and update if they diverge
+- [ ] **Validate the crafted MP fixtures against real sandbox responses** (all `mp-fixtures/*.json` — Phase 5/7 noted these are crafted from SDK types and need sandbox confirmation)
 - [ ] Update `packages/payments/README.md`: replace "PayPal Integration" title with "Payment Connector Layer"; add Architecture Overview section (connector pattern, registry, canonical events); add API / Available Methods & Components section listing `PaymentProvider` interface methods + `CanonicalPaymentEvent` + `providerRegistry` + `initializePaymentProvider`; add MercadoPago section describing scope, ARS-only, SYSTEM-tenant platform billing; add "Adding a New Provider" guide (2-step: implement interface + register)
 - [ ] Reviewer handoff prompt emitted in a fenced code block scoped to end-to-end review
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
