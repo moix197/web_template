@@ -222,20 +222,22 @@ uiStrings.common.save[locale]
 
 | Namespace | Keys | Description |
 |---|---|---|
-| `common` | 28 | Generic action labels (save, cancel, delete, loading, etc.) |
+| `common` | ~45 | Generic action labels (save, cancel, delete, loading, etc.). Phase 9.5 added filter/tab chrome (allItems, clear, clearAll, item, language, mine, newPrefix, past, previous, saving, search, switchToDark/LightMode, unknownUser, unsavedChanges, upcoming, user, etc.) |
 | `forms` | 14 | Form labels, placeholders, and helper text |
-| `confirmDialog` | 7 | Confirmation modal defaults (areYouSure, yesImSure, etc.) |
-| `creation` | 4 | Creation/bulk-create action labels (createNew, bulkCreate, etc.) |
-| `nav` | 14 | Sidebar and topbar navigation labels |
-| `notifications` | 8 | Notification dropdown chrome strings |
+| `confirmDialog` | ~10 | Confirmation modal defaults (areYouSure, yesImSure, deleteComment, deleteThisFile, deleteThisPreset, etc.) |
+| `creation` | ~10 | Creation/bulk-create action labels (createNew, bulkCreate, plus Phase 9.5 aria-label keys for the bulk-create form/preview) |
+| `nav` | ~28 | Sidebar, topbar, and dashboard page chrome. Phase 9.5 added workspace/invite modal text, member filter labels, timeline aria, theme/language tooltips, etc. |
+| `notifications` | ~14 | Notification dropdown chrome + Phase 9.5 type-badge labels (`typeInfo`/`Success`/`Warning`/`Error`) + `deleteNotificationLabel` (interpolates `{{title}}`) |
 | `status` | 4 | UI status filter label strings (not enum values) |
-| `auth` | 14 | Login / logout / magic-link strings |
+| `auth` | ~39 | Login / logout / magic-link strings. Phase 9.5 added the verify/pwa-bridge/OtpInput flow vocabulary (~25 keys, incl. `digitNOfM` with `{{n}}` and `{{m}}` tokens). |
 | `preferences` | 7 | User preferences panel strings |
 | `pwa` | 6 | PWA install banner strings |
 | `import` | 14 | Data import page strings (includes interpolation-token keys) |
 | `workspace` | 6 | Workspace-level alert and error strings |
-| `quickMenu` | 3 | Inline row-action menu labels |
-| `files` | 8 | File management component strings |
+| `quickMenu` | ~7 | Inline row-action menu labels (Phase 9.5 added edit/view/action/openFull) |
+| `files` | ~16 | File management component strings (Phase 9.5 added loading/error/delete/upload/remove keys, incl. `deleteFileConfirm` and `fileUploadedSuccessfully` interpolations) |
+| `filters` *(new in Phase 9.5)* | ~17 | Filter panel chrome — `filters`, `filterResults`, `filterPresets`, save/edit/delete preset toasts, sort (`{{field}}` + `{{order}}` interpolation), active-count (`{{count}}`) |
+| `comments` *(new in Phase 9.5)* | ~12 | Comment thread component strings — write/post/save/delete/edit, `justNow`, `commentCannotBeEmpty`, etc. |
 
 **Note on `confirm` and `create` flat aliases:**
 
