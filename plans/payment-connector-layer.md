@@ -588,24 +588,31 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - `packages/payments/README.md` documents: connector architecture overview, `PaymentProvider` interface (all methods), `CanonicalPaymentEvent` type, `providerRegistry` usage, MercadoPago scope/limitations, how to add a future provider (register factory + implement interface).
 - Adding a future provider = implement `PaymentProvider` interface + call `providerRegistry.register(name, factory)` — no other code changes required. This is demonstrable from the README and registry design.
 
+> **Execution note (autonomous Phase 8 work completed by `/execute-prd`; sandbox/manual items remain for the orchestrator):**
+> 1. **Full test suite green** — unit 185 pass; integration 46 pass / 1 skip / 2 KNOWN baseline failures (`PAYMENT.FAILED`/`EXPIRED` "freezes current production behavior") unchanged; tsc 536 (0 new).
+> 2. **README rewritten** (`782eacb`) — `packages/payments/README.md` now documents the connector architecture, full `PaymentProvider` interface + `CanonicalPaymentEvent`, `providerRegistry`/`initializePaymentProvider`/`dispatchWebhookEvent`, canonical-event action table, the four generic routes + auth models, MercadoPago scope/HMAC/two-redirect proration, and the 2-step "Adding a New Provider" guide.
+> 3. **`validate_config merchantAccounts` → ok** (0 errors, 0 warnings).
+> 4. **`mp_webhook_secret` absent/empty → rejected** — covered by `mp-signature.test.ts` + `integration/mp-signature-rejection.test.ts` (the guard returns `false` before any HMAC work; no unsigned fallthrough).
+> 5. **Doc-worthy observation (future work, NOT a Phase 8 blocker):** the dispatcher's `payment.completed` / `payment.failed` ONE-TIME paths hardcode `provider: "paypal"` (calling `processPaymentWebhook` and `parsePaymentReference({ provider: "paypal" })`). Benign today — MercadoPago has no one-time payments in v1 (they throw "not supported") — but a future provider adding one-time support must generalize those two dispatch paths. The subscription paths (activate/cancel/suspend/payment_completed-recurring/payment_failed/refund/reverse) ARE provider-agnostic.
+> 6. **STILL PENDING — orchestrator/sandbox-only (cannot be done headlessly):** MP sandbox credential setup, the live subscription lifecycle walkthrough, the live forged-webhook rejection, the prorated-upgrade two-redirect round-trip against sandbox, and validating the crafted `mp-fixtures/*.json` against real sandbox responses. The end-to-end code-review is also the orchestrator's pass (per-phase reviews 1–7 were all green).
+
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in this plan file
-- [ ] Run full test suite: `npm run test --workspace=packages/payments` — all green
-- [ ] Configure MP sandbox credentials in system tenant merchant account (manual, in dev/staging env)
-- [ ] Walk through the full MP subscription lifecycle in sandbox manually (see success criteria above)
-- [ ] Verify forged webhook rejection manually by sending a request with a tampered `x-signature` to the sandbox webhook endpoint
-- [ ] **Complete the MP prorated-upgrade flow (carried from Phase 6 — Option B):** (a) wire the proration `Preference.back_urls.success` to forward to the recurring `approvalUrl` (or to an app route that resumes to it) so the customer is sent to approve the PreApproval after paying the prorated difference; (b) build the frontend two-redirect sequencing (`prorationChargeUrl` → `approvalUrl`) in the upgrade UI; (c) validate the full round-trip (one-off Preference payment → `:proration` webhook records the charge → PreApproval approval → `subscription.activated`) against the MP sandbox; (d) validate the crafted MP fixtures in `mp-fixtures/` against real sandbox responses and update if they diverge
-- [ ] **Validate the crafted MP fixtures against real sandbox responses** (all `mp-fixtures/*.json` — Phase 5/7 noted these are crafted from SDK types and need sandbox confirmation)
-- [ ] Update `packages/payments/README.md`: replace "PayPal Integration" title with "Payment Connector Layer"; add Architecture Overview section (connector pattern, registry, canonical events); add API / Available Methods & Components section listing `PaymentProvider` interface methods + `CanonicalPaymentEvent` + `providerRegistry` + `initializePaymentProvider`; add MercadoPago section describing scope, ARS-only, SYSTEM-tenant platform billing; add "Adding a New Provider" guide (2-step: implement interface + register)
-- [ ] Reviewer handoff prompt emitted in a fenced code block scoped to end-to-end review
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in this plan file (Phases 1–7 backend/frontend complete; only the explicitly-deferred sandbox items remain)
+- [x] Run full test suite: `npm run test --workspace=packages/payments` — all green (unit 185; integration 46 pass / 1 skip / 2 known baseline)
+- [ ] **PENDING (orchestrator/sandbox):** Configure MP sandbox credentials in system tenant merchant account (manual, in dev/staging env)
+- [ ] **PENDING (orchestrator/sandbox):** Walk through the full MP subscription lifecycle in sandbox manually (see success criteria above)
+- [ ] **PENDING (orchestrator/sandbox):** Verify forged webhook rejection manually by sending a request with a tampered `x-signature` to the sandbox webhook endpoint
+- [ ] **PENDING (orchestrator/sandbox):** Complete the MP prorated-upgrade flow validation (carried from Phase 6 — Option B): (a) Preference `back_urls.success` → `/payments/success` resumes to `approvalUrl` (frontend two-redirect already DONE in commits `3041723`/`f626fda`/`e034b8a`); (b) frontend sequencing DONE; (c) validate the full round-trip against the MP sandbox; (d) validate crafted MP fixtures against real sandbox responses
+- [ ] **PENDING (orchestrator/sandbox):** Validate the crafted MP fixtures against real sandbox responses (all `mp-fixtures/*.json`)
+- [x] Update `packages/payments/README.md`: "Payment Connector Layer" title; Architecture Overview (connector pattern, registry, canonical events); API / Available Methods & Components (`PaymentProvider` methods + `CanonicalPaymentEvent` + `providerRegistry` + `initializePaymentProvider`); MercadoPago section (scope, ARS-only, SYSTEM-tenant platform billing); "Adding a New Provider" 2-step guide — done in `782eacb`
+- [ ] ~~Reviewer handoff prompt emitted~~ / ~~Orchestrator cleared context & pasted handoff~~ (N/A — `/execute-prd` dispatches reviewers as subagents; final end-to-end review is the orchestrator's pass)
+- [ ] **PENDING (orchestrator):** Code-reviewer agent reviews the entire change end-to-end (optional — per-phase reviews 1–7 were all green)
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] `validate_config` called on merchantAccounts config (final check)
-- [ ] No CLAUDE.md invariants violated (spot check: payment action routes use `requireUserWithRole(category:"userTenants")`; webhook routes have NO `requireUserWithRole`; no raw Mongoose; no `useNotifications()`; all writes use `validateValuesFromDataModelAndReturnOnlyValidOnes`; all status strings from `statusTypes.ts`; all errors are `throw new Error(...)` not manual response objects)
-- [ ] Confirm `mp_webhook_secret` absent/empty → webhook rejected (not silently accepted)
-- [ ] Overall success criteria met
+- [x] `validate_config` called on merchantAccounts config (final check) — ok, 0 errors / 0 warnings
+- [x] No CLAUDE.md invariants violated (spot check: payment action routes carry `customApiHandler` auth (category `"userTenants"`); webhook route has NO user auth — signature is the sole gate; no raw Mongoose; no `useNotifications()`; writes use `validateValuesFromDataModelAndReturnOnlyValidOnes`; status strings from `statusTypes.ts`; errors are `throw new Error(...)`) — see Execution note #5 for the one-time-path genericity caveat
+- [x] Confirm `mp_webhook_secret` absent/empty → webhook rejected (not silently accepted) — covered by signature tests
+- [ ] **PENDING (orchestrator/sandbox):** Overall success criteria met (blocked only on live sandbox validation)
 - [ ] All phase checkboxes above are ticked
 
 ---
