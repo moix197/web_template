@@ -23,14 +23,15 @@ export type VerifyOtpDeps = {
 
 export type VerifyOtpResult =
     | { ok: true; sessionToken: string }
-    | { ok: false; message: string; status: number };
+    | { ok: false; key: string; args?: Record<string, unknown>; statusCode: number };
 
 /**
  * Verifies a 6-digit OTP code against the most recent verificationToken
  * doc for the given email.
  *
  * Returns either a success result with a session token, or an error
- * result with a user-facing message and HTTP status code.
+ * result with a translation key, optional interpolation args, and HTTP
+ * status code.
  */
 export async function verifyOtpCode(
     email: string,
@@ -38,14 +39,14 @@ export async function verifyOtpCode(
     deps: VerifyOtpDeps,
 ): Promise<VerifyOtpResult> {
     if (!email || typeof email !== "string") {
-        return { ok: false, message: "Email is required", status: 400 };
+        return { ok: false, key: "errors.emailRequired", statusCode: 400 };
     }
 
     // Normalize email to prevent lookup failures from whitespace or mixed case
     email = email.trim().toLowerCase();
 
     if (!otpCode || typeof otpCode !== "string") {
-        return { ok: false, message: "Verification code is required", status: 400 };
+        return { ok: false, key: "errors.otpCodeRequired", statusCode: 400 };
     }
 
     const tokenDoc = await deps.findVerificationToken(email);
@@ -53,8 +54,8 @@ export async function verifyOtpCode(
     if (!tokenDoc) {
         return {
             ok: false,
-            message: "No verification code found. Please request a new magic link.",
-            status: 400,
+            key: "errors.otpNoToken",
+            statusCode: 400,
         };
     }
 
@@ -64,8 +65,8 @@ export async function verifyOtpCode(
         await deps.deleteToken(tokenDoc._id);
         return {
             ok: false,
-            message: "Verification code has expired. Please request a new magic link.",
-            status: 400,
+            key: "errors.otpTokenExpired",
+            statusCode: 400,
         };
     }
 
@@ -77,16 +78,17 @@ export async function verifyOtpCode(
             await deps.deleteToken(tokenDoc._id);
             return {
                 ok: false,
-                message: "Too many incorrect attempts. Your code has been invalidated. Please request a new magic link.",
-                status: 400,
+                key: "errors.otpTooManyAttempts",
+                statusCode: 400,
             };
         }
 
         await deps.incrementFailedAttempts(tokenDoc._id, newAttempts);
         return {
             ok: false,
-            message: `Incorrect verification code. ${MAX_FAILED_ATTEMPTS - newAttempts} attempts remaining.`,
-            status: 400,
+            key: "errors.otpIncorrectCode",
+            args: { remaining: MAX_FAILED_ATTEMPTS - newAttempts },
+            statusCode: 400,
         };
     }
 
@@ -97,8 +99,8 @@ export async function verifyOtpCode(
     if (!userDbData || !userDbData._id) {
         return {
             ok: false,
-            message: "Failed to create or find user account.",
-            status: 500,
+            key: "errors.userCreationFailed",
+            statusCode: 500,
         };
     }
 

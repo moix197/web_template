@@ -122,7 +122,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         // Only treat as error if deletion actually failed (no data returned)
         if (deleteError && (!data || data.length === 0)) {
             console.error("Supabase delete error:", deleteError);
-            throw new UserFacingError("Failed to delete file from storage", 502);
+            throw new UserFacingError({ key: "errors.fileStorageDeleteFailed", statusCode: 502 });
         }
 
         console.log(`✅ Deleted from storage: ${file.path}`);

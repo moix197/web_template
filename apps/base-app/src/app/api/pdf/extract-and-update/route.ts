@@ -30,7 +30,7 @@ async function extractAndUpdateRoute(): Promise<any> {
 
         // Validate required fields
         if (!itemId || !category) {
-            throw new UserFacingError("Missing required fields: itemId and category");
+            throw new UserFacingError({ key: "errors.pdfMissingRequiredFields", statusCode: 400 });
         }
 
         // STEP 2: Get item directly using provided category

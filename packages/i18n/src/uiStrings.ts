@@ -567,6 +567,83 @@ const errors = {
     invalidProvider:        { en: "Invalid provider value",                                      es: "El valor del proveedor no es válido" },
     /** Thrown when an accepted invite has already been used or when the invite date has passed */
     invitationExpired:      { en: "The invitation is expired",                                   es: "La invitación ha expirado" },
+
+    // --- Phase 3: CRUD, admin, and verifyOtp ---
+
+    /** Thrown when the user is not assigned to the item they are trying to update */
+    notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
+    /** Thrown when the item to be deleted is not found in the database */
+    itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
+    /** Thrown when bulkUpdate receives an empty or non-array ids field */
+    bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
+    /** Thrown when the category query parameter is not in the allowed system-category list */
+    invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
+    /** Thrown when the userTenant membership is inactive in the selected workspace */
+    userNotActiveInWorkspace: { en: "The user is not currently active in the selected workspace", es: "El usuario no está activo en el espacio de trabajo seleccionado" },
+    /** Thrown when the tenantId query parameter is missing from getUserTenantForSocket */
+    tenantIdRequired:       { en: "Missing tenantId",                                            es: "El parámetro tenantId es obligatorio" },
+    /** Thrown when required query parameters are absent (getAssignedItems) */
+    missingRequiredParams:  { en: "Missing required parameters: category, activeTenantId",       es: "Faltan parámetros obligatorios: category, activeTenantId" },
+    /** Thrown when a member is not found within the given tenant (getAssignedItems) */
+    memberNotFound:         { en: "Member not found in this tenant",                             es: "Miembro no encontrado en este espacio de trabajo" },
+    /** Thrown when the userTenant record is absent (getFilteredConfigs) */
+    userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
+    /** Thrown when the userTenant record is missing industry or role (getFilteredConfigs) */
+    invalidUserTenantData:  { en: "Invalid user tenant data - missing industry or role",         es: "Datos de membresía inválidos: falta la industria o el rol" },
+    /** Thrown when the tenantSlug query parameter is missing (getFilteredConfigs) */
+    tenantSlugRequired:     { en: "Tenant slug is required",                                     es: "El identificador del espacio de trabajo es obligatorio" },
+    /** Thrown when the tenant cannot be found by slug (getFilteredConfigs) */
+    tenantNotFound:         { en: "Tenant not found",                                            es: "Espacio de trabajo no encontrado" },
+    /** Thrown when the invited user is already a member of the workspace */
+    alreadyWorkspaceMember: { en: "This user is already a member of this workspace",             es: "Este usuario ya es miembro de este espacio de trabajo" },
+    /** Thrown when the invitation email could not be sent */
+    invitationSendFailed:   { en: "We couldn't send the invitation, please try again",           es: "No pudimos enviar la invitación, inténtelo de nuevo" },
+    /**
+     * Thrown when the queue name is not in the allowed list.
+     * Uses interpolate(): "Invalid queueName. Must be one of: {{validNames}}"
+     */
+    invalidQueueName:       { en: "Invalid queueName. Must be one of: {{validNames}}",           es: "Nombre de cola no válido. Debe ser uno de: {{validNames}}" },
+    /**
+     * Thrown when the queue action path param is not in the allowed list.
+     * Uses interpolate(): "Invalid action. Must be one of: {{validActions}}"
+     */
+    invalidQueueAction:     { en: "Invalid action. Must be one of: {{validActions}}",            es: "Acción no válida. Debe ser una de: {{validActions}}" },
+    /** Thrown when the confirm body field is not true (queue mutations require explicit confirmation) */
+    confirmationRequired:   { en: "Confirmation required",                                       es: "Se requiere confirmación" },
+    /**
+     * Thrown when jobId is missing for a non-drain queue action.
+     * Uses interpolate(): "jobId is required for action \"{{action}}\""
+     */
+    jobIdRequired:          { en: "jobId is required for action \"{{action}}\"",                 es: "Se requiere jobId para la acción \"{{action}}\"" },
+    /** Thrown when itemId or category are missing in pdf/extract-and-update */
+    pdfMissingRequiredFields: { en: "Missing required fields: itemId and category",              es: "Faltan campos obligatorios: itemId y category" },
+    /** Thrown when the Supabase storage deletion fails */
+    fileStorageDeleteFailed: { en: "Failed to delete file from storage",                         es: "No se pudo eliminar el archivo del almacenamiento" },
+    /** Thrown when the analytics/track request body does not contain an events array */
+    eventsArrayRequired:    { en: "Request body must contain an events array",                   es: "El cuerpo de la solicitud debe contener un arreglo de eventos" },
+    /**
+     * Thrown when too many analytics events are sent in a single request.
+     * Uses interpolate(): "Maximum {{max}} events per request (received {{received}})"
+     */
+    tooManyEvents:          { en: "Maximum {{max}} events per request (received {{received}})",  es: "Máximo {{max}} eventos por solicitud (se recibieron {{received}})" },
+
+    // --- Phase 3: verifyOtp ---
+
+    /** Thrown when the OTP code field is missing or not a string */
+    otpCodeRequired:        { en: "Verification code is required",                               es: "El código de verificación es obligatorio" },
+    /** Thrown when no verificationToken doc exists for the given email */
+    otpNoToken:             { en: "No verification code found. Please request a new magic link.", es: "No se encontró ningún código de verificación. Solicite un nuevo enlace mágico." },
+    /** Thrown when the verificationToken doc has passed its 24-hour expiry */
+    otpTokenExpired:        { en: "Verification code has expired. Please request a new magic link.", es: "El código de verificación ha expirado. Solicite un nuevo enlace mágico." },
+    /** Thrown after exceeding MAX_FAILED_ATTEMPTS incorrect guesses */
+    otpTooManyAttempts:     { en: "Too many incorrect attempts. Your code has been invalidated. Please request a new magic link.", es: "Demasiados intentos incorrectos. Su código ha sido invalidado. Solicite un nuevo enlace mágico." },
+    /**
+     * Thrown on each incorrect OTP guess (before MAX_FAILED_ATTEMPTS).
+     * Uses interpolate(): "Incorrect verification code. {{remaining}} attempts remaining."
+     */
+    otpIncorrectCode:       { en: "Incorrect verification code. {{remaining}} attempts remaining.", es: "Código de verificación incorrecto. Le quedan {{remaining}} intentos." },
+    /** Thrown when findOrCreateUser returns null or a document without _id */
+    userCreationFailed:     { en: "Failed to create or find user account.",                      es: "No se pudo crear ni encontrar la cuenta de usuario." },
 };
 
 // ---------------------------------------------------------------------------

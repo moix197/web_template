@@ -45,7 +45,7 @@ async function deleteDataRoute(): Promise<any> {
     });
 
     if (!itemToDelete) {
-        throw new UserFacingError(`${body.category} item not found`, 404);
+        throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
     }
 
     requireDeletePermission(cfgForCat, {
