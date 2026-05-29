@@ -94,9 +94,9 @@ describe("verifyOtpCode", () => {
 
         expect(result).toEqual(expect.objectContaining({
             ok: false,
-            status: 400,
+            statusCode: 400,
         }));
-        expect(result.ok === false && result.message).toContain("Incorrect verification code");
+        expect(result.ok === false && result.key).toBe("errors.otpIncorrectCode");
 
         // Should update the failed attempts counter
         expect(deps.incrementFailedAttempts).toHaveBeenCalledWith("token-doc-001", 1);
@@ -118,7 +118,7 @@ describe("verifyOtpCode", () => {
         const result = await verifyOtpCode(TEST_EMAIL, "999999", deps);
 
         expect(result).toEqual(expect.objectContaining({ ok: false }));
-        expect(result.ok === false && result.message).toContain("Too many incorrect attempts");
+        expect(result.ok === false && result.key).toBe("errors.otpTooManyAttempts");
 
         // Should delete the doc (5th failure)
         expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
@@ -141,7 +141,7 @@ describe("verifyOtpCode", () => {
         const result = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
 
         expect(result).toEqual(expect.objectContaining({ ok: false }));
-        expect(result.ok === false && result.message).toContain("expired");
+        expect(result.ok === false && result.key).toBe("errors.otpTokenExpired");
 
         // Should delete the expired doc
         expect(deps.deleteToken).toHaveBeenCalledWith("token-doc-001");
@@ -165,7 +165,7 @@ describe("verifyOtpCode", () => {
         // Second call — doc was deleted on first success
         const second = await verifyOtpCode(TEST_EMAIL, TEST_OTP, deps);
         expect(second).toEqual(expect.objectContaining({ ok: false }));
-        expect(second.ok === false && second.message).toContain("No verification code found");
+        expect(second.ok === false && second.key).toBe("errors.otpNoToken");
     });
 
     it("returns error when email is missing", async () => {
@@ -175,8 +175,8 @@ describe("verifyOtpCode", () => {
 
         expect(result).toEqual(expect.objectContaining({
             ok: false,
-            message: "Email is required",
-            status: 400,
+            key: "errors.emailRequired",
+            statusCode: 400,
         }));
     });
 
@@ -187,8 +187,8 @@ describe("verifyOtpCode", () => {
 
         expect(result).toEqual(expect.objectContaining({
             ok: false,
-            message: "Verification code is required",
-            status: 400,
+            key: "errors.otpCodeRequired",
+            statusCode: 400,
         }));
     });
 
@@ -201,11 +201,11 @@ describe("verifyOtpCode", () => {
 
         expect(result).toEqual(expect.objectContaining({
             ok: false,
-            message: "No verification code found. Please request a new magic link.",
+            key: "errors.otpNoToken",
         }));
     });
 
-    it("shows remaining attempts count in error message", async () => {
+    it("shows remaining attempts count in error args", async () => {
         const deps = makeDeps({
             findVerificationToken: vi.fn().mockResolvedValue(
                 makeTokenDoc({ failedOtpAttempts: 2 }),
@@ -214,7 +214,9 @@ describe("verifyOtpCode", () => {
 
         const result = await verifyOtpCode(TEST_EMAIL, "999999", deps);
 
-        expect(result.ok === false && result.message).toContain("2 attempts remaining");
+        expect(result.ok === false && result.key).toBe("errors.otpIncorrectCode");
+        // failedOtpAttempts was 2, newAttempts = 3, remaining = 5 - 3 = 2
+        expect(result.ok === false && (result as { ok: false; key: string; args?: Record<string, unknown>; statusCode: number }).args?.remaining).toBe(2);
     });
 
     it("returns error when user creation fails", async () => {
@@ -227,8 +229,8 @@ describe("verifyOtpCode", () => {
 
         expect(result).toEqual(expect.objectContaining({
             ok: false,
-            message: "Failed to create or find user account.",
-            status: 500,
+            key: "errors.userCreationFailed",
+            statusCode: 500,
         }));
 
         // Token should NOT be deleted on user creation failure
@@ -275,6 +277,6 @@ describe("send-magic-link OTP accumulation prevention", () => {
         const result = await verifyOtpCode(TEST_EMAIL, "123456", deps);
 
         expect(result.ok).toBe(false);
-        expect(result.ok === false && result.message).toContain("Incorrect verification code");
+        expect(result.ok === false && result.key).toBe("errors.otpIncorrectCode");
     });
 });
