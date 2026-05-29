@@ -7,8 +7,8 @@ import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
 export function validateMercadoPagoCredentials(credentials: any): credentials is MercadoPagoCredentials {
     return (
         credentials &&
-        typeof credentials.access_token === "string" &&
-        credentials.access_token.trim().length > 0
+        typeof credentials.mp_access_token === "string" &&
+        credentials.mp_access_token.trim().length > 0
     );
 }
 
