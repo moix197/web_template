@@ -11,7 +11,7 @@ import {
     ScrollArea,
 } from "@moix197/base-ui";
 import { FaBell } from "@react-icons/all-files/fa/FaBell";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface NotificationItem {
     _id: string;
@@ -164,6 +164,13 @@ export function NotificationDropdown({
 
     const unreadCount = notifications.filter((n) => !n.read).length;
 
+    const typeLabelMap: Record<string, string> = {
+        info: uiStrings.notifications.typeInfo[locale],
+        success: uiStrings.notifications.typeSuccess[locale],
+        warning: uiStrings.notifications.typeWarning[locale],
+        error: uiStrings.notifications.typeError[locale],
+    };
+
     return (
         <div
             role="region"
@@ -198,7 +205,7 @@ export function NotificationDropdown({
 
             {/* Notifications List */}
             <ScrollArea className="[&>[data-radix-scroll-area-viewport]]:max-h-80">
-                <ul role="list" aria-label="Notifications list">
+                <ul role="list" aria-label={uiStrings.notifications.notificationsList[locale]}>
                     {notifications.length === 0 ? (
                         <li className="flex flex-col items-center justify-center py-12 px-4 text-muted-foreground">
                             <FaBell className="w-8 h-8 mb-3 opacity-30" />
@@ -268,7 +275,7 @@ export function NotificationDropdown({
                                                 }
                                                 className="text-[10px] px-1.5 py-0"
                                             >
-                                                {notification.type}
+                                                {typeLabelMap[notification.type] ?? notification.type}
                                             </Badge>
                                             <span className="text-[11px] text-muted-foreground/70">
                                                 {getTimeAgo(
@@ -301,7 +308,7 @@ export function NotificationDropdown({
                                                     e,
                                                 )
                                             }
-                                            label={`Delete notification: ${notification.title}`}
+                                            label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
                                         />
                                     </div>
                                 </div>

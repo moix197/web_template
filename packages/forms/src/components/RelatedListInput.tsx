@@ -64,7 +64,7 @@ function RelatedListInput({
 
     // Get the singular name from config or use category
     const singularName =
-        config?.[category]?.data?.singularName || category || "Item";
+        config?.[category]?.data?.singularName || category || uiStrings.common.item[locale];
     const pluralName =
         config?.[category]?.data?.pluralName || `${singularName}s`;
 
