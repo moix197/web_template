@@ -9,6 +9,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface UserMenuProps {
     user: {
@@ -21,12 +22,13 @@ interface UserMenuProps {
 }
 
 function UserMenu({ user, onSettingsClick, onLogout }: UserMenuProps) {
+    const { locale } = useLocale();
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <button
                     type="button"
-                    aria-label={`User menu for ${user.name}`}
+                    aria-label={interpolate(uiStrings.nav.userMenuFor[locale], { name: user.name })}
                     className="cursor-pointer rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-third"
                 >
                     <Avatar
@@ -58,13 +60,13 @@ function UserMenu({ user, onSettingsClick, onLogout }: UserMenuProps) {
                     <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={onSettingsClick}>
-                            Account Settings
+                            {uiStrings.nav.accountSettings[locale]}
                         </DropdownMenuItem>
                     </>
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onLogout}>
-                    Log Out
+                    {uiStrings.auth.logOut[locale]}
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
