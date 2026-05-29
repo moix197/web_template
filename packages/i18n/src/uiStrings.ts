@@ -485,20 +485,23 @@ const filters = {
     applyFilters:    { en: "Apply filters",         es: "Aplicar filtros" },
     clearFilters:    { en: "Clear filters",         es: "Limpiar filtros" },
     editPreset:      { en: "Edit preset",           es: "Editar preset" },
+    enterPresetName: { en: "Please enter a preset name", es: "Por favor ingresa un nombre para el preset" },
+    failedToDeletePreset: { en: "Failed to delete preset", es: "No se pudo eliminar el preset" },
+    failedToSavePreset: { en: "Failed to save preset",  es: "No se pudo guardar el preset" },
+    /**
+     * Used with interpolate(): "Filter by {{field}}"
+     */
+    filterByField:   { en: "Filter by {{field}}",   es: "Filtrar por {{field}}" },
     filterPresets:   { en: "Filter presets",        es: "Presets de filtros" },
     filterResults:   { en: "Filter results",        es: "Resultados de filtros" },
     filters:         { en: "Filters",               es: "Filtros" },
     noPresetsYet:    { en: "No presets yet",        es: "Sin presets aún" },
     savePreset:      { en: "Save preset",           es: "Guardar preset" },
+    /**
+     * Used with interpolate(): "Sort: {{field}} ({{order}})"
+     */
+    sortBy:          { en: "Sort: {{field}} ({{order}})", es: "Orden: {{field}} ({{order}})" },
     updatePreset:    { en: "Update preset",         es: "Actualizar preset" },
-    /**
-     * Used with interpolate(): "Filter by {{field}}"
-     */
-    filterByField:   { en: "Filter by {{field}}",   es: "Filtrar por {{field}}" },
-    /**
-     * Used with interpolate(): "Sort by {{order}}"
-     */
-    sortByOrder:     { en: "Sort by {{order}}",     es: "Ordenar por {{order}}" },
 };
 
 // ---------------------------------------------------------------------------
