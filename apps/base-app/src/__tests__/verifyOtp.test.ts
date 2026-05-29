@@ -12,7 +12,7 @@
  * All DB and JWT operations are injected via `VerifyOtpDeps`, keeping
  * tests fast and free of module-level mocking complexity.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { verifyOtpCode, type VerifyOtpDeps } from "../lib/verifyOtp";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
