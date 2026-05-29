@@ -460,11 +460,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 > - `createSubscription` return type generalized to `{ subscriptionId, approvalUrl, prorationChargeUrl? }` (PayPal returns `prorationChargeUrl: undefined`; its native two-cycle plan is unchanged).
 > Code-review (Option B backend): **green** — money traced: customer pays exactly the prorated difference now + full price from the next boundary, no double-charge, no free gap, nothing deferred.
 >
-> **⚠️ REMAINING WORK — moved to Phase 8 (sandbox-coupled), MP prorated upgrade is NOT end-to-end usable yet:**
-> 1. **Backend `back_url` sequencing not wired**: the proration `Preference.back_urls.success` and the `PreApproval.back_url` are BOTH currently `successUrl`. For the two-redirect flow, the Preference's `back_url` must forward to the recurring `approvalUrl` (or to an app route that resumes to it), so after paying the prorated charge the customer is sent to approve the PreApproval. Not yet implemented.
-> 2. **Frontend two-redirect**: the upgrade UI (`PayPalButton.tsx` / upgrade flow) must consume `prorationChargeUrl` + `approvalUrl` and sequence the customer through both (pay difference → approve subscription), handling the back_url round-trip.
-> 3. **MP sandbox validation** of the whole Preference + PreApproval + webhook round-trip (Phase 8, hil).
-> These three are inherently coupled to MP-sandbox round-trip testing, so they are deferred to the Phase 8 hil sandbox walkthrough rather than built blind. The billing-correctness backend (the real-money-risk part) is complete and tested.
+> **Frontend two-redirect — DONE (commits `3041723` + `f626fda`):** Implemented frontend-only via `sessionStorage` (no backend `back_url` change needed — the Preference `back_urls.success` is `/payments/success`, which resumes to `approvalUrl`):
+> - `SelectionGrid.tsx` (producer): when the `/subscription` response has `prorationChargeUrl`, persists `{ url: approvalUrl, ts }` under the shared `MP_PENDING_APPROVAL_KEY` (exported from `@moix197/helpers`), then redirects to `prorationChargeUrl`. No `prorationChargeUrl` → direct redirect to `approvalUrl` (unchanged for PayPal / non-prorated).
+> - `apps/base-app/src/app/payments/success/page.tsx`: on mount, if a fresh (<15 min TTL) entry exists, removes it and resumes to `approvalUrl` — guarded by an open-redirect allowlist (https + MercadoPago host). Stale/invalid → normal success, no redirect.
+> - `apps/base-app/src/app/payments/cancel/page.tsx`: clears the key so an abandoned proration cannot silently proceed to approval.
+> - Hardening (code-review yellow→green): 15-min TTL kills stale-resume; shared key const prevents producer/consumer desync; MP-host allowlist + `https` guard is defense-in-depth. Code-review verdict: green after hardening.
+>
+> **⚠️ STILL REMAINING — Phase 8 (hil, sandbox-coupled):** MP **sandbox validation** of the full round-trip (Preference payment → `/payments/success` resume → PreApproval approval → `subscription_preapproval` webhook activates), confirmation that MP redirects to `back_urls.success` in the SAME tab (sessionStorage doesn't cross tabs), and validation of the crafted `mp-fixtures/*.json` against real sandbox responses. The billing-correctness backend + frontend sequencing are code-complete and reviewed green; only live-sandbox confirmation is outstanding.
 
 **Steps:**
 
@@ -474,7 +476,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Update `subscription/route.ts`: single shared `calculateProratedCharge` call; pass proration to `provider.createSubscription` for all providers (no provider branching); returns both urls
 - [x] Verify the downgrade path in `subscription/route.ts` is provider-agnostic (confirmed — cancelAt + scheduled sub, no provider API call)
 - [x] Write tests
-- [ ] **PENDING → Phase 8 (sandbox-coupled):** wire the Preference `back_url` to forward to `approvalUrl`; build the frontend two-redirect sequencing; validate the full round-trip in the MP sandbox
+- [x] Build the frontend two-redirect sequencing (`prorationChargeUrl` → `approvalUrl` via sessionStorage; `/payments/success` resume + `/payments/cancel` clear; TTL + open-redirect guard + shared key const) — commits `3041723` + `f626fda`, code-review green
+- [ ] **PENDING → Phase 8 (hil, sandbox-only):** validate the full MP round-trip + same-tab back_url behaviour + `mp-fixtures` shapes against the live sandbox
 
 **Tests:**
 
@@ -499,8 +502,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Tests for this phase written and passing
 - [ ] Documentation updated (deferred to Phase 8 per the Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [x] Changes committed: `feat(payments): MercadoPago proration — prorated upgrade and scheduled downgrade` (commit `7b97d8f`, billing backend only)
-- [ ] **Phase marked complete — NOT YET**: MP prorated-upgrade billing backend is done + green, but the end-to-end flow (back_url sequencing + frontend two-redirect + MP sandbox validation) is deferred to Phase 8. PayPal proration + MP downgrade are fully complete.
+- [x] Changes committed: `feat(payments): MercadoPago proration — prorated upgrade and scheduled downgrade` (`7b97d8f` billing backend) + `feat(payments): MercadoPago prorated-upgrade two-redirect frontend sequencing` (`3041723`/`f626fda` frontend)
+- [x] **Phase marked complete (code)**: backend billing (Option B) + frontend two-redirect are code-complete and code-review green; PayPal proration + MP downgrade fully complete. The ONLY outstanding item is live MP-**sandbox** validation of the round-trip, which belongs to the Phase 8 hil sandbox walkthrough (same as all other MP sandbox validation). No further code work for Phase 6.
 
 ---
 
