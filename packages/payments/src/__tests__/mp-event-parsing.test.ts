@@ -1,0 +1,294 @@
+/**
+ * Unit tests for MercadoPagoProvider.parseWebhookEvent (Phase 5).
+ *
+ * All MP API GET calls (PreApproval.get, Payment.get) are mocked via vi.mock
+ * so no live network call is made. Fixture data matches the expected MP v2
+ * API response shapes derived from the SDK types.
+ *
+ * VALIDATE fixture shapes against real MP sandbox responses in Phase 8.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { MercadoPagoProvider } from "../providers/mercadopago";
+
+// ==================== MP SDK Mocks ====================
+
+// Mock the mercadopago SDK module so no real HTTP calls are made.
+// We intercept PreApproval.get and Payment.get.
+
+const mockPreApprovalGet = vi.fn();
+const mockPaymentGet = vi.fn();
+
+vi.mock("mercadopago", () => {
+    // Use function constructors (not arrow functions) so `new` works correctly.
+    function MockMercadoPagoConfig(this: any, _config: any) {
+        this.accessToken = _config?.accessToken ?? "";
+    }
+    function MockPreApproval(this: any, _config: any) {
+        this.get = mockPreApprovalGet;
+        this.create = vi.fn();
+        this.update = vi.fn();
+    }
+    function MockPreApprovalPlan(this: any, _config: any) {
+        this.create = vi.fn();
+        this.get = vi.fn();
+    }
+    function MockPayment(this: any, _config: any) {
+        this.get = mockPaymentGet;
+    }
+    return {
+        MercadoPagoConfig: MockMercadoPagoConfig,
+        PreApproval: MockPreApproval,
+        PreApprovalPlan: MockPreApprovalPlan,
+        Payment: MockPayment,
+    };
+});
+
+// ==================== Constants ====================
+
+const SYSTEM_TENANT_ID = "697c1e5fd8397dab11aac601";
+const SUBSCRIPTION_MONGO_ID = "507f1f77bcf86cd799439011";
+const EXTERNAL_REFERENCE = `${SYSTEM_TENANT_ID}:${SUBSCRIPTION_MONGO_ID}`;
+const PREAPPROVAL_ID = "2c938084726fca480172750000000001";
+const PAYMENT_ID_NUM = 1111222233334444;
+const PAYMENT_ID_STR = String(PAYMENT_ID_NUM);
+
+function makeProvider(): MercadoPagoProvider {
+    return new MercadoPagoProvider(
+        {
+            mp_access_token: "APP_USR-test-token",
+            mp_webhook_secret: "test-secret",
+        },
+        SYSTEM_TENANT_ID,
+        "sandbox"
+    );
+}
+
+function makeDeps() {
+    return {
+        systemTenantId: SYSTEM_TENANT_ID,
+        models: {},
+        getDataFromDb: vi.fn(),
+    };
+}
+
+// ==================== Tests ====================
+
+describe("MercadoPagoProvider.parseWebhookEvent", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    describe("subscription_preapproval — authorized → subscription.activated", () => {
+        it("returns subscription.activated with correct subscriptionId and stable providerEventId", async () => {
+            const provider = makeProvider();
+            const deps = makeDeps();
+
+            // Mock PreApproval.get returning authorized status with external_reference
+            mockPreApprovalGet.mockResolvedValueOnce({
+                id: PREAPPROVAL_ID,
+                status: "authorized",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = {
+                type: "subscription_preapproval",
+                data: { id: PREAPPROVAL_ID },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, deps);
+
+            expect(event.type).toBe("subscription.activated");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            // providerEventId must be stable: uses data.id from webhook body
+            expect(event.providerEventId).toBe(PREAPPROVAL_ID);
+            expect(event.providerSubscriptionId).toBe(PREAPPROVAL_ID);
+            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
+            expect(event.raw).toBe(body);
+
+            // PreApproval.get called exactly once with the right id
+            expect(mockPreApprovalGet).toHaveBeenCalledTimes(1);
+            expect(mockPreApprovalGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: PREAPPROVAL_ID })
+            );
+        });
+
+        it("providerEventId is the data.id from the webhook body (stable across retries)", async () => {
+            const provider = makeProvider();
+            const deps = makeDeps();
+            const differentPreApprovalId = "different-preapproval-id";
+
+            mockPreApprovalGet.mockResolvedValueOnce({
+                id: differentPreApprovalId,
+                status: "authorized",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = { type: "subscription_preapproval", data: { id: PREAPPROVAL_ID } };
+            const event = await provider.parseWebhookEvent({}, body, deps);
+
+            // providerEventId must come from body.data.id, NOT from the fetched preapproval.id
+            expect(event.providerEventId).toBe(PREAPPROVAL_ID);
+        });
+    });
+
+    describe("subscription_preapproval — cancelled → subscription.cancelled", () => {
+        it("returns subscription.cancelled", async () => {
+            const provider = makeProvider();
+
+            mockPreApprovalGet.mockResolvedValueOnce({
+                id: "2c938084726fca480172750000000002",
+                status: "cancelled",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = {
+                type: "subscription_preapproval",
+                data: { id: "2c938084726fca480172750000000002" },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+            expect(event.type).toBe("subscription.cancelled");
+            expect(event.providerEventId).toBe("2c938084726fca480172750000000002");
+        });
+    });
+
+    describe("subscription_preapproval — paused → subscription.suspended", () => {
+        it("returns subscription.suspended", async () => {
+            const provider = makeProvider();
+
+            mockPreApprovalGet.mockResolvedValueOnce({
+                id: "2c938084726fca480172750000000003",
+                status: "paused",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = {
+                type: "subscription_preapproval",
+                data: { id: "2c938084726fca480172750000000003" },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+            expect(event.type).toBe("subscription.suspended");
+        });
+    });
+
+    describe("subscription_authorized_payment → subscription.payment_completed", () => {
+        it("returns payment_completed with amount, currency, and payment id as providerEventId", async () => {
+            const provider = makeProvider();
+
+            // Mock Payment.get returning the payment details
+            mockPaymentGet.mockResolvedValueOnce({
+                id: PAYMENT_ID_NUM,
+                status: "approved",
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+                api_response: { status: 200, headers: [] },
+            });
+
+            const body = {
+                type: "subscription_authorized_payment",
+                data: { id: String(PAYMENT_ID_NUM) },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("subscription.payment_completed");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            // providerEventId = payment's id (stringified) — stable across retries
+            expect(event.providerEventId).toBe(PAYMENT_ID_STR);
+            expect(event.captureId).toBe(PAYMENT_ID_STR);
+            expect(event.amount).toBe(1500.0);
+            expect(event.currency).toBe("ARS");
+            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
+
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
+            expect(mockPaymentGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: String(PAYMENT_ID_NUM) })
+            );
+        });
+    });
+
+    describe("unknown event types → ignored", () => {
+        it("returns ignored for an unrecognized event type", async () => {
+            const provider = makeProvider();
+            const body = { type: "payment", data: { id: "some-id" } };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("ignored");
+            expect(event.providerEventId).toBe("some-id");
+            // No SDK calls should be made for unknown types
+            expect(mockPreApprovalGet).not.toHaveBeenCalled();
+            expect(mockPaymentGet).not.toHaveBeenCalled();
+        });
+
+        it("returns ignored for 'test' event type", async () => {
+            const provider = makeProvider();
+            const body = { type: "test", data: { id: "" } };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+            expect(event.type).toBe("ignored");
+        });
+    });
+
+    describe("MP API GET failure throws (not ignored)", () => {
+        it("throws when PreApproval.get fails — causing non-2xx response so MP retries", async () => {
+            const provider = makeProvider();
+
+            mockPreApprovalGet.mockRejectedValueOnce(
+                new Error("MP API unreachable")
+            );
+
+            const body = {
+                type: "subscription_preapproval",
+                data: { id: PREAPPROVAL_ID },
+            };
+
+            await expect(
+                provider.parseWebhookEvent({}, body, makeDeps())
+            ).rejects.toThrow(/failed to GET PreApproval/);
+        });
+
+        it("throws when Payment.get fails — causing non-2xx response so MP retries", async () => {
+            const provider = makeProvider();
+
+            mockPaymentGet.mockRejectedValueOnce(
+                new Error("Payment API 503")
+            );
+
+            const body = {
+                type: "subscription_authorized_payment",
+                data: { id: "1111222233334444" },
+            };
+
+            await expect(
+                provider.parseWebhookEvent({}, body, makeDeps())
+            ).rejects.toThrow(/failed to GET Payment/);
+        });
+
+        it("does NOT return ignored when the MP API GET fails", async () => {
+            const provider = makeProvider();
+
+            mockPreApprovalGet.mockRejectedValueOnce(new Error("timeout"));
+
+            const body = {
+                type: "subscription_preapproval",
+                data: { id: PREAPPROVAL_ID },
+            };
+
+            // Must throw, not return { type: "ignored" }
+            let caughtEvent: any = null;
+            try {
+                caughtEvent = await provider.parseWebhookEvent({}, body, makeDeps());
+            } catch {
+                // expected
+            }
+            expect(caughtEvent).toBeNull();
+        });
+    });
+});

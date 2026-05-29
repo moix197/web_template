@@ -146,6 +146,7 @@ const PlanSchema = new Schema(
         targetType: { type: String, enum: ["tenant", "user", "customer"], default: "tenant" },
         entitlements: [{ type: String }],
         limits: { type: Schema.Types.Mixed, default: () => ({}) },
+        meta: { type: Schema.Types.Mixed, default: () => ({}) },
     },
     { timestamps: true },
 );
