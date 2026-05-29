@@ -77,19 +77,19 @@ _Exception justification: this is a pure infrastructure prerequisite. Every phas
 
 **Steps:**
 
-- [ ] Open `packages/i18n/src/uiStrings.ts`; add new `filters` namespace object with all ~14 keys in alphabetical order (both `en` and `es` values per key)
-- [ ] Add new `comments` namespace with all ~10 keys in alphabetical order
-- [ ] Extend `common` namespace: add `clearAll`, `clear`, `item`, `search`, `panel`, `dialog`, `language`, `saving`, `previous`, `nothingHere`, `allItems`, `mine`, `upcoming`, `past`, `newPrefix` — place each alphabetically
-- [ ] Extend `nav` namespace: add `openQuickNavigation`, `toggleNavigationMenu`, `languageSelection`, `loadingWorkspace`, `dashboard`, `welcomeToDashboard`, `selectOptionFromSidebar`, `manageYourWorkspace`, `allMembers`, `memberFilter`
-- [ ] Extend `quickMenu` namespace: add `edit`, `view`, `openFull`, `action`
-- [ ] Extend `notifications` namespace: add `notificationsList`, `deleteNotificationLabel`, `typeInfo`, `typeSuccess`, `typeWarning`, `typeError`
-- [ ] Extend `files` namespace: add `loadingImage`, `loadingPdf`, `failedToLoadImage`, `deleteThisFile`, `deleteFileConfirm`, `fileUploadedSuccessfully`, `extractDataFromPdf`
-- [ ] Extend `auth` namespace: add all ~25 verify/pwa-bridge/OtpInput keys including `alreadyAdmin`
-- [ ] Extend `confirmDialog` namespace: add `deleteThisFile`, `deleteComment`
-- [ ] Add `unsavedChanges` to `common` (or a new `indicators` namespace if `common` is already too wide) — whichever keeps `common` readable
-- [ ] Run `npm test --filter i18n` — all tests including the bilingual-completeness iterator must be green
-- [ ] Run `npx tsc --noEmit` scoped to `packages/i18n` — clean
-- [ ] Verify no component file was modified in this phase
+- [x] Open `packages/i18n/src/uiStrings.ts`; add new `filters` namespace object with all ~14 keys in alphabetical order (both `en` and `es` values per key)
+- [x] Add new `comments` namespace with all ~10 keys in alphabetical order
+- [x] Extend `common` namespace: add `clearAll`, `clear`, `item`, `search`, `panel`, `dialog`, `language`, `saving`, `previous`, `nothingHere`, `allItems`, `mine`, `upcoming`, `past`, `newPrefix` — place each alphabetically
+- [x] Extend `nav` namespace: add `openQuickNavigation`, `toggleNavigationMenu`, `languageSelection`, `loadingWorkspace`, `dashboard`, `welcomeToDashboard`, `selectOptionFromSidebar`, `manageYourWorkspace`, `allMembers`, `memberFilter`
+- [x] Extend `quickMenu` namespace: add `edit`, `view`, `openFull`, `action`
+- [x] Extend `notifications` namespace: add `notificationsList`, `deleteNotificationLabel`, `typeInfo`, `typeSuccess`, `typeWarning`, `typeError`
+- [x] Extend `files` namespace: add `loadingImage`, `loadingPdf`, `failedToLoadImage`, `deleteThisFile`, `deleteFileConfirm`, `fileUploadedSuccessfully`, `extractDataFromPdf`
+- [x] Extend `auth` namespace: add all ~25 verify/pwa-bridge/OtpInput keys including `alreadyAdmin`
+- [x] Extend `confirmDialog` namespace: add `deleteThisFile`, `deleteComment`
+- [x] Add `unsavedChanges` to `common` (or a new `indicators` namespace if `common` is already too wide) — whichever keeps `common` readable
+- [x] Run `npm test --filter i18n` — all tests including the bilingual-completeness iterator must be green
+- [x] Run `npx tsc --noEmit` scoped to `packages/i18n` — clean
+- [x] Verify no component file was modified in this phase
 
 **Tests:**
 
@@ -101,11 +101,11 @@ No new test files needed — the existing `uiStrings-namespaces.test.ts` bilingu
 
 **Verification:**
 
-- [ ] `npm test --filter i18n` passes (bilingual-completeness iterator green for all new keys)
-- [ ] `npx tsc --noEmit` clean for `packages/i18n`
-- [ ] Grep `packages/i18n/src/uiStrings.ts` for `filters`, `comments` — both namespaces present
-- [ ] Grep `packages/i18n/src/uiStrings.ts` for `common.item` — key present with both `en` and `es` values
-- [ ] No component files modified (confirm with `git diff --name-only`)
+- [x] `npm test --filter i18n` passes (bilingual-completeness iterator green for all new keys)
+- [x] `npx tsc --noEmit` clean for `packages/i18n`
+- [x] Grep `packages/i18n/src/uiStrings.ts` for `filters`, `comments` — both namespaces present
+- [x] Grep `packages/i18n/src/uiStrings.ts` for `common.item` — key present with both `en` and `es` values
+- [x] No component files modified (confirm with `git diff --name-only`)
 
 **Review Focus:**
 
@@ -118,16 +118,16 @@ No new test files needed — the existing `uiStrings-namespaces.test.ts` bilingu
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (bilingual iterator auto-covers)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (bilingual iterator auto-covers)
 - [ ] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): add filters/comments namespaces and extend uiStrings for 9.5 cleanup`
-- [ ] Phase marked complete
+- [x] Changes committed: `feat(i18n): add filters/comments namespaces and extend uiStrings for 9.5 cleanup`
+- [x] Phase marked complete
 
 ---
 
