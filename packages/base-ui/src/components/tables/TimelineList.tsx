@@ -278,7 +278,7 @@ const TimelineList = ({
     <>
       <ol
         role="list"
-        aria-label="Timeline"
+        aria-label={uiStrings.nav.timeline[locale]}
         className="relative flex flex-col w-full"
       >
         {displayedData.map((item: any, index: number) => {
@@ -334,10 +334,10 @@ const TimelineList = ({
               <article
                 aria-label={
                   primaryField
-                    ? `${getNestedValue(item, primaryField.value) || "Item"}${
+                    ? `${getNestedValue(item, primaryField.value) || uiStrings.common.item[locale]}${
                         statusField ? `, ${getNestedValue(item, statusField)}` : ""
                       }`
-                    : "Timeline item"
+                    : uiStrings.nav.timelineItem[locale]
                 }
                 className={`flex-1 min-w-0 flex flex-col rounded-lg transition-all duration-200 motion-reduce:transition-none cursor-pointer origin-center
                   ${rowStatusColor ? `border-l-4 ${rowStatusColor}` : ""}
