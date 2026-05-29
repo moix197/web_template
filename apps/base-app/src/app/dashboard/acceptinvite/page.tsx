@@ -10,6 +10,7 @@ import { DashboardDataContext } from "@moix197/base-dashboard";
 import { getClientSocket } from "@/utils/getClientSocket";
 
 function AcceptInviteContent() {
+    const { locale } = useLocale();
     const [isLoading, setIsLoading] = useState(false);
     const searchParams = useSearchParams();
     const token = searchParams.get("token");
@@ -39,9 +40,9 @@ function AcceptInviteContent() {
         <>
             <ConfirmationModal
                 isOpen={true}
-                titleText="You have been invited to a new workspace, feel like joining?"
+                titleText={uiStrings.nav.inviteModalTitle[locale]}
                 confirmClass="animate-heartbeat_stop"
-                confirmText="Yes, I want to join"
+                confirmText={uiStrings.nav.acceptInviteConfirm[locale]}
                 onConfirm={fireAcceptToken}
                 isLoading={isLoading}
             ></ConfirmationModal>

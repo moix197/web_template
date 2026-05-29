@@ -3,8 +3,10 @@ import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/Confir
 import { useDashboardData } from "@moix197/dashboard";
 import { useState } from "react";
 import { useTenantData } from "@moix197/workspaces";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 function DashboardContent() {
+    const { locale } = useLocale();
     const [invitesData, setInvitesData] = useState<any[] | null>(null);
     const { configState } = useTenantData();
 
@@ -20,8 +22,8 @@ function DashboardContent() {
             {showCreateWorkspaceModal && (
                 <ConfirmationModal
                     isOpen={true}
-                    titleText="Welcome to your dashboard, we've noticed that you don't have any workspace, do you want to create one?"
-                    confirmText="Yes, I want my own workspace"
+                    titleText={uiStrings.nav.noWorkspaceWelcome[locale]}
+                    confirmText={uiStrings.nav.createWorkspaceConfirm[locale]}
                     href="/dashboard/workspaces/new"
                     isLoading={false}
                 />
