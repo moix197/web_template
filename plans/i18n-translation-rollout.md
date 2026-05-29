@@ -964,20 +964,20 @@ No automated tests for app-level pages — justified because: app-level files ha
 **Risk:** low
 **Mode:** hil
 **Type:** docs
-**Success criteria:** A committed `plans/server-side-i18n.draft.md` exists that covers the deferred server-side translation scope: API error throws, lifecycle hook messages, email templates, notification runtime strings, and Suspense pre-provider fallbacks. This plan is ready to execute in the next session.
+**Success criteria:** A committed `plans/server-side-i18n.md` exists that covers the deferred server-side translation scope: API error throws, lifecycle hook messages, email templates, notification runtime strings, and Suspense pre-provider fallbacks. This plan is ready to execute in the next session.
 **Commit message:** `docs(i18n): add server-side i18n follow-up plan`
 
 **File changes:**
 | Action | File | What changes |
 |---|---|---|
-| create | `plans/server-side-i18n.draft.md` | New plan artifact produced by `/write-prd` invocation |
+| create | `plans/server-side-i18n.md` | New plan artifact produced by `/write-prd` invocation (renamed from `.draft.md` after Phase 3 revision per write-prd Phase 4) |
 
 **Steps:**
 
-- [ ] User invokes `/write-prd` (or `/plan`) in a fresh session
-- [ ] Research phase covers: `packages/web_auth/src/server/guard.ts`, `apps/base-app/src/lib/customApiHandler.ts`, lifecycle hooks in `apps/base-app/src/data/config/*/` that call `showNotification`, `packages/mailer/src/emailTemplates.ts`, Suspense "Loading..." fallback in `login/page.tsx:176`
-- [ ] Plan design addresses: `serverT(key, locale)` helper pattern; how locale is threaded through `requireUserWithRole`; `Intl` vs `uiStrings` for server-side relative time; whether to extend `interpolate` or add a server-only variant
-- [ ] Draft plan committed to `plans/server-side-i18n.draft.md`
+- [x] User invokes `/write-prd` (or `/plan`) in a fresh session — done 2026-05-29 in the Phase 10 closeout session
+- [x] Research phase covers: `packages/web_auth/src/server/guard.ts`, `apps/base-app/src/lib/customApiHandler.ts`, lifecycle hooks in `apps/base-app/src/data/config/*/` that call `showNotification`, `packages/mailer/src/emailTemplates.ts`, Suspense "Loading..." fallback in `login/page.tsx:176` — three Explore subagents covered i18n internals, auth/customApiHandler, and mailer/queue/notifications respectively
+- [x] Plan design addresses: `serverT(key, locale)` helper pattern; how locale is threaded through `requireUserWithRole`; `Intl` vs `uiStrings` for server-side relative time; whether to extend `interpolate` or add a server-only variant — resolved during Phase 1.5 (grill-me): serverT lives under new `@moix197/i18n/server` subpath; ALS-based threading via `apiHandler` + opt-in `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds (option (a) in the new plan's Dependencies & Risks); `interpolate()` is reused as-is on the server (already pure). NOTE: grilling deferred email templates and MongoDB-stored notification.title/.message strings out of scope per the user's "live text stays English for now, future per-tenant-language feature handles it" directive
+- [x] Draft plan committed to `plans/server-side-i18n.md` (final name after Phase 4 rename)
 
 **Tests:**
 
@@ -985,13 +985,13 @@ No automated tests — justified because: pure planning/documentation phase.
 
 **Verification:**
 
-- [ ] `plans/server-side-i18n.draft.md` exists and covers all deferred server-side i18n surfaces
-- [ ] Plan is reviewed and approved by orchestrator as ready-to-execute
+- [x] `plans/server-side-i18n.md` exists and covers all in-scope server-side i18n surfaces (emails and MongoDB notification.title/.message explicitly documented as out-of-scope per orchestrator directive during grilling)
+- [x] Plan is reviewed and approved by orchestrator as ready-to-execute — Phase 3 revision pass addressed 8 issues (apiHandler/requireUserWithRole snag, UserFacingError overload signature, serverT/sanitizeDbError ambiguity, Phase 3 size justification, Suspense fallback mechanic, round-trip tests, Phase 0 Verification block, CLAUDE.md invariant call-outs)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Phase marked complete
 
 ---
 
