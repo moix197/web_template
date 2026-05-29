@@ -21,7 +21,7 @@ async function bulkUpdateDataRoute(): Promise<any> {
     const { userToken, userTenant } = ctx;
 
     if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
-        throw new UserFacingError("Invalid request: 'ids' must be a non-empty array");
+        throw new UserFacingError({ key: "errors.bulkUpdateIdsRequired", statusCode: 400 });
     }
 
     const { cfgForCat, validatedValues, model } = resolveContext(body, userToken, userTenant);

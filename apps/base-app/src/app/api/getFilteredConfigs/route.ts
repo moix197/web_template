@@ -16,16 +16,14 @@ async function getFilteredConfigs(): Promise<any> {
     const { userTenant } = ctx;
 
     if (!userTenant) {
-        throw new UserFacingError(
-            "User tenant membership not found - you may not have access to this workspace"
-        );
+        throw new UserFacingError({ key: "errors.userTenantNotFound", statusCode: 403 });
     }
 
     const industry = userTenant.tenantId?.industry;
     const userRole = userTenant.role;
 
     if (!industry || !userRole) {
-        throw new UserFacingError("Invalid user tenant data - missing industry or role");
+        throw new UserFacingError({ key: "errors.invalidUserTenantData", statusCode: 400 });
     }
 
     // Get base configs for user's industry
@@ -66,7 +64,7 @@ export const GET = apiHandler(
             tenantIdFrom: async (ctx) => {
                 const tenantSlug = ctx.searchParams.get("tenantSlug");
                 if (!tenantSlug) {
-                    throw new UserFacingError("Tenant slug is required");
+                    throw new UserFacingError({ key: "errors.tenantSlugRequired", statusCode: 400 });
                 }
                 const tenant = await checkIfItemExistsOnDb({
                     category: "tenants",
@@ -74,7 +72,7 @@ export const GET = apiHandler(
                     models: basicModels,
                 });
                 if (!tenant) {
-                    throw new UserFacingError("Tenant not found", 404);
+                    throw new UserFacingError({ key: "errors.tenantNotFound", statusCode: 404 });
                 }
                 return tenant._id.toString();
             },

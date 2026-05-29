@@ -34,7 +34,7 @@ export function isValidSystemCategory(
 // MUST return the same rows `/api/global/data?category=plans` returns.
 export async function fetchSystemCategory(category: string): Promise<any[]> {
     if (!isValidSystemCategory(category)) {
-        throw new UserFacingError("Invalid category provided");
+        throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
     }
     const dataFromDb = await getDataFromDb({
         category,

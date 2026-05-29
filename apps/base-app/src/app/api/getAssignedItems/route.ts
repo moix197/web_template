@@ -97,7 +97,7 @@ async function getAssignedItemsRoute(): Promise<any> {
     const filtersParam = ctx.searchParams.get("filters");
 
     if (!category || !activeTenantId) {
-        throw new UserFacingError("Missing required parameters: category, activeTenantId");
+        throw new UserFacingError({ key: "errors.missingRequiredParams", statusCode: 400 });
     }
 
     const {
@@ -137,7 +137,7 @@ async function getAssignedItemsRoute(): Promise<any> {
         });
 
         if (!targetMember) {
-            throw new UserFacingError("Member not found in this tenant", 404);
+            throw new UserFacingError({ key: "errors.memberNotFound", statusCode: 404 });
         }
 
         targetUserId = targetMember._id;

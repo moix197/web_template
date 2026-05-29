@@ -46,14 +46,15 @@ async function trackRoute(): Promise<{ received: number }> {
 
     // Validate events array
     if (!Array.isArray(body?.events)) {
-        throw new UserFacingError("Request body must contain an events array", 400);
+        throw new UserFacingError({ key: "errors.eventsArrayRequired", statusCode: 400 });
     }
 
     if (body.events.length > MAX_EVENTS_PER_REQUEST) {
-        throw new UserFacingError(
-            `Maximum ${MAX_EVENTS_PER_REQUEST} events per request (received ${body.events.length})`,
-            400,
-        );
+        throw new UserFacingError({
+            key: "errors.tooManyEvents",
+            args: { max: MAX_EVENTS_PER_REQUEST, received: body.events.length },
+            statusCode: 400,
+        });
     }
 
     if (body.events.length === 0) {

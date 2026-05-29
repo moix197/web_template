@@ -41,6 +41,37 @@ describe("sanitizeDbError — UserFacingError key variant", () => {
     });
 });
 
+describe("sanitizeDbError — Phase 3 representative round-trip (errors.notAssignedToItem)", () => {
+    it("round-trip: errors.notAssignedToItem → ES message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.notAssignedToItem", statusCode: 403 });
+        const result = sanitizeDbError(err, "es");
+        expect(result.message).toBe(uiStrings.errors.notAssignedToItem.es);
+        expect(result.statusCode).toBe(403);
+        expect(result.err).toBe(true);
+    });
+
+    it("round-trip: errors.notAssignedToItem → EN message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.notAssignedToItem", statusCode: 403 });
+        const result = sanitizeDbError(err, "en");
+        expect(result.message).toBe(uiStrings.errors.notAssignedToItem.en);
+    });
+
+    it("spot-check: errors.tenantNotFound ES", () => {
+        const err = new UserFacingError({ key: "errors.tenantNotFound", statusCode: 404 });
+        expect(sanitizeDbError(err, "es").message).toBe(uiStrings.errors.tenantNotFound.es);
+    });
+
+    it("spot-check: errors.alreadyWorkspaceMember ES", () => {
+        const err = new UserFacingError({ key: "errors.alreadyWorkspaceMember", statusCode: 409 });
+        expect(sanitizeDbError(err, "es").message).toBe(uiStrings.errors.alreadyWorkspaceMember.es);
+    });
+
+    it("spot-check: errors.confirmationRequired ES", () => {
+        const err = new UserFacingError({ key: "errors.confirmationRequired", statusCode: 400 });
+        expect(sanitizeDbError(err, "es").message).toBe(uiStrings.errors.confirmationRequired.es);
+    });
+});
+
 describe("sanitizeDbError — Phase 2 representative round-trip (errors.invitationExpired)", () => {
     it("round-trip: errors.invitationExpired → ES message matches uiStrings exactly", () => {
         const err = new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });

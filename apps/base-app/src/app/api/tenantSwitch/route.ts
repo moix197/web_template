@@ -42,9 +42,7 @@ async function switchTenantFunc(req: Request): Promise<any> {
 	});
 
 	if (itemExists?.status !== "active")
-		throw new UserFacingError(
-			"The user is not currently active in the selected workspace"
-		);
+		throw new UserFacingError({ key: "errors.userNotActiveInWorkspace", statusCode: 403 });
 
 	const updatedItem = await updateItemFromDb({
 		id: user?.userToken?.id,

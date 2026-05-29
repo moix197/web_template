@@ -102,7 +102,7 @@ async function handleVerifyOtp(req: Request) {
     const result = await verifyOtpCode(email, otpCode, deps);
 
     if (!result.ok) {
-        throw new UserFacingError(result.message, result.status);
+        throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode });
     }
 
     // Build response with session cookie.

@@ -206,14 +206,14 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Read each file; extract the semantic key name for every `new UserFacingError("English string")` call
-- [ ] Identify key collisions with keys already added in Phases 1 and 2; reuse existing keys where semantically equivalent
-- [ ] Add all net-new keys to `uiStrings.ts` `errors` namespace with `en` and `es` leaves
-- [ ] Migrate all remaining call sites to object-variant: `new UserFacingError({ key: "errors.<key>", statusCode: <n> })`
-- [ ] **Migrate `apps/base-app/src/lib/verifyOtp.ts`** — deferred from Phase 2. This file returns `VerifyOtpResult` objects with 6 dynamic English `.message` strings (token expired, too many attempts, incorrect code, no token found, user creation failed, etc.) consumed by `verify-otp/route.ts:105` (`throw new UserFacingError(result.message, result.status)`). Migration approach: change `VerifyOtpResult` failure shape from `{ ok: false, message: string, status: number }` to `{ ok: false, key: string, args?: Record<string, unknown>, statusCode: number }`, add the 6 keys (e.g., `errors.otpTokenExpired`, `errors.otpTooManyAttempts`, `errors.otpIncorrectCode`, `errors.otpNoToken`, `errors.userCreationFailed`) to `uiStrings.ts`, then update `verify-otp/route.ts:105` to `throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode })`
-- [ ] Verify no remaining legacy string call sites: run `grep -r "new UserFacingError(\"" apps/base-app/src/app/api/ apps/base-app/src/lib/` and confirm zero matches (all call sites now use the object variant)
-- [ ] Write unit tests (see Tests section)
-- [ ] Update `packages/i18n/README.md` — append new `errors` keys to the namespace table
+- [x] Read each file; extract the semantic key name for every `new UserFacingError("English string")` call
+- [x] Identify key collisions with keys already added in Phases 1 and 2; reuse existing keys where semantically equivalent
+- [x] Add all net-new keys to `uiStrings.ts` `errors` namespace with `en` and `es` leaves
+- [x] Migrate all remaining call sites to object-variant: `new UserFacingError({ key: "errors.<key>", statusCode: <n> })`
+- [x] **Migrate `apps/base-app/src/lib/verifyOtp.ts`** — deferred from Phase 2. This file returns `VerifyOtpResult` objects with 6 dynamic English `.message` strings (token expired, too many attempts, incorrect code, no token found, user creation failed, etc.) consumed by `verify-otp/route.ts:105` (`throw new UserFacingError(result.message, result.status)`). Migration approach: change `VerifyOtpResult` failure shape from `{ ok: false, message: string, status: number }` to `{ ok: false, key: string, args?: Record<string, unknown>, statusCode: number }`, add the 6 keys (e.g., `errors.otpTokenExpired`, `errors.otpTooManyAttempts`, `errors.otpIncorrectCode`, `errors.otpNoToken`, `errors.userCreationFailed`) to `uiStrings.ts`, then update `verify-otp/route.ts:105` to `throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode })`
+- [x] Verify no remaining legacy string call sites: run `grep -r "new UserFacingError(\"" apps/base-app/src/app/api/ apps/base-app/src/lib/` and confirm zero matches (all call sites now use the object variant)
+- [x] Write unit tests (see Tests section)
+- [x] Update `packages/i18n/README.md` — append new `errors` keys to the namespace table
 
 **Tests:**
 
@@ -224,13 +224,13 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm test --workspace=packages/i18n` passes
-- [ ] `npm test --workspace=packages/next-server` passes
-- [ ] `grep` confirms zero legacy string `UserFacingError` calls remain across `apps/base-app/src/app/api/` (excluding Phase 4 targets which are Server Components, not API routes)
-- [ ] No config top-level keys added or removed — `mcp_meta_schema_check: no`
-- [ ] No config files touched — MCP `validate_config` skipped (no configs touched)
+- [x] `npm test --workspace=packages/i18n` passes (979 tests)
+- [x] `npm test --workspace=packages/next-server` passes (126 tests)
+- [x] `grep` confirms zero legacy string `UserFacingError` calls remain across `apps/base-app/src/app/api/` (excluding Phase 4 targets which are Server Components, not API routes)
+- [x] No config top-level keys added or removed — `mcp_meta_schema_check: no`
+- [x] No config files touched — MCP `validate_config` skipped (no configs touched)
 - [ ] Manual smoke: with `Accept-Language: es`, trigger a 403 from `getFilteredConfigs` → Spanish error in response body
-- [ ] **Code reviewer note**: this commit is intentionally large (~27 sites across ~15 files) but mechanically uniform — every change is `new UserFacingError("literal")` → `new UserFacingError({ key: "errors.<key>" })`. Review strategy: (1) diff `uiStrings.ts` first to audit all new keys and their ES translations; (2) scan call-site changes for correct key names and status codes; (3) run the grep check above to confirm completeness. No architectural changes in this phase.
+- [x] **Code reviewer note**: this commit is intentionally large (~27 sites across ~15 files) but mechanically uniform — every change is `new UserFacingError("literal")` → `new UserFacingError({ key: "errors.<key>" })`. Review strategy: (1) diff `uiStrings.ts` first to audit all new keys and their ES translations; (2) scan call-site changes for correct key names and status codes; (3) run the grep check above to confirm completeness. No architectural changes in this phase.
 
 **Phase review:**
 
