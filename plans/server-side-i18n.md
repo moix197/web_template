@@ -114,9 +114,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/i18n/README.md`, `packages/next-server/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): server-side ALS locale threading, errors namespace, UserFacingError key variant — PoC migration of delete route`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -171,9 +171,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/i18n/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): migrate auth-family UserFacingError sites to translation keys (verify-otp, send-magic-link, pwa-bridge, acceptinvite)`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -241,9 +241,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/i18n/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): migrate remaining CRUD and admin UserFacingError sites to translation keys`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
