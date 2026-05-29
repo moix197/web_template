@@ -305,6 +305,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 | modify | relevant merchantAccounts config file in `apps/base-app/src/data/config/` | Add `mp_webhook_secret` as an encrypted credential field in the merchantAccounts config form for the MercadoPago provider section (mark as `type: "password"` / sensitive) |
 | modify | relevant merchantAccounts model file | Ensure `credentials.mp_webhook_secret` is included in the model's credentials schema (follow the existing encrypted-credentials pattern) |
 
+> **Execution note (deviations / clarifications):**
+> 1. Config file is `apps/base-app/src/data/config/merchantAccount.ts` (sensitive `apiCredential` field under `credentials` for the MP section). Model is `apps/base-app/src/data/models/MerchantAccounts.model.ts` — `credentials` is an opaque `Mixed` blob encrypted wholesale by existing model hooks, so no per-key schema change was needed (documented the MP keys in a comment). `validate_config` → `ok` (0 errors).
+> 2. **MP factory registered in `register.ts`** (server-only), not `registry.ts` — consistent with Phases 1-2. Both `paypal` and `mercadopago` factories now registered.
+> 3. **`categoryConfigMetaSchema.ts` NOT changed** — `mp_webhook_secret` is a nested `credentials` field; the meta-schema enumerates only top-level keys (no `credentials`/`apiCredential` entry), confirmed via grep.
+> 4. **`server.ts` got one MP export line** (mirrors PayPal's export touchpoint).
+> 5. **Integration test reproduces the `[provider]` route flow** (`handleMercadoPagoWebhook`) rather than importing the route file — the codebase convention (app `@/` aliases + `customApiHandler` aren't importable from the package). It uses the REAL `verifyWebhookSignature`, real registry, real encrypting model, real dispatcher; a drift-guard comment cross-references the route. Reviewer confirmed the security property is genuinely exercised.
+>
+> **⚠️ PREREQUISITE FOR PHASE 5 (credential-key naming mismatch — fix before MP methods read credentials):** `MercadoPagoCredentials` in `packages/payments/src/types.ts` declares unprefixed `access_token` / `public_key`, but the config/model/tests store MP credentials under `mp_`-prefixed keys (`mp_access_token`, `mp_public_key`, plus `mp_user_id`, `mp_webhook_secret`) — matching PayPal's `pp_` convention. `validateMercadoPagoCredentials` in `packages/payments/src/helpers.ts` currently checks `credentials.access_token` (the wrong key). **Phase 5 MUST**: rename the type fields to `mp_access_token` / `mp_public_key` (add `mp_user_id?` if needed), update `validateMercadoPagoCredentials` to read `mp_access_token`, and read the token via the `mp_`-prefixed keys when calling the MP SDK. Left for Phase 5 because that is where MP credential consumption is implemented and `mercadopago.ts` is heavily edited; fixing the type in isolation now would leave an incomplete contract.
+
 **x-signature verification algorithm (implement exactly):**
 1. **Guard**: if `mp_webhook_secret` is absent, empty string, or `undefined`, immediately return `false` — do NOT fall through to unsigned acceptance
 2. Parse `x-signature` header: extract `ts` and `v1` values (format: `ts=<epoch>,v1=<hex>`)
@@ -317,15 +326,15 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `get_config_api` for the `merchantAccounts` category to understand the authoritative config shape before editing
-- [ ] Create new `packages/payments/src/providers/mercadopago.ts` with `MercadoPagoProvider` class implementing `PaymentProvider`; implement `verifyWebhookSignature` per the algorithm above using Node.js `crypto` (no external deps); stub all other methods
-- [ ] Register `MercadoPagoProvider` in `registry.ts`
-- [ ] Add `mp_webhook_secret?: string` to `MercadoPagoCredentials` in `types.ts`
-- [ ] Edit the merchantAccounts config to add `mp_webhook_secret` as a sensitive credential field in the MP provider section
-- [ ] Edit the merchantAccounts model to include the field in the credentials sub-schema
-- [ ] Call `validate_config` on the merchantAccounts config to verify no registration errors
-- [ ] Confirm `mp_webhook_secret` is a nested credentials field, NOT a top-level config key — `categoryConfigMetaSchema.ts` should NOT need updating (verify by checking if the credentials object shape is captured in the meta-schema; if it is, update accordingly)
-- [ ] Write tests (see Tests section below)
+- [x] Call `get_config_api` for the `merchantAccounts` category to understand the authoritative config shape before editing
+- [x] Create new `packages/payments/src/providers/mercadopago.ts` with `MercadoPagoProvider` class implementing `PaymentProvider`; implement `verifyWebhookSignature` per the algorithm above using Node.js `crypto` (no external deps); stub all other methods (one-time → throw "not supported in v1"; subscription → throw "Phase 5"; parseWebhookEvent → ignored-stub)
+- [x] Register `MercadoPagoProvider` in `registry.ts` (registered in `register.ts` per Phases 1-2)
+- [x] Add `mp_webhook_secret?: string` to `MercadoPagoCredentials` in `types.ts`
+- [x] Edit the merchantAccounts config to add `mp_webhook_secret` as a sensitive credential field in the MP provider section
+- [x] Edit the merchantAccounts model to include the field in the credentials sub-schema (opaque `Mixed`, encrypted by existing hooks)
+- [x] Call `validate_config` on the merchantAccounts config to verify no registration errors (→ ok, 0 errors)
+- [x] Confirm `mp_webhook_secret` is a nested credentials field, NOT a top-level config key — `categoryConfigMetaSchema.ts` NOT changed (meta-schema enumerates only top-level keys; confirmed via grep)
+- [x] Write tests (see Tests section below)
 
 **Tests:**
 
@@ -336,22 +345,21 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm run test --workspace=packages/payments` passes (all tests including new signature tests)
-- [ ] `validate_config` returns no errors for merchantAccounts config
-- [ ] Confirm `categoryConfigMetaSchema.ts` decision (no change needed if `credentials` is opaque in the meta-schema; document conclusion in a comment in the phase steps after checking)
-- [ ] PayPal integration tests still pass (no regression)
+- [x] `npm run test --workspace=packages/payments` passes (unit 156 pass incl. new signature tests; integration 20 pass / 1 skip / 2 known baseline failures, unchanged; tsc 536 unchanged)
+- [x] `validate_config` returns no errors for merchantAccounts config
+- [x] Confirm `categoryConfigMetaSchema.ts` decision — no change needed (`credentials` not enumerated in meta-schema; only top-level keys are)
+- [x] PayPal integration tests still pass (no regression)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Code-reviewer agent has verified this phase (verdict: green; x-signature algorithm exact match across all 8 steps; 1 nit fixed — drift-guard comment; 1 nit recorded as Phase 5 prerequisite; 1 nit skipped)
+- [ ] ~~Reviewer handoff prompt emitted~~ / ~~Orchestrator cleared context & pasted handoff~~ (N/A — `/execute-prd` dispatches the code-reviewer as a subagent)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (drift-guard comment; credential-key naming recorded as Phase 5 prerequisite)
+- [x] Tests for this phase written and passing
+- [ ] Documentation updated (deferred to Phase 8 per the Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(payments): add mp_webhook_secret credentials field and MercadoPago HMAC-SHA256 webhook signature verification`
+- [x] Changes committed: `feat(payments): add mp_webhook_secret credentials field and MercadoPago HMAC-SHA256 webhook signature verification`
 - [ ] Phase marked complete
 
 ---
@@ -383,6 +391,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
+- [ ] **PREREQUISITE (carried from Phase 4):** fix the `MercadoPagoCredentials` key-naming mismatch FIRST — rename `access_token`→`mp_access_token` and `public_key`→`mp_public_key` in `packages/payments/src/types.ts` (add `mp_user_id?` if the SDK needs it), update `validateMercadoPagoCredentials` in `packages/payments/src/helpers.ts` to read `mp_access_token`, and ensure all MP credential reads use the `mp_`-prefixed keys (the config/model/tests already store them that way). See the Phase 4 Execution note.
 - [ ] Read MP SDK v2 source for `PreApprovalPlan` and `PreApproval` class constructors and method signatures (use `context7` or check `node_modules/mercadopago/dist` types) before writing implementation
 - [ ] Implement `createSubscriptionPlan` in `MercadoPagoProvider`: **guard: throw `new Error("MercadoPago subscriptions require ARS currency")` if `plan.currency !== "ARS"`**; query `plan.meta.mercadopago_billing_plan_id` via `getDataFromDb`; if present, return it; otherwise create `PreApprovalPlan` (frequency=1, frequency_type per plan.interval, transaction_amount=plan.price, currency_id="ARS", billing_day=today's day-of-month); save id via `updateItemFromDb` (call `validateValuesFromDataModelAndReturnOnlyValidOnes` first); return `{ billingPlanId, productId: undefined }`
 - [ ] **Rollback for PreApprovalPlan-created-but-PreApproval-fails**: if `PreApproval.create()` throws after `PreApprovalPlan` was freshly created (not a cache hit), the `PreApprovalPlan` id has already been written to `plan.meta`. Do NOT delete it — it is idempotent on next attempt. Document this in a code comment: a failed PreApproval create leaves the cached plan id; the next call will reuse it safely. No rollback needed.
