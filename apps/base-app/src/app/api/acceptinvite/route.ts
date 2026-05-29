@@ -59,7 +59,7 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
     });
 
     if (!checkDateIsAfterToday(inviteItem.expiresAt)) {
-        throw new UserFacingError("The invitation is expired", 410);
+        throw new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });
     }
 
     const userTenantResult = await addItemToDb({

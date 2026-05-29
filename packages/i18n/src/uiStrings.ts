@@ -537,19 +537,36 @@ const filters = {
 // ---------------------------------------------------------------------------
 const errors = {
     /** Thrown when a required item ID is missing from the request body */
-    itemIdRequired:    { en: "Item ID is required",                                         es: "Se requiere el ID del elemento" },
+    itemIdRequired:         { en: "Item ID is required",                                         es: "Se requiere el ID del elemento" },
     /** Thrown for MongoDB E11000 duplicate-key violations */
-    duplicateEntry:    { en: "A record with this value already exists",                     es: "Ya existe un registro con este valor" },
+    duplicateEntry:         { en: "A record with this value already exists",                     es: "Ya existe un registro con este valor" },
     /** Thrown for Mongoose ValidationError */
-    validationError:   { en: "Validation failed",                                           es: "La validación falló" },
+    validationError:        { en: "Validation failed",                                           es: "La validación falló" },
     /** Thrown for Mongoose CastError (e.g. invalid ObjectId) */
-    invalidId:         { en: "Invalid value provided",                                      es: "Se proporcionó un valor inválido" },
+    invalidId:              { en: "Invalid value provided",                                      es: "Se proporcionó un valor inválido" },
     /** Thrown when the database or cache is unreachable */
-    connectionError:   { en: "Service temporarily unavailable, please try again later",     es: "Servicio temporalmente no disponible, inténtalo más tarde" },
+    connectionError:        { en: "Service temporarily unavailable, please try again later",     es: "Servicio temporalmente no disponible, inténtalo más tarde" },
     /** Default fallback for unrecognised server errors */
-    unexpectedError:   { en: "An error occurred, please try again later",                   es: "Ocurrió un error, inténtalo de nuevo más tarde" },
+    unexpectedError:        { en: "An error occurred, please try again later",                   es: "Ocurrió un error, inténtalo de nuevo más tarde" },
     /** Returned by apiHandler for unsupported HTTP methods */
-    methodNotAllowed:  { en: "Method Not Allowed",                                          es: "Método no permitido" },
+    methodNotAllowed:       { en: "Method Not Allowed",                                          es: "Método no permitido" },
+
+    // --- Phase 2: auth-family ---
+
+    /** Thrown when AUTH_SECRET / NEXTAUTH_SECRET environment variable is not set */
+    serverConfigError:      { en: "Server configuration error.",                                 es: "Error de configuración del servidor." },
+    /** Thrown when the email field is missing or not a string */
+    emailRequired:          { en: "Email is required",                                           es: "El correo electrónico es obligatorio" },
+    /** Thrown when the email field does not match a basic email pattern */
+    invalidEmailFormat:     { en: "Invalid email format",                                        es: "El formato del correo electrónico no es válido" },
+    /** Thrown when the loginSessionId query parameter is absent in pwa-bridge/poll */
+    loginSessionIdRequired: { en: "loginSessionId query parameter is required",                  es: "El parámetro loginSessionId es obligatorio" },
+    /** Thrown when the provider field is missing from pwa-bridge/create */
+    providerRequired:       { en: "provider is required",                                        es: "El proveedor es obligatorio" },
+    /** Thrown when the provider field is not one of the allowed values */
+    invalidProvider:        { en: "Invalid provider value",                                      es: "El valor del proveedor no es válido" },
+    /** Thrown when an accepted invite has already been used or when the invite date has passed */
+    invitationExpired:      { en: "The invitation is expired",                                   es: "La invitación ha expirado" },
 };
 
 // ---------------------------------------------------------------------------

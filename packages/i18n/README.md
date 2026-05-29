@@ -238,7 +238,7 @@ uiStrings.common.save[locale]
 | `files` | ~16 | File management component strings (Phase 9.5 added loading/error/delete/upload/remove keys, incl. `deleteFileConfirm` and `fileUploadedSuccessfully` interpolations) |
 | `filters` *(new in Phase 9.5)* | ~17 | Filter panel chrome — `filters`, `filterResults`, `filterPresets`, save/edit/delete preset toasts, sort (`{{field}}` + `{{order}}` interpolation), active-count (`{{count}}`) |
 | `comments` *(new in Phase 9.5)* | ~12 | Comment thread component strings — write/post/save/delete/edit, `justNow`, `commentCannotBeEmpty`, etc. |
-| `errors` *(new in Phase 1)* | 7 | Server-side API error messages: `itemIdRequired`, `duplicateEntry`, `validationError`, `invalidId`, `connectionError`, `unexpectedError`, `methodNotAllowed`. Used by `sanitizeDbError` and the `UserFacingError` key variant. |
+| `errors` *(Phase 1: 7 keys; Phase 2: +7 keys = 14 total)* | 14 | Server-side API error messages. Phase 1: `itemIdRequired`, `duplicateEntry`, `validationError`, `invalidId`, `connectionError`, `unexpectedError`, `methodNotAllowed`. Phase 2 (auth-family): `serverConfigError`, `emailRequired`, `invalidEmailFormat`, `loginSessionIdRequired`, `providerRequired`, `invalidProvider`, `invitationExpired`. Used by `sanitizeDbError` and the `UserFacingError` key variant. |
 
 **Note on `confirm` and `create` flat aliases:**
 

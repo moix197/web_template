@@ -53,7 +53,7 @@ async function handlePoll(req: Request) {
     const loginSessionId = searchParams.get("loginSessionId");
 
     if (!loginSessionId || typeof loginSessionId !== "string") {
-        throw new UserFacingError("loginSessionId query parameter is required", 400);
+        throw new UserFacingError({ key: "errors.loginSessionIdRequired", statusCode: 400 });
     }
 
     await connectToDatabase();

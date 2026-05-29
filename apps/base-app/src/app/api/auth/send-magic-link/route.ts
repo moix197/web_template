@@ -16,13 +16,13 @@ async function sendMagicLink(req: Request) {
     const { email, callbackUrl } = body;
 
     if (!email || typeof email !== "string") {
-        throw new UserFacingError("Email is required");
+        throw new UserFacingError({ key: "errors.emailRequired" });
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-        throw new UserFacingError("Invalid email format");
+        throw new UserFacingError({ key: "errors.invalidEmailFormat" });
     }
 
     // Generate a random token

@@ -141,11 +141,11 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Read each of the 8 auth-family files; for each `new UserFacingError("English string")` extract the semantic key name (e.g., `"Invalid or expired OTP"` → `errors.invalidOrExpiredOtp`)
-- [ ] Add all new keys to `uiStrings.ts` `errors` namespace with both `en` and `es` leaves
-- [ ] Migrate all 8 call sites to object-variant: `new UserFacingError({ key: "errors.<key>", statusCode: <n> })`
-- [ ] Write unit tests (see Tests section)
-- [ ] Update `packages/i18n/README.md` — append new `errors` keys to the namespace table
+- [x] Read each of the 8 auth-family files; for each `new UserFacingError("English string")` extract the semantic key name (e.g., `"Invalid or expired OTP"` → `errors.invalidOrExpiredOtp`)
+- [x] Add all new keys to `uiStrings.ts` `errors` namespace with both `en` and `es` leaves
+- [x] Migrate all 8 call sites to object-variant: `new UserFacingError({ key: "errors.<key>", statusCode: <n> })`
+- [x] Write unit tests (see Tests section)
+- [x] Update `packages/i18n/README.md` — append new `errors` keys to the namespace table
 
 **Tests:**
 
@@ -156,10 +156,10 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm test --workspace=packages/i18n` passes
-- [ ] `npm test --workspace=packages/next-server` passes
-- [ ] No config top-level keys added or removed — `mcp_meta_schema_check: no`
-- [ ] No config files touched — MCP `validate_config` skipped (no configs touched)
+- [x] `npm test --workspace=packages/i18n` passes
+- [x] `npm test --workspace=packages/next-server` passes
+- [x] No config top-level keys added or removed — `mcp_meta_schema_check: no`
+- [x] No config files touched — MCP `validate_config` skipped (no configs touched)
 - [ ] Manual smoke: with `Accept-Language: es`, POST to `/api/auth/verify-otp` with an expired code → Spanish error in response body
 
 **Phase review:**
