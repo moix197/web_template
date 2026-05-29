@@ -20,6 +20,7 @@
 
 import { providerRegistry } from "../registry";
 import { PayPalProvider } from "./paypal";
+import { MercadoPagoProvider } from "./mercadopago";
 import { validatePayPalCredentials } from "../helpers";
 
 providerRegistry.register("paypal", ({ merchantAccount, tenantId }) => {
@@ -29,6 +30,17 @@ providerRegistry.register("paypal", ({ merchantAccount, tenantId }) => {
     }
 
     return new PayPalProvider(
+        merchantAccount.credentials,
+        tenantId,
+        merchantAccount.mode || "sandbox"
+    );
+});
+
+providerRegistry.register("mercadopago", ({ merchantAccount, tenantId }) => {
+    // Server-only. MercadoPago needs no eager credential validation here —
+    // `verifyWebhookSignature` rejects when `mp_webhook_secret` is absent, and
+    // subscription methods (Phase 5) validate their own inputs.
+    return new MercadoPagoProvider(
         merchantAccount.credentials,
         tenantId,
         merchantAccount.mode || "sandbox"

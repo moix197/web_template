@@ -22,6 +22,13 @@ export interface SubscriptionJobData extends BaseJobData {
 export interface MercadoPagoCredentials {
     access_token: string;
     public_key?: string;
+    /**
+     * MercadoPago webhook signing secret used to verify the `x-signature`
+     * header via HMAC-SHA256. Stored encrypted at rest inside
+     * `merchantAccount.credentials`. When absent/empty, `verifyWebhookSignature`
+     * MUST return `false` — never accept an unsigned webhook.
+     */
+    mp_webhook_secret?: string;
 }
 
 // Payment types for PayPal integration

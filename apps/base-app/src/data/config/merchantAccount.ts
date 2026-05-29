@@ -115,6 +115,12 @@ const merchantAccount = {
                                     label: "Mercadopago access token",
                                     validation: "apiCredential",
                                 },
+                                {
+                                    parentName: "credentials",
+                                    name: "mp_webhook_secret",
+                                    label: "Mercadopago webhook secret",
+                                    validation: "apiCredential",
+                                },
                             ],
                         },
                         {

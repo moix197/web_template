@@ -13,6 +13,9 @@ export * from "./src/registry";
 // Payment providers (PayPal SDK)
 export * from "./src/providers/paypal";
 
+// MercadoPago provider (server-only; Node crypto webhook verification)
+export * from "./src/providers/mercadopago";
+
 // Side-effect: register built-in provider factories on the singleton registry
 // at import time, so initializePaymentProvider can resolve them at runtime.
 import "./src/providers/register";
