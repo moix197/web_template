@@ -100,19 +100,29 @@ Maps known DB error patterns to user-safe translated messages. The `locale` para
 
 ```typescript
 import { refreshLocaleFromUserPreferences } from "@moix197/next-server";
+import { runWithLocale } from "@moix197/i18n/server";
 import { getDataFromDb } from "@moix197/db/server";
 import { basicModels } from "@/data/models/models";
 
 // Called AFTER requireUserWithRole succeeds, inside a route handler:
-await refreshLocaleFromUserPreferences(
+const userLocale = await refreshLocaleFromUserPreferences(
     String(userTenant._id),
     String(userTenant.tenantId._id),
     getDataFromDb,
     basicModels,
 );
+
+if (userLocale) {
+    return runWithLocale(userLocale, async () => {
+        // rest of the route handler — any UserFacingError thrown here uses userLocale
+    });
+}
+// else continue with the Accept-Language locale already in ALS
 ```
 
-Opt-in helper. Reads the user's stored locale from `userPreferences` and updates the ALS locale for the remainder of the request. If no preference is found, the `Accept-Language` locale set by `apiHandler` is preserved unchanged.
+Opt-in helper. Reads the user's stored locale from `userPreferences` and **returns** it as a string (e.g. `"es"`), or `null` if no preference is found.
+
+**Without the `runWithLocale` wrap, the returned locale has no effect.** The helper itself has zero ALS side-effects — it only resolves and returns the value. The caller must wrap the subsequent route logic in `runWithLocale(userLocale, async () => { ... })` to apply the locale to the ALS context.
 
 `apiHandler` never calls this — auth logic is always in the route handler via `requireUserWithRole`.
 
@@ -124,7 +134,7 @@ Opt-in helper. Reads the user's stored locale from `userPreferences` and updates
 2. Wraps the entire handler execution in `runWithLocale(locale, fn)`.
 3. In the catch block, reads the current ALS locale via `getRequestLocale()` and passes it to `sanitizeDbError(error, locale)`.
 
-Route handlers that need the user's stored locale preference call `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds. This updates the ALS store mid-request; all `UserFacingError` throws after that point are translated in the user's stored locale.
+Route handlers that need the user's stored locale preference call `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds. It returns the stored locale string (or `null`). The handler must then wrap all subsequent logic in `runWithLocale(userLocale, async () => { ... })` — only code running inside that callback reads the user's locale from ALS. `UserFacingError` throws inside that callback are translated in the user's stored locale.
 
 `apiHandler` itself never calls `requireUserWithRole` and never performs any JWT decode (CLAUDE.md invariant: all auth goes through `requireUserWithRole` in the route handler).
 
