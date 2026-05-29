@@ -216,19 +216,19 @@ function PresetManager({
             <button
                 onClick={() => setShowSaveModal(true)}
                 className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-200 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
-                title="Save current filters as preset"
+                title={uiStrings.filters.savePreset[locale]}
             >
                 <FaBookmark className="w-3 h-3" />
-                <span>Save</span>
+                <span>{uiStrings.common.save[locale]}</span>
             </button>
 
             {/* Presets Dropdown */}
             <GenericDropdown
                 items={presets}
                 onSelect={onLoadPreset}
-                label="Presets"
+                label={uiStrings.filters.filterPresets[locale]}
                 icon={FaBookmark}
-                emptyMessage="No saved presets"
+                emptyMessage={uiStrings.filters.noPresetsYet[locale]}
                 renderItem={(preset) => (
                     <div className="flex items-center justify-between group">
                         <div className="flex items-center gap-2 flex-1">
@@ -244,7 +244,7 @@ function PresetManager({
                                     openEditModal(preset);
                                 }}
                                 className="p-1 hover:bg-gray-600 rounded"
-                                title="Edit preset"
+                                title={uiStrings.filters.editPreset[locale]}
                             >
                                 <FaEdit className="w-3 h-3" />
                             </button>
@@ -254,7 +254,7 @@ function PresetManager({
                                     handleDeletePreset(preset._id);
                                 }}
                                 className="!p-1 !hover:bg-red-600 !rounded !w-auto !min-w-0 !bg-transparent hover:!bg-red-600"
-                                title="Delete preset"
+                                title={uiStrings.common.delete[locale]}
                                 checkConfirmation={true}
                                 confirmationData={{
                                     titleText: uiStrings.confirmDialog.deleteThisPreset[locale],
@@ -278,7 +278,7 @@ function PresetManager({
                 onClose={() => setShowSaveModal(false)}
                 size="md"
             >
-                <ModalHeader>Save Filter Preset</ModalHeader>
+                <ModalHeader>{uiStrings.filters.savePreset[locale]}</ModalHeader>
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
@@ -351,7 +351,7 @@ function PresetManager({
                 onClose={() => setShowEditModal(false)}
                 size="md"
             >
-                <ModalHeader>Edit Preset</ModalHeader>
+                <ModalHeader>{uiStrings.filters.editPreset[locale]}</ModalHeader>
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
