@@ -9,7 +9,7 @@ import { GenericModal } from "../modals/GenericModal";
 import { ExpiryAlert } from "../alerts/ExpiryAlert";
 import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
-import { getByPath } from "@moix197/helpers";
+import { getByPath, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
 import { computeItemState } from "./utils/computeItemState";
 import type { SelectionGridItemUIState } from "./types/selectionGridTypes";
 
@@ -218,6 +218,36 @@ export function SelectionGrid({
 
             if (result.err) {
                 setProcessing(false);
+                return;
+            }
+
+            // Two-redirect sequencing for MercadoPago prorated upgrades (Option B).
+            // When the backend returns prorationChargeUrl, the customer must pay the
+            // prorated difference first, then approve the recurring PreApproval.
+            // We persist approvalUrl + timestamp in sessionStorage so the success
+            // return page can resume to it after the proration Preference checkout
+            // completes. The timestamp lets the consumer detect stale entries.
+            // NOTE: The full round-trip needs MP sandbox validation in Phase 8.
+            if (result.data?.prorationChargeUrl) {
+                if (result.data?.approvalUrl) {
+                    const entry: MpPendingApprovalEntry = {
+                        url: result.data.approvalUrl,
+                        ts: Date.now(),
+                    };
+                    sessionStorage.setItem(
+                        MP_PENDING_APPROVAL_KEY,
+                        JSON.stringify(entry)
+                    );
+                }
+                window.location.href = result.data.prorationChargeUrl;
+                // Do not call setProcessing(false) — page is navigating away.
+                return;
+            }
+
+            // Non-prorated flow: if an approvalUrl is returned (MP new subscription
+            // or PayPal fallback), redirect to it directly.
+            if (result.data?.approvalUrl) {
+                window.location.href = result.data.approvalUrl;
                 return;
             }
 
@@ -507,6 +537,29 @@ function ExtraSelectionModal({
                             extra,
                             actionConfig.requiresExtraSelection!.displayField
                         );
+
+                        // MercadoPago subscriptions redirect via processSelection
+                        // (prorated upgrades use the two-redirect Option B sequencing).
+                        if (extra.provider?.toLowerCase() === "mercadopago") {
+                            return (
+                                <div key={extra._id} className="space-y-2">
+                                    <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                                        Pay with {providerName}
+                                    </div>
+                                    <SolidButton
+                                        className="w-full"
+                                        onClick={() =>
+                                            processSelection(
+                                                selectedItem,
+                                                extra
+                                            )
+                                        }
+                                    >
+                                        Continue to MercadoPago
+                                    </SolidButton>
+                                </div>
+                            );
+                        }
 
                         if (extra.provider?.toLowerCase() !== "paypal") {
                             return (
