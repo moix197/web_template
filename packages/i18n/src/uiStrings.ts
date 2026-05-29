@@ -69,6 +69,8 @@ const common = {
     previous:       { en: "Previous",       es: "Anterior" },
     saving:         { en: "Saving...",      es: "Guardando..." },
     search:         { en: "Search",         es: "Buscar" },
+    switchToDarkMode:  { en: "Switch to dark mode",  es: "Cambiar a modo oscuro" },
+    switchToLightMode: { en: "Switch to light mode", es: "Cambiar a modo claro" },
     upcoming:       { en: "Upcoming",       es: "Próximos" },
     /**
      * Used by SaveStatusIndicator — "You have unsaved changes"
@@ -212,6 +214,8 @@ const nav = {
     selectWorkspace:         { en: "Select workspace",         es: "Seleccionar espacio" },
     siblingOf:               { en: "Sibling",                  es: "Hermano" },
     systemAdmin:             { en: "System admin",             es: "Admin del sistema" },
+    timeline:                { en: "Timeline",                  es: "Línea de tiempo" },
+    timelineItem:            { en: "Timeline item",             es: "Elemento de línea de tiempo" },
     toggleNavigationMenu:    { en: "Toggle navigation menu",   es: "Alternar menú de navegación" },
     viewAll:                 { en: "View All",                 es: "Ver todo" },
     welcomeToDashboard:      { en: "Welcome to your dashboard", es: "Bienvenido a tu panel de control" },
