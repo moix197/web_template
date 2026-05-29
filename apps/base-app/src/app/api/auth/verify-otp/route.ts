@@ -26,7 +26,7 @@ import { customApiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, findOrCreateDocument } from "@moix197/db/server";
-import { verifyOtpCode, type VerifyOtpDeps } from "@/lib/verifyOtp";
+import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 
@@ -102,7 +102,8 @@ async function handleVerifyOtp(req: Request) {
     const result = await verifyOtpCode(email, otpCode, deps);
 
     if (!result.ok) {
-        throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode });
+        const failure = result as Extract<VerifyOtpResult, { ok: false }>;
+        throw new UserFacingError({ key: failure.key, args: failure.args, statusCode: failure.statusCode });
     }
 
     // Build response with session cookie.
