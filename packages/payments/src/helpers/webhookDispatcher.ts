@@ -121,7 +121,7 @@ export async function dispatchWebhookEvent(
     };
 
     try {
-        const result = await dispatchEventInner(event, deps);
+        const result = await dispatchEventInner(event, deps, providerName);
         await markWebhookEvent("success");
         return result;
     } catch (err) {
@@ -134,7 +134,8 @@ export async function dispatchWebhookEvent(
 
 async function dispatchEventInner(
     event: CanonicalPaymentEvent,
-    deps: WebhookDispatchDeps
+    deps: WebhookDispatchDeps,
+    providerName: string = "unknown"
 ): Promise<WebhookDispatchResult> {
     switch (event.type) {
         case "subscription.activated":
@@ -153,7 +154,7 @@ async function dispatchEventInner(
             return dispatchSubscriptionSuspended(event, deps, "Subscription payment failed — suspended");
 
         case "subscription.payment_completed":
-            return dispatchSubscriptionPaymentCompleted(event, deps);
+            return dispatchSubscriptionPaymentCompleted(event, deps, providerName);
 
         case "payment.completed": {
             // One-time payment capture — needs invoice lookup
@@ -429,7 +430,8 @@ async function dispatchSubscriptionSuspended(
 
 async function dispatchSubscriptionPaymentCompleted(
     event: CanonicalPaymentEvent,
-    deps: WebhookDispatchDeps
+    deps: WebhookDispatchDeps,
+    providerName: string = "unknown"
 ): Promise<WebhookDispatchResult> {
     const {
         getDataFromDb,
@@ -440,15 +442,57 @@ async function dispatchSubscriptionPaymentCompleted(
     } = deps;
     const systemTenantId = event.tenantId;
 
-    const { subscription } = await updateSubscriptionFromWebhook(
-        {
-            providerSubscriptionId: event.providerSubscriptionId!,
-            subscriptionData: {},
-            tenantId: systemTenantId,
+    // Resolve the subscription record.
+    //
+    // PayPal path: providerSubscriptionId is set (the PayPal subscription id,
+    //   which matches checkoutSession.providerSessionId).
+    //
+    // MercadoPago subscription_authorized_payment path: providerSubscriptionId is
+    //   NOT set because the MP Payment API does not return the PreApproval id.
+    //   Instead, the canonical event carries subscriptionId (our MongoDB _id,
+    //   resolved from external_reference = "tenantId:subscriptionId").
+    //
+    // Webhook-before-session race: if neither providerSubscriptionId nor
+    //   subscriptionId yields a record, updateSubscriptionFromWebhook throws
+    //   "Subscription not found…". That throw propagates to the route, causing a
+    //   non-2xx response so the provider retries the webhook.
+    let subscription: any;
+
+    if (event.providerSubscriptionId) {
+        // Standard path: look up via provider session id on CheckoutSession.
+        ({ subscription } = await updateSubscriptionFromWebhook(
+            {
+                providerSubscriptionId: event.providerSubscriptionId,
+                subscriptionData: {},
+                tenantId: systemTenantId,
+                models,
+            },
+            { getDataFromDb, updateItemFromDb }
+        ));
+    } else if (event.subscriptionId) {
+        // MP authorized_payment path: subscriptionId is our MongoDB _id.
+        // Direct lookup by _id + tenantId (no CheckoutSession traversal needed).
+        const subs = await getDataFromDb({
+            category: "subscriptions",
+            data: {
+                _id: event.subscriptionId,
+                tenantId: systemTenantId,
+            },
             models,
-        },
-        { getDataFromDb, updateItemFromDb }
-    );
+        });
+        if (!subs || subs.length === 0) {
+            // Explicit check — webhook arrived before CheckoutSession/Subscription
+            // was committed. Non-2xx response triggers MP retry.
+            throw new Error(
+                `CheckoutSession not found: ${event.subscriptionId} (webhook-before-session race — MP will retry)`
+            );
+        }
+        subscription = subs[0];
+    } else {
+        throw new Error(
+            "subscription.payment_completed event is missing both providerSubscriptionId and subscriptionId"
+        );
+    }
 
     // GUARD: Update status to pending_activation on first payment only
     if (subscription.status === "payment_session_pending") {
@@ -477,7 +521,9 @@ async function dispatchSubscriptionPaymentCompleted(
                 amount: event.amount ?? 0,
                 currency: event.currency ?? "USD",
                 tenantId: systemTenantId,
-                provider: "paypal",
+                provider: (providerName === "mercadopago" || providerName === "paypal")
+                    ? providerName
+                    : "paypal",
                 meta: event.raw,
                 models,
             },

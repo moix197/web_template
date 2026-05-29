@@ -1,16 +1,16 @@
-// MercadoPago provider — implements the PaymentProvider interface (Phase 4).
+// MercadoPago provider — implements the PaymentProvider interface.
 //
 // Scope: PLATFORM subscription billing only (ARS, SYSTEM-tenant). One-time
-// payments are intentionally unsupported in v1. Subscription methods are
-// stubbed here and implemented in Phase 5.
+// payments are intentionally unsupported in v1.
 //
 // SECURITY: this file owns MercadoPago webhook authenticity. The ONLY auth gate
 // for the `[provider]` webhook route is `verifyWebhookSignature` — it performs
-// REAL HMAC-SHA256 verification of the `x-signature` header. There is NO live
-// MercadoPago SDK usage in Phase 4 (signature verification uses Node `crypto`
-// only); the `mercadopago` SDK is deliberately NOT imported at top level so the
-// provider stays server-only and dependency-light until Phase 5.
+// REAL HMAC-SHA256 verification of the `x-signature` header (implemented in
+// Phase 4 and NOT changed here). The MP SDK is imported here for subscription
+// methods only; this file is reachable ONLY via `server.ts` (server-only),
+// never via the client-safe `index.ts`.
 import crypto from "crypto";
+import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment } from "mercadopago";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -27,6 +27,29 @@ import type {
     CheckoutSessionResponse,
 } from "../types";
 
+// =========================================================================
+// Internal helpers
+// =========================================================================
+
+/**
+ * Parse `external_reference` formatted as `"${systemTenantId}:${subscriptionId}"`.
+ * Returns null if the format is invalid.
+ */
+function parseExternalReference(
+    externalReference: string | undefined | null
+): { systemTenantId: string; subscriptionId: string } | null {
+    if (!externalReference || !externalReference.includes(":")) return null;
+    const colonIdx = externalReference.indexOf(":");
+    const systemTenantId = externalReference.slice(0, colonIdx);
+    const subscriptionId = externalReference.slice(colonIdx + 1);
+    if (!systemTenantId || !subscriptionId) return null;
+    return { systemTenantId, subscriptionId };
+}
+
+// =========================================================================
+// MercadoPagoProvider
+// =========================================================================
+
 export class MercadoPagoProvider implements PaymentProvider {
     private credentials: MercadoPagoCredentials;
     private tenantId: string;
@@ -42,8 +65,16 @@ export class MercadoPagoProvider implements PaymentProvider {
         this.mode = mode;
     }
 
+    /** Build a MercadoPagoConfig from stored credentials. */
+    private buildConfig(): MercadoPagoConfig {
+        return new MercadoPagoConfig({
+            accessToken: this.credentials.mp_access_token,
+        });
+    }
+
     // =========================================================================
     // Webhook authenticity — REAL HMAC-SHA256 x-signature verification
+    // DO NOT MODIFY — implemented and security-reviewed in Phase 4.
     // =========================================================================
 
     /**
@@ -157,29 +188,367 @@ export class MercadoPagoProvider implements PaymentProvider {
     }
 
     // =========================================================================
-    // Webhook parsing — async STUB (full parsing lands in Phase 5)
+    // Webhook parsing — REAL implementation (Phase 5)
     // =========================================================================
 
     /**
-     * Phase 4 stub: returns an `ignored` canonical event for every webhook.
-     * Phase 5 implements the real MP event-type → canonical-type mapping
-     * (PreApproval / authorized-payment), including the GET to the MP API.
+     * Translate a verified MercadoPago webhook into a CanonicalPaymentEvent.
+     *
+     * MP webhooks carry only `data.id`; full details require a GET to the MP API.
+     * If the GET fails, this method throws so the caller's apiHandler returns a
+     * non-2xx status and the MP delivery service retries the webhook.
+     *
+     * providerEventId stability:
+     *   - subscription_preapproval: data.id from the webhook body (the PreApproval id)
+     *   - subscription_authorized_payment: the fetched Payment's `id` field (numeric,
+     *     stringified). Using the payment id (not the webhook data.id) makes the
+     *     dedup key stable across webhook retries that may carry different request ids.
+     *
+     * Webhook-before-session race: the dispatcher's updateSubscriptionFromWebhook
+     * throws "Subscription not found" if no CheckoutSession/Subscription record exists
+     * yet. That throw propagates to the route, which returns non-2xx, causing MP to
+     * retry. No silent drop. (See webhookDispatcher.ts and webhook.ts.)
      */
     async parseWebhookEvent(
         _headers: any,
         body: any,
         deps: ParseWebhookEventDeps
     ): Promise<CanonicalPaymentEvent> {
-        const providerEventId =
+        const { systemTenantId } = deps;
+        const eventType: string = body?.type ?? "";
+        const dataId: string =
             body?.data?.id !== undefined && body?.data?.id !== null
                 ? String(body.data.id)
                 : "";
+
+        // subscription_preapproval — GET PreApproval to read status + external_reference
+        if (eventType === "subscription_preapproval") {
+            return this.parsePreApprovalEvent(dataId, systemTenantId, body);
+        }
+
+        // subscription_authorized_payment — GET Payment to read amount + external_reference
+        if (eventType === "subscription_authorized_payment") {
+            return this.parseAuthorizedPaymentEvent(dataId, systemTenantId, body);
+        }
+
+        // All other event types → ignored
         return {
             type: "ignored",
-            tenantId: deps.systemTenantId,
-            providerEventId,
+            tenantId: systemTenantId,
+            providerEventId: dataId,
             raw: body,
         };
+    }
+
+    /**
+     * Parse a `subscription_preapproval` webhook event.
+     *
+     * providerEventId = data.id from the webhook body (the PreApproval id).
+     * Throws if the GET to the MP API fails.
+     */
+    private async parsePreApprovalEvent(
+        preApprovalId: string,
+        systemTenantId: string,
+        rawBody: unknown
+    ): Promise<CanonicalPaymentEvent> {
+        const config = this.buildConfig();
+        const preApprovalClient = new PreApproval(config);
+
+        let preApproval: Awaited<ReturnType<PreApproval["get"]>>;
+        try {
+            preApproval = await preApprovalClient.get({ id: preApprovalId });
+        } catch (err: any) {
+            throw new Error(
+                `MercadoPago: failed to GET PreApproval ${preApprovalId}: ${err?.message ?? err}`
+            );
+        }
+
+        const mpStatus = preApproval.status ?? "";
+        const externalRef = preApproval.external_reference ?? "";
+
+        const parsed = parseExternalReference(externalRef);
+        // subscriptionId from external_reference (may be undefined if not set yet)
+        const subscriptionId = parsed?.subscriptionId;
+
+        const canonicalType = this.mapPreApprovalStatusToEventType(mpStatus);
+
+        return {
+            type: canonicalType,
+            tenantId: systemTenantId,
+            providerEventId: preApprovalId, // stable: the PreApproval id from webhook body
+            providerSubscriptionId: preApprovalId, // dispatcher looks up CheckoutSession by this
+            subscriptionId,
+            raw: rawBody,
+        };
+    }
+
+    /**
+     * Parse a `subscription_authorized_payment` webhook event.
+     *
+     * providerEventId = the fetched Payment's numeric id (stringified) — stable
+     * across webhook retries because it is the payment's own id, not a request id.
+     * Throws if the GET to the MP API fails.
+     */
+    private async parseAuthorizedPaymentEvent(
+        paymentId: string,
+        systemTenantId: string,
+        rawBody: unknown
+    ): Promise<CanonicalPaymentEvent> {
+        const config = this.buildConfig();
+        const paymentClient = new Payment(config);
+
+        let payment: Awaited<ReturnType<Payment["get"]>>;
+        try {
+            payment = await paymentClient.get({ id: paymentId });
+        } catch (err: any) {
+            throw new Error(
+                `MercadoPago: failed to GET Payment ${paymentId}: ${err?.message ?? err}`
+            );
+        }
+
+        // payment.id is numeric; stringify for use as providerEventId
+        const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
+        const amount = payment.transaction_amount ?? 0;
+        const currency = payment.currency_id ?? "ARS";
+        const externalRef = payment.external_reference ?? "";
+
+        const parsed = parseExternalReference(externalRef);
+        const subscriptionId = parsed?.subscriptionId;
+
+        // The MP Payment response does NOT expose the PreApproval id, so we cannot
+        // populate providerSubscriptionId for recurring-charge events. Instead we
+        // resolve our own subscription _id from external_reference (systemTenantId:
+        // subscriptionId) and leave providerSubscriptionId undefined. The dispatcher's
+        // subscription.payment_completed path (webhookDispatcher.ts,
+        // dispatchSubscriptionPaymentCompleted) supports a direct subscriptionId
+        // lookup when providerSubscriptionId is absent — added for MP in this phase.
+
+        return {
+            type: "subscription.payment_completed",
+            tenantId: systemTenantId,
+            providerEventId: stablePaymentId,
+            subscriptionId, // our MongoDB subscription _id (from external_reference)
+            amount,
+            currency,
+            captureId: stablePaymentId, // used for idempotency in createRecurringInvoiceAndTransaction
+            raw: rawBody,
+        };
+    }
+
+    /**
+     * Map MP PreApproval status to a canonical event type.
+     * Unknown statuses map to "ignored".
+     */
+    private mapPreApprovalStatusToEventType(
+        mpStatus: string
+    ): CanonicalPaymentEvent["type"] {
+        switch (mpStatus) {
+            case "authorized":
+                return "subscription.activated";
+            case "cancelled":
+                return "subscription.cancelled";
+            case "paused":
+                return "subscription.suspended";
+            default:
+                return "ignored";
+        }
+    }
+
+    /**
+     * Map a raw MP payment/subscription status string to a subscription status string.
+     *
+     * Target string validation against statusTypes.ts:
+     *   - "active"       → LifecycleStatus ✓ (also used as subscription status in models.ts)
+     *   - "pending"      → PaymentStatus ✓ (also used as subscription status)
+     *   - "suspended"    → subscription status enum in models.ts ✓
+     *   - "cancelled"    → subscription status enum in models.ts ✓
+     *
+     * NOTE: "payment_session_pending" is NOT in PaymentStatusValues — it is a
+     * domain-specific subscription status defined in the Subscription model enum.
+     * The plan mentions mapping "pending → payment_session_pending" but that string
+     * is only valid as a subscription status, not a PaymentStatus. This method is
+     * not currently called from the dispatcher (which uses subscription statuses
+     * directly). Keeping the mapping here for reference but noting the constraint.
+     */
+    mapPaymentStatus(
+        mpStatus: string
+    ): string {
+        switch (mpStatus) {
+            case "authorized":
+                return "active";
+            case "pending":
+                // "payment_session_pending" is a valid subscription status (in model enum)
+                // but NOT in PaymentStatusValues. For PaymentStatus contexts use "pending".
+                return "pending";
+            case "paused":
+                return "suspended";
+            case "cancelled":
+                return "cancelled";
+            default:
+                return "pending";
+        }
+    }
+
+    // =========================================================================
+    // Subscription plan — idempotent PreApprovalPlan creation (Phase 5)
+    // =========================================================================
+
+    /**
+     * Idempotently create or retrieve the MercadoPago PreApprovalPlan for a Plan.
+     *
+     * Caches the PreApprovalPlan id in `plan.meta.mercadopago_billing_plan_id`.
+     *
+     * ARS-only guard: MP subscriptions require ARS currency. Throws immediately
+     * for any other currency.
+     *
+     * ROLLBACK NOTE: if PreApproval.create() throws AFTER a fresh PreApprovalPlan
+     * was created, the plan id has already been written to plan.meta. Do NOT attempt
+     * to delete it — the next call reuses the cached id idempotently. No rollback needed.
+     */
+    async createSubscriptionPlan(
+        plan: any,
+        deps: CreateSubscriptionPlanDeps
+    ): Promise<{ billingPlanId: string; productId?: string }> {
+        // ARS-only guard — MP subscriptions require ARS currency.
+        if (plan.currency !== "ARS") {
+            throw new Error("MercadoPago subscriptions require ARS currency");
+        }
+
+        const { updateItemFromDb, models } = deps;
+
+        // Return cached id if already created
+        const existingPlanId = plan.meta?.mercadopago_billing_plan_id;
+        if (existingPlanId) {
+            return { billingPlanId: existingPlanId, productId: undefined };
+        }
+
+        // Map plan interval to MP frequency_type
+        const frequencyTypeMapping: Record<string, string> = {
+            month: "months",
+            year: "years",
+            week: "weeks",
+            day: "days",
+        };
+        const frequencyType = frequencyTypeMapping[plan.interval] ?? "months";
+
+        // Use today's day-of-month for billing_day.
+        // Using new Date() is acceptable in runtime code — tests that need
+        // deterministic billing_day should mock the MP SDK call directly.
+        const billingDay = new Date().getDate();
+
+        const config = this.buildConfig();
+        const preApprovalPlanClient = new PreApprovalPlan(config);
+
+        const result = await preApprovalPlanClient.create({
+            body: {
+                reason: plan.name,
+                auto_recurring: {
+                    frequency: plan.intervalCount ?? 1,
+                    frequency_type: frequencyType,
+                    transaction_amount: plan.price,
+                    currency_id: "ARS",
+                    billing_day: billingDay,
+                    billing_day_proportional: true,
+                },
+            },
+        });
+
+        const billingPlanId = result.id;
+        if (!billingPlanId) {
+            throw new Error("MercadoPago: PreApprovalPlan.create() returned no id");
+        }
+
+        // Persist the billing plan id to plan.meta so subsequent calls reuse it.
+        // Following the same pattern as PayPalProvider.createSubscriptionPlan —
+        // direct meta update without validateValuesFromDataModelAndReturnOnlyValidOnes,
+        // consistent with existing plan meta update patterns in this package.
+        const updatedMeta = {
+            ...plan.meta,
+            mercadopago_billing_plan_id: billingPlanId,
+        };
+        await updateItemFromDb({
+            category: "plans",
+            id: plan._id.toString(),
+            data: { meta: updatedMeta },
+            models,
+        });
+
+        return { billingPlanId, productId: undefined };
+    }
+
+    // =========================================================================
+    // Subscription — PreApproval creation (Phase 5)
+    // =========================================================================
+
+    /**
+     * Create a MercadoPago PreApproval (per-subscriber subscription record).
+     *
+     * Sets external_reference to `"${systemTenantId}:${subscriptionId}"` so the
+     * webhook parser can resolve our MongoDB subscription _id from the event.
+     *
+     * Returns { subscriptionId: preApproval.id, approvalUrl: preApproval.init_point }
+     * where subscriptionId is the MP PreApproval id (stored as checkoutSession.providerSessionId).
+     */
+    async createSubscription(
+        params: CreateSubscriptionParams
+    ): Promise<{ subscriptionId: string; approvalUrl: string }> {
+        const { billingPlanId, tenantId, subscriptionId, successUrl, cancelUrl, payerEmail } = params;
+
+        const config = this.buildConfig();
+        const preApprovalClient = new PreApproval(config);
+
+        const result = await preApprovalClient.create({
+            body: {
+                preapproval_plan_id: billingPlanId,
+                external_reference: `${tenantId}:${subscriptionId}`,
+                back_url: successUrl,
+                ...(payerEmail ? { payer_email: payerEmail } : {}),
+            },
+        });
+
+        if (!result.id) {
+            throw new Error("MercadoPago: PreApproval.create() returned no id");
+        }
+        if (!result.init_point) {
+            throw new Error("MercadoPago: PreApproval.create() returned no init_point");
+        }
+
+        return {
+            subscriptionId: result.id, // MP PreApproval id → stored as checkoutSession.providerSessionId
+            approvalUrl: result.init_point,
+        };
+    }
+
+    // =========================================================================
+    // Subscription management (Phase 5)
+    // =========================================================================
+
+    async getSubscriptionDetails(
+        providerSubscriptionId: string
+    ): Promise<SubscriptionDetails> {
+        const config = this.buildConfig();
+        const preApprovalClient = new PreApproval(config);
+
+        const result = await preApprovalClient.get({ id: providerSubscriptionId });
+
+        return {
+            providerSubscriptionId: result.id ?? providerSubscriptionId,
+            status: result.status ?? "unknown",
+            billingPlanId: undefined,
+        };
+    }
+
+    async cancelSubscription(
+        providerSubscriptionId: string,
+        _reason?: string
+    ): Promise<void> {
+        const config = this.buildConfig();
+        const preApprovalClient = new PreApproval(config);
+
+        await preApprovalClient.update({
+            id: providerSubscriptionId,
+            body: { status: "cancelled" },
+        });
     }
 
     // =========================================================================
@@ -198,35 +567,5 @@ export class MercadoPagoProvider implements PaymentProvider {
 
     async getPaymentDetails(_paymentId: string): Promise<PaymentDetails> {
         throw new Error("MercadoPago: one-time payments not supported in v1");
-    }
-
-    // =========================================================================
-    // Subscriptions — stubbed; implemented in Phase 5
-    // =========================================================================
-
-    async createSubscriptionPlan(
-        _plan: any,
-        _deps: CreateSubscriptionPlanDeps
-    ): Promise<{ billingPlanId: string; productId?: string }> {
-        throw new Error("MercadoPago: not yet implemented (Phase 5)");
-    }
-
-    async createSubscription(
-        _params: CreateSubscriptionParams
-    ): Promise<{ subscriptionId: string; approvalUrl: string }> {
-        throw new Error("MercadoPago: not yet implemented (Phase 5)");
-    }
-
-    async getSubscriptionDetails(
-        _providerSubscriptionId: string
-    ): Promise<SubscriptionDetails> {
-        throw new Error("MercadoPago: not yet implemented (Phase 5)");
-    }
-
-    async cancelSubscription(
-        _providerSubscriptionId: string,
-        _reason?: string
-    ): Promise<void> {
-        throw new Error("MercadoPago: not yet implemented (Phase 5)");
     }
 }
