@@ -238,10 +238,76 @@ uiStrings.common.save[locale]
 | `files` | ~16 | File management component strings (Phase 9.5 added loading/error/delete/upload/remove keys, incl. `deleteFileConfirm` and `fileUploadedSuccessfully` interpolations) |
 | `filters` *(new in Phase 9.5)* | ~17 | Filter panel chrome — `filters`, `filterResults`, `filterPresets`, save/edit/delete preset toasts, sort (`{{field}}` + `{{order}}` interpolation), active-count (`{{count}}`) |
 | `comments` *(new in Phase 9.5)* | ~12 | Comment thread component strings — write/post/save/delete/edit, `justNow`, `commentCannotBeEmpty`, etc. |
+| `errors` *(new in Phase 1)* | 7 | Server-side API error messages: `itemIdRequired`, `duplicateEntry`, `validationError`, `invalidId`, `connectionError`, `unexpectedError`, `methodNotAllowed`. Used by `sanitizeDbError` and the `UserFacingError` key variant. |
 
 **Note on `confirm` and `create` flat aliases:**
 
 The flat aliases `uiStrings.confirm` and `uiStrings.create` remain as plain `LocaleValue` objects (`{ en: "Confirm", es: "Confirmar" }` and `{ en: "Create", es: "Crear" }`), unchanged for all legacy consumers. Their grouped sub-keys live under the renamed namespaces `uiStrings.confirmDialog.*` and `uiStrings.creation.*` respectively. The rename avoids the TypeScript collision that arises when a top-level property name is declared both as a `LocaleValue` (flat alias) and as a namespace object in the same type.
+
+---
+
+## Server-Side API (`@moix197/i18n/server`)
+
+A separate subpath export for server-only utilities. These rely on `node:async_hooks` (`AsyncLocalStorage`) and must never be imported from client components or Edge runtime routes.
+
+```ts
+import { runWithLocale, getRequestLocale, parseAcceptLanguage, serverT } from "@moix197/i18n/server";
+```
+
+### `runWithLocale(locale, fn)`
+
+```ts
+function runWithLocale<T>(locale: string, fn: () => T): T;
+```
+
+Runs `fn` within an ALS context where `getRequestLocale()` returns `locale`. Used by `apiHandler` to seed the request locale from `Accept-Language`. Nested calls create child contexts; the outer locale is restored when the inner callback resolves.
+
+### `getRequestLocale()`
+
+```ts
+function getRequestLocale(): string;
+```
+
+Returns the locale stored in the current ALS context, or `"en"` if called outside any `runWithLocale` scope (module-level code, tests without ALS setup, etc.).
+
+### `parseAcceptLanguage(header)`
+
+```ts
+function parseAcceptLanguage(header: string): string;
+```
+
+Parses an `Accept-Language` header value and returns the best-match supported locale (`"en"` or `"es"`). Handles region subtags (`"es-MX"` → `"es"`), q-values, and unsupported languages (falls back to `"en"`).
+
+| Input | Output |
+|---|---|
+| `"es-MX,es;q=0.9,en;q=0.8"` | `"es"` |
+| `"fr,de"` | `"en"` |
+| `""` | `"en"` |
+| `"en-US"` | `"en"` |
+
+### `serverT(key, args?, localeOverride?)`
+
+```ts
+function serverT(key: string, args?: Record<string, unknown>, localeOverride?: string): string;
+```
+
+Server-side translation function. Looks up `uiStrings.<key>` (dot-separated path), picks the locale leaf, falls back to EN, and interpolates `{{token}}` placeholders.
+
+- **`localeOverride`** — when provided, bypasses the ALS store entirely. Used by `sanitizeDbError` to pass locale explicitly without side-effects.
+- If the key is unknown, returns the key itself as a readable fallback.
+
+```ts
+// Inside a runWithLocale context:
+runWithLocale("es", () => serverT("errors.itemIdRequired")); // → "Se requiere el ID del elemento"
+
+// With explicit locale override (outside any ALS context):
+serverT("errors.itemIdRequired", {}, "es"); // → "Se requiere el ID del elemento"
+serverT("errors.itemIdRequired", {}, "en"); // → "Item ID is required"
+```
+
+### ALS compatibility note
+
+`@moix197/i18n/server` uses `node:async_hooks` and is incompatible with the Next.js Edge runtime. All API routes that use `apiHandler` (and therefore ALS locale threading) must run in the Node.js runtime. Confirm no `export const runtime = "edge"` exists before importing this subpath.
 
 ---
 

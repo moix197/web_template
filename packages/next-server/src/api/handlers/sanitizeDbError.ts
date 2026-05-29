@@ -1,3 +1,4 @@
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "./UserFacingError";
 
 // Parallel detection logic exists in resolveErrorStatus.ts (maps errors → HTTP status codes).
@@ -5,43 +6,85 @@ import { UserFacingError } from "./UserFacingError";
 
 const CONNECTION_PATTERNS = /ECONNREFUSED|ETIMEDOUT|topology/i;
 
-function cleanValidationErrors(error: { errors?: Record<string, unknown> }): string {
-  const fields = Object.keys(error.errors ?? {});
-  if (fields.length === 0) return "Validation failed";
-
-  const cleaned = fields.map((field) => {
-    const err = error.errors![field] as { kind?: string };
-    if (err?.kind === "required") return `${field} is required`;
-    return `${field} is invalid`;
-  });
-
-  return `Validation failed: ${cleaned.join(", ")}`;
-}
-
-export function sanitizeDbError(error: unknown): string {
-  if (error instanceof UserFacingError) {
-    return error.message;
-  }
-
-  if (error && typeof error === "object") {
-    const err = error as { code?: number; name?: string; message?: string; errors?: Record<string, unknown> };
-
-    if (err.code === 11000 || (err.message && /E11000/.test(err.message))) {
-      return "A record with this value already exists";
+/**
+ * Converts a thrown error into a user-safe `{ err, message, statusCode }` object.
+ *
+ * Translation rules:
+ * - `UserFacingError` with `.translationKey` → translated via `serverT(key, args, locale)`.
+ * - `UserFacingError` without `.translationKey` (legacy string variant) → `.message` passed through unchanged.
+ * - Known DB error patterns (E11000, ValidationError, CastError, connection) → translated fallback strings.
+ * - Unknown error → translated generic fallback.
+ *
+ * The `locale` parameter is always passed explicitly (no ALS read inside this function),
+ * so it can be used both inside and outside an ALS context without side-effects.
+ *
+ * @param error  - The caught error value
+ * @param locale - The resolved locale for the current request (e.g. `"es"`, `"en"`)
+ */
+export function sanitizeDbError(
+    error: unknown,
+    locale: string,
+): { err: true; message: string; statusCode: number } {
+    if (error instanceof UserFacingError) {
+        if (error.translationKey) {
+            return {
+                err: true,
+                message: serverT(error.translationKey, error.translationArgs, locale),
+                statusCode: error.statusCode,
+            };
+        }
+        // Legacy string variant — pass through the English message unchanged
+        return {
+            err: true,
+            message: error.message,
+            statusCode: error.statusCode,
+        };
     }
 
-    if (err.name === "ValidationError") {
-      return cleanValidationErrors(err);
+    if (error && typeof error === "object") {
+        const err = error as {
+            code?: number;
+            name?: string;
+            message?: string;
+            errors?: Record<string, unknown>;
+        };
+
+        if (err.code === 11000 || (err.message && /E11000/.test(err.message))) {
+            return {
+                err: true,
+                message: serverT("errors.duplicateEntry", {}, locale),
+                statusCode: 409,
+            };
+        }
+
+        if (err.name === "ValidationError") {
+            return {
+                err: true,
+                message: serverT("errors.validationError", {}, locale),
+                statusCode: 400,
+            };
+        }
+
+        if (err.name === "CastError") {
+            return {
+                err: true,
+                message: serverT("errors.invalidId", {}, locale),
+                statusCode: 400,
+            };
+        }
+
+        if (err.message && CONNECTION_PATTERNS.test(err.message)) {
+            return {
+                err: true,
+                message: serverT("errors.connectionError", {}, locale),
+                statusCode: 503,
+            };
+        }
     }
 
-    if (err.name === "CastError") {
-      return "Invalid value provided";
-    }
-
-    if (err.message && CONNECTION_PATTERNS.test(err.message)) {
-      return "Service temporarily unavailable, please try again later";
-    }
-  }
-
-  return "An error occurred, please try again later";
+    return {
+        err: true,
+        message: serverT("errors.unexpectedError", {}, locale),
+        statusCode: 500,
+    };
 }

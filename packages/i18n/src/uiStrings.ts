@@ -532,6 +532,27 @@ const filters = {
 };
 
 // ---------------------------------------------------------------------------
+// Namespace: errors — server-side API error messages (used by sanitizeDbError
+// and UserFacingError translation-key variant)
+// ---------------------------------------------------------------------------
+const errors = {
+    /** Thrown when a required item ID is missing from the request body */
+    itemIdRequired:    { en: "Item ID is required",                                         es: "Se requiere el ID del elemento" },
+    /** Thrown for MongoDB E11000 duplicate-key violations */
+    duplicateEntry:    { en: "A record with this value already exists",                     es: "Ya existe un registro con este valor" },
+    /** Thrown for Mongoose ValidationError */
+    validationError:   { en: "Validation failed",                                           es: "La validación falló" },
+    /** Thrown for Mongoose CastError (e.g. invalid ObjectId) */
+    invalidId:         { en: "Invalid value provided",                                      es: "Se proporcionó un valor inválido" },
+    /** Thrown when the database or cache is unreachable */
+    connectionError:   { en: "Service temporarily unavailable, please try again later",     es: "Servicio temporalmente no disponible, inténtalo más tarde" },
+    /** Default fallback for unrecognised server errors */
+    unexpectedError:   { en: "An error occurred, please try again later",                   es: "Ocurrió un error, inténtalo de nuevo más tarde" },
+    /** Returned by apiHandler for unsupported HTTP methods */
+    methodNotAllowed:  { en: "Method Not Allowed",                                          es: "Método no permitido" },
+};
+
+// ---------------------------------------------------------------------------
 // Namespace: comments — comment thread component strings
 // ---------------------------------------------------------------------------
 const comments = {
@@ -577,6 +598,8 @@ type UiStrings = {
     filters: typeof filters;
     /** Comment thread component strings */
     comments: typeof comments;
+    /** Server-side API error messages (used by sanitizeDbError + UserFacingError key variant) */
+    errors: typeof errors;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -630,6 +653,7 @@ export const uiStrings: UiStrings = {
     files,
     filters,
     comments,
+    errors,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save

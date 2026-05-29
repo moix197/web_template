@@ -50,18 +50,83 @@ Handlers that return a plain object continue to be wrapped in `{ err: false, ...
 
 ### `UserFacingError`
 
-Error subclass that marks a message as safe to display to the user. Accepts an optional HTTP status code (defaults to `400`).
+Error subclass that marks a message as safe to display to the user.
+
+**Key variant (preferred — translatable):**
 
 ```typescript
 import { UserFacingError } from "@moix197/next-server";
 
-throw new UserFacingError("Email is required");          // 400
-throw new UserFacingError("Tenant not found", 404);      // 404
-throw new UserFacingError("Already a member", 409);      // 409
-throw new UserFacingError("Failed to send email", 502);  // 502
+throw new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+throw new UserFacingError({ key: "errors.unexpectedError", statusCode: 500 });
+throw new UserFacingError({ key: "errors.validationError", args: { field: "email" } });
 ```
 
-Plain `Error` messages are NOT shown to the user — the user sees a generic fallback message.
+The `key` is a dot-separated path into `uiStrings` (e.g. `"errors.itemIdRequired"`). `sanitizeDbError` translates it into the request locale at response time.
+
+**Legacy string variant (deprecated — English only):**
+
+```typescript
+throw new UserFacingError("Email is required");          // 400
+throw new UserFacingError("Tenant not found", 404);      // 404
+```
+
+The legacy variant continues to work for the migration period. `sanitizeDbError` passes its message through unchanged (always English). New call sites must use the key variant.
+
+Plain `Error` messages are NOT shown to the user — the user sees the translated `errors.unexpectedError` fallback.
+
+### `sanitizeDbError(error, locale)`
+
+```typescript
+import { sanitizeDbError } from "@moix197/next-server";
+
+const result = sanitizeDbError(error, "es");
+// → { err: true, message: "Se requiere el ID del elemento", statusCode: 400 }
+```
+
+Maps known DB error patterns to user-safe translated messages. The `locale` parameter is always passed explicitly (no ALS read inside this function). `apiHandler` calls `sanitizeDbError(error, getRequestLocale())` in its catch block.
+
+| Error | `statusCode` | `errors.*` key used |
+|---|---|---|
+| `UserFacingError` with `.translationKey` | from error | the error's own key |
+| `UserFacingError` legacy (`.message`) | from error | passthrough (not translated) |
+| E11000 duplicate key | 409 | `errors.duplicateEntry` |
+| Mongoose `ValidationError` | 400 | `errors.validationError` |
+| Mongoose `CastError` | 400 | `errors.invalidId` |
+| Connection error (ECONNREFUSED/ETIMEDOUT/topology) | 503 | `errors.connectionError` |
+| Everything else | 500 | `errors.unexpectedError` |
+
+### `refreshLocaleFromUserPreferences(userTenantId, tenantId, getDataFromDbFn, models)`
+
+```typescript
+import { refreshLocaleFromUserPreferences } from "@moix197/next-server";
+import { getDataFromDb } from "@moix197/db/server";
+import { basicModels } from "@/data/models/models";
+
+// Called AFTER requireUserWithRole succeeds, inside a route handler:
+await refreshLocaleFromUserPreferences(
+    String(userTenant._id),
+    String(userTenant.tenantId._id),
+    getDataFromDb,
+    basicModels,
+);
+```
+
+Opt-in helper. Reads the user's stored locale from `userPreferences` and updates the ALS locale for the remainder of the request. If no preference is found, the `Accept-Language` locale set by `apiHandler` is preserved unchanged.
+
+`apiHandler` never calls this — auth logic is always in the route handler via `requireUserWithRole`.
+
+### Locale threading (`apiHandler`)
+
+`apiHandler` threads locale through every request via `AsyncLocalStorage`:
+
+1. Parses `Accept-Language` header → `parseAcceptLanguage(header)` → supported locale (`"en"` or `"es"`, default `"en"`).
+2. Wraps the entire handler execution in `runWithLocale(locale, fn)`.
+3. In the catch block, reads the current ALS locale via `getRequestLocale()` and passes it to `sanitizeDbError(error, locale)`.
+
+Route handlers that need the user's stored locale preference call `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds. This updates the ALS store mid-request; all `UserFacingError` throws after that point are translated in the user's stored locale.
+
+`apiHandler` itself never calls `requireUserWithRole` and never performs any JWT decode (CLAUDE.md invariant: all auth goes through `requireUserWithRole` in the route handler).
 
 ### `resolveErrorStatus(error)`
 
