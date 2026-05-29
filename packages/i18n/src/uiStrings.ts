@@ -485,9 +485,9 @@ const filters = {
     applyFilters:    { en: "Apply filters",         es: "Aplicar filtros" },
     clearFilters:    { en: "Clear filters",         es: "Limpiar filtros" },
     editPreset:      { en: "Edit preset",           es: "Editar preset" },
+    filterPresets:   { en: "Filter presets",        es: "Presets de filtros" },
     filterResults:   { en: "Filter results",        es: "Resultados de filtros" },
     filters:         { en: "Filters",               es: "Filtros" },
-    filterPresets:   { en: "Filter presets",        es: "Presets de filtros" },
     noPresetsYet:    { en: "No presets yet",        es: "Sin presets aún" },
     savePreset:      { en: "Save preset",           es: "Guardar preset" },
     updatePreset:    { en: "Update preset",         es: "Actualizar preset" },
@@ -506,6 +506,7 @@ const filters = {
 // ---------------------------------------------------------------------------
 const comments = {
     addComment:         { en: "Add a comment...",          es: "Agrega un comentario..." },
+    cancelEdit:         { en: "Cancel edit",               es: "Cancelar edición" },
     comment:            { en: "Comment",                   es: "Comentario" },
     comments:           { en: "Comments",                  es: "Comentarios" },
     deleteComment:      { en: "Delete comment",            es: "Eliminar comentario" },
@@ -513,7 +514,6 @@ const comments = {
     noCommentsYet:      { en: "No comments yet",           es: "Sin comentarios aún" },
     postComment:        { en: "Post comment",              es: "Publicar comentario" },
     saveComment:        { en: "Save comment",              es: "Guardar comentario" },
-    cancelEdit:         { en: "Cancel edit",               es: "Cancelar edición" },
     writeAComment:      { en: "Write a comment",           es: "Escribe un comentario" },
 };
 
