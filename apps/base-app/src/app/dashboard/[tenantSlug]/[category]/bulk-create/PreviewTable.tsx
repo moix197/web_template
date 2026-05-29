@@ -41,7 +41,7 @@ export function PreviewTable({
                             >
                                 {col.label ?? col.name}
                                 {col.required && (
-                                    <span className="ml-1 text-red-400" aria-label="required">
+                                    <span className="ml-1 text-red-400" aria-label={uiStrings.forms.required[locale]}>
                                         *
                                     </span>
                                 )}
@@ -51,12 +51,12 @@ export function PreviewTable({
                             <th
                                 key={`unrecognized-${header}`}
                                 className="px-3 py-2 text-yellow-500 font-medium whitespace-nowrap"
-                                title="This CSV column does not match any config field and will be ignored"
+                                title={uiStrings.creation.unrecognizedColumnTitle[locale]}
                             >
                                 {header}
                                 <span
                                     className="ml-1 text-yellow-500 text-xs"
-                                    aria-label="unrecognized column"
+                                    aria-label={uiStrings.creation.unrecognizedColumnAriaLabel[locale]}
                                 >
                                     ({uiStrings.status.unrecognized[locale]})
                                 </span>

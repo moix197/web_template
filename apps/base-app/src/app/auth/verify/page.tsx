@@ -4,14 +4,15 @@ import { useEffect, useState, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { credentialSignIn } from "@moix197/auth";
 import { LoadingCont } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 function VerifyEmailContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
+    const { locale } = useLocale();
     const [status, setStatus] = useState<"verifying" | "success" | "error">(
         "verifying"
     );
-    const [errorMessage, setErrorMessage] = useState("");
     const hasAttemptedSignIn = useRef(false);
 
     useEffect(() => {
@@ -32,9 +33,6 @@ function VerifyEmailContent() {
         }).then((result) => {
             if (result?.error) {
                 setStatus("error");
-                setErrorMessage(
-                    "Invalid or expired link. Please request a new one."
-                );
             } else if (result?.ok) {
                 setStatus("success");
                 // Redirect after 1 second
@@ -50,10 +48,10 @@ function VerifyEmailContent() {
                     <>
                         <LoadingCont isLoading={true} />
                         <h1 className="text-2xl font-bold mt-4">
-                            Verifying your email...
+                            {uiStrings.auth.verifyingEmail[locale]}
                         </h1>
                         <p className="text-gray-600 mt-2">
-                            Please wait while we sign you in.
+                            {uiStrings.auth.pleaseWaitSigningIn[locale]}
                         </p>
                     </>
                 )}
@@ -76,10 +74,10 @@ function VerifyEmailContent() {
                             </svg>
                         </div>
                         <h1 className="text-2xl font-bold text-green-600">
-                            Email Verified!
+                            {uiStrings.auth.emailVerified[locale]}
                         </h1>
                         <p className="text-gray-600 mt-2">
-                            Redirecting you now...
+                            {uiStrings.auth.redirectingNow[locale]}
                         </p>
                     </>
                 )}
@@ -102,14 +100,14 @@ function VerifyEmailContent() {
                             </svg>
                         </div>
                         <h1 className="text-2xl font-bold text-red-600">
-                            Verification Failed
+                            {uiStrings.auth.verificationFailed[locale]}
                         </h1>
-                        <p className="text-gray-600 mt-2">{errorMessage}</p>
+                        <p className="text-gray-600 mt-2">{uiStrings.auth.invalidExpiredLink[locale]}</p>
                         <button
                             onClick={() => router.push("/login")}
                             className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
                         >
-                            Back to Login
+                            {uiStrings.auth.backToLogin[locale]}
                         </button>
                     </>
                 )}

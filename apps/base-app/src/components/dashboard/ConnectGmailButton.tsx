@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isPwaStandaloneMode, RequestStatusValues } from "@moix197/helpers";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
 
@@ -44,6 +45,7 @@ export function ConnectGmailButton({
     children,
 }: ConnectGmailButtonProps) {
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
     const [isPolling, setIsPolling] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,7 +88,7 @@ export function ConnectGmailButton({
                 if (abortedRef.current) return;
 
                 if (pollCountRef.current >= MAX_POLL_ATTEMPTS) {
-                    handleError("Gmail connect session expired. Please try again.");
+                    handleError(uiStrings.auth.gmailConnectSessionExpired[locale]);
                     return;
                 }
 
@@ -99,7 +101,7 @@ export function ConnectGmailButton({
                         if (abortedRef.current) return;
 
                         if (res.status === 404) {
-                            handleError("Gmail connect session expired. Please try again.");
+                            handleError(uiStrings.auth.gmailConnectSessionExpired[locale]);
                             return;
                         }
 
@@ -111,7 +113,7 @@ export function ConnectGmailButton({
                                 setIsLoading(false);
                                 showNotification({
                                     type: "success",
-                                    message: "Gmail connected!",
+                                    message: uiStrings.auth.gmailConnected[locale],
                                 });
                                 onSuccess();
                                 return;
@@ -151,7 +153,7 @@ export function ConnectGmailButton({
             if (!res.ok) {
                 popup?.close();
                 const data = await res.json().catch(() => ({}));
-                handleError(data.message || "Failed to start Gmail connect. Please try again.");
+                handleError(data.message || uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
             }
 
@@ -160,7 +162,7 @@ export function ConnectGmailButton({
 
             if (!authUrl || !loginSessionId) {
                 popup?.close();
-                handleError("Failed to start Gmail connect. Please try again.");
+                handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
             }
 
@@ -177,7 +179,7 @@ export function ConnectGmailButton({
             startPolling(loginSessionId);
         } catch {
             popup?.close();
-            handleError("Failed to start Gmail connect. Please try again.");
+            handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
         }
     }, [tenantId, handleError, startPolling]);
 
@@ -194,7 +196,7 @@ export function ConnectGmailButton({
 
             if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
-                handleError(data.message || "Failed to start Gmail connect. Please try again.");
+                handleError(data.message || uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
             }
 
@@ -202,13 +204,13 @@ export function ConnectGmailButton({
             const { authUrl } = body.data ?? {};
 
             if (!authUrl) {
-                handleError("Failed to start Gmail connect. Please try again.");
+                handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
                 return;
             }
 
             window.location.href = authUrl;
         } catch {
-            handleError("Failed to start Gmail connect. Please try again.");
+            handleError(uiStrings.auth.failedToStartGmailConnect[locale]);
         }
     }, [tenantId, handleError]);
 
@@ -223,14 +225,14 @@ export function ConnectGmailButton({
     if (isPolling) {
         return (
             <SolidButton disabled>
-                Waiting for Gmail...
+                {uiStrings.auth.waitingForGmail[locale]}
             </SolidButton>
         );
     }
 
     return (
         <SolidButton onClick={handleClick} isLoading={isLoading}>
-            {children ?? "Connect Gmail"}
+            {children ?? uiStrings.auth.connectGmail[locale]}
         </SolidButton>
     );
 }

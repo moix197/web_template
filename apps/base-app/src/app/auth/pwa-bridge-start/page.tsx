@@ -16,9 +16,11 @@ import { useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { googleSignIn } from "@moix197/auth";
 import { Suspense } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 function PwaBridgeStartContent() {
     const searchParams = useSearchParams();
+    const { locale } = useLocale();
     const loginSessionId = searchParams.get("loginSessionId");
     const triggered = useRef(false);
 
@@ -36,7 +38,7 @@ function PwaBridgeStartContent() {
         return (
             <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
                 <p className="text-muted-foreground text-sm">
-                    Missing session identifier. Please return to the app and try again.
+                    {uiStrings.auth.missingSessionIdentifier[locale]}
                 </p>
             </div>
         );
@@ -45,9 +47,9 @@ function PwaBridgeStartContent() {
     return (
         <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
             <div className="text-center">
-                <p className="text-lg font-medium mb-2">Redirecting to Google...</p>
+                <p className="text-lg font-medium mb-2">{uiStrings.auth.redirectingToGoogle[locale]}</p>
                 <p className="text-muted-foreground text-sm">
-                    Please wait while we connect to your Google account.
+                    {uiStrings.auth.pleaseWaitSigningIn[locale]}
                 </p>
             </div>
         </div>

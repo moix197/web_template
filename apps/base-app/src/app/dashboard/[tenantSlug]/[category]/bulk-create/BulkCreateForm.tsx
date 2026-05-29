@@ -371,7 +371,7 @@ export function BulkCreateForm() {
                                 className="w-full sm:w-auto text-xs"
                                 onClick={handleShowExample}
                                 disabled={isSubmitting}
-                                aria-label="Populate textarea with example JSON rows"
+                                aria-label={uiStrings.creation.showJsonExampleAriaLabel[locale]}
                             >
                                 {uiStrings.creation.showJsonExample[locale]}
                             </SolidButton>
@@ -380,7 +380,7 @@ export function BulkCreateForm() {
                                     className="w-full sm:w-auto text-xs"
                                     onClick={() => csvFileRef.current?.click()}
                                     disabled={isSubmitting}
-                                    aria-label="Upload a CSV file"
+                                    aria-label={uiStrings.creation.uploadCsvAriaLabel[locale]}
                                 >
                                     {uiStrings.creation.uploadCsv[locale]}
                                 </SolidButton>
@@ -396,7 +396,7 @@ export function BulkCreateForm() {
                                     className="w-full sm:w-auto text-xs"
                                     onClick={handleDownloadCsvTemplate}
                                     disabled={isSubmitting}
-                                    aria-label="Download CSV template file"
+                                    aria-label={uiStrings.creation.downloadCsvTemplateAriaLabel[locale]}
                                 >
                                     {uiStrings.creation.downloadCsvTemplate[locale]}
                                 </SolidButton>
@@ -411,7 +411,7 @@ export function BulkCreateForm() {
                         </label>
                         <textarea
                             id="bulk-json-input"
-                            aria-label="JSON array input for bulk creation"
+                            aria-label={uiStrings.creation.jsonInputAriaLabel[locale]}
                             value={jsonInput}
                             onChange={(e) => {
                                 setJsonInput(e.target.value);
