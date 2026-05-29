@@ -23,6 +23,8 @@ const NAMESPACE_KEYS = new Set([
     "workspace",
     "quickMenu",
     "files",
+    "filters",
+    "comments",
 ]);
 
 /**

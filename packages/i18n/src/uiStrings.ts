@@ -51,6 +51,31 @@ const common = {
     pressEscToClose: { en: "Press Esc to close", es: "Presiona Esc para cerrar" },
     searchOrJumpTo: { en: "Search or jump to...", es: "Buscar o ir a..." },
     loadingRelatedItems: { en: "Loading related items...", es: "Cargando elementos relacionados..." },
+    // --- Phase 9.5 additions ---
+    allItems:       { en: "All items",      es: "Todos los elementos" },
+    clear:          { en: "Clear",          es: "Limpiar" },
+    clearAll:       { en: "Clear all",      es: "Limpiar todo" },
+    dialog:         { en: "Dialog",         es: "Diálogo" },
+    item:           { en: "Item",           es: "Elemento" },
+    language:       { en: "Language",       es: "Idioma" },
+    mine:           { en: "Mine",           es: "Mío" },
+    /**
+     * Used with interpolate(): "New {{singularName}}"
+     */
+    newPrefix:      { en: "New {{singularName}}", es: "Nuevo {{singularName}}" },
+    nothingHere:    { en: "Nothing here",   es: "Nada aquí" },
+    panel:          { en: "Panel",          es: "Panel" },
+    past:           { en: "Past",           es: "Pasado" },
+    previous:       { en: "Previous",       es: "Anterior" },
+    saving:         { en: "Saving...",      es: "Guardando..." },
+    search:         { en: "Search",         es: "Buscar" },
+    upcoming:       { en: "Upcoming",       es: "Próximos" },
+    /**
+     * Used by SaveStatusIndicator — "You have unsaved changes"
+     * Decision: placed in `common` (not a separate `indicators` namespace)
+     * because it's a generic UX string reusable outside the indicator widget.
+     */
+    unsavedChanges: { en: "You have unsaved changes", es: "Tienes cambios sin guardar" },
 };
 
 // ---------------------------------------------------------------------------
@@ -79,13 +104,16 @@ const forms = {
 // (renamed from "confirm" to avoid TypeScript collision with the flat alias)
 // ---------------------------------------------------------------------------
 const confirmNs = {
-    confirm:          { en: "Confirm",                                          es: "Confirmar" },
     areYouSure:       { en: "Are you sure?",                                    es: "¿Estás seguro?" },
     areYouSureDelete: { en: "Are you sure you want to delete this item?",       es: "¿Estás seguro de que deseas eliminar este elemento?" },
-    yesImSure:        { en: "Yes, I'm sure",                                    es: "Sí, estoy seguro" },
-    noCancel:         { en: "No, cancel",                                       es: "No, cancelar" },
-    deleteThisPreset: { en: "Delete this preset?",                              es: "¿Eliminar este preset?" },
     cannotBeUndone:   { en: "This action cannot be undone.",                    es: "Esta acción no se puede deshacer." },
+    confirm:          { en: "Confirm",                                          es: "Confirmar" },
+    // --- Phase 9.5 additions ---
+    deleteComment:    { en: "Delete this comment?",                             es: "¿Eliminar este comentario?" },
+    deleteThisFile:   { en: "Delete this file?",                                es: "¿Eliminar este archivo?" },
+    deleteThisPreset: { en: "Delete this preset?",                              es: "¿Eliminar este preset?" },
+    noCancel:         { en: "No, cancel",                                       es: "No, cancelar" },
+    yesImSure:        { en: "Yes, I'm sure",                                    es: "Sí, estoy seguro" },
 };
 
 // ---------------------------------------------------------------------------
@@ -162,37 +190,56 @@ const createNs = {
 // Namespace: nav — navigation labels in the sidebar and topbar
 // ---------------------------------------------------------------------------
 const nav = {
-    home:               { en: "Home",                   es: "Inicio" },
-    import:             { en: "Import",                 es: "Importar" },
-    jumpTo:             { en: "Jump to...",             es: "Saltar a..." },
-    jumpToSection:      { en: "Jump to Section",        es: "Saltar a sección" },
-    manageWorkspace:    { en: "Manage workspace",       es: "Gestionar espacio" },
-    navigateToSection:  { en: "Navigate to section",    es: "Ir a la sección" },
-    newWorkspace:       { en: "Create new workspace",   es: "Crear nuevo espacio" },
-    none:               { en: "None",                   es: "Ninguno" },
-    parentOf:           { en: "Parent",                 es: "Padre" },
-    queueManagement:    { en: "Queue management",       es: "Gestión de cola" },
-    relatedTo:          { en: "Related to",             es: "Relacionado con" },
-    selectWorkspace:    { en: "Select workspace",       es: "Seleccionar espacio" },
-    siblingOf:          { en: "Sibling",                es: "Hermano" },
-    systemAdmin:        { en: "System admin",           es: "Admin del sistema" },
-    viewAll:            { en: "View All",               es: "Ver todo" },
-    workspace:          { en: "Workspace",              es: "Espacio de trabajo" },
-    workspaces:         { en: "Workspaces",             es: "Espacios de trabajo" },
+    allMembers:              { en: "All members",              es: "Todos los miembros" },
+    dashboard:               { en: "Dashboard",                es: "Panel de control" },
+    home:                    { en: "Home",                     es: "Inicio" },
+    import:                  { en: "Import",                   es: "Importar" },
+    jumpTo:                  { en: "Jump to...",               es: "Saltar a..." },
+    jumpToSection:           { en: "Jump to Section",          es: "Saltar a sección" },
+    languageSelection:       { en: "Language selection",       es: "Selección de idioma" },
+    loadingWorkspace:        { en: "Loading workspace...",     es: "Cargando espacio de trabajo..." },
+    manageWorkspace:         { en: "Manage workspace",         es: "Gestionar espacio" },
+    manageYourWorkspace:     { en: "Manage your workspace",    es: "Gestiona tu espacio de trabajo" },
+    memberFilter:            { en: "Member filter",            es: "Filtro de miembros" },
+    navigateToSection:       { en: "Navigate to section",      es: "Ir a la sección" },
+    newWorkspace:            { en: "Create new workspace",     es: "Crear nuevo espacio" },
+    none:                    { en: "None",                     es: "Ninguno" },
+    openQuickNavigation:     { en: "Open quick navigation",    es: "Abrir navegación rápida" },
+    parentOf:                { en: "Parent",                   es: "Padre" },
+    queueManagement:         { en: "Queue management",         es: "Gestión de cola" },
+    relatedTo:               { en: "Related to",               es: "Relacionado con" },
+    selectOptionFromSidebar: { en: "Select an option from the sidebar to get started", es: "Selecciona una opción del menú lateral para comenzar" },
+    selectWorkspace:         { en: "Select workspace",         es: "Seleccionar espacio" },
+    siblingOf:               { en: "Sibling",                  es: "Hermano" },
+    systemAdmin:             { en: "System admin",             es: "Admin del sistema" },
+    toggleNavigationMenu:    { en: "Toggle navigation menu",   es: "Alternar menú de navegación" },
+    viewAll:                 { en: "View All",                 es: "Ver todo" },
+    welcomeToDashboard:      { en: "Welcome to your dashboard", es: "Bienvenido a tu panel de control" },
+    workspace:               { en: "Workspace",               es: "Espacio de trabajo" },
+    workspaces:              { en: "Workspaces",              es: "Espacios de trabajo" },
 };
 
 // ---------------------------------------------------------------------------
 // Namespace: notifications — notification dropdown chrome strings
 // ---------------------------------------------------------------------------
 const notifications = {
-    notifications:      { en: "Notifications",             es: "Notificaciones" },
-    markAllRead:        { en: "Mark all read",              es: "Marcar todo como leído" },
-    noNotificationsYet: { en: "No notifications yet",       es: "Sin notificaciones aún" },
-    refresh:            { en: "Refresh",                    es: "Actualizar" },
-    systemSender:       { en: "System",                     es: "Sistema" },
-    nNew:               { en: "new",                        es: "nuevas" },
-    unread:             { en: "Unread",                     es: "No leído" },
-    read:               { en: "Read",                       es: "Leído" },
+    /**
+     * Used with interpolate(): "Delete notification: {{title}}"
+     */
+    deleteNotificationLabel: { en: "Delete notification: {{title}}", es: "Eliminar notificación: {{title}}" },
+    markAllRead:             { en: "Mark all read",                  es: "Marcar todo como leído" },
+    nNew:                    { en: "new",                            es: "nuevas" },
+    noNotificationsYet:      { en: "No notifications yet",           es: "Sin notificaciones aún" },
+    notifications:           { en: "Notifications",                  es: "Notificaciones" },
+    notificationsList:       { en: "Notifications list",             es: "Lista de notificaciones" },
+    read:                    { en: "Read",                           es: "Leído" },
+    refresh:                 { en: "Refresh",                        es: "Actualizar" },
+    systemSender:            { en: "System",                         es: "Sistema" },
+    typeError:               { en: "Error",                          es: "Error" },
+    typeInfo:                { en: "Info",                           es: "Info" },
+    typeSuccess:             { en: "Success",                        es: "Éxito" },
+    typeWarning:             { en: "Warning",                        es: "Advertencia" },
+    unread:                  { en: "Unread",                         es: "No leído" },
 };
 
 // ---------------------------------------------------------------------------
@@ -214,20 +261,47 @@ const status = {
 // Namespace: auth — login / logout strings
 // ---------------------------------------------------------------------------
 const auth = {
-    signInWithGoogle:   { en: "Sign in with Google",                    es: "Iniciar sesión con Google" },
-    logOut:             { en: "Log out",                                es: "Cerrar sesión" },
-    signInWithEmail:    { en: "Sign in with email",                     es: "Iniciar sesión con correo" },
-    sendMagicLink:      { en: "Send magic link",                        es: "Enviar enlace mágico" },
-    checkYourEmail:     { en: "Check your email!",                      es: "¡Revisa tu correo!" },
-    weSentMagicLinkTo:  { en: "We sent a magic link to",                es: "Enviamos un enlace mágico a" },
-    linkExpiresIn24h:   { en: "The link expires in 24 hours",           es: "El enlace expira en 24 horas" },
-    tryDifferentEmail:  { en: "Try a different email",                  es: "Intentar con otro correo" },
-    signInToContinue:   { en: "Sign in to your account to continue",    es: "Inicia sesión para continuar" },
-    welcomeBackTo:      { en: "Welcome back to",                        es: "Bienvenido de vuelta a" },
-    enterYourCode:      { en: "Enter your 6-digit code",                es: "Ingresa tu código de 6 dígitos" },
-    weSentCodeTo:       { en: "We sent a verification code to",         es: "Enviamos un código de verificación a" },
-    checkEmailForCode:  { en: "Check your email for the 6-digit code",  es: "Revisa tu correo para el código de 6 dígitos" },
-    verifyCode:         { en: "Verify code",                            es: "Verificar código" },
+    alreadyAdmin:                { en: "Already an admin",                              es: "Ya eres administrador" },
+    backToLogin:                 { en: "Back to login",                                 es: "Volver al inicio de sesión" },
+    checkEmailForCode:           { en: "Check your email for the 6-digit code",         es: "Revisa tu correo para el código de 6 dígitos" },
+    checkYourEmail:              { en: "Check your email!",                             es: "¡Revisa tu correo!" },
+    closeTabReturnToApp:         { en: "You can close this tab and return to the app",  es: "Puedes cerrar esta pestaña y volver a la aplicación" },
+    connectGmail:                { en: "Connect Gmail",                                 es: "Conectar Gmail" },
+    connectingToGoogle:          { en: "Connecting to Google...",                       es: "Conectando a Google..." },
+    /**
+     * Used with interpolate(): "Digit {{n}} of {{m}}"
+     */
+    digitNOfM:                   { en: "Digit {{n}} of {{m}}",                          es: "Dígito {{n}} de {{m}}" },
+    emailVerified:               { en: "Email verified",                                es: "Correo verificado" },
+    enterYourCode:               { en: "Enter your 6-digit code",                       es: "Ingresa tu código de 6 dígitos" },
+    failedToStartGmailConnect:   { en: "Failed to start Gmail connect",                 es: "No se pudo iniciar la conexión con Gmail" },
+    failedToStartSignIn:         { en: "Failed to start sign in",                       es: "No se pudo iniciar sesión" },
+    gmailConnected:              { en: "Gmail connected",                               es: "Gmail conectado" },
+    gmailConnectSessionExpired:  { en: "Gmail connect session expired",                 es: "La sesión de conexión con Gmail expiró" },
+    invalidExpiredLink:          { en: "Invalid or expired link",                       es: "Enlace inválido o expirado" },
+    linkExpiresIn24h:            { en: "The link expires in 24 hours",                  es: "El enlace expira en 24 horas" },
+    logOut:                      { en: "Log out",                                       es: "Cerrar sesión" },
+    missingSessionIdentifier:    { en: "Missing session identifier",                    es: "Falta el identificador de sesión" },
+    pleaseWaitSigningIn:         { en: "Please wait, signing you in...",                es: "Por favor espera, iniciando sesión..." },
+    redirectingNow:              { en: "Redirecting now...",                            es: "Redirigiendo ahora..." },
+    redirectingToGoogle:         { en: "Redirecting to Google...",                      es: "Redirigiendo a Google..." },
+    sendMagicLink:               { en: "Send magic link",                               es: "Enviar enlace mágico" },
+    signedIn:                    { en: "Signed in",                                     es: "Sesión iniciada" },
+    signInSessionExpired:        { en: "Sign in session expired",                       es: "La sesión de inicio de sesión expiró" },
+    signInToContinue:            { en: "Sign in to your account to continue",           es: "Inicia sesión para continuar" },
+    signInWithEmail:             { en: "Sign in with email",                            es: "Iniciar sesión con correo" },
+    signInWithGoogle:            { en: "Sign in with Google",                           es: "Iniciar sesión con Google" },
+    somethingWentWrong:          { en: "Something went wrong",                          es: "Algo salió mal" },
+    somethingWentWrongTryAgain:  { en: "Something went wrong. Please try again.",       es: "Algo salió mal. Por favor inténtalo de nuevo." },
+    tryDifferentEmail:           { en: "Try a different email",                         es: "Intentar con otro correo" },
+    verificationFailed:          { en: "Verification failed",                           es: "Verificación fallida" },
+    verifyCode:                  { en: "Verify code",                                   es: "Verificar código" },
+    verifyingEmail:              { en: "Verifying your email...",                       es: "Verificando tu correo..." },
+    waitingForGmail:             { en: "Waiting for Gmail...",                          es: "Esperando Gmail..." },
+    waitingForSignIn:            { en: "Waiting for sign in...",                        es: "Esperando inicio de sesión..." },
+    welcomeBackTo:               { en: "Welcome back to",                               es: "Bienvenido de vuelta a" },
+    weSentCodeTo:                { en: "We sent a verification code to",                es: "Enviamos un código de verificación a" },
+    weSentMagicLinkTo:           { en: "We sent a magic link to",                       es: "Enviamos un enlace mágico a" },
 };
 
 // ---------------------------------------------------------------------------
@@ -358,23 +432,89 @@ const workspace = {
 // Namespace: quickMenu — inline row-action menu labels
 // ---------------------------------------------------------------------------
 const quickMenu = {
-    moreActions:    { en: "More actions",   es: "Más acciones" },
-    moveUp:         { en: "Move Up",        es: "Subir" },
-    moveDown:       { en: "Move Down",      es: "Bajar" },
+    action:      { en: "Action",       es: "Acción" },
+    edit:        { en: "Edit",         es: "Editar" },
+    moreActions: { en: "More actions", es: "Más acciones" },
+    moveDown:    { en: "Move Down",    es: "Bajar" },
+    moveUp:      { en: "Move Up",      es: "Subir" },
+    /**
+     * Used with interpolate(): "Open full {{category}}"
+     */
+    openFull:    { en: "Open full {{category}}", es: "Abrir {{category}} completo" },
+    view:        { en: "View",         es: "Ver" },
 };
 
 // ---------------------------------------------------------------------------
 // Namespace: files — file-management component strings
 // ---------------------------------------------------------------------------
 const files = {
-    preview:        common.preview,
-    open:           common.open,
-    delete:         common.delete,
-    unknownSize:    common.unknownSize,
-    upload:         common.upload,
-    replace:        common.replace,
-    extractPdf:     { en: "Extract from PDF",   es: "Extraer del PDF" },
-    noFile:         { en: "No file",            es: "Sin archivo" },
+    delete:           common.delete,
+    deleteThisFile:   { en: "Delete this file",                                  es: "Eliminar este archivo" },
+    /**
+     * Used with interpolate(): "Are you sure you want to delete \"{{name}}\"? This cannot be undone."
+     */
+    deleteFileConfirm: { en: "Are you sure you want to delete \"{{name}}\"? This cannot be undone.", es: "¿Estás seguro de que deseas eliminar \"{{name}}\"? Esta acción no se puede deshacer." },
+    extractDataFromPdf: { en: "Extract data from PDF",                           es: "Extraer datos del PDF" },
+    extractPdf:       { en: "Extract from PDF",                                  es: "Extraer del PDF" },
+    failedToLoadImage: { en: "Failed to load image",                             es: "No se pudo cargar la imagen" },
+    /**
+     * Used with interpolate(): "\"{{name}}\" uploaded successfully"
+     */
+    fileUploadedSuccessfully: { en: "\"{{name}}\" uploaded successfully",        es: "\"{{name}}\" subido exitosamente" },
+    loadingImage:     { en: "Loading image...",                                  es: "Cargando imagen..." },
+    loadingPdf:       { en: "Loading PDF...",                                    es: "Cargando PDF..." },
+    noFile:           { en: "No file",                                           es: "Sin archivo" },
+    open:             common.open,
+    preview:          common.preview,
+    replace:          common.replace,
+    unknownSize:      common.unknownSize,
+    upload:           common.upload,
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: filters — filter panel chrome strings
+// ---------------------------------------------------------------------------
+const filters = {
+    activeFilters:   { en: "Active filters",       es: "Filtros activos" },
+    /**
+     * Used with interpolate(): "{{count}} active filter(s)"
+     * Note: plural suffix handled in component.
+     */
+    activeFiltersCount: { en: "{{count}} active filter(s)", es: "{{count}} filtro(s) activo(s)" },
+    addFilter:       { en: "Add filter",           es: "Agregar filtro" },
+    applyFilters:    { en: "Apply filters",         es: "Aplicar filtros" },
+    clearFilters:    { en: "Clear filters",         es: "Limpiar filtros" },
+    editPreset:      { en: "Edit preset",           es: "Editar preset" },
+    filterResults:   { en: "Filter results",        es: "Resultados de filtros" },
+    filters:         { en: "Filters",               es: "Filtros" },
+    filterPresets:   { en: "Filter presets",        es: "Presets de filtros" },
+    noPresetsYet:    { en: "No presets yet",        es: "Sin presets aún" },
+    savePreset:      { en: "Save preset",           es: "Guardar preset" },
+    updatePreset:    { en: "Update preset",         es: "Actualizar preset" },
+    /**
+     * Used with interpolate(): "Filter by {{field}}"
+     */
+    filterByField:   { en: "Filter by {{field}}",   es: "Filtrar por {{field}}" },
+    /**
+     * Used with interpolate(): "Sort by {{order}}"
+     */
+    sortByOrder:     { en: "Sort by {{order}}",     es: "Ordenar por {{order}}" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: comments — comment thread component strings
+// ---------------------------------------------------------------------------
+const comments = {
+    addComment:         { en: "Add a comment...",          es: "Agrega un comentario..." },
+    comment:            { en: "Comment",                   es: "Comentario" },
+    comments:           { en: "Comments",                  es: "Comentarios" },
+    deleteComment:      { en: "Delete comment",            es: "Eliminar comentario" },
+    editComment:        { en: "Edit comment",              es: "Editar comentario" },
+    noCommentsYet:      { en: "No comments yet",           es: "Sin comentarios aún" },
+    postComment:        { en: "Post comment",              es: "Publicar comentario" },
+    saveComment:        { en: "Save comment",              es: "Guardar comentario" },
+    cancelEdit:         { en: "Cancel edit",               es: "Cancelar edición" },
+    writeAComment:      { en: "Write a comment",           es: "Escribe un comentario" },
 };
 
 // ---------------------------------------------------------------------------
@@ -401,6 +541,10 @@ type UiStrings = {
     workspace: typeof workspace;
     quickMenu: typeof quickMenu;
     files: typeof files;
+    /** Filter panel chrome strings */
+    filters: typeof filters;
+    /** Comment thread component strings */
+    comments: typeof comments;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -452,6 +596,8 @@ export const uiStrings: UiStrings = {
     workspace,
     quickMenu,
     files,
+    filters,
+    comments,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save
