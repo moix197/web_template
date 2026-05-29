@@ -254,6 +254,131 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
         });
     });
 
+    describe("payment — status refunded → payment.refunded", () => {
+        it("returns payment.refunded with captureId = stablePaymentId for a refunded payment", async () => {
+            const provider = makeProvider();
+            const REFUND_PAYMENT_ID = 2222333344445555;
+            const REFUND_PAYMENT_ID_STR = String(REFUND_PAYMENT_ID);
+
+            mockPaymentGet.mockResolvedValueOnce({
+                id: REFUND_PAYMENT_ID,
+                status: "refunded",
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+            });
+
+            const body = {
+                type: "payment",
+                data: { id: REFUND_PAYMENT_ID_STR },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("payment.refunded");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(event.providerEventId).toBe(REFUND_PAYMENT_ID_STR);
+            expect(event.captureId).toBe(REFUND_PAYMENT_ID_STR);
+            // No subscriptionId on refund events — dispatcher resolves from transaction
+            expect(event.subscriptionId).toBeUndefined();
+
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
+            expect(mockPaymentGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: REFUND_PAYMENT_ID_STR })
+            );
+        });
+
+        it("refund event does NOT require :proration suffix in external_reference", async () => {
+            const provider = makeProvider();
+
+            // Payment has NO :proration suffix but status is refunded → still payment.refunded
+            mockPaymentGet.mockResolvedValueOnce({
+                id: 9999001,
+                status: "refunded",
+                transaction_amount: 100,
+                currency_id: "ARS",
+                external_reference: `${SYSTEM_TENANT_ID}:some-sub-id`, // no :proration
+            });
+
+            const body = { type: "payment", data: { id: "pay-refund-no-proration" } };
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("payment.refunded");
+        });
+    });
+
+    describe("payment — status charged_back → payment.reversed", () => {
+        it("returns payment.reversed with captureId = stablePaymentId for a charged-back payment", async () => {
+            const provider = makeProvider();
+            const CB_PAYMENT_ID = 3333444455556666;
+            const CB_PAYMENT_ID_STR = String(CB_PAYMENT_ID);
+
+            mockPaymentGet.mockResolvedValueOnce({
+                id: CB_PAYMENT_ID,
+                status: "charged_back",
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+            });
+
+            const body = {
+                type: "payment",
+                data: { id: CB_PAYMENT_ID_STR },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("payment.reversed");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(event.providerEventId).toBe(CB_PAYMENT_ID_STR);
+            expect(event.captureId).toBe(CB_PAYMENT_ID_STR);
+            // No subscriptionId — dispatcher resolves from transaction
+            expect(event.subscriptionId).toBeUndefined();
+
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
+            expect(mockPaymentGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: CB_PAYMENT_ID_STR })
+            );
+        });
+    });
+
+    describe("subscription_authorized_payment — rejected → subscription.payment_failed", () => {
+        it("returns subscription.payment_failed with subscriptionId when recurring charge is rejected", async () => {
+            const provider = makeProvider();
+            const FAILED_PAYMENT_ID = 4444555566667777;
+            const FAILED_PAYMENT_ID_STR = String(FAILED_PAYMENT_ID);
+
+            mockPaymentGet.mockResolvedValueOnce({
+                id: FAILED_PAYMENT_ID,
+                status: "rejected",
+                transaction_amount: 1500.0,
+                currency_id: "ARS",
+                external_reference: EXTERNAL_REFERENCE,
+            });
+
+            const body = {
+                type: "subscription_authorized_payment",
+                data: { id: FAILED_PAYMENT_ID_STR },
+            };
+
+            const event = await provider.parseWebhookEvent({}, body, makeDeps());
+
+            expect(event.type).toBe("subscription.payment_failed");
+            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
+            expect(event.providerEventId).toBe(FAILED_PAYMENT_ID_STR);
+            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
+            expect(event.amount).toBe(1500.0);
+            expect(event.currency).toBe("ARS");
+            // No providerSubscriptionId — dispatcher uses subscriptionId directly
+            expect(event.providerSubscriptionId).toBeUndefined();
+
+            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
+            expect(mockPaymentGet).toHaveBeenCalledWith(
+                expect.objectContaining({ id: FAILED_PAYMENT_ID_STR })
+            );
+        });
+    });
+
     describe("unknown event types → ignored", () => {
         it("returns ignored for an unrecognized event type", async () => {
             const provider = makeProvider();

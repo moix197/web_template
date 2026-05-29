@@ -626,7 +626,7 @@ describe("subscription.payment_failed", () => {
     beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
     afterEach(() => { vi.restoreAllMocks(); });
 
-    it("maps to suspended status with payment-failed message", async () => {
+    it("maps to suspended status with payment-failed message (via providerSubscriptionId path)", async () => {
         const sub = makeMockSubscription({ status: "active" });
         const cs = makeMockSubCheckoutSession();
 
@@ -648,5 +648,68 @@ describe("subscription.payment_failed", () => {
             })
         );
         expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+
+    it("maps to suspended via subscriptionId direct lookup (MP recurring path — no providerSubscriptionId)", async () => {
+        // MercadoPago subscription_authorized_payment with rejected status:
+        // parseAuthorizedPaymentEvent returns subscription.payment_failed with
+        // subscriptionId but no providerSubscriptionId.
+        // dispatchSubscriptionSuspended must resolve the sub by _id directly.
+        const sub = makeMockSubscription({ status: "active", _id: "sub-mp-001", parent_id: "tenant-mp-001" });
+
+        const event = makeBaseEvent({
+            type: "subscription.payment_failed",
+            subscriptionId: "sub-mp-001",
+            // deliberately no providerSubscriptionId
+        });
+
+        const { result, mocks, secureBroadcast } = await runDispatch(event, {
+            getSequence: [[sub]], // getDataFromDb returns the subscription by _id
+        });
+
+        expect(result.status).toBe("processed");
+        expect(result.message).toContain("payment failed");
+
+        // Must update the subscription status to suspended
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                category: "subscriptions",
+                id: "sub-mp-001",
+                data: expect.objectContaining({ status: "suspended" }),
+            })
+        );
+
+        // Must broadcast the status change
+        expect(secureBroadcast).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "subscriptions", itemId: "sub-mp-001" })
+        );
+
+        expect(businessAddCalls(mocks.addItemToDb)).toHaveLength(0);
+    });
+
+    it("throws when subscriptionId not found (MP path — webhook-before-session race)", async () => {
+        const event = makeBaseEvent({
+            type: "subscription.payment_failed",
+            subscriptionId: "sub-not-found",
+            // no providerSubscriptionId
+        });
+
+        const mocks = makeDbMocks();
+        mocks.addItemToDb.mockImplementation(async (args: any) => {
+            if (args?.category === "webhookEvents") return { _id: "wh-evt-stub" } as never;
+            return undefined as never;
+        });
+        mocks.getDataFromDb.mockResolvedValueOnce([]);
+        const deps: WebhookDispatchDeps = {
+            getDataFromDb: mocks.getDataFromDb,
+            addItemToDb: mocks.addItemToDb,
+            updateItemFromDb: mocks.updateItemFromDb,
+            secureBroadcast: vi.fn(),
+            models: MODELS,
+        };
+
+        await expect(
+            dispatchWebhookEvent(event, deps, PROVIDER_NAME)
+        ).rejects.toThrow(/Subscription not found.*payment_failed/);
     });
 });
