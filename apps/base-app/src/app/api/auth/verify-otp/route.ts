@@ -56,7 +56,7 @@ async function handleVerifyOtp(req: Request) {
 
     if (!secret) {
         console.error("[verify-otp] NEXTAUTH_SECRET is not set");
-        throw new UserFacingError("Server configuration error.", 500);
+        throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
     }
 
     // Wire up dependencies for the pure verification function

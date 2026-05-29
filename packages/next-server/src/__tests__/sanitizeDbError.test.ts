@@ -41,6 +41,22 @@ describe("sanitizeDbError — UserFacingError key variant", () => {
     });
 });
 
+describe("sanitizeDbError — Phase 2 representative round-trip (errors.invalidOrExpiredOtp → errors.invitationExpired)", () => {
+    it("round-trip: errors.invitationExpired → ES message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });
+        const result = sanitizeDbError(err, "es");
+        expect(result.message).toBe(uiStrings.errors.invitationExpired.es);
+        expect(result.statusCode).toBe(410);
+        expect(result.err).toBe(true);
+    });
+
+    it("round-trip: errors.invitationExpired → EN message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.invitationExpired", statusCode: 410 });
+        const result = sanitizeDbError(err, "en");
+        expect(result.message).toBe(uiStrings.errors.invitationExpired.en);
+    });
+});
+
 describe("sanitizeDbError — UserFacingError legacy (string) variant", () => {
     it("passes through the literal message unchanged for EN", () => {
         const err = new UserFacingError("Please provide a valid email");

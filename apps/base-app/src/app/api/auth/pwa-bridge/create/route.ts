@@ -27,14 +27,11 @@ async function handleCreate(req: Request) {
     const { provider } = body;
 
     if (!provider || typeof provider !== "string") {
-        throw new UserFacingError("provider is required", 400);
+        throw new UserFacingError({ key: "errors.providerRequired", statusCode: 400 });
     }
 
     if (!ALLOWED_PROVIDERS.includes(provider as AllowedProvider)) {
-        throw new UserFacingError(
-            `Invalid provider "${provider}". Must be one of: ${ALLOWED_PROVIDERS.join(", ")}`,
-            400,
-        );
+        throw new UserFacingError({ key: "errors.invalidProvider", statusCode: 400 });
     }
 
     await connectToDatabase();
