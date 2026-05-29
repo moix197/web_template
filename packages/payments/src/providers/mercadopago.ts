@@ -328,6 +328,27 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         const parsed = parseExternalReference(externalRef);
         const subscriptionId = parsed?.subscriptionId;
+        const mpStatus = (payment.status ?? "").toLowerCase();
+
+        // A recurring charge that did not succeed → subscription.payment_failed → dispatcher
+        // suspends the subscription. This covers rejected and cancelled charges, and also a
+        // `refunded` recurring charge: a refund here means the period's payment effectively did
+        // not stand, so the subscription must be suspended rather than treated as a money-back
+        // refund. (Standalone refunds arrive as `payment`/`payment.updated` events and are routed
+        // to `payment.refunded` by parseOneOffPaymentEvent — not through this recurring path.)
+        // The dispatcher's dispatchSubscriptionSuspended path supports direct subscriptionId
+        // lookup (no providerSubscriptionId required) for exactly this case.
+        if (mpStatus === "rejected" || mpStatus === "cancelled" || mpStatus === "refunded") {
+            return {
+                type: "subscription.payment_failed",
+                tenantId: systemTenantId,
+                providerEventId: stablePaymentId,
+                subscriptionId,
+                amount,
+                currency,
+                raw: rawBody,
+            };
+        }
 
         // The MP Payment response does NOT expose the PreApproval id, so we cannot
         // populate providerSubscriptionId for recurring-charge events. Instead we
@@ -350,16 +371,27 @@ export class MercadoPagoProvider implements PaymentProvider {
     }
 
     /**
-     * Parse a `payment` webhook event from a one-off Checkout Pro Preference.
+     * Parse a `payment` webhook event from a one-off Checkout Pro Preference
+     * OR a standalone payment with a refund/chargeback status.
      *
-     * These are generated when the customer pays the prorated difference via the
-     * Preference `init_point` returned by `createSubscription` for an upgrade.
+     * Three distinct cases are handled:
      *
-     * external_reference format: `"${systemTenantId}:${subscriptionId}:proration"`
+     * 1. Proration Preference payment (external_reference ends in ":proration"):
+     *    - approved → `subscription.payment_completed` (records the prorated charge)
+     *    - all other statuses → `subscription.payment_failed`
      *
-     * - approved → `subscription.payment_completed` (records the prorated charge)
-     * - all other statuses → `subscription.payment_failed`
-     * - external_reference without `:proration` suffix → `ignored` (not our event)
+     * 2. Refund (status === "refunded"):
+     *    → `payment.refunded` with captureId = stablePaymentId so the dispatcher
+     *      can look up the original transaction and mark both it and its invoice
+     *      refunded. Works for both subscription-invoice and one-time-invoice contexts
+     *      — the dispatcher resolves the invoice from the transaction record, not
+     *      from a subscription lookup.
+     *
+     * 3. Chargeback (status === "charged_back"):
+     *    → `payment.reversed` with captureId = stablePaymentId so the dispatcher
+     *      marks the transaction failed without touching the invoice.
+     *
+     * 4. Non-proration payment with any other status → `ignored` (not our event).
      *
      * Throws if the GET to the MP API fails (causes non-2xx → MP retry).
      */
@@ -381,10 +413,37 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
+        const mpStatus = (payment.status ?? "").toLowerCase();
+
+        // Case 2: Refund — marks original transaction + invoice refunded.
+        // captureId = stablePaymentId because MP uses the original payment id
+        // as the refund reference (there is no separate refund id in webhooks).
+        if (mpStatus === "refunded") {
+            return {
+                type: "payment.refunded",
+                tenantId: systemTenantId,
+                providerEventId: stablePaymentId,
+                captureId: stablePaymentId,
+                raw: rawBody,
+            };
+        }
+
+        // Case 3: Chargeback — marks transaction failed; invoice left untouched.
+        if (mpStatus === "charged_back") {
+            return {
+                type: "payment.reversed",
+                tenantId: systemTenantId,
+                providerEventId: stablePaymentId,
+                captureId: stablePaymentId,
+                raw: rawBody,
+            };
+        }
+
         const externalRef = payment.external_reference ?? "";
         const parsed = parseExternalReference(externalRef);
 
-        // Only handle events whose external_reference ends in ":proration"
+        // Case 1: Only handle proration Preference events from here on.
+        // Non-proration payment with any other status → ignored (not our event).
         if (!parsed || !parsed.isProration) {
             return {
                 type: "ignored",
@@ -397,7 +456,6 @@ export class MercadoPagoProvider implements PaymentProvider {
         const { subscriptionId } = parsed;
         const amount = payment.transaction_amount ?? 0;
         const currency = payment.currency_id ?? "ARS";
-        const mpStatus = (payment.status ?? "").toLowerCase();
 
         // approved → record the prorated charge; any other status → payment_failed
         if (mpStatus === "approved") {

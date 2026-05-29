@@ -1,0 +1,15 @@
+{
+  "_comment": "Crafted MP subscription_authorized_payment webhook body for a REJECTED recurring charge. data.id points to a payment that will be fetched via GET /payments/{id} — which will return status 'rejected'. This triggers the subscription.payment_failed canonical event and causes the dispatcher to suspend the subscription. Shape matches MP v2 webhook notification format. VALIDATE against real MP sandbox response in Phase 8.",
+  "id": "9876543210003",
+  "live_mode": false,
+  "type": "subscription_authorized_payment",
+  "date_created": "2026-05-29T12:00:00.000Z",
+  "application_id": "123456789",
+  "user_id": "987654321",
+  "version": 1,
+  "api_version": "v1",
+  "action": "created",
+  "data": {
+    "id": "4444555566667777"
+  }
+}
