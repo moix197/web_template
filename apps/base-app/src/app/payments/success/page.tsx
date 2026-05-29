@@ -33,21 +33,12 @@ import {
  */
 
 /**
- * Allowed top-level domains for the resumed approval URL.
- * A URL is valid only if its hostname ends with one of these suffixes.
+ * Allowed base hosts for the resumed approval URL. A URL is valid only if its
+ * hostname EXACTLY equals one of these, or is a subdomain (ends with "." + host).
+ * NOTE: match exact-or-dot-suffix only — a bare `endsWith("mercadopago.com")`
+ * would wrongly accept `evilmercadopago.com`.
  */
-const MP_ALLOWED_HOST_SUFFIXES = [
-    ".mercadopago.com",
-    ".mercadopago.com.ar",
-    ".mercadopago.com.br",
-    ".mercadopago.com.co",
-    ".mercadopago.com.mx",
-    ".mercadopago.com.pe",
-    ".mercadopago.com.uy",
-    ".mercadopago.com.ve",
-    ".mercadopago.cl",
-    ".mercadolibre.com",
-    // Exact matches (no subdomain)
+const MP_ALLOWED_HOSTS = [
     "mercadopago.com",
     "mercadopago.com.ar",
     "mercadopago.com.br",
@@ -65,8 +56,8 @@ function isMpApprovalUrlSafe(raw: string): boolean {
         const parsed = new URL(raw);
         if (parsed.protocol !== "https:") return false;
         const host = parsed.hostname.toLowerCase();
-        return MP_ALLOWED_HOST_SUFFIXES.some(
-            (suffix) => host === suffix || host.endsWith(suffix)
+        return MP_ALLOWED_HOSTS.some(
+            (h) => host === h || host.endsWith("." + h)
         );
     } catch {
         return false;
