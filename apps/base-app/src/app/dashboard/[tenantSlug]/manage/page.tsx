@@ -10,9 +10,11 @@ import { useTenantData } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 function OptionsPage() {
     const { tenantSlug } = useParams() as { tenantSlug: string };
+    const { locale } = useLocale();
     const [existingValues, setExistingValues] = useState<any>({});
     const [mainRelatedData, setMainRelatedData] = useState<any>({});
     const [regularTabData, setRegularTabData] = useState<any>({});
@@ -190,7 +192,7 @@ function OptionsPage() {
             {existingValues?._id && (
                 <main className="flex-1  py-6 p-0 md:p-6 flex flex-wrap">
                     <div className="w-full text-center mb-8">
-                        <TitleXl>Manage your workspace</TitleXl>
+                        <TitleXl>{uiStrings.nav.manageYourWorkspace[locale]}</TitleXl>
                     </div>
                     <MainWithTabs
                         existingValues={existingValues}
