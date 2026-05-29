@@ -242,7 +242,7 @@ const notifications = {
     refresh:                 { en: "Refresh",                        es: "Actualizar" },
     systemSender:            { en: "System",                         es: "Sistema" },
     typeError:               { en: "Error",                          es: "Error" },
-    typeInfo:                { en: "Info",                           es: "Info" },
+    typeInfo:                { en: "Info",                           es: "Información" },
     typeSuccess:             { en: "Success",                        es: "Éxito" },
     typeWarning:             { en: "Warning",                        es: "Advertencia" },
     unread:                  { en: "Unread",                         es: "No leído" },
