@@ -9,6 +9,7 @@ import { useNotificationActions } from "@moix197/notifications";
 import { postCall } from "../../utils/helpers";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -47,6 +48,7 @@ export function InlineCommentForm({
     const [visibility, setVisibility] = useState("team");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Fetch users for mention autocomplete
     const [usersForMentions, setUsersForMentions] = useState<any[]>([]);
@@ -125,7 +127,7 @@ export function InlineCommentForm({
                     alt={currentUserTenant?.display?.name || "User"}
                 />
                 <span className="w-full p-3 text-sm bg-fourth border rounded-lg border-third-darker text-gray-500 dark:text-gray-400">
-                    Write a comment...
+                    {uiStrings.comments.writeAComment[locale]}
                 </span>
             </div>
         );
@@ -145,7 +147,7 @@ export function InlineCommentForm({
                 <MentionTextarea
                     value={body}
                     onChange={handleEditorChange}
-                    placeholder="Write a comment... (@mention users)"
+                    placeholder={uiStrings.comments.writeAComment[locale]}
                     usersForMentions={usersForMentions || []}
                     activeTenantId={activeTenant?._id}
                     rows={3}
@@ -172,7 +174,7 @@ export function InlineCommentForm({
                             size="sm"
                             disabled={isSubmitting}
                         >
-                            Cancel
+                            {uiStrings.common.cancel[locale]}
                         </SolidButton>
                         <SolidButton
                             onClick={handleSubmit}
@@ -180,7 +182,7 @@ export function InlineCommentForm({
                             isLoading={isSubmitting}
                             disabled={isSubmitting}
                         >
-                            Post
+                            {uiStrings.comments.postComment[locale]}
                         </SolidButton>
                     </div>
                 </div>

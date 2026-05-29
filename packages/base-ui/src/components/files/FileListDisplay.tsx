@@ -7,7 +7,7 @@ import {
     postCall,
     useFileDownload,
 } from "@moix197/base-ui";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
@@ -187,7 +187,7 @@ function FileListDisplay({
                                             handleDownload(file);
                                         }}
                                         className="p-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs"
-                                        title="Download"
+                                        title={uiStrings.common.download[locale]}
                                     >
                                         <FaDownload size={12} />
                                     </button>
@@ -206,9 +206,9 @@ function FileListDisplay({
                                             className="!p-1.5 !bg-red-600 hover:!bg-red-700 !text-xs"
                                             checkConfirmation={true}
                                             confirmationData={{
-                                                titleText: "Delete this file?",
-                                                bodyText: `Are you sure you want to delete "${file.name}"? This action cannot be undone.`,
-                                                confirmText: "Delete",
+                                                titleText: uiStrings.confirmDialog.deleteThisFile[locale],
+                                                bodyText: interpolate(uiStrings.files.deleteFileConfirm[locale], { name: file.name }),
+                                                confirmText: uiStrings.common.delete[locale],
                                                 actionColor: "!bg-red-600",
                                             }}
                                         >

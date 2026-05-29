@@ -104,7 +104,7 @@ function FilePreviewModal({
             return (
                 <div className="flex items-center justify-center bg-fourth  rounded-lg p-4">
                     {isLoading && (
-                        <div className="text-gray-500">Loading image...</div>
+                        <div className="text-gray-500">{uiStrings.files.loadingImage[locale]}</div>
                     )}
                     <img
                         src={fileUrl}
@@ -118,7 +118,7 @@ function FilePreviewModal({
                         style={{ display: isLoading ? "none" : "block" }}
                     />
                     {hasError && (
-                        <div className="text-red-500">Failed to load image</div>
+                        <div className="text-red-500">{uiStrings.files.failedToLoadImage[locale]}</div>
                     )}
                 </div>
             );
@@ -135,7 +135,7 @@ function FilePreviewModal({
                     />
                     {isLoading && (
                         <div className="text-center py-8 text-gray-500">
-                            Loading PDF...
+                            {uiStrings.files.loadingPdf[locale]}
                         </div>
                     )}
                 </div>

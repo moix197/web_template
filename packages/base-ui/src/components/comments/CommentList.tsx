@@ -56,7 +56,7 @@ export function CommentList({
 
     return (
         <SectionBorder
-            title="Comments"
+            title={uiStrings.comments.comments[locale]}
             collapsible={true}
             defaultExpanded={true}
             sectionId="comments"
@@ -82,7 +82,7 @@ export function CommentList({
                 {/* Comments List */}
                 {sortedComments.length === 0 ? (
                     <div className="text-center py-8 text-gray-500">
-                        No comments yet. Be the first to comment!
+                        {uiStrings.comments.noCommentsYet[locale]}
                     </div>
                 ) : (
                     <div className="space-y-3">
