@@ -1,82 +1,136 @@
 import { describe, it, expect } from "vitest";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
 import { UserFacingError } from "../api/handlers/UserFacingError";
+import { uiStrings } from "@moix197/i18n";
 
-describe("sanitizeDbError", () => {
-  it("passes through UserFacingError message as-is", () => {
-    const err = new UserFacingError("Please provide a valid email");
-    expect(sanitizeDbError(err)).toBe("Please provide a valid email");
-  });
+// ---------------------------------------------------------------------------
+// Helper: call sanitizeDbError for a locale and return only the message string
+// ---------------------------------------------------------------------------
+function msg(error: unknown, locale: string): string {
+    return sanitizeDbError(error, locale).message;
+}
 
-  it("returns generic fallback for plain Error (not passthrough)", () => {
-    const err = new Error("secret internal detail");
-    expect(sanitizeDbError(err)).toBe(
-      "An error occurred, please try again later"
-    );
-  });
-
-  it("returns duplicate message for error with code 11000", () => {
-    const err = Object.assign(new Error("duplicate key error"), {
-      code: 11000,
+describe("sanitizeDbError — UserFacingError key variant", () => {
+    it("returns the ES translation for errors.itemIdRequired when locale='es'", () => {
+        const err = new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+        expect(msg(err, "es")).toBe(uiStrings.errors.itemIdRequired.es);
     });
-    expect(sanitizeDbError(err)).toBe(
-      "A record with this value already exists"
-    );
-  });
 
-  it("returns duplicate message when E11000 appears in message text", () => {
-    const err = new Error(
-      'E11000 duplicate key error collection: db.users index: email_1'
-    );
-    expect(sanitizeDbError(err)).toBe(
-      "A record with this value already exists"
-    );
-  });
+    it("returns the EN translation for errors.itemIdRequired when locale='en'", () => {
+        const err = new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+        expect(msg(err, "en")).toBe(uiStrings.errors.itemIdRequired.en);
+    });
 
-  it("returns cleaned field names for ValidationError", () => {
-    const err = {
-      name: "ValidationError",
-      message: "Validation failed",
-      errors: {
-        email: { kind: "required", message: "Path `email` is required" },
-        age: { kind: "min", message: "Path `age` (5) is less than minimum" },
-      },
-    };
-    expect(sanitizeDbError(err)).toBe(
-      "Validation failed: email is required, age is invalid"
-    );
-  });
+    it("round-trip: key variant → ES message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+        const result = sanitizeDbError(err, "es");
+        expect(result.message).toBe(uiStrings.errors.itemIdRequired.es);
+        expect(result.statusCode).toBe(400);
+        expect(result.err).toBe(true);
+    });
 
-  it("returns generic message for CastError", () => {
-    const err = {
-      name: "CastError",
-      message: 'Cast to ObjectId failed for value "abc"',
-    };
-    expect(sanitizeDbError(err)).toBe("Invalid value provided");
-  });
+    it("round-trip: key variant → EN message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 });
+        const result = sanitizeDbError(err, "en");
+        expect(result.message).toBe(uiStrings.errors.itemIdRequired.en);
+    });
 
-  it("returns service unavailable for connection errors", () => {
-    const cases = [
-      new Error("connect ECONNREFUSED 127.0.0.1:27017"),
-      new Error("connection timed out ETIMEDOUT"),
-      new Error("topology was destroyed"),
-    ];
-    for (const err of cases) {
-      expect(sanitizeDbError(err)).toBe(
-        "Service temporarily unavailable, please try again later"
-      );
-    }
-  });
+    it("translates errors.unexpectedError in ES", () => {
+        const err = new UserFacingError({ key: "errors.unexpectedError", statusCode: 500 });
+        expect(msg(err, "es")).toBe(uiStrings.errors.unexpectedError.es);
+    });
+});
 
-  it("returns fallback for nullish and unknown values", () => {
-    expect(sanitizeDbError(null)).toBe(
-      "An error occurred, please try again later"
-    );
-    expect(sanitizeDbError(undefined)).toBe(
-      "An error occurred, please try again later"
-    );
-    expect(sanitizeDbError(42)).toBe(
-      "An error occurred, please try again later"
-    );
-  });
+describe("sanitizeDbError — UserFacingError legacy (string) variant", () => {
+    it("passes through the literal message unchanged for EN", () => {
+        const err = new UserFacingError("Please provide a valid email");
+        expect(msg(err, "en")).toBe("Please provide a valid email");
+    });
+
+    it("passes through the literal message unchanged for ES (not translated — legacy)", () => {
+        const err = new UserFacingError("Please provide a valid email");
+        expect(msg(err, "es")).toBe("Please provide a valid email");
+    });
+
+    it("preserves statusCode from legacy variant", () => {
+        const err = new UserFacingError("Not found", 404);
+        const result = sanitizeDbError(err, "en");
+        expect(result.statusCode).toBe(404);
+    });
+});
+
+describe("sanitizeDbError — DB error pattern translation", () => {
+    it("returns ES duplicate message for E11000 code error", () => {
+        const err = Object.assign(new Error("duplicate key error"), { code: 11000 });
+        expect(msg(err, "es")).toBe(uiStrings.errors.duplicateEntry.es);
+    });
+
+    it("returns EN duplicate message for E11000 code error", () => {
+        const err = Object.assign(new Error("duplicate key error"), { code: 11000 });
+        expect(msg(err, "en")).toBe(uiStrings.errors.duplicateEntry.en);
+    });
+
+    it("returns ES duplicate message when E11000 appears in message text", () => {
+        const err = new Error("E11000 duplicate key error collection: db.users index: email_1");
+        expect(msg(err, "es")).toBe(uiStrings.errors.duplicateEntry.es);
+    });
+
+    it("returns ES validation message for ValidationError", () => {
+        const err = { name: "ValidationError", message: "Validation failed", errors: {} };
+        expect(msg(err, "es")).toBe(uiStrings.errors.validationError.es);
+    });
+
+    it("returns EN validation message for ValidationError", () => {
+        const err = { name: "ValidationError", message: "Validation failed", errors: {} };
+        expect(msg(err, "en")).toBe(uiStrings.errors.validationError.en);
+    });
+
+    it("returns ES invalid-id message for CastError", () => {
+        const err = { name: "CastError", message: 'Cast to ObjectId failed for value "abc"' };
+        expect(msg(err, "es")).toBe(uiStrings.errors.invalidId.es);
+    });
+
+    it("returns EN invalid-id message for CastError", () => {
+        const err = { name: "CastError", message: 'Cast to ObjectId failed for value "abc"' };
+        expect(msg(err, "en")).toBe(uiStrings.errors.invalidId.en);
+    });
+
+    it("returns ES connection message for ECONNREFUSED", () => {
+        const err = new Error("connect ECONNREFUSED 127.0.0.1:27017");
+        expect(msg(err, "es")).toBe(uiStrings.errors.connectionError.es);
+    });
+
+    it("returns EN connection message for ETIMEDOUT", () => {
+        const err = new Error("connection timed out ETIMEDOUT");
+        expect(msg(err, "en")).toBe(uiStrings.errors.connectionError.en);
+    });
+
+    it("returns ES connection message for topology error", () => {
+        const err = new Error("topology was destroyed");
+        expect(msg(err, "es")).toBe(uiStrings.errors.connectionError.es);
+    });
+});
+
+describe("sanitizeDbError — fallback / unknown errors", () => {
+    it("returns ES unexpected-error message for plain Error", () => {
+        const err = new Error("secret internal detail");
+        expect(msg(err, "es")).toBe(uiStrings.errors.unexpectedError.es);
+    });
+
+    it("returns EN unexpected-error message for plain Error", () => {
+        const err = new Error("secret internal detail");
+        expect(msg(err, "en")).toBe(uiStrings.errors.unexpectedError.en);
+    });
+
+    it("returns ES unexpected-error message for null", () => {
+        expect(msg(null, "es")).toBe(uiStrings.errors.unexpectedError.es);
+    });
+
+    it("returns EN unexpected-error message for undefined", () => {
+        expect(msg(undefined, "en")).toBe(uiStrings.errors.unexpectedError.en);
+    });
+
+    it("returns EN unexpected-error message for numeric error value", () => {
+        expect(msg(42, "en")).toBe(uiStrings.errors.unexpectedError.en);
+    });
 });

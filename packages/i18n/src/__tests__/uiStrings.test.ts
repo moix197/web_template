@@ -25,6 +25,7 @@ const NAMESPACE_KEYS = new Set([
     "files",
     "filters",
     "comments",
+    "errors",
 ]);
 
 /**

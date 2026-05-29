@@ -73,18 +73,18 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Verify no `apiHandler` routes opt into Next.js edge runtime (check for `export const runtime = "edge"` across `apps/base-app/src/app/api/`). If any exist, document and exclude from ALS wiring — use Accept-Language fallback instead.
-- [ ] Create `packages/i18n/src/server/` directory with `als.ts`, `parseAcceptLanguage.ts`, `serverT.ts`, `index.ts`
-- [ ] Add `errors` namespace keys to `packages/i18n/src/uiStrings.ts` (both `en` and `es` leaves for all 7 keys)
-- [ ] Update `packages/i18n/package.json` `exports` to include `"./server"` subpath
-- [ ] Add the object-variant constructor overload to `UserFacingError.ts` (`new UserFacingError({ key, args?, statusCode? })`); keep legacy `(message, statusCode?)` overload intact and marked `@deprecated`
-- [ ] Update `sanitizeDbError` to accept explicit `locale` parameter; call `serverT(key, args, locale)` with the override (no ALS side-effects in error handling path)
-- [ ] Create `refreshLocaleFromUserPreferences.ts` helper in `packages/next-server` — reads `userPreferences` via `getDataFromDb` and updates ALS locale; export from barrel
-- [ ] Wire `apiHandler`: parse `Accept-Language` at entry, wrap execution in `runWithLocale(acceptLanguageLocale, fn)`, read ALS locale in catch block for `sanitizeDbError`. **No auth logic, no JWT decode, no `requireUserWithRole` call** — `apiHandler` never bypasses the auth invariant; user-preference locale override is opt-in per route handler via `refreshLocaleFromUserPreferences`
-- [ ] Migrate `apps/base-app/src/app/api/delete/route.ts` line 30 to object-variant: `new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 })`
-- [ ] Write unit tests (see Tests section)
-- [ ] Update `packages/i18n/README.md` — document `/server` subpath export, `runWithLocale`/`getRequestLocale`/`serverT`/`parseAcceptLanguage` API, and the `errors` uiStrings namespace
-- [ ] Update `packages/next-server/README.md` — document updated `sanitizeDbError` signature, `UserFacingError` object-variant constructor, and `refreshLocaleFromUserPreferences` helper
+- [x] Verify no `apiHandler` routes opt into Next.js edge runtime (check for `export const runtime = "edge"` across `apps/base-app/src/app/api/`). If any exist, document and exclude from ALS wiring — use Accept-Language fallback instead.
+- [x] Create `packages/i18n/src/server/` directory with `als.ts`, `parseAcceptLanguage.ts`, `serverT.ts`, `index.ts`
+- [x] Add `errors` namespace keys to `packages/i18n/src/uiStrings.ts` (both `en` and `es` leaves for all 7 keys)
+- [x] Update `packages/i18n/package.json` `exports` to include `"./server"` subpath
+- [x] Add the object-variant constructor overload to `UserFacingError.ts` (`new UserFacingError({ key, args?, statusCode? })`); keep legacy `(message, statusCode?)` overload intact and marked `@deprecated`
+- [x] Update `sanitizeDbError` to accept explicit `locale` parameter; call `serverT(key, args, locale)` with the override (no ALS side-effects in error handling path)
+- [x] Create `refreshLocaleFromUserPreferences.ts` helper in `packages/next-server` — reads `userPreferences` via `getDataFromDb` and updates ALS locale; export from barrel
+- [x] Wire `apiHandler`: parse `Accept-Language` at entry, wrap execution in `runWithLocale(acceptLanguageLocale, fn)`, read ALS locale in catch block for `sanitizeDbError`. **No auth logic, no JWT decode, no `requireUserWithRole` call** — `apiHandler` never bypasses the auth invariant; user-preference locale override is opt-in per route handler via `refreshLocaleFromUserPreferences`
+- [x] Migrate `apps/base-app/src/app/api/delete/route.ts` line 30 to object-variant: `new UserFacingError({ key: "errors.itemIdRequired", statusCode: 400 })`
+- [x] Write unit tests (see Tests section)
+- [x] Update `packages/i18n/README.md` — document `/server` subpath export, `runWithLocale`/`getRequestLocale`/`serverT`/`parseAcceptLanguage` API, and the `errors` uiStrings namespace
+- [x] Update `packages/next-server/README.md` — document updated `sanitizeDbError` signature, `UserFacingError` object-variant constructor, and `refreshLocaleFromUserPreferences` helper
 
 **Tests:**
 
@@ -98,11 +98,11 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Verification:**
 
-- [ ] `npm test --workspace=packages/i18n` passes
-- [ ] `npm test --workspace=packages/next-server` passes
-- [ ] No config top-level keys added or removed — `categoryConfigMetaSchema.ts` does NOT need updating (`mcp_meta_schema_check: no`)
-- [ ] No config files touched — MCP `validate_config` not required for this phase (state: skipped, no configs touched)
-- [ ] No edge-runtime routes found (or documented exceptions noted)
+- [x] `npm test --workspace=packages/i18n` passes
+- [x] `npm test --workspace=packages/next-server` passes
+- [x] No config top-level keys added or removed — `categoryConfigMetaSchema.ts` does NOT need updating (`mcp_meta_schema_check: no`)
+- [x] No config files touched — MCP `validate_config` not required for this phase (state: skipped, no configs touched)
+- [x] No edge-runtime routes found (or documented exceptions noted)
 - [ ] Manual smoke: with `Accept-Language: es`, POST to `/api/delete` with missing ID → response body contains ES error string (not `"Item ID is required"`)
 
 **Phase review:**
