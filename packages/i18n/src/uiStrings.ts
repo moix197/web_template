@@ -150,6 +150,7 @@ const createNs = {
      */
     csvParseError:           { en: "CSV parse error: {{message}}",              es: "Error al parsear CSV: {{message}}" },
     downloadCsvTemplate:     { en: "Download CSV Template",                     es: "Descargar plantilla CSV" },
+    downloadCsvTemplateAriaLabel: { en: "Download CSV template file",            es: "Descargar archivo de plantilla CSV" },
     everyElementMustBeObject:{ en: "Every element in the array must be a plain object ({...}).", es: "Cada elemento del array debe ser un objeto simple ({...})." },
     failed:                  { en: "failed",       es: "fallidos" },
     /**
@@ -159,6 +160,7 @@ const createNs = {
     invalidJsonArray:        { en: "Invalid JSON. Please paste a valid JSON array.", es: "JSON inválido. Por favor pega un array JSON válido." },
     invalidJsonMustBeArray:  { en: "JSON must be an array (e.g. [{...}, {...}]).", es: "El JSON debe ser un array (ej. [{...}, {...}])." },
     jsonInput:               { en: "JSON Input",   es: "Entrada JSON" },
+    jsonInputAriaLabel:      { en: "JSON array input for bulk creation",          es: "Entrada de arreglo JSON para creación masiva" },
     noDataRows:              { en: "No data rows found. Add at least one item.", es: "No se encontraron filas de datos. Agrega al menos un elemento." },
     /**
      * Used with interpolate(): "Preview — {{count}} row{{plural}} parsed. Rows with errors will still be submitted; the server is authoritative."
@@ -174,6 +176,7 @@ const createNs = {
     rowCreated:              { en: "Created",      es: "Creado" },
     rowsWithErrors:          { en: "Rows with errors will still be submitted; the server is authoritative.", es: "Las filas con errores igualmente se enviarán; el servidor es la autoridad." },
     showJsonExample:         { en: "Show JSON Example",                         es: "Mostrar ejemplo JSON" },
+    showJsonExampleAriaLabel: { en: "Populate textarea with example JSON rows",   es: "Rellenar el área de texto con filas JSON de ejemplo" },
     singleItem:              { en: "Single item",  es: "Elemento individual" },
     /**
      * Used with interpolate(): "Submit ({{count}} items)"
@@ -186,8 +189,11 @@ const createNs = {
      */
     tooManyItems:            { en: "Too many items ({{count}}). Maximum allowed is {{max}}.", es: "Demasiados elementos ({{count}}). El máximo permitido es {{max}}." },
     unexpectedError:         { en: "Unexpected error during submission.",        es: "Error inesperado durante el envío." },
+    unrecognizedColumnAriaLabel: { en: "unrecognized column",                      es: "columna no reconocida" },
     unrecognizedColumns:     { en: "Unrecognized columns (will be ignored):",   es: "Columnas no reconocidas (serán ignoradas):" },
+    unrecognizedColumnTitle: { en: "This CSV column does not match any config field and will be ignored", es: "Esta columna del CSV no coincide con ningún campo de configuración y será ignorada" },
     uploadCsv:               { en: "Upload CSV",   es: "Subir CSV" },
+    uploadCsvAriaLabel:      { en: "Upload a CSV file",                         es: "Subir un archivo CSV" },
 };
 
 // ---------------------------------------------------------------------------
