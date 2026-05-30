@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
@@ -62,9 +63,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   const cfgForCat = activeTenantConfigs[body.category];
 
   if (!cfgForCat?.allowCreateInBulk) {
-    throw new Error(
-      `Bulk creation is not enabled for category '${body.category}'`,
-    );
+    throw new UserFacingError({ key: "errors.bulkCreateNotEnabled", args: { category: body.category }, statusCode: 400 });
   }
 
   // Compute allowed fields once — same RBAC filtering as single-item create

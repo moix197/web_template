@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
@@ -90,7 +91,7 @@ async function create(): Promise<CreateResponse> {
     item: insertedItem,
   });
   return {
-    message: `New ${body.category} item created successfully`,
+    message: serverT("success.itemCreated", { category: body.category }),
     value: insertedItem,
   };
 }

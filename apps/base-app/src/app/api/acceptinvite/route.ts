@@ -6,6 +6,7 @@
 // makes this flow incompatible with the framework. Inline call retained.
 // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { requireUserWithRole } from "@moix197/web_auth";
@@ -98,10 +99,9 @@ async function accepInvite(req: Request): Promise<CreateResponse> {
         tenantId: webhookTenantId,
     });
 
+    const workspaceName = inviteItem?.tenantId?.name || "";
     return {
-        message: `You have sucessfully joined the ${
-            inviteItem?.tenantId?.name || ""
-        } workspace`,
+        message: serverT("success.workspaceJoined", { workspaceName }),
         value: {
             tenantSlug: inviteItem?.tenantId?.slug,
             tenantId: inviteItem?.tenantId?._id?.toString(),

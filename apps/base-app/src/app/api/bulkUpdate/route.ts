@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -28,7 +29,7 @@ async function bulkUpdateDataRoute(): Promise<any> {
     const result = await runBulkUpdateLifecycle({ body, userTenant, validatedValues, model });
 
     return {
-        message: `Successfully updated ${result.modifiedCount} ${body.category} item(s)`,
+        message: serverT("success.itemsBulkUpdated", { count: result.modifiedCount, category: body.category }),
         modifiedCount: result.modifiedCount,
         matchedCount: result.matchedCount,
     };
@@ -67,7 +68,7 @@ function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant:
     const model = basicModels[modelKey];
 
     if (!model) {
-        throw new Error(`Model not found for category: ${body.category}`);
+        throw new UserFacingError({ key: "errors.modelNotFoundForCategory", args: { category: body.category }, statusCode: 400 });
     }
 
     return { activeTenantConfigs, cfgForCat, validatedValues, model };

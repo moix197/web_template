@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -38,7 +39,7 @@ async function getFilteredConfigs(): Promise<any> {
     );
 
     return {
-        message: "Configs filtered successfully",
+        message: serverT("success.configsFiltered"),
         value: {
             configs: filteredConfigs,
             userRole,
