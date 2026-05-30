@@ -62,9 +62,9 @@ Use the `git-wt` skill for worktree work.
 
 **Steps:**
 
-- [ ] In `buildCacheKey`, add a guard at the top: `if (category.startsWith("system.")) return category;` — placed before the tenant/filter segment composition.
-- [ ] Confirm the branch is reached only for status-key construction (not system cache reads/writes) by re-reading `getAllItems`/`getSystemItems` call order — system items return via `systemDataByCategory[bareCat]` before `buildCacheKey`.
-- [ ] Keep the function small and single-purpose; add a one-line comment explaining why system keys stay unscoped (status-key unification).
+- [x] In `buildCacheKey`, add a guard at the top: `if (category.startsWith("system.")) return category;` — placed before the tenant/filter segment composition.
+- [x] Confirm the branch is reached only for status-key construction (not system cache reads/writes) by re-reading `getAllItems`/`getSystemItems` call order — system items return via `systemDataByCategory[bareCat]` before `buildCacheKey`.
+- [x] Keep the function small and single-purpose; add a one-line comment explaining why system keys stay unscoped (status-key unification).
 
 **Tests:**
 
@@ -78,20 +78,20 @@ Use the `git-wt` skill for worktree work.
 
 **Verification:**
 
-- [ ] `pnpm test --filter base-dashboard` passes (cacheKeys + useCategoryStatus suites)
-- [ ] Manual assertion in test that non-system behavior is byte-for-byte unchanged
+- [x] `pnpm test --filter base-dashboard` passes (cacheKeys + useCategoryStatus suites) — ran via `npm test` (vitest); full base-dashboard suite: 324 passed / 20 files
+- [x] Manual assertion in test that non-system behavior is byte-for-byte unchanged
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] Code-reviewer agent has verified this phase (execute-prd code-reviewer pass: **green**, no blocking findings)
+- [x] Any reviewer-driven changes reflected back into this plan file (none required — review green)
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (deferred to Phase 3 — note the key-form decision)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(base-dashboard): key system categories on unscoped system.<cat> in buildCacheKey`
+- [x] Changes committed: `fix(base-dashboard): key system categories on unscoped system.<cat> in buildCacheKey`
 - [ ] Phase marked complete
 
 ---
