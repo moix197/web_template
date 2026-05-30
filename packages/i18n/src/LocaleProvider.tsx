@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { LocaleContext, type Locale } from "./context";
-import { detectLocale, saveLocaleToStorage } from "./storage";
 
 interface LocaleProviderProps {
     userId: string;
@@ -14,18 +13,20 @@ function toLocale(value: string): Locale {
 }
 
 /**
- * Self-contained locale provider.
- * Initializes the locale via `detectLocale` (localStorage → browser → "en"),
- * persists changes via `saveLocaleToStorage`, and exposes `{ locale, setLocale }`
- * to any descendant via `useLocale()`.
+ * Locale provider for the dashboard.
+ * Initializes to `"en"` and exposes `{ locale, setLocale }` to any descendant
+ * via `useLocale()`. The active locale is driven by `DashboardLocaleBridge`,
+ * which reads the user's saved preference from `useUserPreferences()` and
+ * calls `setLocale` once the preference resolves.
+ *
+ * `userId` is kept in the props interface for call-site compatibility;
+ * it is no longer used internally (storage reads removed in Phase 1).
+ * It will be removed entirely in Phase 2.
  */
-export function LocaleProvider({ userId, children }: LocaleProviderProps) {
-    const [locale, setLocaleState] = useState<Locale>(() =>
-        toLocale(detectLocale(userId)),
-    );
+export function LocaleProvider({ userId: _userId, children }: LocaleProviderProps) {
+    const [locale, setLocaleState] = useState<Locale>("en");
 
     function setLocale(l: Locale): void {
-        saveLocaleToStorage(userId, l);
         setLocaleState(l);
     }
 

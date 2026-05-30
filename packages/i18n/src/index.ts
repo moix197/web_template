@@ -15,3 +15,4 @@ export { resolveConfigLocales } from "./resolveConfigLocales";
 export { uiStrings } from "./uiStrings";
 export type { LocaleValue } from "./uiStrings";
 export { interpolate } from "./interpolate";
+export { resolveLocaleFromPreference } from "./resolveLocaleFromPreference";
