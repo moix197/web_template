@@ -490,3 +490,55 @@ export function shouldShowDashboardSkeleton(input: {
     hasActiveTenant: boolean;
 }): boolean;
 ```
+
+---
+
+### `planCurrencyHelpers.ts` — Plan Currency Grouping
+
+Pure, frontend-safe helpers for grouping a flat list of plan documents into per-currency buckets for the currency tab bar in `SelectionGridRelatedWrapper`. No backend dependencies.
+
+#### `groupPlansByCurrency(plans, priceField)`
+
+```ts
+export function groupPlansByCurrency(
+    plans: PlanRecord[],
+    priceField: string,
+): Record<string, PlanRecord[]>;
+```
+
+Groups plans by their normalized (uppercase) currency code. Free plans (`plan[priceField] === 0`) appear in every currency group so they remain visible on all tabs. Plans with `null`/`undefined` currency are excluded from the key list; if they are also free they still appear in every group.
+
+| Input | Behavior |
+|---|---|
+| Empty `plans` array | Returns `{}` |
+| Plan with `currency: "usd"` | Normalized to `"USD"` (casing guard) |
+| Free plan (`price === 0`) | Included in every currency group |
+| Plan with `null`/`undefined` currency | Skipped; produces no extra key |
+| Single currency present | Returns one key |
+| 2+ currencies | Returns one key per unique currency |
+
+#### `resolveDefaultPlanCurrency(currencies)`
+
+```ts
+export function resolveDefaultPlanCurrency(currencies: string[]): string;
+```
+
+Resolves which currency tab to pre-select. Returns `"USD"` if present in the array; otherwise the first element; `""` for an empty array (no-tab case).
+
+| Input | Returns |
+|---|---|
+| `["EUR", "USD", "ARS"]` | `"USD"` |
+| `["EUR", "ARS"]` | `"EUR"` |
+| `[]` | `""` |
+
+#### Example
+
+```ts
+import { groupPlansByCurrency, resolveDefaultPlanCurrency } from "@moix197/helpers";
+
+const groups = groupPlansByCurrency(plans, "price");
+// groups: { USD: [...], EUR: [...] }
+
+const defaultTab = resolveDefaultPlanCurrency(Object.keys(groups));
+// "USD" (if present), else first key, else ""
+```
