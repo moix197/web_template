@@ -271,6 +271,29 @@ function getRequestLocale(): string;
 
 Returns the locale stored in the current ALS context, or `"en"` if called outside any `runWithLocale` scope (module-level code, tests without ALS setup, etc.).
 
+### `setRequestLocale(locale)`
+
+```ts
+function setRequestLocale(locale: string): void;
+```
+
+Mutates the current ALS store's locale in place. When called inside a `runWithLocale` scope the new value is immediately visible to `getRequestLocale()` — including in the catch block of the outer `runWithLocale` wrapper used by `apiHandler`. This is the **throw-survival property**: because the store object itself is mutated (not replaced), error handlers that unwind out of a nested scope still see the updated locale.
+
+- **Idempotent**: calling it multiple times in the same request is safe — it is a straight assignment; the last call wins.
+- **No-op outside scope**: if called before any `runWithLocale` (no store exists), it does nothing and does not throw.
+- **No locale validation**: consistent with `runWithLocale`, no check against `SUPPORTED_LOCALES` is performed.
+
+```ts
+// Inside a runWithLocale context:
+runWithLocale("en", () => {
+    setRequestLocale("es");
+    getRequestLocale(); // → "es"
+});
+// Outside the scope, the default "en" fallback is restored
+```
+
+Use `setRequestLocale` when you need the locale upgrade to be visible to the surrounding `runWithLocale` scope's catch block (e.g. `apiHandler` error handling). If you only need the locale override for code inside a new callback, use a nested `runWithLocale` instead.
+
 ### `parseAcceptLanguage(header)`
 
 ```ts

@@ -122,7 +122,9 @@ if (userLocale) {
 
 Opt-in helper. Reads the user's stored locale from `userPreferences` and **returns** it as a string (e.g. `"es"`), or `null` if no preference is found.
 
-**Without the `runWithLocale` wrap, the returned locale has no effect.** The helper itself has zero ALS side-effects — it only resolves and returns the value. The caller must wrap the subsequent route logic in `runWithLocale(userLocale, async () => { ... })` to apply the locale to the ALS context.
+The helper itself has zero ALS side-effects — it only resolves and returns the value.
+
+> **Note (superseded for app-level routes):** The code example above showing a manual `runWithLocale` wrap is the pre-wiring pattern. As of the `server-side-i18n-user-preferences-wiring` plan, `customApiHandler` in `apps/base-app` calls `refreshLocaleFromUserPreferences` automatically for every authenticated route (`ctx?.userTenantId && ctx?.tenantId` present) and applies the result via `setRequestLocale`. Per-route manual calls to `runWithLocale` are **no longer needed** for standard app routes. The manual pattern above is retained only for custom handlers that do not go through `customApiHandler`.
 
 `apiHandler` never calls this — auth logic is always in the route handler via `requireUserWithRole`.
 
@@ -134,7 +136,19 @@ Opt-in helper. Reads the user's stored locale from `userPreferences` and **retur
 2. Wraps the entire handler execution in `runWithLocale(locale, fn)`.
 3. In the catch block, reads the current ALS locale via `getRequestLocale()` and passes it to `sanitizeDbError(error, locale)`.
 
-Route handlers that need the user's stored locale preference call `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds. It returns the stored locale string (or `null`). The handler must then wrap all subsequent logic in `runWithLocale(userLocale, async () => { ... })` — only code running inside that callback reads the user's locale from ALS. `UserFacingError` throws inside that callback are translated in the user's stored locale.
+**User-preference locale override (`customApiHandler` — `apps/base-app`):**
+
+`customApiHandler` wraps `apiHandler` at the app boundary. For every authenticated request (`ctx?.userTenantId && ctx?.tenantId` present), it automatically calls `refreshLocaleFromUserPreferences` and — if a non-null locale is returned — calls `setRequestLocale(userLocale)` before the route handler executes. This upgrades the existing ALS store in place, so both the handler body and `apiHandler`'s catch block read the user's stored locale. Per-route manual calls are no longer required.
+
+**Why `setRequestLocale` instead of a nested `runWithLocale`:**
+
+A nested `runWithLocale(userLocale, () => handler(req))` creates a child ALS store. When the handler throws a `UserFacingError`, control unwinds out of the child scope before `apiHandler`'s catch reads `getRequestLocale()`. The catch then reads the outer store (Accept-Language locale) and translates the error in the wrong language.
+
+`setRequestLocale` mutates the **outer** store directly. The store object reference is the same one `apiHandler`'s catch block will read after the throw unwinds — so the catch sees the user's locale regardless of where the throw originated. This is the "throw-survival" property.
+
+`apiHandler` itself is **not modified** — the override is injected entirely at the app boundary (`customApiHandler.ts`) per CLAUDE.md invariant.
+
+Route handlers that do not go through `customApiHandler` and need the user's stored locale can still use the manual pattern: call `refreshLocaleFromUserPreferences` after `requireUserWithRole` succeeds, then either `setRequestLocale(userLocale)` (if throw-survival is needed) or `runWithLocale(userLocale, async () => { ... })` (if only the callback body needs the locale).
 
 `apiHandler` itself never calls `requireUserWithRole` and never performs any JWT decode (CLAUDE.md invariant: all auth goes through `requireUserWithRole` in the route handler).
 

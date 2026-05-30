@@ -31,3 +31,31 @@ export function runWithLocale<T>(locale: string, fn: () => T): T {
 export function getRequestLocale(): string {
     return localeAls.getStore()?.locale ?? "en";
 }
+
+/**
+ * Mutates the current ALS store's locale in place.
+ * When called inside a `runWithLocale` scope the mutation is immediately
+ * visible to `getRequestLocale()` — including in the catch block of the
+ * outer `runWithLocale` wrapper used by `apiHandler`. This is the
+ * "throw-survival" property: because the store object itself is mutated
+ * (not replaced), any code reading the store after the mutation — even
+ * error handlers that unwind out of a nested scope — sees the updated
+ * locale.
+ *
+ * Calling this function multiple times in the same request is safe —
+ * it is a straight assignment; the last call wins.
+ *
+ * ALS stores are per-request by construction (`runWithLocale` creates a
+ * new context per call chain). Mutating the store here cannot bleed into
+ * a concurrent request running in a separate async chain.
+ *
+ * If called outside any `runWithLocale` scope (no store exists), this
+ * is a no-op. No validation against SUPPORTED_LOCALES is performed —
+ * consistent with `runWithLocale` which also does not validate.
+ */
+export function setRequestLocale(locale: string): void {
+    const store = localeAls.getStore();
+    if (store) {
+        store.locale = locale;
+    }
+}
