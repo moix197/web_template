@@ -314,7 +314,7 @@ export function SelectionGridRelatedWrapper({
                             <TabsTrigger
                                 key={currency}
                                 value={currency}
-                                className="cursor-pointer px-5 py-2 text-sm font-semibold tracking-wide rounded-full border border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-sm transition-colors"
+                                className="cursor-pointer px-5 py-2 text-sm font-semibold tracking-wide rounded-full border border-transparent text-muted-foreground hover:bg-third-dark hover:text-accent-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-sm transition-colors"
                             >
                                 {currency}
                             </TabsTrigger>
