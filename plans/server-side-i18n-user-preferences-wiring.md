@@ -101,7 +101,7 @@ No automated tests — justified because: worktree state check is pure environme
 
 **Steps:**
 
-- [ ] **`packages/i18n/src/server/als.ts`** — add `setRequestLocale`:
+- [x] **`packages/i18n/src/server/als.ts`** — add `setRequestLocale`:
   ```ts
   /**
    * Mutates the current ALS store's locale in place.
@@ -132,19 +132,19 @@ No automated tests — justified because: worktree state check is pure environme
   }
   ```
 
-- [ ] **`packages/i18n/src/server/index.ts`** — add `setRequestLocale` to the existing export line:
+- [x] **`packages/i18n/src/server/index.ts`** — add `setRequestLocale` to the existing export line:
   ```ts
   export { runWithLocale, getRequestLocale, setRequestLocale } from "./als";
   ```
 
-- [ ] **`packages/i18n/src/__tests__/server/als.test.ts`** — add a new `describe` block (or extend the existing one) with these 5 cases:
+- [x] **`packages/i18n/src/__tests__/server/als.test.ts`** — add a new `describe` block (or extend the existing one) with these 5 cases:
   1. **mutates current scope** — `runWithLocale("en", () => { setRequestLocale("es"); expect(getRequestLocale()).toBe("es") })`
   2. **throw-survival property** — inside a `runWithLocale("en", ...)` callback: call `setRequestLocale("es")`, then `throw new Error("boom")` caught outside the callback; assert `getRequestLocale()` inside the catch returns `"es"`. This directly guards the defect being fixed.
   3. **no-op outside any scope** — `setRequestLocale("es"); expect(getRequestLocale()).toBe("en")` (default fallback, store is null)
   4. **nested scope creates its own store** — `runWithLocale("en", () => { runWithLocale("fr", () => { setRequestLocale("es") }); expect(getRequestLocale()).toBe("en") })`. Comment: mutation inside a nested `runWithLocale` only affects that child store; the outer store is unaffected because `localeAls.run()` creates a new store object.
   5. **concurrent-request isolation (ALS regression guard)** — run two `runWithLocale` chains concurrently (`Promise.all`): chain A sets locale `"es"`, chain B sets locale `"fr"`. Assert each chain reads back its own locale. This asserts the per-request isolation property that makes in-place mutation safe under concurrent load.
 
-- [ ] **`apps/base-app/src/lib/customApiHandler.ts`** — modify `withCtxArity` so the locale refresh runs before the user handler. The current body of the per-method lambda is:
+- [x] **`apps/base-app/src/lib/customApiHandler.ts`** — modify `withCtxArity` so the locale refresh runs before the user handler. The current body of the per-method lambda is:
   ```ts
   fn.length >= 2
       ? async (req: Request) => fn(req, tryGetRequestContext())
@@ -161,7 +161,7 @@ No automated tests — justified because: worktree state check is pure environme
   - `import { refreshLocaleFromUserPreferences } from "@moix197/next-server";`
   - `import { setRequestLocale } from "@moix197/i18n/server";`
 
-- [ ] **`apps/base-app/src/__tests__/customApiHandler.test.ts`** — create following the `vi.mock` pattern in `apps/base-app/src/__tests__/getData-fetchers.test.ts` (module-level `vi.mock` blocks, no shared mock-setup helper exists in this app). Required mocks and coverage:
+- [x] **`apps/base-app/src/__tests__/customApiHandler.test.ts`** — create following the `vi.mock` pattern in `apps/base-app/src/__tests__/getData-fetchers.test.ts` (module-level `vi.mock` blocks, no shared mock-setup helper exists in this app). Required mocks and coverage:
 
   **Module mocks (at the top of the file, before any `describe`):**
   - `vi.mock("@moix197/db/server", () => ({ getDataFromDb: vi.fn(), ... }))` — override per test case
@@ -179,9 +179,9 @@ No automated tests — justified because: worktree state check is pure environme
   - **Best-effort error swallow**: `refreshLocaleFromUserPreferences` throws. Assert `setRequestLocale` was NOT called and the `customApiHandler` call does not propagate the helper's throw (the route handler runs normally).
   - **No-ctx guard**: `tryGetRequestContext` returns `undefined`. Assert `refreshLocaleFromUserPreferences` was NOT called.
 
-- [ ] **`packages/i18n/README.md`** — insert a `### setRequestLocale(locale)` subsection directly after `### getRequestLocale()` (currently ends at line 272, before `### parseAcceptLanguage(header)` at line 274 — line numbers will shift after insert). Include: signature, one-line description, throw-survival note, idempotency note (safe to call multiple times; last call wins), and a code example showing `setRequestLocale("es")` inside a `runWithLocale("en", ...)` scope followed by `getRequestLocale()` returning `"es"`.
+- [x] **`packages/i18n/README.md`** — insert a `### setRequestLocale(locale)` subsection directly after `### getRequestLocale()` (currently ends at line 272, before `### parseAcceptLanguage(header)` at line 274 — line numbers will shift after insert). Include: signature, one-line description, throw-survival note, idempotency note (safe to call multiple times; last call wins), and a code example showing `setRequestLocale("es")` inside a `runWithLocale("en", ...)` scope followed by `getRequestLocale()` returning `"es"`.
 
-- [ ] **`packages/next-server/README.md`** — extend the "Locale threading (apiHandler)" section (currently lines 129–139; `### Locale threading (apiHandler)` opens at line 129, section ends at line 139 before `### resolveErrorStatus(error)`):
+- [x] **`packages/next-server/README.md`** — extend the "Locale threading (apiHandler)" section (currently lines 129–139; `### Locale threading (apiHandler)` opens at line 129, section ends at line 139 before `### resolveErrorStatus(error)`):
   - Note that `customApiHandler` at `apps/base-app` now calls `refreshLocaleFromUserPreferences` automatically for every authed route (routes where `ctx?.userTenantId && ctx?.tenantId` are present). Per-route manual calls are no longer needed.
   - Explain the throw-survival property of `setRequestLocale` vs nested `runWithLocale`: a nested wrap creates a child store; mutations to it are invisible to the outer catch block. `setRequestLocale` mutates the outer store directly, so the catch block in `apiHandler` reads the user locale even when a `UserFacingError` unwinds through the nested scope.
   - Clarify that `apiHandler` itself remains unchanged; the override happens entirely at the app boundary (`customApiHandler.ts`) per CLAUDE.md invariant.
@@ -196,23 +196,23 @@ No automated tests — justified because: worktree state check is pure environme
 
 **Verification:**
 
-- [ ] `npm test --workspace @moix197/i18n` (package name confirmed: `@moix197/i18n`) passes — run from `C:/proyectos/web_template--feature--server-side-i18n`
-- [ ] `npm test --workspace web_template` (base-app package name confirmed: `web_template`) passes the new `customApiHandler.test.ts` — run from `C:/proyectos/web_template--feature--server-side-i18n`
-- [ ] TypeScript compiles without errors: run `npx tsc --noEmit` in `packages/i18n` and `apps/base-app` (or repo-root `npm run typecheck` if the script exists)
-- [ ] `setRequestLocale` is not exported from any client-facing subpath of `@moix197/i18n` (confirm it is only in `src/server/index.ts`, not `src/index.ts`)
+- [x] `npm test --workspace @moix197/i18n` (package name confirmed: `@moix197/i18n`) passes — run from `C:/proyectos/web_template--feature--server-side-i18n`
+- [x] `npm test --workspace web_template` (base-app package name confirmed: `web_template`) passes the new `customApiHandler.test.ts` — run from `C:/proyectos/web_template--feature--server-side-i18n`
+- [x] TypeScript compiles without errors: run `npx tsc --noEmit` in `packages/i18n` and `apps/base-app` (or repo-root `npm run typecheck` if the script exists)
+- [x] `setRequestLocale` is not exported from any client-facing subpath of `@moix197/i18n` (confirm it is only in `src/server/index.ts`, not `src/index.ts`)
 - [ ] Manual smoke noted but covered by Phase 2
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
+- [x] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (see Documentation section)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (see Documentation section)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): wire user-preference locale into customApiHandler via setRequestLocale`
+- [x] Changes committed: `feat(i18n): wire user-preference locale into customApiHandler via setRequestLocale`
 - [ ] Phase marked complete
 
 ---
