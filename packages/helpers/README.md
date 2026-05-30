@@ -4,6 +4,60 @@ Shared, mostly-pure utility helpers for the config-driven platform. This package
 
 ## API / Available Methods & Components
 
+### `resolveFieldDisplayValue.ts` — `resolveFieldDisplayValue`
+
+Pure, **frontend-safe** resolver that turns a raw stored field value into its human-readable label using the field's config-defined `options`. Imports nothing from the backend (no mongoose, `@moix197/db`, `@moix197/mailer`, or `@moix197/server-helpers`), so it is safe to call from client components such as table renderers.
+
+#### Signature
+
+```ts
+export function resolveFieldDisplayValue(
+  fieldPath: string,
+  rawValue: any,
+  config: any,
+  category: string
+): any;
+```
+
+#### Polymorphic-`options` contract
+
+A config form field's `options` is **polymorphic** at runtime:
+
+- usually an **array** of `{ value, name }` options, where `name` is either a plain string or an i18n map (e.g. `{ en, es }`);
+- but sometimes a **string category-reference** (e.g. `options: "roles"`) telling the form to populate the select dynamically from another category.
+
+#### Array-only guarantee
+
+The resolver only attempts a label lookup when `Array.isArray(field.options)` is true. For any non-array `options` — string-ref, `null`, or `undefined` — it returns the raw value untouched and **never throws**. This is what makes it safe to render columns whose field uses a string-ref `options`.
+
+#### Behavior
+
+| Condition | Returns |
+|---|---|
+| `rawValue == null`, or missing `config`/`category` | `rawValue` |
+| Field or its form-fields not found in config | `rawValue` |
+| `options` not an array (string-ref / null / undefined) | `rawValue` |
+| Array `options`, no matching `value` (strict `===`) | `rawValue` |
+| Match found, `name` is a string | `name` |
+| Match found, `name` is an i18n object | `name.en ?? Object.values(name)[0] ?? rawValue` |
+| Match found, `name` missing / empty `{}` | `rawValue` |
+
+Matching is **strict `===` with no coercion**: `rawValue: 1` (number) does not match `value: "1"` (string). Falls back to `forms.update.values` when `forms.create` is absent.
+
+#### Example
+
+```ts
+import { resolveFieldDisplayValue } from "@moix197/helpers";
+
+// Array options → label
+resolveFieldDisplayValue("status", "active", config, "members"); // "Active"
+
+// String-ref options (e.g. options: "roles") → raw value, no throw
+resolveFieldDisplayValue("role", "admin", config, "invites"); // "admin"
+```
+
+---
+
 ### `pwa/isPwaStandaloneMode.ts` — PWA Standalone Mode Detection
 
 Pure utility that detects whether the app is running as an installed PWA in standalone mode (added to home screen on iOS or Android). Safe for SSR — returns `false` on the server.
