@@ -60,21 +60,21 @@ The worktree `C:/proyectos/web_template--feature--payment-connector-layer` alrea
 
 **Steps:**
 
-- [ ] In the worktree, read `packages/helpers/src/priceCalculations.ts` to confirm currency symbols and naming conventions before writing new helpers alongside it
-- [ ] Read the plan config (likely `apps/base-app/src/data/config/plans.ts` or check via `mcp__timioo__get_config`) to confirm the exact price field name (`price` vs `amount`) used in plan documents
-- [ ] Implement `groupPlansByCurrency(plans: PlanRecord[], priceField: string): Record<string, PlanRecord[]>` in `packages/helpers/src/planCurrencyHelpers.ts`:
+- [x] In the worktree, read `packages/helpers/src/priceCalculations.ts` to confirm currency symbols and naming conventions before writing new helpers alongside it
+- [x] Read the plan config (likely `apps/base-app/src/data/config/plans.ts` or check via `mcp__timioo__get_config`) to confirm the exact price field name (`price` vs `amount`) used in plan documents
+- [x] Implement `groupPlansByCurrency(plans: PlanRecord[], priceField: string): Record<string, PlanRecord[]>` in `packages/helpers/src/planCurrencyHelpers.ts`:
   - Normalizes each plan's currency to uppercase before grouping (guards against lowercase drift, e.g. `"usd"` → `"USD"`)
   - Derives unique currencies from normalized `plans.map(p => p.currency?.toUpperCase()).filter(Boolean)`
   - A plan is **free** when `p[priceField] === 0` (exact equality; the price field name must be confirmed from the plan config before coding — likely `price`, not `amount`)
   - For each currency tab, includes: plans whose normalized currency matches AND all free plans (regardless of their own currency field)
   - Plans with a `null`, `undefined`, or missing currency field are skipped when building the key list; if they are also free they still appear in every group
   - Returns a `Record<string, PlanRecord[]>` keyed by uppercase currency string; returns `{}` for empty input
-- [ ] Implement `resolveDefaultPlanCurrency(currencies: string[]): string` in the same file:
+- [x] Implement `resolveDefaultPlanCurrency(currencies: string[]): string` in the same file:
   - Returns `"USD"` if `currencies.includes("USD")`
   - Otherwise returns `currencies[0]` (first present)
   - Returns `""` for empty array (no switcher case)
-- [ ] Export both helpers from `packages/helpers/src/index.ts`
-- [ ] Write `packages/helpers/src/__tests__/planCurrencyHelpers.test.ts` covering:
+- [x] Export both helpers from `packages/helpers/src/index.ts`
+- [x] Write `packages/helpers/src/__tests__/planCurrencyHelpers.test.ts` covering:
   - `groupPlansByCurrency` — free plan (price === 0) appears in every currency group, including groups whose currency differs from the free plan's own `currency` field
   - `groupPlansByCurrency` — non-free plan only appears in its own currency group
   - `groupPlansByCurrency` — single currency returns one key
@@ -89,8 +89,8 @@ The worktree `C:/proyectos/web_template--feature--payment-connector-layer` alrea
   - `resolveDefaultPlanCurrency` — USD absent → returns first element (deterministic)
   - `resolveDefaultPlanCurrency` — empty array → returns `""`
   - All fixtures include `tenantId`; use `makePlan(overrides?)` factory for all test records
-- [ ] Run `npm test --workspace=packages/helpers` (or equivalent) to confirm all new tests pass
-- [ ] In `SelectionGridRelatedWrapper.tsx`:
+- [x] Run `npm test --workspace=packages/helpers` (or equivalent) to confirm all new tests pass
+- [x] In `SelectionGridRelatedWrapper.tsx`:
   - Import `groupPlansByCurrency`, `resolveDefaultPlanCurrency` from `@moix197/helpers`
   - Import `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` from `packages/base-ui` tabs primitive (confirm exact export names from `packages/base-ui/src/components/ui/tabs.tsx`)
   - Add `useState` for `activeCurrency` — initialize via `resolveDefaultPlanCurrency` on first render (derived from fetched `options`)
@@ -100,9 +100,9 @@ The worktree `C:/proyectos/web_template--feature--payment-connector-layer` alrea
   - **Backward compatibility:** when the gate is false (no `currencyField` set, or only one currency present), fall through to the existing `<SelectionGrid options={options} ... />` render path unchanged — all other `SelectionGridRelatedWrapper` consumers are unaffected because they do not set `displayConfig.currencyField`
   - Render `<Tabs value={activeCurrency} onValueChange={setActiveCurrency}>` with one `TabsTrigger` per currency and one `TabsContent` per currency containing `<SelectionGrid options={currencyGroups[currency]} ... />`
   - When switcher is NOT shown (single currency or `currencyField` absent), render the existing `<SelectionGrid options={options} ... />` unchanged — full backward compatibility
-- [ ] Verify no `SolidButton` invariant is violated (Tabs component, not buttons)
-- [ ] Update `packages/helpers/README.md` — add `groupPlansByCurrency` and `resolveDefaultPlanCurrency` to the API / Available Methods section with signatures and brief descriptions
-- [ ] Update `packages/base-ui/README.md` — add a note under `SelectionGridRelatedWrapper` that a currency tab bar is rendered when `displayConfig.currencyField` is present and ≥ 2 currencies exist in the fetched options
+- [x] Verify no `SolidButton` invariant is violated (Tabs component, not buttons)
+- [x] Update `packages/helpers/README.md` — add `groupPlansByCurrency` and `resolveDefaultPlanCurrency` to the API / Available Methods section with signatures and brief descriptions
+- [x] Update `packages/base-ui/README.md` — add a note under `SelectionGridRelatedWrapper` that a currency tab bar is rendered when `displayConfig.currencyField` is present and ≥ 2 currencies exist in the fetched options
 
 **Tests:**
 
@@ -112,23 +112,23 @@ The worktree `C:/proyectos/web_template--feature--payment-connector-layer` alrea
 
 **Verification:**
 
-- [ ] Automated tests pass: `npm test --workspace=packages/helpers -- --reporter=verbose planCurrencyHelpers`
-- [ ] No config top-level key added → `categoryConfigMetaSchema.ts` NOT touched, mcp-server tests not required
-- [ ] `displayConfig.currencyField` already set in `apps/base-app/src/data/config/tenants.ts` — confirm no config edit was made
+- [x] Automated tests pass: `npm test --workspace=packages/helpers -- --reporter=verbose planCurrencyHelpers`
+- [x] No config top-level key added → `categoryConfigMetaSchema.ts` NOT touched, mcp-server tests not required
+- [x] `displayConfig.currencyField` already set in `apps/base-app/src/data/config/tenants.ts` — confirm no config edit was made
 - [ ] Manual smoke: Subscriptions screen shows currency tabs when ≥ 2 currencies present; free plan visible in every tab; no tab bar when single currency
-- [ ] Backward compatibility: any other `SelectionGrid` use without `displayConfig.currencyField` renders exactly as before
+- [x] Backward compatibility: any other `SelectionGrid` use without `displayConfig.currencyField` renders exactly as before
 
 **Phase review:**
 
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (README.md for helpers and base-ui)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (README.md for helpers and base-ui)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(subscriptions): client-side currency switcher for plans grid`
+- [x] Changes committed: `feat(subscriptions): client-side currency switcher for plans grid`
 - [ ] Phase marked complete
 
 ---
