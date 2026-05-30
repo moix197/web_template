@@ -214,7 +214,8 @@ No automated tests — justified because: this phase is a visual audit of render
 
 **Follow-up log** (surfaces too large for this phase — log here, fix in a dedicated plan):
 
-_None identified yet — populate during walkthrough._
+- **Config `itemsTable` columns missing `label: { en, es }`** (slug: `config-itemstable-column-i18n`). The category list-table header renders each column's `label` if present, else falls back to the plain-string `key` (`packages/base-dashboard/.../ArrayList.tsx:121` `v.label || v.key || v.value`). Most configs (e.g. `tasks.ts`) define `itemsTable.values[].label` as `{ en, es }` and translate correctly. But `plans.ts` and `incomingEmails.ts` (and likely a few others) omit `label` on their `itemsTable.values` columns, so their headers fall back to the English `key` and never translate — even though their **form-field** labels ARE `{ en, es }`. The config-translation mechanism (`resolveConfigLocales` in `DashboardContext`, reactive on `locale`) already works; this is purely a per-config data gap. Fix = add `label: { en, es }` to the `itemsTable.values` columns of every config that lacks it. NOT a shared-component bug; does NOT affect all categories. Deferred per this phase's scope boundary (config-data i18n is a separate effort).
+- **Pre-auth browser-locale** (slug: `preauth-browser-locale`) — see plan note / memory `project-preauth-browser-locale-followup`. `/login` and `/auth/verify` always render English (no `LocaleProvider` mounted); user wants them to follow the browser language. Separate plan, after this one merges.
 
 **Phase review:**
 
