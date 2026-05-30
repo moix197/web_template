@@ -63,14 +63,14 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 
 **Steps:**
 
-- [ ] Create `packages/i18n/src/resolveLocaleFromPreference.ts` with the pure resolver function
-- [ ] Create `packages/i18n/src/__tests__/resolveLocaleFromPreference.test.ts` with Vitest tests covering all branches
-- [ ] Export `resolveLocaleFromPreference` from `packages/i18n/src/index.ts`
-- [ ] Modify `LocaleProvider.tsx`: remove `detectLocale` and `saveLocaleToStorage` imports; change `useState` initializer from `toLocale(detectLocale(userId))` to `"en"` directly; remove `saveLocaleToStorage(userId, l)` call from `setLocale`; keep `userId` prop in the interface and function signature (call-site removal deferred to Phase 2 to keep this commit atomic)
-- [ ] Create `apps/base-app/src/components/DashboardLocaleBridge.tsx`: `"use client"`, import `useUserPreferences` from `@moix197/base-dashboard`, import `useLocale` and `resolveLocaleFromPreference` from `@moix197/i18n`; destructure `const { preferences } = useUserPreferences()` and `const { locale, setLocale } = useLocale()`; compute `const resolved = resolveLocaleFromPreference(preferences?.locale)` outside the effect; use `useEffect` with dependency array `[resolved, locale, setLocale]` — NOT `preferences.locale` directly, so the effect runs on the normalized value and avoids comparing raw input each render; inside the effect body: `if (resolved !== locale) { setLocale(resolved); }` (guard prevents infinite setState cycle when resolved already matches current locale); return `null`
-- [ ] In `apps/base-app/src/app/dashboard/layout.tsx`, inside `DashboardLayoutAuthProvider`, add `<DashboardLocaleBridge />` as the first child inside `<DashboardContext>` (before `<DashboardLayoutContent>`)
-- [ ] Run `npm run build --workspace web_template` (or `npm run typecheck`) to confirm no TS errors
-- [ ] Update `packages/i18n/README.md` — document `resolveLocaleFromPreference` in the API section
+- [x] Create `packages/i18n/src/resolveLocaleFromPreference.ts` with the pure resolver function
+- [x] Create `packages/i18n/src/__tests__/resolveLocaleFromPreference.test.ts` with Vitest tests covering all branches
+- [x] Export `resolveLocaleFromPreference` from `packages/i18n/src/index.ts`
+- [x] Modify `LocaleProvider.tsx`: remove `detectLocale` and `saveLocaleToStorage` imports; change `useState` initializer from `toLocale(detectLocale(userId))` to `"en"` directly; remove `saveLocaleToStorage(userId, l)` call from `setLocale`; keep `userId` prop in the interface and function signature (call-site removal deferred to Phase 2 to keep this commit atomic)
+- [x] Create `apps/base-app/src/components/DashboardLocaleBridge.tsx`: `"use client"`, import `useUserPreferences` from `@moix197/base-dashboard`, import `useLocale` and `resolveLocaleFromPreference` from `@moix197/i18n`; destructure `const { preferences } = useUserPreferences()` and `const { locale, setLocale } = useLocale()`; compute `const resolved = resolveLocaleFromPreference(preferences?.locale)` outside the effect; use `useEffect` with dependency array `[resolved, locale, setLocale]` — NOT `preferences.locale` directly, so the effect runs on the normalized value and avoids comparing raw input each render; inside the effect body: `if (resolved !== locale) { setLocale(resolved); }` (guard prevents infinite setState cycle when resolved already matches current locale); return `null`
+- [x] In `apps/base-app/src/app/dashboard/layout.tsx`, inside `DashboardLayoutAuthProvider`, add `<DashboardLocaleBridge />` as the first child inside `<DashboardContext>` (before `<DashboardLayoutContent>`)
+- [x] Run `npm run build --workspace web_template` (or `npm run typecheck`) to confirm no TS errors
+- [x] Update `packages/i18n/README.md` — document `resolveLocaleFromPreference` in the API section
 
 **Tests:**
 
@@ -80,9 +80,9 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 
 **Verification:**
 
-- [ ] Automated tests pass: `npm test --workspace @moix197/i18n`
-- [ ] No config top-level key added/removed — `categoryConfigMetaSchema.ts` update N/A; `validate_config` N/A (no config files touched)
-- [ ] No TypeScript errors: `npm run typecheck` (or equivalent build check)
+- [x] Automated tests pass: `npm test --workspace @moix197/i18n`
+- [x] No config top-level key added/removed — `categoryConfigMetaSchema.ts` update N/A; `validate_config` N/A (no config files touched)
+- [x] No TypeScript errors: `npm run typecheck` (or equivalent build check)
 - [ ] Manually set `preferences.locale = "es"` in DB for a test user, open dashboard, verify sidebar nav labels are in Spanish
 - [ ] Verify `preferences.locale = ""` (default) shows English
 - [ ] Visit `/login` and `/auth/verify` — no crash, renders in English (pre-auth pages use `LocaleContext` default `"en"`; no `LocaleProvider` mounted for them — confirmed by `context.ts` default value)
@@ -92,12 +92,12 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/i18n/README.md`)
+- [x] Code-reviewer agent has verified this phase (verdict: green, commit d9bcd62)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (only non-blocking nits raised — no changes required)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/i18n/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): wire dashboard locale from userPreferences via bridge component`
+- [x] Changes committed: `feat(i18n): wire dashboard locale from userPreferences via bridge component`
 - [ ] Phase marked complete
 
 ---
