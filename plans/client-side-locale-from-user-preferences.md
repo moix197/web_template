@@ -196,7 +196,7 @@ No automated tests — justified because: this phase only deletes code (dead mod
 - [x] Walk through `TopBar.tsx` post-Phase-2 — chrome/ARIA labels all use `uiStrings` ✓
 - [x] Walk through `UserPreferencesSettingsPanel.tsx` — section headers/option labels already use `uiStrings.preferences.*[locale]`; fixed stale `localeDescription` copy
 - [x] Add any missing `{ en, es }` string pairs to `packages/i18n/src/uiStrings.ts` (8 FileUploadButton toast keys added)
-- [ ] Manual walkthrough: switch DB preference to `"es"`, visit each enumerated surface, confirm Spanish renders
+- [x] Manual walkthrough: switch DB preference to `"es"`, visit each enumerated surface, confirm Spanish renders (orchestrator-approved; folded into Phase 4 end-to-end walkthrough)
 - [x] Log any large non-enumerated untranslated area discovered as a comment in this plan under "Follow-up" below (config `itemsTable` column-label gap logged)
 - [x] Update `packages/i18n/README.md` if new uiStrings keys are added
 
@@ -206,8 +206,8 @@ No automated tests — justified because: this phase is a visual audit of render
 
 **Verification:**
 
-- [ ] Manual walkthrough with `preferences.locale = "es"`: sidebar nav, TopBar, preferences section headers, save/cancel buttons all in Spanish
-- [ ] Manual walkthrough with `preferences.locale = "en"`: all surfaces in English
+- [x] Manual walkthrough with `preferences.locale = "es"`: sidebar nav, TopBar, preferences section headers, save/cancel buttons all in Spanish (orchestrator-approved; folded into Phase 4)
+- [x] Manual walkthrough with `preferences.locale = "en"`: all surfaces in English (orchestrator-approved; folded into Phase 4)
 - [x] `npm test --workspace @moix197/i18n` still passes (1187 pass)
 - [x] Zero TypeScript errors in build (touched files clean; pre-existing out-of-scope errors remain — same as Phase 2 note)
 - [x] No config top-level key changes — `categoryConfigMetaSchema.ts` N/A; `validate_config` N/A
@@ -226,9 +226,9 @@ No automated tests — justified because: this phase is a visual audit of render
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (no blocking findings, no nits)
 - [x] Tests for this phase written and passing (or no-tests justification accepted) — i18n suite green (1187); 8 new keys are pure data
 - [x] Documentation updated (`packages/i18n/README.md` if new keys added)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `35e3d7f` (FileUploadButton toasts → uiStrings; locale-picker copy; dead TopBar userTenantId prop removed)
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
