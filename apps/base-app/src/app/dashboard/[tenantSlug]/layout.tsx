@@ -44,7 +44,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
     const [notifications, setNotifications] = useState<any>(null);
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-    const { locale, setLocale } = useLocale();
+    const { locale } = useLocale();
 
     // Store router in ref for maximum stability
     // useRouter() may return new references, but we want a stable callback
@@ -145,8 +145,6 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                         }
                     }}
                     onLogout={() => authSignOut()}
-                    locale={locale}
-                    onLocaleChange={setLocale}
                 />
 
                 {/* Frozen Workspace Alert */}

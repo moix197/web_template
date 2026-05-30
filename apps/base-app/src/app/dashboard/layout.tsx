@@ -384,9 +384,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 }
 
 function DashboardLocaleWrapper({ children }: { children: React.ReactNode }) {
-  const { session } = useContext(UserSessionDataContext);
-  const userId = session?.user?.id ?? "";
-  return <LocaleProvider userId={userId}>{children}</LocaleProvider>;
+  return <LocaleProvider>{children}</LocaleProvider>;
 }
 
 function DashboardLayoutAuthProvider({

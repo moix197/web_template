@@ -1,7 +1,6 @@
 "use client";
 
 import type { UserPreferences } from "@moix197/helpers";
-import { detectBrowserLocale } from "@moix197/helpers";
 import { SolidButton, SectionBorder } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
@@ -43,7 +42,7 @@ export function UserPreferencesSettingsPanel({
     const activeTheme: ThemeOption =
         (preferences.theme as ThemeOption) ?? "system";
 
-    const detected = preferences.locale || detectBrowserLocale();
+    const detected = preferences.locale || "en";
     const activeLocale: LocaleOption =
         LOCALE_OPTIONS.some((o) => o.value === detected)
             ? (detected as LocaleOption)
