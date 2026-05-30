@@ -4,7 +4,7 @@
  */
 interface ResolverOption {
     value: unknown;
-    name?: string | Record<string, unknown> | unknown;
+    name?: string | Record<string, unknown>;
 }
 
 /**
@@ -17,7 +17,7 @@ interface ResolverOption {
  */
 interface ResolverField {
     name: string;
-    options?: ResolverOption[] | string | null | unknown;
+    options?: ResolverOption[] | string | null;
 }
 
 /**
