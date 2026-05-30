@@ -103,9 +103,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 - [x] Any reviewer-driven changes reflected back into this plan file (none required; one cosmetic nit on `ResolverOption.name` union, non-blocking)
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/helpers/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(helpers): add frontend-safe resolveFieldDisplayValue for polymorphic field.options`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
