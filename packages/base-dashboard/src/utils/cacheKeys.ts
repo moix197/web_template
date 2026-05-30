@@ -12,6 +12,10 @@ export function buildCacheKey(
     filters: Record<string, unknown> | null | undefined,
     variant?: string,
 ): CacheKey {
+    // System categories (`system.<cat>`) are global, not tenant-scoped, so
+    // their STATUS key stays unscoped — this unifies the key form between the
+    // writer (`useBulkFetch`) and the reader (`useCategoryStatus`).
+    if (category.startsWith("system.")) return category;
     const tenantPart = tenantId || "none";
     const filterPart = serializeFilters(filters);
     return variant
