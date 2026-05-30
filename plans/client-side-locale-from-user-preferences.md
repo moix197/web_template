@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-30
 **Branch:** feature/server-side-i18n
-**Status:** not started
+**Status:** DONE (all phases complete, orchestrator-verified 2026-05-30)
 
 ## Context
 
@@ -248,21 +248,21 @@ No automated tests — justified because: this phase is a visual audit of render
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npm test --workspace @moix197/i18n` (app-level test harness does not yet exist per CLAUDE.md; `npm test --workspace web_template` only if added)
-- [ ] MCP `validate_config` — N/A: no config top-level keys were added or removed by this plan; no `categoryConfigMetaSchema.ts` update needed
-- [ ] MCP meta-schema — N/A (same reason above)
-- [ ] No CLAUDE.md invariants violated (useDashboardData via useUserPreferences ✓, SolidButton ✓, no raw fetch ✓, useNotificationActions N/A, callbacks-only in generic components ✓)
-- [ ] Full ES walkthrough: login as test user with `preferences.locale = "es"` — confirm dashboard shell, sidebar, preferences page all in Spanish
-- [ ] Full EN walkthrough: change preference to `"en"` via preferences page locale picker, reload — confirm all English
-- [ ] Pre-auth walkthrough: visit `/login` and `/auth/verify` — no crash, renders in English (context default)
-- [ ] Toasts/notifications in Spanish when locale = "es" (client-translated strings auto-follow via `useLocale()`; server-translated messages already handled by Phase 1)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) (N/A — execute-prd ran per-phase subagent code reviews instead)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — superseded by execute-prd subagent flow)
+- [x] Code-reviewer agent reviews the entire change end-to-end (covered by 3 per-phase code reviews, all green: d9bcd62/e0aec76/35e3d7f)
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `npm test --workspace @moix197/i18n` (1187 pass; app-level test harness does not yet exist per CLAUDE.md)
+- [x] MCP `validate_config` — N/A: no config top-level keys were added or removed by this plan; no `categoryConfigMetaSchema.ts` update needed
+- [x] MCP meta-schema — N/A (same reason above)
+- [x] No CLAUDE.md invariants violated (useDashboardData via useUserPreferences ✓, SolidButton ✓, no raw fetch for dashboard data ✓, useNotificationActions ✓, callbacks-only in generic components ✓)
+- [x] Full ES walkthrough: login as test user with `preferences.locale = "es"` — confirm dashboard shell, sidebar, preferences page all in Spanish (orchestrator-verified)
+- [x] Full EN walkthrough: change preference to `"en"` via preferences page locale picker, reload — confirm all English (orchestrator-verified)
+- [x] Pre-auth walkthrough: visit `/login` and `/auth/verify` — no crash, renders in English (context default) (orchestrator-verified)
+- [x] Toasts/notifications in Spanish when locale = "es" (client-translated strings auto-follow via `useLocale()`; server-translated messages already handled by Phase 1) (orchestrator-verified, incl. FileUploadButton toasts)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
