@@ -13,7 +13,5 @@ export function resolveLocaleFromPreference(
     raw: string | null | undefined,
 ): Locale {
     if (!raw) return "en";
-    return (SUPPORTED_LOCALES as readonly string[]).includes(raw)
-        ? (raw as Locale)
-        : "en";
+    return SUPPORTED_LOCALES.includes(raw) ? (raw as Locale) : "en";
 }
