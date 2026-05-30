@@ -44,19 +44,22 @@ const emailIntegrations = {
   },
   itemsTable: {
     values: [
-      { key: "email", value: "email" },
+      { key: "email", label: { en: "Email", es: "Correo" }, value: "email" },
       {
         key: "provider",
+        label: { en: "Provider", es: "Proveedor" },
         value: "provider",
         className: "sm:justify-center",
       },
       {
         key: "status",
+        label: { en: "Status", es: "Estado" },
         value: "status",
         className: "sm:justify-center",
       },
       {
         key: "Actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
       },

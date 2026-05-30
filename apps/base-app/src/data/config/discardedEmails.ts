@@ -14,21 +14,24 @@ const discardedEmails = {
   defaultFilters: { mailboxFolder: "discarded" },
   itemsTable: {
     values: [
-      { key: "from", value: "from.email" },
-      { key: "subject", value: "subject" },
-      { key: "account", value: "integrationEmail" },
+      { key: "from", label: { en: "From", es: "Remitente" }, value: "from.email" },
+      { key: "subject", label: { en: "Subject", es: "Asunto" }, value: "subject" },
+      { key: "account", label: { en: "Account", es: "Cuenta" }, value: "integrationEmail" },
       {
         key: "aiDraftStatus",
+        label: { en: "AI Draft Status", es: "Estado del Borrador IA" },
         value: "aiDraftStatus",
         className: "sm:justify-center",
       },
       {
         key: "receivedAt",
+        label: { en: "Received At", es: "Fecha de Recepción" },
         value: "receivedAt",
         className: "sm:justify-center",
       },
       {
         key: "actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
         className: "sm:justify-center",

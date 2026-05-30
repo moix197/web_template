@@ -23,20 +23,23 @@ const expenses = {
   },
   itemsTable: {
     values: [
-      { key: "title", value: "title", className: "!col-span-4" },
+      { key: "title", label: { en: "Title", es: "Título" }, value: "title", className: "!col-span-4" },
       {
         key: "amount",
+        label: { en: "Amount", es: "Monto" },
         value: "amount",
         className: "!col-span-1 justify-center",
       },
       {
         key: "quantity",
+        label: { en: "Quantity", es: "Cantidad" },
         value: "quantity",
         className: "!col-span-1 justify-center",
       },
-      { key: "status", value: "status", type: "badge" },
+      { key: "status", label: { en: "Status", es: "Estado" }, value: "status", type: "badge" },
       {
         key: "Actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
         className: "!col-span-2 sm:justify-center",
