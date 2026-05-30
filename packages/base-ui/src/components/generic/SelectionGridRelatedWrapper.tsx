@@ -299,6 +299,40 @@ export function SelectionGridRelatedWrapper({
         Boolean(componentProps.displayConfig?.currencyField) &&
         currencyKeys.length >= 2;
 
+    // Polished currency switcher — shared between both render branches so the
+    // PayPal and non-PayPal paths are visually identical. Factored out here to
+    // keep both return statements below the 30-line guideline.
+    function CurrencyTabs() {
+        return (
+            <Tabs value={activeCurrency} onValueChange={setActiveCurrency}>
+                <div className="flex flex-col items-center gap-1 mb-6">
+                    <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                        Currency
+                    </span>
+                    <TabsList className="h-auto p-1 gap-0.5">
+                        {currencyKeys.map((currency) => (
+                            <TabsTrigger
+                                key={currency}
+                                value={currency}
+                                className="px-5 py-2 text-sm font-semibold tracking-wide"
+                            >
+                                {currency}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </div>
+                {currencyKeys.map((currency) => (
+                    <TabsContent key={currency} value={currency}>
+                        <SelectionGrid
+                            items={currencyGroups[currency] ?? []}
+                            {...sharedGridProps}
+                        />
+                    </TabsContent>
+                ))}
+            </Tabs>
+        );
+    }
+
     if (paypalClientId) {
         return (
             <SectionBorder className="w-full">
@@ -312,31 +346,7 @@ export function SelectionGridRelatedWrapper({
                     }}
                 >
                     {showCurrencyTabs ? (
-                        <Tabs
-                            value={activeCurrency}
-                            onValueChange={setActiveCurrency}
-                        >
-                            <TabsList>
-                                {currencyKeys.map((currency) => (
-                                    <TabsTrigger
-                                        key={currency}
-                                        value={currency}
-                                    >
-                                        {currency}
-                                    </TabsTrigger>
-                                ))}
-                            </TabsList>
-                            {currencyKeys.map((currency) => (
-                                <TabsContent key={currency} value={currency}>
-                                    <SelectionGrid
-                                        items={
-                                            currencyGroups[currency] ?? []
-                                        }
-                                        {...sharedGridProps}
-                                    />
-                                </TabsContent>
-                            ))}
-                        </Tabs>
+                        <CurrencyTabs />
                     ) : (
                         <SelectionGrid
                             items={options ?? []}
@@ -351,26 +361,7 @@ export function SelectionGridRelatedWrapper({
     return (
         <SectionBorder className="w-full">
             {showCurrencyTabs ? (
-                <Tabs
-                    value={activeCurrency}
-                    onValueChange={setActiveCurrency}
-                >
-                    <TabsList>
-                        {currencyKeys.map((currency) => (
-                            <TabsTrigger key={currency} value={currency}>
-                                {currency}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                    {currencyKeys.map((currency) => (
-                        <TabsContent key={currency} value={currency}>
-                            <SelectionGrid
-                                items={currencyGroups[currency] ?? []}
-                                {...sharedGridProps}
-                            />
-                        </TabsContent>
-                    ))}
-                </Tabs>
+                <CurrencyTabs />
             ) : (
                 <SelectionGrid items={options ?? []} {...sharedGridProps} />
             )}
