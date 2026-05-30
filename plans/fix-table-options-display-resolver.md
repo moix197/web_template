@@ -153,9 +153,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 - [x] Any reviewer-driven changes reflected back into this plan file (fixed package.json indentation nit on `@moix197/i18n` line)
 - [x] Tests for this phase written and passing — or no-tests justification accepted
 - [x] Documentation updated (no package-behavior doc change beyond Phase 1's README entry)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(base-ui): use shared resolveFieldDisplayValue in table components`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: `refactor(base-ui): use shared resolveFieldDisplayValue in table components`
+- [x] Phase marked complete
 
 ---
 
