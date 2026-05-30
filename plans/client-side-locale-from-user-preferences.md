@@ -125,16 +125,16 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 
 **Steps:**
 
-- [ ] Delete `packages/i18n/src/storage.ts`
-- [ ] Delete `packages/i18n/src/__tests__/storage.test.ts`
-- [ ] Remove the three storage re-exports from `packages/i18n/src/index.ts`
-- [ ] Remove `userId` prop from `LocaleProvider.tsx` (interface + function signature)
-- [ ] Update `DashboardLocaleWrapper` in `apps/base-app/src/app/dashboard/layout.tsx` to call `<LocaleProvider>` without `userId`
-- [ ] Remove `locale`, `onLocaleChange`, `availableLocales` from `TopBarProps` in `packages/base-ui/src/components/nav/TopBar.tsx` and remove the language-toggle JSX block
-- [ ] In `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`: remove `setLocale` from `useLocale()` destructure, remove `locale={locale}` and `onLocaleChange={setLocale}` from `<TopBar>` call; retain `const { locale } = useLocale()` for the `uiStrings` usage below (workspace frozen banner, etc.)
-- [ ] In `UserPreferencesSettingsPanel.tsx`: remove `detectBrowserLocale` import; change browser-fallback to `"en"`
-- [ ] Run `npm run build --workspace web_template` to confirm zero TS errors
-- [ ] Update `packages/i18n/README.md` and `packages/base-ui/README.md` to reflect removed props/exports
+- [x] Delete `packages/i18n/src/storage.ts`
+- [x] Delete `packages/i18n/src/__tests__/storage.test.ts`
+- [x] Remove the three storage re-exports from `packages/i18n/src/index.ts`
+- [x] Remove `userId` prop from `LocaleProvider.tsx` (interface + function signature)
+- [x] Update `DashboardLocaleWrapper` in `apps/base-app/src/app/dashboard/layout.tsx` to call `<LocaleProvider>` without `userId`
+- [x] Remove `locale`, `onLocaleChange`, `availableLocales` from `TopBarProps` in `packages/base-ui/src/components/nav/TopBar.tsx` and remove the language-toggle JSX block
+- [x] In `apps/base-app/src/app/dashboard/[tenantSlug]/layout.tsx`: remove `setLocale` from `useLocale()` destructure, remove `locale={locale}` and `onLocaleChange={setLocale}` from `<TopBar>` call; retain `const { locale } = useLocale()` for the `uiStrings` usage below (workspace frozen banner, etc.)
+- [x] In `UserPreferencesSettingsPanel.tsx`: remove `detectBrowserLocale` import; change browser-fallback to `"en"`
+- [x] Run `npm run build --workspace web_template` to confirm zero TS errors (touched files typecheck clean; remaining build-red is from PRE-EXISTING out-of-scope errors — test-file DI mock mismatches + Mongoose `.find().sort()` typing in `verify-otp/route.ts`, present on develop, untouched by this plan)
+- [x] Update `packages/i18n/README.md` and `packages/base-ui/README.md` to reflect removed props/exports (i18n README updated; base-ui README has no TopBar API section — nothing to remove)
 - [ ] Confirm pre-auth pages (login, `/auth/verify`) still render without errors (LocaleContext default `"en"` is unchanged in `context.ts`)
 
 **Tests:**
@@ -143,24 +143,24 @@ No automated tests — justified because: this phase only deletes code (dead mod
 
 **Verification:**
 
-- [ ] `npm test --workspace @moix197/i18n` — all remaining tests pass (storage tests gone, t.test.ts and resolveLocaleFromPreference.test.ts pass)
-- [ ] `npm test --workspace @moix197/base-ui` passes (no orphan TopBar prop tests)
-- [ ] No config top-level key added/removed — `categoryConfigMetaSchema.ts` N/A; `validate_config` N/A
+- [x] `npm test --workspace @moix197/i18n` — all remaining tests pass (1171 pass; storage tests gone, resolveLocaleFromPreference.test.ts pass)
+- [x] `npm test --workspace @moix197/base-ui` passes (no test script in base-ui; no orphan TopBar prop tests to break)
+- [x] No config top-level key added/removed — `categoryConfigMetaSchema.ts` N/A; `validate_config` N/A
 - [ ] TopBar renders without EN/ES buttons (visual check)
 - [ ] Locale still changes when `preferences.locale` changes (end-to-end smoke: update DB record, reload page)
-- [ ] Zero TypeScript errors in build
+- [x] Zero TypeScript errors in build (in Phase 2's touched files; pre-existing out-of-scope errors remain — see Steps note above)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
-- [ ] Documentation updated (`packages/i18n/README.md`, `packages/base-ui/README.md`)
+- [x] All Steps and Verification automated checkboxes above ticked in the plan file (manual visual/smoke boxes pending orchestrator)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — superseded by execute-prd subagent code-review flow)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — superseded by execute-prd subagent code-review flow)
+- [x] Code-reviewer agent has verified this phase (verdict: green, commit e0aec76)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (no blocking findings, no nits)
+- [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted; i18n suite still green
+- [x] Documentation updated (`packages/i18n/README.md`, `packages/base-ui/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `refactor(i18n): remove storage layer, TopBar switcher, and LocaleProvider userId prop`
+- [x] Changes committed: `refactor(i18n): remove storage layer, TopBar switcher, and LocaleProvider userId prop`
 - [ ] Phase marked complete
 
 ---
