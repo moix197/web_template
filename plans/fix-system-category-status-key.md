@@ -111,15 +111,15 @@ Use the `git-wt` skill for worktree work.
 
 **Steps:**
 
-- [ ] Add `dispatch: CategoryStatusManager["dispatch"]` to the `SystemFetchCtx` type (lines 287-291) and to the `getSystemItems` ctx construction/call site (match how `runGetAllFetch`'s ctx is wired).
-- [ ] Capture `const currentReqId = ctx.nextRequestId(category, "system")` (numeric, replaces existing `requestId`) and `const reqId = String(currentReqId)` ONCE at the top. Do not call `nextRequestId` again anywhere in the fn.
-- [ ] Dispatch `FETCH_START` (key `system.${category}`, `reqId`) BEFORE the `await getCall(...)`.
-- [ ] Guard-2 supersede branch (`!isCurrentRequest(category, currentReqId, "system")`): dispatch `FETCH_ERROR {reqId, error: "superseded"}` BEFORE the early `return` — mirrors `applyGetAllResponse`. (This is the path that, untreated, would strand `loading`.)
-- [ ] `response?.err` branch: dispatch `FETCH_ERROR {reqId, error: <message>}` BEFORE the early `return`.
-- [ ] Success: dispatch `FETCH_SUCCESS {reqId}` after `setSystemCategoryData(category, result)`.
-- [ ] Wrap `getCall` in try/catch; in catch, if `isCurrentRequest(category, currentReqId, "system")` dispatch `FETCH_ERROR` then re-throw (mirror `runGetAllFetch`'s catch — superseded throw need not re-dispatch since a newer reqId already owns the slot).
-- [ ] Preserve the existing `deduplicateOrRun(key, ..., "system")` wrapper at the `getSystemItems` call site and the Guard-2 check — do not change dedup semantics; dispatch INSIDE the deduped body following `runGetAllFetch`'s structure.
-- [ ] Keep each added concern in a small, named helper if `fetchSystemCategory` grows past ~30 lines (e.g. an `applySystemResponse` mirroring `applyGetAllResponse`); otherwise inline minimally. No new abstractions beyond mirroring the existing pattern.
+- [x] Add `dispatch: CategoryStatusManager["dispatch"]` to the `SystemFetchCtx` type (lines 287-291) and to the `getSystemItems` ctx construction/call site (match how `runGetAllFetch`'s ctx is wired).
+- [x] Capture `const currentReqId = ctx.nextRequestId(category, "system")` (numeric, replaces existing `requestId`) and `const reqId = String(currentReqId)` ONCE at the top. Do not call `nextRequestId` again anywhere in the fn.
+- [x] Dispatch `FETCH_START` (key `system.${category}`, `reqId`) BEFORE the `await getCall(...)`.
+- [x] Guard-2 supersede branch (`!isCurrentRequest(category, currentReqId, "system")`): dispatch `FETCH_ERROR {reqId, error: "superseded"}` BEFORE the early `return` — mirrors `applyGetAllResponse`. (This is the path that, untreated, would strand `loading`.)
+- [x] `response?.err` branch: dispatch `FETCH_ERROR {reqId, error: <message>}` BEFORE the early `return`.
+- [x] Success: dispatch `FETCH_SUCCESS {reqId}` after `setSystemCategoryData(category, result)`.
+- [x] Wrap `getCall` in try/catch; in catch, if `isCurrentRequest(category, currentReqId, "system")` dispatch `FETCH_ERROR` then re-throw (mirror `runGetAllFetch`'s catch — superseded throw need not re-dispatch since a newer reqId already owns the slot).
+- [x] Preserve the existing `deduplicateOrRun(key, ..., "system")` wrapper at the `getSystemItems` call site and the Guard-2 check — do not change dedup semantics; dispatch INSIDE the deduped body following `runGetAllFetch`'s structure.
+- [x] Keep each added concern in a small, named helper if `fetchSystemCategory` grows past ~30 lines (e.g. an `applySystemResponse` mirroring `applyGetAllResponse`); otherwise inline minimally. No new abstractions beyond mirroring the existing pattern. — extracted `applySystemResponse`.
 
 **Tests:**
 
@@ -133,22 +133,22 @@ Use the `git-wt` skill for worktree work.
 
 **Verification:**
 
-- [ ] `pnpm test --filter base-dashboard` passes (useDataFetcher + integration + useCategoryStatus suites)
-- [ ] Integration test confirms the `idle → loading → success` transition for `system.plans`
-- [ ] Error-path test confirms `FETCH_ERROR` on `response.err` AND on thrown `getCall` (this is what makes the dead error Alert in `SelectionGridRelatedWrapper` fire instead of spinning)
-- [ ] Superseded-path test confirms a terminal `FETCH_ERROR` is dispatched (no stranded `loading`) and no `FETCH_SUCCESS`
+- [x] `pnpm test --filter base-dashboard` passes (useDataFetcher + integration + useCategoryStatus suites) — ran via `npm test` (vitest); full base-dashboard suite: 335 passed / 21 files
+- [x] Integration test confirms the `idle → loading → success` transition for `system.plans`
+- [x] Error-path test confirms `FETCH_ERROR` on `response.err` AND on thrown `getCall` (this is what makes the dead error Alert in `SelectionGridRelatedWrapper` fire instead of spinning)
+- [x] Superseded-path test confirms a terminal `FETCH_ERROR` is dispatched (no stranded `loading`) and no `FETCH_SUCCESS`
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
+- [x] Code-reviewer agent has verified this phase (execute-prd code-reviewer pass: **green**, no blocking findings; one non-actionable observation re: integration consumer path)
+- [x] Any reviewer-driven changes reflected back into this plan file (none required — review green)
+- [x] Tests for this phase written and passing
 - [ ] Documentation updated (deferred to Phase 3)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(base-dashboard): dispatch fetch lifecycle on system single-fetch path`
+- [x] Changes committed: `fix(base-dashboard): dispatch fetch lifecycle on system single-fetch path`
 - [ ] Phase marked complete
 
 ---
