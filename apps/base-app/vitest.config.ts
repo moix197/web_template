@@ -18,9 +18,20 @@ export default defineConfig({
         },
     },
     resolve: {
-        alias: {
-            "@/": path.resolve(__dirname, "./src") + "/",
-            "@moix197/": path.resolve(__dirname, "../../packages") + "/",
-        },
+        alias: [
+            // Specific subpath overrides must be listed BEFORE the blanket
+            // @moix197/ alias, because Vite uses the first matching entry.
+            // Packages that place their subpath barrel under src/ (not the
+            // package root) need an explicit entry here.
+            {
+                find: "@moix197/rate-limit/server",
+                replacement: path.resolve(__dirname, "../../packages/rate-limit/src/server.ts"),
+            },
+            { find: "@/", replacement: path.resolve(__dirname, "./src") + "/" },
+            {
+                find: /^@moix197\//,
+                replacement: path.resolve(__dirname, "../../packages") + "/",
+            },
+        ],
     },
 });
