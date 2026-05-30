@@ -28,6 +28,7 @@ export * from "./src/bulkCreateExamples";
 export * from "./src/userPreferencesDefaults";
 export * from "./src/detectBrowserLocale";
 export * from "./src/userPreferencesBoxes";
+export * from "./src/resolveFieldDisplayValue";
 export * from "./src/pwa/isPwaStandaloneMode";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)
 // recipientHelpers is NOT exported - has backend dependencies (MongoDB via getScopeMemberships)
