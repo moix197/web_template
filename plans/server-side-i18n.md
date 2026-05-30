@@ -20,7 +20,8 @@ Scope: infrastructure is industry-agnostic; ES string authoring and walkthrough 
 - **`apiHandler` locale resolution — option (a) chosen**: `apiHandler` always resolves locale from `Accept-Language` only. After `requireUserWithRole` succeeds inside a route handler, the route calls `await refreshLocaleFromUserPreferences(userTenantId, tenantId, getDataFromDb, models)`, which resolves the user's stored locale preference and returns it; the caller wraps subsequent code in `runWithLocale(locale, fn)` to apply it. If no preference is found, `null` is returned and the `Accept-Language` locale already in ALS is preserved. `apiHandler` itself never calls `requireUserWithRole` and never performs its own JWT decode — no auth logic duplication. Options (b) and (c) were rejected: (b) partially duplicates auth internals; (c) couples ALS concerns into `requireUserWithRole` and violates separation of concerns.
 - **Pre-auth routes (`/auth/pwa-bridge-done`, `/auth/verify`)**: no ALS — locale resolved from `next/headers` `Accept-Language` only. English default if header absent.
 - **`refreshLocaleFromUserPreferences` is opt-in**: only routes that call `requireUserWithRole` and care about user-stored locale need to call it. The helper resolves the user's stored locale preference and returns it; the caller wraps subsequent code in `runWithLocale(locale, fn)` to apply it. Routes that only need `Accept-Language` accuracy work with the initial ALS locale set by `apiHandler`. No CLAUDE.md invariant is bypassed — `requireUserWithRole` is still the only auth gate; the helper merely reads preferences after auth succeeds.
-- **36 call sites across 21 files**: Phase 2 and 3 touch many files. A missed migration will silently fall through to the legacy `.message` string (English). Tests must verify the ES path for every migrated route, not just a representative sample.
+- **~70+ call sites across Phases 1–5**: Phase 2 and 3 touch the original 36 sites; Phase 5 adds ~25 more (Category A success messages + Category B/C normalization sites across `fileSystem/delete`, `pdf/extract-and-update`, `subscriptions/cancel-scheduled`, `import`, `getBulkData`, `bulkUpdate`, `bulkCreate`, and `pwa-bridge/poll`). A missed migration will silently fall through to the legacy `.message` string (English). Tests must verify the ES path for every migrated route, not just a representative sample.
+- **`pdf/extract-and-update` outer try/catch swallows `UserFacingError`**: The route wraps its entire body in a try/catch (line 343) that catches real pipeline errors from `runConfigActions`, broadcast calls, and the PDF library. When Category B `return { err: true, message }` sites are converted to `throw new UserFacingError(...)`, those throws land in this outer catch — not in `apiHandler`. The outer catch returns `error.message`, which is empty for object-variant `UserFacingError` (the translation key lives in `.translationKey`). Fix: rethrow `UserFacingError` at the top of the outer catch before the existing pipeline-error handling runs (Option A). See Step for this file in Phase 5.
 - **`uiStrings` key collisions**: new `errors` namespace is additive — no existing namespace is renamed. Risk is low.
 - **No email / notification model changes**: out of scope. Any notification that stores `.title`/`.message` in Mongo continues to store English text.
 
@@ -308,13 +309,123 @@ Note: Next.js Server Components cannot be unit-tested in isolation in the curren
 
 ---
 
-### Phase 5: Final Verification (HIL — weddings_videography ES walkthrough)
+### Phase 5: Translate API success/error responses — success namespace + remaining error sites (~36 sites)
+
+**Risk:** low
+**Mode:** afk
+**Type:** backend
+**Success criteria:** An ES-locale user who completes a CRUD operation (create, update, bulk-update, rename, file delete, folder create, accept invite, get assigned items, retrieve global data, filter configs, generate workspace invite, send magic link, cancel a scheduled subscription) sees the toast message in Spanish. An ES-locale user who triggers any of the remaining guard errors in `fileSystem/delete`, `pdf/extract-and-update`, `subscriptions/cancel-scheduled`, `import`, `getBulkData`, `bulkUpdate`, `bulkCreate`, or `auth/pwa-bridge/poll` receives a Spanish error message. English paths are unchanged.
+**Commit message:** `feat(i18n): translate API success/error responses to translation keys (success namespace + remaining error sites)`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/i18n/src/uiStrings.ts` | Add `success` namespace with 13 keys (EN + ES leaves for each); add 25 new `errors.*` keys for Category B/C sites not yet migrated |
+| modify | `apps/base-app/src/app/api/create/route.ts` | Line 93: replace template literal with `return { message: serverT("success.itemCreated", { category: body.category }) }` |
+| modify | `apps/base-app/src/app/api/update/route.ts` | Line 74: replace template literal with `return { message: serverT("success.itemUpdated", { category: body.category }) }` |
+| modify | `apps/base-app/src/app/api/bulkUpdate/route.ts` | Line 31: replace template literal with `return { message: serverT("success.itemsBulkUpdated", { count: result.modifiedCount, category: body.category }) }`; line 70: convert `throw new Error(...)` to `throw new UserFacingError({ key: "errors.modelNotFoundForCategory", args: { category }, statusCode: 400 })` |
+| modify | `apps/base-app/src/app/api/acceptinvite/route.ts` | Line 102: replace template literal (fixing "sucessfully" typo in EN string) with `return { message: serverT("success.workspaceJoined", { workspaceName }) }` |
+| modify | `apps/base-app/src/app/api/fileSystem/renameItem/route.ts` | Line 19: replace string literal with `return { message: serverT("success.itemRenamed") }` |
+| modify | `apps/base-app/src/app/api/fileSystem/createFolder/route.ts` | Line 31: replace string literal with `return { message: serverT("success.folderCreated") }` |
+| modify | `apps/base-app/src/app/api/fileSystem/delete/route.ts` | Lines 37, 52, 65, 81, 97: convert `return { err: true, message }` to `throw new UserFacingError({ key: "errors.<key>", statusCode: N })`; line 155: replace string literal with `return { message: serverT("success.fileDeleted") }` |
+| modify | `apps/base-app/src/app/api/subscriptions/cancel-scheduled/route.ts` | Lines 38, 48, 62: convert `return { err: true, message }` to `throw new UserFacingError({ key: "errors.<key>", args?, statusCode: N })`; line 152: replace template literal with `return { message: serverT("success.scheduledSubscriptionCanceled", { planName: subscription.planName }) }` |
+| modify | `apps/base-app/src/app/api/getAssignedItems/route.ts` | Line 196: replace template literal with `return { message: serverT("success.assignedItemsRetrieved", { category }) }` |
+| modify | `apps/base-app/src/app/api/global/data/route.ts` | Line 56: replace template literal with `return { message: serverT("success.categoryDataRetrieved", { category }) }` |
+| modify | `apps/base-app/src/app/api/getFilteredConfigs/route.ts` | Line 41: replace string literal with `return { message: serverT("success.configsFiltered") }` |
+| modify | `apps/base-app/src/app/api/generateWorkspaceInvite/route.ts` | Line 124: replace template literal with `return { message: serverT("success.itemCreated", { category: body.category }) }` (key reuse — same wording as create route) |
+| modify | `apps/base-app/src/app/api/auth/send-magic-link/route.ts` | Line 73: replace string literal with `return { message: serverT("success.magicLinkSent") }` |
+| modify | `apps/base-app/src/app/api/pdf/extract-and-update/route.ts` | Lines 46, 59, 80, 90, 100, 112, 121, 130, 132: convert `return { err: true, message }` to `throw new UserFacingError({ key: "errors.<key>", args?, statusCode: N })` for each site (see Steps for full key mapping); **line 343 outer catch: add `if (error instanceof UserFacingError) throw error;` as the first statement in the catch body** to propagate user-facing errors to `apiHandler` rather than swallowing them (pipeline errors from `runConfigActions`/broadcasts/PDF lib continue to be caught and returned as before); line 336: replace success template literal with `serverT("success.pdfExtractionComplete", { count: totalExtracted })` |
+| modify | `apps/base-app/src/app/api/import/route.ts` | Lines 36, 41: convert `return { err: true, message }` to `throw new UserFacingError({ key: "errors.<key>", args?, statusCode: N })` |
+| modify | `apps/base-app/src/app/api/auth/pwa-bridge/poll/route.ts` | Line 67: this route uses `NextResponse.json` directly (bypasses `apiHandler`'s catch). Replace `message: "Session not found or expired"` with `message: serverT("errors.pwaBridgeSessionExpired", {}, parseAcceptLanguage(request.headers.get("Accept-Language") ?? ""))` — pass `localeOverride` explicitly since no ALS context exists at this call site |
+| modify | `apps/base-app/src/app/api/getBulkData/route.ts` | Lines 83, 86, 89, 94, 103: convert `throw new Error(...)` to `throw new UserFacingError({ key: "errors.<key>", args?, statusCode: N })` |
+| modify | `apps/base-app/src/app/api/bulkCreate/route.ts` | Line 65: convert `throw new Error(...)` to `throw new UserFacingError({ key: "errors.bulkCreateNotEnabled", args: { category: body.category }, statusCode: 400 })` |
+
+**Steps:**
+
+- [ ] Import `serverT` from `@moix197/i18n/server` in each Category A route file. Confirm ALS is already active (set by `apiHandler` at request entry) — do NOT add new `runWithLocale` calls at call sites.
+- [ ] Add `success` namespace to `packages/i18n/src/uiStrings.ts` with the following 13 keys (both `en` and `es` leaves). Insert the namespace block immediately after the `errors` namespace block, following the same `{ en: string; es: string }` leaf shape and `{{token}}` interpolation syntax:
+  - `itemCreated` — `{ en: "New {{category}} item created successfully", es: "Nuevo elemento de {{category}} creado exitosamente" }`
+  - `itemUpdated` — `{ en: "{{category}} item updated successfully", es: "Elemento de {{category}} actualizado exitosamente" }` (drop the all-caps "UPDATED" from the original; fix casing)
+  - `itemsBulkUpdated` — `{ en: "Successfully updated {{count}} {{category}} item(s)", es: "{{count}} elemento(s) de {{category}} actualizados exitosamente" }`
+  - `workspaceJoined` — `{ en: "You have successfully joined the {{workspaceName}}", es: "Te has unido exitosamente a {{workspaceName}}" }` (EN fixes the "sucessfully" typo in the original hardcoded string)
+  - `itemRenamed` — `{ en: "Renamed successfully", es: "Renombrado exitosamente" }`
+  - `folderCreated` — `{ en: "Folder created successfully", es: "Carpeta creada exitosamente" }`
+  - `fileDeleted` — `{ en: "File deleted successfully", es: "Archivo eliminado exitosamente" }`
+  - `scheduledSubscriptionCanceled` — `{ en: "Scheduled subscription change to {{planName}} has been canceled successfully", es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" }`
+  - `assignedItemsRetrieved` — `{ en: "Assigned {{category}} retrieved successfully", es: "Elementos asignados de {{category}} recuperados exitosamente" }`
+  - `categoryDataRetrieved` — `{ en: "{{category}} data retrieved successfully", es: "Datos de {{category}} recuperados exitosamente" }`
+  - `configsFiltered` — `{ en: "Configs filtered successfully", es: "Configuraciones filtradas exitosamente" }`
+  - `magicLinkSent` — `{ en: "Magic link sent to your email", es: "Enlace mágico enviado a tu correo electrónico" }`
+  - `pdfExtractionComplete` — `{ en: "Successfully extracted and updated {{count}} field(s) from PDF", es: "{{count}} campo(s) extraídos y actualizados del PDF exitosamente" }` (for the success return at line 336 of `pdf/extract-and-update/route.ts` — include in this phase as a bonus; see Step for pdf route below)
+- [ ] Add `success` to the `UiStrings` type definition and the exported `uiStrings` object in `uiStrings.ts`.
+- [ ] Add 25 new `errors.*` keys to `packages/i18n/src/uiStrings.ts` `errors` namespace (EN + ES leaves for each):
+  - **Category B — fileSystem/delete:** `fileIdRequired` (`{ en: "fileId is required", es: "Se requiere el ID del archivo" }`), `fileNotFound` (`{ en: "File not found", es: "Archivo no encontrado" }`), `fileTenantMismatch` (`{ en: "Unauthorized: File belongs to a different tenant", es: "No autorizado: El archivo pertenece a otro espacio de trabajo" }`), `fileDeleteNotOwner` (`{ en: "Unauthorized: You can only delete files you uploaded", es: "No autorizado: Solo puedes eliminar archivos que tú subiste" }`), `folderNotEmpty` (`{ en: "Cannot delete a folder that contains files", es: "No se puede eliminar una carpeta que contiene archivos" }`)
+  - **Category B — pdf/extract-and-update** (8 sites; `errors.itemNotFound` at line 46 already exists from Phase 3 — reuse it): `pdfConfigNotFound` (`{ en: "Config not found for category: {{category}}", es: "Configuración no encontrada para la categoría: {{category}}" }`), `pdfUpdatePermissionDenied` (`{ en: "You don't have permission to update this item", es: "No tienes permiso para actualizar este elemento" }`), `pdfExtractionNotConfigured` (`{ en: "PDF extraction is not configured for this category", es: "La extracción de PDF no está configurada para esta categoría" }`), `pdfFieldNotConfigured` (`{ en: "PDF extraction field not configured for this category", es: "El campo de extracción de PDF no está configurado para esta categoría" }`), `pdfFileNotFound` (`{ en: "No PDF file found at field: {{fieldName}}", es: "No se encontró ningún archivo PDF en el campo: {{fieldName}}" }`), `pdfInvalidMimeType` (`{ en: "File is not a PDF document. Only PDF files can be extracted.", es: "El archivo no es un documento PDF. Solo se pueden extraer archivos PDF." }`), `pdfDownloadFailed` (`{ en: "Failed to download file from storage", es: "No se pudo descargar el archivo del almacenamiento" }`)
+  - **Category B — subscriptions/cancel-scheduled:** `subscriptionNotFound` (`{ en: "Subscription not found or you don't have access to it", es: "Suscripción no encontrada o no tienes acceso a ella" }`), `subscriptionCannotCancelStatus` (`{ en: "Cannot cancel subscription with status \"{{status}}\". Only scheduled subscriptions can be canceled.", es: "No se puede cancelar una suscripción con estado \"{{status}}\". Solo se pueden cancelar suscripciones programadas." }`), `subscriptionCancelWindowExpired` (`{ en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" }`)
+  - **Category B — import:** `importConfigNotFound` (`{ en: "No import config found for key/industry: {{key}}", es: "No se encontró configuración de importación para la clave/industria: {{key}}" }`), `importRecordsRequired` (`{ en: "records must be a non-empty array", es: "records debe ser un arreglo no vacío" }`)
+  - **Category B — pwa-bridge/poll:** `pwaBridgeSessionExpired` (`{ en: "Session not found or expired", es: "Sesión no encontrada o expirada" }`)
+  - **Category C — getBulkData:** `bulkRequestsMustBeArray` (`{ en: "requests must be an array", es: "requests debe ser un arreglo" }`), `bulkRequestsRequired` (`{ en: "requests must be non-empty", es: "requests no puede estar vacío" }`), `bulkRequestsTooMany` (`{ en: "requests exceeds maximum of {{max}} categories", es: "requests supera el máximo de {{max}} categorías" }`), `activeTenantIdRequired` (`{ en: "activeTenantId is required", es: "activeTenantId es obligatorio" }`), `forbidden` (`{ en: "Forbidden", es: "Acceso denegado" }`)
+  - **Category C — bulkUpdate:** `modelNotFoundForCategory` (`{ en: "Model not found for category: {{category}}", es: "Modelo no encontrado para la categoría: {{category}}" }`)
+  - **Category C — bulkCreate:** `bulkCreateNotEnabled` (`{ en: "Bulk creation is not enabled for category '{{category}}'", es: "La creación masiva no está habilitada para la categoría '{{category}}'" }`)
+- [ ] Migrate all 13 Category A success sites: replace each hardcoded return string with `return { message: serverT("success.<key>", { args }) }`. Import `serverT` at the top of each route file if not already imported.
+- [ ] **CLAUDE.md invariant side effect (call out to code reviewer):** All Category B/C migrations in this phase convert `return { err: true, message }` patterns to `throw new UserFacingError(...)` or `throw new UserFacingError(...)` as appropriate. This is not only a translation fix — it also brings these routes into compliance with the CLAUDE.md "just throw" invariant (`apiHandler` from `@moix197/next-ui` catches all thrown errors and returns `{ err: true, message }`; no manual try/catch or error response is needed in route handlers). Code reviewers should treat these as invariant-compliance fixes, not churn.
+- [ ] Migrate Category B sites in `apps/base-app/src/app/api/fileSystem/delete/route.ts` (5 sites): replace `return { err: true, message: "...", statusCode: N }` with `throw new UserFacingError({ key: "errors.<key>", statusCode: N })`. Import `UserFacingError` from `@moix197/next-server` if not already imported.
+- [ ] Migrate Category B sites in `apps/base-app/src/app/api/pdf/extract-and-update/route.ts`: line 46 (`"Item not found"`) → reuse existing `errors.itemNotFound`; lines 59, 80, 90, 100, 112, 121, 132 → throw with the 7 new `errors.pdf*` keys mapped in Step above. Also replace the success return at line 336 with `serverT("success.pdfExtractionComplete", { count: totalExtracted })`. **IMPORTANT — outer catch fix (Option A):** The outer try/catch at line 343 catches real pipeline errors from `runConfigActions`, `extractTextFromPdf`, and broadcast calls — it must stay. However, once the inner validation sites throw `UserFacingError`, those throws now land in this outer catch, which returns `error.message` (empty for object-variant `UserFacingError`). Fix: at the very top of the catch body (before `console.error` and before the existing `return`), add: `if (error instanceof UserFacingError) throw error;`. Import `UserFacingError` from `@moix197/next-server` if not already imported at the top of the file. This rethrow propagates the error up to `apiHandler`'s catch, which calls `sanitizeDbError` and translates the key correctly. The existing pipeline-error handling for all non-`UserFacingError` throws (PDF lib failures, broadcast failures, `runConfigActions` errors) is preserved unchanged. Explicit checklist item: **Modify the outer catch at line 343 to rethrow `UserFacingError` instances before the existing `console.error` / `return` pipeline-error handling runs.**
+- [ ] Migrate Category B sites in `apps/base-app/src/app/api/subscriptions/cancel-scheduled/route.ts` (3 sites): replace `return { err: true, ... }` with `throw new UserFacingError({ key, args?, statusCode })`. Args for `subscriptionCannotCancelStatus`: `{ status }`. Args for `subscriptionCancelWindowExpired`: `{ hours }`.
+- [ ] Migrate Category B sites in `apps/base-app/src/app/api/import/route.ts` (2 sites).
+- [ ] Migrate Category B site in `apps/base-app/src/app/api/auth/pwa-bridge/poll/route.ts` (line 67): this route returns a `NextResponse.json` directly and bypasses `apiHandler`'s catch path. Do NOT restructure the route. Instead, import `serverT` and `parseAcceptLanguage` from `@moix197/i18n/server`, parse `Accept-Language` from the incoming `Request` object (already accessible in the route handler signature), and pass it as `localeOverride`: `serverT("errors.pwaBridgeSessionExpired", {}, parseAcceptLanguage(request.headers.get("Accept-Language") ?? ""))`.
+- [ ] Migrate Category C sites in `apps/base-app/src/app/api/getBulkData/route.ts` (5 sites in `validateRequestShape` and `enforceTenantMatch`): convert `throw new Error("...")` to `throw new UserFacingError({ key: "errors.<key>", args?, statusCode: N })`. Import `UserFacingError` from `@moix197/next-server`.
+- [ ] Migrate Category C site in `apps/base-app/src/app/api/bulkUpdate/route.ts` (line 70).
+- [ ] Migrate Category C site in `apps/base-app/src/app/api/bulkCreate/route.ts` (line 65).
+- [ ] Run grep sweep to confirm zero remaining `return { err: true, message: "<English literal>" }` in non-webhook, non-developer-config routes under `apps/base-app/src/app/api/` (excluding `api/webhooks/` and developer-config strings documented in the Out-of-Scope list).
+- [ ] Run grep sweep to confirm zero user-triggerable `throw new Error("<English literal>")` in non-webhook routes (the `pdf/extract-and-update` catch at line 343 and the `No ${category} found with scopeId` internal throw are internal pipeline errors, not user-facing — document as accepted exceptions if they remain).
+- [ ] Write unit tests (see Tests section).
+- [ ] Update `packages/i18n/README.md` — add `success` namespace to the namespace table; append all new `errors.*` and `success.*` keys.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/i18n/src/__tests__/server/success.test.ts` | For each of the 13 `success.*` keys: `serverT(key, {}, "es")` returns a non-empty Spanish string; `serverT(key, {}, "en")` returns the expected English string; no key returns `undefined`. Interpolation smoke: `serverT("success.itemUpdated", { category: "weddings" }, "es")` returns a string containing "weddings"; `serverT("success.itemsBulkUpdated", { count: 5, category: "services" }, "en")` contains "5" and "services". |
+| create | `packages/i18n/src/__tests__/server/errors-phase5.test.ts` | For each of the 25 new `errors.*` keys added in this phase: `serverT(key, {}, "es")` returns a non-empty Spanish string; `serverT(key, {}, "en")` returns the expected English string; no key returns `undefined`. Interpolation smoke for keys with args: `serverT("errors.subscriptionCannotCancelStatus", { status: "active" }, "es")` contains "active"; `serverT("errors.bulkRequestsTooMany", { max: 20 }, "en")` contains "20". |
+| modify | `packages/next-server/src/__tests__/sanitizeDbError.test.ts` | Add round-trip case for a representative Category B key: `new UserFacingError({ key: "errors.fileNotFound", statusCode: 404 })` passed to `sanitizeDbError(err, "es")` → `message` equals the exact ES string from `uiStrings.errors.fileNotFound`; same with `"en"` → EN string match. |
+| create | `packages/i18n/src/__tests__/server/pwa-bridge-direct.test.ts` | Covers the `pwa-bridge/poll` special case where `serverT` is called with an explicit `localeOverride` instead of reading from ALS (no `apiHandler` wrapping this route): `serverT("errors.pwaBridgeSessionExpired", {}, "es")` returns the exact ES string; `serverT("errors.pwaBridgeSessionExpired", {}, "en")` returns the exact EN string; calling without a third arg (`serverT("errors.pwaBridgeSessionExpired")`) returns the EN fallback (ALS not initialized in this path). This guards against regressions where the direct-override path silently falls back to a missing-key placeholder. |
+
+**Verification:**
+
+- [ ] `npm test --workspace=packages/i18n` passes (all existing tests + new `success.test.ts` and `errors-phase5.test.ts`)
+- [ ] `npm test --workspace=packages/next-server` passes (existing tests + new `sanitizeDbError` round-trip case)
+- [ ] Grep sweep — bare `return { err: true, message:` pattern: `grep -rn "return { err: true, message:" apps/base-app/src/app/api/ --include="*.ts" | grep -v "api/webhooks/"` — expected output: zero lines (any remaining match is a regression unless it is a documented developer-config exception listed in the Out-of-Scope section)
+- [ ] Grep sweep — `throw new Error(` with English literals: `grep -rn 'throw new Error(' apps/base-app/src/app/api/ --include="*.ts" | grep -v "api/webhooks/"` — review each match; accepted exceptions are: `pdf/extract-and-update` catch block internal pipeline errors (lines 290–300 — not user-facing; `console.error` precedes them), and any `new Error("…")` that exists exclusively on a developer-config code path (e.g., missing model registration detected at startup). All other matches are regressions.
+- [ ] Grep sweep — `new UserFacingError(` with bare English strings (should be zero after Phase 5): `grep -rn 'new UserFacingError' apps/base-app/src/app/api/ --include="*.ts" | grep -v 'key:'` — expected output: zero lines
+- [ ] No config top-level keys added or removed — `mcp_meta_schema_check: no`
+- [ ] No config files touched — MCP `validate_config` skipped (no configs touched)
+- [ ] Manual smoke: trigger `DELETE /api/fileSystem/delete` with a missing `fileId` (ES locale) → response contains Spanish "Se requiere el ID del archivo"
+- [ ] Manual smoke: trigger `POST /api/update` with a valid payload (ES locale) → toast shows Spanish success message (not the raw "X UPDATED successfully" with all-caps)
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (`packages/i18n/README.md`)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(i18n): translate API success/error responses to translation keys (success namespace + remaining error sites)`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Final Verification (HIL — weddings_videography ES walkthrough)
 
 **Mode:** hil
 
 **Overall success criteria:**
 
-- All 36 `UserFacingError` call sites have been migrated to translation keys; zero bare English strings remain in production `new UserFacingError(...)` calls
+- All `UserFacingError` call sites across Phases 1–3 (original 36) and Phase 5 additions (~25 more: Category B/C normalization sites in `fileSystem/delete`, `pdf/extract-and-update`, `subscriptions/cancel-scheduled`, `import`, `getBulkData`, `bulkUpdate`, `bulkCreate`) have been migrated to translation keys; all `return { err: true, message: <English literal> }` and user-triggerable `throw new Error(<English literal>)` patterns have been normalized to either `UserFacingError` or `serverT()` per Phase 5; all `success.*` toast messages translated; zero bare English literals remain in production response paths (excluding webhook routes and developer-config errors documented in the Out-of-Scope list); CLAUDE.md "just throw" invariant is now upheld across all normalized routes (Phase 5 is a positive invariant fix, not churn)
+- All 13 Category A `success.*` keys translate: an ES-locale user who completes a CRUD operation (create, update, bulk update, file delete, subscription cancel, etc.) sees the toast message in Spanish, not English
 - An ES-locale `weddings_videography` user who triggers every error surface covered by this plan (auth errors, CRUD guards, pwa-bridge, verify fallback) sees Spanish text
 - English-locale users see unchanged English text (no EN regression)
 - No console errors or missing-key warnings related to the `errors.*` or `auth.*` namespaces appear in production logs
@@ -350,6 +461,8 @@ Note: Next.js Server Components cannot be unit-tested in isolation in the curren
 | New `@moix197/i18n/server` subpath: `runWithLocale`, `getRequestLocale`, `parseAcceptLanguage`, `serverT` | `packages/i18n/README.md` — add "Server-Side API" section |
 | New `errors` namespace in `uiStrings` | `packages/i18n/README.md` — append to namespace table |
 | New `auth` namespace keys in `uiStrings` (Phase 4) | `packages/i18n/README.md` — append to namespace table |
+| New `success` namespace in `uiStrings` (Phase 5) | `packages/i18n/README.md` — append to namespace table; document `serverT("success.<key>", args)` call pattern for Category A routes |
+| Additional `errors.*` keys added in Phase 5 (fileSystem, pdf, subscriptions, import, getBulkData, bulkUpdate, bulkCreate, pwa-bridge) | `packages/i18n/README.md` — append to errors namespace table |
 | Updated `sanitizeDbError(error, locale)` signature | `packages/next-server/README.md` — update `sanitizeDbError` entry |
 | `UserFacingError` key-variant constructor | `packages/next-server/README.md` — update `UserFacingError` entry; mark legacy constructor deprecated |
 | `apiHandler` locale resolution and ALS wiring | `packages/next-server/README.md` — add "Locale Threading" note to `apiHandler` section |
@@ -372,6 +485,9 @@ Documentation is added as a step within each relevant phase, not as a separate p
 | Phase 3 | `errors.*` CRUD/admin keys exist in EN + ES | `packages/i18n/src/__tests__/server/errors-crud.test.ts` |
 | Phase 3 | `sanitizeDbError` spot-check with 5 CRUD keys | `packages/next-server/src/__tests__/sanitizeDbError.test.ts` (modified) |
 | Phase 4 | `uiStrings.auth.*` keys exist in EN + ES | `packages/i18n/src/__tests__/server/errors-auth-pages.test.ts` |
+| Phase 5 | `success.*` keys exist in EN + ES; interpolation smoke | `packages/i18n/src/__tests__/server/success.test.ts` |
+| Phase 5 | 25 new `errors.*` keys exist in EN + ES; interpolation smoke for arg-bearing keys | `packages/i18n/src/__tests__/server/errors-phase5.test.ts` |
+| Phase 5 | `sanitizeDbError` round-trip for Category B key (`errors.fileNotFound`) | `packages/next-server/src/__tests__/sanitizeDbError.test.ts` (modified) |
 
 ---
 
@@ -382,9 +498,10 @@ Documentation is added as a step within each relevant phase, not as a separate p
 **How the phases connect:**
 - Phase 1 builds all the plumbing (ALS, `serverT`, `errors` namespace, updated `UserFacingError` and `sanitizeDbError`, `apiHandler` wiring) and proves it works end-to-end with one migrated call site.
 - Phase 2 migrates the auth-family routes (~8 sites) so the most user-visible auth errors speak the user's language.
-- Phase 3 clears the remaining ~27 CRUD and admin routes, completing the full server-side migration.
+- Phase 3 clears the remaining ~27 CRUD and admin routes, completing the full `UserFacingError` migration.
 - Phase 4 extends translation to the two pre-auth Server Components that currently render hardcoded English.
-- Phase 5 is a manual HIL walkthrough of the full surface scoped to `weddings_videography` ES locale, confirming zero English leaks and zero EN regressions before merge.
+- Phase 5 migrates the remaining ~36 hardcoded English strings in API routes: adds a `success` namespace for all CRUD/auth toast messages and converts the remaining `return { err: true, message }` and `throw new Error()` sites (fileSystem, pdf, subscriptions, import, getBulkData, bulkUpdate, bulkCreate, pwa-bridge/poll) to `throw new UserFacingError({ key })` or `serverT(key, args, localeOverride)` as appropriate.
+- Phase 6 is a manual HIL walkthrough of the full surface scoped to `weddings_videography` ES locale, confirming zero English leaks and zero EN regressions before merge.
 
 **End result:** Every server-generated error message (API routes, DB layer, 405 guard) and pre-auth page string is localized. ES-locale users in `weddings_videography` — and any other future industry — see Spanish errors throughout. Adding a new language later only requires adding a new leaf to `uiStrings`.
 
