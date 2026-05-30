@@ -212,7 +212,7 @@ export function SelectionGridRelatedWrapper({
     // {} to a populated map). Only updates when activeCurrency is still the
     // empty-string sentinel (i.e. options hadn't loaded at mount time).
     const currencyKeys = Object.keys(currencyGroups);
-    useMemo(() => {
+    useEffect(() => {
         if (activeCurrency === "" && currencyKeys.length > 0) {
             setActiveCurrency(resolveDefaultPlanCurrency(currencyKeys));
         }
