@@ -11,7 +11,6 @@ import { useSidebar } from "../ui/sidebar";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface TopBarProps {
-    userTenantId?: string;
     activeTenantId?: string;
     tenantSlug?: string;
     title?: string;
@@ -28,7 +27,6 @@ interface TopBarProps {
 }
 
 export function TopBar({
-    userTenantId,
     activeTenantId,
     tenantSlug,
     title,

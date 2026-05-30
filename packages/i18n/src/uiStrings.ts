@@ -350,7 +350,7 @@ const preferences = {
     light:                  { en: "Light",         es: "Claro" },
     loadingPreferences:     { en: "Loading preferences…", es: "Cargando preferencias…" },
     locale:                 { en: "Locale",        es: "Idioma" },
-    localeDescription:      { en: "Choose the language used throughout the app. When no preference is set, your browser's default language is used.", es: "Elige el idioma usado en toda la aplicación. Cuando no hay preferencia establecida, se usa el idioma predeterminado de tu navegador." },
+    localeDescription:      { en: "Choose the language used throughout the app. When no preference is set, English is used.", es: "Elige el idioma usado en toda la aplicación. Cuando no hay preferencia establecida, se usa inglés." },
     preferences:            { en: "Preferences",   es: "Preferencias" },
     save:                   common.save,
     system:                 { en: "System",        es: "Sistema" },
@@ -511,6 +511,19 @@ const files = {
     upload:           common.upload,
     uploaded:         { en: "Uploaded",                                          es: "Subido" },
     uploadedBy:       { en: "Uploaded by",                                       es: "Subido por" },
+    /** Used with interpolate(): "Only {{count}} file(s) will be uploaded" */
+    uploadOnlyNFiles: { en: "Only {{count}} file(s) will be uploaded",           es: "Solo se subirán {{count}} archivo(s)" },
+    /** Used with interpolate(): "Invalid file type(s): {{types}}" */
+    uploadInvalidTypes: { en: "Invalid file type(s): {{types}}",                  es: "Tipo(s) de archivo no válido(s): {{types}}" },
+    /** Used with interpolate(): "Failed to upload {{name}}: {{reason}}" */
+    uploadFailedNamed: { en: "Failed to upload {{name}}: {{reason}}",             es: "No se pudo subir {{name}}: {{reason}}" },
+    uploadNetworkError: { en: "Network error",                                    es: "Error de red" },
+    uploadSuccessSingle: { en: "File uploaded successfully",                      es: "Archivo subido exitosamente" },
+    /** Used with interpolate(): "{{count}} files uploaded successfully" */
+    uploadSuccessMultiple: { en: "{{count}} files uploaded successfully",         es: "{{count}} archivos subidos exitosamente" },
+    uploadFailedSingle: { en: "Failed to upload file",                            es: "No se pudo subir el archivo" },
+    /** Used with interpolate(): "Failed to upload {{count}} files" */
+    uploadFailedMultiple: { en: "Failed to upload {{count}} files",               es: "No se pudieron subir {{count}} archivos" },
 };
 
 // ---------------------------------------------------------------------------
