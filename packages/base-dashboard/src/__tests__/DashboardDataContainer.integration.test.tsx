@@ -181,6 +181,81 @@ describe("DashboardDataContainer (integration)", () => {
         );
     });
 
+    it("getCategoryStatus('system.plans') transitions idle → loading → success across a system fetch", async () => {
+        let resolve!: (v: any) => void;
+        vi.mocked(getCall).mockImplementation((url: string) => {
+            if (url === "/api/global/data") {
+                return new Promise((r) => {
+                    resolve = r;
+                });
+            }
+            return Promise.resolve({ result: { value: [], allowed: true } });
+        });
+        const { result } = renderHook(() => useCtx(), {
+            wrapper: makeWrapper(),
+        });
+        // System status keys are unscoped — the consumer reads "system.plans".
+        const systemKey = "system.plans";
+        expect(result.current.getCategoryStatus(systemKey).phase).toBe("idle");
+        let pending!: Promise<any>;
+        await act(async () => {
+            pending = result.current.getAllItems("system.plans") as Promise<any>;
+        });
+        await waitFor(() => {
+            expect(result.current.getCategoryStatus(systemKey).phase).toBe(
+                "loading",
+            );
+        });
+        await act(async () => {
+            resolve({ result: { value: [{ _id: "p1" }] } });
+            await pending;
+        });
+        await waitFor(() => {
+            expect(result.current.getCategoryStatus(systemKey).phase).toBe(
+                "success",
+            );
+        });
+    });
+
+    it("getCategoryStatus('system.plans') transitions idle → loading → error when getCall resolves {err}", async () => {
+        let resolve!: (v: any) => void;
+        vi.mocked(getCall).mockImplementation((url: string) => {
+            if (url === "/api/global/data") {
+                return new Promise((r) => {
+                    resolve = r;
+                });
+            }
+            return Promise.resolve({ result: { value: [], allowed: true } });
+        });
+        const errSpy = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+        const { result } = renderHook(() => useCtx(), {
+            wrapper: makeWrapper(),
+        });
+        const systemKey = "system.plans";
+        expect(result.current.getCategoryStatus(systemKey).phase).toBe("idle");
+        let pending!: Promise<any>;
+        await act(async () => {
+            pending = result.current.getAllItems("system.plans") as Promise<any>;
+        });
+        await waitFor(() => {
+            expect(result.current.getCategoryStatus(systemKey).phase).toBe(
+                "loading",
+            );
+        });
+        await act(async () => {
+            resolve({ err: { message: "global data failed" } });
+            await pending;
+        });
+        await waitFor(() => {
+            expect(result.current.getCategoryStatus(systemKey).phase).toBe(
+                "error",
+            );
+        });
+        errSpy.mockRestore();
+    });
+
     it("updateFrontData patches item in context cache", async () => {
         vi.mocked(getCall).mockImplementation(async (url: string) => {
             if (url === "/api/getData") {

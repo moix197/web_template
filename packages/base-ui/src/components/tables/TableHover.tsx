@@ -14,6 +14,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { resolveFieldDisplayValue } from "@moix197/helpers";
 
 type TableValue = {
   key: string;
@@ -177,20 +178,6 @@ const TableHover = ({
     return path.split(".").reduce((acc, key) => acc?.[key], obj);
   }
 
-  function resolveDisplayValue(fieldPath: string, rawValue: any) {
-    if (rawValue == null || !config || !category) return rawValue;
-    const catConfig = config[category];
-    const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
-    if (!formFields) return rawValue;
-    const field = formFields.find((f: any) => f.name === fieldPath);
-    if (!field?.options) return rawValue;
-    const option = field.options.find((o: any) => o.value === rawValue);
-    if (!option) return rawValue;
-    const name = option.name;
-    if (typeof name === "string") return name;
-    if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
-    return rawValue;
-  }
 
   return (
     <>
@@ -276,7 +263,7 @@ const TableHover = ({
                           </div>
                           {(!val?.type || val?.type == "text") && (
                             <span className="tracking-wide max-w-full overflow-hidden overflow-ellipsis flex items-center gap-1">
-                              {resolveDisplayValue(val.value, getNestedValue(item, val.value))}
+                              {resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? "")}
                               {isPending && isPrimary && (
                                 <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                               )}
@@ -288,7 +275,7 @@ const TableHover = ({
                                 size="xs"
                                 status={String(getNestedValue(item, val.value) || "")}
                               >
-                                {String(resolveDisplayValue(val.value, getNestedValue(item, val.value)) || "")}
+                                {String(resolveFieldDisplayValue(val.value, getNestedValue(item, val.value), config, category ?? "") || "")}
                               </StatusBadge>
                             </div>
                           )}

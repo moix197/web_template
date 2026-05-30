@@ -10,6 +10,7 @@ import {
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { resolveFieldDisplayValue } from "@moix197/helpers";
 
 type TableValue = {
   key: string;
@@ -63,20 +64,6 @@ function getNestedValue(obj: any, path: string) {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
-function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, category?: string) {
-  if (rawValue == null || !config || !category) return rawValue;
-  const catConfig = config[category];
-  const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
-  if (!formFields) return rawValue;
-  const field = formFields.find((f: any) => f.name === fieldPath);
-  if (!field?.options) return rawValue;
-  const option = field.options.find((o: any) => o.value === rawValue);
-  if (!option) return rawValue;
-  const name = option.name;
-  if (typeof name === "string") return name;
-  if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
-  return rawValue;
-}
 
 const StackedList = ({
   data,
@@ -173,7 +160,7 @@ const StackedList = ({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+          {resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
         </span>
       );
     }
@@ -183,7 +170,7 @@ const StackedList = ({
           size="xs"
           status={String(getNestedValue(item, field.value) || "")}
         >
-          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+          {String(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "") || "")}
         </StatusBadge>
       );
     }
@@ -203,7 +190,7 @@ const StackedList = ({
     }
     return (
       <span className="tracking-wide truncate">
-        {resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+        {resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
       </span>
     );
   }

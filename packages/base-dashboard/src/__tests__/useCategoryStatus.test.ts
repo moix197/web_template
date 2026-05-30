@@ -305,6 +305,80 @@ describe("useCategoryStatusManager", () => {
         });
     });
 
+    // Reducer-contract regression (Phase 2 ordering guard): SUCCESS/ERROR are
+    // ONLY applied when the current phase is `loading` AND the action reqId
+    // matches the loading reqId. This is exactly why `fetchSystemCategory`
+    // MUST dispatch FETCH_START (which sets phase=loading + reqId) BEFORE the
+    // terminal SUCCESS/ERROR — otherwise the terminal action is silently
+    // dropped and the phase strands.
+    describe("SUCCESS/ERROR ordering guard (reqId + loading-phase contract)", () => {
+        it("FETCH_SUCCESS without a preceding FETCH_START is a no-op (stays idle)", () => {
+            const { result } = renderHook(() => useCategoryStatusManager());
+            act(() => {
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_SUCCESS",
+                    reqId: "1",
+                });
+            });
+            expect(result.current.getStatus("system.plans")).toEqual({
+                phase: "idle",
+            });
+        });
+
+        it("FETCH_START then FETCH_SUCCESS with the SAME reqId resolves to success", () => {
+            const { result } = renderHook(() => useCategoryStatusManager());
+            act(() => {
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_START",
+                    reqId: "1",
+                });
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_SUCCESS",
+                    reqId: "1",
+                });
+            });
+            expect(result.current.getStatus("system.plans").phase).toBe(
+                "success",
+            );
+        });
+
+        it("FETCH_SUCCESS with a mismatched reqId is dropped — phase stays loading", () => {
+            const { result } = renderHook(() => useCategoryStatusManager());
+            act(() => {
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_START",
+                    reqId: "1",
+                });
+                // Stale terminal action from a superseded request.
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_SUCCESS",
+                    reqId: "0",
+                });
+            });
+            expect(result.current.getStatus("system.plans").phase).toBe(
+                "loading",
+            );
+        });
+
+        it("FETCH_ERROR with the matching reqId after FETCH_START resolves to error", () => {
+            const { result } = renderHook(() => useCategoryStatusManager());
+            act(() => {
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_START",
+                    reqId: "1",
+                });
+                result.current.dispatch("system.plans", {
+                    type: "FETCH_ERROR",
+                    reqId: "1",
+                    error: "superseded",
+                });
+            });
+            const status = result.current.getStatus("system.plans");
+            expect(status.phase).toBe("error");
+            expect(status).toMatchObject({ error: "superseded" });
+        });
+    });
+
     it("resetAll wipes every known status and makes isAnyLoading false", () => {
         const { result } = renderHook(() => useCategoryStatusManager());
         act(() => {
@@ -460,6 +534,24 @@ describe("useCategoryStatus (public consumer hook)", () => {
             buildCacheKey("tasks", TENANT_ID, null, "assigned"),
         );
         expect(key).toContain("assigned");
+    });
+
+    it("reads the unscoped `system.<cat>` key for system categories (matches useBulkFetch writer)", () => {
+        const getStatus = vi.fn(
+            (_key: string): CategoryStatus => ({ phase: "idle" }),
+        );
+        renderHook(() => useCategoryStatus("system.plans"), {
+            wrapper: makeWrapper(getStatus),
+        });
+        // System status keys are unscoped: no tenant/filter segment, so the
+        // reader hits the same `"system.plans"` key the bulk fetcher writes.
+        expect(getStatus).toHaveBeenCalledWith("system.plans");
+        // Regression guard: the key must NOT carry a tenant/filter segment.
+        // If the system branch ever regresses, the key reverts to the scoped
+        // `"system.plans::<tenant>::none"` shape and this fails.
+        const key = getStatus.mock.calls[0]?.[0];
+        expect(key).not.toContain("::");
+        expect(key).not.toContain(TENANT_ID);
     });
 
     it("throws a named error when mounted outside a DashboardDataContainer", () => {
