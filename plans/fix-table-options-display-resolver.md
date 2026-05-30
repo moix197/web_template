@@ -173,16 +173,16 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any final reviewer-driven changes reflected back into this plan file
-- [ ] All tests pass (`cd packages/helpers && npm test`)
-- [ ] base-ui typechecks clean
-- [ ] MCP `validate_config` — N/A, no config touched (state explicitly)
-- [ ] MCP meta-schema — N/A, no config top-level key added/removed (state explicitly)
-- [ ] No CLAUDE.md invariants violated (DRY single shared resolver; frontend-safe; npm not pnpm; small focused functions)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) (N/A — per-phase code-review dispatched directly via `/execute-prd` subagents; both green)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — subagent flow)
+- [x] Code-reviewer agent reviews the entire change end-to-end (Phase 1 green, Phase 2 green)
+- [x] Any final reviewer-driven changes reflected back into this plan file (both nits fixed: `| unknown` union, package.json indent)
+- [x] All tests pass (`cd packages/helpers && npm test`) — 317/317, incl. resolver 14/14
+- [x] base-ui typechecks clean — zero new errors in the 3 changed files; two pre-existing `customActions: never[]` errors unrelated
+- [x] MCP `validate_config` — N/A, no config touched
+- [x] MCP meta-schema — N/A, no config top-level key added/removed
+- [x] No CLAUDE.md invariants violated (DRY single shared resolver; frontend-safe; npm not pnpm; small focused functions)
 - [ ] Feature tested manually: Invites loads, Members loads, regular category page unchanged
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
