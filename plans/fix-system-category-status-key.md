@@ -167,19 +167,19 @@ Use the `git-wt` skill for worktree work.
 
 **Documentation step (part of this phase):**
 
-- [ ] Update `packages/base-dashboard/README.md`: (1) `useCategoryStatus` section (~440-477) — document that system categories key the STATUS map on the unscoped `system.<cat>` form and consumers call `useCategoryStatus("system.plans")` with the full prefix; (2) system/bulk section (~308-315) — note that the single-fetch `getSystemItems`/`fetchSystemCategory` path now ALSO dispatches the full `FETCH_START`/`SUCCESS`/`ERROR` lifecycle (previously only the bulk path at ~line 315 did), so single and bulk system fetches are now consistent.
+- [x] Update `packages/base-dashboard/README.md`: (1) `useCategoryStatus` section (~440-477) — document that system categories key the STATUS map on the unscoped `system.<cat>` form and consumers call `useCategoryStatus("system.plans")` with the full prefix; (2) system/bulk section (~308-315) — note that the single-fetch `getSystemItems`/`fetchSystemCategory` path now ALSO dispatches the full `FETCH_START`/`SUCCESS`/`ERROR` lifecycle (previously only the bulk path at ~line 315 did), so single and bulk system fetches are now consistent.
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] README documentation updated (step above)
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] README documentation updated (step above)
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent reviews the entire change end-to-end
 - [ ] Any reviewer-driven changes reflected back into this plan file
-- [ ] All tests pass: `pnpm test --filter base-dashboard`
-- [ ] No config touched → no `validate_config` needed; no config top-level keys changed → no `categoryConfigMetaSchema.ts` update needed (confirm)
-- [ ] No CLAUDE.md invariants violated (the `!activeSubscription` gate was NOT touched; no raw fetch/DB/auth changes)
+- [x] All tests pass: `pnpm test --filter base-dashboard` — ran via `npm test` (vitest); full base-dashboard suite: 335 passed / 21 files
+- [x] No config touched → no `validate_config` needed; no config top-level keys changed → no `categoryConfigMetaSchema.ts` update needed (confirmed — change is isolated to `packages/base-dashboard` utils/hooks/tests + README)
+- [x] No CLAUDE.md invariants violated (the `!activeSubscription` gate was NOT touched; no raw fetch/DB/auth changes)
 - [ ] Manual: spinner resolves on the real Subscription Plan tab (golden path)
 - [ ] Manual: forced `/api/global/data` failure shows the error Alert (edge case)
 - [ ] Overall success criteria met

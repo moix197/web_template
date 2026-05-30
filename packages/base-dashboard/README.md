@@ -307,6 +307,8 @@ POST /api/getBulkData
 - `Promise.allSettled` — a single category's failure never blocks the others.
 - `system.*` categories are routed to `fetchSystemCategory` (exported from `/api/global/data/route.ts`) — the same allow-list (`plans`, `paymentMethods`, `merchantAccounts`) and `SYSTEM_TENANT_ID` scope used by `GET /api/global/data`. A bulk entry for `system.plans` returns identical rows to a single-category `getSystemItems("plans")` call. Any `system.<notAllowed>` entry surfaces a per-category error without affecting the rest of the batch.
 
+> **Status lifecycle parity (single-fetch ↔ bulk).** The single-fetch system path — `getSystemItems` → the client-side `fetchSystemCategory` in `useDataFetcher.ts` (distinct from the API-route helper above) — now dispatches the full `FETCH_START` → `FETCH_SUCCESS` / `FETCH_ERROR` lifecycle under the unscoped `system.<cat>` status key, exactly like the bulk path already does. It mirrors `runGetAllFetch`/`applyGetAllResponse`: capture the request id once, dispatch `FETCH_START` before the network call, and dispatch a **terminal** `FETCH_ERROR` on every early-return path (superseded request, `response.err`, or a thrown call) and `FETCH_SUCCESS` after `setSystemCategoryData`. Previously this path wrote no status at all, so a `system.*` category fetched outside a `bulkFetch` stayed stuck on `idle`/`loading`. Single and bulk system fetches are now consistent.
+
 **Frontend behavior:**
 
 - `useBulkFetch({ activeTenantId, cacheManager, statusManager, inflightManager })` returns `(requests) => Promise<void>`.
@@ -474,6 +476,8 @@ function TasksView() {
 ```
 
 **Why a public hook and not `ctx.getCategoryStatus` directly:** `ctx.getCategoryStatus(key)` requires the full cache key produced by `buildCacheKey(category, tenantId, filters, variant?)`. Consumers know `category` and `filters` but not `tenantId`, and must not hand-roll keys — the format is an internal detail that changes between refactor phases. `buildCacheKey` is intentionally **not** exported from the barrel. This hook reads `activeTenantId` from context and constructs the key internally.
+
+**System categories (`system.*`) key the STATUS map on the unscoped `system.<cat>` form.** `system.*` data is global (not tenant-scoped) and lives in the `SYSTEM_TENANT_ID` scope, so its status is the same regardless of which tenant is active. `buildCacheKey` therefore returns the category verbatim for any `"system."`-prefixed category — `buildCacheKey("system.plans", tenantId, filters)` is just `"system.plans"`, with no `::<tenant>::<filter>` segment. Consumers still call the hook with the **full** prefix, `useCategoryStatus("system.plans")`, and it resolves the same `"system.plans"` key that both the bulk path (`useBulkFetch`) and the single-fetch path (`getSystemItems` → `fetchSystemCategory`) write to. This unscoped-key unification is what lets a `system.*` status actually transition out of `idle` — previously the reader built a tenant-scoped key that no writer ever matched, so the phase stayed `idle` forever (the bug behind the Subscription Plan tab's infinite spinner).
 
 ### Related-items resolver — `useRelatedItemsData` (Phase 4)
 
