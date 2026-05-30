@@ -72,14 +72,14 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 
 **Steps:**
 
-- [ ] Create `packages/helpers/src/resolveFieldDisplayValue.ts`, mirroring the style of `packages/helpers/src/utils.ts`.
-- [ ] Define a local pragmatic type (`ResolverField` with `name` and `options?: unknown` union) — no dependency on a strict shared interface; runtime config is source of truth.
-- [ ] Implement copying the current local body verbatim, changing exactly one line (step d): (a) leading guard `if (rawValue == null || !config || !category) return rawValue;`; (b) navigate `const formFields = config[category]?.forms?.create?.values || config[category]?.forms?.update?.values;` (preserve the `|| update` fallback) — keep `.find((f) => f.name === fieldPath)`, do NOT substitute `getByPath` (it would change `name`-match semantics, not byte-identical); if `!formFields` → return `rawValue`; (c) `const field = formFields.find(f => f.name === fieldPath); if (!field) return rawValue;`; (d) **the only changed line** — replace `if (!field?.options)` with `if (!Array.isArray(field.options)) return rawValue;` (now also covers the string-ref form, still covers null/undefined); (e) `const option = field.options.find(o => o.value === rawValue)` with **strict `===` preserved, no coercion**; `if (!option) return rawValue;`; (f) resolve `const name = option.name`: `typeof name === "string"` → `name`; `name && typeof name === "object"` → `name.en ?? Object.values(name)[0] ?? rawValue`; else `return rawValue` — this fall-through path also covers missing `name`, `name === {}` (no `en`, no values), and a non-object option entry, exactly as today.
-- [ ] Add JSDoc with `@example`, documenting the polymorphic-`options` contract and the array-only guarantee.
-- [ ] Confirm no backend imports (mongoose / db / mailer / server-helpers).
-- [ ] Add the per-file named export to `packages/helpers/index.ts`.
-- [ ] Create the vitest suite with the cases in the Tests subsection.
-- [ ] Update `packages/helpers/README.md` API / Available Methods section.
+- [x] Create `packages/helpers/src/resolveFieldDisplayValue.ts`, mirroring the style of `packages/helpers/src/utils.ts`.
+- [x] Define a local pragmatic type (`ResolverField` with `name` and `options?: unknown` union) — no dependency on a strict shared interface; runtime config is source of truth.
+- [x] Implement copying the current local body verbatim, changing exactly one line (step d): (a) leading guard `if (rawValue == null || !config || !category) return rawValue;`; (b) navigate `const formFields = config[category]?.forms?.create?.values || config[category]?.forms?.update?.values;` (preserve the `|| update` fallback) — keep `.find((f) => f.name === fieldPath)`, do NOT substitute `getByPath` (it would change `name`-match semantics, not byte-identical); if `!formFields` → return `rawValue`; (c) `const field = formFields.find(f => f.name === fieldPath); if (!field) return rawValue;`; (d) **the only changed line** — replace `if (!field?.options)` with `if (!Array.isArray(field.options)) return rawValue;` (now also covers the string-ref form, still covers null/undefined); (e) `const option = field.options.find(o => o.value === rawValue)` with **strict `===` preserved, no coercion**; `if (!option) return rawValue;`; (f) resolve `const name = option.name`: `typeof name === "string"` → `name`; `name && typeof name === "object"` → `name.en ?? Object.values(name)[0] ?? rawValue`; else `return rawValue` — this fall-through path also covers missing `name`, `name === {}` (no `en`, no values), and a non-object option entry, exactly as today.
+- [x] Add JSDoc with `@example`, documenting the polymorphic-`options` contract and the array-only guarantee.
+- [x] Confirm no backend imports (mongoose / db / mailer / server-helpers).
+- [x] Add the per-file named export to `packages/helpers/index.ts`.
+- [x] Create the vitest suite with the cases in the Tests subsection.
+- [x] Update `packages/helpers/README.md` API / Available Methods section.
 
 **Tests:**
 
@@ -89,22 +89,22 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 
 **Verification:**
 
-- [ ] `cd packages/helpers && npm test` — all `resolveFieldDisplayValue` cases pass
-- [ ] `cd packages/helpers && npx vitest run resolveFieldDisplayValue` green
-- [ ] No config top-level key added → no `categoryConfigMetaSchema.ts` change (confirmed N/A)
-- [ ] Grep confirms the new file imports no mongoose/db/mailer/server-helpers module
+- [x] `cd packages/helpers && npm test` — all `resolveFieldDisplayValue` cases pass
+- [x] `cd packages/helpers && npx vitest run resolveFieldDisplayValue` green
+- [x] No config top-level key added → no `categoryConfigMetaSchema.ts` change (confirmed N/A)
+- [x] Grep confirms the new file imports no mongoose/db/mailer/server-helpers module
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (`packages/helpers/README.md`)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — code-review dispatched directly via `/execute-prd` subagent)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — subagent flow)
+- [x] Code-reviewer agent has verified this phase — verdict: green
+- [x] Any reviewer-driven changes reflected back into this plan file (none required; one cosmetic nit on `ResolverOption.name` union, non-blocking)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (`packages/helpers/README.md`)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(helpers): add frontend-safe resolveFieldDisplayValue for polymorphic field.options`
+- [x] Changes committed: `feat(helpers): add frontend-safe resolveFieldDisplayValue for polymorphic field.options`
 - [ ] Phase marked complete
 
 ---
