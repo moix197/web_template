@@ -99,6 +99,7 @@ export function useDataFetcher(
                         setSystemCategoryData,
                         nextRequestId,
                         isCurrentRequest,
+                        dispatch,
                     }),
                 "system",
             );
@@ -109,6 +110,7 @@ export function useDataFetcher(
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
+            dispatch,
         ],
     );
 
@@ -288,32 +290,75 @@ type SystemFetchCtx = {
     setSystemCategoryData: CacheManager["setSystemCategoryData"];
     nextRequestId: InflightManager["nextRequestId"];
     isCurrentRequest: InflightManager["isCurrentRequest"];
+    dispatch: CategoryStatusManager["dispatch"];
 };
 
-async function fetchSystemCategory(
+// Single-fetch system path. Mirrors `runGetAllFetch`/`applyGetAllResponse`:
+// dispatches the full FETCH_START → SUCCESS/ERROR lifecycle so the system
+// status key (`system.<cat>`) never strands on `loading`.
+// Exported for unit testing only — not part of the public hook API.
+export async function fetchSystemCategory(
     category: string,
     filters: any,
     ctx: SystemFetchCtx,
 ): Promise<FetchResult<any[]>> {
-    const requestId = ctx.nextRequestId(category, "system");
-    const response = await getCall("/api/global/data", {
-        category,
-        filters: filters ? JSON.stringify(filters) : undefined,
-    });
+    const key = `system.${category}`;
+    const currentReqId = ctx.nextRequestId(category, "system");
+    const reqId = String(currentReqId);
+    ctx.dispatch(key, { type: "FETCH_START", reqId });
+    try {
+        const response = await getCall("/api/global/data", {
+            category,
+            filters: filters ? JSON.stringify(filters) : undefined,
+        });
+        return applySystemResponse(
+            category,
+            response,
+            reqId,
+            currentReqId,
+            ctx,
+        );
+    } catch (error) {
+        const message =
+            error instanceof Error ? error.message : String(error);
+        if (ctx.isCurrentRequest(category, currentReqId, "system")) {
+            ctx.dispatch(key, {
+                type: "FETCH_ERROR",
+                reqId,
+                error: message,
+            });
+        }
+        throw error;
+    }
+}
+
+function applySystemResponse(
+    category: string,
+    response: any,
+    reqId: string,
+    currentReqId: number,
+    ctx: SystemFetchCtx,
+): FetchResult<any[]> {
+    const key = `system.${category}`;
     // Guard 2: drop stale system response before writing to cache.
-    if (!ctx.isCurrentRequest(category, requestId, "system")) {
+    if (!ctx.isCurrentRequest(category, currentReqId, "system")) {
+        ctx.dispatch(key, {
+            type: "FETCH_ERROR",
+            reqId,
+            error: "superseded",
+        });
         return { data: [], metadata: { allowed: false } };
     }
     if (response?.err) {
-        console.error(
-            "Error fetching system data:",
-            response.err?.message || response.err,
-        );
+        const message = response.err?.message || String(response.err);
+        console.error("Error fetching system data:", message);
+        ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
         return { data: [], metadata: { allowed: false } };
     }
     const result = response?.result?.value ?? [];
     // System data is not indexed — no tenant scoping, no identity-based navigation.
     ctx.setSystemCategoryData(category, result);
+    ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });
     return { data: result, metadata: { allowed: true } };
 }
 

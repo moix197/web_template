@@ -10,6 +10,7 @@ import {
 } from "../ui/dialog";
 import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import { cn } from "../../lib/utils";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 // Flowbite-compatible Modal wrapper
 export interface ModalProps {
@@ -72,6 +73,7 @@ export const Modal: React.FC<ModalProps> = ({
     children,
     popup = false,
 }) => {
+    const { locale } = useLocale();
     return (
         <Dialog
             open={show}
@@ -95,7 +97,7 @@ export const Modal: React.FC<ModalProps> = ({
             >
                 {/* Hidden title for accessibility */}
                 <VisuallyHidden.Root>
-                    <DialogTitle>Dialog</DialogTitle>
+                    <DialogTitle>{uiStrings.common.dialog[locale]}</DialogTitle>
                 </VisuallyHidden.Root>
                 {children}
             </DialogContent>

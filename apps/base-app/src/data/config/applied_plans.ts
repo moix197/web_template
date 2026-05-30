@@ -3,8 +3,8 @@ import { FaFileContract } from "@react-icons/all-files/fa/FaFileContract";
 const applied_plans = {
     data: {
         name: "applied_plans",
-        singularName: "Applied Plan",
-        pluralName: "Applied Plans",
+        singularName: { en: "Applied Plan", es: "Plan Aplicado" },
+        pluralName: { en: "Applied Plans", es: "Planes Aplicados" },
         icon: FaFileContract,
         hideFromNav: true, // Managed through parent project items
         scope: "related",
@@ -12,29 +12,34 @@ const applied_plans = {
 
     itemsTable: {
         values: [
-            { key: "Plan", value: "planName", className: "col-span-2" },
+            { key: "Plan", label: { en: "Plan", es: "Plan" }, value: "planName", className: "col-span-2" },
             {
                 key: "Base Price",
+                label: { en: "Base Price", es: "Precio Base" },
                 value: "basePrice",
                 className: "justify-center",
             },
             {
                 key: "Agreed Total",
+                label: { en: "Agreed Total", es: "Total Acordado" },
                 value: "agreedTotal",
                 className: "justify-center",
             },
             {
                 key: "Balance Due",
+                label: { en: "Balance Due", es: "Saldo Pendiente" },
                 value: "balanceDue",
                 className: "justify-center",
             },
             {
                 key: "Status",
+                label: { en: "Status", es: "Estado" },
                 value: "status",
                 className: "justify-center",
             },
             {
                 key: "Actions",
+                label: { en: "Actions", es: "Acciones" },
                 value: "actions",
                 type: "quickMenu",
                 className: "sm:justify-center",
@@ -270,7 +275,7 @@ const applied_plans = {
             values: [
                 {
                     name: "planId",
-                    label: "Select Plan",
+                    label: { en: "Select Plan", es: "Seleccionar Plan" },
                     allowAddNew: true,
                     type: "searchableSelect",
                     validation: "text",
@@ -284,8 +289,11 @@ const applied_plans = {
                 },
                 {
                     name: "notes",
-                    label: "Notes (Optional)",
-                    placeholder: "Add any notes about this plan application",
+                    label: { en: "Notes (Optional)", es: "Notas (Opcional)" },
+                    placeholder: {
+                        en: "Add any notes about this plan application",
+                        es: "Agrega cualquier nota sobre esta aplicación de plan",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
@@ -331,28 +339,28 @@ const applied_plans = {
             values: [
                 {
                     name: "basePrice",
-                    label: "Base Price",
-                    placeholder: "Enter the base price",
+                    label: { en: "Base Price", es: "Precio Base" },
+                    placeholder: { en: "Enter the base price", es: "Ingresa el precio base" },
                     type: "number",
                     validation: "price",
                 },
                 {
                     name: "taxSnapshot",
-                    label: "Tax %",
-                    placeholder: "Enter the tax percentage",
+                    label: { en: "Tax %", es: "Impuesto %" },
+                    placeholder: { en: "Enter the tax percentage", es: "Ingresa el porcentaje de impuesto" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "discountSnapshot",
-                    label: "Discount %",
-                    placeholder: "Enter the discount percentage",
+                    label: { en: "Discount %", es: "Descuento %" },
+                    placeholder: { en: "Enter the discount percentage", es: "Ingresa el porcentaje de descuento" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "totalPrice",
-                    label: "Total Price (Auto-calculated)",
+                    label: { en: "Total Price (Auto-calculated)", es: "Precio Total (Auto-calculado)" },
                     type: "calculated",
                     calculation: "priceWithTaxAndDiscount",
                     calculationFields: {
@@ -365,28 +373,31 @@ const applied_plans = {
                 },
                 {
                     name: "customPricing",
-                    label: "Custom Pricing",
+                    label: { en: "Custom Pricing", es: "Precio Personalizado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: false, name: "No (Use Calculated)" },
-                        { value: true, name: "Yes (Manual Pricing)" },
+                        { value: false, name: { en: "No (Use Calculated)", es: "No (Usar Calculado)" } },
+                        { value: true, name: { en: "Yes (Manual Pricing)", es: "Sí (Precio Manual)" } },
                     ],
                 },
                 {
                     name: "status",
-                    label: "Status",
+                    label: { en: "Status", es: "Estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "active", name: "Active" },
-                        { value: "cancelled", name: "Cancelled" },
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "cancelled", name: { en: "Cancelled", es: "Cancelado" } },
                     ],
                 },
                 {
                     name: "notes",
-                    label: "Notes",
-                    placeholder: "Add any notes about this plan",
+                    label: { en: "Notes", es: "Notas" },
+                    placeholder: {
+                        en: "Add any notes about this plan",
+                        es: "Agrega cualquier nota sobre este plan",
+                    },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },

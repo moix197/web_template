@@ -1,5 +1,8 @@
+"use client";
+
 import { Switch } from "@moix197/base-ui";
 import InputText from "./InputText";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface ToggleProps {
     value: any;
@@ -17,6 +20,7 @@ function Toggle({
     disable = false,
     toolTipData = "",
 }: ToggleProps) {
+    const { locale } = useLocale();
     return (
         <div>
             <div className="label uppercase">
@@ -28,10 +32,10 @@ function Toggle({
                         <label className="cursor-pointer label">
                             <span className="label-text">
                                 {value?.value ? (
-                                    <span className="text-third">Active</span>
+                                    <span className="text-third">{uiStrings.status.active[locale]}</span>
                                 ) : (
                                     <span className="text-red-400">
-                                        Deactivated
+                                        {uiStrings.status.deactivated[locale]}
                                     </span>
                                 )}
                             </span>

@@ -1,8 +1,8 @@
 const userTenants = {
     data: {
         name: "userTenants",
-        singularName: "Member",
-        pluralName: "Members",
+        singularName: { en: "Member", es: "Miembro" },
+        pluralName: { en: "Members", es: "Miembros" },
         hideFromNav: true,
         scope: "all",
     },
@@ -22,21 +22,21 @@ const userTenants = {
             values: [
                 {
                     name: "role",
-                    label: "Role",
+                    label: { en: "Role", es: "Rol" },
                     type: "select",
                     validation: "text",
                     options: "roles",
                 },
                 {
                     name: "status",
-                    label: "Status",
+                    label: { en: "Status", es: "Estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "invited", name: "Invited" },
-                        { value: "active", name: "active" },
-                        { value: "banned", name: "Banned" },
-                        { value: "paused", name: "Paused" },
+                        { value: "invited", name: { en: "Invited", es: "Invitado" } },
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "banned", name: { en: "Banned", es: "Bloqueado" } },
+                        { value: "paused", name: { en: "Paused", es: "Pausado" } },
                     ],
                 },
             ],

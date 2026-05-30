@@ -4,14 +4,20 @@ import { FaCog } from "@react-icons/all-files/fa/FaCog";
 const emailIntegrations = {
   data: {
     name: "emailIntegrations",
-    singularName: "Email Integration Setting",
-    pluralName: "Email Integration Settings",
+    singularName: {
+      en: "Email Integration Setting",
+      es: "Configuración de integración de correo",
+    },
+    pluralName: {
+      en: "Email Integration Settings",
+      es: "Configuraciones de integración de correo",
+    },
     icon: FaCog,
     hideFromNav: true,
     navParent: "emails",
     navParentDef: {
       key: "emails",
-      label: "Emails",
+      label: { en: "Emails", es: "Correos" },
       icon: FaEnvelope,
       navOrder: 10,
       actions: [{ icon: FaCog, href: "emailIntegrations" }],
@@ -29,7 +35,7 @@ const emailIntegrations = {
     },
   ],
   createAction: {
-    label: "Connect Gmail",
+    label: { en: "Connect Gmail", es: "Conectar Gmail" },
     icon: "FaEnvelope",
     actionType: "backendAction",
     endpoint: "/api/email/connect/gmail",
@@ -57,9 +63,12 @@ const emailIntegrations = {
     ],
     customActions: [
       {
-        label: "Disconnect",
-        title: "Disconnect email integration",
-        popoverText: "Disconnect",
+        label: { en: "Disconnect", es: "Desconectar" },
+        title: {
+          en: "Disconnect email integration",
+          es: "Desconectar integración de correo",
+        },
+        popoverText: { en: "Disconnect", es: "Desconectar" },
         icon: "FaTimes",
         color: "red",
         actionType: "updateField",
@@ -68,17 +77,25 @@ const emailIntegrations = {
         showWhen: { field: "status", equals: "connected" },
         confirmModal: {
           active: true,
-          titleText: "Disconnect this email integration?",
-          bodyText:
-            "This will stop syncing emails from this account. You can reconnect later.",
-          confirmText: "Disconnect",
-          closeText: "Cancel",
+          titleText: {
+            en: "Disconnect this email integration?",
+            es: "¿Desconectar esta integración de correo?",
+          },
+          bodyText: {
+            en: "This will stop syncing emails from this account. You can reconnect later.",
+            es: "Esto detendrá la sincronización de correos de esta cuenta. Podrás reconectar más tarde.",
+          },
+          confirmText: { en: "Disconnect", es: "Desconectar" },
+          closeText: { en: "Cancel", es: "Cancelar" },
         },
       },
       {
-        label: "Reconnect",
-        title: "Reconnect email integration",
-        popoverText: "Reconnect",
+        label: { en: "Reconnect", es: "Reconectar" },
+        title: {
+          en: "Reconnect email integration",
+          es: "Reconectar integración de correo",
+        },
+        popoverText: { en: "Reconnect", es: "Reconectar" },
         icon: "FaRedo",
         color: "green",
         actionType: "backendAction",
@@ -106,8 +123,8 @@ const emailIntegrations = {
           type: "select",
           validation: "text",
           options: [
-            { value: "connected", name: "Connected" },
-            { value: "disconnected", name: "Disconnected" },
+            { value: "connected", name: { en: "Connected", es: "Conectado" } },
+            { value: "disconnected", name: { en: "Disconnected", es: "Desconectado" } },
           ],
         },
         {
@@ -123,26 +140,28 @@ const emailIntegrations = {
           showAsArrayList: true,
           relatedValue: "scopeId",
           passedValue: "_id",
-          sectionTitle: "AI Context",
-          sectionTitleSingular: "AI Context",
+          sectionTitle: { en: "AI Context", es: "Contexto de IA" },
+          sectionTitleSingular: { en: "AI Context", es: "Contexto de IA" },
           allowAddNew: true,
           useDrawerToUpdate: true,
           itemsTable: {
             displayMode: "list",
             allowDisplayModeToggle: true,
             values: [
-              { key: "Instructions", value: "content" },
+              { key: "Instructions", value: "content", label: { en: "Instructions", es: "Instrucciones" } },
               {
                 key: "Status",
                 value: "status",
                 type: "badge",
                 className: "sm:justify-center",
+                label: { en: "Status", es: "Estado" },
               },
               {
                 key: "Actions",
                 value: "actions",
                 type: "quickMenu",
                 className: "!col-span-2 sm:justify-center",
+                label: { en: "Actions", es: "Acciones" },
               },
             ],
           },

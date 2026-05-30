@@ -112,7 +112,7 @@ function InputSelectSearchable({
     // Get category metadata for inline creation
     const categoryName = typeof options === "string" ? options : "";
     const categoryConfig = config?.[categoryName];
-    const singularName = categoryConfig?.data?.singularName || "Item";
+    const singularName = categoryConfig?.data?.singularName || uiStrings.common.item[locale];
 
     useEffect(() => {
         if (Object.prototype.toString.call(options) === "[object Array]") {

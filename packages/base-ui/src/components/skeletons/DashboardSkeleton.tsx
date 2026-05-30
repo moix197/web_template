@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "../ui/card";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 /**
  * DashboardSkeleton - Loading skeleton for dashboard
@@ -8,11 +9,12 @@ import { Card } from "../ui/card";
  * Uses Flowbite skeleton components for consistency
  */
 function DashboardSkeleton() {
+    const { locale } = useLocale();
     return (
         <div
             className="min-h-screen bg-primary"
             role="status"
-            aria-label="Loading workspace"
+            aria-label={uiStrings.nav.loadingWorkspace[locale]}
         >
             {/* TopBar Skeleton */}
             <div className="h-16 bg-primary border-b border-gray-200 dark:border-gray-700">

@@ -9,6 +9,7 @@ import {
     SheetTitle,
 } from "../ui/sheet";
 import { useEffect, useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface DrawerBasicProps {
     className?: string;
@@ -30,12 +31,13 @@ function DrawerBasic({
     position = "right",
 }: DrawerBasicProps) {
     const [isOpen, setIsOpen] = useState(false);
+    const { locale } = useLocale();
 
     const handleClose = (open: boolean) => {
         if (!open) {
             if (
                 requireConfirmation &&
-                !confirm("Are you sure you want to close?")
+                !confirm(uiStrings.confirmDialog.areYouSure[locale])
             ) {
                 return; // Prevent closing
             }
@@ -67,7 +69,7 @@ function DrawerBasic({
                     </SheetHeader>
                 ) : (
                     <SheetHeader className="sr-only">
-                        <SheetTitle>Panel</SheetTitle>
+                        <SheetTitle>{uiStrings.common.panel[locale]}</SheetTitle>
                     </SheetHeader>
                 )}
                 {children}

@@ -3,6 +3,7 @@
 import type { UserPreferences } from "@moix197/helpers";
 import { detectBrowserLocale } from "@moix197/helpers";
 import { SolidButton, SectionBorder } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface UserPreferencesSettingsPanelProps {
     /** Current resolved preferences object (falls back to defaults when no doc exists). */
@@ -12,12 +13,6 @@ interface UserPreferencesSettingsPanelProps {
 }
 
 type ThemeOption = "light" | "dark" | "system";
-
-const THEME_OPTIONS: { value: ThemeOption; label: string }[] = [
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
-    { value: "system", label: "System" },
-];
 
 type LocaleOption = "en" | "es";
 
@@ -37,6 +32,14 @@ export function UserPreferencesSettingsPanel({
     preferences,
     onUpdate,
 }: UserPreferencesSettingsPanelProps) {
+    const { locale } = useLocale();
+
+    const THEME_OPTIONS: { value: ThemeOption; label: string }[] = [
+        { value: "light", label: uiStrings.preferences.light[locale] },
+        { value: "dark", label: uiStrings.preferences.dark[locale] },
+        { value: "system", label: uiStrings.preferences.system[locale] },
+    ];
+
     const activeTheme: ThemeOption =
         (preferences.theme as ThemeOption) ?? "system";
 
@@ -48,7 +51,7 @@ export function UserPreferencesSettingsPanel({
 
     return (
         <div className="space-y-4">
-            <SectionBorder title="Theme" collapsible persistState={false} sectionId="prefs-theme">
+            <SectionBorder title={uiStrings.preferences.theme[locale]} collapsible persistState={false} sectionId="prefs-theme">
                 <div className="space-y-2">
                     <div className="flex gap-2">
                         {THEME_OPTIONS.map(({ value, label }) => (
@@ -67,12 +70,12 @@ export function UserPreferencesSettingsPanel({
                         ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        &ldquo;System&rdquo; follows your device&rsquo;s color scheme setting.
+                        {uiStrings.preferences.systemThemeDesc[locale]}
                     </p>
                 </div>
             </SectionBorder>
 
-            <SectionBorder title="Locale" collapsible persistState={false} sectionId="prefs-locale">
+            <SectionBorder title={uiStrings.preferences.locale[locale]} collapsible persistState={false} sectionId="prefs-locale">
                 <div className="space-y-2">
                     <div className="flex gap-2">
                         {LOCALE_OPTIONS.map(({ value, label }) => (
@@ -91,8 +94,7 @@ export function UserPreferencesSettingsPanel({
                         ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        Choose the language used throughout the app. When no preference is set,
-                        your browser&rsquo;s default language is used.
+                        {uiStrings.preferences.localeDescription[locale]}
                     </p>
                 </div>
             </SectionBorder>

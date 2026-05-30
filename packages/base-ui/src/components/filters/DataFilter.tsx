@@ -10,6 +10,7 @@ import InputDate from "@moix197/forms/src/components/InputDate";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PresetManager } from "./PresetManager";
 import { useDeferredCommit } from "@moix197/dashboard";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface FilterField {
     name: string;
@@ -73,6 +74,7 @@ function DataFilter({
     isApplying = false,
 }: DataFilterProps) {
     const [isExpanded, setIsExpanded] = useState(false);
+    const { locale } = useLocale();
 
     // Local draft buffer — inputs read from `draft`; Search/Enter commits to URL.
     const { draft, setDraft, commit } = useDeferredCommit(filters, onApply);
@@ -115,7 +117,7 @@ function DataFilter({
                         className="flex items-center gap-2 "
                     >
                         <FaFilter className="w-4 h-4" />
-                        <span>Filters</span>
+                        <span>{uiStrings.filters.filters[locale]}</span>
                         {hasActiveFilters && (
                             <span className="bg-blue-500 text-secondary rounded-full w-5 h-5 flex items-center justify-center text-xs">
                                 {
@@ -135,7 +137,7 @@ function DataFilter({
                             className="flex items-center gap-2"
                         >
                             <FaTimesAlt className="w-3 h-3" />
-                            <span>Clear</span>
+                            <span>{uiStrings.common.clear[locale]}</span>
                         </SolidButton>
                     )}
                 </div>
@@ -148,7 +150,7 @@ function DataFilter({
                         <div className="flex items-center gap-2 mb-4">
                             <FaSearchAlt className="w-4 h-4 text-secondary" />
                             <h3 className="text-lg font-semibold text-secondary">
-                                Filter Results
+                                {uiStrings.filters.filterResults[locale]}
                             </h3>
                         </div>
 
@@ -157,7 +159,7 @@ function DataFilter({
                             <div className="flex  items-center gap-4 pt-4 border-t border-gray-600">
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-sm font-medium text-secondary">
-                                        Filter<br></br>Presets
+                                        {uiStrings.filters.filterPresets[locale]}
                                     </h4>
                                 </div>
                                 <PresetManager
@@ -182,7 +184,7 @@ function DataFilter({
                                             label={field.label}
                                             placeholder={
                                                 field.placeholder ||
-                                                `Filter by ${field.label.toLowerCase()}...`
+                                                interpolate(uiStrings.filters.filterByField[locale], { field: field.label.toLowerCase() })
                                             }
                                             value={
                                                 draft[field.name] || null
@@ -200,7 +202,7 @@ function DataFilter({
                                             label={field.label}
                                             placeholder={
                                                 field.placeholder ||
-                                                `Filter by ${field.label.toLowerCase()}...`
+                                                interpolate(uiStrings.filters.filterByField[locale], { field: field.label.toLowerCase() })
                                             }
                                             value={
                                                 draft[field.name] || ""
@@ -231,12 +233,12 @@ function DataFilter({
                         <div className="flex justify-between items-center pt-4 border-t border-gray-600">
                             <span className="text-sm text-secondary">
                                 {hasActiveFilters
-                                    ? `${
-                                          Object.values(filters).filter(
+                                    ? interpolate(uiStrings.filters.activeFiltersCount[locale], {
+                                          count: Object.values(filters).filter(
                                               (v) => v && v.toString().trim()
-                                          ).length
-                                      } filter(s) active`
-                                    : "No filters applied"}
+                                          ).length,
+                                      })
+                                    : uiStrings.forms.noFiltersApplied[locale]}
                             </span>
 
                             <div className="flex gap-2">
@@ -246,7 +248,7 @@ function DataFilter({
                                     onClick={handleClearFilters}
                                     disabled={!hasActiveFilters}
                                 >
-                                    Clear All
+                                    {uiStrings.common.clearAll[locale]}
                                 </SolidButton>
                                 <SolidButton
                                     color="blue"
@@ -254,7 +256,7 @@ function DataFilter({
                                     onClick={commit}
                                     isLoading={isApplying}
                                 >
-                                    Search
+                                    {uiStrings.common.search[locale]}
                                 </SolidButton>
                             </div>
                         </div>

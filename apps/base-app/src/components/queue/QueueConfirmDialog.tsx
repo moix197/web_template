@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from "@moix197/base-ui/src/components/ui/dialog";
 import { SolidButton } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface QueueConfirmDialogProps {
     open: boolean;
@@ -27,13 +28,18 @@ interface QueueConfirmDialogProps {
 
 function QueueConfirmDialog({
     open,
-    title = "Confirm action",
+    title,
     message,
-    confirmLabel = "Confirm",
-    cancelLabel = "Cancel",
+    confirmLabel,
+    cancelLabel,
     onConfirm,
     onCancel,
 }: QueueConfirmDialogProps) {
+    const { locale } = useLocale();
+    const resolvedTitle = title ?? uiStrings.queue.confirmQueueAction[locale];
+    const resolvedConfirmLabel = confirmLabel ?? uiStrings.confirmDialog.confirm[locale];
+    const resolvedCancelLabel = cancelLabel ?? uiStrings.common.cancel[locale];
+
     return (
         <Dialog
             open={open}
@@ -43,7 +49,7 @@ function QueueConfirmDialog({
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
+                    <DialogTitle>{resolvedTitle}</DialogTitle>
                     <DialogDescription>{message}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
@@ -51,13 +57,13 @@ function QueueConfirmDialog({
                         onClick={onCancel}
                         className="!bg-gray-200 !text-gray-800 hover:!bg-gray-300"
                     >
-                        {cancelLabel}
+                        {resolvedCancelLabel}
                     </SolidButton>
                     <SolidButton
                         onClick={onConfirm}
                         className="!bg-red-600 hover:!bg-red-700"
                     >
-                        {confirmLabel}
+                        {resolvedConfirmLabel}
                     </SolidButton>
                 </DialogFooter>
             </DialogContent>

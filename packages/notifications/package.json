@@ -16,6 +16,7 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@moix197/i18n": "*",
         "react": "*",
         "react-dom": "*",
         "sonner": "^2.0.7"

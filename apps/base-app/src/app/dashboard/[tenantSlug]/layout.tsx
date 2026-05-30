@@ -17,7 +17,7 @@ import {
 } from "@moix197/dashboard";
 import { AutoSaveStatusProvider } from "@moix197/forms";
 import { NavigationProvider } from "@moix197/helpers";
-import { useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
@@ -155,14 +155,8 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                         <AlertBanner
                             type="warning"
                             icon="⚠️"
-                            title="Workspace Frozen - Read-Only Mode"
-                            description={
-                                <>
-                                    Your free trial has expired. You can{" "}
-                                    <strong>view existing data</strong> but
-                                    cannot create, edit, or delete anything.
-                                </>
-                            }
+                            title={uiStrings.workspace.workspaceFrozenTitle[locale]}
+                            description={uiStrings.workspace.workspaceFrozenDesc[locale]}
                             action={
                                 <SolidButton
                                     onClick={() =>
@@ -172,7 +166,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                                     }
                                     className="whitespace-nowrap"
                                 >
-                                    Upgrade Now
+                                    {uiStrings.workspace.upgradeNow[locale]}
                                 </SolidButton>
                             }
                         />

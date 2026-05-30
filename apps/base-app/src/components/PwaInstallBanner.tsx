@@ -6,6 +6,7 @@ import { AlertBanner, SolidButton } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { usePwaInstallPrompt } from "@/hooks/usePwaInstallPrompt";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 const IOS_SHARE_ICON = (
 	<svg
@@ -32,6 +33,7 @@ export function PwaInstallBanner() {
 	const userId = typeof session?.user?.id === "string" ? session.user.id : undefined;
 
 	const { showNotification } = useNotificationActions();
+	const { locale } = useLocale();
 	const { canInstall, isIos, isStandalone, dismissed, triggerInstall, dismiss } =
 		usePwaInstallPrompt(tenantSlug, userId);
 
@@ -41,22 +43,22 @@ export function PwaInstallBanner() {
 	async function handleInstall() {
 		const outcome = await triggerInstall();
 		if (outcome === "accepted") {
-			showNotification({ title: "Timioo installed!", type: "success" });
+			showNotification({ title: uiStrings.pwa.installedSuccess[locale], type: "success" });
 		} else if (outcome === "dismissed") {
-			showNotification({ title: "Installation cancelled.", type: "info" });
+			showNotification({ title: uiStrings.pwa.installCancelled[locale], type: "info" });
 		}
 	}
 
 	const description = isIos
-		? "To install Timioo, tap the Share icon and choose 'Add to Home Screen'."
-		: "Add Timioo to your home screen for quick access — no browser bar, launches like a native app.";
+		? uiStrings.pwa.installDescIos[locale]
+		: uiStrings.pwa.installDescBrowser[locale];
 
 	return (
 		<div className="px-4 md:px-6 pt-4">
 			<AlertBanner
 				type="info"
 				icon={isIos ? IOS_SHARE_ICON : undefined}
-				title="Install Timioo"
+				title={uiStrings.pwa.installTitle[locale]}
 				description={description}
 				onDismiss={dismiss}
 				action={
@@ -65,7 +67,7 @@ export function PwaInstallBanner() {
 							onClick={handleInstall}
 							className="whitespace-nowrap"
 						>
-							Install
+							{uiStrings.pwa.installAction[locale]}
 						</SolidButton>
 					) : undefined
 				}

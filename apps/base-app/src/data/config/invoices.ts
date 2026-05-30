@@ -3,8 +3,8 @@ import { FaFileInvoiceDollar } from "@react-icons/all-files/fa/FaFileInvoiceDoll
 const invoices = {
     data: {
         name: "invoices",
-        singularName: "Invoice",
-        pluralName: "Invoices",
+        singularName: { en: "Invoice", es: "Factura" },
+        pluralName: { en: "Invoices", es: "Facturas" },
         icon: FaFileInvoiceDollar,
         hideFromNav: true,
     },
@@ -73,22 +73,22 @@ const invoices = {
             values: [
                 {
                     name: "status",
-                    label: "Invoice Status",
+                    label: { en: "Invoice Status", es: "Estado de la factura" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "pending", name: "Pending" },
-                        { value: "paid", name: "Paid" },
-                        { value: "unpaid", name: "Unpaid" },
-                        { value: "failed", name: "Failed" },
-                        { value: "void", name: "Void" },
-                        { value: "refunded", name: "Refunded" },
+                        { value: "pending", name: { en: "Pending", es: "Pendiente" } },
+                        { value: "paid", name: { en: "Paid", es: "Pagada" } },
+                        { value: "unpaid", name: { en: "Unpaid", es: "Sin pagar" } },
+                        { value: "failed", name: { en: "Failed", es: "Fallida" } },
+                        { value: "void", name: { en: "Void", es: "Anulada" } },
+                        { value: "refunded", name: { en: "Refunded", es: "Reembolsada" } },
                     ],
                 },
                 {
                     name: "notes",
-                    label: "Notes",
-                    placeholder: "Add notes about this invoice",
+                    label: { en: "Notes", es: "Notas" },
+                    placeholder: { en: "Add notes about this invoice", es: "Anade notas sobre esta factura" },
                     type: "textarea",
                     validation: "textAllowEmptyString",
                 },
@@ -99,7 +99,7 @@ const invoices = {
                     relatedValue: "invoiceId",
                     passedValue: "_id",
                     showAsArrayList: true,
-                    label: "Payment Transactions",
+                    label: { en: "Payment Transactions", es: "Transacciones de pago" },
                     itemsTable: {
                         values: [
                             { key: "ID", value: "transactionId" },

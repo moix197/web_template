@@ -7,6 +7,7 @@ import {
     postCall,
     useFileDownload,
 } from "@moix197/base-ui";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
@@ -61,6 +62,7 @@ function FileListDisplay({
     const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const { locale } = useLocale();
 
     // Open file preview
     const handleFileClick = (file: FileItem) => {
@@ -125,7 +127,7 @@ function FileListDisplay({
 
     // Format file size
     const formatFileSize = (bytes?: number) => {
-        if (!bytes) return "Unknown size";
+        if (!bytes) return uiStrings.common.unknownSize[locale];
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -149,7 +151,7 @@ function FileListDisplay({
                 {/* Grid of file squares */}
                 {existingValues.length === 0 ? (
                     <div className="text-center text-secondary">
-                        No files uploaded yet
+                        {uiStrings.files.noFilesUploaded[locale]}
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
@@ -185,7 +187,7 @@ function FileListDisplay({
                                             handleDownload(file);
                                         }}
                                         className="p-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs"
-                                        title="Download"
+                                        title={uiStrings.common.download[locale]}
                                     >
                                         <FaDownload size={12} />
                                     </button>
@@ -204,9 +206,9 @@ function FileListDisplay({
                                             className="!p-1.5 !bg-red-600 hover:!bg-red-700 !text-xs"
                                             checkConfirmation={true}
                                             confirmationData={{
-                                                titleText: "Delete this file?",
-                                                bodyText: `Are you sure you want to delete "${file.name}"? This action cannot be undone.`,
-                                                confirmText: "Delete",
+                                                titleText: uiStrings.confirmDialog.deleteThisFile[locale],
+                                                bodyText: interpolate(uiStrings.files.deleteFileConfirm[locale], { name: file.name }),
+                                                confirmText: uiStrings.common.delete[locale],
                                                 actionColor: "!bg-red-600",
                                             }}
                                         >

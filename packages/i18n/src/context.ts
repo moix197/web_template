@@ -2,9 +2,11 @@
 
 import React, { useContext } from "react";
 
+export type Locale = "en" | "es";
+
 interface LocaleContextValue {
-    locale: string;
-    setLocale: (locale: string) => void;
+    locale: Locale;
+    setLocale: (locale: Locale) => void;
 }
 
 export const LocaleContext = React.createContext<LocaleContextValue>({

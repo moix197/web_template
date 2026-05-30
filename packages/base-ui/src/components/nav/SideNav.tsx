@@ -38,6 +38,7 @@ import { DashboardDataContext } from "@moix197/dashboard";
 import { prefetchDashboardData, isTouchDevice } from "@moix197/helpers";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type NavAction = {
   icon?: FC<SVGProps<SVGSVGElement>>;
@@ -97,6 +98,7 @@ function SideNav({
   const pathName = usePathname();
   const { getAllItems } = useContext(DashboardDataContext);
   const router = useRouter();
+  const { locale } = useLocale();
 
   const isTouch = isTouchDevice();
 
@@ -197,11 +199,11 @@ function SideNav({
                       </div>
                       <div className="flex flex-col gap-0.5 leading-none min-w-0">
                         <span className="text-[10px] font-medium uppercase tracking-wider text-primary dark:text-secondary">
-                          Workspace
+                          {uiStrings.nav.workspace[locale]}
                         </span>
                         <span className="font-semibold text-sm text-primary dark:text-secondary truncate">
                           {workspaceData?.activeItem?.name ||
-                            "Select workspace"}
+                            uiStrings.nav.selectWorkspace[locale]}
                         </span>
                       </div>
                     </div>
@@ -220,7 +222,7 @@ function SideNav({
                         className="mr-2"
                       ></RiCheckboxMultipleBlankFill>
                       <span className="text-[10px] uppercase tracking-wider">
-                        Workspaces
+                        {uiStrings.nav.workspaces[locale]}
                       </span>
                     </DropdownMenuLabel>
                   )}
@@ -246,7 +248,7 @@ function SideNav({
                         onClick={handleNavigationClick}
                       >
                         <IoIosSettings className="mr-2 h-4 w-4" />
-                        Manage workspace
+                        {uiStrings.nav.manageWorkspace[locale]}
                       </Link>
                     </DropdownMenuItem>
                   )}
@@ -256,7 +258,7 @@ function SideNav({
                       onClick={handleNavigationClick}
                     >
                       <FaPlus className="mr-2 h-4 w-4" />
-                      Create new workspace
+                      {uiStrings.nav.newWorkspace[locale]}
                     </Link>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -277,10 +279,10 @@ function SideNav({
                   </div>
                   <div className="flex flex-col gap-0.5 leading-none">
                     <span className="text-[10px] font-medium uppercase tracking-wider text-primary dark:text-secondary">
-                      Workspace
+                      {uiStrings.nav.workspace[locale]}
                     </span>
                     <span className="font-semibold text-sm text-primary dark:text-secondary">
-                      None
+                      {uiStrings.nav.none[locale]}
                     </span>
                   </div>
                 </div>

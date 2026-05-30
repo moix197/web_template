@@ -1,8 +1,8 @@
 const subscriptions = {
     data: {
         name: "subscriptions",
-        singularName: "Subscription",
-        pluralName: "Subscriptions",
+        singularName: { en: "Subscription", es: "Suscripcion" },
+        pluralName: { en: "Subscriptions", es: "Suscripciones" },
         hideFromNav: true,
     },
     itemsTable: {
@@ -59,48 +59,48 @@ const subscriptions = {
                         values: ["transactionId", "amount", "status"],
                     },*/
             /*newItem: {
-						amount: "0",
-						paymentMethod: null,
-						status: "pending",
-						transactionId: "0f",
-					},*/
+							amount: "0",
+							paymentMethod: null,
+							status: "pending",
+							transactionId: "0f",
+						},*/
             /*},
             ],*/
 
             /*arrayList: [
-				{
-					name: "transactions",
-					sectionTitle: "Transactions",
-					itemsTable: {
-						values: ["transactionId", "amount", "paymentMethod"],
-						indexValueName: "transaction",
+					{
+						name: "transactions",
+						sectionTitle: "Transactions",
+						itemsTable: {
+							values: ["transactionId", "amount", "paymentMethod"],
+							indexValueName: "transaction",
+						},
+						newItem: {
+							title: "My Title",
+							type: "page",
+							content: "New Page content",
+						},
 					},
-					newItem: {
-						title: "My Title",
-						type: "page",
-						content: "New Page content",
-					},
-				},
-			],*/
+				],*/
 
             values: [
                 {
                     name: "plans",
-                    label: "Plan",
+                    label: { en: "Plan", es: "Plan" },
                     type: "select",
                     validation: "text",
                     options: "system.plans",
                 },
                 {
                     name: "price",
-                    label: "Price",
-                    placeholder: "Subscription price",
+                    label: { en: "Price", es: "Precio" },
+                    placeholder: { en: "Subscription price", es: "Precio de la suscripcion" },
                     type: "number",
                     validation: "number",
                 },
                 {
                     name: "currency",
-                    label: "Currency",
+                    label: { en: "Currency", es: "Moneda" },
                     type: "select",
                     validation: "text",
                     options: [
@@ -113,26 +113,26 @@ const subscriptions = {
 
                 {
                     name: "interval",
-                    label: "Interval",
+                    label: { en: "Interval", es: "Intervalo" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "day", name: "day" },
-                        { value: "week", name: "week" },
-                        { value: "month", name: "month" },
-                        { value: "year", name: "year" },
-                        { value: "unlimited", name: "unlimited" },
+                        { value: "day", name: { en: "day", es: "dia" } },
+                        { value: "week", name: { en: "week", es: "semana" } },
+                        { value: "month", name: { en: "month", es: "mes" } },
+                        { value: "year", name: { en: "year", es: "ano" } },
+                        { value: "unlimited", name: { en: "unlimited", es: "ilimitado" } },
                     ],
                 },
                 {
                     name: "status",
-                    label: "Select the status",
+                    label: { en: "Select the status", es: "Selecciona el estado" },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "active", name: "Active" },
-                        { value: "paused", name: "Paused" },
-                        { value: "canceled", name: "Canceled" },
+                        { value: "active", name: { en: "Active", es: "Activa" } },
+                        { value: "paused", name: { en: "Paused", es: "Pausada" } },
+                        { value: "canceled", name: { en: "Canceled", es: "Cancelada" } },
                     ],
                 },
 

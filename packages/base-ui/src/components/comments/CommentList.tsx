@@ -6,6 +6,7 @@ import { InlineCommentForm } from "./InlineCommentForm";
 import { SectionBorder } from "../borders/SectionBorder";
 import { useTenantData } from "@moix197/workspaces";
 import { DashboardDataContext } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface CommentListProps {
     relatedItemData?: any[];
@@ -22,6 +23,7 @@ export function CommentList({
 }: CommentListProps) {
     const { activeTenant } = useTenantData();
     const { config, activeUserTenant } = useContext(DashboardDataContext);
+    const { locale } = useLocale();
 
     // Get parent ID from relatedItemData or use direct prop
     const parentId = directParentId || relatedItemData?.[0]?._id;
@@ -43,7 +45,7 @@ export function CommentList({
     }
 
     if (!parentId) {
-        return <div className="text-gray-500">Loading...</div>;
+        return <div className="text-gray-500">{uiStrings.common.loading[locale]}</div>;
     }
 
     // Sort comments newest first
@@ -54,7 +56,7 @@ export function CommentList({
 
     return (
         <SectionBorder
-            title="Comments"
+            title={uiStrings.comments.comments[locale]}
             collapsible={true}
             defaultExpanded={true}
             sectionId="comments"
@@ -80,7 +82,7 @@ export function CommentList({
                 {/* Comments List */}
                 {sortedComments.length === 0 ? (
                     <div className="text-center py-8 text-gray-500">
-                        No comments yet. Be the first to comment!
+                        {uiStrings.comments.noCommentsYet[locale]}
                     </div>
                 ) : (
                     <div className="space-y-3">

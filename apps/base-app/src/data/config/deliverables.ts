@@ -3,13 +3,13 @@ import { FaFileAlt } from "@react-icons/all-files/fa/FaFileAlt";
 const deliverables = {
   data: {
     name: "deliverables",
-    singularName: "Deliverable",
-    pluralName: "Deliverables",
+    singularName: { en: "Deliverable", es: "Entregable" },
+    pluralName: { en: "Deliverables", es: "Entregables" },
     icon: FaFileAlt,
     scope: "all",
     navOrder: 4,
     navParent: "library",
-    navParentDef: { key: "library", label: "Library", icon: "", navOrder: 4 },
+    navParentDef: { key: "library", label: { en: "Library", es: "Biblioteca" }, icon: "", navOrder: 4 },
   },
   postCreationBehavior: {
     action: "redirect",
@@ -19,11 +19,12 @@ const deliverables = {
   },
   itemsTable: {
     values: [
-      { key: "Name", value: "name", className: "col-span-2" },
-      { key: "Description", value: "description", className: "col-span-2" },
-      { key: "Status", value: "status", className: "sm:justify-center" },
+      { key: "Name", label: { en: "Name", es: "Nombre" }, value: "name", className: "col-span-2" },
+      { key: "Description", label: { en: "Description", es: "Descripción" }, value: "description", className: "col-span-2" },
+      { key: "Status", label: { en: "Status", es: "Estado" }, value: "status", className: "sm:justify-center" },
       {
         key: "Actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
         className: "sm:justify-center",
@@ -59,27 +60,27 @@ const deliverables = {
       values: [
         {
           name: "name",
-          label: "Deliverable Name",
-          placeholder: "e.g., Final Edit, Highlight Reel, Raw Footage",
+          label: { en: "Deliverable Name", es: "Nombre del Entregable" },
+          placeholder: { en: "e.g., Final Edit, Highlight Reel, Raw Footage", es: "ej., Edición Final, Reel de Destacados, Material en Bruto" },
           type: "text",
           validation: "textAllowEmptyString",
         },
         {
           name: "description",
-          label: "Description (Optional)",
-          placeholder: "Describe what this deliverable includes",
+          label: { en: "Description (Optional)", es: "Descripción (Opcional)" },
+          placeholder: { en: "Describe what this deliverable includes", es: "Describe qué incluye este entregable" },
           type: "textarea",
           validation: "textAllowEmptyString",
         },
         {
           name: "status",
-          label: "Status",
+          label: { en: "Status", es: "Estado" },
           type: "select",
           defaultValue: "active",
           validation: "text",
           options: [
-            { value: "active", name: "Active" },
-            { value: "inactive", name: "Inactive" },
+            { value: "active", name: { en: "Active", es: "Activo" } },
+            { value: "inactive", name: { en: "Inactive", es: "Inactivo" } },
           ],
         },
       ],
@@ -88,26 +89,26 @@ const deliverables = {
       values: [
         {
           name: "name",
-          label: "Deliverable Name",
-          placeholder: "e.g., Final Edit, Highlight Reel, Raw Footage",
+          label: { en: "Deliverable Name", es: "Nombre del Entregable" },
+          placeholder: { en: "e.g., Final Edit, Highlight Reel, Raw Footage", es: "ej., Edición Final, Reel de Destacados, Material en Bruto" },
           type: "text",
           validation: "textAllowEmptyString",
         },
         {
           name: "description",
-          label: "Description (Optional)",
-          placeholder: "Describe what this deliverable includes",
+          label: { en: "Description (Optional)", es: "Descripción (Opcional)" },
+          placeholder: { en: "Describe what this deliverable includes", es: "Describe qué incluye este entregable" },
           type: "textarea",
           validation: "textAllowEmptyString",
         },
         {
           name: "status",
-          label: "Status",
+          label: { en: "Status", es: "Estado" },
           type: "select",
           validation: "text",
           options: [
-            { value: "active", name: "Active" },
-            { value: "inactive", name: "Inactive" },
+            { value: "active", name: { en: "Active", es: "Activo" } },
+            { value: "inactive", name: { en: "Inactive", es: "Inactivo" } },
           ],
         },
       ],
