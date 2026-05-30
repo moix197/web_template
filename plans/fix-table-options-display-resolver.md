@@ -127,11 +127,11 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 
 **Steps:**
 
-- [ ] In `TableHover.tsx`: delete the local 2-arg `resolveDisplayValue`, add the import, update the two call sites (L279, L291) to pass `config` and `category` explicitly (they were previously closed over). Confirm `config`/`category` are in scope at those call sites.
-- [ ] In `StackedList.tsx`: delete the local 4-arg `resolveDisplayValue` (L66), add the import; the 3 call sites (L176, L186, L206) already pass `(field.value, ..., config, category)` — pure import swap.
-- [ ] In `TimelineList.tsx`: delete the local 4-arg `resolveDisplayValue` (L70), add the import; the call sites (L223, L234, L260, L394, L442) already pass `(field.value, ..., config, category)` — pure import swap.
-- [ ] Confirm `@moix197/helpers` is a dependency of `base-ui`; add it if missing.
-- [ ] Do not add a base-ui test runner (none exists — out of scope); verify by typecheck/build + runtime.
+- [x] In `TableHover.tsx`: delete the local 2-arg `resolveDisplayValue`, add the import, update the two call sites (L279, L291) to pass `config` and `category` explicitly (they were previously closed over). Confirm `config`/`category` are in scope at those call sites.
+- [x] In `StackedList.tsx`: delete the local 4-arg `resolveDisplayValue` (L66), add the import; the 3 call sites (L176, L186, L206) already pass `(field.value, ..., config, category)` — pure import swap.
+- [x] In `TimelineList.tsx`: delete the local 4-arg `resolveDisplayValue` (L70), add the import; the call sites (L223, L234, L260, L394, L442) already pass `(field.value, ..., config, category)` — pure import swap.
+- [x] Confirm `@moix197/helpers` is a dependency of `base-ui`; add it if missing.
+- [x] Do not add a base-ui test runner (none exists — out of scope); verify by typecheck/build + runtime.
 
 **Tests:**
 
@@ -139,20 +139,20 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 
 **Verification:**
 
-- [ ] base-ui typechecks/builds via npm (`npm run build` / `tsc` per package script) with no errors
-- [ ] Grep confirms zero remaining local `resolveDisplayValue` definitions in the three table files
+- [x] base-ui typechecks/builds via npm (`npm run build` / `tsc` per package script) with no errors (no new tsc errors; two pre-existing `customActions: never[]` errors predate this phase)
+- [x] Grep confirms zero remaining local `resolveDisplayValue` definitions in the three table files
 - [ ] Manual runtime: Invites/Members panel renders without the `TypeError`
 - [ ] Manual runtime: a regular category page (array-`options` columns) renders labels exactly as before
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any reviewer-driven changes reflected back into this plan file
-- [ ] Tests for this phase written and passing — or no-tests justification accepted
-- [ ] Documentation updated (no package-behavior doc change beyond Phase 1's README entry)
+- [x] All Steps and Verification checkboxes above ticked in the plan file (manual-runtime boxes deferred to Phase 3)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — code-review dispatched directly via `/execute-prd` subagent)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — subagent flow)
+- [x] Code-reviewer agent has verified this phase — verdict: green
+- [x] Any reviewer-driven changes reflected back into this plan file (fixed package.json indentation nit on `@moix197/i18n` line)
+- [x] Tests for this phase written and passing — or no-tests justification accepted
+- [x] Documentation updated (no package-behavior doc change beyond Phase 1's README entry)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `refactor(base-ui): use shared resolveFieldDisplayValue in table components`
 - [ ] Phase marked complete
