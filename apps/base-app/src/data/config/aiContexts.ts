@@ -1,8 +1,8 @@
 const aiContexts = {
     data: {
         name: "aiContexts",
-        singularName: "AI Context",
-        pluralName: "AI Contexts",
+        singularName: { en: "AI Context", es: "Contexto de IA" },
+        pluralName: { en: "AI Contexts", es: "Contextos de IA" },
         hideFromNav: true,
     },
     preventNewItemFromCategoryPage: true,
@@ -15,7 +15,7 @@ const aiContexts = {
                     name: "content",
                     type: "textarea",
                     validation: "text",
-                    label: "AI Instructions",
+                    label: { en: "AI Instructions", es: "Instrucciones de IA" },
                     maxLength: 600,
                 },
             ],
@@ -26,7 +26,7 @@ const aiContexts = {
                     name: "content",
                     type: "textarea",
                     validation: "text",
-                    label: "AI Instructions",
+                    label: { en: "AI Instructions", es: "Instrucciones de IA" },
                     maxLength: 600,
                 },
                 {
@@ -34,8 +34,8 @@ const aiContexts = {
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "active", name: "Active" },
-                        { value: "inactive", name: "Inactive" },
+                        { value: "active", name: { en: "Active", es: "Activo" } },
+                        { value: "inactive", name: { en: "Inactive", es: "Inactivo" } },
                     ],
                 },
             ],

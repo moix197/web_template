@@ -10,7 +10,8 @@ import {
   getStatusBadgeColor,
   getStatusBorderColor,
 } from "../../utils/statusColorMap";
-import { isActiveStatus } from "@moix197/helpers";
+import { isActiveStatus, resolveFieldDisplayValue } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 type TableValue = {
   key: string;
@@ -66,20 +67,6 @@ function getNestedValue(obj: any, path: string) {
   return path.split(".").reduce((acc, key) => acc?.[key], obj);
 }
 
-function resolveDisplayValue(fieldPath: string, rawValue: any, config: any, category?: string) {
-  if (rawValue == null || !config || !category) return rawValue;
-  const catConfig = config[category];
-  const formFields = catConfig?.forms?.create?.values || catConfig?.forms?.update?.values;
-  if (!formFields) return rawValue;
-  const field = formFields.find((f: any) => f.name === fieldPath);
-  if (!field?.options) return rawValue;
-  const option = field.options.find((o: any) => o.value === rawValue);
-  if (!option) return rawValue;
-  const name = option.name;
-  if (typeof name === "string") return name;
-  if (name && typeof name === "object") return name.en ?? Object.values(name)[0] ?? rawValue;
-  return rawValue;
-}
 
 const dotColorMap: Record<string, string> = {
   success: "bg-green-500",
@@ -146,6 +133,7 @@ const TimelineList = ({
 }: TimelineProps) => {
   const [activeItemIndex, setActiveItemIndex] = useState(null as number | null);
   const [showAll, setShowAll] = useState(false);
+  const { locale } = useLocale();
 
   const statusField = useMemo(() => {
     if (!valuesToUse) return null;
@@ -218,7 +206,7 @@ const TimelineList = ({
     if (!field?.type || field.type === "text") {
       return (
         <span className="tracking-wide truncate">
-          {prefix}{resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+          {prefix}{resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
         </span>
       );
     }
@@ -229,7 +217,7 @@ const TimelineList = ({
           status={String(getNestedValue(item, field.value) || "")}
           prefix={prefix}
         >
-          {String(resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category) || "")}
+          {String(resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "") || "")}
         </StatusBadge>
       );
     }
@@ -255,7 +243,7 @@ const TimelineList = ({
     }
     return (
       <span className="tracking-wide truncate">
-        {prefix}{resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+        {prefix}{resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
       </span>
     );
   }
@@ -269,14 +257,14 @@ const TimelineList = ({
   }
 
   if (!data?.length) {
-    return <div className="w-full text-center">There's no Item to show here</div>;
+    return <div className="w-full text-center">{uiStrings.common.noItemToShow[locale]}</div>;
   }
 
   return (
     <>
       <ol
         role="list"
-        aria-label="Timeline"
+        aria-label={uiStrings.nav.timeline[locale]}
         className="relative flex flex-col w-full"
       >
         {displayedData.map((item: any, index: number) => {
@@ -332,10 +320,10 @@ const TimelineList = ({
               <article
                 aria-label={
                   primaryField
-                    ? `${getNestedValue(item, primaryField.value) || "Item"}${
+                    ? `${getNestedValue(item, primaryField.value) || uiStrings.common.item[locale]}${
                         statusField ? `, ${getNestedValue(item, statusField)}` : ""
                       }`
-                    : "Timeline item"
+                    : uiStrings.nav.timelineItem[locale]
                 }
                 className={`flex-1 min-w-0 flex flex-col rounded-lg transition-all duration-200 motion-reduce:transition-none cursor-pointer origin-center
                   ${rowStatusColor ? `border-l-4 ${rowStatusColor}` : ""}
@@ -374,7 +362,7 @@ const TimelineList = ({
                       >
                         {renderCellValue(primaryField, item)}
                         {isPending && (
-                          <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label="Saving…" />
+                          <Spinner className="h-3 w-3 shrink-0 opacity-60" aria-label={uiStrings.common.saving[locale]} />
                         )}
                       </span>
                     )}
@@ -389,7 +377,7 @@ const TimelineList = ({
                           >
                             <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                             <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                              {field.type === "date" ? renderCellValue(field, item) : resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+                              {field.type === "date" ? renderCellValue(field, item) : resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
                             </span>
                           </span>
                         ))}
@@ -437,7 +425,7 @@ const TimelineList = ({
                         >
                           <span className={highlighted ? "text-secondary/50" : "text-secondary/40"}>{field.label || field.key}:</span>{" "}
                           <span className={highlighted ? "text-secondary" : "text-secondary"}>
-                            {field.type === "date" ? renderCellValue(field, item) : resolveDisplayValue(field.value, getNestedValue(item, field.value), config, category)}
+                            {field.type === "date" ? renderCellValue(field, item) : resolveFieldDisplayValue(field.value, getNestedValue(item, field.value), config, category ?? "")}
                           </span>
                         </span>
                       ))}

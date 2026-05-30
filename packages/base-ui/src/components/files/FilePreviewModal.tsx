@@ -5,6 +5,7 @@ import { SolidButton } from "../buttons/GeneralButtons";
 import { FaDownload } from "@react-icons/all-files/fa/FaDownload";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
 import { useState } from "react";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface FilePreviewModalProps {
     isOpen: boolean;
@@ -38,6 +39,7 @@ function FilePreviewModal({
 }: FilePreviewModalProps) {
     const [isLoading, setIsLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
+    const { locale } = useLocale();
 
     if (!file) return null;
 
@@ -48,7 +50,7 @@ function FilePreviewModal({
 
     // Format file size
     const formatFileSize = (bytes?: number) => {
-        if (!bytes) return "Unknown size";
+        if (!bytes) return uiStrings.common.unknownSize[locale];
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -92,7 +94,7 @@ function FilePreviewModal({
                         className="!bg-blue-600 hover:!bg-blue-700"
                     >
                         <FaDownload className="mr-2" />
-                        Download to view
+                        {uiStrings.common.download[locale]}
                     </SolidButton>
                 </div>
             );
@@ -102,7 +104,7 @@ function FilePreviewModal({
             return (
                 <div className="flex items-center justify-center bg-fourth  rounded-lg p-4">
                     {isLoading && (
-                        <div className="text-gray-500">Loading image...</div>
+                        <div className="text-gray-500">{uiStrings.files.loadingImage[locale]}</div>
                     )}
                     <img
                         src={fileUrl}
@@ -116,7 +118,7 @@ function FilePreviewModal({
                         style={{ display: isLoading ? "none" : "block" }}
                     />
                     {hasError && (
-                        <div className="text-red-500">Failed to load image</div>
+                        <div className="text-red-500">{uiStrings.files.failedToLoadImage[locale]}</div>
                     )}
                 </div>
             );
@@ -133,7 +135,7 @@ function FilePreviewModal({
                     />
                     {isLoading && (
                         <div className="text-center py-8 text-gray-500">
-                            Loading PDF...
+                            {uiStrings.files.loadingPdf[locale]}
                         </div>
                     )}
                 </div>
@@ -199,17 +201,17 @@ function FilePreviewModal({
                 <div className="border-b border-gray-200 dark:border-gray-600 pb-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-gray-600 dark:text-gray-400">
                         <div>
-                            <span className="font-medium">Size:</span>{" "}
+                            <span className="font-medium">{uiStrings.files.size[locale]}:</span>{" "}
                             {formatFileSize(file.size)}
                         </div>
                         <div>
-                            <span className="font-medium">Uploaded:</span>{" "}
+                            <span className="font-medium">{uiStrings.files.uploaded[locale]}:</span>{" "}
                             {formatDate(file.createdAt)}
                         </div>
                         {file.uploadedByDisplay?.name && (
                             <div className="md:col-span-2">
                                 <span className="font-medium">
-                                    Uploaded by:
+                                    {uiStrings.files.uploadedBy[locale]}:
                                 </span>{" "}
                                 {file.uploadedByDisplay.name}
                                 {file.uploadedByDisplay.email &&
@@ -229,7 +231,7 @@ function FilePreviewModal({
                         className="!bg-blue-600 hover:!bg-blue-700"
                     >
                         <FaDownload className="mr-2" />
-                        Download
+                        {uiStrings.common.download[locale]}
                     </SolidButton>
 
                     {allowDelete && (
@@ -238,14 +240,14 @@ function FilePreviewModal({
                             className="!bg-red-600 hover:!bg-red-700"
                             checkConfirmation={true}
                             confirmationData={{
-                                titleText: "Delete this file?",
-                                bodyText: `Are you sure you want to delete "${file.name}"? This action cannot be undone.`,
-                                confirmText: "Delete",
+                                titleText: uiStrings.confirmDialog.deleteThisPreset[locale],
+                                bodyText: uiStrings.confirmDialog.areYouSureDelete[locale],
+                                confirmText: uiStrings.common.delete[locale],
                                 actionColor: "!bg-red-600",
                             }}
                         >
                             <FaTrash className="mr-2" />
-                            Delete
+                            {uiStrings.common.delete[locale]}
                         </SolidButton>
                     )}
                 </div>

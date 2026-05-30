@@ -8,6 +8,7 @@
 import { SolidButton } from "@moix197/base-ui";
 import type { SanitizedJobSummary } from "@moix197/queue";
 import type { QueuePollingData } from "@/hooks/useQueuePolling";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
 export type QueueActionKind = "drain" | "retry" | "remove";
 
@@ -32,6 +33,7 @@ function QueueDashboard({
     onAction,
     onRefresh,
 }: QueueDashboardProps) {
+    const { locale } = useLocale();
     const available = data?.available !== false;
     const activeCount = data?.activeCount ?? 0;
     const queues = data?.queues ?? [];
@@ -41,15 +43,14 @@ function QueueDashboard({
         <div className="p-6 space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold">Queue management</h1>
+                    <h1 className="text-2xl font-semibold">{uiStrings.queue.queueManagement[locale]}</h1>
                     <p className="text-sm text-gray-500">
-                        Live view of background-job state. Polls every 5 seconds
-                        while this tab is visible.
+                        {uiStrings.queue.liveView[locale]}
                     </p>
                 </div>
                 <div className="flex items-center gap-3">
                     <HealthBadge available={available} error={error} />
-                    <SolidButton onClick={onRefresh}>Refresh</SolidButton>
+                    <SolidButton onClick={onRefresh}>{uiStrings.common.refresh[locale]}</SolidButton>
                 </div>
             </div>
 
@@ -61,14 +62,13 @@ function QueueDashboard({
 
             {!available && (
                 <div className="border border-yellow-300 bg-yellow-50 text-yellow-800 rounded-md p-4 text-sm">
-                    Redis is currently unavailable — the dashboard will resume
-                    automatically once the connection is restored.
+                    {uiStrings.queue.redisUnavailableMessage[locale]}
                 </div>
             )}
 
             {error && (
                 <div className="border border-red-300 bg-red-50 text-red-800 rounded-md p-4 text-sm">
-                    Last poll failed: {error}
+                    {interpolate(uiStrings.queue.lastPollFailed[locale], { error })}
                 </div>
             )}
 
@@ -90,7 +90,12 @@ function HealthBadge({
     available: boolean;
     error: string | null;
 }) {
-    const label = !available ? "Redis unavailable" : error ? "Degraded" : "Healthy";
+    const { locale } = useLocale();
+    const label = !available
+        ? uiStrings.queue.redisUnavailable[locale]
+        : error
+          ? uiStrings.queue.degraded[locale]
+          : uiStrings.queue.healthy[locale];
     const color = !available
         ? "bg-red-100 text-red-800"
         : error
@@ -114,10 +119,11 @@ function ActiveCounter({
     loading: boolean;
     available: boolean;
 }) {
+    const { locale } = useLocale();
     return (
         <div className="rounded-md border bg-white p-4 shadow-sm dark:bg-gray-800 dark:border-gray-700">
             <div className="text-sm text-gray-500 dark:text-gray-400">
-                Active jobs
+                {uiStrings.queue.activeJobs[locale]}
             </div>
             <div className="mt-1 text-3xl font-semibold">
                 {loading && !available ? "—" : activeCount}
@@ -135,10 +141,11 @@ function QueueActions({
     onAction: (req: QueueActionRequest) => void;
     disabled: boolean;
 }) {
+    const { locale } = useLocale();
     if (queueNames.length === 0) return null;
     return (
         <div className="rounded-md border bg-white p-4 shadow-sm dark:bg-gray-800 dark:border-gray-700">
-            <div className="text-sm font-medium mb-3">Drain a queue</div>
+            <div className="text-sm font-medium mb-3">{uiStrings.queue.drainAQueue[locale]}</div>
             <div className="flex flex-wrap gap-2">
                 {queueNames.map((name) => (
                     <SolidButton
@@ -149,7 +156,7 @@ function QueueActions({
                         disabled={disabled}
                         className="!bg-orange-500 hover:!bg-orange-600 disabled:opacity-40"
                     >
-                        Drain {name}
+                        {interpolate(uiStrings.queue.drainQueue[locale], { queueName: name })}
                     </SolidButton>
                 ))}
             </div>
@@ -166,10 +173,11 @@ function JobsTable({
     onAction: (req: QueueActionRequest) => void;
     disabled: boolean;
 }) {
+    const { locale } = useLocale();
     if (jobs.length === 0) {
         return (
             <div className="rounded-md border bg-white p-6 text-center text-sm text-gray-500 dark:bg-gray-800 dark:border-gray-700">
-                No jobs to display.
+                {uiStrings.queue.noJobsToDisplay[locale]}
             </div>
         );
     }
@@ -178,13 +186,13 @@ function JobsTable({
             <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 dark:bg-gray-900">
                     <tr>
-                        <Th>Queue</Th>
-                        <Th>Job id</Th>
-                        <Th>Name</Th>
-                        <Th>State</Th>
-                        <Th>Attempts</Th>
-                        <Th>Failed reason</Th>
-                        <Th className="text-right">Actions</Th>
+                        <Th>{uiStrings.queue.queue[locale]}</Th>
+                        <Th>{uiStrings.queue.jobId[locale]}</Th>
+                        <Th>{uiStrings.queue.name[locale]}</Th>
+                        <Th>{uiStrings.queue.state[locale]}</Th>
+                        <Th>{uiStrings.queue.attempts[locale]}</Th>
+                        <Th>{uiStrings.queue.failedReason[locale]}</Th>
+                        <Th className="text-right">{uiStrings.queue.actions[locale]}</Th>
                     </tr>
                 </thead>
                 <tbody>
@@ -221,7 +229,7 @@ function JobsTable({
                                             disabled={disabled}
                                             className="!bg-blue-600 hover:!bg-blue-700 !text-xs !px-2 !py-1"
                                         >
-                                            Retry
+                                            {uiStrings.queue.retryJob[locale]}
                                         </SolidButton>
                                     )}
                                     <SolidButton
@@ -235,7 +243,7 @@ function JobsTable({
                                         disabled={disabled}
                                         className="!bg-red-600 hover:!bg-red-700 !text-xs !px-2 !py-1"
                                     >
-                                        Remove
+                                        {uiStrings.queue.removeJob[locale]}
                                     </SolidButton>
                                 </div>
                             </Td>

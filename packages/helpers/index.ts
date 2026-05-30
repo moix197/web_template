@@ -28,6 +28,7 @@ export * from "./src/bulkCreateExamples";
 export * from "./src/userPreferencesDefaults";
 export * from "./src/detectBrowserLocale";
 export * from "./src/userPreferencesBoxes";
+export * from "./src/resolveFieldDisplayValue";
 export * from "./src/pwa/isPwaStandaloneMode";
 export * from "./src/mercadopagoKeys";
 // relationshipHelpers is NOT exported - has backend dependencies (getDataFromDb)

@@ -3,6 +3,7 @@
 import { Modal, ModalHeader, ModalBody, Badge } from "@moix197/base-ui";
 import { useState } from "react";
 import { SectionBorder, SolidButton } from "@moix197/base-ui";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { FaCheck } from "@react-icons/all-files/fa/FaCheck";
 import { FaTimes } from "@react-icons/all-files/fa/FaTimes";
 import { FaTrash } from "@react-icons/all-files/fa/FaTrash";
@@ -53,6 +54,7 @@ function RelatedListInput({
     const [showInlineForm, setShowInlineForm] = useState(false);
     const [editingItemId, setEditingItemId] = useState<string | null>(null);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
     const { handleAction: handleActionFromHook, loadingItems } = useCustomActionHandler({
         activeTenantId,
         category,
@@ -62,7 +64,7 @@ function RelatedListInput({
 
     // Get the singular name from config or use category
     const singularName =
-        config?.[category]?.data?.singularName || category || "Item";
+        config?.[category]?.data?.singularName || category || uiStrings.common.item[locale];
     const pluralName =
         config?.[category]?.data?.pluralName || `${singularName}s`;
 
@@ -141,7 +143,7 @@ function RelatedListInput({
                     >
                         <span className="flex items-center justify-center gap-2">
                             <FaPlus className="h-4 w-4" />
-                            <span>Add New {singularName}</span>
+                            <span>{uiStrings.common.add[locale]} {typeof singularName === "object" ? (singularName as any)[locale] : singularName}</span>
                         </span>
                     </SolidButton>
                 </div>
@@ -169,7 +171,7 @@ function RelatedListInput({
             )}
             {itemCount === 0 ? (
                 <div className="text-center text-secondary py-8">
-                    No {relatedItem?.label} yet
+                    {interpolate(uiStrings.common.noXYet[locale], { label: typeof relatedItem?.label === "object" ? relatedItem.label[locale] : (relatedItem?.label ?? "") })}
                 </div>
             ) : (
                 <div className="space-y-3">

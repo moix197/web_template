@@ -13,6 +13,7 @@ import { postCall } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 // Dynamic import to prevent SSR issues with Quill
 const MentionTextarea = dynamic(
@@ -53,6 +54,7 @@ export function CommentCard({
     );
     const [isSaving, setIsSaving] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Fetch users for mention autocomplete
     const [usersForMentions, setUsersForMentions] = useState<any[]>([]);
@@ -79,7 +81,7 @@ export function CommentCard({
         const diffHours = Math.floor(diffMins / 60);
         const diffDays = Math.floor(diffHours / 24);
 
-        if (diffMins < 1) return "Just now";
+        if (diffMins < 1) return uiStrings.comments.justNow[locale];
         if (diffMins < 60) return `${diffMins}m ago`;
         if (diffHours < 24) return `${diffHours}h ago`;
         if (diffDays < 7) return `${diffDays}d ago`;
@@ -101,7 +103,7 @@ export function CommentCard({
         if (!textContent) {
             showNotification({
                 err: true,
-                message: "Comment cannot be empty",
+                message: uiStrings.comments.commentCannotBeEmpty[locale],
             });
             return;
         }
@@ -186,7 +188,7 @@ export function CommentCard({
                         className="border border-third"
                         name={comment?.createdByDisplay?.name}
                         img={comment?.createdByDisplay?.image}
-                        alt={comment?.createdByDisplay?.name || "User"}
+                        alt={comment?.createdByDisplay?.name || uiStrings.common.user[locale]}
                     />
 
                     <div className="flex-1">
@@ -195,7 +197,7 @@ export function CommentCard({
                             <div className="flex items-center gap-2">
                                 <span className="font-semibold text-sm">
                                     {comment?.createdByDisplay?.name ||
-                                        "Unknown User"}
+                                        uiStrings.common.unknownUser[locale]}
                                 </span>
                                 <span className="text-xs text-gray-400">
                                     {getRelativeTime(comment?.createdAt)}
@@ -225,10 +227,10 @@ export function CommentCard({
                                         onClick={handleDelete}
                                         checkConfirmation={true}
                                         confirmationData={{
-                                            titleText: "Delete Comment",
+                                            titleText: uiStrings.comments.deleteComment[locale],
                                             bodyText:
-                                                "Are you sure you want to delete this comment? This action cannot be undone.",
-                                            confirmText: "Delete",
+                                                uiStrings.confirmDialog.deleteComment[locale],
+                                            confirmText: uiStrings.common.delete[locale],
                                             actionColor: "!bg-red-600",
                                         }}
                                         className="px-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -248,7 +250,7 @@ export function CommentCard({
                                 <MentionTextarea
                                     value={editBody}
                                     onChange={handleEditorChange}
-                                    placeholder="Write a comment... (@mention users)"
+                                    placeholder={uiStrings.comments.writeAComment[locale]}
                                     usersForMentions={usersForMentions || []}
                                     activeTenantId={activeTenant?._id}
                                     rows={3}
@@ -279,7 +281,7 @@ export function CommentCard({
                                             size="sm"
                                             disabled={isSaving}
                                         >
-                                            Cancel
+                                            {uiStrings.common.cancel[locale]}
                                         </SolidButton>
                                         <SolidButton
                                             onClick={handleSaveEdit}
@@ -288,7 +290,7 @@ export function CommentCard({
                                             isLoading={isSaving}
                                             disabled={isSaving}
                                         >
-                                            Save
+                                            {uiStrings.common.save[locale]}
                                         </SolidButton>
                                     </div>
                                 </div>

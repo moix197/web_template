@@ -1,8 +1,8 @@
 const tenants = {
     data: {
         name: "tenants",
-        singularName: "workspace",
-        pluralName: "workspaces",
+        singularName: { en: "workspace", es: "espacio de trabajo" },
+        pluralName: { en: "workspaces", es: "espacios de trabajo" },
         hideFromNav: true,
     },
     skipRoleCheckForCreate: true, // Anyone authenticated can create workspace
@@ -153,20 +153,23 @@ const tenants = {
             values: [
                 {
                     name: "name",
-                    label: "Workspace name",
-                    placeholder: "Enter your workspace name here",
+                    label: { en: "Workspace name", es: "Nombre del espacio de trabajo" },
+                    placeholder: {
+                        en: "Enter your workspace name here",
+                        es: "Ingresa el nombre de tu espacio de trabajo aquí",
+                    },
                     type: "text",
                     validation: "text",
                 },
                 {
                     name: "industry",
-                    label: "Industry",
+                    label: { en: "Industry", es: "Industria" },
                     type: "select",
                     validation: "text",
                     defaultValue: "weddings",
                     options: [
-                        { value: "weddings", name: "Weddings" },
-                        { value: "gyms", name: "Gyms" },
+                        { value: "weddings", name: { en: "Weddings", es: "Bodas" } },
+                        { value: "gyms", name: { en: "Gyms", es: "Gimnasios" } },
                     ],
                 },
             ],
@@ -185,25 +188,30 @@ const tenants = {
                         values: [
                             {
                                 key: "name",
+                                label: { en: "Name", es: "Nombre" },
                                 value: "display.name",
                             },
                             {
                                 key: "email",
+                                label: { en: "Email", es: "Correo" },
                                 value: "display.email",
                                 className: "!col-span-4",
                             },
                             {
                                 key: "role",
+                                label: { en: "Role", es: "Rol" },
                                 value: "role",
                                 className: "!col-span-1 sm:justify-center",
                             },
                             {
                                 key: "status",
+                                label: { en: "Status", es: "Estado" },
                                 value: "status",
                                 className: "!col-span-1 sm:justify-center",
                             },
                             {
                                 key: "Actions",
+                                label: { en: "Actions", es: "Acciones" },
                                 value: "actions",
                                 type: "quickMenu",
                                 className: "sm:justify-center",
@@ -222,21 +230,25 @@ const tenants = {
                         values: [
                             {
                                 key: "invited email",
+                                label: { en: "Invited email", es: "Correo invitado" },
                                 value: "account",
                                 className: "!col-span-5",
                             },
                             {
                                 key: "role",
+                                label: { en: "Role", es: "Rol" },
                                 value: "role",
                                 className: "sm:justify-center !col-span-1",
                             },
                             {
                                 key: "status",
+                                label: { en: "Status", es: "Estado" },
                                 value: "status",
                                 className: "sm:justify-center !col-span-1",
                             },
                             {
                                 key: "expires",
+                                label: { en: "Expires", es: "Expira" },
                                 type: "date",
                                 value: "expiresAt",
                                 className: "sm:justify-center !col-span-1",
@@ -257,7 +269,7 @@ const tenants = {
                         ],
                     },
                     customComponent: "SelectionGrid",
-                    label: "Subscription Plan",
+                    label: { en: "Subscription Plan", es: "Plan de Suscripción" },
                     componentProps: {
                         // Data fetching configuration
                         optionsCategory: "system.plans",
@@ -278,10 +290,10 @@ const tenants = {
                         // Action configuration
                         actionConfig: {
                             endpoint: "/api/payments/subscription",
-                            actionLabel: "Upgrade to this plan",
-                            currentLabel: "Current Plan",
+                            actionLabel: { en: "Upgrade to this plan", es: "Actualizar a este plan" },
+                            currentLabel: { en: "Current Plan", es: "Plan Actual" },
                             requiresExtraSelection: {
-                                label: "Choose payment method",
+                                label: { en: "Choose payment method", es: "Elige un método de pago" },
                                 displayField: "provider",
                             },
                             usePayPalButton: true,
@@ -300,21 +312,25 @@ const tenants = {
                         values: [
                             {
                                 key: "provider",
+                                label: { en: "Provider", es: "Proveedor" },
                                 value: "provider",
                                 className: "sm:justify-center",
                             },
                             {
                                 key: "mode",
+                                label: { en: "Mode", es: "Modo" },
                                 value: "mode",
                                 className: "sm:justify-center",
                             },
                             {
                                 key: "status",
+                                label: { en: "Status", es: "Estado" },
                                 value: "status",
                                 className: "sm:justify-center",
                             },
                             {
                                 key: "Actions",
+                                label: { en: "Actions", es: "Acciones" },
                                 value: "actions",
                                 type: "quickMenu",
                                 className: "sm:justify-center",
@@ -330,14 +346,16 @@ const tenants = {
                     passedValue: "_id",
                     itemsTable: {
                         values: [
-                            { key: "email", value: "email" },
+                            { key: "email", label: { en: "Email", es: "Correo" }, value: "email" },
                             {
                                 key: "provider",
+                                label: { en: "Provider", es: "Proveedor" },
                                 value: "provider",
                                 className: "sm:justify-center",
                             },
                             {
                                 key: "status",
+                                label: { en: "Status", es: "Estado" },
                                 value: "status",
                                 className: "sm:justify-center",
                             },

@@ -4,8 +4,8 @@ const filterPresets = {
     data: {
         name: "filterPresets",
         model: "filterPresets",
-        singularName: "Filter Preset",
-        pluralName: "Filter Presets",
+        singularName: { en: "Filter Preset", es: "Filtro guardado" },
+        pluralName: { en: "Filter Presets", es: "Filtros guardados" },
         icon: FaFilter,
         hideFromNav: true,
     },
@@ -57,41 +57,44 @@ const filterPresets = {
             values: [
                 {
                     name: "name",
-                    label: "Preset Name",
+                    label: { en: "Preset Name", es: "Nombre del filtro" },
                     type: "text",
                     validation: "text",
-                    placeholder: "e.g., High Priority Tasks",
+                    placeholder: {
+                        en: "e.g., High Priority Tasks",
+                        es: "ej.: Tareas de alta prioridad",
+                    },
                     required: true,
                 },
                 {
                     name: "category",
-                    label: "Category",
+                    label: { en: "Category", es: "Categoría" },
                     type: "hidden",
                     validation: "text",
                     required: true,
                 },
                 {
                     name: "filters",
-                    label: "Filters",
+                    label: { en: "Filters", es: "Filtros" },
                     type: "hidden",
                     validation: "object",
                     required: true,
                 },
                 {
                     name: "sortField",
-                    label: "Sort Field",
+                    label: { en: "Sort Field", es: "Campo de orden" },
                     type: "hidden",
                     validation: "text",
                 },
                 {
                     name: "sortOrder",
-                    label: "Sort Order",
+                    label: { en: "Sort Order", es: "Dirección de orden" },
                     type: "hidden",
                     validation: "text",
                 },
                 {
                     name: "isDefault",
-                    label: "Set as Default",
+                    label: { en: "Set as Default", es: "Marcar como predeterminado" },
                     type: "checkbox",
                     validation: "boolean",
                 },
@@ -101,13 +104,13 @@ const filterPresets = {
             values: [
                 {
                     name: "name",
-                    label: "Preset Name",
+                    label: { en: "Preset Name", es: "Nombre del filtro" },
                     type: "text",
                     validation: "text",
                 },
                 {
                     name: "isDefault",
-                    label: "Set as Default",
+                    label: { en: "Set as Default", es: "Marcar como predeterminado" },
                     type: "checkbox",
                     validation: "boolean",
                 },
@@ -124,10 +127,10 @@ const filterPresets = {
     // Table view (for potential management UI)
     itemsTable: {
         values: [
-            { key: "Name", value: "name" },
-            { key: "Category", value: "category" },
-            { key: "Default", value: "isDefault", type: "boolean" },
-            { key: "Created", value: "createdAt", type: "date" },
+            { key: "Name", value: "name", label: { en: "Name", es: "Nombre" } },
+            { key: "Category", value: "category", label: { en: "Category", es: "Categoría" } },
+            { key: "Default", value: "isDefault", type: "boolean", label: { en: "Default", es: "Predeterminado" } },
+            { key: "Created", value: "createdAt", type: "date", label: { en: "Created", es: "Creado" } },
         ],
     },
 };

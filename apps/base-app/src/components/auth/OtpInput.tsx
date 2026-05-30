@@ -11,6 +11,7 @@
  * No business logic. Accepts `value`, `onChange`, `disabled`, and `error` props.
  */
 import { useRef, useCallback, type KeyboardEvent, type ClipboardEvent } from "react";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
 const CODE_LENGTH = 6;
 
@@ -23,6 +24,7 @@ type OtpInputProps = {
 
 export function OtpInput({ value, onChange, disabled = false, error = false }: OtpInputProps) {
     const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+    const { locale } = useLocale();
 
     // Split the current value into individual characters, padded to CODE_LENGTH
     const digits = value.split("").concat(Array(CODE_LENGTH).fill("")).slice(0, CODE_LENGTH);
@@ -117,7 +119,7 @@ export function OtpInput({ value, onChange, disabled = false, error = false }: O
                     onKeyDown={(e) => handleKeyDown(index, e)}
                     onPaste={handlePaste}
                     autoComplete="one-time-code"
-                    aria-label={`Digit ${index + 1} of ${CODE_LENGTH}`}
+                    aria-label={interpolate(uiStrings.auth.digitNOfM[locale], { n: index + 1, m: CODE_LENGTH })}
                 />
             ))}
         </div>

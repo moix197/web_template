@@ -3,8 +3,8 @@ import { FaFolder } from "@react-icons/all-files/fa/FaFolder";
 const fileSystem = {
     data: {
         name: "fileSystem",
-        singularName: "File",
-        pluralName: "Files",
+        singularName: { en: "File", es: "Archivo" },
+        pluralName: { en: "Files", es: "Archivos" },
         icon: FaFolder,
         hideFromNav: true,
     },

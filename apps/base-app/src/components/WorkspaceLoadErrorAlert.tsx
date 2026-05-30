@@ -1,5 +1,6 @@
 "use client";
 import { Alert, AlertTitle, AlertDescription } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 export function WorkspaceLoadErrorAlert({
     error,
@@ -8,12 +9,13 @@ export function WorkspaceLoadErrorAlert({
     error: string;
     className?: string;
 }) {
+    const { locale } = useLocale();
     return (
         <Alert variant="destructive" className={className}>
-            <AlertTitle>Failed to load workspace data</AlertTitle>
+            <AlertTitle>{uiStrings.workspace.failedToLoadWorkspace[locale]}</AlertTitle>
             <AlertDescription>
                 <p>{error}</p>
-                <p className="mt-2">Please refresh the page to try again.</p>
+                <p className="mt-2">{uiStrings.workspace.pleaseRefresh[locale]}</p>
             </AlertDescription>
         </Alert>
     );

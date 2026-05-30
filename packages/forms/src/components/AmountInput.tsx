@@ -1,9 +1,13 @@
+"use client";
+
 import { RefreshPriceBtn } from "components/swap/RefreshPriceBtn";
 import { useState } from "react";
 import { addCommasToAmount } from "utils/formatAndUpdateAmount";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 function AmountInput({ isLoading, setParentAmount, maxAmount = null }) {
 	const [amount, setAmount] = useState("");
+	const { locale } = useLocale();
 
 	return (
 		<div>
@@ -14,7 +18,7 @@ function AmountInput({ isLoading, setParentAmount, maxAmount = null }) {
 
 				<input
 					type="text"
-					placeholder="AMOUNT"
+					placeholder={uiStrings.forms.amountPlaceholder[locale]}
 					className={`grow bg-primary 4 text-xl ${
 						isLoading && "opacity-0"
 					} text-secondary`}

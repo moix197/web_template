@@ -3,8 +3,8 @@ import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 const users = {
     data: {
         name: "users",
-        singularName: "user",
-        pluralName: "users",
+        singularName: { en: "user", es: "usuario" },
+        pluralName: { en: "users", es: "usuarios" },
         icon: FaUsers,
         hideFromNav: true,
     },
@@ -37,21 +37,27 @@ const users = {
             values: [
                 {
                     name: "name",
-                    label: "User Name",
-                    placeholder: "Enter the user name here",
+                    label: { en: "User Name", es: "Nombre del Usuario" },
+                    placeholder: {
+                        en: "Enter the user name here",
+                        es: "Ingresa el nombre del usuario aquí",
+                    },
                     type: "text",
                     validation: "text",
                 },
                 {
                     name: "role",
-                    label: "User Role",
-                    placeholder: "Enter the user role here",
+                    label: { en: "User Role", es: "Rol del Usuario" },
+                    placeholder: {
+                        en: "Enter the user role here",
+                        es: "Ingresa el rol del usuario aquí",
+                    },
                     type: "select",
                     validation: "text",
                     options: [
-                        { value: "banned", name: "banned" },
-                        { value: "owner", name: "owner" },
-                        { value: "user", name: "user" },
+                        { value: "banned", name: { en: "Banned", es: "Bloqueado" } },
+                        { value: "owner", name: { en: "Owner", es: "Propietario" } },
+                        { value: "user", name: { en: "User", es: "Usuario" } },
                     ],
                 },
             ],

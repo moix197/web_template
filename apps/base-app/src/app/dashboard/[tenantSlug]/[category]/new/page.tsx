@@ -6,12 +6,14 @@ import { postCall, SectionBorder } from "@moix197/base-ui";
 import { useNotificationActions } from "@moix197/notifications";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 function Dashboard() {
     const { category, tenantSlug } = useParams() as {
         category: string;
         tenantSlug: string;
     };
+    const { locale } = useLocale();
     const router = useRouter();
     const { showNotification } = useNotificationActions();
     const { config, attachItemToFrontData } = useContext(DashboardDataContext);
@@ -103,7 +105,7 @@ function Dashboard() {
                     <BasicForm
                         operationType="create"
                         formValues={config[category]?.forms["new"]}
-                        title={`Create New ${config[category]?.data?.singularName}`}
+                        title={interpolate(uiStrings.common.newPrefix[locale], { singularName: config[category]?.data?.singularName ?? "" })}
                         btnText={"Create"}
                         cb={async (item: any) => {
                             return await createNew(item);

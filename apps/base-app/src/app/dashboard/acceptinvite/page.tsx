@@ -1,5 +1,6 @@
 "use client";
 import { postCall, getCall } from "@moix197/base-ui";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { ConfirmationModal } from "@moix197/base-ui/src/components/modals/ConfirmationModal";
 import { useNotificationActions } from "@moix197/notifications";
 import { useSearchParams } from "next/navigation";
@@ -9,6 +10,7 @@ import { DashboardDataContext } from "@moix197/base-dashboard";
 import { getClientSocket } from "@/utils/getClientSocket";
 
 function AcceptInviteContent() {
+    const { locale } = useLocale();
     const [isLoading, setIsLoading] = useState(false);
     const searchParams = useSearchParams();
     const token = searchParams.get("token");
@@ -38,9 +40,9 @@ function AcceptInviteContent() {
         <>
             <ConfirmationModal
                 isOpen={true}
-                titleText="You have been invited to a new workspace, feel like joining?"
+                titleText={uiStrings.nav.inviteModalTitle[locale]}
                 confirmClass="animate-heartbeat_stop"
-                confirmText="Yes, I want to join"
+                confirmText={uiStrings.nav.acceptInviteConfirm[locale]}
                 onConfirm={fireAcceptToken}
                 isLoading={isLoading}
             ></ConfirmationModal>
@@ -49,8 +51,9 @@ function AcceptInviteContent() {
 }
 
 function AcceptInvitePage() {
+    const { locale } = useLocale();
     return (
-        <Suspense fallback={<div>Loading...</div>}>
+        <Suspense fallback={<div>{uiStrings.common.loading[locale]}</div>}>
             <AcceptInviteContent />
         </Suspense>
     );

@@ -6,6 +6,7 @@ import { LoadingCont } from "../loaders/LoadingCont";
 import { useNotificationActions } from "@moix197/notifications";
 import { postCall } from "../../utils/helpers";
 import { GenericModal } from "./GenericModal";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface PDFExtractionModalProps {
     isOpen: boolean;
@@ -28,6 +29,7 @@ export default function PDFExtractionModal({
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Extract and update when modal opens
     useEffect(() => {
@@ -86,7 +88,7 @@ export default function PDFExtractionModal({
         <GenericModal
             isOpen={isOpen}
             onClose={handleClose}
-            title="Extract Data from PDF"
+            title={uiStrings.files.extractDataFromPdf[locale]}
             size="lg"
             dismissible={!isLoading}
         >

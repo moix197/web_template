@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 import { FaFile } from "@react-icons/all-files/fa/FaFile";
 import { FaImage } from "@react-icons/all-files/fa/FaImage";
 import { FaFilePdf } from "@react-icons/all-files/fa/FaFilePdf";
@@ -59,6 +60,7 @@ function DocumentFileInput({
     const [isLoading, setIsLoading] = useState(false);
     const { downloadFile } = useFileDownload();
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Check if PDF extraction is enabled for this field
     // Backend handles everything - frontend just checks if feature is enabled and file exists
@@ -86,7 +88,7 @@ function DocumentFileInput({
 
     // Format file size
     const formatFileSize = (bytes?: number) => {
-        if (!bytes) return "Unknown size";
+        if (!bytes) return uiStrings.common.unknownSize[locale];
         if (bytes < 1024) return `${bytes} B`;
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -108,7 +110,7 @@ function DocumentFileInput({
             // Show success notification
             showNotification({
                 err: false,
-                message: `${label || "File"} uploaded successfully`,
+                message: interpolate(uiStrings.files.fileUploadedSuccessfully[locale], { name: label || uiStrings.files.noFile[locale] }),
             });
         }
     };
@@ -142,7 +144,7 @@ function DocumentFileInput({
             console.error("Failed to delete document:", error);
             showNotification({
                 err: true,
-                message: "Failed to delete file. Please try again.",
+                message: uiStrings.files.failedToDeleteFile[locale],
             });
         }
         setIsLoading(false);
@@ -213,9 +215,9 @@ function DocumentFileInput({
                             popoverText={`Remove ${label}`}
                             checkConfirmation={true}
                             confirmationData={{
-                                titleText: "Delete this file?",
-                                bodyText: `Are you sure you want to delete this item? This action cannot be undone.`,
-                                confirmText: "Delete",
+                                titleText: uiStrings.confirmDialog.deleteThisFile[locale],
+                                bodyText: `${uiStrings.confirmDialog.areYouSureDelete[locale]} ${uiStrings.confirmDialog.cannotBeUndone[locale]}`,
+                                confirmText: uiStrings.common.delete[locale],
                                 actionColor: "!bg-red-600",
                             }}
                         >

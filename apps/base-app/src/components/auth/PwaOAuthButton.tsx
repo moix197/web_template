@@ -26,6 +26,7 @@ import { googleSignIn } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "@moix197/base-ui";
 import { FcGoogle } from "@react-icons/all-files/fc/FcGoogle";
+import { uiStrings, useLocale } from "@moix197/i18n";
 
 const STATUS_ACCEPTED = RequestStatusValues[1]; // "accepted"
 
@@ -42,6 +43,7 @@ type PwaOAuthButtonProps = {
 export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
     const router = useRouter();
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
     const [isPolling, setIsPolling] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,7 +85,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                 if (abortedRef.current) return;
 
                 if (pollCountRef.current >= MAX_POLL_ATTEMPTS) {
-                    handleError("Sign-in session expired. Please try again.");
+                    handleError(uiStrings.auth.signInSessionExpired[locale]);
                     return;
                 }
 
@@ -97,7 +99,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
                         if (res.status === 404) {
                             // Session not found or already consumed — treat as expired
-                            handleError("Sign-in session expired. Please try again.");
+                            handleError(uiStrings.auth.signInSessionExpired[locale]);
                             return;
                         }
 
@@ -148,7 +150,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             if (!res.ok) {
                 popup?.close();
                 const data = await res.json().catch(() => ({}));
-                handleError(data.message || "Failed to start sign-in. Please try again.");
+                handleError(data.message || uiStrings.auth.failedToStartSignIn[locale]);
                 return;
             }
 
@@ -156,7 +158,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
 
             if (!loginSessionId) {
                 popup?.close();
-                handleError("Failed to start sign-in. Please try again.");
+                handleError(uiStrings.auth.failedToStartSignIn[locale]);
                 return;
             }
 
@@ -174,7 +176,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             startPolling(loginSessionId);
         } catch {
             popup?.close();
-            handleError("Failed to start sign-in. Please try again.");
+            handleError(uiStrings.auth.failedToStartSignIn[locale]);
         }
     }, [handleError, startPolling]);
 
@@ -201,7 +203,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
                 className="!bg-white !text-gray-700 border border-gray-300 !normal-case font-medium w-full"
             >
                 <FcGoogle className="h-5 w-5 mr-2" />
-                Waiting for sign-in...
+                {uiStrings.auth.waitingForSignIn[locale]}
             </SolidButton>
         );
     }
@@ -213,7 +215,7 @@ export function PwaOAuthButton({ callbackUrl, onError }: PwaOAuthButtonProps) {
             className="!bg-white !text-gray-700 border border-gray-300 hover:!bg-gray-50 !normal-case font-medium"
         >
             <FcGoogle className="h-5 w-5 mr-2" />
-            Sign in with Google
+            {uiStrings.auth.signInWithGoogle[locale]}
         </SolidButton>
     );
 }

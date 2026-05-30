@@ -4,8 +4,8 @@ const userPreferences = {
     data: {
         name: "userPreferences",
         model: "userPreferences",
-        singularName: "User Preference",
-        pluralName: "User Preferences",
+        singularName: { en: "User Preference", es: "Preferencia de Usuario" },
+        pluralName: { en: "User Preferences", es: "Preferencias de Usuario" },
         icon: FaUserCog,
         hideFromNav: true,
     },
@@ -43,7 +43,7 @@ const userPreferences = {
             values: [
                 {
                     name: "preferences",
-                    label: "Preferences",
+                    label: { en: "Preferences", es: "Preferencias" },
                     type: "hidden",
                     validation: "object",
                 },
@@ -53,7 +53,7 @@ const userPreferences = {
             values: [
                 {
                     name: "preferences",
-                    label: "Preferences",
+                    label: { en: "Preferences", es: "Preferencias" },
                     type: "hidden",
                     validation: "object",
                 },
@@ -69,8 +69,8 @@ const userPreferences = {
 
     itemsTable: {
         values: [
-            { key: "User", value: "userTenantId" },
-            { key: "Updated", value: "updatedAt", type: "date" },
+            { key: "User", label: { en: "User", es: "Usuario" }, value: "userTenantId" },
+            { key: "Updated", label: { en: "Updated", es: "Actualizado" }, value: "updatedAt", type: "date" },
         ],
     },
 };

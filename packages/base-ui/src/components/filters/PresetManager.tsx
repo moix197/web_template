@@ -15,6 +15,7 @@ import { useDashboardData } from "@moix197/dashboard";
 import { useNotificationActions } from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface FilterPreset {
     _id: string;
@@ -55,6 +56,7 @@ function PresetManager({
     const [setAsDefault, setSetAsDefault] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     // Load presets for this category (filtered by userTenantId and category)
     const { optimisticUpdate } = useDashboardData("filterPresets", setPresets, false, null, {
@@ -89,7 +91,7 @@ function PresetManager({
         if (!presetName.trim()) {
             showNotification({
                 err: true,
-                message: "Please enter a preset name",
+                message: uiStrings.filters.enterPresetName[locale],
             });
             return;
         }
@@ -122,7 +124,7 @@ function PresetManager({
             console.error("Error saving preset:", error);
             showNotification({
                 err: true,
-                message: "Failed to save preset",
+                message: uiStrings.filters.failedToSavePreset[locale],
             });
         } finally {
             setIsSaving(false);
@@ -133,7 +135,7 @@ function PresetManager({
         if (!editingPreset || !presetName.trim()) {
             showNotification({
                 err: true,
-                message: "Please enter a preset name",
+                message: uiStrings.filters.enterPresetName[locale],
             });
             return;
         }
@@ -196,7 +198,7 @@ function PresetManager({
             console.error("Error deleting preset:", error);
             showNotification({
                 err: true,
-                message: "Failed to delete preset",
+                message: uiStrings.filters.failedToDeletePreset[locale],
             });
         }
     };
@@ -214,19 +216,19 @@ function PresetManager({
             <button
                 onClick={() => setShowSaveModal(true)}
                 className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-200 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
-                title="Save current filters as preset"
+                title={uiStrings.filters.savePreset[locale]}
             >
                 <FaBookmark className="w-3 h-3" />
-                <span>Save</span>
+                <span>{uiStrings.common.save[locale]}</span>
             </button>
 
             {/* Presets Dropdown */}
             <GenericDropdown
                 items={presets}
                 onSelect={onLoadPreset}
-                label="Presets"
+                label={uiStrings.filters.filterPresets[locale]}
                 icon={FaBookmark}
-                emptyMessage="No saved presets"
+                emptyMessage={uiStrings.filters.noPresetsYet[locale]}
                 renderItem={(preset) => (
                     <div className="flex items-center justify-between group">
                         <div className="flex items-center gap-2 flex-1">
@@ -242,7 +244,7 @@ function PresetManager({
                                     openEditModal(preset);
                                 }}
                                 className="p-1 hover:bg-gray-600 rounded"
-                                title="Edit preset"
+                                title={uiStrings.filters.editPreset[locale]}
                             >
                                 <FaEdit className="w-3 h-3" />
                             </button>
@@ -252,13 +254,13 @@ function PresetManager({
                                     handleDeletePreset(preset._id);
                                 }}
                                 className="!p-1 !hover:bg-red-600 !rounded !w-auto !min-w-0 !bg-transparent hover:!bg-red-600"
-                                title="Delete preset"
+                                title={uiStrings.common.delete[locale]}
                                 checkConfirmation={true}
                                 confirmationData={{
-                                    titleText: "Delete this preset?",
-                                    bodyText: "This action cannot be undone.",
-                                    confirmText: "Delete",
-                                    closeText: "Cancel",
+                                    titleText: uiStrings.confirmDialog.deleteThisPreset[locale],
+                                    bodyText: uiStrings.confirmDialog.cannotBeUndone[locale],
+                                    confirmText: uiStrings.common.delete[locale],
+                                    closeText: uiStrings.common.cancel[locale],
                                     actionColor:
                                         "!bg-red-600 hover:!bg-red-700",
                                 }}
@@ -276,15 +278,15 @@ function PresetManager({
                 onClose={() => setShowSaveModal(false)}
                 size="md"
             >
-                <ModalHeader>Save Filter Preset</ModalHeader>
+                <ModalHeader>{uiStrings.filters.savePreset[locale]}</ModalHeader>
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
-                            <Label htmlFor="preset-name">Preset Name</Label>
+                            <Label htmlFor="preset-name">{uiStrings.forms.presetName[locale]}</Label>
                             <Input
                                 id="preset-name"
                                 type="text"
-                                placeholder="e.g., High Priority Tasks"
+                                placeholder={uiStrings.forms.presetNamePlaceholder[locale]}
                                 value={presetName}
                                 onChange={(e) => setPresetName(e.target.value)}
                                 required
@@ -298,12 +300,12 @@ function PresetManager({
                                 onCheckedChange={(checked) => setSetAsDefault(checked === true)}
                             />
                             <Label htmlFor="set-default">
-                                Set as default preset
+                                {uiStrings.forms.setAsDefault[locale]}
                             </Label>
                         </div>
 
                         <div className="text-sm text-gray-400">
-                            <p className="font-medium mb-2">Current Filters:</p>
+                            <p className="font-medium mb-2">{uiStrings.forms.currentFilters[locale]}</p>
                             {Object.keys(currentFilters).length > 0 ? (
                                 <ul className="list-disc list-inside space-y-1">
                                     {Object.entries(currentFilters).map(
@@ -315,12 +317,11 @@ function PresetManager({
                                     )}
                                 </ul>
                             ) : (
-                                <p>No filters applied</p>
+                                <p>{uiStrings.forms.noFiltersApplied[locale]}</p>
                             )}
                             {currentSort.field && (
                                 <p className="mt-2">
-                                    Sort: {currentSort.field} (
-                                    {currentSort.order})
+                                    {interpolate(uiStrings.filters.sortBy[locale], { field: currentSort.field, order: currentSort.order })}
                                 </p>
                             )}
                         </div>
@@ -332,13 +333,13 @@ function PresetManager({
                         isLoading={isSaving}
                         className="!w-auto"
                     >
-                        Save
+                        {uiStrings.common.save[locale]}
                     </SolidButton>
                     <SolidButton
                         className="!bg-gray-600 hover:!bg-gray-700 !w-auto"
                         onClick={() => setShowSaveModal(false)}
                     >
-                        Cancel
+                        {uiStrings.common.cancel[locale]}
                     </SolidButton>
                 </ModalFooter>
             </Modal>
@@ -349,17 +350,17 @@ function PresetManager({
                 onClose={() => setShowEditModal(false)}
                 size="md"
             >
-                <ModalHeader>Edit Preset</ModalHeader>
+                <ModalHeader>{uiStrings.filters.editPreset[locale]}</ModalHeader>
                 <ModalBody>
                     <div className="space-y-4">
                         <div>
                             <Label htmlFor="edit-preset-name">
-                                Preset Name
+                                {uiStrings.forms.presetName[locale]}
                             </Label>
                             <Input
                                 id="edit-preset-name"
                                 type="text"
-                                placeholder="e.g., High Priority Tasks"
+                                placeholder={uiStrings.forms.presetNamePlaceholder[locale]}
                                 value={presetName}
                                 onChange={(e) => setPresetName(e.target.value)}
                                 required
@@ -373,7 +374,7 @@ function PresetManager({
                                 onCheckedChange={(checked) => setSetAsDefault(checked === true)}
                             />
                             <Label htmlFor="edit-set-default">
-                                Set as default preset
+                                {uiStrings.forms.setAsDefault[locale]}
                             </Label>
                         </div>
                     </div>
@@ -384,13 +385,13 @@ function PresetManager({
                         isLoading={isSaving}
                         className="!w-auto"
                     >
-                        Save
+                        {uiStrings.common.save[locale]}
                     </SolidButton>
                     <SolidButton
                         className="!bg-gray-600 hover:!bg-gray-700 !w-auto"
                         onClick={() => setShowEditModal(false)}
                     >
-                        Cancel
+                        {uiStrings.common.cancel[locale]}
                     </SolidButton>
                 </ModalFooter>
             </Modal>

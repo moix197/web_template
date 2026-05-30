@@ -11,6 +11,7 @@ import {
     ScrollArea,
 } from "@moix197/base-ui";
 import { FaBell } from "@react-icons/all-files/fa/FaBell";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface NotificationItem {
     _id: string;
@@ -45,16 +46,17 @@ const typeToBadgeColor: Record<string, string> = {
     info: "info",
 };
 
-function getTimeAgo(dateString: string) {
+function getTimeAgo(dateString: string, locale: string) {
     const date = new Date(dateString);
     const now = new Date();
     const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
 
-    if (seconds < 60) return "Just now";
-    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-    if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
-    return date.toLocaleDateString();
+    if (seconds < 60) return rtf.format(0, "second");
+    if (seconds < 3600) return rtf.format(-Math.floor(seconds / 60), "minute");
+    if (seconds < 86400) return rtf.format(-Math.floor(seconds / 3600), "hour");
+    if (seconds < 604800) return rtf.format(-Math.floor(seconds / 86400), "day");
+    return date.toLocaleDateString(locale);
 }
 
 export function NotificationDropdown({
@@ -65,6 +67,7 @@ export function NotificationDropdown({
 }: NotificationDropdownProps) {
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
+    const { locale } = useLocale();
 
     const markAsRead = async (notificationId: string) => {
         try {
@@ -161,19 +164,26 @@ export function NotificationDropdown({
 
     const unreadCount = notifications.filter((n) => !n.read).length;
 
+    const typeLabelMap: Record<string, string> = {
+        info: uiStrings.notifications.typeInfo[locale],
+        success: uiStrings.notifications.typeSuccess[locale],
+        warning: uiStrings.notifications.typeWarning[locale],
+        error: uiStrings.notifications.typeError[locale],
+    };
+
     return (
         <div
             role="region"
-            aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ""}`}
+            aria-label={`${uiStrings.notifications.notifications[locale]}${unreadCount > 0 ? `, ${unreadCount} ${uiStrings.notifications.unread[locale]}` : ""}`}
         >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-2">
                     <h3 className="text-sm font-semibold text-foreground">
-                        Notifications
+                        {uiStrings.notifications.notifications[locale]}
                     </h3>
                     {unreadCount > 0 && (
-                        <Badge color="info">{unreadCount} new</Badge>
+                        <Badge color="info">{unreadCount} {uiStrings.notifications.nNew[locale]}</Badge>
                     )}
                 </div>
                 <div className="flex items-center gap-1">
@@ -183,9 +193,9 @@ export function NotificationDropdown({
                             disabled={isLoading}
                             isLoading={isLoading}
                             className="text-xs px-2 py-1 h-auto bg-transparent text-accent hover:text-accent/80 hover:bg-accent/10 disabled:opacity-50"
-                            aria-label={`Mark all ${unreadCount} notifications as read`}
+                            aria-label={`${uiStrings.notifications.markAllRead[locale]} ${unreadCount}`}
                         >
-                            {isLoading ? "" : "Mark all read"}
+                            {isLoading ? "" : uiStrings.notifications.markAllRead[locale]}
                         </SolidButton>
                     )}
                 </div>
@@ -195,11 +205,11 @@ export function NotificationDropdown({
 
             {/* Notifications List */}
             <ScrollArea className="[&>[data-radix-scroll-area-viewport]]:max-h-80">
-                <ul role="list" aria-label="Notifications list">
+                <ul role="list" aria-label={uiStrings.notifications.notificationsList[locale]}>
                     {notifications.length === 0 ? (
                         <li className="flex flex-col items-center justify-center py-12 px-4 text-muted-foreground">
                             <FaBell className="w-8 h-8 mb-3 opacity-30" />
-                            <p className="text-sm">No notifications yet</p>
+                            <p className="text-sm">{uiStrings.notifications.noNotificationsYet[locale]}</p>
                         </li>
                     ) : (
                         notifications.map((notification, index) => (
@@ -221,7 +231,7 @@ export function NotificationDropdown({
                                             );
                                         }
                                     }}
-                                    aria-label={`${notification.read ? "Read" : "Unread"} notification from ${notification.senderDisplay?.name || "System"}: ${notification.title}. ${notification.message}`}
+                                    aria-label={`${notification.read ? uiStrings.notifications.read[locale] : uiStrings.notifications.unread[locale]} notification from ${notification.senderDisplay?.name || uiStrings.notifications.systemSender[locale]}: ${notification.title}. ${notification.message}`}
                                     className={`flex items-start gap-3 px-4 py-3 cursor-pointer transition-colors hover:bg-third/20 focus:outline-none border-b border-gray-800 ${
                                         !notification.read ? "bg-accent/5" : ""
                                     }`}
@@ -231,7 +241,7 @@ export function NotificationDropdown({
                                         <Avatar
                                             name={
                                                 notification.senderDisplay
-                                                    ?.name || "System"
+                                                    ?.name || uiStrings.notifications.systemSender[locale]
                                             }
                                             className="w-8 h-8 text-xs"
                                         />
@@ -265,11 +275,12 @@ export function NotificationDropdown({
                                                 }
                                                 className="text-[10px] px-1.5 py-0"
                                             >
-                                                {notification.type}
+                                                {typeLabelMap[notification.type] ?? notification.type}
                                             </Badge>
                                             <span className="text-[11px] text-muted-foreground/70">
                                                 {getTimeAgo(
                                                     notification.createdAt,
+                                                    locale,
                                                 )}
                                             </span>
                                             {notification.senderDisplay
@@ -297,7 +308,7 @@ export function NotificationDropdown({
                                                     e,
                                                 )
                                             }
-                                            label={`Delete notification: ${notification.title}`}
+                                            label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
                                         />
                                     </div>
                                 </div>
@@ -319,7 +330,7 @@ export function NotificationDropdown({
                             onClick={onRefresh}
                             className="w-full text-xs py-1.5 h-auto bg-transparent text-accent hover:text-accent/80 hover:bg-accent/10"
                         >
-                            Refresh
+                            {uiStrings.common.refresh[locale]}
                         </SolidButton>
                     </div>
                 </>

@@ -18,15 +18,16 @@ import { QueueDashboard } from "@/components/queue/QueueDashboard";
 import type { QueueActionRequest } from "@/components/queue/QueueDashboard";
 import { QueueConfirmDialog } from "@/components/queue/QueueConfirmDialog";
 import { useTenantData } from "@moix197/workspaces";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 
-function describeAction(req: QueueActionRequest): string {
+function describeAction(req: QueueActionRequest, locale: "en" | "es"): string {
     if (req.action === "drain") {
-        return `Drain ALL waiting + delayed jobs from "${req.queueName}"? This cannot be undone.`;
+        return interpolate(uiStrings.queue.drainConfirm[locale], { queueName: req.queueName });
     }
     if (req.action === "retry") {
-        return `Retry job ${req.jobId} on "${req.queueName}"?`;
+        return interpolate(uiStrings.queue.retryConfirm[locale], { jobId: req.jobId ?? "", queueName: req.queueName });
     }
-    return `Remove job ${req.jobId} from "${req.queueName}"? This cannot be undone.`;
+    return interpolate(uiStrings.queue.removeConfirm[locale], { jobId: req.jobId ?? "", queueName: req.queueName });
 }
 
 export default function QueueManagementPage() {
@@ -34,6 +35,7 @@ export default function QueueManagementPage() {
     const { showNotification } = useNotificationActions();
     const [pending, setPending] = useState<QueueActionRequest | null>(null);
     const { activeTenant } = useTenantData();
+    const { locale } = useLocale();
 
     const systemSlug = process.env.NEXT_PUBLIC_SYSTEM_TENANT_SLUG;
 
@@ -45,10 +47,10 @@ export default function QueueManagementPage() {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 p-8">
                 <p className="text-lg font-semibold text-secondary">
-                    Not available for this workspace
+                    {uiStrings.queue.notAvailableForWorkspace[locale]}
                 </p>
                 <p className="text-sm text-muted-foreground text-center max-w-sm">
-                    Queue management is only available in the system workspace.
+                    {uiStrings.queue.systemWorkspaceOnly[locale]}
                 </p>
             </div>
         );
@@ -103,9 +105,9 @@ export default function QueueManagementPage() {
             />
             <QueueConfirmDialog
                 open={pending !== null}
-                title="Confirm queue action"
-                message={pending ? describeAction(pending) : ""}
-                confirmLabel={pending?.action === "retry" ? "Retry" : "Confirm"}
+                title={uiStrings.queue.confirmQueueAction[locale]}
+                message={pending ? describeAction(pending, locale) : ""}
+                confirmLabel={pending?.action === "retry" ? uiStrings.queue.retryJob[locale] : uiStrings.confirmDialog.confirm[locale]}
                 onConfirm={handleConfirm}
                 onCancel={handleCancel}
             />

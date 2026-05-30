@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { LocaleContext } from "./context";
+import { LocaleContext, type Locale } from "./context";
 import { detectLocale, saveLocaleToStorage } from "./storage";
 
 interface LocaleProviderProps {
     userId: string;
     children: React.ReactNode;
+}
+
+function toLocale(value: string): Locale {
+    return value === "es" ? "es" : "en";
 }
 
 /**
@@ -16,11 +20,11 @@ interface LocaleProviderProps {
  * to any descendant via `useLocale()`.
  */
 export function LocaleProvider({ userId, children }: LocaleProviderProps) {
-    const [locale, setLocaleState] = useState<string>(() =>
-        detectLocale(userId),
+    const [locale, setLocaleState] = useState<Locale>(() =>
+        toLocale(detectLocale(userId)),
     );
 
-    function setLocale(l: string): void {
+    function setLocale(l: Locale): void {
         saveLocaleToStorage(userId, l);
         setLocaleState(l);
     }

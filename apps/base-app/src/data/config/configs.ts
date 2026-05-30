@@ -147,7 +147,7 @@ function getConfigByCategory(tenantIndustry: string): DashboardConfigs {
         ...(tenantIndustry
             ? dashboardConfig[tenantIndustry as keyof typeof dashboardConfig]
             : {}),
-    } as DashboardConfigs;
+    } as unknown as DashboardConfigs;
 }
 
 /**
