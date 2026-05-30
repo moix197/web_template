@@ -462,6 +462,21 @@ describe("useCategoryStatus (public consumer hook)", () => {
         expect(key).toContain("assigned");
     });
 
+    it("reads the unscoped `system.<cat>` key for system categories (matches useBulkFetch writer)", () => {
+        const getStatus = vi.fn(
+            (_key: string): CategoryStatus => ({ phase: "idle" }),
+        );
+        renderHook(() => useCategoryStatus("system.plans"), {
+            wrapper: makeWrapper(getStatus),
+        });
+        // System status keys are unscoped: no tenant/filter segment, so the
+        // reader hits the same `"system.plans"` key the bulk fetcher writes.
+        expect(getStatus).toHaveBeenCalledWith("system.plans");
+        expect(getStatus).toHaveBeenCalledWith(
+            buildCacheKey("system.plans", TENANT_ID, null),
+        );
+    });
+
     it("throws a named error when mounted outside a DashboardDataContainer", () => {
         // Silence React's error-boundary log noise for this expected throw
         const errSpy = vi
