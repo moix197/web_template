@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-30
 **Branch:** fix-table-options-display-resolver
-**Status:** not started
+**Status:** DONE
 
 ## Context
 
@@ -183,9 +183,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch. Keep this is
 - [x] MCP `validate_config` — N/A, no config touched
 - [x] MCP meta-schema — N/A, no config top-level key added/removed
 - [x] No CLAUDE.md invariants violated (DRY single shared resolver; frontend-safe; npm not pnpm; small focused functions)
-- [ ] Feature tested manually: Invites loads, Members loads, regular category page unchanged
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Feature tested manually: Invites loads, Members loads, regular category page unchanged (orchestrator-confirmed; realtime quirk ignored as out of scope)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ## Documentation
 
