@@ -309,12 +309,12 @@ export function SelectionGridRelatedWrapper({
                     <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                         Currency
                     </span>
-                    <TabsList className="h-auto p-1 gap-0.5">
+                    <TabsList className="h-auto bg-muted/60 border border-border p-1 gap-1 rounded-full">
                         {currencyKeys.map((currency) => (
                             <TabsTrigger
                                 key={currency}
                                 value={currency}
-                                className="px-5 py-2 text-sm font-semibold tracking-wide"
+                                className="cursor-pointer px-5 py-2 text-sm font-semibold tracking-wide rounded-full border border-transparent text-muted-foreground hover:text-foreground hover:bg-background/70 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-sm transition-colors"
                             >
                                 {currency}
                             </TabsTrigger>
