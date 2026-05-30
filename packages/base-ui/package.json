@@ -16,6 +16,7 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@moix197/helpers": "*",
         "@moix197/i18n": "*",
         "@paypal/react-paypal-js": "^8.9.2",
         "@radix-ui/react-avatar": "^1.1.11",
