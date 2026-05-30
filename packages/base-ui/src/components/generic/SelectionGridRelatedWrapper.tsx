@@ -9,7 +9,12 @@ import {
     useCategoryStatus,
 } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
-import { getByPath } from "@moix197/helpers";
+import {
+    getByPath,
+    groupPlansByCurrency,
+    resolveDefaultPlanCurrency,
+} from "@moix197/helpers";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
 import { SectionBorder } from "../borders/SectionBorder";
 import { Alert, AlertDescription } from "../ui/alert";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
@@ -186,6 +191,34 @@ export function SelectionGridRelatedWrapper({
         billToId: activeTenantId,
     });
 
+    // The price field name for plans — confirmed from plans config.
+    const priceField: string =
+        componentProps.displayConfig?.priceField ?? "price";
+
+    // Memoize grouping so tab switches (pure activeCurrency state changes)
+    // never recompute and never trigger a refetch.
+    const currencyGroups = useMemo(
+        () => groupPlansByCurrency(options ?? [], priceField),
+        [options, priceField],
+    );
+
+    // Pre-select USD when available; otherwise first present currency.
+    // Initialized once from currencyGroups on first non-null options load.
+    const [activeCurrency, setActiveCurrency] = useState<string>(() =>
+        resolveDefaultPlanCurrency(Object.keys(currencyGroups)),
+    );
+
+    // Sync activeCurrency when options first arrive (currencyGroups goes from
+    // {} to a populated map). Only updates when activeCurrency is still the
+    // empty-string sentinel (i.e. options hadn't loaded at mount time).
+    const currencyKeys = Object.keys(currencyGroups);
+    useMemo(() => {
+        if (activeCurrency === "" && currencyKeys.length > 0) {
+            setActiveCurrency(resolveDefaultPlanCurrency(currencyKeys));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currencyKeys.join(",")]);
+
     // Generic current item ID extraction using getByPath helper
     const currentItemId = componentProps.currentItemField
         ? getByPath(relatedItemData?.[0], componentProps.currentItemField)
@@ -238,6 +271,34 @@ export function SelectionGridRelatedWrapper({
         };
     };
 
+    // Shared SelectionGrid props — reused in both the currency-tab and
+    // single-currency render paths to avoid duplication.
+    const sharedGridProps = {
+        currentItemId,
+        currentItem: activeSubscription,
+        activeTenant: { _id: activeTenantId },
+        activeSubscription,
+        scheduledSubscription,
+        pendingSubscriptions,
+        displayConfig: componentProps.displayConfig || {},
+        actionConfig: {
+            ...componentProps.actionConfig,
+            payload: componentProps.buildPayload || defaultPayloadBuilder,
+            onSuccess: () => {
+                if (reloadData) {
+                    reloadData();
+                }
+            },
+        },
+        extraData: extraData || [],
+    };
+
+    // Gate: render currency tab bar only when the config opts in via
+    // `currencyField` AND at least 2 distinct currencies are present.
+    const showCurrencyTabs =
+        Boolean(componentProps.displayConfig?.currencyField) &&
+        currencyKeys.length >= 2;
+
     if (paypalClientId) {
         return (
             <SectionBorder className="w-full">
@@ -250,28 +311,38 @@ export function SelectionGridRelatedWrapper({
                         intent: "subscription",
                     }}
                 >
-                    <SelectionGrid
-                        items={options ?? []}
-                        currentItemId={currentItemId}
-                        currentItem={activeSubscription}
-                        activeTenant={{ _id: activeTenantId }}
-                        activeSubscription={activeSubscription}
-                        scheduledSubscription={scheduledSubscription}
-                        pendingSubscriptions={pendingSubscriptions}
-                        displayConfig={componentProps.displayConfig || {}}
-                        actionConfig={{
-                            ...componentProps.actionConfig,
-                            payload:
-                                componentProps.buildPayload ||
-                                defaultPayloadBuilder,
-                            onSuccess: () => {
-                                if (reloadData) {
-                                    reloadData();
-                                }
-                            },
-                        }}
-                        extraData={extraData || []}
-                    />
+                    {showCurrencyTabs ? (
+                        <Tabs
+                            value={activeCurrency}
+                            onValueChange={setActiveCurrency}
+                        >
+                            <TabsList>
+                                {currencyKeys.map((currency) => (
+                                    <TabsTrigger
+                                        key={currency}
+                                        value={currency}
+                                    >
+                                        {currency}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                            {currencyKeys.map((currency) => (
+                                <TabsContent key={currency} value={currency}>
+                                    <SelectionGrid
+                                        items={
+                                            currencyGroups[currency] ?? []
+                                        }
+                                        {...sharedGridProps}
+                                    />
+                                </TabsContent>
+                            ))}
+                        </Tabs>
+                    ) : (
+                        <SelectionGrid
+                            items={options ?? []}
+                            {...sharedGridProps}
+                        />
+                    )}
                 </PayPalScriptProvider>
             </SectionBorder>
         );
@@ -279,27 +350,30 @@ export function SelectionGridRelatedWrapper({
 
     return (
         <SectionBorder className="w-full">
-            <SelectionGrid
-                items={options ?? []}
-                currentItemId={currentItemId}
-                currentItem={activeSubscription}
-                activeTenant={{ _id: activeTenantId }}
-                activeSubscription={activeSubscription}
-                scheduledSubscription={scheduledSubscription}
-                pendingSubscriptions={pendingSubscriptions}
-                displayConfig={componentProps.displayConfig || {}}
-                actionConfig={{
-                    ...componentProps.actionConfig,
-                    payload:
-                        componentProps.buildPayload || defaultPayloadBuilder,
-                    onSuccess: () => {
-                        if (reloadData) {
-                            reloadData();
-                        }
-                    },
-                }}
-                extraData={extraData || []}
-            />
+            {showCurrencyTabs ? (
+                <Tabs
+                    value={activeCurrency}
+                    onValueChange={setActiveCurrency}
+                >
+                    <TabsList>
+                        {currencyKeys.map((currency) => (
+                            <TabsTrigger key={currency} value={currency}>
+                                {currency}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                    {currencyKeys.map((currency) => (
+                        <TabsContent key={currency} value={currency}>
+                            <SelectionGrid
+                                items={currencyGroups[currency] ?? []}
+                                {...sharedGridProps}
+                            />
+                        </TabsContent>
+                    ))}
+                </Tabs>
+            ) : (
+                <SelectionGrid items={options ?? []} {...sharedGridProps} />
+            )}
         </SectionBorder>
     );
 }
