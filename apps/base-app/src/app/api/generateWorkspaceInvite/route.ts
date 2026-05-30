@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, checkIfItemExistsOnDb, getDataFromDb, findOneAndUpdateInDb } from "@moix197/db/server";
@@ -121,7 +122,7 @@ async function create(): Promise<CreateResponse> {
 
     //TODO RETURN TOKEN AND JOIN CLAIM URL
     return {
-        message: `New ${body.category} item created successfully`,
+        message: serverT("success.itemCreated", { category: body.category }),
         value: insertedItem,
     };
 }

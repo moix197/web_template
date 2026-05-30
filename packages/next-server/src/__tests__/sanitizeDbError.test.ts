@@ -88,6 +88,22 @@ describe("sanitizeDbError — Phase 2 representative round-trip (errors.invitati
     });
 });
 
+describe("sanitizeDbError — Phase 5 representative round-trip (errors.fileNotFound)", () => {
+    it("round-trip: errors.fileNotFound → ES message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.fileNotFound", statusCode: 404 });
+        const result = sanitizeDbError(err, "es");
+        expect(result.message).toBe(uiStrings.errors.fileNotFound.es);
+        expect(result.statusCode).toBe(404);
+        expect(result.err).toBe(true);
+    });
+
+    it("round-trip: errors.fileNotFound → EN message matches uiStrings exactly", () => {
+        const err = new UserFacingError({ key: "errors.fileNotFound", statusCode: 404 });
+        const result = sanitizeDbError(err, "en");
+        expect(result.message).toBe(uiStrings.errors.fileNotFound.en);
+    });
+});
+
 describe("sanitizeDbError — UserFacingError legacy (string) variant", () => {
     it("passes through the literal message unchanged for EN", () => {
         const err = new UserFacingError("Please provide a valid email");

@@ -659,6 +659,130 @@ const errors = {
     otpIncorrectCode:       { en: "Incorrect verification code. {{remaining}} attempts remaining.", es: "Código de verificación incorrecto. Le quedan {{remaining}} intentos." },
     /** Thrown when findOrCreateUser returns null or a document without _id */
     userCreationFailed:     { en: "Failed to create or find user account.",                      es: "No se pudo crear ni encontrar la cuenta de usuario." },
+
+    // --- Phase 5: Category B — fileSystem/delete ---
+
+    /** Thrown when fileId is missing from the delete request body */
+    fileIdRequired:         { en: "fileId is required",                                          es: "Se requiere el ID del archivo" },
+    /** Thrown when the file record is not found in the database */
+    fileNotFound:           { en: "File not found",                                              es: "Archivo no encontrado" },
+    /** Thrown when the file belongs to a different tenant */
+    fileTenantMismatch:     { en: "Unauthorized: File belongs to a different tenant",            es: "No autorizado: El archivo pertenece a otro espacio de trabajo" },
+    /** Thrown when the user is not the uploader and not an admin */
+    fileDeleteNotOwner:     { en: "Unauthorized: You can only delete files you uploaded",        es: "No autorizado: Solo puedes eliminar archivos que tú subiste" },
+    /** Thrown when trying to delete a non-empty folder */
+    folderNotEmpty:         { en: "Cannot delete a folder that contains files",                  es: "No se puede eliminar una carpeta que contiene archivos" },
+
+    // --- Phase 5: Category B — pdf/extract-and-update ---
+
+    /** Thrown when config is not found for the given category */
+    pdfConfigNotFound:      { en: "Config not found for category: {{category}}",                 es: "Configuración no encontrada para la categoría: {{category}}" },
+    /** Thrown when the user lacks permission to update the item */
+    pdfUpdatePermissionDenied: { en: "You don't have permission to update this item",            es: "No tienes permiso para actualizar este elemento" },
+    /** Thrown when pdfExtraction is not configured for the category */
+    pdfExtractionNotConfigured: { en: "PDF extraction is not configured for this category",      es: "La extracción de PDF no está configurada para esta categoría" },
+    /** Thrown when pdfExtraction fieldName is missing from the category config */
+    pdfFieldNotConfigured:  { en: "PDF extraction field not configured for this category",       es: "El campo de extracción de PDF no está configurado para esta categoría" },
+    /** Thrown when no file exists at the configured PDF field */
+    pdfFileNotFound:        { en: "No PDF file found at field: {{fieldName}}",                   es: "No se encontró ningún archivo PDF en el campo: {{fieldName}}" },
+    /** Thrown when the file at the PDF field is not a PDF MIME type */
+    pdfInvalidMimeType:     { en: "File is not a PDF document. Only PDF files can be extracted.", es: "El archivo no es un documento PDF. Solo se pueden extraer archivos PDF." },
+    /** Thrown when the PDF download from storage fails */
+    pdfDownloadFailed:      { en: "Failed to download file from storage",                        es: "No se pudo descargar el archivo del almacenamiento" },
+
+    // --- Phase 5: Category B — subscriptions/cancel-scheduled ---
+
+    /** Thrown when the subscription is not found or does not belong to this tenant */
+    subscriptionNotFound:   { en: "Subscription not found or you don't have access to it",      es: "Suscripción no encontrada o no tienes acceso a ella" },
+    /**
+     * Thrown when trying to cancel a subscription that is not in "scheduled" status.
+     * Uses interpolate(): "Cannot cancel subscription with status \"{{status}}\". Only scheduled subscriptions can be canceled."
+     */
+    subscriptionCannotCancelStatus: { en: "Cannot cancel subscription with status \"{{status}}\". Only scheduled subscriptions can be canceled.", es: "No se puede cancelar una suscripción con estado \"{{status}}\". Solo se pueden cancelar suscripciones programadas." },
+    /**
+     * Thrown when the grace period has expired (less than 48 hours until activation).
+     * Uses interpolate(): "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)"
+     */
+    subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
+
+    // --- Phase 5: Category B — import ---
+
+    /**
+     * Thrown when no import config is found for the given key/industry.
+     * Uses interpolate(): "No import config found for key/industry: {{key}}"
+     */
+    importConfigNotFound:   { en: "No import config found for key/industry: {{key}}",            es: "No se encontró configuración de importación para la clave/industria: {{key}}" },
+    /** Thrown when the records field is missing or is an empty array */
+    importRecordsRequired:  { en: "records must be a non-empty array",                           es: "records debe ser un arreglo no vacío" },
+
+    // --- Phase 5: Category B — pwa-bridge/poll ---
+
+    /** Returned when the PWA bridge session is not found or has expired */
+    pwaBridgeSessionExpired: { en: "Session not found or expired",                               es: "Sesión no encontrada o expirada" },
+
+    // --- Phase 5: Category C — getBulkData ---
+
+    /** Thrown when requests field is not an array */
+    bulkRequestsMustBeArray: { en: "requests must be an array",                                  es: "requests debe ser un arreglo" },
+    /** Thrown when requests array is empty */
+    bulkRequestsRequired:   { en: "requests must be non-empty",                                  es: "requests no puede estar vacío" },
+    /**
+     * Thrown when the requests array exceeds the maximum allowed categories.
+     * Uses interpolate(): "requests exceeds maximum of {{max}} categories"
+     */
+    bulkRequestsTooMany:    { en: "requests exceeds maximum of {{max}} categories",              es: "requests supera el máximo de {{max}} categorías" },
+    /** Thrown when activeTenantId is missing from the bulk request body */
+    activeTenantIdRequired: { en: "activeTenantId is required",                                  es: "activeTenantId es obligatorio" },
+    /** Thrown when the session tenant does not match the request's activeTenantId */
+    forbidden:              { en: "Forbidden",                                                   es: "Acceso denegado" },
+
+    // --- Phase 5: Category C — bulkUpdate ---
+
+    /**
+     * Thrown when the Mongoose model is not found for the given category.
+     * Uses interpolate(): "Model not found for category: {{category}}"
+     */
+    modelNotFoundForCategory: { en: "Model not found for category: {{category}}",               es: "Modelo no encontrado para la categoría: {{category}}" },
+
+    // --- Phase 5: Category C — bulkCreate ---
+
+    /**
+     * Thrown when the category has not opted into bulk creation.
+     * Uses interpolate(): "Bulk creation is not enabled for category '{{category}}'"
+     */
+    bulkCreateNotEnabled:   { en: "Bulk creation is not enabled for category '{{category}}'",   es: "La creación masiva no está habilitada para la categoría '{{category}}'" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: success — API success response messages (used by serverT in route handlers)
+// ---------------------------------------------------------------------------
+const success = {
+    /** Returned when a new item is created (create route) */
+    itemCreated:                     { en: "New {{category}} item created successfully",                                                                   es: "Nuevo elemento de {{category}} creado exitosamente" },
+    /** Returned when an item is updated (update route) */
+    itemUpdated:                     { en: "{{category}} item updated successfully",                                                                       es: "Elemento de {{category}} actualizado exitosamente" },
+    /** Returned when a bulk update completes (bulkUpdate route) */
+    itemsBulkUpdated:                { en: "Successfully updated {{count}} {{category}} item(s)",                                                          es: "{{count}} elemento(s) de {{category}} actualizados exitosamente" },
+    /** Returned when a user successfully joins a workspace (acceptinvite route) */
+    workspaceJoined:                 { en: "You have successfully joined the {{workspaceName}}",                                                           es: "Te has unido exitosamente a {{workspaceName}}" },
+    /** Returned when a file/folder is renamed (fileSystem/renameItem route) */
+    itemRenamed:                     { en: "Renamed successfully",                                                                                         es: "Renombrado exitosamente" },
+    /** Returned when a folder is created (fileSystem/createFolder route) */
+    folderCreated:                   { en: "Folder created successfully",                                                                                  es: "Carpeta creada exitosamente" },
+    /** Returned when a file is deleted (fileSystem/delete route) */
+    fileDeleted:                     { en: "File deleted successfully",                                                                                    es: "Archivo eliminado exitosamente" },
+    /** Returned when a scheduled subscription change is canceled (subscriptions/cancel-scheduled) */
+    scheduledSubscriptionCanceled:   { en: "Scheduled subscription change to {{planName}} has been canceled successfully",                                 es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" },
+    /** Returned when assigned items are retrieved (getAssignedItems route) */
+    assignedItemsRetrieved:          { en: "Assigned {{category}} retrieved successfully",                                                                 es: "Elementos asignados de {{category}} recuperados exitosamente" },
+    /** Returned when global category data is retrieved (global/data route) */
+    categoryDataRetrieved:           { en: "{{category}} data retrieved successfully",                                                                     es: "Datos de {{category}} recuperados exitosamente" },
+    /** Returned when configs are filtered (getFilteredConfigs route) */
+    configsFiltered:                 { en: "Configs filtered successfully",                                                                                es: "Configuraciones filtradas exitosamente" },
+    /** Returned when a magic link is sent (auth/send-magic-link route) */
+    magicLinkSent:                   { en: "Magic link sent to your email",                                                                                es: "Enlace mágico enviado a tu correo electrónico" },
+    /** Returned when PDF extraction completes (pdf/extract-and-update route) */
+    pdfExtractionComplete:           { en: "Successfully extracted and updated {{count}} field(s) from PDF",                                               es: "{{count}} campo(s) extraídos y actualizados del PDF exitosamente" },
 };
 
 // ---------------------------------------------------------------------------
@@ -709,6 +833,8 @@ type UiStrings = {
     comments: typeof comments;
     /** Server-side API error messages (used by sanitizeDbError + UserFacingError key variant) */
     errors: typeof errors;
+    /** Server-side API success response messages (used by serverT in route handlers) */
+    success: typeof success;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -763,6 +889,7 @@ export const uiStrings: UiStrings = {
     filters,
     comments,
     errors,
+    success,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save

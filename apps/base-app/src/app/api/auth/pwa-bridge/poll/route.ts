@@ -23,6 +23,7 @@
  * poll that should see "accepted".
  */
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT, parseAcceptLanguage } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -64,7 +65,7 @@ async function handlePoll(req: Request) {
 
     if (!doc) {
         return NextResponse.json(
-            { err: true, message: "Session not found or expired" },
+            { err: true, message: serverT("errors.pwaBridgeSessionExpired", {}, parseAcceptLanguage(req.headers.get("Accept-Language") ?? "")) },
             { status: 404, headers: noStore },
         );
     }

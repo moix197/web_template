@@ -26,6 +26,7 @@ const NAMESPACE_KEYS = new Set([
     "filters",
     "comments",
     "errors",
+    "success",
 ]);
 
 /**

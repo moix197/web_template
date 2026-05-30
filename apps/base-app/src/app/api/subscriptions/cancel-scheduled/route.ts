@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { getRequestContext } from "@moix197/next-server";
+import { serverT } from "@moix197/i18n/server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
@@ -33,20 +34,14 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     });
 
     if (!subscriptions || subscriptions.length === 0) {
-        return {
-            err: true,
-            message: "Subscription not found or you don't have access to it",
-        };
+        throw new UserFacingError({ key: "errors.subscriptionNotFound", statusCode: 404 });
     }
 
     const subscription = subscriptions[0];
 
     // 3. SECURITY: ONLY allow canceling scheduled subscriptions
     if (subscription.status !== "scheduled") {
-        return {
-            err: true,
-            message: `Cannot cancel subscription with status "${subscription.status}". Only scheduled subscriptions can be canceled.`,
-        };
+        throw new UserFacingError({ key: "errors.subscriptionCannotCancelStatus", args: { status: subscription.status }, statusCode: 409 });
     }
 
     // 4. GRACE PERIOD: Calculate time until scheduled activation
@@ -57,12 +52,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
             (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
         if (hoursUntilActivation < 48) {
-            return {
-                err: true,
-                message: `Cannot cancel scheduled change - less than 48 hours until activation (${Math.round(
-                    hoursUntilActivation
-                )} hours remaining). Grace period has expired.`,
-            };
+            throw new UserFacingError({ key: "errors.subscriptionCancelWindowExpired", args: { hours: Math.round(hoursUntilActivation) }, statusCode: 409 });
         }
     }
 
@@ -149,7 +139,7 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     });
 
     return {
-        message: `Scheduled subscription change to ${subscription.planName} has been canceled successfully`,
+        message: serverT("success.scheduledSubscriptionCanceled", { planName: subscription.planName }),
     };
 }
 

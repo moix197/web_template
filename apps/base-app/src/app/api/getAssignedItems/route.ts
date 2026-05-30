@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
@@ -193,7 +194,7 @@ async function getAssignedItemsRoute(): Promise<any> {
 
     return {
         result: {
-            message: `Assigned ${category} retrieved successfully`,
+            message: serverT("success.assignedItemsRetrieved", { category }),
             value: dataFromDb,
             allowed: true,
         },
