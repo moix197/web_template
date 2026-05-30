@@ -35,6 +35,7 @@ import {
 } from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
+import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -397,6 +398,7 @@ function DashboardLayoutAuthProvider({
     <UserSessionDataContainer>
       <DashboardLocaleWrapper>
         <DashboardContext>
+          <DashboardLocaleBridge />
           <DashboardLayoutContent>{children}</DashboardLayoutContent>
         </DashboardContext>
       </DashboardLocaleWrapper>

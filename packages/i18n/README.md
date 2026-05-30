@@ -123,6 +123,33 @@ Detects the best locale using a three-step fallback chain:
 2. `navigator.language` (browser preference, stripped to base language code)
 3. `"en"` (ultimate default)
 
+#### `resolveLocaleFromPreference(raw)`
+
+```ts
+function resolveLocaleFromPreference(raw: string | null | undefined): Locale;
+```
+
+Resolves a raw locale string from user preferences (e.g. `preferences.locale`) into a valid `Locale`. Used by `DashboardLocaleBridge` to normalise the DB-stored preference before calling `setLocale`.
+
+| Input | Output |
+|---|---|
+| `""` | `"en"` (empty = no preference; use default) |
+| `null` | `"en"` |
+| `undefined` | `"en"` |
+| `"en"` | `"en"` |
+| `"es"` | `"es"` |
+| Unknown/garbage string | `"en"` (safe fallback) |
+
+**Examples:**
+
+```ts
+resolveLocaleFromPreference("");          // "en"
+resolveLocaleFromPreference(null);        // "en"
+resolveLocaleFromPreference(undefined);   // "en"
+resolveLocaleFromPreference("es");        // "es"
+resolveLocaleFromPreference("fr");        // "en" (unsupported → default)
+```
+
 #### `resolveConfigLocales(configs, locale)`
 
 ```ts
