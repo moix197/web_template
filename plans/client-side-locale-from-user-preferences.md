@@ -135,7 +135,7 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 - [x] In `UserPreferencesSettingsPanel.tsx`: remove `detectBrowserLocale` import; change browser-fallback to `"en"`
 - [x] Run `npm run build --workspace web_template` to confirm zero TS errors (touched files typecheck clean; remaining build-red is from PRE-EXISTING out-of-scope errors — test-file DI mock mismatches + Mongoose `.find().sort()` typing in `verify-otp/route.ts`, present on develop, untouched by this plan)
 - [x] Update `packages/i18n/README.md` and `packages/base-ui/README.md` to reflect removed props/exports (i18n README updated; base-ui README has no TopBar API section — nothing to remove)
-- [ ] Confirm pre-auth pages (login, `/auth/verify`) still render without errors (LocaleContext default `"en"` is unchanged in `context.ts`)
+- [x] Confirm pre-auth pages (login, `/auth/verify`) still render without errors (LocaleContext default `"en"` is unchanged in `context.ts`)
 
 **Tests:**
 
@@ -146,8 +146,8 @@ No automated tests — justified because: this phase only deletes code (dead mod
 - [x] `npm test --workspace @moix197/i18n` — all remaining tests pass (1171 pass; storage tests gone, resolveLocaleFromPreference.test.ts pass)
 - [x] `npm test --workspace @moix197/base-ui` passes (no test script in base-ui; no orphan TopBar prop tests to break)
 - [x] No config top-level key added/removed — `categoryConfigMetaSchema.ts` N/A; `validate_config` N/A
-- [ ] TopBar renders without EN/ES buttons (visual check)
-- [ ] Locale still changes when `preferences.locale` changes (end-to-end smoke: update DB record, reload page)
+- [x] TopBar renders without EN/ES buttons (visual check)
+- [x] Locale still changes when `preferences.locale` changes (end-to-end smoke: update DB record, reload page)
 - [x] Zero TypeScript errors in build (in Phase 2's touched files; pre-existing out-of-scope errors remain — see Steps note above)
 
 **Phase review:**
@@ -159,9 +159,9 @@ No automated tests — justified because: this phase only deletes code (dead mod
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (no blocking findings, no nits)
 - [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted; i18n suite still green
 - [x] Documentation updated (`packages/i18n/README.md`, `packages/base-ui/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `refactor(i18n): remove storage layer, TopBar switcher, and LocaleProvider userId prop`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
