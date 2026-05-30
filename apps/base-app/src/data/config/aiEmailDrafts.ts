@@ -44,28 +44,33 @@ const aiEmailDrafts = {
   },
   itemsTable: {
     values: [
-      { key: "intent", value: "intent" },
+      { key: "intent", label: { en: "Intent", es: "Intención" }, value: "intent" },
       {
         key: "intentConfidence",
+        label: { en: "Intent Confidence", es: "Confianza de Intención" },
         value: "intentConfidence",
         className: "sm:justify-center",
       },
       {
         key: "detectedLanguage",
+        label: { en: "Detected Language", es: "Idioma Detectado" },
         value: "detectedLanguage",
         className: "sm:justify-center",
       },
       {
         key: "summary",
+        label: { en: "Summary", es: "Resumen" },
         value: "summary",
       },
       {
         key: "confidenceScore",
+        label: { en: "Confidence Score", es: "Puntuación de Confianza" },
         value: "confidenceScore",
         className: "sm:justify-center",
       },
       {
         key: "status",
+        label: { en: "Status", es: "Estado" },
         value: "status",
         className: "sm:justify-center",
       },
