@@ -95,33 +95,11 @@ interpolate("Missing {{token}} here", {});
 // → "Missing {{token}} here"
 ```
 
-#### `getLocaleFromStorage(userId)`
-
-```ts
-function getLocaleFromStorage(userId: string): string | null;
-```
-
-Retrieves the stored locale preference for a user from localStorage. Returns `null` if none is stored.
-
-#### `saveLocaleToStorage(userId, locale)`
-
-```ts
-function saveLocaleToStorage(userId: string, locale: string): boolean;
-```
-
-Persists the user's locale preference to localStorage. Returns `true` if successful.
-
-#### `detectLocale(userId)`
-
-```ts
-function detectLocale(userId: string): string;
-```
-
-Detects the best locale using a three-step fallback chain:
-
-1. localStorage (user's previously saved preference)
-2. `navigator.language` (browser preference, stripped to base language code)
-3. `"en"` (ultimate default)
+> **Removed:** the `getLocaleFromStorage`, `saveLocaleToStorage`, and `detectLocale`
+> localStorage helpers (and the underlying `storage.ts` module) were removed. The
+> dashboard locale is now driven entirely by the DB-backed user preference via
+> `DashboardLocaleBridge` and `resolveLocaleFromPreference`. `LocaleProvider` no
+> longer accepts a `userId` prop — mount it as `<LocaleProvider>` with no props.
 
 #### `resolveLocaleFromPreference(raw)`
 

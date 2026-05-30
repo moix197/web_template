@@ -1,10 +1,5 @@
 export { translateString } from "./t";
 export type { TranslatableString } from "./types";
-export {
-    getLocaleFromStorage,
-    saveLocaleToStorage,
-    detectLocale,
-} from "./storage";
 export { validationMessages } from "./validationMessages";
 export { LocaleContext, useLocale } from "./context";
 export type { Locale } from "./context";
