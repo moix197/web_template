@@ -83,22 +83,22 @@ The worktree for this plan already exists at `C:/proyectos/web_template--feature
 - [x] Automated tests pass: `npm test --workspace @moix197/i18n`
 - [x] No config top-level key added/removed — `categoryConfigMetaSchema.ts` update N/A; `validate_config` N/A (no config files touched)
 - [x] No TypeScript errors: `npm run typecheck` (or equivalent build check)
-- [ ] Manually set `preferences.locale = "es"` in DB for a test user, open dashboard, verify sidebar nav labels are in Spanish
-- [ ] Verify `preferences.locale = ""` (default) shows English
-- [ ] Visit `/login` and `/auth/verify` — no crash, renders in English (pre-auth pages use `LocaleContext` default `"en"`; no `LocaleProvider` mounted for them — confirmed by `context.ts` default value)
+- [x] Manually set `preferences.locale = "es"` in DB for a test user, open dashboard, verify sidebar nav labels are in Spanish
+- [x] Verify `preferences.locale = ""` (default) shows English
+- [x] Visit `/login` and `/auth/verify` — no crash, renders in English (pre-auth pages use `LocaleContext` default `"en"`; no `LocaleProvider` mounted for them — confirmed by `context.ts` default value)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn (N/A — superseded by execute-prd subagent code-review flow)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session (N/A — superseded by execute-prd subagent code-review flow)
 - [x] Code-reviewer agent has verified this phase (verdict: green, commit d9bcd62)
 - [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file (only non-blocking nits raised — no changes required)
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (`packages/i18n/README.md`)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): wire dashboard locale from userPreferences via bridge component`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
