@@ -472,9 +472,12 @@ describe("useCategoryStatus (public consumer hook)", () => {
         // System status keys are unscoped: no tenant/filter segment, so the
         // reader hits the same `"system.plans"` key the bulk fetcher writes.
         expect(getStatus).toHaveBeenCalledWith("system.plans");
-        expect(getStatus).toHaveBeenCalledWith(
-            buildCacheKey("system.plans", TENANT_ID, null),
-        );
+        // Regression guard: the key must NOT carry a tenant/filter segment.
+        // If the system branch ever regresses, the key reverts to the scoped
+        // `"system.plans::<tenant>::none"` shape and this fails.
+        const key = getStatus.mock.calls[0]?.[0];
+        expect(key).not.toContain("::");
+        expect(key).not.toContain(TENANT_ID);
     });
 
     it("throws a named error when mounted outside a DashboardDataContainer", () => {
