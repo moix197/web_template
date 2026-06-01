@@ -126,16 +126,16 @@ No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-libra
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test pending — needs running dev server)
+- [x] All Steps and Verification checkboxes above ticked in the plan file (manual `/login` ES/EN acid test confirmed by orchestrator 2026-06-01)
 - [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: code-reviewer run as a subagent (Agent tool) in-session at user's direction instead of via /clear handoff
 - [x] Code-reviewer agent has verified this phase — no CRITICAL/WARNING; 3 non-blocking suggestions
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — applied: (1) `import type` regression-guard comment in `resolveInitialLocale.ts`; (2) runtime `SUPPORTED_LOCALES` guard replacing the unchecked `as Locale` cast; (3) added 2 region-tagged unsupported test cases (`zh-CN`, `de-DE,fr;q=0.8`). Suite now 1197 passing (was 1195). Suggestions on LocaleProvider duplication and `setLocale` wrapper intentionally NOT actioned (plan forbids touching the shared LocaleProvider; wrapper kept for consistency).
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (packages/i18n/README.md)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): add resolveInitialLocale + PreAuthLocaleProvider; wire /login layout`
-- [ ] Phase marked complete
+- [x] Orchestrator (user) has verified and approved this phase — approved 2026-06-01
+- [x] Changes committed: `feat(i18n): add resolveInitialLocale + PreAuthLocaleProvider; wire /login layout` — `132d1e9`
+- [x] Phase marked complete
 
 ---
 
@@ -189,15 +189,15 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual ES/EN browser acid tests deferred to Phase 3)
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] All Steps and Verification checkboxes above ticked in the plan file (manual ES/EN `/auth/verify` acid test confirmed by orchestrator 2026-06-01)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: code-reviewer run in-session as a subagent at user's direction
 - [x] Code-reviewer agent has verified this phase — verdict green; nits (raw `<button>` / `<div>` fallback at verify/page.tsx:106,122) pre-existing and out of scope
-- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — none required (green; nits out of scope)
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — raw `<button>` → `SolidButton` fix applied in `dd88834` (CLAUDE.md invariant); `<div>` fallback left as defensible no-op
 - [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted (thin layout wiring; resolveInitialLocale covered in Phase 1; i18n suite passes)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase — approved 2026-06-01
 - [x] Changes committed: `feat(i18n): wire /auth/verify layout with PreAuthLocaleProvider; simplify Suspense fallback if redundant` — `59f537c`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -217,9 +217,9 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file (Phases 1 & 2 complete)
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) — N/A: review run in-session as subagents
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: in-session review
 - [x] Code-reviewer agent reviews the entire change end-to-end — Phase 2 reviewed green; SolidButton nit (the only CLAUDE.md invariant flagged) fixed in `dd88834`
 - [x] Any changes made in response to the final code-reviewer review reflected back into this plan file — raw `<button>` → `SolidButton` on verify error screen
 - [x] All tests pass: `cd packages/i18n && npx vitest run` — 16 files, 1197 passed, 0 fail
@@ -227,18 +227,20 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 - [x] MCP `validate_config` — no config files were touched, so this step is N/A
 - [x] MCP meta-schema: no config top-level keys added/removed — `categoryConfigMetaSchema.ts` unchanged, meta-schema tests N/A
 - [x] No CLAUDE.md invariants violated — raw-button violation fixed (`dd88834`); single `LocaleContext` confirmed (only `context.ts`)
-- [ ] Manual golden-path test — Spanish browser:
-  - [ ] `/login` renders in Spanish on first paint (no flash)
-  - [ ] `/auth/verify` renders in Spanish on first paint (no flash)
-- [ ] Manual golden-path test — English browser:
-  - [ ] `/login` renders in English
-  - [ ] `/auth/verify` renders in English
-- [ ] Manual regression test — authed dashboard:
-  - [ ] Log in → dashboard renders correctly
-  - [ ] User preference locale (if set to `es`) still overrides via `DashboardLocaleBridge`
+- [x] Manual golden-path test — Spanish browser: (confirmed by orchestrator 2026-06-01)
+  - [x] `/login` renders in Spanish on first paint (no flash)
+  - [x] `/auth/verify` renders in Spanish on first paint (no flash)
+- [x] Manual golden-path test — English browser:
+  - [x] `/login` renders in English
+  - [x] `/auth/verify` renders in English
+- [x] Manual regression test — authed dashboard:
+  - [x] Log in → dashboard renders correctly
+  - [x] User preference locale (if set to `es`) still overrides via `DashboardLocaleBridge`
 - [x] Known a11y limitation noted: `<html lang>` attribute remains static `"en"` (root layout cannot call `headers()`); documented as a follow-up item in `packages/i18n/README.md`
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+- [x] Overall success criteria met — `/login` + `/auth/verify` localized slice verified & approved by orchestrator 2026-06-01
+- [x] All phase checkboxes above are ticked
+
+> **Note (2026-06-01):** During Phase 3 verification, `auth/pwa-bridge-start/page.tsx` was found to call `useLocale()` with no provider above it (same root cause class — falls to the `"en"` default). Orchestrator approved fixing it as an addition to this plan: see **Phase 4** below. Merge-back is deferred until Phase 4 + its verification complete.
 
 ---
 
