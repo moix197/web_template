@@ -265,7 +265,7 @@ No changes to `pwa-bridge-start/page.tsx` — it is a plain `useLocale()` consum
 
 **Steps:**
 
-- [ ] Create `apps/base-app/src/app/auth/pwa-bridge-start/layout.tsx`, mirroring `apps/base-app/src/app/auth/verify/layout.tsx` exactly (only the function name and doc comment differ):
+- [x] Create `apps/base-app/src/app/auth/pwa-bridge-start/layout.tsx`, mirroring `apps/base-app/src/app/auth/verify/layout.tsx` exactly (only the function name and doc comment differ):
   ```tsx
   import { headers } from "next/headers";
   import { resolveInitialLocale } from "@moix197/i18n/server";
@@ -281,8 +281,8 @@ No changes to `pwa-bridge-start/page.tsx` — it is a plain `useLocale()` consum
       );
   }
   ```
-- [ ] Confirm no edit to `pwa-bridge-start/page.tsx` is needed (no-op; plain context consumer).
-- [ ] Confirm the shared dashboard `LocaleProvider` (`packages/i18n/src/LocaleProvider.tsx`) is NOT touched.
+- [x] Confirm no edit to `pwa-bridge-start/page.tsx` is needed (no-op; plain context consumer). — confirmed by impl + reviewer; commit `24c6e51` is single-file
+- [x] Confirm the shared dashboard `LocaleProvider` (`packages/i18n/src/LocaleProvider.tsx`) is NOT touched. — confirmed untouched
 
 **Tests:**
 
@@ -290,20 +290,20 @@ No automated tests — thin layout wiring identical to Phases 1–2; `resolveIni
 
 **Verification:**
 
-- [ ] All existing tests still pass: `cd packages/i18n && npx vitest run`
-- [ ] Grep confirms three pre-auth layouts now exist and no `/auth`-level layout was introduced: `grep -rl "PreAuthLocaleProvider" apps/base-app/src --include="*.tsx"` → expect exactly `login/layout.tsx`, `auth/verify/layout.tsx`, `auth/pwa-bridge-start/layout.tsx`
-- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+- [x] All existing tests still pass: `cd packages/i18n && npx vitest run` — 1197 passed, 0 fail
+- [x] Grep confirms three pre-auth layouts now exist and no `/auth`-level layout was introduced: `grep -rl "PreAuthLocaleProvider" apps/base-app/src --include="*.tsx"` → exactly `login/layout.tsx`, `auth/verify/layout.tsx`, `auth/pwa-bridge-start/layout.tsx` (confirmed by reviewer)
+- [x] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
 - [ ] Manual acid test (hil — needs running dev server): `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/pwa-bridge-start?<valid params>" | grep -i "redirig\|google\|sesión\|sesion"` — expect Spanish text in first-paint HTML; repeat with `Accept-Language: en` → English
 - [ ] OAuth bridge redirect still functions (happy path reaches Google / handles missing-session error) in both locales
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test confirmed by orchestrator)
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test pending orchestrator)
+- [x] Code-reviewer agent has verified this phase — verdict green, zero findings
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — none required (green)
+- [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted (third identical thin layout; i18n suite green)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): wire /auth/pwa-bridge-start layout with PreAuthLocaleProvider`
+- [x] Changes committed: `feat(i18n): wire /auth/pwa-bridge-start layout with PreAuthLocaleProvider` — `24c6e51`
 - [ ] Phase marked complete
 
 ---
