@@ -35,6 +35,50 @@ const merchantAccount = {
                 className: "sm:justify-center",
             },
         ],
+        customActions: [
+            {
+                label: { en: "Connect", es: "Conectar" },
+                title: { en: "Connect merchant account", es: "Conectar cuenta de cobro" },
+                popoverText: { en: "Connect", es: "Conectar" },
+                icon: "FaPlug",
+                color: "green",
+                actionType: "backendAction",
+                endpoint: "/api/payments/merchant-accounts/connect",
+                params: [{ name: "id", fromField: "_id" }],
+                showWhen: { field: "status", equals: "disconnected" },
+                confirmModal: {
+                    active: true,
+                    titleText: { en: "Connect this account?", es: "¿Conectar esta cuenta?" },
+                    bodyText: {
+                        en: "This will validate your credentials with the payment provider. Ensure they are correct before connecting.",
+                        es: "Esto validará tus credenciales con el proveedor de pagos. Asegúrate de que sean correctas antes de conectar.",
+                    },
+                    confirmText: { en: "Connect", es: "Conectar" },
+                    closeText: { en: "Cancel", es: "Cancelar" },
+                },
+            },
+            {
+                label: { en: "Disconnect", es: "Desconectar" },
+                title: { en: "Disconnect merchant account", es: "Desconectar cuenta de cobro" },
+                popoverText: { en: "Disconnect", es: "Desconectar" },
+                icon: "FaUnlink",
+                color: "red",
+                actionType: "updateField",
+                field: "status",
+                value: "disconnected",
+                showWhen: { field: "status", equals: "connected" },
+                confirmModal: {
+                    active: true,
+                    titleText: { en: "Disconnect this account?", es: "¿Desconectar esta cuenta?" },
+                    bodyText: {
+                        en: "This will mark the account as disconnected. Existing subscriptions using this account will not be affected, but new payments will fail until reconnected.",
+                        es: "Esto marcará la cuenta como desconectada. Las suscripciones existentes no se verán afectadas, pero los nuevos pagos fallarán hasta que se reconecte.",
+                    },
+                    confirmText: { en: "Disconnect", es: "Desconectar" },
+                    closeText: { en: "Cancel", es: "Cancelar" },
+                },
+            },
+        ],
     },
     forms: {
         read: {

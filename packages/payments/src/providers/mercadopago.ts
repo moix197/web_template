@@ -10,7 +10,7 @@
 // methods only; this file is reachable ONLY via `server.ts` (server-only),
 // never via the client-safe `index.ts`.
 import crypto from "crypto";
-import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment, Preference } from "mercadopago";
+import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment, Preference, User } from "mercadopago";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -61,6 +61,35 @@ export class MercadoPagoProvider implements PaymentProvider {
     private credentials: MercadoPagoCredentials;
     private tenantId: string;
     private mode: "sandbox" | "live";
+
+    // =========================================================================
+    // Credential validation (Phase 6)
+    // =========================================================================
+
+    /**
+     * Validate MercadoPago credentials by calling GET /users/me via the SDK's
+     * `User` client. This is a read-only, no-charge, access-token-scope-only
+     * probe — the lightest safe API call available in the mercadopago SDK.
+     *
+     * Confirmation: (1) GET /users/me triggers NO charge; (2) it requires only
+     * the access_token scope — no additional OAuth scopes needed.
+     *
+     * Returns `{ ok: true }` on success; `{ ok: false, error: message }` on any
+     * error. Never throws — callers receive a typed result.
+     */
+    static async validateCredentials(
+        credentials: MercadoPagoCredentials
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const client = new MercadoPagoConfig({
+                accessToken: credentials.mp_access_token,
+            });
+            await new User(client).get();
+            return { ok: true };
+        } catch (err: any) {
+            return { ok: false, error: err?.message ?? "MercadoPago credential validation failed" };
+        }
+    }
 
     constructor(
         credentials: MercadoPagoCredentials,
