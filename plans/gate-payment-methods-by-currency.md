@@ -409,19 +409,19 @@ No automated tests for the config-only path — justified because: the fix is a 
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__get_rbac` to confirm owner has `merchantAccounts:*` — **pre-verified**: `system.owner` has `"merchantAccounts:*"` in `apps/base-app/src/data/roles/registry.ts` (L48) and there is NO `fieldPermissions` entry for `merchantAccounts` anywhere in the registry; the wildcard grant is unobstructed for all fields including `status`; no registry change needed — document this confirmation inline
-- [ ] Call `mcp__timioo__search_helpers` with query `"connection status transition machine"` to confirm no existing helper covers this
-- [ ] Call `mcp__timioo__get_config_api` with no args to confirm `itemsTable.customActions` is a known sub-key (not a new top-level key); confirm no `categoryConfigMetaSchema.ts` update is needed — NOTE: `customActions` is a sub-key of `itemsTable` (confirmed by `emailIntegrations.ts` canonical pattern), NOT a new top-level config key; no meta-schema update required
-- [ ] Read `apps/base-app/src/data/config/emailIntegrations.ts` (~L67–110) to copy the exact `itemsTable.customActions` declaration shape for both `backendAction` (Connect) and `updateField` (Disconnect)
-- [ ] **Confirm the connect route must be a GET handler** — `useCustomActionHandler.ts` L35–48 (confirmed by code-read): the `backendAction` branch calls `fetch(action.endpoint + "?" + params.toString())` with no method override — this is a plain GET. There is no supported path to send a POST through `backendAction`. Mutating server state via GET is a smell; the idempotency guard (status check before any write) ensures the only mutation is a single `updateItemFromDb` and only when `status` transitions from `disconnected` → `connected`. No charge or unrecoverable mutation can occur on duplicate calls.
-- [ ] Create `packages/helpers/src/merchantAccountStateMachine.ts`:
+- [x] Call `mcp__timioo__get_rbac` to confirm owner has `merchantAccounts:*` — **pre-verified**: `system.owner` has `"merchantAccounts:*"` in `apps/base-app/src/data/roles/registry.ts` (L48) and there is NO `fieldPermissions` entry for `merchantAccounts` anywhere in the registry; the wildcard grant is unobstructed for all fields including `status`; no registry change needed — document this confirmation inline
+- [x] Call `mcp__timioo__search_helpers` with query `"connection status transition machine"` to confirm no existing helper covers this
+- [x] Call `mcp__timioo__get_config_api` with no args to confirm `itemsTable.customActions` is a known sub-key (not a new top-level key); confirm no `categoryConfigMetaSchema.ts` update is needed — NOTE: `customActions` is a sub-key of `itemsTable` (confirmed by `emailIntegrations.ts` canonical pattern), NOT a new top-level config key; no meta-schema update required
+- [x] Read `apps/base-app/src/data/config/emailIntegrations.ts` (~L67–110) to copy the exact `itemsTable.customActions` declaration shape for both `backendAction` (Connect) and `updateField` (Disconnect)
+- [x] **Confirm the connect route must be a GET handler** — `useCustomActionHandler.ts` L35–48 (confirmed by code-read): the `backendAction` branch calls `fetch(action.endpoint + "?" + params.toString())` with no method override — this is a plain GET. There is no supported path to send a POST through `backendAction`. Mutating server state via GET is a smell; the idempotency guard (status check before any write) ensures the only mutation is a single `updateItemFromDb` and only when `status` transitions from `disconnected` → `connected`. No charge or unrecoverable mutation can occur on duplicate calls.
+- [x] Create `packages/helpers/src/merchantAccountStateMachine.ts`:
   - Import `ConnectionStatusValues` from `statusTypes.ts` (do not re-declare)
   - `canConnect(status: string): boolean` — returns `true` only when `status === ConnectionStatusValues.disconnected` (no raw strings)
   - `canDisconnect(status: string): boolean` — returns `true` only when `status === ConnectionStatusValues.connected`
   - `applyConnectionResult(currentStatus: string, result: { ok: boolean; error?: string }): { nextStatus: string; error?: string }` — if `result.ok` returns `{ nextStatus: ConnectionStatusValues.connected }`; if not `result.ok` returns `{ nextStatus: currentStatus, error: result.error ?? "Unknown provider error" }`; pure function — no mutation of inputs
-- [ ] Export from `packages/helpers/index.ts`
-- [ ] Write `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` — see Tests section
-- [ ] Add `static async validateCredentials(credentials: MercadoPagoCredentials): Promise<{ ok: boolean; error?: string }>` to `MercadoPagoProvider` in `packages/payments/src/providers/mercadopago.ts`:
+- [x] Export from `packages/helpers/index.ts`
+- [x] Write `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` — see Tests section
+- [x] Add `static async validateCredentials(credentials: MercadoPagoCredentials): Promise<{ ok: boolean; error?: string }>` to `MercadoPagoProvider` in `packages/payments/src/providers/mercadopago.ts`:
   ```ts
   static async validateCredentials(
     credentials: MercadoPagoCredentials
@@ -442,7 +442,7 @@ No automated tests for the config-only path — justified because: the fix is a 
   }
   ```
   Import `User` from `"mercadopago"` alongside the existing imports at the top of the file. The `User` class is exported from the SDK (confirmed: `dist/index.d.ts` exports `User`; `User.get()` calls `/users/me`).
-- [ ] Add `static async validateCredentials(credentials: PayPalCredentials, mode: "sandbox" | "live"): Promise<{ ok: boolean; error?: string }>` to `PayPalProvider` in `packages/payments/src/providers/paypal.ts`:
+- [x] Add `static async validateCredentials(credentials: PayPalCredentials, mode: "sandbox" | "live"): Promise<{ ok: boolean; error?: string }>` to `PayPalProvider` in `packages/payments/src/providers/paypal.ts`:
   ```ts
   static async validateCredentials(
     credentials: PayPalCredentials,
@@ -470,8 +470,8 @@ No automated tests for the config-only path — justified because: the fix is a 
     }
   }
   ```
-- [ ] Export a dispatcher function `validateMerchantAccountCredentials(account: { provider: string; credentials: unknown; mode?: "sandbox" | "live" }): Promise<{ ok: boolean; error?: string }>` from `packages/payments/src/index.ts` (or its barrel) that switches on `account.provider` (`"mercadopago"` → `MercadoPagoProvider.validateCredentials`; `"paypal"` → `PayPalProvider.validateCredentials`); throw a descriptive error for unknown providers
-- [ ] Create `apps/base-app/src/app/api/payments/merchant-accounts/connect/route.ts`:
+- [x] Export a dispatcher function `validateMerchantAccountCredentials(account: { provider: string; credentials: unknown; mode?: "sandbox" | "live" }): Promise<{ ok: boolean; error?: string }>` from `packages/payments/src/index.ts` (or its barrel) that switches on `account.provider` (`"mercadopago"` → `MercadoPagoProvider.validateCredentials`; `"paypal"` → `PayPalProvider.validateCredentials`); throw a descriptive error for unknown providers
+- [x] Create `apps/base-app/src/app/api/payments/merchant-accounts/connect/route.ts`:
   - GET handler only (confirmed mechanism — see `backendAction` note above)
   - Read `id` (merchantAccountId) from `request.nextUrl.searchParams`; throw `"id is required"` if missing
   - Read `tenantId` from query params; this is the CALLER's tenantId passed by `useCustomActionHandler` (it sets `params.set("tenantId", activeTenantId)` at L37). The merchant account lives on the SYSTEM tenant. Resolve `systemTenantId` from `process.env.SYSTEM_TENANT_ID` — same pattern as `apps/base-app/src/app/api/payments/subscription/route.ts` L59. Use `systemTenantId` (not the caller's `tenantId`) for ALL DB queries on `merchantAccounts`. The caller's `tenantId` is used only for the `requireUserWithRole` call. Throw `"SYSTEM_TENANT_ID env var not set"` if missing.
@@ -484,7 +484,7 @@ No automated tests for the config-only path — justified because: the fix is a 
   - If `nextStatus === ConnectionStatusValues.connected`: call `updateItemFromDb({ category: "merchantAccounts", id, data: { status: ConnectionStatusValues.connected }, tenantId: systemTenantId })` — always pass `systemTenantId`; use `updateItemFromDb` only, never direct Mongoose (CLAUDE.md invariant)
   - If validation failed: `throw new Error(error)` — `apiHandler` from `@moix197/next-ui` formats it as `{ err: true, message }` (CLAUDE.md invariant: plain throw, no manual try/catch); the provider's real error message is surfaced verbatim to the caller — no masking
   - Return `{ err: false, message: "Connected successfully" }` on success
-- [ ] Add `itemsTable.customActions` to `apps/base-app/src/data/config/merchantAccount.ts` following the `emailIntegrations.ts` shape exactly:
+- [x] Add `itemsTable.customActions` to `apps/base-app/src/data/config/merchantAccount.ts` following the `emailIntegrations.ts` shape exactly:
   ```ts
   customActions: [
     {
@@ -531,9 +531,9 @@ No automated tests for the config-only path — justified because: the fix is a 
     },
   ],
   ```
-- [ ] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
-- [ ] Update `packages/helpers/README.md` — add `merchantAccountStateMachine` section under "API / Available Methods & Components"
-- [ ] Run `npx turbo run test --filter=@moix197/helpers`
+- [x] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
+- [x] Update `packages/helpers/README.md` — add `merchantAccountStateMachine` section under "API / Available Methods & Components"
+- [x] Run `npx turbo run test --filter=@moix197/helpers`
 
 **Tests:**
 
@@ -553,30 +553,30 @@ Test cases to include (use `makeAccount(overrides?)` factory; always include `te
 
 **Verification:**
 
-- [ ] `npx turbo run test --filter=@moix197/helpers` passes (all existing + new tests green)
-- [ ] `mcp__timioo__validate_config` called for `merchantAccounts` after adding `itemsTable.customActions` — overallStatus ok, 0 errors, 0 warnings
-- [ ] `npx turbo run build --filter=@moix197/base-app` passes (no TS errors in the new route or config)
-- [ ] `npx turbo run build --filter=@moix197/payments` passes (no TS errors in the new static methods)
-- [ ] `itemsTable.customActions` confirmed as a known `itemsTable` sub-key (NOT a new top-level config key) — no `categoryConfigMetaSchema.ts` update needed; verify by comparing `emailIntegrations.ts` usage
-- [ ] RBAC pre-verified: `system.owner` has `"merchantAccounts:*"` (registry.ts L48); no `fieldPermissions` entry for `merchantAccounts` anywhere in registry — `status` is writable without a registry change; re-confirm via `get_rbac` and document inline
-- [ ] Connect route uses `systemTenantId` (from `process.env.SYSTEM_TENANT_ID`) for ALL `getDataFromDb`/`updateItemFromDb` calls on `merchantAccounts` — caller's `tenantId` used only for `requireUserWithRole`; never accidentally scope merchant account queries to the caller's tenant
-- [ ] Idempotency guard present in connect route (already-connected account returns success without a provider call; test this manually)
-- [ ] No direct Mongoose usage in the connect route — only `getDataFromDb` / `updateItemFromDb` (CLAUDE.md invariant)
-- [ ] `requireUserWithRole` uses `category: "userTenants"` (CLAUDE.md invariant)
-- [ ] MP `validateCredentials` confirmed to use `new User(client).get()` (GET /users/me); implementer must verify: (a) no charge triggered, (b) only access_token scope required — document this confirmation inline before committing
-- [ ] PayPal `validateCredentials` treats HTTP 404 as auth-success and surfaces all other errors verbatim — implementer must confirm 401/403 responses from PayPal sandbox contain a message field that is meaningful to the user
+- [x] `npx turbo run test --filter=@moix197/helpers` passes (all existing + new tests green)
+- [x] `mcp__timioo__validate_config` called for `merchantAccounts` after adding `itemsTable.customActions` — overallStatus ok, 0 errors, 0 warnings
+- [x] `npx turbo run build --filter=@moix197/base-app` passes (no TS errors in the new route or config)
+- [x] `npx turbo run build --filter=@moix197/payments` passes (no TS errors in the new static methods)
+- [x] `itemsTable.customActions` confirmed as a known `itemsTable` sub-key (NOT a new top-level config key) — no `categoryConfigMetaSchema.ts` update needed; verify by comparing `emailIntegrations.ts` usage
+- [x] RBAC pre-verified: `system.owner` has `"merchantAccounts:*"` (registry.ts L48); no `fieldPermissions` entry for `merchantAccounts` anywhere in registry — `status` is writable without a registry change; re-confirm via `get_rbac` and document inline
+- [x] Connect route uses `systemTenantId` (from `process.env.SYSTEM_TENANT_ID`) for ALL `getDataFromDb`/`updateItemFromDb` calls on `merchantAccounts` — caller's `tenantId` used only for `requireUserWithRole`; never accidentally scope merchant account queries to the caller's tenant
+- [x] Idempotency guard present in connect route (already-connected account returns success without a provider call; test this manually)
+- [x] No direct Mongoose usage in the connect route — only `getDataFromDb` / `updateItemFromDb` (CLAUDE.md invariant)
+- [x] `requireUserWithRole` uses `category: "userTenants"` (CLAUDE.md invariant)
+- [x] MP `validateCredentials` confirmed to use `new User(client).get()` (GET /users/me); implementer must verify: (a) no charge triggered, (b) only access_token scope required — document this confirmation inline before committing
+- [x] PayPal `validateCredentials` treats HTTP 404 as auth-success and surfaces all other errors verbatim — implementer must confirm 401/403 responses from PayPal sandbox contain a message field that is meaningful to the user
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — verdict green; authorization-gap question resolved (system-owner JWT role gate, not tenant-scoped)
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — dropped misleading `?? systemTenantId` fallback at connect/route.ts:43, now requires `tenantId`. NOTE: `ConnectionStatusValues` is a readonly tuple `["connected","disconnected"]`, accessed as `[0]`/`[1]` (not `.connected`/`.disconnected` as the step text drafted); impl uses the correct tuple form.
+- [x] Tests for this phase written and passing — 371/371 (state-machine: 11 cases)
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(merchant-accounts): add connect/disconnect row actions with live credential validation`
+- [x] Changes committed: `feat(merchant-accounts): add connect/disconnect row actions with live credential validation` (a2da689)
 - [ ] Phase marked complete
 
 ---
