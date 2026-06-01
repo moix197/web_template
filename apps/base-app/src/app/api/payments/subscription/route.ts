@@ -14,6 +14,7 @@ import {
     findOrReturnExistingPaymentSession,
 } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
+import { isCurrencySupportedByAccount } from "@moix197/helpers";
 
 interface SubscriptionRequest {
     newPlanId: string;
@@ -249,6 +250,15 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     const merchantAccount = merchantAccounts[0];
     const providerName = merchantAccount.provider;
+
+    // EARLY GUARD: Reject currency mismatches before any DB write.
+    // isCurrencySupportedByAccount uses account.supportedCurrencies when set,
+    // otherwise falls back to PROVIDER_CURRENCY_DEFAULTS (MP→ARS, PayPal→USD/EUR/…).
+    if (!isCurrencySupportedByAccount(merchantAccount, plan.currency)) {
+        throw new Error(
+            `The selected payment provider "${merchantAccount.provider}" does not support the plan's currency "${plan.currency}". Please select a compatible payment provider.`,
+        );
+    }
 
     // CHECK: Prevent duplicate active subscriptions for the same plan
     const existingActiveForPlan = await getDataFromDb({
