@@ -7,6 +7,7 @@ import {
     slugify,
     interpolateString,
     isTransitionAllowed,
+    isCurrencySupportedByAccount,
 } from "@moix197/helpers";
 
 // ---------- types ----------
@@ -1216,6 +1217,28 @@ async function runConfigActions(options: {
                 throw new Error(errorMessage);
             }
 
+            continue;
+        }
+
+        if (modType?.type === "validateProviderCurrencyConstraint") {
+            const provider = resultValues.provider as string | undefined;
+            const currencies = resultValues.supportedCurrencies as
+                | string[]
+                | undefined;
+            if (provider && Array.isArray(currencies) && currencies.length > 0) {
+                const invalid = currencies.filter(
+                    (c) =>
+                        !isCurrencySupportedByAccount(
+                            { provider, supportedCurrencies: [] },
+                            c,
+                        ),
+                );
+                if (invalid.length > 0) {
+                    throw new Error(
+                        `Provider "${provider}" does not support currencies: ${invalid.join(", ")}. MercadoPago only supports ARS.`,
+                    );
+                }
+            }
             continue;
         }
 

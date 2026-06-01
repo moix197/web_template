@@ -542,3 +542,95 @@ const groups = groupPlansByCurrency(plans, "price");
 const defaultTab = resolveDefaultPlanCurrency(Object.keys(groups));
 // "USD" (if present), else first key, else ""
 ```
+
+---
+
+### `providerCurrencyHelpers.ts` — Provider / Currency Compatibility
+
+Pure, frontend-safe helpers that describe which payment providers support which currencies, and which connected merchant accounts are eligible for a given plan currency. No backend dependencies — safe in both `base-ui` and API routes. MercadoPago only processes ARS; PayPal processes the major non-ARS currencies. An account may override the provider default via its own `supportedCurrencies` array.
+
+#### `PROVIDER_CURRENCY_DEFAULTS`
+
+```ts
+export const PROVIDER_CURRENCY_DEFAULTS: Record<string, string[]>;
+// { mercadopago: ["ARS"], paypal: ["USD","EUR","GBP","CAD","AUD","MXN","BRL"] }
+```
+
+Fallback currency support per provider, used when an account does not declare its own `supportedCurrencies`. Not exhaustive for PayPal (covers major currencies). Unknown providers fall back to `[]` (no eligibility — safe default).
+
+#### `MerchantAccountForGating`
+
+```ts
+export interface MerchantAccountForGating {
+    _id: string;
+    provider: string;
+    status: string;
+    supportedCurrencies?: string[];
+}
+```
+
+#### `getProviderSupportedCurrencies(provider, account?)`
+
+```ts
+export function getProviderSupportedCurrencies(
+    provider: string,
+    account?: { supportedCurrencies?: string[] },
+): string[];
+```
+
+Returns `account.supportedCurrencies` when it is a non-empty array (explicit tenant override); otherwise falls back to `PROVIDER_CURRENCY_DEFAULTS[provider]`, or `[]` for an unknown provider.
+
+| Input | Returns |
+|---|---|
+| `("mercadopago")` | `["ARS"]` |
+| `("paypal")` | `["USD","EUR","GBP","CAD","AUD","MXN","BRL"]` |
+| `("stripe")` (unknown) | `[]` |
+| `("mercadopago", { supportedCurrencies: ["EUR"] })` | `["EUR"]` |
+| `("mercadopago", { supportedCurrencies: [] })` | `["ARS"]` (empty override ignored) |
+
+#### `isCurrencySupportedByAccount(account, currency)`
+
+```ts
+export function isCurrencySupportedByAccount(
+    account: { provider: string; supportedCurrencies?: string[] },
+    currency: string,
+): boolean;
+```
+
+Returns true when `currency` is supported by the account's provider (or its explicit `supportedCurrencies` override). Comparison is case-insensitive.
+
+| Input | Returns |
+|---|---|
+| `({ provider: "mercadopago" }, "ARS")` | `true` |
+| `({ provider: "mercadopago" }, "USD")` | `false` |
+| `({ provider: "paypal" }, "USD")` | `true` |
+| `({ provider: "paypal" }, "ARS")` | `false` |
+| `({ provider: "mercadopago", supportedCurrencies: ["EUR"] }, "EUR")` | `true` |
+| `({ provider: "mercadopago" }, "ars")` | `true` (case-insensitive) |
+
+#### `getEligibleMerchantAccounts(accounts, planCurrency)`
+
+```ts
+export function getEligibleMerchantAccounts<
+    T extends { provider: string; status: string; supportedCurrencies?: string[] },
+>(accounts: T[], planCurrency: string): T[];
+```
+
+Filters merchant accounts to those that are both `status === "connected"` AND support the given plan currency. Generic over the account shape. Returns `[]` for empty input or when none are eligible.
+
+#### Example
+
+```ts
+import {
+    getEligibleMerchantAccounts,
+    isCurrencySupportedByAccount,
+} from "@moix197/helpers";
+
+// UI gate: only render buttons for eligible+connected providers
+const eligible = getEligibleMerchantAccounts(merchantAccounts, "ARS");
+
+// Route guard: reject mismatched provider before any DB write
+if (!isCurrencySupportedByAccount(merchantAccount, plan.currency)) {
+    throw new Error("Provider does not support the plan's currency.");
+}
+```
