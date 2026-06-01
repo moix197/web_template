@@ -2,6 +2,7 @@
 
 
 ## Important notes and rules 
+- **When reporting information to me, be extremely concise and sacrifice grammar for sake of concision.**
 - **Routes and Pages should remain thin**. Business logic lives in configs, hooks, shared packages, or services.
 - **Shared packages are the primary abstraction layer of the platform** Prefer shared packages before implementing new logic inside apps/ and avoid duplicating logic already implemented in packages/..
 - **Every mongo model change has side effects** never add fields to Mongo models without updating the corresponding config and validation.
