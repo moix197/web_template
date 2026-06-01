@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { credentialSignIn } from "@moix197/auth";
-import { LoadingCont } from "@moix197/base-ui";
+import { LoadingCont, SolidButton } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 function VerifyEmailContent() {
@@ -103,12 +103,12 @@ function VerifyEmailContent() {
                             {uiStrings.auth.verificationFailed[locale]}
                         </h1>
                         <p className="text-gray-600 mt-2">{uiStrings.auth.invalidExpiredLink[locale]}</p>
-                        <button
+                        <SolidButton
                             onClick={() => router.push("/login")}
-                            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                            className="mt-4"
                         >
                             {uiStrings.auth.backToLogin[locale]}
-                        </button>
+                        </SolidButton>
                     </>
                 )}
             </div>
