@@ -1,0 +1,282 @@
+# Plan: Pre-Auth Browser Locale Detection
+
+**Created:** 2026-06-01
+**Branch:** feature/preauth-browser-locale
+**Status:** not started
+
+## Context
+
+The pre-auth pages `/login` and `/auth/verify` call `useLocale()` from `@moix197/i18n`, but no `LocaleProvider` is mounted above them in their route tree. As a result, `useLocale()` falls through to the `LocaleContext` default value `{ locale: "en" }` — so all visitors see English regardless of browser language.
+
+The fix is to read `Accept-Language` server-side (the same pattern `pwa-bridge-done` already uses), resolve the best-match locale, and pass it as `initialLocale` into a new `PreAuthLocaleProvider` mounted in per-route layouts. Because the provider wraps the existing `LocaleContext`, the existing `useLocale()` calls in both pages require zero edits.
+
+## Risk: low
+
+## Dependencies & Risks
+
+- `LocaleContext` is already exported from `packages/i18n/src/index.ts` (confirmed, line 4: `export { LocaleContext, useLocale } from "./context"`). No new export gap. `PreAuthLocaleProvider` imports it from `"./context"` directly — both files are `"use client"`, so there is no RSC serialization concern. `initialLocale` is a plain string (`"en" | "es"`), which is a fully serializable prop across the Server→Client boundary.
+- `parseAcceptLanguage` signature is `(header: string): string` — it does NOT accept `null`. The `resolveInitialLocale` wrapper handles all nullable inputs via `header ?? ""`. Edge cases: `null` (absent header / bot/crawler with no header), `undefined`, empty string, unsupported language (`"fr"`), and malformed value all resolve to `"en"`. All paths delegate to the already-tested `parseAcceptLanguage`.
+- `resolveInitialLocale` is a pure function with no I/O — fully unit-testable without any harness.
+- The root `layout.tsx` carries `export const revalidate = 14400` (ISR, 4-hour cache). Calling `headers()` in a child-segment layout makes ONLY that segment dynamic — it does NOT propagate dynamic rendering upward to the root layout or the cached landing page. The login and verify routes are auth pages that must never be statically cached, so dynamic rendering is correct and desired here.
+- No jsdom / `@testing-library` harness exists in `packages/i18n` (confirmed: vitest config has no jsdom environment and no testing-library dep). `PreAuthLocaleProvider` will be kept trivially thin; no component render tests are introduced. Coverage comes from the `resolveInitialLocale` pure-function unit tests.
+- `verify/page.tsx` structure confirmed by reading the file: `VerifyEmailPage` is a `"use client"` component. It calls `useLocale()` at its top level and passes the result into the Suspense fallback inline JSX. This is NOT an RSC above a Suspense boundary — it is a pure client component tree. Once `PreAuthLocaleProvider` is mounted in the layout, `useLocale()` inside `VerifyEmailPage` will receive the correct server-resolved locale from context. This is a normal context consumer — no dead code, no redundant resolution logic, no removal needed. No-op confirmed.
+- `login/page.tsx` outer `LoginPage` component does NOT call `useLocale()` — its Suspense fallback is a hardcoded `<div>Loading...</div>`. No locale-sensitive fallback concern on the login page.
+- No config top-level key changes — `categoryConfigMetaSchema.ts` update is NOT needed.
+- `npm` (not `pnpm`) must be used for all commands in this plan.
+- Execution must NOT reuse the leftover `feature/server-side-i18n` worktree. A fresh worktree off `develop` is required. Confirm with user before creating.
+
+## Phases
+
+### Phase 0: Create worktree
+
+**This phase is always first. No exceptions.**
+
+Use the `git-wt` skill to create a worktree for this plan's branch.
+
+**Steps:**
+
+- [ ] Confirm branch name (`feature/preauth-browser-locale`) and base ref (`develop`) with the user — do NOT reuse the existing `feature/server-side-i18n` worktree
+- [ ] Run `git-wt create feature/preauth-browser-locale --from develop --local`
+- [ ] Verify worktree is active and on the correct branch
+
+---
+
+### Phase 1: Add `resolveInitialLocale` + `PreAuthLocaleProvider` to packages/i18n; wire up /login
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** A browser whose `Accept-Language` is `es` (or `es-MX,es;q=0.9,en;q=0.8`) receives `/login` already rendered in Spanish on first paint — no client-side locale swap visible. English browsers still get English. Unit tests for `resolveInitialLocale` pass.
+**Commit message:** `feat(i18n): add resolveInitialLocale + PreAuthLocaleProvider; wire /login layout`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/i18n/src/server/resolveInitialLocale.ts` | Pure function: wraps `parseAcceptLanguage`, handles `null`/`undefined` input → `"en"` |
+| modify | `packages/i18n/src/server/index.ts` | Export `resolveInitialLocale` |
+| create | `packages/i18n/src/PreAuthLocaleProvider.tsx` | `"use client"` component; takes `initialLocale: Locale` prop; seeds `useState(initialLocale)`; wraps `LocaleContext.Provider` with `{ locale, setLocale }` |
+| modify | `packages/i18n/src/index.ts` | Export `PreAuthLocaleProvider` (and verify `LocaleContext` already exported — it is, no change needed there) |
+| create | `apps/base-app/src/app/login/layout.tsx` | Async Server Component; calls `headers()` + `resolveInitialLocale`; renders `<PreAuthLocaleProvider initialLocale={...}>{children}</PreAuthLocaleProvider>` |
+
+**Steps:**
+
+- [ ] Create `packages/i18n/src/server/resolveInitialLocale.ts`:
+  - Signature: `export function resolveInitialLocale(header: string | null | undefined): Locale`
+  - Body: return `parseAcceptLanguage(header ?? "") as Locale`
+  - This keeps all Accept-Language parsing logic in `parseAcceptLanguage`; the wrapper only normalises the nullable input and casts to `Locale`.
+- [ ] Export `resolveInitialLocale` from `packages/i18n/src/server/index.ts`
+- [ ] Create `packages/i18n/src/PreAuthLocaleProvider.tsx`:
+  ```tsx
+  "use client";
+  import React, { useState } from "react";
+  import { LocaleContext, type Locale } from "./context";
+
+  interface PreAuthLocaleProviderProps {
+      initialLocale: Locale;
+      children: React.ReactNode;
+  }
+
+  export function PreAuthLocaleProvider({ initialLocale, children }: PreAuthLocaleProviderProps) {
+      const [locale, setLocaleState] = useState<Locale>(initialLocale);
+      function setLocale(l: Locale): void { setLocaleState(l); }
+      return (
+          <LocaleContext.Provider value={{ locale, setLocale }}>
+              {children}
+          </LocaleContext.Provider>
+      );
+  }
+  ```
+- [ ] Export `PreAuthLocaleProvider` from `packages/i18n/src/index.ts`
+- [ ] Create `apps/base-app/src/app/login/layout.tsx`:
+  ```tsx
+  import { headers } from "next/headers";
+  import { resolveInitialLocale } from "@moix197/i18n/server";
+  import { PreAuthLocaleProvider } from "@moix197/i18n";
+
+  export default async function LoginLayout({ children }: { children: React.ReactNode }) {
+      const headersList = await headers();
+      const initialLocale = resolveInitialLocale(headersList.get("accept-language"));
+      return (
+          <PreAuthLocaleProvider initialLocale={initialLocale}>
+              {children}
+          </PreAuthLocaleProvider>
+      );
+  }
+  ```
+- [ ] Write unit tests for `resolveInitialLocale` (see Tests section below)
+- [ ] Update `packages/i18n/README.md` — add `PreAuthLocaleProvider` and `resolveInitialLocale` to the API/Available Methods & Components section
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/i18n/src/__tests__/server/resolveInitialLocale.test.ts` | `null` → `"en"` (absent header / bot-crawler), `undefined` → `"en"`, empty string → `"en"`, malformed value (`"not-a-locale;q=bad"`) → `"en"`, `"es-MX,es;q=0.9"` → `"es"`, `"en-US"` → `"en"`, unsupported `"fr"` → `"en"`, weighted ordering delegates to `parseAcceptLanguage` |
+
+No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-library harness exists in `packages/i18n` and introducing one for a trivially thin wrapper is disproportionate. The observable contract (correct locale on first paint) is verified by the manual acid test in Verification below.
+
+**Verification:**
+
+- [ ] Automated tests pass: `cd packages/i18n && npx vitest run`
+- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+- [ ] Grep that no other file imports or creates a new `LocaleContext` (only one must exist): `grep -r "createContext" packages/i18n/src --include="*.ts" --include="*.tsx"` — confirm only `context.ts` appears
+- [ ] Manual acid test — two methods (pick one):
+  - **curl**: `curl -s -H "Accept-Language: es-MX,es;q=0.9,en;q=0.8" http://localhost:3000/login | grep -i "iniciar\|bienvenido\|continua"` — expect at least one Spanish string in the HTML
+  - **DevTools**: open `/login` in Chrome, go to DevTools → Network → right-click the document request → "Edit and Resend" with header `Accept-Language: es`, or use the Sensors panel (Chrome >= 113: DevTools → More tools → Sensors → Locale → es-MX); reload and confirm Spanish strings on first paint with no flash
+- [ ] Confirm English fallback: same curl/DevTools with `Accept-Language: en` still yields English
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (packages/i18n/README.md)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(i18n): add resolveInitialLocale + PreAuthLocaleProvider; wire /login layout`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: Wire `/auth/verify` layout; inspect and simplify verify Suspense fallback if needed
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** A browser with `Accept-Language: es` receives `/auth/verify` rendered in Spanish on first paint. The verify email flow (verifying → success → redirect, and error → back-to-login) works correctly in both locales. The authed dashboard's own `LocaleProvider` + `DashboardLocaleBridge` still work (no `initialLocale` prop required on the existing `LocaleProvider`, confirming no regression).
+**Commit message:** `feat(i18n): wire /auth/verify layout with PreAuthLocaleProvider; simplify Suspense fallback if redundant`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `apps/base-app/src/app/auth/verify/layout.tsx` | Async Server Component; mirrors login layout: calls `headers()` + `resolveInitialLocale`; renders `<PreAuthLocaleProvider initialLocale={...}>{children}</PreAuthLocaleProvider>` |
+| modify (or no-op) | `apps/base-app/src/app/auth/verify/page.tsx` | Inspect the Suspense fallback in `VerifyEmailPage`. The fallback calls `useLocale()` from the outer component — once the layout provides the correct locale via `PreAuthLocaleProvider`, this already works correctly. Simplify the fallback only if the existing code adds unnecessary complexity; do NOT change it merely for aesthetics. If it is already clean, leave it untouched and document the no-op decision. |
+
+**Steps:**
+
+- [ ] Confirm no-op decision (already verified pre-plan): `VerifyEmailPage` (line 120 of `verify/page.tsx`) calls `useLocale()` at the outer client component level — this is a plain context consumer, not duplicate resolution logic. Once `PreAuthLocaleProvider` is in the layout, the call will receive the correct server-resolved locale automatically. No code changes to `verify/page.tsx` are needed. Document decision as no-op in the commit message.
+- [ ] Create `apps/base-app/src/app/auth/verify/layout.tsx` mirroring the login layout pattern exactly:
+  ```tsx
+  import { headers } from "next/headers";
+  import { resolveInitialLocale } from "@moix197/i18n/server";
+  import { PreAuthLocaleProvider } from "@moix197/i18n";
+
+  export default async function VerifyLayout({ children }: { children: React.ReactNode }) {
+      const headersList = await headers();
+      const initialLocale = resolveInitialLocale(headersList.get("accept-language"));
+      return (
+          <PreAuthLocaleProvider initialLocale={initialLocale}>
+              {children}
+          </PreAuthLocaleProvider>
+      );
+  }
+  ```
+- [ ] Verify that the authed dashboard's `LocaleProvider` (in `packages/i18n/src/LocaleProvider.tsx`) is NOT modified — it takes no `initialLocale` prop and must remain unchanged.
+
+**Tests:**
+
+No automated tests — this phase contains no new testable logic. `resolveInitialLocale` is already covered in Phase 1. The layout is a thin wiring layer (identical pattern to login layout); its correctness is verified by the manual acid test below. App-level route code has no test harness.
+
+**Verification:**
+
+- [ ] All Phase 1 tests still pass: `cd packages/i18n && npx vitest run`
+- [ ] Grep for all `LocaleContext` consumers to confirm no unexpected new provider was introduced: `grep -r "LocaleContext" apps/base-app/src --include="*.ts" --include="*.tsx" -l` — expected: only the two new layouts and any pre-existing dashboard files
+- [ ] Manual acid test: `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/verify?email=x@x.com&token=fake&callbackUrl=/dashboard" | grep -i "verific\|espera\|verificando"` — expect Spanish verifying/error text in HTML
+- [ ] Verify email flow happy path works in English browser (token exchange → success → redirect)
+- [ ] Verify dashboard locale: log in, confirm dashboard renders locale from user preference (not affected by pre-auth layouts which are outside the dashboard route tree)
+- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(i18n): wire /auth/verify layout with PreAuthLocaleProvider; simplify Suspense fallback if redundant`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: Final Verification
+
+**Mode:** hil
+
+**Overall success criteria:**
+
+- Spanish-browser visitors see `/login` and `/auth/verify` in Spanish on first paint with no English flash
+- English-browser visitors see both pages in English
+- Complete verify email flow works in both languages
+- Authed dashboard `LocaleProvider` + `DashboardLocaleBridge` behavior is unchanged (no regression)
+- Root ISR caching is intact (root layout's `revalidate = 14400` is unaffected; new layouts are in child route segments)
+- `packages/i18n/README.md` documents `PreAuthLocaleProvider` and `resolveInitialLocale`
+- All automated tests pass
+
+**Steps:**
+
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
+- [ ] All tests pass: `cd packages/i18n && npx vitest run`
+- [ ] Grep for all `useLocale` callsites outside `packages/i18n` to confirm no consumer is broken: `grep -r "useLocale" apps/base-app/src --include="*.tsx" --include="*.ts" -l` — every result should resolve its context from either `LocaleProvider` (dashboard), `PreAuthLocaleProvider` (login/verify layouts), or `LocaleContext` default (acceptable for non-i18n pages). No consumer should be left without a provider.
+- [ ] MCP `validate_config` — no config files were touched, so this step is N/A
+- [ ] MCP meta-schema: no config top-level keys added/removed — `categoryConfigMetaSchema.ts` unchanged, meta-schema tests N/A
+- [ ] No CLAUDE.md invariants violated
+- [ ] Manual golden-path test — Spanish browser:
+  - [ ] `/login` renders in Spanish on first paint (no flash)
+  - [ ] `/auth/verify` renders in Spanish on first paint (no flash)
+- [ ] Manual golden-path test — English browser:
+  - [ ] `/login` renders in English
+  - [ ] `/auth/verify` renders in English
+- [ ] Manual regression test — authed dashboard:
+  - [ ] Log in → dashboard renders correctly
+  - [ ] User preference locale (if set to `es`) still overrides via `DashboardLocaleBridge`
+- [ ] Known a11y limitation noted: `<html lang>` attribute remains static `"en"` (root layout cannot call `headers()`); document as a follow-up item in the README
+- [ ] Overall success criteria met
+- [ ] All phase checkboxes above are ticked
+
+---
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `PreAuthLocaleProvider` component | `packages/i18n/README.md` — API / Available Components section |
+| `resolveInitialLocale` function | `packages/i18n/README.md` — API / Available Methods section (server subpath) |
+
+Documentation is added as a step within Phase 1.
+
+---
+
+## Tests
+
+| Phase | Logic under test | Test file |
+|---|---|---|
+| Phase 1 | `resolveInitialLocale` — null/undefined/empty → `"en"`, region stripping, unsupported → `"en"`, weighted q-value delegation | `packages/i18n/src/__tests__/server/resolveInitialLocale.test.ts` |
+| Phase 2 | No new testable logic — thin layout wiring only; covered by Phase 1 tests + manual verification | N/A |
+
+No component render tests for `PreAuthLocaleProvider`: no jsdom/testing-library harness exists in `packages/i18n`. The component is a trivially thin wrapper (6 lines) over `LocaleContext.Provider`; introducing a full jsdom environment for it would be disproportionate. The observable contract is exercised by the manual acid test.
+
+---
+
+## Human Summary
+
+**What and why:** The login and verify pages always showed English because no `LocaleProvider` was mounted above them. We fix this by resolving locale server-side from `Accept-Language` and injecting it via two thin per-route layouts.
+
+**How the phases connect:**
+- Phase 0: fresh worktree off `develop`
+- Phase 1: the package work (new `resolveInitialLocale` pure function + `PreAuthLocaleProvider` client component) AND the first end-to-end slice (`/login` layout) land together — immediately testable
+- Phase 2: identical wiring for `/auth/verify`; the verify page's existing Suspense fallback is inspected and confirmed to already work correctly once the layout provider is in place (no code changes expected to the page itself)
+- Phase 3: manual EN + ES browser checks on both pages, dashboard regression check, ISR sanity
+
+**End result:** Spanish-browser visitors land on `/login` or `/auth/verify` and see Spanish on first paint. English browsers see English. Dashboard locale preference is completely unaffected. The `<html lang>` attribute stays `"en"` (known a11y limitation, documented as follow-up).
+
+**Trade-offs:**
+- Two separate layouts instead of one shared layout — required by Next.js App Router folder structure (the two routes have no common segment ancestor other than root)
+- No `<html lang>` sync — root layout is ISR-cached and cannot call `headers()`; deferred to a future plan
+- No component test for `PreAuthLocaleProvider` — no jsdom harness in the package; the thin wrapper is covered by the acid test
