@@ -61,18 +61,18 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Call `mcp__timioo__search_helpers` with query `"currency provider supported"` to confirm no existing helper covers this
-- [ ] Verify array-field persistence assumption: read the contacts config to find `roles` (or another `multiSearchableSelect` field), trace how it is declared in `forms.create/update.values`, and confirm `validateValuesFromDataModelAndReturnOnlyValidOnes` preserves the `string[]` value because the field is declared in the form — document finding inline before proceeding
-- [ ] Create `packages/helpers/src/providerCurrencyHelpers.ts` with:
+- [x] Call `mcp__timioo__search_helpers` with query `"currency provider supported"` to confirm no existing helper covers this
+- [x] Verify array-field persistence assumption: read the contacts config to find `roles` (or another `multiSearchableSelect` field), trace how it is declared in `forms.create/update.values`, and confirm `validateValuesFromDataModelAndReturnOnlyValidOnes` preserves the `string[]` value because the field is declared in the form — document finding inline before proceeding
+- [x] Create `packages/helpers/src/providerCurrencyHelpers.ts` with:
   - `PROVIDER_CURRENCY_DEFAULTS`: `{ mercadopago: ["ARS"], paypal: ["USD","EUR","GBP","CAD","AUD","MXN","BRL"] }` (extend list as needed; exhaustive list not required — the fallback for unknowns is permissive)
   - `getProviderSupportedCurrencies(provider: string, account?: { supportedCurrencies?: string[] }): string[]` — returns `account.supportedCurrencies` when non-empty, else falls back to `PROVIDER_CURRENCY_DEFAULTS[provider] ?? []`
   - `isCurrencySupportedByAccount(account: { provider: string; supportedCurrencies?: string[] }, currency: string): boolean` — delegates to `getProviderSupportedCurrencies` and checks inclusion (case-insensitive)
   - `getEligibleMerchantAccounts<T extends { provider: string; status: string; supportedCurrencies?: string[] }>(accounts: T[], planCurrency: string): T[]` — filters to `status === "connected"` AND `isCurrencySupportedByAccount`
   - Export `MerchantAccountForGating` interface with those three fields + `_id`
-- [ ] Export the new file from `packages/helpers/index.ts`
-- [ ] Write `packages/helpers/src/__tests__/providerCurrencyHelpers.test.ts` (see Tests section)
-- [ ] Call `mcp__timioo__get_config_api` for `merchantAccounts` to confirm top-level shape before touching the config
-- [ ] Add to `merchantAccount.ts` `forms.create.values` (after the existing `provider` field):
+- [x] Export the new file from `packages/helpers/index.ts`
+- [x] Write `packages/helpers/src/__tests__/providerCurrencyHelpers.test.ts` (see Tests section)
+- [x] Call `mcp__timioo__get_config_api` for `merchantAccounts` to confirm top-level shape before touching the config
+- [x] Add to `merchantAccount.ts` `forms.create.values` (after the existing `provider` field):
   ```
   {
     name: "supportedCurrencies",
@@ -99,14 +99,14 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
     ],
   },
   ```
-- [ ] Add the same two fields to `forms.update.values` (before the existing `provider` radio field, so they appear above credentials)
-- [ ] Add `beforeNew` and `beforeUpdate` top-level arrays to `merchantAccount.ts` config with a `validateProviderCurrencyConstraint` action entry:
+- [x] Add the same two fields to `forms.update.values` (before the existing `provider` radio field, so they appear above credentials)
+- [x] Add `beforeNew` and `beforeUpdate` top-level arrays to `merchantAccount.ts` config with a `validateProviderCurrencyConstraint` action entry:
   ```ts
   beforeNew: [{ type: "validateProviderCurrencyConstraint" }],
   beforeUpdate: [{ type: "validateProviderCurrencyConstraint" }],
   ```
   NOTE: `merchantAccounts` has no existing lifecycle hooks (confirmed via MCP). The `validateProviderCurrencyConstraint` action type is new. Its handler lives in `packages/server-helpers/addValuesFromConfig.ts` inside `runConfigActions`, alongside `validateItemsLimit` and `validateStatusTransition`. All existing action types have their own `if`/`continue` guards; the new branch is fully isolated — other categories that never declare this action type are unaffected.
-- [ ] Add `validateProviderCurrencyConstraint` handler to `packages/server-helpers/addValuesFromConfig.ts` inside the `runConfigActions` loop, before `buildValuesFromConfig` is called (it is a pure guard — no side effects):
+- [x] Add `validateProviderCurrencyConstraint` handler to `packages/server-helpers/addValuesFromConfig.ts` inside the `runConfigActions` loop, before `buildValuesFromConfig` is called (it is a pure guard — no side effects):
   ```ts
   if (modType?.type === "validateProviderCurrencyConstraint") {
     const provider = resultValues.provider as string | undefined;
@@ -125,9 +125,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
   }
   ```
   Import `isCurrencySupportedByAccount` from `@moix197/helpers` at the top of the file.
-- [ ] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
-- [ ] Update `packages/helpers/README.md` — add `providerCurrencyHelpers` section under "API / Available Methods & Components"
-- [ ] Run tests: `npm run test --filter=@moix197/helpers` (or `npx turbo run test --filter=@moix197/helpers` per turbo setup)
+- [x] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
+- [x] Update `packages/helpers/README.md` — add `providerCurrencyHelpers` section under "API / Available Methods & Components"
+- [x] Run tests: `npm run test --filter=@moix197/helpers` (or `npx turbo run test --filter=@moix197/helpers` per turbo setup)
 
 **Tests:**
 
@@ -143,23 +143,23 @@ Test cases to include (use `makeAccount(overrides?)` factory; always include `te
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=@moix197/helpers`
-- [ ] `validate_config` called and passes for `merchantAccounts`
-- [ ] Array-field persistence verified (contacts.roles pattern confirmed — `multiSearchableSelect` value declared in form survives `validateValuesFromDataModelAndReturnOnlyValidOnes`)
-- [ ] Adding entries to `forms.create/update` arrays and adding `beforeNew`/`beforeUpdate` top-level keys — confirm via `get_config_api` whether these are known top-level keys or new ones; if new, `categoryConfigMetaSchema.ts` must be updated and `npx turbo run test --filter=mcp-server` run
-- [ ] No Mongoose model change (fields already exist on model), no new model file
+- [x] Automated tests pass: `npx turbo run test --filter=@moix197/helpers`
+- [x] `validate_config` called and passes for `merchantAccounts`
+- [x] Array-field persistence verified (contacts.roles pattern confirmed — `multiSearchableSelect` value declared in form survives `validateValuesFromDataModelAndReturnOnlyValidOnes`)
+- [x] Adding entries to `forms.create/update` arrays and adding `beforeNew`/`beforeUpdate` top-level keys — confirm via `get_config_api` whether these are known top-level keys or new ones; if new, `categoryConfigMetaSchema.ts` must be updated and `npx turbo run test --filter=mcp-server` run — **KNOWN keys (beforeNew usedByCount 32, beforeUpdate 7); no meta-schema update needed**
+- [x] No Mongoose model change (fields already exist on model), no new model file
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase — verdict green
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file — only optional nits, no changes required
+- [x] Tests for this phase written and passing — 357 pass (22 new)
+- [x] Documentation updated
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(payments): add currency-compat helpers, merchant-account currency form fields, and MP provider-constraint validate action`
+- [x] Changes committed: `feat(payments): add currency-compat helpers, merchant-account currency form fields, and MP provider-constraint validate action`
 - [ ] Phase marked complete
 
 ---
