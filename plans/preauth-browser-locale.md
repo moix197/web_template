@@ -35,9 +35,9 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Confirm branch name (`feature/preauth-browser-locale`) and base ref (`develop`) with the user — do NOT reuse the existing `feature/server-side-i18n` worktree
-- [ ] Run `git-wt create feature/preauth-browser-locale --from develop --local`
-- [ ] Verify worktree is active and on the correct branch
+- [x] Confirm branch name (`feature/preauth-browser-locale`) and base ref (`develop`) with the user — do NOT reuse the existing `feature/server-side-i18n` worktree
+- [x] Run `git-wt create feature/preauth-browser-locale --from develop --local` (post-create `pnpm install` hook failed — pnpm not installed; ran `npm install` manually instead)
+- [x] Verify worktree is active and on the correct branch (port 5400)
 
 ---
 
@@ -60,12 +60,12 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 
 **Steps:**
 
-- [ ] Create `packages/i18n/src/server/resolveInitialLocale.ts`:
+- [x] Create `packages/i18n/src/server/resolveInitialLocale.ts`:
   - Signature: `export function resolveInitialLocale(header: string | null | undefined): Locale`
   - Body: return `parseAcceptLanguage(header ?? "") as Locale`
   - This keeps all Accept-Language parsing logic in `parseAcceptLanguage`; the wrapper only normalises the nullable input and casts to `Locale`.
-- [ ] Export `resolveInitialLocale` from `packages/i18n/src/server/index.ts`
-- [ ] Create `packages/i18n/src/PreAuthLocaleProvider.tsx`:
+- [x] Export `resolveInitialLocale` from `packages/i18n/src/server/index.ts`
+- [x] Create `packages/i18n/src/PreAuthLocaleProvider.tsx`:
   ```tsx
   "use client";
   import React, { useState } from "react";
@@ -86,8 +86,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
       );
   }
   ```
-- [ ] Export `PreAuthLocaleProvider` from `packages/i18n/src/index.ts`
-- [ ] Create `apps/base-app/src/app/login/layout.tsx`:
+- [x] Export `PreAuthLocaleProvider` from `packages/i18n/src/index.ts`
+- [x] Create `apps/base-app/src/app/login/layout.tsx`:
   ```tsx
   import { headers } from "next/headers";
   import { resolveInitialLocale } from "@moix197/i18n/server";
@@ -103,8 +103,8 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
       );
   }
   ```
-- [ ] Write unit tests for `resolveInitialLocale` (see Tests section below)
-- [ ] Update `packages/i18n/README.md` — add `PreAuthLocaleProvider` and `resolveInitialLocale` to the API/Available Methods & Components section
+- [x] Write unit tests for `resolveInitialLocale` (see Tests section below)
+- [x] Update `packages/i18n/README.md` — add `PreAuthLocaleProvider` and `resolveInitialLocale` to the API/Available Methods & Components section
 
 **Tests:**
 
@@ -116,9 +116,9 @@ No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-libra
 
 **Verification:**
 
-- [ ] Automated tests pass: `cd packages/i18n && npx vitest run`
-- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
-- [ ] Grep that no other file imports or creates a new `LocaleContext` (only one must exist): `grep -r "createContext" packages/i18n/src --include="*.ts" --include="*.tsx"` — confirm only `context.ts` appears
+- [x] Automated tests pass: `cd packages/i18n && npx vitest run` (1195 passed, incl. 8 new `resolveInitialLocale` tests)
+- [x] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+- [x] Grep that no other file imports or creates a new `LocaleContext` (only one must exist): `grep -r "createContext" packages/i18n/src` — confirmed only `context.ts` appears
 - [ ] Manual acid test — two methods (pick one):
   - **curl**: `curl -s -H "Accept-Language: es-MX,es;q=0.9,en;q=0.8" http://localhost:3000/login | grep -i "iniciar\|bienvenido\|continua"` — expect at least one Spanish string in the HTML
   - **DevTools**: open `/login` in Chrome, go to DevTools → Network → right-click the document request → "Edit and Resend" with header `Accept-Language: es`, or use the Sensors panel (Chrome >= 113: DevTools → More tools → Sensors → Locale → es-MX); reload and confirm Spanish strings on first paint with no flash
@@ -126,13 +126,13 @@ No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-libra
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (packages/i18n/README.md)
+- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test pending — needs running dev server)
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session — N/A: code-reviewer run as a subagent (Agent tool) in-session at user's direction instead of via /clear handoff
+- [x] Code-reviewer agent has verified this phase — no CRITICAL/WARNING; 3 non-blocking suggestions
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — applied: (1) `import type` regression-guard comment in `resolveInitialLocale.ts`; (2) runtime `SUPPORTED_LOCALES` guard replacing the unchecked `as Locale` cast; (3) added 2 region-tagged unsupported test cases (`zh-CN`, `de-DE,fr;q=0.8`). Suite now 1197 passing (was 1195). Suggestions on LocaleProvider duplication and `setLocale` wrapper intentionally NOT actioned (plan forbids touching the shared LocaleProvider; wrapper kept for consistency).
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (packages/i18n/README.md)
 - [ ] Orchestrator (user) has verified and approved this phase
 - [ ] Changes committed: `feat(i18n): add resolveInitialLocale + PreAuthLocaleProvider; wire /login layout`
 - [ ] Phase marked complete

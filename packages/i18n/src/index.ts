@@ -4,6 +4,7 @@ export { validationMessages } from "./validationMessages";
 export { LocaleContext, useLocale } from "./context";
 export type { Locale } from "./context";
 export { LocaleProvider } from "./LocaleProvider";
+export { PreAuthLocaleProvider } from "./PreAuthLocaleProvider";
 export { SUPPORTED_LOCALES } from "./supportedLocales";
 export { isLocaleObject } from "./isLocaleObject";
 export { resolveConfigLocales } from "./resolveConfigLocales";
