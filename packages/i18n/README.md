@@ -176,6 +176,26 @@ const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
 
 List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
 
+### Components
+
+#### `PreAuthLocaleProvider`
+
+```tsx
+function PreAuthLocaleProvider(props: { initialLocale: Locale; children: React.ReactNode }): JSX.Element;
+```
+
+Client provider for pre-auth pages (`/login`, `/auth/verify`) that have no `LocaleProvider` above them. Seeds `LocaleContext` with a server-resolved `initialLocale` so `useLocale()` consumers render in the visitor's browser language on first paint instead of falling through to the `"en"` default.
+
+It is intentionally thin — it only wraps `LocaleContext.Provider` with local `useState`. The authed dashboard continues to use the richer `LocaleProvider` (DB-backed preference via `DashboardLocaleBridge`); do not use `PreAuthLocaleProvider` there.
+
+Mount it in a per-route Server Component layout, fed by `resolveInitialLocale` (see the server-side API section below for the full layout example):
+
+```tsx
+<PreAuthLocaleProvider initialLocale={initialLocale}>{children}</PreAuthLocaleProvider>
+```
+
+> **Known limitation:** the `<html lang>` attribute remains static `"en"`. The root `layout.tsx` is ISR-cached (`revalidate = 14400`) and cannot call `headers()`, so it cannot sync `lang` to the resolved locale. This is a deferred follow-up; the visible page text is correctly localized regardless.
+
 ### Dictionaries
 
 #### `validationMessages`
@@ -313,6 +333,37 @@ Parses an `Accept-Language` header value and returns the best-match supported lo
 | `"fr,de"` | `"en"` |
 | `""` | `"en"` |
 | `"en-US"` | `"en"` |
+
+### `resolveInitialLocale(header)`
+
+```ts
+function resolveInitialLocale(header: string | null | undefined): Locale;
+```
+
+Resolves the initial locale for a server-rendered pre-auth page from a request's `Accept-Language` header. Thin wrapper over `parseAcceptLanguage` that normalises the nullable input returned by `headers().get("accept-language")` (`string | null`) and casts the result to the `Locale` type. All matching logic lives in `parseAcceptLanguage`.
+
+| Input | Output |
+|---|---|
+| `null` (absent header / bot) | `"en"` |
+| `undefined` | `"en"` |
+| `""` | `"en"` |
+| `"es-MX,es;q=0.9"` | `"es"` |
+| `"en-US"` | `"en"` |
+| `"fr"` (unsupported) | `"en"` |
+
+Pair it with `PreAuthLocaleProvider` in a per-route Server Component layout:
+
+```tsx
+import { headers } from "next/headers";
+import { resolveInitialLocale } from "@moix197/i18n/server";
+import { PreAuthLocaleProvider } from "@moix197/i18n";
+
+export default async function LoginLayout({ children }: { children: React.ReactNode }) {
+    const headersList = await headers();
+    const initialLocale = resolveInitialLocale(headersList.get("accept-language"));
+    return <PreAuthLocaleProvider initialLocale={initialLocale}>{children}</PreAuthLocaleProvider>;
+}
+```
 
 ### `serverT(key, args?, localeOverride?)`
 
