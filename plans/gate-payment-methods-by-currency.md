@@ -332,14 +332,319 @@ No automated tests — justified because: `SelectionGrid` and `SelectionGridRela
 
 ---
 
+## Phase 4 UI-testing findings (remediation)
+
+During Phase 4 manual testing three bugs surfaced. **Bug 1**: merchant-account status (`connected`/`disconnected`) has no UI mechanism to transition — there is no Connect/Disconnect action; saving a connected MP account with an ARS plan is impossible without one, which means the Phase 2 gate always shows an empty state. **Bug 2**: opening the update drawer for an existing merchant account shows blank `supportedCurrencies` and `defaultCurrency` fields — stored values are not displayed because the field declarations are missing `keyToUseAsValue`/`keyToDisplay` options, causing value-matching in the renderer to fall through. **Bug 3** (a masked 500 at `route.ts:485-487` combined with an eager MP credential guard): **deferred Non-Goal** — live-validate Connect (Phase 6) structurally prevents the repro path by ensuring only accounts with valid credentials reach `connected` status; the masked error therefore cannot be triggered in normal operation. Fixing the error-masking is left for a future cleanup pass.
+
+---
+
+### Phase 5: Fix currency fields not displaying stored values in the update drawer
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** Opening the update drawer for an existing merchant account with previously saved `supportedCurrencies` and `defaultCurrency` values shows those values pre-selected in the form fields. A round-trip edit (open → change a currency → save → reopen) retains the new values correctly.
+**Commit message:** `fix(merchant-accounts): restore stored currency field values in update drawer`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `apps/base-app/src/data/config/merchantAccount.ts` | Add `keyToUseAsValue: "value"` and `keyToDisplay: "name"` to the `supportedCurrencies` (`multiSearchableSelect`) and `defaultCurrency` (`searchableSelect`) field declarations in both `forms.create.values` and `forms.update.values` |
+
+**Steps:**
+
+- [ ] Call `mcp__timioo__explain_category` for `merchantAccounts` to refresh understanding of the current form field shape before touching the config
+- [ ] Read `apps/base-app/src/data/config/contacts.ts` to find a `multiSearchableSelect` or `searchableSelect` field that displays correctly on update — note its exact declaration shape, particularly `keyToUseAsValue` and `keyToDisplay` values
+- [ ] Open `packages/forms/src/components/InputMultiSelectSearchable.tsx` (~L70–98) and `InputSelectSearchable.tsx` (~L143–158); confirm the value-matching logic: identify the property the renderer uses to match a stored value string against an option (default `_id`, fallback `value`); confirm whether the suspected typo `item.liabel` at `BasicForm.tsx:372` is present and is the root cause, or whether the missing `keyToUseAsValue`/`keyToDisplay` declaration is the true root cause — document the finding inline before proceeding
+- [ ] **If root cause is the config declaration (expected):** add `keyToUseAsValue: "value"` and `keyToDisplay: "name"` to both currency field declarations in `forms.create.values` and `forms.update.values` in `merchantAccount.ts` — minimal config-only change
+- [ ] **If root cause is a renderer bug in `packages/forms`** that also affects other configs: extract any pure value-normalisation or matching logic into `packages/helpers`, add a Vitest test there, and patch the renderer — call this out explicitly in the Phase review and update the File-changes table before committing
+- [ ] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
+
+**Tests:**
+
+No automated tests for the config-only path — justified because: the fix is a purely declarative field-declaration change (adding known sub-keys `keyToUseAsValue`/`keyToDisplay` to existing field objects); the renderer's value-matching logic is not modified; `validate_config` provides structural coverage; correct display is verified manually in Phase 7. **Exception**: if Step 3 reveals a renderer bug and any pure matching/normalisation logic is extracted to `packages/helpers`, a Vitest test must be written there covering the extracted function (update the File-changes table and Tests table at that point). This exception path is the only circumstance under which "manual only" is not acceptable here.
+
+**Verification:**
+
+- [ ] `mcp__timioo__validate_config` called for `merchantAccounts` after editing the config — overallStatus ok, 0 errors, 0 warnings
+- [ ] `npx turbo run build --filter=@moix197/base-app` passes (no TS errors from the config change)
+- [ ] If a `packages/helpers` extraction was needed: `npx turbo run test --filter=@moix197/helpers` passes and the Tests table is updated in this phase
+- [ ] Adding `keyToUseAsValue`/`keyToDisplay` are known sub-keys of form field objects — no new top-level config key introduced; no `categoryConfigMetaSchema.ts` update required; confirm via `get_config_api` output and document inline
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [ ] Documentation updated (n/a — no public package API surface change)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(merchant-accounts): restore stored currency field values in update drawer`
+- [ ] Phase marked complete
+
+---
+
+### Phase 6: Merchant-account connect/disconnect with live credential validation
+
+**Risk:** medium
+**Mode:** afk
+**Type:** backend
+**Success criteria:** An owner clicking **Connect** on a disconnected merchant account triggers live credential validation against the provider (MercadoPago or PayPal). On success, `status` becomes `"connected"` and the row updates immediately. On failure, the provider's real error message is shown and `status` remains `"disconnected"`. Clicking **Disconnect** on a connected account sets `status` to `"disconnected"` without any external call. Both actions are visible as row actions in the merchant-accounts table, gated by the current status.
+**Commit message:** `feat(merchant-accounts): add connect/disconnect row actions with live credential validation`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/payments/src/providers/mercadopago.ts` | Add `static async validateCredentials(credentials: MercadoPagoCredentials): Promise<{ ok: boolean; error?: string }>` — calls `new User(client).get()` (read-only `/users/me` endpoint, no charge, no side effects, access-token-only scope); catches errors; returns typed result |
+| modify | `packages/payments/src/providers/paypal.ts` | Add `static async validateCredentials(credentials: PayPalCredentials, mode: "sandbox" \| "live"): Promise<{ ok: boolean; error?: string }>` — constructs a `PayPalHttpClient` exactly as in the constructor at L27–47 (the eager environment+client build is already the credential validation; any auth failure surfaces on the first HTTP call); executes `client.execute(new paypal.orders.OrdersGetRequest("probe"))` and treats HTTP 404 as auth-success (order not found but token valid), any non-404 error that contains auth-related status codes (401/403) as auth-failure; returns typed result instead of throwing |
+| modify | `packages/payments/src/index.ts` (or barrel) | Export a `validateMerchantAccountCredentials(account)` dispatcher |
+| create | `packages/helpers/src/merchantAccountStateMachine.ts` | Pure helpers: `canConnect(currentStatus)`, `canDisconnect(currentStatus)`, `applyConnectionResult(currentStatus, result: { ok, error? }): { nextStatus: string; error?: string }` — all using `ConnectionStatusValues` constants from `statusTypes.ts`, never raw strings |
+| modify | `packages/helpers/index.ts` | Export `* from "./src/merchantAccountStateMachine"` |
+| create | `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` | Vitest tests for all state-machine pure helpers |
+| create | `apps/base-app/src/app/api/payments/merchant-accounts/connect/route.ts` | GET handler (confirmed: `useCustomActionHandler` `backendAction` branch at L35–48 calls `fetch(endpoint + "?" + URLSearchParams)` — GET only, no POST path available via this mechanism); idempotency guard; provider validation; `updateItemFromDb` on success; plain `throw new Error(providerMessage)` on failure |
+| modify | `apps/base-app/src/data/config/merchantAccount.ts` | Add `itemsTable.customActions` array with Connect (`backendAction`) and Disconnect (`updateField`) entries — `customActions` is a known `itemsTable` sub-key, NOT a new top-level config key; no `categoryConfigMetaSchema.ts` update needed |
+| modify | `packages/helpers/README.md` | Document `merchantAccountStateMachine` helpers under "API / Available Methods & Components" |
+
+**Steps:**
+
+- [ ] Call `mcp__timioo__get_rbac` to confirm owner has `merchantAccounts:*` — **pre-verified**: `system.owner` has `"merchantAccounts:*"` in `apps/base-app/src/data/roles/registry.ts` (L48) and there is NO `fieldPermissions` entry for `merchantAccounts` anywhere in the registry; the wildcard grant is unobstructed for all fields including `status`; no registry change needed — document this confirmation inline
+- [ ] Call `mcp__timioo__search_helpers` with query `"connection status transition machine"` to confirm no existing helper covers this
+- [ ] Call `mcp__timioo__get_config_api` with no args to confirm `itemsTable.customActions` is a known sub-key (not a new top-level key); confirm no `categoryConfigMetaSchema.ts` update is needed — NOTE: `customActions` is a sub-key of `itemsTable` (confirmed by `emailIntegrations.ts` canonical pattern), NOT a new top-level config key; no meta-schema update required
+- [ ] Read `apps/base-app/src/data/config/emailIntegrations.ts` (~L67–110) to copy the exact `itemsTable.customActions` declaration shape for both `backendAction` (Connect) and `updateField` (Disconnect)
+- [ ] **Confirm the connect route must be a GET handler** — `useCustomActionHandler.ts` L35–48 (confirmed by code-read): the `backendAction` branch calls `fetch(action.endpoint + "?" + params.toString())` with no method override — this is a plain GET. There is no supported path to send a POST through `backendAction`. Mutating server state via GET is a smell; the idempotency guard (status check before any write) ensures the only mutation is a single `updateItemFromDb` and only when `status` transitions from `disconnected` → `connected`. No charge or unrecoverable mutation can occur on duplicate calls.
+- [ ] Create `packages/helpers/src/merchantAccountStateMachine.ts`:
+  - Import `ConnectionStatusValues` from `statusTypes.ts` (do not re-declare)
+  - `canConnect(status: string): boolean` — returns `true` only when `status === ConnectionStatusValues.disconnected` (no raw strings)
+  - `canDisconnect(status: string): boolean` — returns `true` only when `status === ConnectionStatusValues.connected`
+  - `applyConnectionResult(currentStatus: string, result: { ok: boolean; error?: string }): { nextStatus: string; error?: string }` — if `result.ok` returns `{ nextStatus: ConnectionStatusValues.connected }`; if not `result.ok` returns `{ nextStatus: currentStatus, error: result.error ?? "Unknown provider error" }`; pure function — no mutation of inputs
+- [ ] Export from `packages/helpers/index.ts`
+- [ ] Write `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` — see Tests section
+- [ ] Add `static async validateCredentials(credentials: MercadoPagoCredentials): Promise<{ ok: boolean; error?: string }>` to `MercadoPagoProvider` in `packages/payments/src/providers/mercadopago.ts`:
+  ```ts
+  static async validateCredentials(
+    credentials: MercadoPagoCredentials
+  ): Promise<{ ok: boolean; error?: string }> {
+    // Uses the SDK's User client — calls GET /users/me (read-only, no charge,
+    // requires only the access_token scope). This is the lightest safe probe
+    // available in the mercadopago SDK. Implementer must confirm: (1) this call
+    // triggers NO charge and (2) no side effects beyond an auth check.
+    try {
+      const client = new MercadoPagoConfig({
+        accessToken: credentials.mp_access_token,
+      });
+      await new User(client).get();
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message ?? "MercadoPago credential validation failed" };
+    }
+  }
+  ```
+  Import `User` from `"mercadopago"` alongside the existing imports at the top of the file. The `User` class is exported from the SDK (confirmed: `dist/index.d.ts` exports `User`; `User.get()` calls `/users/me`).
+- [ ] Add `static async validateCredentials(credentials: PayPalCredentials, mode: "sandbox" | "live"): Promise<{ ok: boolean; error?: string }>` to `PayPalProvider` in `packages/payments/src/providers/paypal.ts`:
+  ```ts
+  static async validateCredentials(
+    credentials: PayPalCredentials,
+    mode: "sandbox" | "live" = "sandbox"
+  ): Promise<{ ok: boolean; error?: string }> {
+    // Reuses the same environment + client construction pattern from the
+    // constructor at L27–47 (packages/payments/src/providers/paypal.ts).
+    // Executes a probe request (OrdersGetRequest with a dummy id). PayPal
+    // returns HTTP 404 for "order not found" when auth succeeds, and HTTP
+    // 401/403 when credentials are invalid. A 404 error is therefore treated
+    // as auth-success; any other error (including AUTHENTICATION_FAILURE) is
+    // treated as auth-failure and the provider's error message is surfaced verbatim.
+    try {
+      const environment =
+        mode === "live"
+          ? new paypal.core.LiveEnvironment(credentials.pp_client_id, credentials.pp_client_secret)
+          : new paypal.core.SandboxEnvironment(credentials.pp_client_id, credentials.pp_client_secret);
+      const client = new paypal.core.PayPalHttpClient(environment);
+      await client.execute(new paypal.orders.OrdersGetRequest("probe-id"));
+      return { ok: true };
+    } catch (err: any) {
+      const status = err?.statusCode ?? err?.status;
+      if (status === 404) return { ok: true }; // order not found = auth succeeded
+      return { ok: false, error: err?.message ?? "PayPal credential validation failed" };
+    }
+  }
+  ```
+- [ ] Export a dispatcher function `validateMerchantAccountCredentials(account: { provider: string; credentials: unknown; mode?: "sandbox" | "live" }): Promise<{ ok: boolean; error?: string }>` from `packages/payments/src/index.ts` (or its barrel) that switches on `account.provider` (`"mercadopago"` → `MercadoPagoProvider.validateCredentials`; `"paypal"` → `PayPalProvider.validateCredentials`); throw a descriptive error for unknown providers
+- [ ] Create `apps/base-app/src/app/api/payments/merchant-accounts/connect/route.ts`:
+  - GET handler only (confirmed mechanism — see `backendAction` note above)
+  - Read `id` (merchantAccountId) from `request.nextUrl.searchParams`; throw `"id is required"` if missing
+  - Read `tenantId` from query params; this is the CALLER's tenantId passed by `useCustomActionHandler` (it sets `params.set("tenantId", activeTenantId)` at L37). The merchant account lives on the SYSTEM tenant. Resolve `systemTenantId` from `process.env.SYSTEM_TENANT_ID` — same pattern as `apps/base-app/src/app/api/payments/subscription/route.ts` L59. Use `systemTenantId` (not the caller's `tenantId`) for ALL DB queries on `merchantAccounts`. The caller's `tenantId` is used only for the `requireUserWithRole` call. Throw `"SYSTEM_TENANT_ID env var not set"` if missing.
+  - Call `requireUserWithRole` with the complete parameter set: `{ secret, populate: { path: "tenantId" }, requiredPermissions: ["merchantAccounts:update"], allowedSystemRoles: ["owner"], models, action: "update", category: "userTenants" }` (CLAUDE.md invariant: `category` is always `"userTenants"`)
+  - Fetch the merchant account: `getDataFromDb({ category: "merchantAccounts", filters: { _id: id, tenantId: systemTenantId }, limit: 1 })` — always use `systemTenantId` in the filter (merchant accounts are system-tenant-scoped); never use the caller's `tenantId`
+  - Throw `"Merchant account not found"` if the record does not exist
+  - Idempotency guard: if `account.status === ConnectionStatusValues.connected` (use the constant, not a raw string) return `{ err: false, message: "Already connected" }` immediately (no provider call)
+  - Call `validateMerchantAccountCredentials(account)`
+  - Apply `applyConnectionResult(account.status, result)` from `packages/helpers`
+  - If `nextStatus === ConnectionStatusValues.connected`: call `updateItemFromDb({ category: "merchantAccounts", id, data: { status: ConnectionStatusValues.connected }, tenantId: systemTenantId })` — always pass `systemTenantId`; use `updateItemFromDb` only, never direct Mongoose (CLAUDE.md invariant)
+  - If validation failed: `throw new Error(error)` — `apiHandler` from `@moix197/next-ui` formats it as `{ err: true, message }` (CLAUDE.md invariant: plain throw, no manual try/catch); the provider's real error message is surfaced verbatim to the caller — no masking
+  - Return `{ err: false, message: "Connected successfully" }` on success
+- [ ] Add `itemsTable.customActions` to `apps/base-app/src/data/config/merchantAccount.ts` following the `emailIntegrations.ts` shape exactly:
+  ```ts
+  customActions: [
+    {
+      label: { en: "Connect", es: "Conectar" },
+      title: { en: "Connect merchant account", es: "Conectar cuenta de cobro" },
+      popoverText: { en: "Connect", es: "Conectar" },
+      icon: "FaPlug",
+      color: "green",
+      actionType: "backendAction",
+      endpoint: "/api/payments/merchant-accounts/connect",
+      params: [{ name: "id", fromField: "_id" }],
+      showWhen: { field: "status", equals: "disconnected" },
+      confirmModal: {
+        active: true,
+        titleText: { en: "Connect this account?", es: "¿Conectar esta cuenta?" },
+        bodyText: {
+          en: "This will validate your credentials with the payment provider. Ensure they are correct before connecting.",
+          es: "Esto validará tus credenciales con el proveedor de pagos. Asegúrate de que sean correctas antes de conectar.",
+        },
+        confirmText: { en: "Connect", es: "Conectar" },
+        closeText: { en: "Cancel", es: "Cancelar" },
+      },
+    },
+    {
+      label: { en: "Disconnect", es: "Desconectar" },
+      title: { en: "Disconnect merchant account", es: "Desconectar cuenta de cobro" },
+      popoverText: { en: "Disconnect", es: "Desconectar" },
+      icon: "FaUnlink",
+      color: "red",
+      actionType: "updateField",
+      field: "status",
+      value: "disconnected",
+      showWhen: { field: "status", equals: "connected" },
+      confirmModal: {
+        active: true,
+        titleText: { en: "Disconnect this account?", es: "¿Desconectar esta cuenta?" },
+        bodyText: {
+          en: "This will mark the account as disconnected. Existing subscriptions using this account will not be affected, but new payments will fail until reconnected.",
+          es: "Esto marcará la cuenta como desconectada. Las suscripciones existentes no se verán afectadas, pero los nuevos pagos fallarán hasta que se reconecte.",
+        },
+        confirmText: { en: "Disconnect", es: "Desconectar" },
+        closeText: { en: "Cancel", es: "Cancelar" },
+      },
+    },
+  ],
+  ```
+- [ ] Call `mcp__timioo__validate_config` for `merchantAccounts` after editing the config
+- [ ] Update `packages/helpers/README.md` — add `merchantAccountStateMachine` section under "API / Available Methods & Components"
+- [ ] Run `npx turbo run test --filter=@moix197/helpers`
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` | All pure state-machine helpers |
+
+Test cases to include (use `makeAccount(overrides?)` factory; always include `tenantId`; use `ConnectionStatusValues` constants, never raw strings):
+- `canConnect`: returns `true` when `status === ConnectionStatusValues.disconnected`; returns `false` when `status === ConnectionStatusValues.connected`; returns `false` for unknown status strings
+- `canDisconnect`: returns `true` when `status === ConnectionStatusValues.connected`; returns `false` when `status === ConnectionStatusValues.disconnected`; returns `false` for unknown status strings
+- `applyConnectionResult` — success path: `result.ok = true` → `nextStatus === ConnectionStatusValues.connected`, no `error` field
+- `applyConnectionResult` — failure path (disconnected→stays disconnected): `result.ok = false`, `result.error = "bad token"` → `nextStatus === ConnectionStatusValues.disconnected`, `error === "bad token"`
+- `applyConnectionResult` — failure path (connected→stays connected, no regression): `result.ok = false`, current status connected → `nextStatus === ConnectionStatusValues.connected`
+- `applyConnectionResult` — failure with no error message: falls back to `"Unknown provider error"`
+- `applyConnectionResult` — no-op same-state guard: calling with `connected` + `result.ok = true` → still returns `connected` (idempotent)
+- Side-effect suppression: `applyConnectionResult` does NOT mutate the input `result` or `currentStatus` (pure function — assert `currentStatus` variable unchanged after call)
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=@moix197/helpers` passes (all existing + new tests green)
+- [ ] `mcp__timioo__validate_config` called for `merchantAccounts` after adding `itemsTable.customActions` — overallStatus ok, 0 errors, 0 warnings
+- [ ] `npx turbo run build --filter=@moix197/base-app` passes (no TS errors in the new route or config)
+- [ ] `npx turbo run build --filter=@moix197/payments` passes (no TS errors in the new static methods)
+- [ ] `itemsTable.customActions` confirmed as a known `itemsTable` sub-key (NOT a new top-level config key) — no `categoryConfigMetaSchema.ts` update needed; verify by comparing `emailIntegrations.ts` usage
+- [ ] RBAC pre-verified: `system.owner` has `"merchantAccounts:*"` (registry.ts L48); no `fieldPermissions` entry for `merchantAccounts` anywhere in registry — `status` is writable without a registry change; re-confirm via `get_rbac` and document inline
+- [ ] Connect route uses `systemTenantId` (from `process.env.SYSTEM_TENANT_ID`) for ALL `getDataFromDb`/`updateItemFromDb` calls on `merchantAccounts` — caller's `tenantId` used only for `requireUserWithRole`; never accidentally scope merchant account queries to the caller's tenant
+- [ ] Idempotency guard present in connect route (already-connected account returns success without a provider call; test this manually)
+- [ ] No direct Mongoose usage in the connect route — only `getDataFromDb` / `updateItemFromDb` (CLAUDE.md invariant)
+- [ ] `requireUserWithRole` uses `category: "userTenants"` (CLAUDE.md invariant)
+- [ ] MP `validateCredentials` confirmed to use `new User(client).get()` (GET /users/me); implementer must verify: (a) no charge triggered, (b) only access_token scope required — document this confirmation inline before committing
+- [ ] PayPal `validateCredentials` treats HTTP 404 as auth-success and surfaces all other errors verbatim — implementer must confirm 401/403 responses from PayPal sandbox contain a message field that is meaningful to the user
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(merchant-accounts): add connect/disconnect row actions with live credential validation`
+- [ ] Phase marked complete
+
+---
+
+### Phase 7: Final Verification (supersedes Phase 4)
+
+**This phase supersedes the earlier Phase 4 "Final Verification" and is the authoritative end-to-end sign-off for the entire plan. Phase 4 checkboxes remain in the file for historical record but final approval is given here.**
+
+**Mode:** hil
+
+**Overall success criteria:**
+
+- Currency fields (`supportedCurrencies`, `defaultCurrency`) display stored values when the update drawer is opened for an existing merchant account.
+- A round-trip edit of currency fields persists correctly.
+- Owner clicks **Connect** on a disconnected account with **valid credentials** → `status` becomes `"connected"`, row reflects the change.
+- Owner clicks **Connect** on a disconnected account with **invalid credentials** → the provider's real error message is shown, `status` remains `"disconnected"`.
+- Owner clicks **Disconnect** on a connected account → `status` becomes `"disconnected"` without any provider call.
+- Connect on an already-connected account is idempotent (returns success, no provider call).
+- Tenant owner subscribing to an ARS plan sees only the MercadoPago button (when a connected MP account exists); the PayPal button is absent.
+- Tenant owner subscribing to a USD/EUR plan sees only the PayPal button (when a connected PayPal account exists); the MP button is absent.
+- When no eligible+connected provider exists for the selected plan's currency, a bilingual explainer is shown and no payment buttons appear.
+- PayPal SDK script is initialized with the correct plan currency (not hardcoded USD).
+- A tenant owner saving MercadoPago with a non-ARS currency in `supportedCurrencies` is rejected with a clear error.
+- A direct API call with a currency-mismatched plan+provider combination is rejected before any subscription document is created.
+- Existing happy paths (PayPal USD subscription, MercadoPago ARS subscription with a connected account) continue to work end-to-end.
+- Currency tab switcher (per-currency plan tabs) is unaffected.
+- All Vitest suites pass.
+
+**Steps:**
+
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file (except per-phase orchestrator-approval + phase-complete boxes, pending final sign-off)
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review across all phases)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [ ] All tests pass: `npx turbo run test --filter=@moix197/helpers` (covers providerCurrencyHelpers + merchantAccountStateMachine)
+- [ ] MCP `validate_config` called on `merchantAccounts` — overallStatus ok, 0 errors / 0 warnings
+- [ ] MCP meta-schema check: no new top-level config keys added in Phases 5–6 (confirmed: `keyToUseAsValue`/`keyToDisplay` are form field sub-keys; `itemsTable.customActions` is a known itemsTable sub-key); no `categoryConfigMetaSchema.ts` update needed
+- [ ] No CLAUDE.md invariants violated — confirm: no raw fetch in connect route (uses `getDataFromDb`/`updateItemFromDb`); no direct Mongoose; `requireUserWithRole` with `category: "userTenants"`; status values from `statusTypes.ts` constants throughout (no raw strings); plain throw in connect route; idempotency guard; `systemTenantId` (from `process.env.SYSTEM_TENANT_ID`) used in all `merchantAccounts` DB queries — never the caller's `tenantId`; RBAC: `system.owner` has `merchantAccounts:*`, no `fieldPermissions` for `merchantAccounts` in registry — status writable without registry edit
+- [ ] Feature tested manually — golden paths:
+  - [ ] Update drawer: open existing merchant account → `supportedCurrencies` and `defaultCurrency` show stored values
+  - [ ] Update drawer: change currencies → save → reopen → new values displayed
+  - [ ] Connect with valid MP credentials → row shows `connected`
+  - [ ] Connect with invalid MP credentials → real provider error shown, row stays `disconnected`
+  - [ ] Connect with valid PayPal credentials → row shows `connected`
+  - [ ] Connect with invalid PayPal credentials → real provider error shown, row stays `disconnected`
+  - [ ] Disconnect (MP) → row shows `disconnected`
+  - [ ] ARS plan + connected MP account → modal shows only MP button
+  - [ ] USD plan + connected PayPal account → modal shows only PayPal button
+  - [ ] No eligible/connected provider → bilingual empty state shown, no buttons
+  - [ ] MP form rejects non-ARS `supportedCurrencies`
+  - [ ] API rejects currency-mismatched plan+provider before DB write
+  - [ ] Currency tab switcher still works
+  - [ ] PayPal SDK `currency` param in script URL matches active plan currency
+- [ ] Overall success criteria met
+- [ ] All phase checkboxes above are ticked
+
+---
+
 ## Documentation
 
 | Change | Documentation location |
 |---|---|
 | `providerCurrencyHelpers.ts` (new functions) | `packages/helpers/README.md` — "API / Available Methods & Components" section |
-| `SelectionGridRelatedWrapper` public behavior change (gating + SDK currency fix) | Note in `packages/base-ui/README.md` if a public-facing README exists; otherwise inline in the Phase 4 review |
+| `SelectionGridRelatedWrapper` public behavior change (gating + SDK currency fix) | Note in `packages/base-ui/README.md` if a public-facing README exists; otherwise inline in Phase 7 review |
+| `merchantAccountStateMachine.ts` (new helpers) | `packages/helpers/README.md` — "API / Available Methods & Components" section |
 
-Documentation is added as a step within each relevant phase (Phase 1 for helpers README, Phase 4 for base-ui if applicable).
+Documentation is added as a step within each relevant phase (Phase 1 + Phase 6 for helpers README).
 
 ---
 
@@ -348,22 +653,27 @@ Documentation is added as a step within each relevant phase (Phase 1 for helpers
 | Phase | Logic under test | Test file |
 |---|---|---|
 | Phase 1 | `getProviderSupportedCurrencies`, `isCurrencySupportedByAccount`, `getEligibleMerchantAccounts` | `packages/helpers/src/__tests__/providerCurrencyHelpers.test.ts` |
-| Phase 2 | UI gating in `SelectionGrid` / `SelectionGridRelatedWrapper` | No automated tests — pure React component; gating predicate already covered by Phase 1; verified manually in Phase 4 |
+| Phase 2 | UI gating in `SelectionGrid` / `SelectionGridRelatedWrapper` | No automated tests — pure React component; gating predicate already covered by Phase 1; verified manually in Phase 7 |
 | Phase 3 | Route-context fixture scenarios for `isCurrencySupportedByAccount` | `packages/helpers/src/__tests__/providerCurrencyHelpers.test.ts` (extended) |
+| Phase 5 | Config-only fix — no pure logic extracted | No automated tests — purely declarative field-declaration change (`keyToUseAsValue`/`keyToDisplay`); renderer logic not modified; `validate_config` provides structural coverage; display verified manually in Phase 7. Exception: if Step 3 reveals a renderer bug requiring `packages/helpers` extraction, a Vitest test must be added there and this row updated before committing |
+| Phase 6 | `canConnect`, `canDisconnect`, `applyConnectionResult` | `packages/helpers/src/__tests__/merchantAccountStateMachine.test.ts` |
 
 ---
 
 ## Human Summary
 
-**What and why:** The subscription payment modal today shows all provider buttons regardless of currency compatibility, leading to late failures and orphaned DB records. This plan adds three enforcement layers: a pure helper that knows which providers support which currencies, a UI gate that only renders eligible+connected provider buttons, and an early API guard that rejects mismatched requests before any write. A form-level fix also allows tenants to configure their merchant accounts' currencies explicitly.
+**What and why:** The subscription payment modal today shows all provider buttons regardless of currency compatibility, leading to late failures and orphaned DB records. This plan adds three enforcement layers: a pure helper that knows which providers support which currencies, a UI gate that only renders eligible+connected provider buttons, and an early API guard that rejects mismatched requests before any write. A form-level fix allows tenants to configure their merchant accounts' currencies explicitly. Two remediation phases (added after Phase 4 UI-testing) address discovered bugs: currency field values not displaying on update, and the absence of any connect/disconnect mechanism that would allow a merchant account to reach `status="connected"` — which is a prerequisite for the Phase 2 gate to ever show payment buttons.
 
 **How the phases connect:**
 
 - **Phase 1** lays the pure-helper foundation (`getEligibleMerchantAccounts`) and wires currency form fields + a `validateProviderCurrencyConstraint` action into the merchant account config (`beforeNew`/`beforeUpdate`). Because `merchantAccounts` has no pre-existing lifecycle hooks, the action is dispatched via the `runConfigActions` loop in `addValuesFromConfig.ts` — a new isolated `if` branch that does not affect other categories. Fully testable in isolation.
 - **Phase 2** uses that helper in the modal to gate buttons and fix the PayPal SDK currency bug. Thin conditional logic in base-ui; no business logic in the component body.
 - **Phase 3** inserts a single early guard in the subscription API route using the same helper, eliminating the late-failure + rollback pattern.
-- **Phase 4** is manual end-to-end verification and regression sweep.
+- **Phase 4** was the initial manual verification pass — three bugs found.
+- **Phase 5** fixes the currency field display bug with a minimal config-only change (`keyToUseAsValue`/`keyToDisplay`) — no package changes unless a renderer bug is confirmed.
+- **Phase 6** adds the Connect/Disconnect row actions: a dedicated GET route live-validates credentials via new per-provider `validateCredentials` static methods, updates status on success, surfaces the provider's real error on failure; a pure state-machine helper (`merchantAccountStateMachine.ts`) guards transitions and is fully unit-tested; Disconnect is a plain `updateField` — no external call.
+- **Phase 7** is the authoritative final manual end-to-end sign-off, covering all phases.
 
-**End result:** ARS plans route to MercadoPago only; non-ARS plans route to PayPal only; no eligible provider yields a clear bilingual message. Currency mismatches are caught at form-save time (`validateProviderCurrencyConstraint` action in `runConfigActions`), at modal render time (UI gate via pure helper), and at API time (early route guard using same helper) — defense in depth.
+**End result:** ARS plans route to MercadoPago only; non-ARS plans route to PayPal only; no eligible provider yields a clear bilingual message. Merchant accounts can be connected (with live credential validation) and disconnected. Currency mismatches are caught at form-save time, at modal render time, and at API time — defense in depth. Bug 3 (masked 500 at `route.ts:485-487`) is deferred; live-validate Connect prevents the repro.
 
-**Trade-offs:** The `supportedCurrencies` fallback map in `PROVIDER_CURRENCY_DEFAULTS` is not exhaustive for PayPal (covers major currencies). The helper is permissive for unknown providers (returns `[]`, which means no eligibility) — safe default. The PayPal SDK re-initializes when `activeCurrency` changes (unavoidable with `PayPalScriptProvider`; no regression since this was broken before).
+**Trade-offs:** The `supportedCurrencies` fallback map in `PROVIDER_CURRENCY_DEFAULTS` is not exhaustive for PayPal (covers major currencies). The helper is permissive for unknown providers (returns `[]`, which means no eligibility) — safe default. The PayPal SDK re-initializes when `activeCurrency` changes (unavoidable with `PayPalScriptProvider`; no regression since this was broken before). The connect route is GET (not POST) because `useCustomActionHandler`'s `backendAction` branch (confirmed at `packages/base-ui/src/helpers/useCustomActionHandler.ts` L35–48) uses `fetch(endpoint + "?" + URLSearchParams)` with no method override — GET is the only mechanism available through this path; there is no supported POST path via `customActions`. Credentials are never sent in the request body; the route reads them from the DB server-side using the `id` and `systemTenantId` (env var). The MercadoPago credential probe uses `new User(client).get()` (GET `/users/me`), which is read-only, triggers no charge, and requires only the access token — the lightest safe call available in the SDK. PayPal validation uses a 404-probe pattern: `OrdersGetRequest("probe-id")` with HTTP 404 treated as auth-success.
