@@ -8,6 +8,8 @@ const merchantAccount = {
         hideFromNav: true,
         icon: FaMoneyCheckAlt,
     },
+    beforeNew: [{ type: "validateProviderCurrencyConstraint" }],
+    beforeUpdate: [{ type: "validateProviderCurrencyConstraint" }],
     itemsTable: {
         values: [
             {
@@ -61,6 +63,30 @@ const merchantAccount = {
                         },
                     ],
                 },
+                {
+                    name: "supportedCurrencies",
+                    type: "multiSearchableSelect",
+                    label: { en: "Supported Currencies", es: "Monedas soportadas" },
+                    validation: "text",
+                    options: [
+                        { value: "ARS", name: { en: "ARS", es: "ARS" } },
+                        { value: "USD", name: { en: "USD", es: "USD" } },
+                        { value: "EUR", name: { en: "EUR", es: "EUR" } },
+                        { value: "GBP", name: { en: "GBP", es: "GBP" } },
+                    ],
+                },
+                {
+                    name: "defaultCurrency",
+                    type: "searchableSelect",
+                    label: { en: "Default Currency", es: "Moneda por defecto" },
+                    validation: "text",
+                    options: [
+                        { value: "ARS", name: { en: "ARS", es: "ARS" } },
+                        { value: "USD", name: { en: "USD", es: "USD" } },
+                        { value: "EUR", name: { en: "EUR", es: "EUR" } },
+                        { value: "GBP", name: { en: "GBP", es: "GBP" } },
+                    ],
+                },
             ],
         },
         update: {
@@ -92,6 +118,30 @@ const merchantAccount = {
                     name: "credentials",
                     type: "setFromExistingField",
                     validation: "content",
+                },
+                {
+                    name: "supportedCurrencies",
+                    type: "multiSearchableSelect",
+                    label: { en: "Supported Currencies", es: "Monedas soportadas" },
+                    validation: "text",
+                    options: [
+                        { value: "ARS", name: { en: "ARS", es: "ARS" } },
+                        { value: "USD", name: { en: "USD", es: "USD" } },
+                        { value: "EUR", name: { en: "EUR", es: "EUR" } },
+                        { value: "GBP", name: { en: "GBP", es: "GBP" } },
+                    ],
+                },
+                {
+                    name: "defaultCurrency",
+                    type: "searchableSelect",
+                    label: { en: "Default Currency", es: "Moneda por defecto" },
+                    validation: "text",
+                    options: [
+                        { value: "ARS", name: { en: "ARS", es: "ARS" } },
+                        { value: "USD", name: { en: "USD", es: "USD" } },
+                        { value: "EUR", name: { en: "EUR", es: "EUR" } },
+                        { value: "GBP", name: { en: "GBP", es: "GBP" } },
+                    ],
                 },
                 {
                     name: "provider",
