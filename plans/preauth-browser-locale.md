@@ -155,8 +155,8 @@ No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-libra
 
 **Steps:**
 
-- [ ] Confirm no-op decision (already verified pre-plan): `VerifyEmailPage` (line 120 of `verify/page.tsx`) calls `useLocale()` at the outer client component level — this is a plain context consumer, not duplicate resolution logic. Once `PreAuthLocaleProvider` is in the layout, the call will receive the correct server-resolved locale automatically. No code changes to `verify/page.tsx` are needed. Document decision as no-op in the commit message.
-- [ ] Create `apps/base-app/src/app/auth/verify/layout.tsx` mirroring the login layout pattern exactly:
+- [x] Confirm no-op decision (already verified pre-plan): `VerifyEmailPage` (line 120 of `verify/page.tsx`) calls `useLocale()` at the outer client component level — this is a plain context consumer, not duplicate resolution logic. Once `PreAuthLocaleProvider` is in the layout, the call will receive the correct server-resolved locale automatically. No code changes to `verify/page.tsx` are needed. Document decision as no-op in the commit message.
+- [x] Create `apps/base-app/src/app/auth/verify/layout.tsx` mirroring the login layout pattern exactly:
   ```tsx
   import { headers } from "next/headers";
   import { resolveInitialLocale } from "@moix197/i18n/server";
@@ -172,7 +172,7 @@ No component render tests for `PreAuthLocaleProvider` — no jsdom/testing-libra
       );
   }
   ```
-- [ ] Verify that the authed dashboard's `LocaleProvider` (in `packages/i18n/src/LocaleProvider.tsx`) is NOT modified — it takes no `initialLocale` prop and must remain unchanged.
+- [x] Verify that the authed dashboard's `LocaleProvider` (in `packages/i18n/src/LocaleProvider.tsx`) is NOT modified — it takes no `initialLocale` prop and must remain unchanged.
 
 **Tests:**
 
@@ -180,23 +180,23 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 
 **Verification:**
 
-- [ ] All Phase 1 tests still pass: `cd packages/i18n && npx vitest run`
-- [ ] Grep for all `LocaleContext` consumers to confirm no unexpected new provider was introduced: `grep -r "LocaleContext" apps/base-app/src --include="*.ts" --include="*.tsx" -l` — expected: only the two new layouts and any pre-existing dashboard files
-- [ ] Manual acid test: `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/verify?email=x@x.com&token=fake&callbackUrl=/dashboard" | grep -i "verific\|espera\|verificando"` — expect Spanish verifying/error text in HTML
-- [ ] Verify email flow happy path works in English browser (token exchange → success → redirect)
-- [ ] Verify dashboard locale: log in, confirm dashboard renders locale from user preference (not affected by pre-auth layouts which are outside the dashboard route tree)
-- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+- [x] All Phase 1 tests still pass: `cd packages/i18n && npx vitest run` — 1197 passed, 0 failures
+- [x] Grep for all `LocaleContext` consumers to confirm no unexpected new provider was introduced: `grep -r "LocaleContext" apps/base-app/src --include="*.ts" --include="*.tsx" -l` — expected: only the two new layouts and any pre-existing dashboard files
+- [ ] Manual acid test: `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/verify?email=x@x.com&token=fake&callbackUrl=/dashboard" | grep -i "verific\|espera\|verificando"` — expect Spanish verifying/error text in HTML — DEFERRED to Phase 3 (needs running dev server)
+- [ ] Verify email flow happy path works in English browser (token exchange → success → redirect) — DEFERRED to Phase 3
+- [ ] Verify dashboard locale: log in, confirm dashboard renders locale from user preference (not affected by pre-auth layouts which are outside the dashboard route tree) — DEFERRED to Phase 3
+- [x] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual ES/EN browser acid tests deferred to Phase 3)
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
-- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [x] Code-reviewer agent has verified this phase — verdict green; nits (raw `<button>` / `<div>` fallback at verify/page.tsx:106,122) pre-existing and out of scope
+- [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — none required (green; nits out of scope)
+- [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted (thin layout wiring; resolveInitialLocale covered in Phase 1; i18n suite passes)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(i18n): wire /auth/verify layout with PreAuthLocaleProvider; simplify Suspense fallback if redundant`
+- [x] Changes committed: `feat(i18n): wire /auth/verify layout with PreAuthLocaleProvider; simplify Suspense fallback if redundant` — `59f537c`
 - [ ] Phase marked complete
 
 ---
