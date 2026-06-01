@@ -46,6 +46,10 @@ const merchantAccount = {
                 { name: "status" },
                 { name: "tenantId" },
                 { name: "credentials" },
+                // Without these, the update drawer cannot hydrate the currency
+                // fields (read.values gates which fields are returned for edit).
+                { name: "supportedCurrencies" },
+                { name: "defaultCurrency" },
             ],
         },
         create: {
@@ -76,6 +80,8 @@ const merchantAccount = {
                     label: { en: "Supported Currencies", es: "Monedas soportadas" },
                     validation: "text",
                     options: CURRENCY_OPTIONS,
+                    keyToUseAsValue: "value",
+                    keyToDisplay: "name",
                 },
                 {
                     name: "defaultCurrency",
@@ -83,6 +89,8 @@ const merchantAccount = {
                     label: { en: "Default Currency", es: "Moneda por defecto" },
                     validation: "text",
                     options: CURRENCY_OPTIONS,
+                    keyToUseAsValue: "value",
+                    keyToDisplay: "name",
                 },
             ],
         },
@@ -122,6 +130,8 @@ const merchantAccount = {
                     label: { en: "Supported Currencies", es: "Monedas soportadas" },
                     validation: "text",
                     options: CURRENCY_OPTIONS,
+                    keyToUseAsValue: "value",
+                    keyToDisplay: "name",
                 },
                 {
                     name: "defaultCurrency",
@@ -129,6 +139,8 @@ const merchantAccount = {
                     label: { en: "Default Currency", es: "Moneda por defecto" },
                     validation: "text",
                     options: CURRENCY_OPTIONS,
+                    keyToUseAsValue: "value",
+                    keyToDisplay: "name",
                 },
                 {
                     name: "provider",
