@@ -309,16 +309,16 @@ No automated tests — justified because: `SelectionGrid` and `SelectionGridRela
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file (except per-phase orchestrator-approval + phase-complete boxes, pending final sign-off)
 - [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Code-reviewer agent reviews the entire change end-to-end (per-phase reviews all green; optional final end-to-end pass remaining)
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=@moix197/helpers`
-- [ ] MCP `validate_config` called on `merchantAccounts`
-- [ ] Confirm whether adding `beforeNew`/`beforeUpdate` to `merchantAccount.ts` required a `categoryConfigMetaSchema.ts` update (check Phase 1 Verification finding); if yes, `npx turbo run test --filter=mcp-server` passed; if no, confirm explicitly
-- [ ] No Mongoose model changed (no model file touched); no new model added
-- [ ] No CLAUDE.md invariants violated (check: no raw fetch, no raw button, no direct Mongoose, no business logic in base-ui component body — gating logic only in pure helper, component only renders pre-filtered list)
+- [x] All tests pass: `npx turbo run test --filter=@moix197/helpers` — 358/358 (19 files)
+- [x] MCP `validate_config` called on `merchantAccounts` — overallStatus ok, 0 errors / 0 warnings
+- [x] Confirm whether adding `beforeNew`/`beforeUpdate` to `merchantAccount.ts` required a `categoryConfigMetaSchema.ts` update (check Phase 1 Verification finding); if yes, `npx turbo run test --filter=mcp-server` passed; if no, confirm explicitly — NO update needed (both are known top-level keys: beforeNew usedByCount 32, beforeUpdate 7)
+- [x] No Mongoose model changed (no model file touched); no new model added — confirmed (supportedCurrencies/defaultCurrency already on MerchantAccounts.model.ts)
+- [x] No CLAUDE.md invariants violated (check: no raw fetch, no raw button, no direct Mongoose, no business logic in base-ui component body — gating logic only in pure helper, component only renders pre-filtered list) — confirmed: no raw fetch in touched files; no NEW raw button (pre-existing `<button>` at SelectionGrid.tsx:682 is outside this plan's diff); gating logic only in `getEligibleMerchantAccounts`; MP second-line throw intact (mercadopago.ts:561)
 - [ ] Feature tested manually — golden paths:
   - [ ] ARS plan → MP button only
   - [ ] USD plan → PayPal button only
