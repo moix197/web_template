@@ -634,3 +634,49 @@ if (!isCurrencySupportedByAccount(merchantAccount, plan.currency)) {
     throw new Error("Provider does not support the plan's currency.");
 }
 ```
+
+---
+
+### `merchantAccountStateMachine.ts` — Merchant Account Connection State Machine
+
+Pure, **frontend-safe** helpers for merchant account connect/disconnect status transitions. All comparisons use `ConnectionStatusValues` constants from `statusTypes.ts` — never raw strings. No side effects, no mutation of inputs.
+
+#### Exports
+
+```ts
+export function canConnect(currentStatus: string): boolean;
+export function canDisconnect(currentStatus: string): boolean;
+export function applyConnectionResult(
+    currentStatus: string,
+    result: { ok: boolean; error?: string }
+): { nextStatus: string; error?: string };
+```
+
+#### Behavior
+
+| Function | Input | Returns |
+|---|---|---|
+| `canConnect` | `"disconnected"` | `true` |
+| `canConnect` | `"connected"` or unknown | `false` |
+| `canDisconnect` | `"connected"` | `true` |
+| `canDisconnect` | `"disconnected"` or unknown | `false` |
+| `applyConnectionResult` | any status + `{ ok: true }` | `{ nextStatus: "connected" }` |
+| `applyConnectionResult` | any status + `{ ok: false, error }` | `{ nextStatus: currentStatus, error }` |
+| `applyConnectionResult` | any status + `{ ok: false }` (no error) | `{ nextStatus: currentStatus, error: "Unknown provider error" }` |
+
+- **Idempotent**: calling with `connected` + `result.ok = true` returns `"connected"` (no regression).
+- **Failure-safe**: validation failure never forcibly changes the current status — `nextStatus` stays at `currentStatus`.
+
+#### Example
+
+```ts
+import { canConnect, canDisconnect, applyConnectionResult } from "@moix197/helpers";
+
+// Gate connect button visibility
+if (canConnect(account.status)) { /* show Connect button */ }
+
+// Apply provider validation result
+const { nextStatus, error } = applyConnectionResult(account.status, validationResult);
+if (error) throw new Error(error);
+// nextStatus is "connected" on success
+```

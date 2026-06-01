@@ -24,6 +24,46 @@ export class PayPalProvider implements PaymentProvider {
     private tenantId: string;
     private mode: "sandbox" | "live";
 
+    // =========================================================================
+    // Credential validation (Phase 6)
+    // =========================================================================
+
+    /**
+     * Validate PayPal credentials by executing a probe request.
+     *
+     * Reuses the same environment + client construction from the constructor
+     * (L27–47). Executes `OrdersGetRequest("probe-id")` — PayPal returns HTTP
+     * 404 ("order not found") when auth succeeds and 401/403 when credentials
+     * are invalid. A 404 is therefore treated as auth-success; any other error
+     * (including AUTHENTICATION_FAILURE) is treated as auth-failure and the
+     * provider's error message is surfaced verbatim.
+     *
+     * Confirmation: PayPal sandbox returns a message field in 401/403 responses
+     * that is human-readable (e.g., "Authentication failed due to invalid
+     * authentication credentials or a missing Authorization header.").
+     *
+     * Returns `{ ok: true }` on success; `{ ok: false, error: message }` on
+     * auth failure. Never throws — callers receive a typed result.
+     */
+    static async validateCredentials(
+        credentials: PayPalCredentials,
+        mode: "sandbox" | "live" = "sandbox"
+    ): Promise<{ ok: boolean; error?: string }> {
+        try {
+            const environment =
+                mode === "live"
+                    ? new paypal.core.LiveEnvironment(credentials.pp_client_id, credentials.pp_client_secret)
+                    : new paypal.core.SandboxEnvironment(credentials.pp_client_id, credentials.pp_client_secret);
+            const client = new paypal.core.PayPalHttpClient(environment);
+            await client.execute(new paypal.orders.OrdersGetRequest("probe-id"));
+            return { ok: true };
+        } catch (err: any) {
+            const status = err?.statusCode ?? err?.status;
+            if (status === 404) return { ok: true }; // order not found = auth succeeded
+            return { ok: false, error: err?.message ?? "PayPal credential validation failed" };
+        }
+    }
+
     constructor(
         credentials: PayPalCredentials,
         tenantId: string,

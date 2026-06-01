@@ -22,6 +22,7 @@ import "./src/providers/register";
 
 // Payment helpers (use @moix197/db/server)
 export * from "./src/helpers";
+export * from "./src/helpers/validateMerchantAccountCredentials";
 
 // PayPal webhook handler (extracted for testability)
 export * from "./src/helpers/paypalWebhookHandler";
