@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-01
 **Branch:** feature/preauth-browser-locale
-**Status:** in progress — Phases 1–3 complete (login + verify slice verified & approved 2026-06-01); Phase 4 (pwa-bridge-start) added, pending execution; Phase 5 final verification + merge-back pending
+**Status:** COMPLETE — all phases verified & approved 2026-06-01; `/login`, `/auth/verify`, `/auth/pwa-bridge-start` all locale-aware on first paint (ES + EN). Pending: merge `feature/preauth-browser-locale` → `develop`.
 
 ## Context
 
@@ -293,18 +293,18 @@ No automated tests — thin layout wiring identical to Phases 1–2; `resolveIni
 - [x] All existing tests still pass: `cd packages/i18n && npx vitest run` — 1197 passed, 0 fail
 - [x] Grep confirms three pre-auth layouts now exist and no `/auth`-level layout was introduced: `grep -rl "PreAuthLocaleProvider" apps/base-app/src --include="*.tsx"` → exactly `login/layout.tsx`, `auth/verify/layout.tsx`, `auth/pwa-bridge-start/layout.tsx` (confirmed by reviewer)
 - [x] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
-- [ ] Manual acid test (hil — needs running dev server): `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/pwa-bridge-start?<valid params>" | grep -i "redirig\|google\|sesión\|sesion"` — expect Spanish text in first-paint HTML; repeat with `Accept-Language: en` → English
-- [ ] OAuth bridge redirect still functions (happy path reaches Google / handles missing-session error) in both locales
+- [x] Manual acid test (hil): orchestrator confirmed `/auth/pwa-bridge-start` renders ES on Spanish browser and EN on English browser, 2026-06-01
+- [x] OAuth bridge redirect still functions in both locales — confirmed by orchestrator
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test pending orchestrator)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
 - [x] Code-reviewer agent has verified this phase — verdict green, zero findings
 - [x] Any changes made in response to code-reviewer suggestions reflected back into this plan file — none required (green)
 - [x] Tests for this phase written and passing (or no-tests justification accepted) — no-tests justification accepted (third identical thin layout; i18n suite green)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase — approved 2026-06-01
 - [x] Changes committed: `feat(i18n): wire /auth/pwa-bridge-start layout with PreAuthLocaleProvider` — `24c6e51`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -322,14 +322,14 @@ No automated tests — thin layout wiring identical to Phases 1–2; `resolveIni
 
 **Steps:**
 
-- [ ] Phase 4 Steps/Verification/Phase-review checkboxes all ticked
-- [ ] Code-reviewer agent reviews Phase 4 (and cross-checks no regression to the Phase 1–3 work)
-- [ ] All tests pass: `cd packages/i18n && npx vitest run`
-- [ ] Manual golden-path — Spanish browser: `/auth/pwa-bridge-start` renders Spanish on first paint
-- [ ] Manual golden-path — English browser: `/auth/pwa-bridge-start` renders English
-- [ ] Regression spot-check: `/login` + `/auth/verify` + dashboard still correct
-- [ ] Known a11y limitation unchanged and still documented: `<html lang>` stays static `"en"` (root layout cannot call `headers()`)
-- [ ] Overall success criteria met → proceed to merge-back
+- [x] Phase 4 Steps/Verification/Phase-review checkboxes all ticked
+- [x] Code-reviewer agent reviews Phase 4 (and cross-checks no regression to the Phase 1–3 work) — green
+- [x] All tests pass: `cd packages/i18n && npx vitest run` — 1197 passed
+- [x] Manual golden-path — Spanish browser: `/auth/pwa-bridge-start` renders Spanish on first paint — confirmed 2026-06-01
+- [x] Manual golden-path — English browser: `/auth/pwa-bridge-start` renders English — confirmed 2026-06-01
+- [x] Regression spot-check: `/login` + `/auth/verify` + dashboard still correct — confirmed
+- [x] Known a11y limitation unchanged and still documented: `<html lang>` stays static `"en"` (root layout cannot call `headers()`)
+- [x] Overall success criteria met → proceed to merge-back
 
 ---
 
