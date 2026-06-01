@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-01
 **Branch:** feature/preauth-browser-locale
-**Status:** not started
+**Status:** in progress — Phases 1–3 complete (login + verify slice verified & approved 2026-06-01); Phase 4 (pwa-bridge-start) added, pending execution; Phase 5 final verification + merge-back pending
 
 ## Context
 
@@ -244,6 +244,95 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 
 ---
 
+### Phase 4: Wire `/auth/pwa-bridge-start` layout (third pre-auth locale provider)
+
+**Risk:** low
+**Mode:** afk
+**Type:** frontend
+**Success criteria:** A browser with `Accept-Language: es` receives `/auth/pwa-bridge-start` rendered in Spanish on first paint (the `redirectingToGoogle` / `missingSessionIdentifier` text). English browsers still get English. The OAuth bridge redirect behavior is unchanged. No regression to `/login`, `/auth/verify`, or the authed dashboard.
+**Commit message:** `feat(i18n): wire /auth/pwa-bridge-start layout with PreAuthLocaleProvider`
+
+**Why this phase exists:** The original plan targeted only `/login` and `/auth/verify`. During Phase 3 verification, `auth/pwa-bridge-start/page.tsx` was found to be a third pre-auth `"use client"` page that consumes `useLocale()` with no provider above it — it renders locale-dependent text (`uiStrings.auth.redirectingToGoogle[locale]`, `uiStrings.auth.missingSessionIdentifier[locale]`) on first paint, so the gap is functional, not cosmetic. The fix is the identical per-route-layout pattern proven in Phases 1–2.
+
+**Design decision (per-route, not `/auth`-level):** There is no `/auth/layout.tsx`, and `/auth/verify` already has its own per-route layout (Phase 2). Per orchestrator direction, mirror the established per-route pattern rather than introducing a shared `/auth`-segment layout (which would nest a redundant provider under `/auth/verify` and broaden scope). `auth/pwa-bridge-done/page.tsx` does **not** call `useLocale()` (confirmed by grep), so it needs no layout.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `apps/base-app/src/app/auth/pwa-bridge-start/layout.tsx` | Async Server Component; mirrors `login/layout.tsx` + `auth/verify/layout.tsx` exactly: calls `headers()` + `resolveInitialLocale`; renders `<PreAuthLocaleProvider initialLocale={...}>{children}</PreAuthLocaleProvider>`. Function name `PwaBridgeStartLayout`. |
+
+No changes to `pwa-bridge-start/page.tsx` — it is a plain `useLocale()` consumer that will receive the server-resolved locale once the layout provider is mounted (same no-op rationale as the verify page in Phase 2).
+
+**Steps:**
+
+- [ ] Create `apps/base-app/src/app/auth/pwa-bridge-start/layout.tsx`, mirroring `apps/base-app/src/app/auth/verify/layout.tsx` exactly (only the function name and doc comment differ):
+  ```tsx
+  import { headers } from "next/headers";
+  import { resolveInitialLocale } from "@moix197/i18n/server";
+  import { PreAuthLocaleProvider } from "@moix197/i18n";
+
+  export default async function PwaBridgeStartLayout({ children }: { children: React.ReactNode }) {
+      const headersList = await headers();
+      const initialLocale = resolveInitialLocale(headersList.get("accept-language"));
+      return (
+          <PreAuthLocaleProvider initialLocale={initialLocale}>
+              {children}
+          </PreAuthLocaleProvider>
+      );
+  }
+  ```
+- [ ] Confirm no edit to `pwa-bridge-start/page.tsx` is needed (no-op; plain context consumer).
+- [ ] Confirm the shared dashboard `LocaleProvider` (`packages/i18n/src/LocaleProvider.tsx`) is NOT touched.
+
+**Tests:**
+
+No automated tests — thin layout wiring identical to Phases 1–2; `resolveInitialLocale` is already covered by Phase 1 unit tests. App-level route code has no test harness. Regression is the existing i18n suite.
+
+**Verification:**
+
+- [ ] All existing tests still pass: `cd packages/i18n && npx vitest run`
+- [ ] Grep confirms three pre-auth layouts now exist and no `/auth`-level layout was introduced: `grep -rl "PreAuthLocaleProvider" apps/base-app/src --include="*.tsx"` → expect exactly `login/layout.tsx`, `auth/verify/layout.tsx`, `auth/pwa-bridge-start/layout.tsx`
+- [ ] No config top-level key added — `categoryConfigMetaSchema.ts` update NOT needed
+- [ ] Manual acid test (hil — needs running dev server): `curl -s -H "Accept-Language: es" "http://localhost:3000/auth/pwa-bridge-start?<valid params>" | grep -i "redirig\|google\|sesión\|sesion"` — expect Spanish text in first-paint HTML; repeat with `Accept-Language: en` → English
+- [ ] OAuth bridge redirect still functions (happy path reaches Google / handles missing-session error) in both locales
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file (manual acid test confirmed by orchestrator)
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions reflected back into this plan file
+- [ ] Tests for this phase written and passing (or no-tests justification accepted)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(i18n): wire /auth/pwa-bridge-start layout with PreAuthLocaleProvider`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Final Verification (post-Phase-4)
+
+**Mode:** hil
+
+**Overall success criteria:**
+
+- All three pre-auth pages (`/login`, `/auth/verify`, `/auth/pwa-bridge-start`) render in the visitor's browser language on first paint (ES + EN), no English flash
+- Authed dashboard `LocaleProvider` + `DashboardLocaleBridge` behavior unchanged (no regression)
+- Root ISR caching intact (new layout is a child route segment; root `revalidate = 14400` unaffected)
+- All automated tests pass
+- No CLAUDE.md invariants violated
+
+**Steps:**
+
+- [ ] Phase 4 Steps/Verification/Phase-review checkboxes all ticked
+- [ ] Code-reviewer agent reviews Phase 4 (and cross-checks no regression to the Phase 1–3 work)
+- [ ] All tests pass: `cd packages/i18n && npx vitest run`
+- [ ] Manual golden-path — Spanish browser: `/auth/pwa-bridge-start` renders Spanish on first paint
+- [ ] Manual golden-path — English browser: `/auth/pwa-bridge-start` renders English
+- [ ] Regression spot-check: `/login` + `/auth/verify` + dashboard still correct
+- [ ] Known a11y limitation unchanged and still documented: `<html lang>` stays static `"en"` (root layout cannot call `headers()`)
+- [ ] Overall success criteria met → proceed to merge-back
+
+---
+
 ## Documentation
 
 | Change | Documentation location |
@@ -261,6 +350,7 @@ Documentation is added as a step within Phase 1.
 |---|---|---|
 | Phase 1 | `resolveInitialLocale` — null/undefined/empty → `"en"`, region stripping, unsupported → `"en"`, weighted q-value delegation | `packages/i18n/src/__tests__/server/resolveInitialLocale.test.ts` |
 | Phase 2 | No new testable logic — thin layout wiring only; covered by Phase 1 tests + manual verification | N/A |
+| Phase 4 | No new testable logic — third thin layout wiring, identical pattern; covered by Phase 1 tests + manual verification | N/A |
 
 No component render tests for `PreAuthLocaleProvider`: no jsdom/testing-library harness exists in `packages/i18n`. The component is a trivially thin wrapper (6 lines) over `LocaleContext.Provider`; introducing a full jsdom environment for it would be disproportionate. The observable contract is exercised by the manual acid test.
 
