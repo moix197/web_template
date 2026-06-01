@@ -1228,6 +1228,7 @@ async function runConfigActions(options: {
             if (provider && Array.isArray(currencies) && currencies.length > 0) {
                 const invalid = currencies.filter(
                     (c) =>
+                        // blank supportedCurrencies forces the PROVIDER_CURRENCY_DEFAULTS path so we validate against the provider's real capability, not the user-submitted list
                         !isCurrencySupportedByAccount(
                             { provider, supportedCurrencies: [] },
                             c,

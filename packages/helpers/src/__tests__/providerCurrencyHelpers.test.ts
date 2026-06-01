@@ -134,6 +134,19 @@ describe("getEligibleMerchantAccounts", () => {
         const pp = makeAccount({ _id: "pp", provider: "paypal" });
         expect(getEligibleMerchantAccounts([mp, pp], "USD")).toEqual([pp]);
     });
+
+    it("treats a mercadopago account whose supportedCurrencies override is ['USD'] as eligible for a USD plan (override beats provider default)", () => {
+        const mpOverride = makeAccount({
+            _id: "mp-usd",
+            tenantId: "tenant-1",
+            provider: "mercadopago",
+            status: "connected",
+            supportedCurrencies: ["USD"],
+        });
+        expect(getEligibleMerchantAccounts([mpOverride], "USD")).toEqual([
+            mpOverride,
+        ]);
+    });
 });
 
 describe("route-context guard scenarios (Phase 3 predicate parity)", () => {
