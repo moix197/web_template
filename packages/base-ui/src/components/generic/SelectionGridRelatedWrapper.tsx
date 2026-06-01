@@ -13,6 +13,7 @@ import {
     getByPath,
     groupPlansByCurrency,
     resolveDefaultPlanCurrency,
+    getEligibleMerchantAccounts,
 } from "@moix197/helpers";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
 import { SectionBorder } from "../borders/SectionBorder";
@@ -81,9 +82,6 @@ export function SelectionGridRelatedWrapper({
     const activeSubscription = useMemo(() => {
         return relatedItemData?.find((sub) => sub.status === "active") || null;
     }, [relatedItemData]);
-
-    const paypalClientId =
-        systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
 
     // Pre-warm all four sibling fetches in a single POST. Individual
     // useDashboardData calls below read from the same cache slots and hit the
@@ -219,6 +217,21 @@ export function SelectionGridRelatedWrapper({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currencyKeys.join(",")]);
 
+    // Derive eligible accounts for the active currency tab.
+    // activeCurrency is safe to use here: plans are grouped by currency tab and
+    // each TabsContent only renders plans for that tab, so a user cannot select
+    // a plan from a different currency while activeCurrency shows another value.
+    const eligibleAccounts = useMemo(
+        () => getEligibleMerchantAccounts(systemMerchantAccounts ?? [], activeCurrency),
+        [systemMerchantAccounts, activeCurrency],
+    );
+
+    // Derive PayPal client ID from the eligible connected PayPal account only.
+    const eligiblePaypalAccount: any = eligibleAccounts.find(
+        (a: any) => a.provider?.toLowerCase() === "paypal" && a.credentials?.pp_client_id,
+    );
+    const paypalClientId: string | undefined = eligiblePaypalAccount?.credentials?.pp_client_id;
+
     // Generic current item ID extraction using getByPath helper
     const currentItemId = componentProps.currentItemField
         ? getByPath(relatedItemData?.[0], componentProps.currentItemField)
@@ -291,6 +304,8 @@ export function SelectionGridRelatedWrapper({
             },
         },
         extraData: extraData || [],
+        eligibleAccounts,
+        activeCurrency,
     };
 
     // Gate: render currency tab bar only when the config opts in via
@@ -339,7 +354,7 @@ export function SelectionGridRelatedWrapper({
                 <PayPalScriptProvider
                     options={{
                         clientId: paypalClientId,
-                        currency: "USD",
+                        currency: activeCurrency || "USD",
                         vault: true,
                         components: "buttons",
                         intent: "subscription",
