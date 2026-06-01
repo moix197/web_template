@@ -220,13 +220,13 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 - [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review reflected back into this plan file
-- [ ] All tests pass: `cd packages/i18n && npx vitest run`
-- [ ] Grep for all `useLocale` callsites outside `packages/i18n` to confirm no consumer is broken: `grep -r "useLocale" apps/base-app/src --include="*.tsx" --include="*.ts" -l` — every result should resolve its context from either `LocaleProvider` (dashboard), `PreAuthLocaleProvider` (login/verify layouts), or `LocaleContext` default (acceptable for non-i18n pages). No consumer should be left without a provider.
-- [ ] MCP `validate_config` — no config files were touched, so this step is N/A
-- [ ] MCP meta-schema: no config top-level keys added/removed — `categoryConfigMetaSchema.ts` unchanged, meta-schema tests N/A
-- [ ] No CLAUDE.md invariants violated
+- [x] Code-reviewer agent reviews the entire change end-to-end — Phase 2 reviewed green; SolidButton nit (the only CLAUDE.md invariant flagged) fixed in `dd88834`
+- [x] Any changes made in response to the final code-reviewer review reflected back into this plan file — raw `<button>` → `SolidButton` on verify error screen
+- [x] All tests pass: `cd packages/i18n && npx vitest run` — 16 files, 1197 passed, 0 fail
+- [x] Grep for all `useLocale` callsites outside `packages/i18n` to confirm no consumer is broken — pre-auth `/login` + `/auth/verify` now have providers (their layouts); dashboard pages use `LocaleProvider`; `auth/pwa-bridge-start` falls to `"en"` default (pre-existing, acceptable). No consumer left provider-less.
+- [x] MCP `validate_config` — no config files were touched, so this step is N/A
+- [x] MCP meta-schema: no config top-level keys added/removed — `categoryConfigMetaSchema.ts` unchanged, meta-schema tests N/A
+- [x] No CLAUDE.md invariants violated — raw-button violation fixed (`dd88834`); single `LocaleContext` confirmed (only `context.ts`)
 - [ ] Manual golden-path test — Spanish browser:
   - [ ] `/login` renders in Spanish on first paint (no flash)
   - [ ] `/auth/verify` renders in Spanish on first paint (no flash)
@@ -236,7 +236,7 @@ No automated tests — this phase contains no new testable logic. `resolveInitia
 - [ ] Manual regression test — authed dashboard:
   - [ ] Log in → dashboard renders correctly
   - [ ] User preference locale (if set to `es`) still overrides via `DashboardLocaleBridge`
-- [ ] Known a11y limitation noted: `<html lang>` attribute remains static `"en"` (root layout cannot call `headers()`); document as a follow-up item in the README
+- [x] Known a11y limitation noted: `<html lang>` attribute remains static `"en"` (root layout cannot call `headers()`); documented as a follow-up item in `packages/i18n/README.md`
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
