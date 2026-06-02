@@ -360,11 +360,9 @@ export function useUrlState<Spec extends UrlParamSpecMap>(
                 if (!entry?.localStorage) continue;
                 const value = merged[specKey as string];
                 const serialized =
-                    typeof value === "object" && value !== null
-                        ? JSON.stringify(value)
-                        : value !== null && value !== undefined
-                          ? String(value)
-                          : "";
+                    value === null || value === undefined
+                        ? "" // clear-sentinel: "" stored → reader's raw==="" guard skips it (key treated as absent)
+                        : JSON.stringify(value); // all real values: string → '"all"', int → '5', record → '{...}'
                 safeLocalStorageSet(entry.localStorage.key, serialized);
             }
         },

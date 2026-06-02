@@ -4,6 +4,10 @@
     "version": "0.0.1",
     "description": "Internationalization helpers: translatable strings, locale storage, and validation message dictionaries",
     "main": "index.ts",
+    "exports": {
+        ".": "./index.ts",
+        "./server": "./server.ts"
+    },
     "scripts": {
         "test": "vitest run"
     },

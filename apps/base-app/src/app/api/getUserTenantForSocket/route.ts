@@ -23,7 +23,7 @@ export const GET = apiHandler(
             tenantRoles: ["owner", "videographer"],
             tenantIdFrom: (ctx) => {
                 const t = ctx.searchParams.get("tenantId");
-                if (!t) throw new UserFacingError("Missing tenantId");
+                if (!t) throw new UserFacingError({ key: "errors.tenantIdRequired", statusCode: 400 });
                 return t;
             },
         },

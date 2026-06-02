@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -32,10 +33,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     const { userTenant } = ctx;
 
     if (!fileId) {
-        return {
-            err: true,
-            message: "fileId is required",
-        };
+        throw new UserFacingError({ key: "errors.fileIdRequired", statusCode: 400 });
     }
 
     // Find the file
@@ -47,10 +45,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     });
 
     if (!file) {
-        return {
-            err: true,
-            message: "File not found",
-        };
+        throw new UserFacingError({ key: "errors.fileNotFound", statusCode: 404 });
     }
 
     // Security check: Verify tenant ownership
@@ -60,10 +55,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         : userTenant.tenantId?.toString();
 
     if (file.tenantId.toString() !== userTenantIdString) {
-        return {
-            err: true,
-            message: "Unauthorized: File belongs to a different tenant",
-        };
+        throw new UserFacingError({ key: "errors.fileTenantMismatch", statusCode: 403 });
     }
 
     // Permission check: Only uploader or admin can delete
@@ -76,10 +68,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     );
 
     if (!isUploader && !isAdmin) {
-        return {
-            err: true,
-            message: "Unauthorized: You can only delete files you uploaded",
-        };
+        throw new UserFacingError({ key: "errors.fileDeleteNotOwner", statusCode: 403 });
     }
 
     // Check if it's a directory
@@ -92,10 +81,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
             modelKey: "fileSystems", // Model is registered as "fileSystems" (plural)
         });
         if (children.length > 0) {
-            return {
-                err: true,
-                message: "Cannot delete a folder that contains files",
-            };
+            throw new UserFacingError({ key: "errors.folderNotEmpty", statusCode: 409 });
         }
     }
 
@@ -122,7 +108,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
         // Only treat as error if deletion actually failed (no data returned)
         if (deleteError && (!data || data.length === 0)) {
             console.error("Supabase delete error:", deleteError);
-            throw new UserFacingError("Failed to delete file from storage", 502);
+            throw new UserFacingError({ key: "errors.fileStorageDeleteFailed", statusCode: 502 });
         }
 
         console.log(`✅ Deleted from storage: ${file.path}`);
@@ -151,8 +137,7 @@ async function deleteFile(): Promise<DeleteFileResponse> {
     });
 
     return {
-        err: false,
-        message: "File deleted successfully",
+        message: serverT("success.fileDeleted"),
     };
 }
 

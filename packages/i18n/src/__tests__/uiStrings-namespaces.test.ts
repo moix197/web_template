@@ -20,6 +20,7 @@ const EXPECTED_NAMESPACES = [
     "workspace",
     "quickMenu",
     "files",
+    "success",
 ] as const;
 
 // ---------------------------------------------------------------------------

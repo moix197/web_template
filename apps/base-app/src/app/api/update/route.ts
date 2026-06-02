@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import {
@@ -71,7 +72,7 @@ async function updateDataRoute(): Promise<any> {
     item: updatedDoc,
     patch: validatedValues,
   });
-  return { message: `${body.category} item UPDATED successfully` };
+  return { message: serverT("success.itemUpdated", { category: body.category }) };
 }
 
 async function resolveContext(
@@ -171,7 +172,7 @@ async function assertMembershipPermission(
   });
 
   if (!hasPermission) {
-    throw new UserFacingError("You need to be assigned to this item to make updates", 403);
+    throw new UserFacingError({ key: "errors.notAssignedToItem", statusCode: 403 });
   }
 }
 

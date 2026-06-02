@@ -680,3 +680,39 @@ const { nextStatus, error } = applyConnectionResult(account.status, validationRe
 if (error) throw new Error(error);
 // nextStatus is "connected" on success
 ```
+
+---
+
+### `utils.ts` — `getLocalStorage` / `setLocalStorage`
+
+Safe localStorage accessors. All writes are JSON-encoded (`setLocalStorage` always `JSON.stringify`s the value). `getLocalStorage` `JSON.parse`s on read.
+
+#### Signature
+
+```ts
+export function getLocalStorage<T = any>(key: string, defaultValue?: T): T | null;
+export function setLocalStorage(key: string, value: any): boolean;
+```
+
+#### `getLocalStorage` behavior
+
+| Context | Return value |
+|---|---|
+| Server (SSR) — `window` is `undefined` | `defaultValue ?? null` |
+| Key absent (`getItem` returns `null`) | `defaultValue ?? null` |
+| Stored value is valid JSON | parsed value |
+| Stored value fails to parse (raw/legacy primitive, empty string) | `defaultValue ?? null` |
+
+**Parse failures are silent** — on any `JSON.parse` error, `getLocalStorage` returns `defaultValue` (or `null`) without throwing and **without emitting any `console.error` / `console.warn`**. This makes the reader fail-safe against legacy raw-primitive values (e.g. `'all'` stored without quotes) and the `''` clear-sentinel, so stale localStorage never floods the console with `SyntaxError`.
+
+#### Example
+
+```ts
+import { getLocalStorage } from "@moix197/helpers";
+
+// Valid JSON round-trips:
+getLocalStorage<string>("view", "all"); // stored '"list"' → "list"
+
+// Legacy raw value falls back silently (no console error):
+getLocalStorage<string>("view", "all"); // stored 'all' (no quotes) → "all"
+```

@@ -1,5 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { getRequestContext } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { executeImport } from "@moix197/data-importer/server";
 import type { ImportConfig, ImportRecord } from "@moix197/data-importer";
 import { weddingVideographyImportConfig } from "@/data/importConfigs/weddingVideography";
@@ -31,14 +31,11 @@ async function importRoute(req: Request) {
     const config = importConfigs[configKey ?? ""];
 
     if (!config) {
-        return {
-            err: true,
-            message: `No import config found for key/industry: ${configKey || "(none)"}`,
-        };
+        throw new UserFacingError({ key: "errors.importConfigNotFound", args: { key: configKey || "(none)" }, statusCode: 400 });
     }
 
     if (!Array.isArray(body.records) || body.records.length === 0) {
-        return { err: true, message: "records must be a non-empty array" };
+        throw new UserFacingError({ key: "errors.importRecordsRequired", statusCode: 400 });
     }
 
     // Forward the caller's auth headers so each internal fetch is authenticated

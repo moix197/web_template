@@ -324,6 +324,21 @@ const auth = {
     welcomeBackTo:               { en: "Welcome back to",                               es: "Bienvenido de vuelta a" },
     weSentCodeTo:                { en: "We sent a verification code to",                es: "Enviamos un código de verificación a" },
     weSentMagicLinkTo:           { en: "We sent a magic link to",                       es: "Enviamos un enlace mágico a" },
+
+    // --- Phase 4: pwa-bridge-done page + verify Suspense fallback ---
+
+    /** Heading shown on pwa-bridge-done when the OAuth callback returned an error */
+    pwaBridgeDoneErrorHeading:   { en: "Something went wrong",                          es: "Algo salió mal" },
+    /** Subtext shown on pwa-bridge-done when the OAuth callback returned an error */
+    pwaBridgeDoneErrorSubtext:   { en: "Something went wrong. Please return to the app and try again.", es: "Algo salió mal. Por favor vuelve a la aplicación e inténtalo de nuevo." },
+    /** Heading shown on pwa-bridge-done after a successful Gmail connect */
+    pwaBridgeDoneGmailHeading:   { en: "Gmail connected!",                              es: "¡Gmail conectado!" },
+    /** Shared subtext on pwa-bridge-done for all success variants */
+    pwaBridgeDoneSubtext:        { en: "You can close this tab and return to the app.", es: "Puedes cerrar esta pestaña y volver a la aplicación." },
+    /** Heading shown on pwa-bridge-done after a successful Google sign-in */
+    pwaBridgeDoneHeading:        { en: "You are signed in!",                            es: "¡Ya iniciaste sesión!" },
+    /** Suspense fallback loading text rendered by the /auth/verify Server Component */
+    suspenseFallback:            { en: "Loading...",                                    es: "Cargando..." },
 };
 
 // ---------------------------------------------------------------------------
@@ -335,7 +350,7 @@ const preferences = {
     light:                  { en: "Light",         es: "Claro" },
     loadingPreferences:     { en: "Loading preferences…", es: "Cargando preferencias…" },
     locale:                 { en: "Locale",        es: "Idioma" },
-    localeDescription:      { en: "Choose the language used throughout the app. When no preference is set, your browser's default language is used.", es: "Elige el idioma usado en toda la aplicación. Cuando no hay preferencia establecida, se usa el idioma predeterminado de tu navegador." },
+    localeDescription:      { en: "Choose the language used throughout the app. When no preference is set, English is used.", es: "Elige el idioma usado en toda la aplicación. Cuando no hay preferencia establecida, se usa inglés." },
     preferences:            { en: "Preferences",   es: "Preferencias" },
     save:                   common.save,
     system:                 { en: "System",        es: "Sistema" },
@@ -496,6 +511,19 @@ const files = {
     upload:           common.upload,
     uploaded:         { en: "Uploaded",                                          es: "Subido" },
     uploadedBy:       { en: "Uploaded by",                                       es: "Subido por" },
+    /** Used with interpolate(): "Only {{count}} file(s) will be uploaded" */
+    uploadOnlyNFiles: { en: "Only {{count}} file(s) will be uploaded",           es: "Solo se subirán {{count}} archivo(s)" },
+    /** Used with interpolate(): "Invalid file type(s): {{types}}" */
+    uploadInvalidTypes: { en: "Invalid file type(s): {{types}}",                  es: "Tipo(s) de archivo no válido(s): {{types}}" },
+    /** Used with interpolate(): "Failed to upload {{name}}: {{reason}}" */
+    uploadFailedNamed: { en: "Failed to upload {{name}}: {{reason}}",             es: "No se pudo subir {{name}}: {{reason}}" },
+    uploadNetworkError: { en: "Network error",                                    es: "Error de red" },
+    uploadSuccessSingle: { en: "File uploaded successfully",                      es: "Archivo subido exitosamente" },
+    /** Used with interpolate(): "{{count}} files uploaded successfully" */
+    uploadSuccessMultiple: { en: "{{count}} files uploaded successfully",         es: "{{count}} archivos subidos exitosamente" },
+    uploadFailedSingle: { en: "Failed to upload file",                            es: "No se pudo subir el archivo" },
+    /** Used with interpolate(): "Failed to upload {{count}} files" */
+    uploadFailedMultiple: { en: "Failed to upload {{count}} files",               es: "No se pudieron subir {{count}} archivos" },
 };
 
 // ---------------------------------------------------------------------------
@@ -529,6 +557,245 @@ const filters = {
      */
     sortBy:          { en: "Sort: {{field}} ({{order}})", es: "Orden: {{field}} ({{order}})" },
     updatePreset:    { en: "Update preset",         es: "Actualizar preset" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: errors — server-side API error messages (used by sanitizeDbError
+// and UserFacingError translation-key variant)
+// ---------------------------------------------------------------------------
+const errors = {
+    /** Thrown when a required item ID is missing from the request body */
+    itemIdRequired:         { en: "Item ID is required",                                         es: "Se requiere el ID del elemento" },
+    /** Thrown for MongoDB E11000 duplicate-key violations */
+    duplicateEntry:         { en: "A record with this value already exists",                     es: "Ya existe un registro con este valor" },
+    /** Thrown for Mongoose ValidationError */
+    validationError:        { en: "Validation failed",                                           es: "La validación falló" },
+    /** Thrown for Mongoose CastError (e.g. invalid ObjectId) */
+    invalidId:              { en: "Invalid value provided",                                      es: "Se proporcionó un valor inválido" },
+    /** Thrown when the database or cache is unreachable */
+    connectionError:        { en: "Service temporarily unavailable, please try again later",     es: "Servicio temporalmente no disponible, inténtalo más tarde" },
+    /** Default fallback for unrecognised server errors */
+    unexpectedError:        { en: "An error occurred, please try again later",                   es: "Ocurrió un error, inténtalo de nuevo más tarde" },
+    /** Returned by apiHandler for unsupported HTTP methods */
+    methodNotAllowed:       { en: "Method Not Allowed",                                          es: "Método no permitido" },
+
+    // --- Phase 2: auth-family ---
+
+    /** Thrown when AUTH_SECRET / NEXTAUTH_SECRET environment variable is not set */
+    serverConfigError:      { en: "Server configuration error.",                                 es: "Error de configuración del servidor." },
+    /** Thrown when the email field is missing or not a string */
+    emailRequired:          { en: "Email is required",                                           es: "El correo electrónico es obligatorio" },
+    /** Thrown when the email field does not match a basic email pattern */
+    invalidEmailFormat:     { en: "Invalid email format",                                        es: "El formato del correo electrónico no es válido" },
+    /** Thrown when the loginSessionId query parameter is absent in pwa-bridge/poll */
+    loginSessionIdRequired: { en: "loginSessionId query parameter is required",                  es: "El parámetro loginSessionId es obligatorio" },
+    /** Thrown when the provider field is missing from pwa-bridge/create */
+    providerRequired:       { en: "provider is required",                                        es: "El proveedor es obligatorio" },
+    /** Thrown when the provider field is not one of the allowed values */
+    invalidProvider:        { en: "Invalid provider value",                                      es: "El valor del proveedor no es válido" },
+    /** Thrown when an accepted invite has already been used or when the invite date has passed */
+    invitationExpired:      { en: "The invitation is expired",                                   es: "La invitación ha expirado" },
+
+    // --- Phase 3: CRUD, admin, and verifyOtp ---
+
+    /** Thrown when the user is not assigned to the item they are trying to update */
+    notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
+    /** Thrown when the item to be deleted is not found in the database */
+    itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
+    /** Thrown when bulkUpdate receives an empty or non-array ids field */
+    bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
+    /** Thrown when the category query parameter is not in the allowed system-category list */
+    invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
+    /** Thrown when the userTenant membership is inactive in the selected workspace */
+    userNotActiveInWorkspace: { en: "The user is not currently active in the selected workspace", es: "El usuario no está activo en el espacio de trabajo seleccionado" },
+    /** Thrown when the tenantId query parameter is missing from getUserTenantForSocket */
+    tenantIdRequired:       { en: "Missing tenantId",                                            es: "El parámetro tenantId es obligatorio" },
+    /** Thrown when required query parameters are absent (getAssignedItems) */
+    missingRequiredParams:  { en: "Missing required parameters: category, activeTenantId",       es: "Faltan parámetros obligatorios: category, activeTenantId" },
+    /** Thrown when a member is not found within the given tenant (getAssignedItems) */
+    memberNotFound:         { en: "Member not found in this tenant",                             es: "Miembro no encontrado en este espacio de trabajo" },
+    /** Thrown when the userTenant record is absent (getFilteredConfigs) */
+    userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
+    /** Thrown when the userTenant record is missing industry or role (getFilteredConfigs) */
+    invalidUserTenantData:  { en: "Invalid user tenant data - missing industry or role",         es: "Datos de membresía inválidos: falta la industria o el rol" },
+    /** Thrown when the tenantSlug query parameter is missing (getFilteredConfigs) */
+    tenantSlugRequired:     { en: "Tenant slug is required",                                     es: "El identificador del espacio de trabajo es obligatorio" },
+    /** Thrown when the tenant cannot be found by slug (getFilteredConfigs) */
+    tenantNotFound:         { en: "Tenant not found",                                            es: "Espacio de trabajo no encontrado" },
+    /** Thrown when the invited user is already a member of the workspace */
+    alreadyWorkspaceMember: { en: "This user is already a member of this workspace",             es: "Este usuario ya es miembro de este espacio de trabajo" },
+    /** Thrown when the invitation email could not be sent */
+    invitationSendFailed:   { en: "We couldn't send the invitation, please try again",           es: "No pudimos enviar la invitación, inténtelo de nuevo" },
+    /**
+     * Thrown when the queue name is not in the allowed list.
+     * Uses interpolate(): "Invalid queueName. Must be one of: {{validNames}}"
+     */
+    invalidQueueName:       { en: "Invalid queueName. Must be one of: {{validNames}}",           es: "Nombre de cola no válido. Debe ser uno de: {{validNames}}" },
+    /**
+     * Thrown when the queue action path param is not in the allowed list.
+     * Uses interpolate(): "Invalid action. Must be one of: {{validActions}}"
+     */
+    invalidQueueAction:     { en: "Invalid action. Must be one of: {{validActions}}",            es: "Acción no válida. Debe ser una de: {{validActions}}" },
+    /** Thrown when the confirm body field is not true (queue mutations require explicit confirmation) */
+    confirmationRequired:   { en: "Confirmation required",                                       es: "Se requiere confirmación" },
+    /**
+     * Thrown when jobId is missing for a non-drain queue action.
+     * Uses interpolate(): "jobId is required for action \"{{action}}\""
+     */
+    jobIdRequired:          { en: "jobId is required for action \"{{action}}\"",                 es: "Se requiere jobId para la acción \"{{action}}\"" },
+    /** Thrown when itemId or category are missing in pdf/extract-and-update */
+    pdfMissingRequiredFields: { en: "Missing required fields: itemId and category",              es: "Faltan campos obligatorios: itemId y category" },
+    /** Thrown when the Supabase storage deletion fails */
+    fileStorageDeleteFailed: { en: "Failed to delete file from storage",                         es: "No se pudo eliminar el archivo del almacenamiento" },
+    /** Thrown when the analytics/track request body does not contain an events array */
+    eventsArrayRequired:    { en: "Request body must contain an events array",                   es: "El cuerpo de la solicitud debe contener un arreglo de eventos" },
+    /**
+     * Thrown when too many analytics events are sent in a single request.
+     * Uses interpolate(): "Maximum {{max}} events per request (received {{received}})"
+     */
+    tooManyEvents:          { en: "Maximum {{max}} events per request (received {{received}})",  es: "Máximo {{max}} eventos por solicitud (se recibieron {{received}})" },
+
+    // --- Phase 3: verifyOtp ---
+
+    /** Thrown when the OTP code field is missing or not a string */
+    otpCodeRequired:        { en: "Verification code is required",                               es: "El código de verificación es obligatorio" },
+    /** Thrown when no verificationToken doc exists for the given email */
+    otpNoToken:             { en: "No verification code found. Please request a new magic link.", es: "No se encontró ningún código de verificación. Solicite un nuevo enlace mágico." },
+    /** Thrown when the verificationToken doc has passed its 24-hour expiry */
+    otpTokenExpired:        { en: "Verification code has expired. Please request a new magic link.", es: "El código de verificación ha expirado. Solicite un nuevo enlace mágico." },
+    /** Thrown after exceeding MAX_FAILED_ATTEMPTS incorrect guesses */
+    otpTooManyAttempts:     { en: "Too many incorrect attempts. Your code has been invalidated. Please request a new magic link.", es: "Demasiados intentos incorrectos. Su código ha sido invalidado. Solicite un nuevo enlace mágico." },
+    /**
+     * Thrown on each incorrect OTP guess (before MAX_FAILED_ATTEMPTS).
+     * Uses interpolate(): "Incorrect verification code. {{remaining}} attempts remaining."
+     */
+    otpIncorrectCode:       { en: "Incorrect verification code. {{remaining}} attempts remaining.", es: "Código de verificación incorrecto. Le quedan {{remaining}} intentos." },
+    /** Thrown when findOrCreateUser returns null or a document without _id */
+    userCreationFailed:     { en: "Failed to create or find user account.",                      es: "No se pudo crear ni encontrar la cuenta de usuario." },
+
+    // --- Phase 5: Category B — fileSystem/delete ---
+
+    /** Thrown when fileId is missing from the delete request body */
+    fileIdRequired:         { en: "fileId is required",                                          es: "Se requiere el ID del archivo" },
+    /** Thrown when the file record is not found in the database */
+    fileNotFound:           { en: "File not found",                                              es: "Archivo no encontrado" },
+    /** Thrown when the file belongs to a different tenant */
+    fileTenantMismatch:     { en: "Unauthorized: File belongs to a different tenant",            es: "No autorizado: El archivo pertenece a otro espacio de trabajo" },
+    /** Thrown when the user is not the uploader and not an admin */
+    fileDeleteNotOwner:     { en: "Unauthorized: You can only delete files you uploaded",        es: "No autorizado: Solo puedes eliminar archivos que tú subiste" },
+    /** Thrown when trying to delete a non-empty folder */
+    folderNotEmpty:         { en: "Cannot delete a folder that contains files",                  es: "No se puede eliminar una carpeta que contiene archivos" },
+
+    // --- Phase 5: Category B — pdf/extract-and-update ---
+
+    /** Thrown when config is not found for the given category */
+    pdfConfigNotFound:      { en: "Config not found for category: {{category}}",                 es: "Configuración no encontrada para la categoría: {{category}}" },
+    /** Thrown when the user lacks permission to update the item */
+    pdfUpdatePermissionDenied: { en: "You don't have permission to update this item",            es: "No tienes permiso para actualizar este elemento" },
+    /** Thrown when pdfExtraction is not configured for the category */
+    pdfExtractionNotConfigured: { en: "PDF extraction is not configured for this category",      es: "La extracción de PDF no está configurada para esta categoría" },
+    /** Thrown when pdfExtraction fieldName is missing from the category config */
+    pdfFieldNotConfigured:  { en: "PDF extraction field not configured for this category",       es: "El campo de extracción de PDF no está configurado para esta categoría" },
+    /** Thrown when no file exists at the configured PDF field */
+    pdfFileNotFound:        { en: "No PDF file found at field: {{fieldName}}",                   es: "No se encontró ningún archivo PDF en el campo: {{fieldName}}" },
+    /** Thrown when the file at the PDF field is not a PDF MIME type */
+    pdfInvalidMimeType:     { en: "File is not a PDF document. Only PDF files can be extracted.", es: "El archivo no es un documento PDF. Solo se pueden extraer archivos PDF." },
+    /** Thrown when the PDF download from storage fails */
+    pdfDownloadFailed:      { en: "Failed to download file from storage",                        es: "No se pudo descargar el archivo del almacenamiento" },
+
+    // --- Phase 5: Category B — subscriptions/cancel-scheduled ---
+
+    /** Thrown when the subscription is not found or does not belong to this tenant */
+    subscriptionNotFound:   { en: "Subscription not found or you don't have access to it",      es: "Suscripción no encontrada o no tienes acceso a ella" },
+    /**
+     * Thrown when trying to cancel a subscription that is not in "scheduled" status.
+     * Uses interpolate(): "Cannot cancel subscription with status \"{{status}}\". Only scheduled subscriptions can be canceled."
+     */
+    subscriptionCannotCancelStatus: { en: "Cannot cancel subscription with status \"{{status}}\". Only scheduled subscriptions can be canceled.", es: "No se puede cancelar una suscripción con estado \"{{status}}\". Solo se pueden cancelar suscripciones programadas." },
+    /**
+     * Thrown when the grace period has expired (less than 48 hours until activation).
+     * Uses interpolate(): "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)"
+     */
+    subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
+
+    // --- Phase 5: Category B — import ---
+
+    /**
+     * Thrown when no import config is found for the given key/industry.
+     * Uses interpolate(): "No import config found for key/industry: {{key}}"
+     */
+    importConfigNotFound:   { en: "No import config found for key/industry: {{key}}",            es: "No se encontró configuración de importación para la clave/industria: {{key}}" },
+    /** Thrown when the records field is missing or is an empty array */
+    importRecordsRequired:  { en: "records must be a non-empty array",                           es: "records debe ser un arreglo no vacío" },
+
+    // --- Phase 5: Category B — pwa-bridge/poll ---
+
+    /** Returned when the PWA bridge session is not found or has expired */
+    pwaBridgeSessionExpired: { en: "Session not found or expired",                               es: "Sesión no encontrada o expirada" },
+
+    // --- Phase 5: Category C — getBulkData ---
+
+    /** Thrown when requests field is not an array */
+    bulkRequestsMustBeArray: { en: "requests must be an array",                                  es: "requests debe ser un arreglo" },
+    /** Thrown when requests array is empty */
+    bulkRequestsRequired:   { en: "requests must be non-empty",                                  es: "requests no puede estar vacío" },
+    /**
+     * Thrown when the requests array exceeds the maximum allowed categories.
+     * Uses interpolate(): "requests exceeds maximum of {{max}} categories"
+     */
+    bulkRequestsTooMany:    { en: "requests exceeds maximum of {{max}} categories",              es: "requests supera el máximo de {{max}} categorías" },
+    /** Thrown when activeTenantId is missing from the bulk request body */
+    activeTenantIdRequired: { en: "activeTenantId is required",                                  es: "activeTenantId es obligatorio" },
+    /** Thrown when the session tenant does not match the request's activeTenantId */
+    forbidden:              { en: "Forbidden",                                                   es: "Acceso denegado" },
+
+    // --- Phase 5: Category C — bulkUpdate ---
+
+    /**
+     * Thrown when the Mongoose model is not found for the given category.
+     * Uses interpolate(): "Model not found for category: {{category}}"
+     */
+    modelNotFoundForCategory: { en: "Model not found for category: {{category}}",               es: "Modelo no encontrado para la categoría: {{category}}" },
+
+    // --- Phase 5: Category C — bulkCreate ---
+
+    /**
+     * Thrown when the category has not opted into bulk creation.
+     * Uses interpolate(): "Bulk creation is not enabled for category '{{category}}'"
+     */
+    bulkCreateNotEnabled:   { en: "Bulk creation is not enabled for category '{{category}}'",   es: "La creación masiva no está habilitada para la categoría '{{category}}'" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: success — API success response messages (used by serverT in route handlers)
+// ---------------------------------------------------------------------------
+const success = {
+    /** Returned when a new item is created (create route) */
+    itemCreated:                     { en: "New {{category}} item created successfully",                                                                   es: "Nuevo elemento de {{category}} creado exitosamente" },
+    /** Returned when an item is updated (update route) */
+    itemUpdated:                     { en: "{{category}} item updated successfully",                                                                       es: "Elemento de {{category}} actualizado exitosamente" },
+    /** Returned when a bulk update completes (bulkUpdate route) */
+    itemsBulkUpdated:                { en: "Successfully updated {{count}} {{category}} item(s)",                                                          es: "{{count}} elemento(s) de {{category}} actualizados exitosamente" },
+    /** Returned when a user successfully joins a workspace (acceptinvite route) */
+    workspaceJoined:                 { en: "You have successfully joined the {{workspaceName}}",                                                           es: "Te has unido exitosamente a {{workspaceName}}" },
+    /** Returned when a file/folder is renamed (fileSystem/renameItem route) */
+    itemRenamed:                     { en: "Renamed successfully",                                                                                         es: "Renombrado exitosamente" },
+    /** Returned when a folder is created (fileSystem/createFolder route) */
+    folderCreated:                   { en: "Folder created successfully",                                                                                  es: "Carpeta creada exitosamente" },
+    /** Returned when a file is deleted (fileSystem/delete route) */
+    fileDeleted:                     { en: "File deleted successfully",                                                                                    es: "Archivo eliminado exitosamente" },
+    /** Returned when a scheduled subscription change is canceled (subscriptions/cancel-scheduled) */
+    scheduledSubscriptionCanceled:   { en: "Scheduled subscription change to {{planName}} has been canceled successfully",                                 es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" },
+    /** Returned when assigned items are retrieved (getAssignedItems route) */
+    assignedItemsRetrieved:          { en: "Assigned {{category}} retrieved successfully",                                                                 es: "Elementos asignados de {{category}} recuperados exitosamente" },
+    /** Returned when global category data is retrieved (global/data route) */
+    categoryDataRetrieved:           { en: "{{category}} data retrieved successfully",                                                                     es: "Datos de {{category}} recuperados exitosamente" },
+    /** Returned when configs are filtered (getFilteredConfigs route) */
+    configsFiltered:                 { en: "Configs filtered successfully",                                                                                es: "Configuraciones filtradas exitosamente" },
+    /** Returned when a magic link is sent (auth/send-magic-link route) */
+    magicLinkSent:                   { en: "Magic link sent to your email",                                                                                es: "Enlace mágico enviado a tu correo electrónico" },
+    /** Returned when PDF extraction completes (pdf/extract-and-update route) */
+    pdfExtractionComplete:           { en: "Successfully extracted and updated {{count}} field(s) from PDF",                                               es: "{{count}} campo(s) extraídos y actualizados del PDF exitosamente" },
 };
 
 // ---------------------------------------------------------------------------
@@ -577,6 +844,10 @@ type UiStrings = {
     filters: typeof filters;
     /** Comment thread component strings */
     comments: typeof comments;
+    /** Server-side API error messages (used by sanitizeDbError + UserFacingError key variant) */
+    errors: typeof errors;
+    /** Server-side API success response messages (used by serverT in route handlers) */
+    success: typeof success;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -630,6 +901,8 @@ export const uiStrings: UiStrings = {
     files,
     filters,
     comments,
+    errors,
+    success,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save

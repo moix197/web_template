@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRequestLocale } from "@moix197/i18n/server";
 import { resolveErrorStatus } from "../api/handlers/resolveErrorStatus";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
 import { bodyParse } from "./builtin/bodyParse";
@@ -110,7 +111,7 @@ export function composeMiddleware({
             const response = NextResponse.json(
                 {
                     err: true,
-                    message: sanitizeDbError(error),
+                    message: sanitizeDbError(error, getRequestLocale()).message,
                 },
                 { status: resolveErrorStatus(error) }
             );

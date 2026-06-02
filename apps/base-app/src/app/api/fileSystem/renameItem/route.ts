@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { rename } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
 
@@ -15,8 +16,7 @@ async function renameItem(): Promise<any> {
 	await rename({ newName, id });
 
 	return {
-		err: false,
-		message: `Renamed successfully`,
+		message: serverT("success.itemRenamed"),
 	};
 }
 

@@ -7,6 +7,7 @@
 // is out of scope for Phase 7. See plans/API_MIDDLEWARE_FRAMEWORK.md
 // Phase 7 entry for the full rationale.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getDataFromDb } from "@moix197/db/server";
@@ -34,7 +35,7 @@ export function isValidSystemCategory(
 // MUST return the same rows `/api/global/data?category=plans` returns.
 export async function fetchSystemCategory(category: string): Promise<any[]> {
     if (!isValidSystemCategory(category)) {
-        throw new UserFacingError("Invalid category provided");
+        throw new UserFacingError({ key: "errors.invalidCategory", statusCode: 400 });
     }
     const dataFromDb = await getDataFromDb({
         category,
@@ -53,7 +54,7 @@ async function getSystemData(req: Request): Promise<any> {
 
     return {
         result: {
-            message: `${category} data retrieved successfully`,
+            message: serverT("success.categoryDataRetrieved", { category }),
             value,
         },
     };

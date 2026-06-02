@@ -40,16 +40,18 @@ const plans = {
   },
   itemsTable: {
     values: [
-      { key: "name", value: "name", className: "col-span-2" },
-      { key: "price", value: "price", className: "justify-center" },
+      { key: "name", label: { en: "Name", es: "Nombre" }, value: "name", className: "col-span-2" },
+      { key: "price", label: { en: "Price", es: "Precio" }, value: "price", className: "justify-center" },
       {
         key: "Live",
+        label: { en: "Live", es: "Activo" },
         type: "isActive",
         value: "isActive",
         className: "justify-center !col-span-1",
       },
       {
         key: "Actions",
+        label: { en: "Actions", es: "Acciones" },
         value: "actions",
         type: "quickMenu",
         className: "sm:justify-center",

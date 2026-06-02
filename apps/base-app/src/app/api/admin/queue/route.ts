@@ -46,10 +46,11 @@ async function listQueueState(req: Request): Promise<{
     const { searchParams } = new URL(req.url);
     const queueNameParam = searchParams.get("queueName");
     if (queueNameParam !== null && !isValidQueueName(queueNameParam)) {
-        throw new UserFacingError(
-            `Invalid queueName. Must be one of: ${VALID_QUEUE_NAMES.join(", ")}`,
-            400,
-        );
+        throw new UserFacingError({
+            key: "errors.invalidQueueName",
+            args: { validNames: VALID_QUEUE_NAMES.join(", ") },
+            statusCode: 400,
+        });
     }
 
     // Graceful degradation when Redis is unavailable — the dashboard
