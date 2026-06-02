@@ -216,6 +216,9 @@ describe("buildUrlParamsFromStorage — kind: record", () => {
     });
 
     it("skips the entire record entry when stored JSON is malformed", () => {
+        // Assertion: malformed JSON is swallowed by the bare `catch {}` in
+        // buildUrlParamsFromStorage (no console.error/warn) — the entry is
+        // silently skipped. No behavior change in Phase 1; comment only.
         const accessor = makeAccessor({ test_filters: "{broken json" });
         const result = buildUrlParamsFromStorage(makeRecordSpec(), accessor);
         expect(result.toString()).toBe("");
