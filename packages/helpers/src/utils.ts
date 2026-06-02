@@ -282,8 +282,8 @@ function getLocalStorage<T = any>(key: string, defaultValue?: T): T | null {
         if (item === null) return defaultValue ?? null;
 
         return JSON.parse(item) as T;
-    } catch (error) {
-        console.error(`Failed to get localStorage key "${key}":`, error);
+    } catch {
+        // parse failure — return default silently (raw/legacy value)
         return defaultValue ?? null;
     }
 }

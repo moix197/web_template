@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { FaUpload } from "@react-icons/all-files/fa/FaUpload";
 import { useNotificationActions } from "@moix197/notifications";
+import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
 interface FileUploadButtonProps {
     imageCategory: string; // e.g., "projects", "tasks" (parent category)
@@ -31,6 +32,7 @@ export function FileUploadButton({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
     const { showNotification } = useNotificationActions();
+    const { locale } = useLocale();
 
     const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
@@ -42,7 +44,9 @@ export function FileUploadButton({
                 selectedFiles = selectedFiles.slice(0, maxFiles);
                 showNotification({
                     err: false,
-                    message: `Only ${maxFiles} file(s) will be uploaded`,
+                    message: interpolate(uiStrings.files.uploadOnlyNFiles[locale], {
+                        count: maxFiles,
+                    }),
                 });
             }
 
@@ -55,7 +59,9 @@ export function FileUploadButton({
                 if (invalidFiles.length > 0) {
                     showNotification({
                         err: true,
-                        message: `Invalid file type(s): ${invalidFiles.map((f) => f.name).join(", ")}`,
+                        message: interpolate(uiStrings.files.uploadInvalidTypes[locale], {
+                            types: invalidFiles.map((f) => f.name).join(", "),
+                        }),
                     });
                     e.target.value = "";
                     return;
@@ -99,7 +105,10 @@ export function FileUploadButton({
                     errorCount++;
                     showNotification({
                         err: true,
-                        message: `Failed to upload ${file.name}: ${result.message}`,
+                        message: interpolate(uiStrings.files.uploadFailedNamed[locale], {
+                            name: file.name,
+                            reason: result.message,
+                        }),
                     });
                 } else {
                     successCount++;
@@ -112,7 +121,10 @@ export function FileUploadButton({
                 errorCount++;
                 showNotification({
                     err: true,
-                    message: `Failed to upload ${file.name}: Network error`,
+                    message: interpolate(uiStrings.files.uploadFailedNamed[locale], {
+                        name: file.name,
+                        reason: uiStrings.files.uploadNetworkError[locale],
+                    }),
                 });
             }
         }
@@ -125,8 +137,10 @@ export function FileUploadButton({
                 err: false,
                 message:
                     successCount === 1
-                        ? "File uploaded successfully"
-                        : `${successCount} files uploaded successfully`,
+                        ? uiStrings.files.uploadSuccessSingle[locale]
+                        : interpolate(uiStrings.files.uploadSuccessMultiple[locale], {
+                              count: successCount,
+                          }),
             });
 
             // Trigger callback with uploaded file data if provided
@@ -140,8 +154,10 @@ export function FileUploadButton({
                 err: true,
                 message:
                     errorCount === 1
-                        ? "Failed to upload file"
-                        : `Failed to upload ${errorCount} files`,
+                        ? uiStrings.files.uploadFailedSingle[locale]
+                        : interpolate(uiStrings.files.uploadFailedMultiple[locale], {
+                              count: errorCount,
+                          }),
             });
         }
     };

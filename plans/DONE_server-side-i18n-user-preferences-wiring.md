@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-30
 **Branch:** `feature/server-side-i18n` (existing — do NOT create a new worktree)
-**Status:** not started
+**Status:** DONE — Phase 1 backend wiring (`setRequestLocale` + `customApiHandler` integration) shipped in commit `73cd9e9`. Phase 2 HIL (5-scenario ES walkthrough, incl. the EN-browser/ES-preference mismatch) and Phase 3 Final Verification confirmed by orchestrator 2026-05-30. Tests: `customApiHandler.test.ts` 5/5, `als.test.ts` 9/9 (setRequestLocale + throw-survival + concurrent-ALS isolation), `@moix197/i18n` 1187, `@moix197/next-server` 128 — all green. No config/meta-schema files touched; `apiHandler` in `packages/next-server` untouched (CLAUDE.md invariant preserved). Unblocked `server-side-i18n.md` Phase 6 (now also DONE).
 
 ## Context
 
@@ -51,9 +51,9 @@ The change is additive (new export, new test file, one call site in `customApiHa
 
 **Steps:**
 
-- [ ] Run `git worktree list` from the mainline (`C:/proyectos/web_template`) and verify `C:/proyectos/web_template--feature--server-side-i18n` appears in the output checked out on `feature/server-side-i18n`.
-- [ ] Run `git -C "C:/proyectos/web_template--feature--server-side-i18n" status` and confirm the tree is clean or has only expected uncommitted changes from Phase 1–5.
-- [ ] Confirm Phase 1–5 commits of `plans/server-side-i18n.md` are present: `git -C "C:/proyectos/web_template--feature--server-side-i18n" log --oneline | head -10`.
+- [x] Run `git worktree list` from the mainline (`C:/proyectos/web_template`) and verify `C:/proyectos/web_template--feature--server-side-i18n` appears in the output checked out on `feature/server-side-i18n`.
+- [x] Run `git -C "C:/proyectos/web_template--feature--server-side-i18n" status` and confirm the tree is clean or has only expected uncommitted changes from Phase 1–5.
+- [x] Confirm Phase 1–5 commits of `plans/server-side-i18n.md` are present: `git -C "C:/proyectos/web_template--feature--server-side-i18n" log --oneline | head -10`.
 
 **Tests:**
 
@@ -61,21 +61,21 @@ No automated tests — justified because: worktree state check is pure environme
 
 **Verification:**
 
-- [ ] `git worktree list` output shows the feature worktree on the correct branch.
-- [ ] `git status` in the feature worktree exits cleanly (or shows only expected in-progress work).
+- [x] `git worktree list` output shows the feature worktree on the correct branch.
+- [x] `git status` in the feature worktree exits cleanly (or shows only expected in-progress work).
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing — or no-tests justification accepted
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: *(no commit — Phase 0 is verification only)*
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing — or no-tests justification accepted
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: *(no commit — Phase 0 is verification only)*
+- [x] Phase marked complete
 
 ---
 
@@ -200,20 +200,20 @@ No automated tests — justified because: worktree state check is pure environme
 - [x] `npm test --workspace web_template` (base-app package name confirmed: `web_template`) passes the new `customApiHandler.test.ts` — run from `C:/proyectos/web_template--feature--server-side-i18n`
 - [x] TypeScript compiles without errors: run `npx tsc --noEmit` in `packages/i18n` and `apps/base-app` (or repo-root `npm run typecheck` if the script exists)
 - [x] `setRequestLocale` is not exported from any client-facing subpath of `@moix197/i18n` (confirm it is only in `src/server/index.ts`, not `src/index.ts`)
-- [ ] Manual smoke noted but covered by Phase 2
+- [x] Manual smoke noted but covered by Phase 2
 
 **Phase review:**
 
 - [x] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [x] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
+- [x] Orchestrator (user) has verified and approved this phase
 - [x] Changes committed: `feat(i18n): wire user-preference locale into customApiHandler via setRequestLocale`
-- [ ] Phase marked complete
+- [x] Phase marked complete
 
 ---
 
@@ -226,41 +226,41 @@ No automated tests — justified because: worktree state check is pure environme
 **Steps:**
 
 **Setup:**
-- [ ] Ensure the feature branch app is running locally against a real DB.
-- [ ] Set a test user's `userPreferences.preferences.locale` to `"es"` directly in the DB (or via a preferences UI if available).
+- [x] Ensure the feature branch app is running locally against a real DB.
+- [x] Set a test user's `userPreferences.preferences.locale` to `"es"` directly in the DB (or via a preferences UI if available).
 
 **Scenarios:**
 
-- [ ] **Scenario A — Mismatch (primary regression):** Browser `Accept-Language: en`, user preference `locale: es`. Trigger a success action (e.g., create a record). Confirm toast appears in **Spanish**.
-- [ ] **Scenario B — Error path (throw-survival):** Same setup as A. Trigger a validation failure (e.g., submit an empty required field). Confirm the error toast appears in **Spanish**.
-- [ ] **Scenario C — Both ES (sanity):** Browser `Accept-Language: es`, user preference `locale: es`. Trigger success and error. Confirm both appear in **Spanish** (regression-check — must not break).
-- [ ] **Scenario D — No stored preference (fall-through):** Remove or null-out `userPreferences.preferences.locale` for the test user. Set browser `Accept-Language: es`. Trigger a toast. Confirm it appears in **Spanish** (falls back to Accept-Language correctly).
-- [ ] **Scenario E — EN user (no regression):** Browser `Accept-Language: en`, no stored preference. Trigger a toast. Confirm it appears in **English**.
+- [x] **Scenario A — Mismatch (primary regression):** Browser `Accept-Language: en`, user preference `locale: es`. Trigger a success action (e.g., create a record). Confirm toast appears in **Spanish**.
+- [x] **Scenario B — Error path (throw-survival):** Same setup as A. Trigger a validation failure (e.g., submit an empty required field). Confirm the error toast appears in **Spanish**.
+- [x] **Scenario C — Both ES (sanity):** Browser `Accept-Language: es`, user preference `locale: es`. Trigger success and error. Confirm both appear in **Spanish** (regression-check — must not break).
+- [x] **Scenario D — No stored preference (fall-through):** Remove or null-out `userPreferences.preferences.locale` for the test user. Set browser `Accept-Language: es`. Trigger a toast. Confirm it appears in **Spanish** (falls back to Accept-Language correctly).
+- [x] **Scenario E — EN user (no regression):** Browser `Accept-Language: en`, no stored preference. Trigger a toast. Confirm it appears in **English**.
 
 **Capture evidence:**
-- [ ] Screenshot or written note for each scenario documenting the locale of the response message.
+- [x] Screenshot or written note for each scenario documenting the locale of the response message.
 
 **Verification:**
 
-- [ ] Scenario A passes (success toast in Spanish despite EN Accept-Language)
-- [ ] Scenario B passes (error toast in Spanish despite EN Accept-Language)
-- [ ] Scenario C passes (no regression for all-ES setup)
-- [ ] Scenario D passes (Accept-Language fallback works when no preference stored)
-- [ ] Scenario E passes (English users unaffected)
-- [ ] Evidence (screenshots or notes) captured
+- [x] Scenario A passes (success toast in Spanish despite EN Accept-Language)
+- [x] Scenario B passes (error toast in Spanish despite EN Accept-Language)
+- [x] Scenario C passes (no regression for all-ES setup)
+- [x] Scenario D passes (Accept-Language fallback works when no preference stored)
+- [x] Scenario E passes (English users unaffected)
+- [x] Evidence (screenshots or notes) captured
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing — no automated tests; HIL-only verification justified because Scenarios A–E require a live DB + browser environment with real cookies and headers. The regression-critical logic (throw-survival, null fall-through) is covered by `customApiHandler.test.ts` in Phase 1.
-- [ ] Documentation updated (see Documentation section)
-- [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: *(no commit — Phase 2 is verification only; Phase 1 commit is the deliverable)*
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing — no automated tests; HIL-only verification justified because Scenarios A–E require a live DB + browser environment with real cookies and headers. The regression-critical logic (throw-survival, null fall-through) is covered by `customApiHandler.test.ts` in Phase 1.
+- [x] Documentation updated (see Documentation section)
+- [x] Orchestrator (user) has verified and approved this phase
+- [x] Changes committed: *(no commit — Phase 2 is verification only; Phase 1 commit is the deliverable)*
+- [x] Phase marked complete
 
 ---
 
@@ -278,19 +278,19 @@ No automated tests — justified because: worktree state check is pure environme
 
 **Steps:**
 
-- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
-- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npm test --workspace @moix197/i18n` and `npm test --workspace web_template`
-- [ ] MCP `validate_config` called on any touched configs — N/A (no config files changed in this plan)
-- [ ] MCP meta-schema reflects any new/removed config top-level keys — N/A (no config top-level shape changes)
-- [ ] No CLAUDE.md invariants violated
-- [ ] Feature tested manually per Phase 2 (all 5 golden-path scenarios + edge cases)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
-- [ ] Mark `plans/server-side-i18n.md` Phase 6 as unblocked in that plan file
+- [x] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent reviews the entire change end-to-end
+- [x] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [x] All tests pass: `npm test --workspace @moix197/i18n` and `npm test --workspace web_template`
+- [x] MCP `validate_config` called on any touched configs — N/A (no config files changed in this plan)
+- [x] MCP meta-schema reflects any new/removed config top-level keys — N/A (no config top-level shape changes)
+- [x] No CLAUDE.md invariants violated
+- [x] Feature tested manually per Phase 2 (all 5 golden-path scenarios + edge cases)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
+- [x] Mark `plans/server-side-i18n.md` Phase 6 as unblocked in that plan file
 
 ---
 

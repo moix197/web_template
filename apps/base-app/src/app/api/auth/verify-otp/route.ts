@@ -26,7 +26,7 @@ import { customApiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, findOrCreateDocument } from "@moix197/db/server";
-import { verifyOtpCode, type VerifyOtpDeps } from "@/lib/verifyOtp";
+import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 
@@ -56,7 +56,7 @@ async function handleVerifyOtp(req: Request) {
 
     if (!secret) {
         console.error("[verify-otp] NEXTAUTH_SECRET is not set");
-        throw new UserFacingError("Server configuration error.", 500);
+        throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
     }
 
     // Wire up dependencies for the pure verification function
@@ -102,7 +102,8 @@ async function handleVerifyOtp(req: Request) {
     const result = await verifyOtpCode(email, otpCode, deps);
 
     if (!result.ok) {
-        throw new UserFacingError(result.message, result.status);
+        const failure = result as Extract<VerifyOtpResult, { ok: false }>;
+        throw new UserFacingError({ key: failure.key, args: failure.args, statusCode: failure.statusCode });
     }
 
     // Build response with session cookie.

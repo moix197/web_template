@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
 import { basicModels } from "@/data/models/models";
@@ -30,7 +31,7 @@ async function extractAndUpdateRoute(): Promise<any> {
 
         // Validate required fields
         if (!itemId || !category) {
-            throw new UserFacingError("Missing required fields: itemId and category");
+            throw new UserFacingError({ key: "errors.pdfMissingRequiredFields", statusCode: 400 });
         }
 
         // STEP 2: Get item directly using provided category
@@ -41,11 +42,7 @@ async function extractAndUpdateRoute(): Promise<any> {
         });
 
         if (!parentItem) {
-            return {
-                err: true,
-                message: "Item not found",
-                statusCode: 404,
-            };
+            throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
         }
 
         // STEP 3: Get config for this category
@@ -54,10 +51,7 @@ async function extractAndUpdateRoute(): Promise<any> {
         const categoryConfig = allConfigs[category];
 
         if (!categoryConfig) {
-            return {
-                err: true,
-                message: `Config not found for category: ${category}`,
-            };
+            throw new UserFacingError({ key: "errors.pdfConfigNotFound", args: { category }, statusCode: 400 });
         }
 
         // STEP 4: Check user has permission to update this item
@@ -75,62 +69,39 @@ async function extractAndUpdateRoute(): Promise<any> {
         });
 
         if (!hasAccess) {
-            return {
-                err: true,
-                message: "You don't have permission to update this item",
-                statusCode: 403,
-            };
+            throw new UserFacingError({ key: "errors.pdfUpdatePermissionDenied", statusCode: 403 });
         }
 
         // STEP 5: Validate extraction is enabled
 
         if (!categoryConfig?.pdfExtraction?.patterns) {
-            return {
-                err: true,
-                message: "PDF extraction is not configured for this category",
-            };
+            throw new UserFacingError({ key: "errors.pdfExtractionNotConfigured", statusCode: 400 });
         }
 
         // STEP 5: Get PDF field name from config (NEVER trust frontend)
         const pdfFieldName = categoryConfig?.pdfExtraction?.fieldName;
 
         if (!pdfFieldName) {
-            return {
-                err: true,
-                message:
-                    "PDF extraction field not configured for this category",
-                statusCode: 400,
-            };
+            throw new UserFacingError({ key: "errors.pdfFieldNotConfigured", statusCode: 400 });
         }
 
         // Get file reference directly using configured field name
         const fileReference = getNestedValue(parentItem[0], pdfFieldName);
 
         if (!fileReference?.url) {
-            return {
-                err: true,
-                message: `No PDF file found at field: ${pdfFieldName}`,
-                statusCode: 404,
-            };
+            throw new UserFacingError({ key: "errors.pdfFileNotFound", args: { fieldName: pdfFieldName }, statusCode: 404 });
         }
 
         // Validate it's a PDF (use fileReference directly, no DB call needed)
         if (fileReference.mimeType !== "application/pdf") {
-            return {
-                err: true,
-                message:
-                    "File is not a PDF document. Only PDF files can be extracted.",
-            };
+            throw new UserFacingError({ key: "errors.pdfInvalidMimeType", statusCode: 400 });
         }
 
         // STEP 6: Download PDF file from URL
         const fileResponse = await fetch(fileReference.url);
 
         if (!fileResponse.ok) {
-            return {
-                err: true,
-                message: "Failed to download file from storage",
-            };
+            throw new UserFacingError({ key: "errors.pdfDownloadFailed", statusCode: 502 });
         }
 
         const fileBuffer = Buffer.from(await fileResponse.arrayBuffer());
@@ -333,14 +304,19 @@ async function extractAndUpdateRoute(): Promise<any> {
         ).length;
 
         return {
-            err: false,
-            message: `Successfully extracted and updated ${totalExtracted} field(s) from PDF`,
+            message: serverT("success.pdfExtractionComplete", { count: totalExtracted }),
             data: {
                 extractedFields: Object.keys(extractionResult.mainItem),
                 warnings: extractionResult.errors,
             },
         };
     } catch (error) {
+        // Rethrow UserFacingError so apiHandler's catch translates it correctly.
+        // Inner validation sites now throw UserFacingError; without this rethrow
+        // they would land here and return error.message (empty for key-variant
+        // UserFacingError). Pipeline errors (extractTextFromPdf, runConfigActions,
+        // broadcasts) are still caught and returned as before.
+        if (error instanceof UserFacingError) throw error;
         console.error("PDF extraction and update error:", error);
         return {
             err: true,

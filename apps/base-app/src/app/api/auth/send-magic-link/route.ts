@@ -5,6 +5,7 @@
 // routeConfig.auth on the assumption that "every other route has it."
 // See plans/API_MIDDLEWARE_FRAMEWORK.md Phase 8.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { sendVerificationEmail } from "@moix197/mailer";
 import { basicModels } from "@/data/models/models";
@@ -16,13 +17,13 @@ async function sendMagicLink(req: Request) {
     const { email, callbackUrl } = body;
 
     if (!email || typeof email !== "string") {
-        throw new UserFacingError("Email is required");
+        throw new UserFacingError({ key: "errors.emailRequired" });
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-        throw new UserFacingError("Invalid email format");
+        throw new UserFacingError({ key: "errors.invalidEmailFormat" });
     }
 
     // Generate a random token
@@ -70,7 +71,7 @@ async function sendMagicLink(req: Request) {
     });
 
     return {
-        message: "Magic link sent to your email",
+        message: serverT("success.magicLinkSent"),
         value: { email },
     };
 }

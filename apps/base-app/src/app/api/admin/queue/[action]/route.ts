@@ -64,10 +64,11 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
     const segments = pathname.split("/").filter(Boolean);
     const actionParam = segments[segments.length - 1] ?? "";
     if (!isValidAction(actionParam)) {
-        throw new UserFacingError(
-            `Invalid action. Must be one of: ${VALID_ACTIONS.join(", ")}`,
-            400,
-        );
+        throw new UserFacingError({
+            key: "errors.invalidQueueAction",
+            args: { validActions: VALID_ACTIONS.join(", ") },
+            statusCode: 400,
+        });
     }
     const action: QueueAction = actionParam;
 
@@ -76,16 +77,17 @@ async function runQueueAction(req: Request): Promise<ActionResponse> {
     // UX guard — every mutation requires explicit confirmation from the
     // client dialog. Not a security boundary (that is the auth gate above).
     if (body?.confirm !== true) {
-        throw new UserFacingError("Confirmation required", 400);
+        throw new UserFacingError({ key: "errors.confirmationRequired", statusCode: 400 });
     }
 
     const queueName =
         typeof body.queueName === "string" ? body.queueName : "";
     if (!isValidQueueName(queueName)) {
-        throw new UserFacingError(
-            `Invalid queueName. Must be one of: ${VALID_QUEUE_NAMES.join(", ")}`,
-            400,
-        );
+        throw new UserFacingError({
+            key: "errors.invalidQueueName",
+            args: { validNames: VALID_QUEUE_NAMES.join(", ") },
+            statusCode: 400,
+        });
     }
 
     const jobId = typeof body.jobId === "string" ? body.jobId : undefined;
@@ -105,10 +107,11 @@ async function dispatchAction(
         return;
     }
     if (!jobId) {
-        throw new UserFacingError(
-            `jobId is required for action "${action}"`,
-            400,
-        );
+        throw new UserFacingError({
+            key: "errors.jobIdRequired",
+            args: { action },
+            statusCode: 400,
+        });
     }
     if (action === "retry") {
         await QueueManager.retryJob(queueName, jobId);

@@ -3,6 +3,7 @@ import {
     apiHandler,
     composeMiddleware,
     tryGetRequestContext,
+    refreshLocaleFromUserPreferences,
 } from "@moix197/next-server";
 import type {
     AuthConfig,
@@ -23,6 +24,7 @@ import { basicModels } from "@/data/models/models";
 import { setupAuth } from "@/config/setupAuth";
 import { setupFileExplorer } from "@/config/setupFileExplorer";
 import { setupMailer } from "@/config/setupMailer";
+import { setRequestLocale } from "@moix197/i18n/server";
 
 /**
  * Route handlers may declare either signature:
@@ -72,10 +74,37 @@ function ensureConfigSetup() {
 }
 
 /**
+ * Attempts to refresh the ALS locale from the user's stored preference.
+ * Best-effort: if either ID is missing, the helper throws, or returns null,
+ * the function falls through silently — the Accept-Language locale remains
+ * active. `setRequestLocale` is only called when a non-null locale is
+ * returned, mutating the outer ALS store in place so both the handler body
+ * and any catch block in `apiHandler` read the user's preferred locale.
+ */
+async function maybeRefreshLocale(ctx: RequestContext | undefined): Promise<void> {
+    if (!ctx?.userTenantId || !ctx?.tenantId) return;
+    try {
+        const userLocale = await refreshLocaleFromUserPreferences(
+            ctx.userTenantId,
+            ctx.tenantId,
+            getDataFromDb,
+            basicModels,
+        );
+        if (userLocale) {
+            setRequestLocale(userLocale);
+        }
+    } catch {
+        // Best-effort: fall through to Accept-Language locale on any error
+    }
+}
+
+/**
  * Wraps each user handler so that two-parameter signatures receive the
  * `RequestContext` from ALS. One-parameter handlers are passed through
- * unchanged. The wrapped shape stays `(req) => any`, which is what
- * `apiHandler` expects — keeping `apiHandler` untouched.
+ * unchanged. Before invoking the user handler, refreshes the ALS locale
+ * from the user's stored preference (best-effort; no regression on failure).
+ * The wrapped shape stays `(req) => any`, which is what `apiHandler`
+ * expects — keeping `apiHandler` untouched.
  */
 function withCtxArity(handlers: Handlers): {
     GET?: (req: Request) => Promise<any>;
@@ -87,10 +116,11 @@ function withCtxArity(handlers: Handlers): {
     for (const method of HTTP_METHODS) {
         const fn = handlers[method];
         if (!fn) continue;
-        wrapped[method] =
-            fn.length >= 2
-                ? async (req: Request) => fn(req, tryGetRequestContext())
-                : async (req: Request) => fn(req);
+        wrapped[method] = async (req: Request) => {
+            const ctx = tryGetRequestContext();
+            await maybeRefreshLocale(ctx);
+            return fn.length >= 2 ? fn(req, ctx) : fn(req);
+        };
     }
     return wrapped;
 }

@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { createFolder } from "@moix197/file_explorer";
 import { getRequestContext } from "@moix197/next-server";
 
@@ -27,8 +28,7 @@ async function createFolderRoute(): Promise<any> {
 	});
 
 	return {
-		err: false,
-		message: `Folder created successfully`,
+		message: serverT("success.folderCreated"),
 	};
 }
 

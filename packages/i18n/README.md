@@ -95,33 +95,38 @@ interpolate("Missing {{token}} here", {});
 // → "Missing {{token}} here"
 ```
 
-#### `getLocaleFromStorage(userId)`
+> **Removed:** the `getLocaleFromStorage`, `saveLocaleToStorage`, and `detectLocale`
+> localStorage helpers (and the underlying `storage.ts` module) were removed. The
+> dashboard locale is now driven entirely by the DB-backed user preference via
+> `DashboardLocaleBridge` and `resolveLocaleFromPreference`. `LocaleProvider` no
+> longer accepts a `userId` prop — mount it as `<LocaleProvider>` with no props.
+
+#### `resolveLocaleFromPreference(raw)`
 
 ```ts
-function getLocaleFromStorage(userId: string): string | null;
+function resolveLocaleFromPreference(raw: string | null | undefined): Locale;
 ```
 
-Retrieves the stored locale preference for a user from localStorage. Returns `null` if none is stored.
+Resolves a raw locale string from user preferences (e.g. `preferences.locale`) into a valid `Locale`. Used by `DashboardLocaleBridge` to normalise the DB-stored preference before calling `setLocale`.
 
-#### `saveLocaleToStorage(userId, locale)`
+| Input | Output |
+|---|---|
+| `""` | `"en"` (empty = no preference; use default) |
+| `null` | `"en"` |
+| `undefined` | `"en"` |
+| `"en"` | `"en"` |
+| `"es"` | `"es"` |
+| Unknown/garbage string | `"en"` (safe fallback) |
+
+**Examples:**
 
 ```ts
-function saveLocaleToStorage(userId: string, locale: string): boolean;
+resolveLocaleFromPreference("");          // "en"
+resolveLocaleFromPreference(null);        // "en"
+resolveLocaleFromPreference(undefined);   // "en"
+resolveLocaleFromPreference("es");        // "es"
+resolveLocaleFromPreference("fr");        // "en" (unsupported → default)
 ```
-
-Persists the user's locale preference to localStorage. Returns `true` if successful.
-
-#### `detectLocale(userId)`
-
-```ts
-function detectLocale(userId: string): string;
-```
-
-Detects the best locale using a three-step fallback chain:
-
-1. localStorage (user's previously saved preference)
-2. `navigator.language` (browser preference, stripped to base language code)
-3. `"en"` (ultimate default)
 
 #### `resolveConfigLocales(configs, locale)`
 
@@ -170,6 +175,26 @@ const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
 ```
 
 List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
+
+### Components
+
+#### `PreAuthLocaleProvider`
+
+```tsx
+function PreAuthLocaleProvider(props: { initialLocale: Locale; children: React.ReactNode }): JSX.Element;
+```
+
+Client provider for pre-auth pages (`/login`, `/auth/verify`) that have no `LocaleProvider` above them. Seeds `LocaleContext` with a server-resolved `initialLocale` so `useLocale()` consumers render in the visitor's browser language on first paint instead of falling through to the `"en"` default.
+
+It is intentionally thin — it only wraps `LocaleContext.Provider` with local `useState`. The authed dashboard continues to use the richer `LocaleProvider` (DB-backed preference via `DashboardLocaleBridge`); do not use `PreAuthLocaleProvider` there.
+
+Mount it in a per-route Server Component layout, fed by `resolveInitialLocale` (see the server-side API section below for the full layout example):
+
+```tsx
+<PreAuthLocaleProvider initialLocale={initialLocale}>{children}</PreAuthLocaleProvider>
+```
+
+> **Known limitation:** the `<html lang>` attribute remains static `"en"`. The root `layout.tsx` is ISR-cached (`revalidate = 14400`) and cannot call `headers()`, so it cannot sync `lang` to the resolved locale. This is a deferred follow-up; the visible page text is correctly localized regardless.
 
 ### Dictionaries
 
@@ -229,19 +254,140 @@ uiStrings.common.save[locale]
 | `nav` | ~28 | Sidebar, topbar, and dashboard page chrome. Phase 9.5 added workspace/invite modal text, member filter labels, timeline aria, theme/language tooltips, etc. |
 | `notifications` | ~14 | Notification dropdown chrome + Phase 9.5 type-badge labels (`typeInfo`/`Success`/`Warning`/`Error`) + `deleteNotificationLabel` (interpolates `{{title}}`) |
 | `status` | 4 | UI status filter label strings (not enum values) |
-| `auth` | ~39 | Login / logout / magic-link strings. Phase 9.5 added the verify/pwa-bridge/OtpInput flow vocabulary (~25 keys, incl. `digitNOfM` with `{{n}}` and `{{m}}` tokens). |
+| `auth` | ~45 | Login / logout / magic-link strings. Phase 9.5 added the verify/pwa-bridge/OtpInput flow vocabulary (~25 keys, incl. `digitNOfM` with `{{n}}` and `{{m}}` tokens). Phase 4 added six pwa-bridge-done page + Suspense fallback keys: `pwaBridgeDoneErrorHeading`, `pwaBridgeDoneErrorSubtext`, `pwaBridgeDoneGmailHeading`, `pwaBridgeDoneSubtext`, `pwaBridgeDoneHeading`, `suspenseFallback`. |
 | `preferences` | 7 | User preferences panel strings |
 | `pwa` | 6 | PWA install banner strings |
 | `import` | 14 | Data import page strings (includes interpolation-token keys) |
 | `workspace` | 6 | Workspace-level alert and error strings |
 | `quickMenu` | ~7 | Inline row-action menu labels (Phase 9.5 added edit/view/action/openFull) |
-| `files` | ~16 | File management component strings (Phase 9.5 added loading/error/delete/upload/remove keys, incl. `deleteFileConfirm` and `fileUploadedSuccessfully` interpolations) |
+| `files` | ~25 | File management component strings (loading/error/delete/upload/remove keys, incl. `deleteFileConfirm` and `fileUploadedSuccessfully` interpolations, plus the `FileUploadButton` toast keys: `uploadOnlyNFiles`, `uploadInvalidTypes`, `uploadFailedNamed`, `uploadNetworkError`, `uploadSuccessSingle`/`uploadSuccessMultiple`, `uploadFailedSingle`/`uploadFailedMultiple`) |
 | `filters` *(new in Phase 9.5)* | ~17 | Filter panel chrome — `filters`, `filterResults`, `filterPresets`, save/edit/delete preset toasts, sort (`{{field}}` + `{{order}}` interpolation), active-count (`{{count}}`) |
 | `comments` *(new in Phase 9.5)* | ~12 | Comment thread component strings — write/post/save/delete/edit, `justNow`, `commentCannotBeEmpty`, etc. |
+| `errors` *(Phase 1: 7 keys; Phase 2: +7 = 14; Phase 3: +28 = 42; Phase 5: +25 = 67 total)* | 67 | Server-side API error messages. Phase 1: `itemIdRequired`, `duplicateEntry`, `validationError`, `invalidId`, `connectionError`, `unexpectedError`, `methodNotAllowed`. Phase 2 (auth-family): `serverConfigError`, `emailRequired`, `invalidEmailFormat`, `loginSessionIdRequired`, `providerRequired`, `invalidProvider`, `invitationExpired`. Phase 3 (CRUD/admin/verifyOtp): `notAssignedToItem`, `itemNotFound`, `bulkUpdateIdsRequired`, `invalidCategory`, `userNotActiveInWorkspace`, `tenantIdRequired`, `missingRequiredParams`, `memberNotFound`, `userTenantNotFound`, `invalidUserTenantData`, `tenantSlugRequired`, `tenantNotFound`, `alreadyWorkspaceMember`, `invitationSendFailed`, `invalidQueueName` (interpolates `{{validNames}}`), `invalidQueueAction` (interpolates `{{validActions}}`), `confirmationRequired`, `jobIdRequired` (interpolates `{{action}}`), `pdfMissingRequiredFields`, `fileStorageDeleteFailed`, `eventsArrayRequired`, `tooManyEvents` (interpolates `{{max}}`, `{{received}}`), `otpCodeRequired`, `otpNoToken`, `otpTokenExpired`, `otpTooManyAttempts`, `otpIncorrectCode` (interpolates `{{remaining}}`), `userCreationFailed`. Phase 5 (Category B/C normalization): `fileIdRequired`, `fileNotFound`, `fileTenantMismatch`, `fileDeleteNotOwner`, `folderNotEmpty` (fileSystem/delete); `pdfConfigNotFound` (interpolates `{{category}}`), `pdfUpdatePermissionDenied`, `pdfExtractionNotConfigured`, `pdfFieldNotConfigured`, `pdfFileNotFound` (interpolates `{{fieldName}}`), `pdfInvalidMimeType`, `pdfDownloadFailed` (pdf/extract-and-update); `subscriptionNotFound`, `subscriptionCannotCancelStatus` (interpolates `{{status}}`), `subscriptionCancelWindowExpired` (interpolates `{{hours}}`) (subscriptions/cancel-scheduled); `importConfigNotFound` (interpolates `{{key}}`), `importRecordsRequired` (import); `pwaBridgeSessionExpired` (pwa-bridge/poll); `bulkRequestsMustBeArray`, `bulkRequestsRequired`, `bulkRequestsTooMany` (interpolates `{{max}}`), `activeTenantIdRequired`, `forbidden` (getBulkData); `modelNotFoundForCategory` (interpolates `{{category}}`) (bulkUpdate); `bulkCreateNotEnabled` (interpolates `{{category}}`) (bulkCreate). Used by `sanitizeDbError` and the `UserFacingError` key variant. |
+| `success` *(Phase 5: 13 keys)* | 13 | Server-side API success response messages. Used by `serverT` in route handlers to return bilingual success toasts. Keys: `itemCreated` (interpolates `{{category}}`), `itemUpdated` (interpolates `{{category}}`), `itemsBulkUpdated` (interpolates `{{count}}`, `{{category}}`), `workspaceJoined` (interpolates `{{workspaceName}}`), `itemRenamed`, `folderCreated`, `fileDeleted`, `scheduledSubscriptionCanceled` (interpolates `{{planName}}`), `assignedItemsRetrieved` (interpolates `{{category}}`), `categoryDataRetrieved` (interpolates `{{category}}`), `configsFiltered`, `magicLinkSent`, `pdfExtractionComplete` (interpolates `{{count}}`). |
 
 **Note on `confirm` and `create` flat aliases:**
 
 The flat aliases `uiStrings.confirm` and `uiStrings.create` remain as plain `LocaleValue` objects (`{ en: "Confirm", es: "Confirmar" }` and `{ en: "Create", es: "Crear" }`), unchanged for all legacy consumers. Their grouped sub-keys live under the renamed namespaces `uiStrings.confirmDialog.*` and `uiStrings.creation.*` respectively. The rename avoids the TypeScript collision that arises when a top-level property name is declared both as a `LocaleValue` (flat alias) and as a namespace object in the same type.
+
+---
+
+## Server-Side API (`@moix197/i18n/server`)
+
+A separate subpath export for server-only utilities. These rely on `node:async_hooks` (`AsyncLocalStorage`) and must never be imported from client components or Edge runtime routes.
+
+```ts
+import { runWithLocale, getRequestLocale, parseAcceptLanguage, serverT } from "@moix197/i18n/server";
+```
+
+### `runWithLocale(locale, fn)`
+
+```ts
+function runWithLocale<T>(locale: string, fn: () => T): T;
+```
+
+Runs `fn` within an ALS context where `getRequestLocale()` returns `locale`. Used by `apiHandler` to seed the request locale from `Accept-Language`. Nested calls create child contexts; the outer locale is restored when the inner callback resolves.
+
+### `getRequestLocale()`
+
+```ts
+function getRequestLocale(): string;
+```
+
+Returns the locale stored in the current ALS context, or `"en"` if called outside any `runWithLocale` scope (module-level code, tests without ALS setup, etc.).
+
+### `setRequestLocale(locale)`
+
+```ts
+function setRequestLocale(locale: string): void;
+```
+
+Mutates the current ALS store's locale in place. When called inside a `runWithLocale` scope the new value is immediately visible to `getRequestLocale()` — including in the catch block of the outer `runWithLocale` wrapper used by `apiHandler`. This is the **throw-survival property**: because the store object itself is mutated (not replaced), error handlers that unwind out of a nested scope still see the updated locale.
+
+- **Idempotent**: calling it multiple times in the same request is safe — it is a straight assignment; the last call wins.
+- **No-op outside scope**: if called before any `runWithLocale` (no store exists), it does nothing and does not throw.
+- **No locale validation**: consistent with `runWithLocale`, no check against `SUPPORTED_LOCALES` is performed.
+
+```ts
+// Inside a runWithLocale context:
+runWithLocale("en", () => {
+    setRequestLocale("es");
+    getRequestLocale(); // → "es"
+});
+// Outside the scope, the default "en" fallback is restored
+```
+
+Use `setRequestLocale` when you need the locale upgrade to be visible to the surrounding `runWithLocale` scope's catch block (e.g. `apiHandler` error handling). If you only need the locale override for code inside a new callback, use a nested `runWithLocale` instead.
+
+### `parseAcceptLanguage(header)`
+
+```ts
+function parseAcceptLanguage(header: string): string;
+```
+
+Parses an `Accept-Language` header value and returns the best-match supported locale (`"en"` or `"es"`). Handles region subtags (`"es-MX"` → `"es"`), q-values, and unsupported languages (falls back to `"en"`).
+
+| Input | Output |
+|---|---|
+| `"es-MX,es;q=0.9,en;q=0.8"` | `"es"` |
+| `"fr,de"` | `"en"` |
+| `""` | `"en"` |
+| `"en-US"` | `"en"` |
+
+### `resolveInitialLocale(header)`
+
+```ts
+function resolveInitialLocale(header: string | null | undefined): Locale;
+```
+
+Resolves the initial locale for a server-rendered pre-auth page from a request's `Accept-Language` header. Thin wrapper over `parseAcceptLanguage` that normalises the nullable input returned by `headers().get("accept-language")` (`string | null`) and casts the result to the `Locale` type. All matching logic lives in `parseAcceptLanguage`.
+
+| Input | Output |
+|---|---|
+| `null` (absent header / bot) | `"en"` |
+| `undefined` | `"en"` |
+| `""` | `"en"` |
+| `"es-MX,es;q=0.9"` | `"es"` |
+| `"en-US"` | `"en"` |
+| `"fr"` (unsupported) | `"en"` |
+
+Pair it with `PreAuthLocaleProvider` in a per-route Server Component layout:
+
+```tsx
+import { headers } from "next/headers";
+import { resolveInitialLocale } from "@moix197/i18n/server";
+import { PreAuthLocaleProvider } from "@moix197/i18n";
+
+export default async function LoginLayout({ children }: { children: React.ReactNode }) {
+    const headersList = await headers();
+    const initialLocale = resolveInitialLocale(headersList.get("accept-language"));
+    return <PreAuthLocaleProvider initialLocale={initialLocale}>{children}</PreAuthLocaleProvider>;
+}
+```
+
+### `serverT(key, args?, localeOverride?)`
+
+```ts
+function serverT(key: string, args?: Record<string, unknown>, localeOverride?: string): string;
+```
+
+Server-side translation function. Looks up `uiStrings.<key>` (dot-separated path), picks the locale leaf, falls back to EN, and interpolates `{{token}}` placeholders.
+
+- **`localeOverride`** — when provided, bypasses the ALS store entirely. Used by `sanitizeDbError` to pass locale explicitly without side-effects.
+- If the key is unknown, returns the key itself as a readable fallback.
+
+```ts
+// Inside a runWithLocale context:
+runWithLocale("es", () => serverT("errors.itemIdRequired")); // → "Se requiere el ID del elemento"
+
+// With explicit locale override (outside any ALS context):
+serverT("errors.itemIdRequired", {}, "es"); // → "Se requiere el ID del elemento"
+serverT("errors.itemIdRequired", {}, "en"); // → "Item ID is required"
+```
+
+### ALS compatibility note
+
+`@moix197/i18n/server` uses `node:async_hooks` and is incompatible with the Next.js Edge runtime. All API routes that use `apiHandler` (and therefore ALS locale threading) must run in the Node.js runtime. Confirm no `export const runtime = "edge"` exists before importing this subpath.
 
 ---
 

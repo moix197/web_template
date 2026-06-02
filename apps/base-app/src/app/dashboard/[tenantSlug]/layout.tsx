@@ -41,10 +41,14 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const { session } = useContext(UserSessionDataContext);
     const { activeTenant } = useTenantData();
     const dashboardContext = useContext(DashboardDataContext);
-    const [currentUserTenant, setCurrentUserTenant] = useState<any>(null);
+    // Fetch sink for the userTenants record below; the value itself is no longer
+    // read by this component (TopBar dropped its userTenantId prop), but the fetch
+    // is still required to populate the cache that `useCategoryStatus` reads for
+    // the error guard.
+    const [, setCurrentUserTenant] = useState<any>(null);
     const [notifications, setNotifications] = useState<any>(null);
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-    const { locale, setLocale } = useLocale();
+    const { locale } = useLocale();
 
     // Store router in ref for maximum stability
     // useRouter() may return new references, but we want a stable callback
@@ -57,11 +61,10 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     // into a single local so the two call sites cannot drift apart — a key
     // mismatch would leave phase at `idle` forever. Loading / idle /
     // invalidated intentionally fall through to the existing null-pass-through
-    // render (TopBar receives undefined userTenantId briefly) because the
-    // parent dashboard layout already gates children behind its own skeleton
-    // during that window. Only the error phase needs an explicit branch —
-    // otherwise a failed fetch would leave the TopBar partial and silent
-    // forever.
+    // render because the parent dashboard layout already gates children behind
+    // its own skeleton during that window. Only the error phase needs an
+    // explicit branch — otherwise a failed fetch would leave the page partial
+    // and silent forever.
     const userTenantFilter =
         session?.user?.id && activeTenant?._id
             ? { userId: session.user.id, tenantId: activeTenant._id }
@@ -76,8 +79,6 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     );
 
     const userTenantsStatus = useCategoryStatus("userTenants", userTenantFilter);
-
-    const userTenantId = currentUserTenant?.[0]?._id;
 
     // Fetch notifications for current userTenant
     // Uses dashboard data context: auto-caching + websocket updates via RealtimeDashboardBridge
@@ -94,9 +95,9 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     // Keyboard shortcut for Command Palette (Cmd+K / Ctrl+K)
     useKeyboardShortcut("k", () => setIsPaletteOpen(true));
 
-    // Surface userTenants fetch errors instead of leaving the TopBar in a
-    // partial state (undefined userTenantId) with no feedback. Non-redirect
-    // fallback — the user stays on the same URL so a refresh can retry.
+    // Surface userTenants fetch errors instead of leaving the page in a
+    // partial state with no feedback. Non-redirect fallback — the user stays
+    // on the same URL so a refresh can retry.
     if (userTenantsStatus.phase === "error") {
         return (
             <div className="p-2 md:p-6">
@@ -129,7 +130,6 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
         <NavigationProvider prefetch={handlePrefetch}>
             <AutoSaveStatusProvider>
                 <TopBar
-                    userTenantId={userTenantId}
                     activeTenantId={activeTenant?._id}
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications || []}
@@ -145,8 +145,6 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                         }
                     }}
                     onLogout={() => authSignOut()}
-                    locale={locale}
-                    onLocaleChange={setLocale}
                 />
 
                 {/* Frozen Workspace Alert */}

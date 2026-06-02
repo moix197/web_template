@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
@@ -97,7 +98,7 @@ async function getAssignedItemsRoute(): Promise<any> {
     const filtersParam = ctx.searchParams.get("filters");
 
     if (!category || !activeTenantId) {
-        throw new UserFacingError("Missing required parameters: category, activeTenantId");
+        throw new UserFacingError({ key: "errors.missingRequiredParams", statusCode: 400 });
     }
 
     const {
@@ -137,7 +138,7 @@ async function getAssignedItemsRoute(): Promise<any> {
         });
 
         if (!targetMember) {
-            throw new UserFacingError("Member not found in this tenant", 404);
+            throw new UserFacingError({ key: "errors.memberNotFound", statusCode: 404 });
         }
 
         targetUserId = targetMember._id;
@@ -193,7 +194,7 @@ async function getAssignedItemsRoute(): Promise<any> {
 
     return {
         result: {
-            message: `Assigned ${category} retrieved successfully`,
+            message: serverT("success.assignedItemsRetrieved", { category }),
             value: dataFromDb,
             allowed: true,
         },

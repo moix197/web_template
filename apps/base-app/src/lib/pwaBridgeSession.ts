@@ -34,10 +34,7 @@ type Models = Record<string, any>;
  */
 function assertValidProvider(provider: unknown): asserts provider is AllowedProvider {
     if (!ALLOWED_PROVIDERS.includes(provider as AllowedProvider)) {
-        throw new UserFacingError(
-            `Invalid provider "${provider}". Must be one of: ${ALLOWED_PROVIDERS.join(", ")}`,
-            400,
-        );
+        throw new UserFacingError({ key: "errors.invalidProvider", statusCode: 400 });
     }
 }
 

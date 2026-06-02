@@ -1,7 +1,7 @@
 // Idempotency N/A — read endpoint. Safe to retry; no state mutation.
 // Rate limit: consider IP-based throttling if publicly exposed.
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { getRequestContext } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { fetchCategoryData } from "../getData/fetchers";
 import { fetchSystemCategory } from "../global/data/route";
 
@@ -80,18 +80,16 @@ export async function getBulkDataRoute(): Promise<any> {
 
 function validateRequestShape(body: BulkDataRequestBody): void {
     if (!body || !Array.isArray(body.requests)) {
-        throw new Error("requests must be an array");
+        throw new UserFacingError({ key: "errors.bulkRequestsMustBeArray", statusCode: 400 });
     }
     if (body.requests.length === 0) {
-        throw new Error("requests must be non-empty");
+        throw new UserFacingError({ key: "errors.bulkRequestsRequired", statusCode: 400 });
     }
     if (body.requests.length > MAX_CATEGORIES_PER_REQUEST) {
-        throw new Error(
-            `requests exceeds maximum of ${MAX_CATEGORIES_PER_REQUEST} categories`,
-        );
+        throw new UserFacingError({ key: "errors.bulkRequestsTooMany", args: { max: MAX_CATEGORIES_PER_REQUEST }, statusCode: 400 });
     }
     if (!body.activeTenantId || typeof body.activeTenantId !== "string") {
-        throw new Error("activeTenantId is required");
+        throw new UserFacingError({ key: "errors.activeTenantIdRequired", statusCode: 400 });
     }
 }
 
@@ -100,7 +98,7 @@ function enforceTenantMatch(body: BulkDataRequestBody, userTenant: any): void {
         userTenant?.tenantId?._id?.toString?.() ??
         userTenant?.tenantId?.toString?.();
     if (!sessionTenantId || sessionTenantId !== body.activeTenantId) {
-        throw new Error("Forbidden");
+        throw new UserFacingError({ key: "errors.forbidden", statusCode: 403 });
     }
 }
 

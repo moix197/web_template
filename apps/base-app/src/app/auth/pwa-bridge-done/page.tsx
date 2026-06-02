@@ -11,46 +11,55 @@
  *
  * No hooks, no client state, no interactive elements.
  */
+import { headers } from "next/headers";
+import { parseAcceptLanguage } from "@moix197/i18n/server";
+import { uiStrings } from "@moix197/i18n";
+
 type PwaBridgeDonePageProps = {
     searchParams: Promise<{ error?: string; result?: string }>;
 };
 
-function resolveSuccessMessage(result: string | undefined): {
+function resolveSuccessMessage(
+    result: string | undefined,
+    locale: "en" | "es"
+): {
     heading: string;
     subtext: string;
 } {
     if (result === "emailConnect=success") {
         return {
-            heading: "Gmail connected!",
-            subtext: "You can close this tab and return to the app.",
+            heading: uiStrings.auth.pwaBridgeDoneGmailHeading[locale],
+            subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale],
         };
     }
 
     return {
-        heading: "You are signed in!",
-        subtext: "You can close this tab and return to the app.",
+        heading: uiStrings.auth.pwaBridgeDoneHeading[locale],
+        subtext: uiStrings.auth.pwaBridgeDoneSubtext[locale],
     };
 }
 
 export default async function PwaBridgeDonePage({ searchParams }: PwaBridgeDonePageProps) {
     const { error, result } = await searchParams;
+    const headersList = await headers();
+    const locale = parseAcceptLanguage(headersList.get("accept-language") ?? "") as "en" | "es";
 
     if (error) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-fourth px-4">
                 <div className="text-center max-w-sm">
                     <p className="text-xl font-semibold mb-2 text-red-600">
-                        Something went wrong
+                        {uiStrings.auth.pwaBridgeDoneErrorHeading[locale]}
                     </p>
                     <p className="text-muted-foreground text-sm">
-                        Something went wrong. Please return to the app and try again.
+                        {uiStrings.auth.pwaBridgeDoneErrorSubtext[locale]}
                     </p>
                 </div>
             </div>
         );
     }
 
-    const { heading, subtext } = resolveSuccessMessage(result);
+    const { heading, subtext } = resolveSuccessMessage(result, locale);
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-fourth px-4">

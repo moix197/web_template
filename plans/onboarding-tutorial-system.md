@@ -23,7 +23,7 @@ Config registration touches 4 shared files. A new MongoDB model with compound in
 - **`@moix197/server-helpers` boundary** — the onboarding package is client-only; never import server-helpers inside it
 - **Compound index migration** — `tutorialProgress` is a new collection; index creation is safe on first deploy
 - **Status values** — `not_started`, `in_progress`, `completed`, and `dismissed` do NOT exist in `packages/helpers/src/types/statusTypes.ts` (verified). They must be added there as a new `TutorialStatusValues` const array + `TutorialStatus` type in Phase 1, before the config is written. Never invent status strings inline in the config.
-- **MCP meta-schema** — new `tutorialProgress` config top-level keys require `categoryConfigMetaSchema.ts` update + `pnpm test --filter mcp-server`
+- **MCP meta-schema** — new `tutorialProgress` config top-level keys require `categoryConfigMetaSchema.ts` update + `npm test --workspace=apps/mcp-server`
 - **`category: "userTenants"` invariant** — `requireUserWithRole` must always use this string regardless of actual data category
 - **Idempotency** — progress document creation must check for an existing `(userTenantId, tutorialKey, tenantId)` record before insert; duplicate guard required
 - **Two-tab race condition** — if the user has two dashboard tabs open simultaneously, both will attempt to create the progress doc on first render. The idempotency guard in `useTutorialProgress` must rely on the compound unique index (MongoDB will reject the second insert with a duplicate key error) and catch that error silently rather than surfacing it to the user. The second tab should re-fetch and find the existing doc.
@@ -57,7 +57,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 **Risk:** medium
 **Mode:** afk
 **Type:** config
-**Success criteria:** The `tutorialProgress` config category is fully registered. The built-in CRUD endpoints are live: an authenticated user can create and read a tutorial progress document through the platform's standard data layer. The compound unique index on `(userTenantId, tutorialKey, tenantId)` is in place. `validate_config` passes with zero errors. `pnpm test --filter mcp-server` passes with the updated meta-schema. The `@moix197/onboarding` package exists with a valid `package.json` and empty barrel — no behavior yet.
+**Success criteria:** The `tutorialProgress` config category is fully registered. The built-in CRUD endpoints are live: an authenticated user can create and read a tutorial progress document through the platform's standard data layer. The compound unique index on `(userTenantId, tutorialKey, tenantId)` is in place. `validate_config` passes with zero errors. `npm test --workspace=apps/mcp-server` passes with the updated meta-schema. The `@moix197/onboarding` package exists with a valid `package.json` and empty barrel — no behavior yet.
 **Commit message:** `feat(onboarding): scaffold package, register tutorialProgress config and model`
 
 **File changes:**
@@ -87,7 +87,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [ ] Define `TutorialStep`, `TutorialConfig`, and `TutorialProgressDoc` interfaces in `packages/onboarding/src/types.ts`
 - [ ] Update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` with the new `tutorialProgress` key
 - [ ] Call `validate_config` on `tutorialProgress` after all registration edits; resolve any errors
-- [ ] Run `pnpm test --filter mcp-server` to confirm meta-schema tests pass
+- [ ] Run `npm test --workspace=apps/mcp-server` to confirm meta-schema tests pass
 
 **Tests:**
 
@@ -101,7 +101,7 @@ No automated tests for the config registration itself — covered by `validate_c
 **Verification:**
 
 - [ ] `npm test --workspace=packages/onboarding` passes
-- [ ] `npm test --workspace=apps/mcp-server` passes (`pnpm test --filter mcp-server` equivalent)
+- [ ] `npm test --workspace=apps/mcp-server` passes
 - [ ] `validate_config` returns zero errors for `tutorialProgress`
 - [ ] Manual: `useDashboardData("tutorialProgress", ...)` returns an empty array for a signed-in user (collection is new)
 
@@ -377,7 +377,7 @@ No automated tests for the config registration itself — covered by `validate_c
 **Overall success criteria:**
 
 - `validate_config` returns zero errors for `tutorialProgress`
-- `pnpm test --filter mcp-server` passes with updated `categoryConfigMetaSchema.ts`
+- `npm test --workspace=apps/mcp-server` passes with updated `categoryConfigMetaSchema.ts`
 - All automated tests pass: `npm test` (all workspaces)
 - A first-time weddings `admin` user sees the full tutorial auto-start on login, walks all steps across multiple pages, completes it, and the tutorial does not re-appear on subsequent logins
 - Dismissing mid-tutorial and logging back in resumes from the correct step

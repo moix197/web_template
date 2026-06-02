@@ -35,6 +35,7 @@ import {
 } from "@moix197/dashboard";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
+import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
 
 // Helper function to build category href with saved filters and sorting
 function buildCategoryHref(
@@ -383,9 +384,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
 }
 
 function DashboardLocaleWrapper({ children }: { children: React.ReactNode }) {
-  const { session } = useContext(UserSessionDataContext);
-  const userId = session?.user?.id ?? "";
-  return <LocaleProvider userId={userId}>{children}</LocaleProvider>;
+  return <LocaleProvider>{children}</LocaleProvider>;
 }
 
 function DashboardLayoutAuthProvider({
@@ -397,6 +396,7 @@ function DashboardLayoutAuthProvider({
     <UserSessionDataContainer>
       <DashboardLocaleWrapper>
         <DashboardContext>
+          <DashboardLocaleBridge />
           <DashboardLayoutContent>{children}</DashboardLayoutContent>
         </DashboardContext>
       </DashboardLocaleWrapper>

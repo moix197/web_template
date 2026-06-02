@@ -1,4 +1,5 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
+import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -21,14 +22,14 @@ async function bulkUpdateDataRoute(): Promise<any> {
     const { userToken, userTenant } = ctx;
 
     if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
-        throw new UserFacingError("Invalid request: 'ids' must be a non-empty array");
+        throw new UserFacingError({ key: "errors.bulkUpdateIdsRequired", statusCode: 400 });
     }
 
     const { cfgForCat, validatedValues, model } = resolveContext(body, userToken, userTenant);
     const result = await runBulkUpdateLifecycle({ body, userTenant, validatedValues, model });
 
     return {
-        message: `Successfully updated ${result.modifiedCount} ${body.category} item(s)`,
+        message: serverT("success.itemsBulkUpdated", { count: result.modifiedCount, category: body.category }),
         modifiedCount: result.modifiedCount,
         matchedCount: result.matchedCount,
     };
@@ -67,7 +68,7 @@ function resolveContext(body: BulkUpdateRequestBody, userToken: any, userTenant:
     const model = basicModels[modelKey];
 
     if (!model) {
-        throw new Error(`Model not found for category: ${body.category}`);
+        throw new UserFacingError({ key: "errors.modelNotFoundForCategory", args: { category: body.category }, statusCode: 400 });
     }
 
     return { activeTenantConfigs, cfgForCat, validatedValues, model };

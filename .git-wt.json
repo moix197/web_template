@@ -1,0 +1,6 @@
+{
+  "postCreate": ["npm install"],
+  "ports": {
+    "urlEnvVars": ["REALTIME_URL", "NEXT_PUBLIC_REALTIME_WS_URL"]
+  }
+}
