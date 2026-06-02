@@ -86,8 +86,8 @@ function buildUrlParamsFromStorage(
 
 | `kind` | Rule |
 |---|---|
-| `"string"` / `"enum"` | Emit raw stored value as-is |
-| `"int"` | `parseInt(raw, 10)`; skip on `NaN` |
+| `"string"` / `"enum"` | `JSON.parse(raw)` to unwrap the JSON-encoded primitive, then emit the raw value (`"all"`, not `'"all"'`). Legacy non-JSON values fall back to the raw string |
+| `"int"` | `parseInt(raw, 10)`; skip on `NaN` (works for both JSON-encoded `5` and legacy `5` — identical strings) |
 | `"record"` | `JSON.parse(raw)`; each entry becomes a top-level URL param; `reserved` keys and empty-string values are excluded; skip on malformed JSON |
 
 **Consumer example — sidebar href builder:**
@@ -109,6 +109,17 @@ const params = buildUrlParamsFromStorage(
 // params is a URLSearchParams ready to append to a href
 const href = `/dashboard/${slug}/${category}${params.size ? `?${params}` : ""}`;
 ```
+
+#### localStorage encoding contract
+
+`useUrlState` and `buildUrlParamsFromStorage` share a single encoding convention with `getLocalStorage` / `setLocalStorage` in `@moix197/helpers`:
+
+- **All values are JSON-encoded in localStorage.** `useUrlState`'s write-back calls `JSON.stringify(value)` for every kind — a string `"all"` is stored as `'"all"'`, an int `5` as `'5'`, a record as `'{...}'`. There is no raw-primitive write path (the prior dual convention — objects stringified, primitives stored raw — caused `JSON.parse` errors on read and is gone).
+- **The clear-sentinel is `""`.** When a value is `null` / `undefined`, the writer stores an empty string (NOT `JSON.stringify(null)`, which would produce `"null"`). The reader's `raw === ""` guard treats an empty string as an absent key, so a cleared param emits no URL param and round-trips back to its default.
+- **`buildUrlParamsFromStorage` unwraps primitives back to raw before building `URLSearchParams`.** The `string` / `enum` branch `JSON.parse`s the stored value so the URL query string stays raw-primitive — `view=all`, never `view=%22all%22` or `view="all"`. Legacy raw values (written before this convention, e.g. `all` with no quotes) fail `JSON.parse` and fall through to the raw string via an inner `try/catch`, so existing browser state degrades gracefully with no console output.
+- **`getLocalStorage` is the sole JSON-parse entry point for reads** (in `useUrlState` hydration and `layout.tsx` href building). It returns the `defaultValue` silently on any parse failure — no new parse utility is introduced anywhere.
+
+Net invariant: localStorage is consistently JSON-encoded for every value type; the URL query string is byte-identical to a raw-primitive encoding.
 
 ---
 
