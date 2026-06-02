@@ -256,6 +256,74 @@ describe("buildUrlParamsFromStorage — localStorage config absent", () => {
     });
 });
 
+describe("buildUrlParamsFromStorage — JSON encoding contract (Phase 2)", () => {
+    it("unwraps a JSON-encoded string to a raw URL param value (no surrounding quotes)", () => {
+        const accessor = makeAccessor({ test_view: JSON.stringify("all") });
+        // sanity: storage holds the quoted form '"all"'
+        expect(accessor("test_view")).toBe('"all"');
+        const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
+        expect(result.get("view")).toBe("all");
+        // no %22 / surrounding quotes in the serialized querystring
+        expect(result.toString()).toBe("view=all");
+    });
+
+    it("unwraps a JSON-encoded enum value to a raw URL param value", () => {
+        const accessor = makeAccessor({ test_status: JSON.stringify("active") });
+        const result = buildUrlParamsFromStorage(makeEnumSpec(), accessor);
+        expect(result.get("status")).toBe("active");
+    });
+
+    it("leaves a JSON-encoded int unchanged (parseInt handles both raw and JSON-int)", () => {
+        const accessor = makeAccessor({ test_offset: JSON.stringify(5) });
+        // JSON.stringify(5) === "5" — identical to raw, int branch untouched
+        expect(accessor("test_offset")).toBe("5");
+        const result = buildUrlParamsFromStorage(makeIntSpec(), accessor);
+        expect(result.get("_offset")).toBe("5");
+    });
+
+    it("falls back to the raw string for legacy non-JSON values without error or console output", () => {
+        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const accessor = makeAccessor({ test_view: "all" }); // legacy raw, not JSON
+        const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
+        expect(result.get("view")).toBe("all");
+        expect(errorSpy).not.toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
+        warnSpy.mockRestore();
+    });
+
+    it("still expands a JSON-encoded record (record branch unchanged)", () => {
+        const accessor = makeAccessor({
+            test_filters: JSON.stringify({ name: "foo" }),
+        });
+        const result = buildUrlParamsFromStorage(makeRecordSpec(), accessor);
+        expect(result.get("name")).toBe("foo");
+    });
+
+    it("round-trips a string kind byte-for-byte: stringify('all') → URL 'all'", () => {
+        const stored = JSON.stringify("all");
+        expect(stored).toBe('"all"');
+        const accessor = makeAccessor({ test_view: stored });
+        const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
+        expect(result.get("view")).toBe("all");
+        expect(result.get("view")).not.toBe('"all"');
+    });
+
+    it("skips the cleared-sentinel ('') so the key is absent — never emits '\"\"' as a value", () => {
+        const accessor = makeAccessor({ test_view: "" });
+        const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
+        expect(result.has("view")).toBe(false);
+        expect(result.get("view")).not.toBe('""');
+    });
+
+    it("treats a null (absent) key as absent from URLSearchParams", () => {
+        const accessor = makeAccessor({}); // getStorageValue returns null
+        const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);
+        expect(result.has("view")).toBe(false);
+    });
+});
+
 describe("buildUrlParamsFromStorage — split sort keys (regression scenario)", () => {
     it("reads separate sortField and sortOrder keys and emits both as _sort/_order", () => {
         const accessor = makeAccessor({

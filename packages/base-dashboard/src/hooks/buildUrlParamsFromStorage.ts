@@ -17,7 +17,9 @@ import type { UrlParamSpecMap } from "./useUrlState";
  *   URL param. Keys matching the spec's `reserved` list are excluded. Empty-string
  *   values are excluded.
  * - `kind: "int"` → parseInt; NaN → skip.
- * - `kind: "string"` | `kind: "enum"` → emit raw value as-is.
+ * - `kind: "string"` | `kind: "enum"` → JSON-encoded in storage; unwrap via
+ *   `JSON.parse` so the URL param is raw (`"all"`, not `'"all"'`). Legacy raw
+ *   values (non-JSON) fall back to the raw string.
  */
 export function buildUrlParamsFromStorage(
     spec: UrlParamSpecMap,
@@ -51,8 +53,13 @@ export function buildUrlParamsFromStorage(
                     params.set(urlKey, String(parsed));
                 }
             } else {
-                // "string" | "enum" — emit raw value
-                params.set(urlKey, raw);
+                // "string" | "enum" — stored as JSON; unwrap before setting URL param so value is raw ("all", not '"all"').
+                // Inner try handles legacy raw values (e.g. 'all' → JSON.parse throws → fall back to raw).
+                try {
+                    params.set(urlKey, JSON.parse(raw));
+                } catch {
+                    params.set(urlKey, raw);
+                }
             }
         } catch {
             // Malformed JSON for record kind — skip this entry.
