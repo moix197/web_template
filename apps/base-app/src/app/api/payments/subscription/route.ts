@@ -481,10 +481,19 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             console.error("Failed to rollback subscription:", deleteError);
         }
 
-        // Re-throw so apiHandler returns { err: true, message }
-        throw error instanceof Error
-            ? error
-            : new Error("Failed to create payment session");
+        // Surface the REAL cause. MercadoPago/PayPal SDKs frequently reject with a
+        // plain object (not an Error instance), so the previous `instanceof Error`
+        // guard masked the real message as a generic string. Log the raw error and
+        // extract the most specific message available before re-throwing so
+        // apiHandler returns { err: true, message } with actionable detail.
+        console.error("Subscription payment session creation failed (raw error):", error);
+        if (error instanceof Error) throw error;
+        const providerMessage =
+            (error as any)?.message ||
+            (error as any)?.cause?.message ||
+            (error as any)?.error ||
+            (typeof error === "string" ? error : JSON.stringify(error));
+        throw new Error(`Failed to create payment session: ${providerMessage}`);
     }
 
     // Build response message
