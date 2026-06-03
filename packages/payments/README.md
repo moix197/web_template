@@ -153,7 +153,16 @@ All routes live under `apps/base-app/src/app/api/`. The payment routes resolve t
 `src/providers/mercadopago.ts`. **Scope in v1: PLATFORM subscription billing only** (SYSTEM-tenant, ARS).
 
 - **One-time payments are unsupported.** `createOneTimePayment`, `capturePayment`, and `getPaymentDetails` all `throw new Error("MercadoPago: one-time payments not supported in v1")`.
-- **ARS-only.** `createSubscriptionPlan` throws `MercadoPago subscriptions require ARS currency` immediately for any non-ARS plan currency.
+- **ARS-only.** `createSubscriptionPlan` retains the ARS guard and throws `MercadoPago subscriptions require ARS currency` immediately for any non-ARS plan currency.
+
+### No-plan hosted subscription flow
+
+MercadoPago subscriptions use the **no-plan hosted flow** — no bound `PreApprovalPlan` is created:
+
+- **`createSubscriptionPlan` is a no-op for MP.** It enforces the ARS guard and returns a sentinel `{ billingPlanId: "mp-noop", productId: undefined }` **without** calling `PreApprovalPlan.create` and **without** persisting anything to `Plan.meta`. (PayPal still implements a real `createSubscriptionPlan`.)
+- **`createSubscription` builds an inline `auto_recurring` block** (`frequency`, `frequency_type`, `transaction_amount`, `currency_id`) from the `plan`, plus `status: "pending"`. It sends **no** `preapproval_plan_id` and **no** `card_token_id`. This tells MP to return its own hosted card-capture page via `init_point`, which becomes `approvalUrl`.
+- The route therefore passes `plan` to `createSubscription` on **every** path — new subscription *and* upgrade — because MP needs the plan's interval/price/currency to build `auto_recurring`. PayPal ignores `plan` on the non-proration path.
+- `plan.interval` maps to the MP `frequency_type` vocabulary: `month→months`, `year→years`, `week→weeks`, `day→days`.
 
 ### Webhook authenticity — HMAC-SHA256 `x-signature`
 
@@ -168,21 +177,16 @@ The secret is never logged or returned.
 
 ### Two-redirect prorated-upgrade flow (Option B)
 
-On an upgrade (when `params.proration` is present with `daysRemaining > 0`), `createSubscription` creates **two** provider objects and returns **both** URLs:
+On an upgrade (when `params.proration` is present with `daysRemaining > 0`), `createSubscription` returns **both** URLs:
 
-1. A dynamic `PreApprovalPlan` + `PreApproval` at the **full** new plan price, with a `free_trial` of `daysRemaining` days so the first full recurring charge lands at the next period boundary → `approvalUrl`.
+1. A single `PreApproval` whose inline `auto_recurring` carries `free_trial: { frequency: daysRemaining, frequency_type: "days" }` at the **full** new plan price, so the first full recurring charge lands at the next period boundary → `approvalUrl`. **No dynamic `PreApprovalPlan` is created** (no-plan hosted flow).
 2. A one-off Checkout Pro `Preference` for the prorated difference (external reference suffixed `:proration`) → `prorationChargeUrl`.
 
-The frontend sequences the redirects: **`prorationChargeUrl` first** (immediate prorated charge), then **`approvalUrl`** (recurring authorisation). For all other scenarios — and for PayPal in every case (PayPal handles proration natively via a two-cycle TRIAL+REGULAR plan) — `prorationChargeUrl` is `undefined`.
+When `daysRemaining === 0`, the `free_trial` key is **omitted entirely** and no `Preference` is created. The frontend sequences the redirects: **`prorationChargeUrl` first** (immediate prorated charge), then **`approvalUrl`** (recurring authorisation). For all other scenarios — and for PayPal in every case (PayPal handles proration natively via a two-cycle TRIAL+REGULAR plan) — `prorationChargeUrl` is `undefined`.
 
 ### `back_url` requirement
 
-MercadoPago enforces a `back_url` at **both** the plan level (`PreApprovalPlan.create`) and the subscriber level (`PreApproval.create`). This package satisfies both:
-
-- **Plan level** — `createSubscriptionPlan` and `createProratedPlan` each include `back_url` in the `PreApprovalPlan.create` body. The value comes from `CreateSubscriptionPlanDeps.backUrl`, which the route must supply as an absolute HTTP/HTTPS URL.
-- **Subscriber level** — `createSubscription` already passes `back_url: successUrl` to `PreApproval.create`.
-
-PayPal ignores `backUrl` (it only destructures the deps it uses), so passing it is safe for all providers.
+MercadoPago enforces a `back_url` on `PreApproval.create` (subscriber level). `createSubscription` passes `back_url: successUrl`. Because MP no longer creates a `PreApprovalPlan` (the no-op `createSubscriptionPlan`), there is **no plan-level `back_url` for MP** — `CreateSubscriptionPlanDeps.backUrl` is consumed only by PayPal's `createSubscriptionPlan`. PayPal ignores fields it does not use, so supplying `backUrl` is safe for all providers.
 
 ### `PAYMENTS_PUBLIC_BASE_URL` environment variable
 

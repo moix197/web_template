@@ -436,6 +436,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 successUrl: `${baseUrl}/payments/success`,
                 cancelUrl: `${baseUrl}/payments/cancel`,
                 payerEmail: userToken.email,
+                // MP builds inline auto_recurring from plan fields (no-plan hosted
+                // flow); PayPal ignores `plan` on the non-proration path.
+                plan,
             });
         }
 
