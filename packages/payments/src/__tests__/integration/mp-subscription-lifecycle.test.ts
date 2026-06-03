@@ -243,10 +243,20 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 getDataFromDb,
                 updateItemFromDb,
                 models: paymentModels,
+                backUrl: "https://example.com/payments/success",
             });
 
             expect(result.billingPlanId).toBe(MP_PREAPPROVAL_PLAN_ID);
             expect(result.productId).toBeUndefined();
+
+            // Verify PreApprovalPlan.create received back_url
+            expect(mockPreApprovalPlanCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        back_url: "https://example.com/payments/success",
+                    }),
+                })
+            );
 
             // Verify the billing plan id was persisted to the DB
             const updatedPlan = await PlanModel.findById(plan._id).lean();
@@ -275,6 +285,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 getDataFromDb,
                 updateItemFromDb,
                 models: paymentModels,
+                backUrl: "https://example.com/payments/success",
             });
 
             expect(result.billingPlanId).toBe("existing-plan-id");
@@ -524,6 +535,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                     getDataFromDb,
                     updateItemFromDb,
                     models: paymentModels,
+                    backUrl: "https://example.com/payments/success",
                 })
             ).rejects.toThrow("MercadoPago subscriptions require ARS currency");
 
@@ -536,7 +548,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             await expect(
                 provider.createSubscriptionPlan(
                     { _id: new mongoose.Types.ObjectId(), currency: "EUR", price: 10, interval: "month", meta: {} },
-                    { getDataFromDb, updateItemFromDb, models: paymentModels }
+                    { getDataFromDb, updateItemFromDb, models: paymentModels, backUrl: "https://example.com/payments/success" }
                 )
             ).rejects.toThrow("MercadoPago subscriptions require ARS currency");
         });

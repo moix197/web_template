@@ -14,7 +14,7 @@ import {
     findOrReturnExistingPaymentSession,
 } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
-import { isCurrencySupportedByAccount } from "@moix197/helpers";
+import { isCurrencySupportedByAccount, resolvePaymentBaseUrl } from "@moix197/helpers";
 
 interface SubscriptionRequest {
     newPlanId: string;
@@ -360,6 +360,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             tenantId: userTenantId,
         });
 
+        const baseUrl = resolvePaymentBaseUrl({
+            override: process.env.PAYMENTS_PUBLIC_BASE_URL ?? undefined,
+            envUrl: process.env.NEXT_PUBLIC_APP_URL ?? undefined,
+            origin: req.headers.get("origin") ?? undefined,
+            forwardedProto: req.headers.get("x-forwarded-proto") ?? undefined,
+            host: req.headers.get("host") ?? undefined,
+        });
+
         // Idempotently create/retrieve the provider-side billing plan
         const { billingPlanId, productId } = await provider.createSubscriptionPlan(
             plan,
@@ -367,15 +375,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 getDataFromDb,
                 updateItemFromDb,
                 models: basicModels,
+                backUrl: `${baseUrl}/payments/success`,
             },
         );
-
-        const baseUrl =
-            process.env.NEXT_PUBLIC_APP_URL ||
-            req.headers.get("origin") ||
-            `${
-                req.headers.get("x-forwarded-proto") || "http"
-            }://${req.headers.get("host")}`;
 
         // SCENARIO 2: Upgrade — compute proration ONCE, then pass to provider.
         // The provider's createSubscription is responsible for creating its two-cycle
