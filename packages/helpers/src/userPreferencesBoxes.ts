@@ -1,6 +1,20 @@
 import type { UserPreferences } from "./userPreferencesDefaults";
 
 /**
+ * Sparse patch for a single box state.
+ *
+ * - `{ path, value: false }` → store the closed state (`false`) at the key.
+ * - `{ path, unset: true }`  → remove the key entirely (open = key absent).
+ *
+ * The default-open state is implicit: only deviations from open (i.e. closed
+ * boxes) are ever stored, so the value is always `false` — `true` is never
+ * written. Re-opening removes the key rather than storing `true`.
+ */
+export type BoxPatch =
+    | { path: string; value: false; unset?: never }
+    | { path: string; unset: true; value?: never };
+
+/**
  * Returns the persisted open/closed state for a given box.
  *
  * Defaults to `true` (open) when the key is absent — consistent with
@@ -18,17 +32,18 @@ export function getBoxState(
 }
 
 /**
- * Builds the dot-notation patch path for a single box state update.
+ * Builds a sparse {@link BoxPatch} for a single box state update.
  *
- * The returned object maps the dot-notation key `"boxes.<boxId>"` to the
- * given state so callers can pass it directly to `updatePreference`.
+ * Sparse storage: only closed boxes are persisted. Closing a box stores
+ * `false`; re-opening a box removes the key (open is the implicit default).
+ * `true` is never written.
  *
- * @param boxId  The sectionId that identifies the box.
- * @param state  `true` = open, `false` = closed.
+ * @param sectionId  The sectionId that identifies the box.
+ * @param closed     `true` = closed (store `false`); `false` = open (unset key).
  */
-export function buildBoxPatch(
-    boxId: string,
-    state: boolean,
-): { path: string; value: boolean } {
-    return { path: `boxes.${boxId}`, value: state };
+export function buildBoxPatch(sectionId: string, closed: boolean): BoxPatch {
+    const path = `boxes.${sectionId}`;
+    return closed
+        ? { path, value: false as const }
+        : { path, unset: true as const };
 }
