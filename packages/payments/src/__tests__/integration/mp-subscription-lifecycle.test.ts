@@ -327,6 +327,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                             transaction_amount: 1500,
                             currency_id: "ARS",
                         }),
+                        reason: "MP Pro Plan",
                         status: "pending",
                         external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}`,
                         payer_email: "mp@test.com",

@@ -160,7 +160,7 @@ All routes live under `apps/base-app/src/app/api/`. The payment routes resolve t
 MercadoPago subscriptions use the **no-plan hosted flow** — no bound `PreApprovalPlan` is created:
 
 - **`createSubscriptionPlan` is a no-op for MP.** It enforces the ARS guard and returns a sentinel `{ billingPlanId: "mp-noop", productId: undefined }` **without** calling `PreApprovalPlan.create` and **without** persisting anything to `Plan.meta`. (PayPal still implements a real `createSubscriptionPlan`.)
-- **`createSubscription` builds an inline `auto_recurring` block** (`frequency`, `frequency_type`, `transaction_amount`, `currency_id`) from the `plan`, plus `status: "pending"`. It sends **no** `preapproval_plan_id` and **no** `card_token_id`. This tells MP to return its own hosted card-capture page via `init_point`, which becomes `approvalUrl`.
+- **`createSubscription` builds an inline `auto_recurring` block** (`frequency`, `frequency_type`, `transaction_amount`, `currency_id`) from the `plan`, plus `reason: plan.name` and `status: "pending"`. (MP requires `reason` directly on the `PreApproval` in the no-plan flow — it previously lived on the `PreApprovalPlan`.) It sends **no** `preapproval_plan_id` and **no** `card_token_id`. This tells MP to return its own hosted card-capture page via `init_point`, which becomes `approvalUrl`.
 - The route therefore passes `plan` to `createSubscription` on **every** path — new subscription *and* upgrade — because MP needs the plan's interval/price/currency to build `auto_recurring`. PayPal ignores `plan` on the non-proration path.
 - `plan.interval` maps to the MP `frequency_type` vocabulary: `month→months`, `year→years`, `week→weeks`, `day→days`.
 

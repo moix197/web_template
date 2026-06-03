@@ -123,6 +123,7 @@ describe("MercadoPagoProvider.createSubscription — no-plan inline auto_recurri
                         transaction_amount: 1000,
                         currency_id: "ARS",
                     }),
+                    reason: "Pro Plan",
                     status: "pending",
                     back_url: "https://example.com/payments/success",
                     payer_email: "buyer@example.com",
