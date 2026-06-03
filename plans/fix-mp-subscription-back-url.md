@@ -19,6 +19,7 @@ Narrow, well-scoped fix. Two call sites touched; no config changes; no model cha
 - `apps/base-app/.env.example` has an INTENTIONAL uncommitted change (`WS_PORT` line) that must remain unstaged. When adding `PAYMENTS_PUBLIC_BASE_URL` to `.env.example`, stage only that hunk via `git add -p`; never `git add .` on that file.
 - Integration tests in `mp-subscription-lifecycle.test.ts` run only via `vitest.integration.config.ts` (excluded from the default suite). Updating them is correctness documentation, not the green gate.
 - No config top-level key is added — `categoryConfigMetaSchema.ts` is NOT touched.
+- `CreateSubscriptionParams.payerEmail` becomes REQUIRED in Phase 3 (was optional). The route is the only production caller; both `createSubscription` call sites must supply `userToken.email`. PayPal's `createSubscription` ignores the field (subset destructure) so it is unaffected — confirm no TS break before the Phase 3 commit.
 
 ## Phases
 
@@ -203,7 +204,90 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 
 ---
 
-### Phase 3: Final Verification
+### Phase 3: Pass `payer_email` to MercadoPago `PreApproval.create`
+
+**Risk:** low
+**Mode:** afk
+**Type:** backend
+**Success criteria:** With `payer_email` supplied, MercadoPago returns a valid `init_point` and the subscriber-level `PreApproval.create` no longer 400s with "card_token_id is required". The existing `approvalUrl = result.init_point` return path is already wired to the frontend redirect — after this phase, clicking "CONTINUE TO MERCADOPAGO" redirects to MP's hosted checkout page end-to-end. No card tokenization, no client SDK, no frontend changes required. Acid test: this is a vertical slice — the button is fully unblocked after this phase lands.
+**Commit message:** `fix(payments): pass payer_email to MercadoPago PreApproval.create (hosted subscription flow)`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/payments/src/interface.ts` | Change `payerEmail?: string` → `payerEmail: string` (required) on `CreateSubscriptionParams` (~L124) |
+| modify | `packages/payments/src/providers/mercadopago.ts` | Replace conditional spread `...(payerEmail ? { payer_email: payerEmail } : {})` with unconditional `payer_email: payerEmail` in `PreApproval.create` body (~L733). Do NOT add `card_token_id` or `status: "authorized"` |
+| modify | `apps/base-app/src/app/api/payments/subscription/route.ts` | Add `payerEmail: userToken.email` to BOTH `provider.createSubscription({...})` call sites: the upgrade/proration path (~L405) and the new-subscription path (~L431). No try/catch added — `apiHandler` propagates any thrown error |
+| modify | `packages/payments/src/providers/paypal.ts` | Confirm no TypeScript break — PayPal's `createSubscription` ignores extra params; making `payerEmail` required in the interface is satisfied because the route now always supplies it. No behavior change |
+| create | `packages/payments/src/__tests__/mp-payer-email.test.ts` | Unit tests: mock MP SDK; assert `PreApproval.create` called with `payer_email` present and WITHOUT `card_token_id`/`status:"authorized"`; assert `init_point` returned as `approvalUrl` |
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | Add `payerEmail: "test@example.com"` to both `createSubscription` call sites; assert `payer_email` present in `PreApproval.create` body (correctness documentation — not the green gate) |
+| modify | `packages/payments/README.md` | Document: `CreateSubscriptionParams.payerEmail` is required; MP uses hosted/pending subscription mode (no `card_token_id` needed); `payer_email` triggers `init_point` return from MP |
+
+**Steps:**
+
+- [ ] Open `packages/payments/src/interface.ts`. Change `payerEmail?: string` to `payerEmail: string` on `CreateSubscriptionParams` (~L124). Confirm no other interface in the file declares `payerEmail` as optional.
+- [ ] Open `packages/payments/src/providers/mercadopago.ts`. In `createSubscription` (~L728-735), locate the `PreApproval.create` body. Replace:
+  ```ts
+  ...(payerEmail ? { payer_email: payerEmail } : {}),
+  ```
+  with:
+  ```ts
+  payer_email: payerEmail,
+  ```
+  Do NOT add `card_token_id`. Do NOT add `status: "authorized"`. Leave all other fields in the body untouched.
+- [ ] Open `apps/base-app/src/app/api/payments/subscription/route.ts`. Locate BOTH `provider.createSubscription({...})` call sites:
+  - Upgrade/proration path (~L405): add `payerEmail: userToken.email` to the params object.
+  - New-subscription path (~L431): add `payerEmail: userToken.email` to the params object.
+  - Confirm: `userToken.email` is already used at L203 and L342 without null guards — it is guaranteed non-null by `requireUserWithRole` JWT extraction. No guard needed.
+  - Do NOT add try/catch. Errors propagate to `apiHandler`.
+- [ ] Open `packages/payments/src/providers/paypal.ts`. Verify `createSubscription` compiles cleanly with `payerEmail: string` now required in `CreateSubscriptionParams`. PayPal destructures only what it uses; no behavior change expected. Run `npx turbo run build --filter=@moix197/payments` to confirm zero TypeScript errors.
+- [ ] Create `packages/payments/src/__tests__/mp-payer-email.test.ts`. Mirror the MP SDK mock pattern from `mp-event-parsing.test.ts` (function constructors, `vi.mock("mercadopago", ...)`, shared `mockPreApprovalCreate` fn ref). Test cases:
+  - Happy path: `createSubscription` with `payerEmail: "buyer@example.com"` → `PreApproval.create` called with body containing `payer_email: "buyer@example.com"` and NOT containing `card_token_id` or `status`; return value has `approvalUrl` equal to `init_point` from mock.
+  - Verify no `card_token_id` field: use `expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ body: expect.not.objectContaining({ card_token_id: expect.anything() }) }))`.
+  - Verify no `status` field (i.e., `status: "authorized"` not sent): same pattern with `status`.
+  - `init_point` propagated: mock returns `{ id: "pa-id", init_point: "https://mp.com/checkout/abc" }`; assert `approvalUrl === "https://mp.com/checkout/abc"`.
+- [ ] Update `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts`. Add `payerEmail: "test@example.com"` to both `createSubscription` call sites that now require it (search for existing call sites — these run via `vitest.integration.config.ts` only; updating them is correctness documentation, NOT the green gate).
+- [ ] Run `npx turbo run test --filter=@moix197/payments` — confirm new unit tests pass (green gate).
+- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm helpers suite still passes (regression guard).
+- [ ] Update `packages/payments/README.md`: add note that `CreateSubscriptionParams.payerEmail` is required; that MP uses hosted/pending mode (init_point redirect, no card_token_id); that omitting `payer_email` causes MP to demand `card_token_id` and 400.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/payments/src/__tests__/mp-payer-email.test.ts` | `PreApproval.create` called with `payer_email`, without `card_token_id`/`status:"authorized"`, `init_point` returned as `approvalUrl` (GREEN GATE) |
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | `createSubscription` call sites updated for required `payerEmail`; `payer_email` assertion in `PreApproval.create` body (correctness documentation — runs via integration config only, NOT the green gate) |
+
+Note: There is no pure helper to extract here — the fix is "always pass payer_email". The green gate is the payments unit suite (`npx turbo run test --filter=@moix197/payments`) plus tsc clean. The integration suite is excluded from the default run and is not required before committing.
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=@moix197/payments` — new unit tests in `mp-payer-email.test.ts` pass (GREEN GATE)
+- [ ] `npx turbo run test --filter=@moix197/helpers` — helpers suite still passes (regression guard)
+- [ ] `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors across payments package and PayPal provider
+- [ ] `categoryConfigMetaSchema.ts` NOT touched — confirm with `git diff` (no config key added)
+- [ ] In `mercadopago.ts`, `PreApproval.create` body does NOT contain `card_token_id` or `status: "authorized"` — confirm with `git diff`
+- [ ] In `mercadopago.ts`, `payer_email: payerEmail` is unconditional (no ternary spread) — confirm with `git diff`
+- [ ] BOTH `provider.createSubscription({...})` call sites in `route.ts` include `payerEmail: userToken.email` — confirm with `git diff`
+- [ ] No try/catch block added to `route.ts` — confirm with `git diff`
+- [ ] PayPal provider behavior unchanged — `git diff packages/payments/src/providers/paypal.ts` shows no logic change
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing (see Tests subsection above)
+- [ ] Documentation updated (payments README)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(payments): pass payer_email to MercadoPago PreApproval.create (hosted subscription flow)`
+- [ ] Phase marked complete
+
+---
+
+### Phase 4: Final Verification
 
 **This phase runs after all other phases are complete.**
 **Mode:** hil
@@ -221,7 +305,7 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 - [ ] Set `PAYMENTS_PUBLIC_BASE_URL=https://<your-public-tunnel>.example.com` in local `.env.local` (app can still run on localhost).
 - [ ] Start the app (`npm run dev` or equivalent from `apps/base-app`).
 - [ ] Navigate to the subscription/payment flow and click "CONTINUE TO MERCADOPAGO".
-- [ ] Confirm: no 500 in the browser; MP checkout page loads (or a redirect to the MP URL begins). Check server logs to confirm `PreApprovalPlan.create` received a `back_url` field.
+- [ ] Confirm: no 500 in the browser; MP checkout page loads (or a redirect to the MP URL begins). Check server logs to confirm `PreApprovalPlan.create` received a `back_url` field AND the subscriber-level `PreApproval.create` received a `payer_email` field and returned a non-empty `init_point` (no "card_token_id is required" 400).
 - [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm all tests pass.
 - [ ] Run `npx turbo run build --filter=@moix197/payments` — confirm zero TypeScript errors.
 - [ ] Confirm `git status` in `apps/base-app` shows `WS_PORT` hunk as unstaged/modified (not committed).
@@ -233,7 +317,7 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 - [ ] MCP `validate_config` NOT required (no config files touched)
 - [ ] MCP meta-schema NOT required (no config top-level keys added/removed — `categoryConfigMetaSchema.ts` untouched)
 - [ ] No CLAUDE.md invariants violated (no try/catch added to route; `apiHandler` surfaces the error; `back_url` at subscriber level untouched)
-- [ ] Feature tested manually (golden path: subscription plan creates without 400; upgrade path via `createProratedPlan` also passes `back_url`)
+- [ ] Feature tested manually (golden path: subscription plan creates without 400; upgrade path via `createProratedPlan` also passes `back_url`; subscriber-level `PreApproval.create` receives `payer_email` and returns `init_point`; clicking "CONTINUE TO MERCADOPAGO" redirects to MP hosted checkout)
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
@@ -246,6 +330,7 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 | `isAbsoluteHttpUrl` + `resolvePaymentBaseUrl` new exports | `packages/helpers/README.md` — API section |
 | `CreateSubscriptionPlanDeps.backUrl` required; MP back_url requirement; `PAYMENTS_PUBLIC_BASE_URL` env var | `packages/payments/README.md` |
 | `PAYMENTS_PUBLIC_BASE_URL` env var declaration | `apps/base-app/.env.example` (stage only the new-var hunk) |
+| `CreateSubscriptionParams.payerEmail` required; MP hosted/pending mode (no `card_token_id`); `payer_email` triggers `init_point` | `packages/payments/README.md` |
 
 ---
 
@@ -255,6 +340,8 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 |---|---|---|
 | Phase 1 | `isAbsoluteHttpUrl` classification; `resolvePaymentBaseUrl` precedence, trailing-slash strip, throw | `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` |
 | Phase 2 | Integration: `createSubscriptionPlan` passes `back_url` to MP (URL-rejection path lives in Phase 1 unit tests, not here) | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` (runs via `vitest.integration.config.ts` only — not the green gate) |
+| Phase 3 | `PreApproval.create` called with `payer_email` (unconditional), without `card_token_id`/`status:"authorized"`, `init_point` returned as `approvalUrl` | `packages/payments/src/__tests__/mp-payer-email.test.ts` (GREEN GATE: `npx turbo run test --filter=@moix197/payments`) |
+| Phase 3 | Integration: `createSubscription` call sites compile with required `payerEmail`; `payer_email` present in `PreApproval.create` body | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` (correctness documentation — not the green gate) |
 
 ---
 
@@ -265,12 +352,15 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 **How the phases connect:**
 - Phase 1 builds and tests the pure URL-resolution helper in `@moix197/helpers` — a safe, independently testable unit with no side effects.
 - Phase 2 wires the helper into the payments interface, both MP plan-create bodies, and the subscription route; updates docs and env example; updates integration test call sites for type correctness.
-- Phase 3 is a human-in-the-loop end-to-end check to confirm MP actually accepts the request.
+- Phase 3 supplies the missing `payer_email` to the subscriber-level `PreApproval.create` call — without it, MP falls back to demanding `card_token_id` (card-tokenization mode) instead of returning an `init_point` for the hosted redirect. Making `payerEmail` required on the interface turns future omissions into compile errors. The existing `init_point → approvalUrl → frontend redirect` plumbing is already in place; Phase 3 simply unblocks it.
+- Phase 4 is a human-in-the-loop end-to-end check to confirm MP actually accepts the request and the hosted checkout page loads.
 
-**End result:** The subscription button works. MP receives a valid `back_url` at plan-create time. Local development uses `PAYMENTS_PUBLIC_BASE_URL` to supply a public HTTPS URL while the app runs on localhost. PayPal behavior is unchanged. No CLAUDE.md invariants are violated.
+**End result:** The subscription button works end-to-end. MP receives a valid `back_url` at plan-create time and a valid `payer_email` at subscriber-create time, causing MP to return an `init_point` that the frontend redirects to. Local development uses `PAYMENTS_PUBLIC_BASE_URL` to supply a public HTTPS URL while the app runs on localhost. PayPal behavior is unchanged. No CLAUDE.md invariants are violated.
 
 **Trade-offs and decisions:**
 - `backUrl` is REQUIRED on `CreateSubscriptionPlanDeps` (not optional) to prevent silent omission at future call sites — a missing field is a compile error, not a runtime 400.
-- The helper is pure and lives in `@moix197/helpers` (frontend-safe) to keep it testable without any backend scaffolding.
+- `payerEmail` is REQUIRED on `CreateSubscriptionParams` (same rationale) — omitting it causes a MP 400 that is otherwise invisible at compile time.
+- The URL-resolution helper is pure and lives in `@moix197/helpers` (frontend-safe) to keep it testable without any backend scaffolding.
 - `PAYMENTS_PUBLIC_BASE_URL` takes top precedence to give developers an explicit escape hatch when testing against a real MP sandbox from localhost.
+- No client SDK, no card tokenization — MP's hosted/pending mode via `init_point` is the correct approach for subscription flows where the payer completes checkout on MP's side.
 - No try/catch is added to the route — consistent with the intentional un-masking in commit 3dd1fa5.
