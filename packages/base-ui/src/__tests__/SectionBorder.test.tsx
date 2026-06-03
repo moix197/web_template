@@ -19,6 +19,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import React from "react";
+import * as helpers from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Stub out packages that cannot resolve in the jsdom test environment.
@@ -81,7 +82,7 @@ afterEach(() => {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function renderSection(props: React.ComponentProps<typeof SectionBorder>) {
+function renderSection(props: Omit<React.ComponentProps<typeof SectionBorder>, "children">) {
     return render(<SectionBorder {...props}>Content</SectionBorder>);
 }
 
@@ -277,5 +278,157 @@ describe("partial props — falls back gracefully when only one callback is prov
         // Must be closed (from localStorage), not open (from callback)
         const closedEl = document.querySelector("[data-state='closed']");
         expect(closedEl).not.toBeNull();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2 — event-driven persist: onPersistState must NOT fire on mount
+// ---------------------------------------------------------------------------
+
+describe("controlled mode — onPersistState fires on user interaction only (Phase 2)", () => {
+    it("does NOT call onPersistState on mount", () => {
+        const getPersistedState = vi.fn().mockReturnValue(true);
+        const onPersistState = vi.fn();
+
+        renderSection({
+            title: "Dashboard",
+            collapsible: true,
+            sectionId: "dash",
+            persistState: true,
+            getPersistedState,
+            onPersistState,
+        });
+
+        expect(onPersistState).not.toHaveBeenCalled();
+    });
+
+    it("does NOT call onPersistState when callback identity changes (re-render with new ref)", () => {
+        const getPersistedState = vi.fn().mockReturnValue(true);
+        const onPersistState1 = vi.fn();
+        const onPersistState2 = vi.fn();
+
+        const { rerender } = render(
+            <SectionBorder
+                title="Dashboard"
+                collapsible
+                sectionId="dash"
+                persistState
+                getPersistedState={getPersistedState}
+                onPersistState={onPersistState1}
+            >
+                Content
+            </SectionBorder>,
+        );
+
+        // Re-render with a new callback identity — must not trigger a persist call
+        rerender(
+            <SectionBorder
+                title="Dashboard"
+                collapsible
+                sectionId="dash"
+                persistState
+                getPersistedState={getPersistedState}
+                onPersistState={onPersistState2}
+            >
+                Content
+            </SectionBorder>,
+        );
+
+        expect(onPersistState1).not.toHaveBeenCalled();
+        expect(onPersistState2).not.toHaveBeenCalled();
+    });
+
+    it("calls onPersistState exactly once when user toggles the section", () => {
+        const getPersistedState = vi.fn().mockReturnValue(true);
+        const onPersistState = vi.fn();
+
+        renderSection({
+            title: "Dashboard Section",
+            collapsible: true,
+            sectionId: "dash",
+            persistState: true,
+            getPersistedState,
+            onPersistState,
+        });
+
+        clickFirstCollapseButton(/collapse dashboard section section/i);
+
+        expect(onPersistState).toHaveBeenCalledTimes(1);
+        expect(onPersistState).toHaveBeenCalledWith("dash", false);
+    });
+
+    it("StrictMode: onPersistState called 0 times on mount", () => {
+        const getPersistedState = vi.fn().mockReturnValue(true);
+        const onPersistState = vi.fn();
+
+        render(
+            <React.StrictMode>
+                <SectionBorder
+                    title="Strict"
+                    collapsible
+                    sectionId="strictSection"
+                    persistState
+                    getPersistedState={getPersistedState}
+                    onPersistState={onPersistState}
+                >
+                    Content
+                </SectionBorder>
+            </React.StrictMode>,
+        );
+
+        expect(onPersistState).not.toHaveBeenCalled();
+    });
+
+    it("StrictMode: onPersistState called exactly 1 time on user toggle", () => {
+        const getPersistedState = vi.fn().mockReturnValue(true);
+        const onPersistState = vi.fn();
+
+        render(
+            <React.StrictMode>
+                <SectionBorder
+                    title="Strict Section"
+                    collapsible
+                    sectionId="strictSection"
+                    persistState
+                    getPersistedState={getPersistedState}
+                    onPersistState={onPersistState}
+                >
+                    Content
+                </SectionBorder>
+            </React.StrictMode>,
+        );
+
+        clickFirstCollapseButton(/collapse strict section section/i);
+
+        expect(onPersistState).toHaveBeenCalledTimes(1);
+        expect(onPersistState).toHaveBeenCalledWith("strictSection", false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2 — uncontrolled localStorage path regression
+// ---------------------------------------------------------------------------
+
+describe("uncontrolled mode — setLocalStorage called on toggle, onPersistState never called (Phase 2)", () => {
+    it("calls setLocalStorage on toggle and never calls onPersistState (which is not passed)", () => {
+        const setLocalStorageSpy = vi.spyOn(helpers, "setLocalStorage");
+
+        renderSection({
+            title: "Uncontrolled Section",
+            collapsible: true,
+            sectionId: "uncontrolled",
+            persistState: true,
+            // no getPersistedState / onPersistState — uncontrolled mode
+        });
+
+        clickFirstCollapseButton(/collapse uncontrolled section section/i);
+
+        expect(setLocalStorageSpy).toHaveBeenCalledWith(
+            "section_uncontrolled_expanded",
+            false,
+        );
+        // onPersistState is not passed — this just confirms no error was thrown
+        // and the localStorage path executed
+        expect(setLocalStorageSpy).toHaveBeenCalledTimes(1);
     });
 });
