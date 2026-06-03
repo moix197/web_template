@@ -48,33 +48,58 @@ describe("getBoxState", () => {
 });
 
 // ---------------------------------------------------------------------------
-// buildBoxPatch
+// buildBoxPatch — sparse: closed → store false; open → unset key
 // ---------------------------------------------------------------------------
 
 describe("buildBoxPatch", () => {
-    it("produces a dot-notation path for a simple boxId", () => {
-        const { path, value } = buildBoxPatch("statsPanel", false);
-        expect(path).toBe("boxes.statsPanel");
-        expect(value).toBe(false);
+    it("closed=true → set-patch storing false (never true)", () => {
+        const patch = buildBoxPatch("main", true);
+        expect(patch).toEqual({ path: "boxes.main", value: false });
     });
 
-    it("produces the correct path and value when state is open", () => {
-        const { path, value } = buildBoxPatch("recentItems", true);
-        expect(path).toBe("boxes.recentItems");
-        expect(value).toBe(true);
+    it("closed=false → unset-patch (reopen removes the key)", () => {
+        const patch = buildBoxPatch("main", false);
+        expect(patch).toEqual({ path: "boxes.main", unset: true });
     });
 
-    it("handles kebab-case boxIds correctly", () => {
-        const { path, value } = buildBoxPatch("recent-items", false);
-        expect(path).toBe("boxes.recent-items");
-        expect(value).toBe(false);
+    it("never produces a value:true patch", () => {
+        const closedPatch = buildBoxPatch("statsPanel", true);
+        const openPatch = buildBoxPatch("statsPanel", false);
+        expect("value" in closedPatch && closedPatch.value).not.toBe(true);
+        expect("value" in openPatch).toBe(false);
     });
 
-    it("path can be passed directly to updatePreference as first argument", () => {
-        // Verify the shape matches what useUserPreferences.updatePreference expects:
-        // updatePreference("boxes.<boxId>", <boolean>)
-        const { path, value } = buildBoxPatch("myWidget", true);
-        expect(path.startsWith("boxes.")).toBe(true);
-        expect(typeof value).toBe("boolean");
+    it("handles kebab-case sectionIds correctly", () => {
+        expect(buildBoxPatch("recent-items", true)).toEqual({
+            path: "boxes.recent-items",
+            value: false,
+        });
+        expect(buildBoxPatch("recent-items", false)).toEqual({
+            path: "boxes.recent-items",
+            unset: true,
+        });
+    });
+
+    it("path is always namespaced under boxes.", () => {
+        expect(buildBoxPatch("myWidget", true).path).toBe("boxes.myWidget");
+        expect(buildBoxPatch("myWidget", false).path).toBe("boxes.myWidget");
+    });
+});
+
+// ---------------------------------------------------------------------------
+// getBoxState — sparse reads (absent = open, false = closed)
+// ---------------------------------------------------------------------------
+
+describe("getBoxState (sparse contract)", () => {
+    it("returns false when the key is present and false (closed)", () => {
+        expect(getBoxState(makePreferences({ main: false }), "main")).toBe(false);
+    });
+
+    it("returns true when boxes is empty (absent = open)", () => {
+        expect(getBoxState(makePreferences({}), "main")).toBe(true);
+    });
+
+    it("returns true for a sibling key that is absent (open)", () => {
+        expect(getBoxState(makePreferences({ main: false }), "other")).toBe(true);
     });
 });

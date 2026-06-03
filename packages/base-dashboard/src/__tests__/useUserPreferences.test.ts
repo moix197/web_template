@@ -23,7 +23,7 @@ vi.mock("@moix197/helpers", () => ({
 }));
 
 import { postCall } from "@moix197/base-ui";
-import { useUserPreferences } from "../hooks/useUserPreferences";
+import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import type { DashboardContextValue } from "../types/dashboard.types";
 
@@ -340,5 +340,60 @@ describe("useUserPreferences", () => {
             }),
             "/api/update",
         );
+    });
+});
+
+// ---------------------------------------------------------------------------
+// applyDotPath — set + deletion (sparse box patches)
+// ---------------------------------------------------------------------------
+
+describe("applyDotPath", () => {
+    it("set-patch stores the value at a nested key; sibling untouched", () => {
+        const input = { boxes: { other: false } };
+        const result = applyDotPath(
+            { ...input, boxes: { ...input.boxes } },
+            "boxes.statsPanel",
+            false,
+        );
+        expect(result.boxes).toEqual({ other: false, statsPanel: false });
+        // input not mutated
+        expect(input.boxes).toEqual({ other: false });
+    });
+
+    it("unset-patch removes the leaf key; sibling on same parent untouched", () => {
+        const input = { boxes: { statsPanel: false, other: false } };
+        const result = applyDotPath(input, "boxes.statsPanel", undefined, true);
+        expect(result.boxes).toEqual({ other: false });
+        expect((result.boxes as Record<string, unknown>).statsPanel).toBeUndefined();
+        // input not mutated
+        expect(input.boxes).toEqual({ statsPanel: false, other: false });
+    });
+
+    it("unset-patch on empty boxes leaves parent as {} (not undefined)", () => {
+        const result = applyDotPath({ boxes: {} }, "boxes.statsPanel", undefined, true);
+        expect(result.boxes).toEqual({});
+        expect(result.boxes).not.toBeUndefined();
+    });
+
+    it("unset-patch for a nonexistent key is a no-op (no error, content unchanged)", () => {
+        const result = applyDotPath(
+            { boxes: { other: false } },
+            "boxes.missing",
+            undefined,
+            true,
+        );
+        expect(result.boxes).toEqual({ other: false });
+    });
+
+    it("round-trip: set-patch then unset-patch restores the open (absent) state", () => {
+        const closed = applyDotPath({ boxes: {} }, "boxes.statsPanel", false);
+        expect(closed.boxes).toEqual({ statsPanel: false });
+        const reopened = applyDotPath(
+            closed,
+            "boxes.statsPanel",
+            undefined,
+            true,
+        );
+        expect(reopened.boxes).toEqual({});
     });
 });

@@ -144,19 +144,33 @@ export function useUserPreferences(): UseUserPreferencesReturn {
  * Apply a dot-notation path write to a plain object, returning a shallow
  * copy with the value set at that path. Does not mutate the input.
  *
+ * When `unset` is `true`, the leaf key is removed instead of being set —
+ * the parent object and all sibling keys are preserved; an emptied parent is
+ * left as `{}` (it is never pruned or set to `undefined`). Deleting a key
+ * that is already absent is a no-op (the object is returned unchanged in
+ * content).
+ *
  * Examples:
  *   applyDotPath({}, "theme", "dark")
  *     → { theme: "dark" }
  *   applyDotPath({ boxes: {} }, "boxes.statsPanel", false)
  *     → { boxes: { statsPanel: false } }
+ *   applyDotPath({ boxes: { statsPanel: false } }, "boxes.statsPanel", undefined, true)
+ *     → { boxes: {} }
  */
-function applyDotPath(
+export function applyDotPath(
     obj: Record<string, unknown>,
     path: string,
     value: unknown,
+    unset = false,
 ): Record<string, unknown> {
     const parts = path.split(".");
     if (parts.length === 1) {
+        if (unset) {
+            const next = { ...obj };
+            delete next[path];
+            return next;
+        }
         return { ...obj, [path]: value };
     }
     const [head, ...rest] = parts;
@@ -165,6 +179,6 @@ function applyDotPath(
         : {}) as Record<string, unknown>;
     return {
         ...obj,
-        [head]: applyDotPath(nested, rest.join("."), value),
+        [head]: applyDotPath(nested, rest.join("."), value, unset),
     };
 }

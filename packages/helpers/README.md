@@ -526,3 +526,39 @@ getLocalStorage<string>("view", "all"); // stored '"list"' → "list"
 // Legacy raw value falls back silently (no console error):
 getLocalStorage<string>("view", "all"); // stored 'all' (no quotes) → "all"
 ```
+
+### `userPreferencesBoxes.ts` — Box State Helpers
+
+Sparse open/closed persistence for dashboard `SectionBorder` boxes. Only
+closed boxes are stored (`false`); an open box is represented by the **absence**
+of its key. `true` is never written.
+
+#### `BoxPatch` type
+
+```ts
+type BoxPatch =
+    | { path: string; value: false; unset?: never } // close: store false at boxes.<id>
+    | { path: string; unset: true; value?: never };  // reopen: remove boxes.<id>
+```
+
+#### `getBoxState(preferences, boxId)`
+
+Returns the persisted state for a box. Absent key → `true` (open); stored
+`false` → `false` (closed).
+
+#### `buildBoxPatch(sectionId, closed)`
+
+Builds the sparse `BoxPatch` for a box toggle:
+
+- `closed === true` → `{ path: "boxes.<sectionId>", value: false }` (store closed)
+- `closed === false` → `{ path: "boxes.<sectionId>", unset: true }` (reopen = remove key)
+
+```ts
+import { buildBoxPatch, getBoxState, type BoxPatch } from "@moix197/helpers";
+
+buildBoxPatch("statsPanel", true);  // { path: "boxes.statsPanel", value: false }
+buildBoxPatch("statsPanel", false); // { path: "boxes.statsPanel", unset: true }
+
+getBoxState({ ...prefs, boxes: {} }, "statsPanel");            // true  (open)
+getBoxState({ ...prefs, boxes: { statsPanel: false } }, "x");  // true  (sibling absent)
+```
