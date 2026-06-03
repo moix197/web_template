@@ -1,0 +1,276 @@
+# Plan: Fix MercadoPago Subscription Plan Missing back_url
+
+**Created:** 2026-06-02
+**Branch:** feature/payment-connector-layer
+**Status:** not started
+
+## Context
+
+MercadoPago's `PreApprovalPlan.create` API requires a `back_url` field. Both plan-create call sites in `packages/payments/src/providers/mercadopago.ts` omit it, causing a 400 "Back url is required" from the MP API that surfaces as a 500 on the "CONTINUE TO MERCADOPAGO" button. The per-subscriber `PreApproval.create` already passes `back_url` correctly — only the two PLAN-level creates are affected, and because the plan-create runs first, the error is thrown before the working subscriber call is reached.
+
+## Risk: low
+
+Narrow, well-scoped fix. Two call sites touched; no config changes; no model changes; no new API surface. The only ripple is adding a required field to `CreateSubscriptionPlanDeps` (PayPal's destructure is a subset so it is unaffected). Unit-tested new helper is the blast radius boundary.
+
+## Dependencies & Risks
+
+- `CreateSubscriptionPlanDeps` is a shared interface; any other caller of `createSubscriptionPlan` outside the route would also need `backUrl`. The route is the only production caller — confirm before Phase 2 commit.
+- `packages/helpers` must not import Node-only modules (mongoose, fs, etc.) — the new helper must be pure and use only the `URL` constructor (available in both runtimes).
+- `apps/base-app/.env.example` has an INTENTIONAL uncommitted change (`WS_PORT` line) that must remain unstaged. When adding `PAYMENTS_PUBLIC_BASE_URL` to `.env.example`, stage only that hunk via `git add -p`; never `git add .` on that file.
+- Integration tests in `mp-subscription-lifecycle.test.ts` run only via `vitest.integration.config.ts` (excluded from the default suite). Updating them is correctness documentation, not the green gate.
+- No config top-level key is added — `categoryConfigMetaSchema.ts` is NOT touched.
+
+## Phases
+
+### Phase 0: Create worktree
+
+**This phase is always first. No exceptions.**
+
+Worktree already exists at `C:/proyectos/web_template--feature--payment-connector-layer` on branch `feature/payment-connector-layer`. No new worktree is required. Confirm branch before proceeding.
+
+**Steps:**
+
+- [ ] Confirm current branch is `feature/payment-connector-layer` (`git branch --show-current`)
+- [ ] Confirm working tree is clean or that any uncommitted changes are intentional (`git status`)
+
+---
+
+### Phase 1: Add `resolvePaymentBaseUrl` helper + unit tests
+
+**Mode:** afk
+**Type:** infra-prerequisite (pure helper + tests, no user-facing surface — justified because Phase 2 wires it into two independent call sites; isolating it here keeps Phase 2 reviewable without helper noise)
+**Risk:** low
+**Success criteria:** `resolvePaymentBaseUrl` and `isAbsoluteHttpUrl` are importable from `@moix197/helpers`; `npx turbo run test --filter=@moix197/helpers` passes all 380+ tests (379 existing + new helper tests). Acid test: a developer who only reads Phase 1's diff can fully understand, review, and test the helper without any context from Phase 2.
+**Commit message:** `feat(helpers): add resolvePaymentBaseUrl pure helper`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| create | `packages/helpers/src/paymentRedirectUrl.ts` | New file: `isAbsoluteHttpUrl` + `resolvePaymentBaseUrl` pure functions |
+| modify | `packages/helpers/index.ts` | Add `export * from "./src/paymentRedirectUrl";` following existing barrel pattern |
+| modify | `packages/helpers/README.md` | Add API section entry for the two new exports |
+| create | `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` | Full unit test suite for the new helper |
+
+**Steps:**
+
+- [ ] Create `packages/helpers/src/paymentRedirectUrl.ts`:
+  - `isAbsoluteHttpUrl(url: string): boolean` — parse with `new URL(url)` inside try/catch; return `true` only if `protocol` is `"http:"` or `"https:"`.
+  - `resolvePaymentBaseUrl(sources: { override?: string; envUrl?: string; origin?: string; forwardedProto?: string; host?: string }): string` — iterate candidates in order: `override`, `envUrl`, `origin`, `` `${forwardedProto}://${host}` `` (only built when BOTH fields are truthy and non-empty); return first that passes `isAbsoluteHttpUrl` with trailing slash stripped (`url.replace(/\/$/, "")`); if none qualify, throw `new Error("Cannot resolve an absolute base URL for payment redirect (back_url). Set PAYMENTS_PUBLIC_BASE_URL to an absolute https URL.")`.
+  - IMPORTANT: an empty string (`""`) for `override` or `envUrl` must NOT be selected — `isAbsoluteHttpUrl("")` must return `false` so an empty env var falls through to the next candidate. The `new URL("")` call throws, which the try/catch in `isAbsoluteHttpUrl` catches; return `false`.
+  - If `host` is present but `forwardedProto` is absent (or empty), skip the proto+host candidate entirely (do not default to `"http"` inside the helper — protocol defaulting is the route's concern, not the pure helper's).
+  - A relative or garbage `override` (e.g., `"/payments/success"`) must also be rejected by `isAbsoluteHttpUrl` and fall through, not throw silently or produce a bad URL.
+  - If `override` is an absolute URL that uses an unrecognised scheme (e.g., `"ftp://example.com"`), `isAbsoluteHttpUrl` must return `false` — only `http:` and `https:` are valid.
+  - No imports of Node built-ins, mongoose, or any `@moix197/*` package — pure TS using only `URL`.
+- [ ] Add barrel export to `packages/helpers/index.ts`: `export * from "./src/paymentRedirectUrl";`
+- [ ] Write `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` covering:
+  - `isAbsoluteHttpUrl`: `true` for `https://example.com`, `http://localhost:3000`; `false` for relative paths, empty string `""`, whitespace-only strings, garbage (`"not-a-url"`), `ftp://example.com`.
+  - `resolvePaymentBaseUrl` precedence: `override` wins over `envUrl` wins over `origin` wins over proto+host composite.
+  - Trailing slash stripped from winning candidate (test with and without trailing slash on input).
+  - `http://localhost:3000` accepted as absolute (local-dev case).
+  - Empty-string env var (`PAYMENTS_PUBLIC_BASE_URL=""`) falls through to next candidate, not selected.
+  - `override` is a relative path (`"/payments/success"`) → falls through, does not throw early; only throws if no candidate is valid.
+  - `override` uses `ftp://` scheme → falls through.
+  - `host` present but `forwardedProto` absent (or `""`) → proto+host candidate is SKIPPED (not defaulted to `http://`).
+  - `origin` absent AND `host`+`forwardedProto` absent → falls through to throw.
+  - All slots undefined → throws with the exact documented error message (assert the message string).
+  - Only one slot valid (all others relative/empty) → returns that one.
+- [ ] Run `npx turbo run test --filter=@moix197/helpers` and confirm all tests pass (new + existing 379).
+- [ ] Update `packages/helpers/README.md` API section: list `isAbsoluteHttpUrl(url): boolean` and `resolvePaymentBaseUrl(sources): string` with parameter table and throw condition.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| create | `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` | All precedence branches, trailing-slash strip, absolute/relative classification, throw-on-no-valid-source |
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=@moix197/helpers` — all tests pass (green gate)
+- [ ] `isAbsoluteHttpUrl` and `resolvePaymentBaseUrl` are importable: confirm barrel export present in `packages/helpers/index.ts`
+- [ ] `categoryConfigMetaSchema.ts` NOT touched (no config key added — confirm with `git diff`)
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing
+- [ ] Documentation updated (helpers README)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `feat(helpers): add resolvePaymentBaseUrl pure helper`
+- [ ] Phase marked complete
+
+---
+
+### Phase 2: Thread `backUrl` into MP plan creates + route fix
+
+**Risk:** low
+**Mode:** afk
+**Type:** backend
+**Success criteria:** Clicking "CONTINUE TO MERCADOPAGO" with a valid `PAYMENTS_PUBLIC_BASE_URL` set no longer returns a 500; the MP API receives a `back_url` field in both `PreApprovalPlan.create` request bodies (the regular plan create in `createSubscriptionPlan` AND the prorated plan create in `createProratedPlan`). The helpers suite still passes; integration test call sites compile cleanly. Acid test: after this phase alone, the button is unblocked — the fix is fully deployed and user-facing.
+**Commit message:** `fix(payments): pass back_url to MercadoPago PreApprovalPlan.create`
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/payments/src/interface.ts` | Add required `backUrl: string` to `CreateSubscriptionPlanDeps` (L86-90) |
+| modify | `packages/payments/src/providers/mercadopago.ts` | `createSubscriptionPlan` (~L584): destructure `backUrl` from `deps`, add `back_url: backUrl` to the `PreApprovalPlan.create` body (~L618-630). `createProratedPlan` (~L762): add a `backUrl: string` parameter (third argument after `proration` and `plan`), add `back_url: backUrl` to the `PreApprovalPlan.create` body (~L778-803). `createSubscription` (~L710): the call `this.createProratedPlan(proration, plan)` already has access to `successUrl` (destructured from `params` at ~L696); pass it as the third arg: `this.createProratedPlan(proration, plan, successUrl)`. Leave `PreApproval.create` back_url at ~L731 completely untouched — it already passes `back_url: successUrl` correctly. |
+| modify | `apps/base-app/src/app/api/payments/subscription/route.ts` | Import `resolvePaymentBaseUrl` from `@moix197/helpers`. Move `baseUrl` derivation ABOVE the `createSubscriptionPlan` call (~L364) — today it lives at ~L373-378 (after the plan create), meaning `back_url` cannot yet be threaded in. The new derivation replaces the existing one and uses: `resolvePaymentBaseUrl({ override: process.env.PAYMENTS_PUBLIC_BASE_URL ?? undefined, envUrl: process.env.NEXT_PUBLIC_APP_URL ?? undefined, origin: req.headers.get("origin") ?? undefined, forwardedProto: req.headers.get("x-forwarded-proto") ?? undefined, host: req.headers.get("host") ?? undefined })`. Pass `backUrl: \`${baseUrl}/payments/success\`` into the `createSubscriptionPlan` deps object. The existing `successUrl: \`${baseUrl}/payments/success\`` and `cancelUrl: \`${baseUrl}/payments/cancel\`` derivations at ~L408-410 continue to reference the same `baseUrl` — no duplication, just reuse. Do NOT add try/catch; `resolvePaymentBaseUrl` throwing propagates to `apiHandler`. Note: `process.env` reads stay in the route — the helper itself never reads `process.env`. |
+| modify | `packages/payments/src/providers/paypal.ts` | No behavior change. `createSubscriptionPlan` destructures only `{ updateItemFromDb, models }` — it will simply ignore the new `backUrl` field. Confirm no TypeScript error (the interface is satisfied by the route which now always provides `backUrl`). |
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | Update `createSubscriptionPlan` call sites at ~L242 and ~L274 to pass `backUrl: "https://example.com/payments/success"`. Add assertions that `PreApprovalPlan.create` was called with a body containing `back_url: "https://example.com/payments/success"`. Do NOT add a "non-absolute backUrl" test here — `createSubscriptionPlan` accepts any `string`; rejection of bad URLs is the route's responsibility (via `resolvePaymentBaseUrl`) and is fully covered by the Phase 1 unit tests. Adding it here would introduce a false contract. |
+| modify | `packages/payments/README.md` | Document: MP requires `back_url` at both plan and subscriber level; `CreateSubscriptionPlanDeps.backUrl` is required; `PAYMENTS_PUBLIC_BASE_URL` env var, its precedence order, and when to use it (local testing with a public HTTPS tunnel). |
+| modify | `apps/base-app/.env.example` | Add `# PAYMENTS_PUBLIC_BASE_URL=https://your-public-tunnel.example.com` with a comment explaining its purpose. Stage ONLY this hunk via `git add -p` — the `WS_PORT` hunk must remain unstaged. |
+
+**Steps:**
+
+- [ ] Open `packages/payments/src/interface.ts`. Add `backUrl: string` to `CreateSubscriptionPlanDeps`. Confirm the change does not break the PayPal provider (it ignores extra dep fields; TypeScript is satisfied because the route will always supply it).
+- [ ] Open `packages/payments/src/providers/mercadopago.ts`:
+  - In `createSubscriptionPlan` (~L584): destructure `backUrl` from `deps`; add `back_url: backUrl` to the `PreApprovalPlan.create` body (~L618-630).
+  - In `createProratedPlan` (~L762, private): add `backUrl: string` as the third parameter (signature becomes `createProratedPlan(proration, plan, backUrl)`); add `back_url: backUrl` to the `PreApprovalPlan.create` body (~L778-803).
+  - In `createSubscription` (~L710): `successUrl` is already destructured from `params` (~L696). Change the call from `this.createProratedPlan(proration, plan)` to `this.createProratedPlan(proration, plan, successUrl)`. No other changes to `createSubscription`. Do NOT touch `PreApproval.create` at ~L727-734 — it already passes `back_url: successUrl` and is the working part.
+- [ ] Open `apps/base-app/src/app/api/payments/subscription/route.ts`:
+  - Import `resolvePaymentBaseUrl` from `@moix197/helpers`.
+  - The existing `baseUrl` derivation block at ~L373-378 (currently AFTER `createSubscriptionPlan`) must be MOVED to before the `createSubscriptionPlan` call (~L364). Replace the current block:
+    ```ts
+    // BEFORE (remove this):
+    const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        req.headers.get("origin") ||
+        `${req.headers.get("x-forwarded-proto") || "http"}://${req.headers.get("host")}`;
+    ```
+    with the helper call:
+    ```ts
+    // AFTER (insert before createSubscriptionPlan call):
+    const baseUrl = resolvePaymentBaseUrl({
+      override: process.env.PAYMENTS_PUBLIC_BASE_URL ?? undefined,
+      envUrl: process.env.NEXT_PUBLIC_APP_URL ?? undefined,
+      origin: req.headers.get("origin") ?? undefined,
+      forwardedProto: req.headers.get("x-forwarded-proto") ?? undefined,
+      host: req.headers.get("host") ?? undefined,
+    });
+    ```
+  - Note: `process.env` reads remain in the route. The helper never reads `process.env` itself (it is pure). The `?? undefined` coercions are required because `process.env.X` returns `string | undefined` but a value of `""` must not be passed as a valid string (the helper's `isAbsoluteHttpUrl` handles `""` → `false`, but `?? undefined` converts `undefined` to `undefined` rather than `""`, which is safe either way — the helper handles both).
+  - Pass `backUrl: \`${baseUrl}/payments/success\`` in the `createSubscriptionPlan` deps object.
+  - The existing `successUrl: \`${baseUrl}/payments/success\`` and `cancelUrl: \`${baseUrl}/payments/cancel\`` at ~L408-410 continue to use `baseUrl` unchanged — no duplication removed, just insertion point changed.
+  - Do NOT add try/catch. `resolvePaymentBaseUrl` throwing propagates to `apiHandler` via the existing un-masking established in commit 3dd1fa5.
+- [ ] Update integration test call sites in `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts`. There are two `createSubscriptionPlan` call sites that now need `backUrl` added (at approximately L242 and L274 — verify exact lines before editing). Pass `backUrl: "https://example.com/payments/success"` at each. Add an assertion at each call site that the `PreApprovalPlan.create` mock was called with a body containing `back_url: "https://example.com/payments/success"`. These tests run only via `vitest.integration.config.ts` and are excluded from the default suite — they are correctness documentation, NOT the green gate. Do not treat a passing integration suite as required before committing Phase 2.
+- [ ] Run `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) to confirm no TypeScript errors across the payments package and PayPal provider.
+- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm still passing (regression guard; this is the green gate).
+- [ ] Update `packages/payments/README.md` with the documented items.
+- [ ] Add `PAYMENTS_PUBLIC_BASE_URL` to `apps/base-app/.env.example` using `git add -p` — stage ONLY the new-var hunk, NOT the `WS_PORT` hunk.
+- [ ] CLAUDE.md invariant audit (confirm all before committing):
+  - No try/catch added to `route.ts` — errors propagate to `apiHandler` (commit 3dd1fa5 preserved).
+  - No re-masking of errors introduced anywhere.
+  - PayPal provider behavior unchanged.
+  - `categoryConfigMetaSchema.ts` not touched (no config top-level key added).
+  - `@moix197/helpers` used for the new utility rather than writing inline logic.
+  - `process.env` reads remain in the route, not inside the pure helper.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | Updated call sites compile; back_url assertion in PreApprovalPlan.create body; non-absolute backUrl error path |
+
+Note: integration tests run only via `vitest.integration.config.ts` (excluded from default suite). They are correctness documentation. The green gate for this plan is the helpers unit suite.
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=@moix197/helpers` — all tests pass (regression guard; this IS the green gate)
+- [ ] `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors across payments package and PayPal provider
+- [ ] `git diff apps/base-app/.env.example` — only the `PAYMENTS_PUBLIC_BASE_URL` hunk is staged; the `WS_PORT` hunk remains unstaged. Verified with `git add -p`, not `git add .`
+- [ ] `git diff packages/payments/src/providers/paypal.ts` — no behavior changes (PayPal's `createSubscriptionPlan` ignores `backUrl` from deps; it only destructures what it uses)
+- [ ] `git diff` confirms `categoryConfigMetaSchema.ts` is NOT touched
+- [ ] In `mercadopago.ts`, `PreApproval.create` body at ~L727-734 is unchanged — `back_url: successUrl` still present, nothing added or removed
+- [ ] In `route.ts`, no try/catch block added — `resolvePaymentBaseUrl` error propagates to `apiHandler` (commit 3dd1fa5 un-masking preserved)
+- [ ] `baseUrl` derivation in `route.ts` appears BEFORE the `createSubscriptionPlan` call — confirm with `git diff`
+- [ ] Acid test: deploying only the Phase 2 commit (with Phase 1 already in) is sufficient for the "CONTINUE TO MERCADOPAGO" button to stop returning 500. No further code change is needed.
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing (integration test call sites updated; helpers suite green)
+- [ ] Documentation updated (payments README, .env.example)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(payments): pass back_url to MercadoPago PreApprovalPlan.create`
+- [ ] Phase marked complete
+
+---
+
+### Phase 3: Final Verification
+
+**This phase runs after all other phases are complete.**
+**Mode:** hil
+
+**Overall success criteria:**
+
+- Clicking "CONTINUE TO MERCADOPAGO" in a browser with `PAYMENTS_PUBLIC_BASE_URL` set to a public HTTPS URL (e.g., an ngrok tunnel) completes without a 500 error and reaches the MercadoPago checkout page.
+- `npx turbo run test --filter=@moix197/helpers` passes (all 380+ tests).
+- No TypeScript errors in the payments package.
+- `WS_PORT` hunk in `.env.example` remains unstaged.
+
+**Steps:**
+
+- [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
+- [ ] Set `PAYMENTS_PUBLIC_BASE_URL=https://<your-public-tunnel>.example.com` in local `.env.local` (app can still run on localhost).
+- [ ] Start the app (`npm run dev` or equivalent from `apps/base-app`).
+- [ ] Navigate to the subscription/payment flow and click "CONTINUE TO MERCADOPAGO".
+- [ ] Confirm: no 500 in the browser; MP checkout page loads (or a redirect to the MP URL begins). Check server logs to confirm `PreApprovalPlan.create` received a `back_url` field.
+- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm all tests pass.
+- [ ] Run `npx turbo run build --filter=@moix197/payments` — confirm zero TypeScript errors.
+- [ ] Confirm `git status` in `apps/base-app` shows `WS_PORT` hunk as unstaged/modified (not committed).
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
+- [ ] All tests pass
+- [ ] MCP `validate_config` NOT required (no config files touched)
+- [ ] MCP meta-schema NOT required (no config top-level keys added/removed — `categoryConfigMetaSchema.ts` untouched)
+- [ ] No CLAUDE.md invariants violated (no try/catch added to route; `apiHandler` surfaces the error; `back_url` at subscriber level untouched)
+- [ ] Feature tested manually (golden path: subscription plan creates without 400; upgrade path via `createProratedPlan` also passes `back_url`)
+- [ ] Overall success criteria met
+- [ ] All phase checkboxes above are ticked
+
+---
+
+## Documentation
+
+| Change | Documentation location |
+|---|---|
+| `isAbsoluteHttpUrl` + `resolvePaymentBaseUrl` new exports | `packages/helpers/README.md` — API section |
+| `CreateSubscriptionPlanDeps.backUrl` required; MP back_url requirement; `PAYMENTS_PUBLIC_BASE_URL` env var | `packages/payments/README.md` |
+| `PAYMENTS_PUBLIC_BASE_URL` env var declaration | `apps/base-app/.env.example` (stage only the new-var hunk) |
+
+---
+
+## Tests
+
+| Phase | Logic under test | Test file |
+|---|---|---|
+| Phase 1 | `isAbsoluteHttpUrl` classification; `resolvePaymentBaseUrl` precedence, trailing-slash strip, throw | `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` |
+| Phase 2 | Integration: `createSubscriptionPlan` passes `back_url` to MP; non-absolute backUrl error path | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` (runs via `vitest.integration.config.ts` only — not the green gate) |
+
+---
+
+## Human Summary
+
+**What and why:** MercadoPago rejects `PreApprovalPlan.create` requests that omit `back_url`, causing a 500 on the "CONTINUE TO MERCADOPAGO" button. The fix threads an absolute base URL into both plan-create call sites.
+
+**How the phases connect:**
+- Phase 1 builds and tests the pure URL-resolution helper in `@moix197/helpers` — a safe, independently testable unit with no side effects.
+- Phase 2 wires the helper into the payments interface, both MP plan-create bodies, and the subscription route; updates docs and env example; updates integration test call sites for type correctness.
+- Phase 3 is a human-in-the-loop end-to-end check to confirm MP actually accepts the request.
+
+**End result:** The subscription button works. MP receives a valid `back_url` at plan-create time. Local development uses `PAYMENTS_PUBLIC_BASE_URL` to supply a public HTTPS URL while the app runs on localhost. PayPal behavior is unchanged. No CLAUDE.md invariants are violated.
+
+**Trade-offs and decisions:**
+- `backUrl` is REQUIRED on `CreateSubscriptionPlanDeps` (not optional) to prevent silent omission at future call sites — a missing field is a compile error, not a runtime 400.
+- The helper is pure and lives in `@moix197/helpers` (frontend-safe) to keep it testable without any backend scaffolding.
+- `PAYMENTS_PUBLIC_BASE_URL` takes top precedence to give developers an explicit escape hatch when testing against a real MP sandbox from localhost.
+- No try/catch is added to the route — consistent with the intentional un-masking in commit 3dd1fa5.
