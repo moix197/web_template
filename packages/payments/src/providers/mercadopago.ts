@@ -692,6 +692,9 @@ export class MercadoPagoProvider implements PaymentProvider {
                           }
                         : {}),
                 },
+                // MP requires `reason` directly on the PreApproval in the no-plan
+                // hosted flow (previously it lived on the PreApprovalPlan).
+                reason: plan?.name ?? "Subscription",
                 status: "pending",
                 external_reference: `${tenantId}:${subscriptionId}`,
                 back_url: successUrl,
