@@ -23,6 +23,13 @@ Narrow, well-scoped fix. Two call sites touched; no config changes; no model cha
 
 ## Phases
 
+- Phase 0: Create worktree
+- Phase 1: Add `resolvePaymentBaseUrl` helper + unit tests (DONE)
+- Phase 2: Thread `backUrl` into MP plan creates + route fix (DONE)
+- Phase 3: Pass `payer_email` to MercadoPago `PreApproval.create` (DONE)
+- Phase 4: Switch MP to no-plan inline `auto_recurring` (drop `preapproval_plan_id`)
+- Phase 5: Final Verification
+
 ### Phase 0: Create worktree
 
 **This phase is always first. No exceptions.**
@@ -287,14 +294,106 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 
 ---
 
-### Phase 4: Final Verification
+### Phase 4: Switch MP to no-plan inline `auto_recurring` (drop `preapproval_plan_id`)
+
+**Risk:** medium
+**Mode:** afk
+**Type:** backend
+**Success criteria:** Clicking "CONTINUE TO MERCADOPAGO" reaches MP's hosted checkout end-to-end without a 400. `PreApproval.create` is called with inline `auto_recurring` (all four fields), `status: "pending"`, `back_url`, `payer_email`, and `external_reference`; it does NOT send `preapproval_plan_id` or `card_token_id`. MP returns an `init_point` that becomes `approvalUrl`. `npx turbo run test --filter=@moix197/payments` is green. PayPal flow is unaffected. Acid test: the button is fully unblocked after this phase commits — no further code change is needed for the hosted flow to work.
+**Commit message:** `fix(payments): MercadoPago no-plan hosted subscription (inline auto_recurring, drop preapproval_plan_id)`
+
+> **This phase supersedes the plan-bound approach from Phases 2–3.** Those phases fixed the `PreApprovalPlan.create` `back_url` 400 correctly, but a second 400 remained: MP's `PreApproval.create` received `preapproval_plan_id`, which triggers card-tokenization mode — MP then demands `card_token_id`, which the hosted flow never provides. The root fix is to stop using a bound plan at all: inline `auto_recurring` + `status: "pending"` tells MP to return an `init_point` for its own hosted card-capture page. The `PreApprovalPlan` MP API object is no longer needed for MP subscriptions; `createSubscriptionPlan` becomes a no-op for MP (PayPal still needs it and is untouched). Phase 2's `back_url` work on `PreApprovalPlan.create` becomes vestigial for MP but causes no harm.
+
+**File changes:**
+| Action | File | What changes |
+|---|---|---|
+| modify | `packages/payments/src/providers/mercadopago.ts` | `createSubscriptionPlan`: short-circuit before `PreApprovalPlan.create`; return sentinel `{ id: "mp-noop", planId: "mp-noop" }` with a comment explaining the no-op. `createSubscription` (new-subscription path): replace `preapproval_plan_id: effectivePlanId` with inline `auto_recurring: { frequency: plan.intervalCount ?? 1, frequency_type: intervalMap[plan.interval], transaction_amount: plan.price, currency_id: plan.currency }` and add `status: "pending"`. Remove the `createProratedPlan` MP API call; inline free_trial logic: when `daysRemaining > 0`, add `free_trial: { frequency: daysRemaining, frequency_type: "days" }` to the `auto_recurring` body; skip `free_trial` key entirely when `daysRemaining === 0`. Add inline `intervalMap` constant. Keep `external_reference`, `back_url: successUrl`, `payer_email` unchanged. Leave `createProrationPreference` and `parsePreApprovalEvent` completely untouched. |
+| modify | `packages/payments/src/__tests__/mp-payer-email.test.ts` | Replace/extend: assert `PreApproval.create` called WITH `auto_recurring` (all four fields), `status: "pending"`, `back_url`, `payer_email`, `external_reference`; WITHOUT `preapproval_plan_id` and WITHOUT `card_token_id` (use `expect.not.objectContaining`). Add proration case: `free_trial` present when `daysRemaining > 0`, absent when `daysRemaining === 0`. Assert `init_point` returned as `approvalUrl`. |
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | Flip the four `createSubscription` call sites (~L336, L746, L942, L983) from `preapproval_plan_id` assertions to no-plan body assertions (correctness documentation — not the green gate). |
+| modify | `packages/payments/README.md` | Rewrite the MP subscription section: describe no-plan inline `auto_recurring` + `status: "pending"` hosted flow; note `createSubscriptionPlan` is a no-op for MP (PayPal still uses its own); drop references to plan-bound + `card_token_id` mode. |
+
+**Steps:**
+
+- [ ] Open `packages/payments/src/providers/mercadopago.ts`.
+  - In `createSubscriptionPlan`: add a short-circuit at the top of the method body — return `{ id: "mp-noop", planId: "mp-noop" }` immediately, before any `PreApprovalPlan.create` call. Add a comment: `// MP no-plan hosted flow: PreApprovalPlan is not needed; createSubscription builds inline auto_recurring. PayPal still calls its own createSubscriptionPlan.`
+  - Add the interval map as a local constant just above `createSubscription` (or inline in the method — keep it close to the single usage site): `const intervalMap: Record<string, string> = { month: "months", year: "years", week: "weeks", day: "days" };`
+  - In `createSubscription`, locate the non-proration path (the `PreApproval.create` body). Replace `preapproval_plan_id: effectivePlanId` with:
+    ```ts
+    auto_recurring: {
+      frequency: plan.intervalCount ?? 1,
+      frequency_type: intervalMap[plan.interval] ?? "months",
+      transaction_amount: plan.price,
+      currency_id: plan.currency,
+    },
+    status: "pending",
+    ```
+    Keep `back_url: successUrl`, `payer_email`, `external_reference` exactly as-is.
+  - For the proration path: rather than calling `createProratedPlan` to build a separate `PreApprovalPlan`, inline the `auto_recurring` shape into the `PreApproval.create` body. When `daysRemaining > 0`, include `free_trial: { frequency: daysRemaining, frequency_type: "days" }` inside `auto_recurring`. When `daysRemaining === 0`, omit the `free_trial` key entirely (do not pass `free_trial: undefined` — omit the key). The same `auto_recurring` base shape applies. `createProratedPlan` (the private method that created a dynamic `PreApprovalPlan` MP object) is now dead code for MP — remove its body or replace it with a no-op; `createProrationPreference` is UNCHANGED.
+  - Do NOT touch `parsePreApprovalEvent`, `createProrationPreference`, or any webhook-handling code.
+- [ ] Open `packages/payments/src/__tests__/mp-payer-email.test.ts`. The current assertions expect the OLD plan-bound body (`preapproval_plan_id`) and assert `status` is absent — both are now wrong. Rewrite/extend:
+  - New-subscription case: assert `PreApproval.create` called with a body matching `expect.objectContaining({ auto_recurring: expect.objectContaining({ frequency: expect.any(Number), frequency_type: expect.any(String), transaction_amount: expect.any(Number), currency_id: expect.any(String) }), status: "pending", back_url: expect.any(String), payer_email: "buyer@example.com", external_reference: expect.any(String) })`.
+  - Assert NOT containing `preapproval_plan_id`: `expect.not.objectContaining({ preapproval_plan_id: expect.anything() })`.
+  - Assert NOT containing `card_token_id`: `expect.not.objectContaining({ card_token_id: expect.anything() })`.
+  - Assert `approvalUrl === init_point` from mock.
+  - Proration case (`daysRemaining > 0`): assert `auto_recurring` contains `free_trial: { frequency: <daysRemaining>, frequency_type: "days" }`.
+  - Proration case (`daysRemaining === 0`): assert `auto_recurring` does NOT contain `free_trial` key.
+- [ ] Open `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts`. At approximately L336, L746, L942, L983: flip `preapproval_plan_id` assertions to the no-plan body shape (same structure as above unit test assertions). These run only via `vitest.integration.config.ts` — correctness documentation, NOT the green gate.
+- [ ] Run `npx turbo run test --filter=@moix197/payments` — confirm new unit tests pass (GREEN GATE).
+- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm helpers suite still passes (regression guard).
+- [ ] Run `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors.
+- [ ] Update `packages/payments/README.md`: rewrite MP subscription section to describe the no-plan inline `auto_recurring` + `status: "pending"` hosted flow; note `createSubscriptionPlan` is a no-op for MP (PayPal still uses its own); remove references to plan-bound / `card_token_id` mode.
+- [ ] CLAUDE.md invariant audit before committing:
+  - No try/catch added anywhere — errors propagate to `apiHandler`.
+  - `categoryConfigMetaSchema.ts` not touched (no config key added).
+  - PayPal provider behavior unchanged.
+  - `parsePreApprovalEvent` and `createProrationPreference` untouched.
+  - `external_reference`, `back_url`, `payer_email` preserved in `PreApproval.create` body.
+  - `apps/base-app/.env.example` NOT staged in this phase — it was handled in Phase 2.
+
+**Tests:**
+
+| Action | File | What it covers |
+|---|---|---|
+| modify | `packages/payments/src/__tests__/mp-payer-email.test.ts` | `PreApproval.create` called with `auto_recurring` (all four fields), `status:"pending"`, without `preapproval_plan_id`/`card_token_id`; proration: `free_trial` present when `daysRemaining>0`, absent when `0`; `init_point` returned as `approvalUrl` (GREEN GATE) |
+| modify | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` | Four `createSubscription` call sites flipped to no-plan body assertions (correctness documentation — runs via integration config only, NOT the green gate) |
+
+**Verification:**
+
+- [ ] `npx turbo run test --filter=@moix197/payments` — all tests pass including rewritten `mp-payer-email.test.ts` (GREEN GATE)
+- [ ] `npx turbo run test --filter=@moix197/helpers` — helpers suite still passes (regression guard)
+- [ ] `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors
+- [ ] `git diff packages/payments/src/providers/mercadopago.ts` — `PreApproval.create` body contains `auto_recurring`, `status:"pending"` and does NOT contain `preapproval_plan_id` or `card_token_id`
+- [ ] `git diff packages/payments/src/providers/mercadopago.ts` — `createSubscriptionPlan` short-circuits before any `PreApprovalPlan.create` call
+- [ ] `git diff packages/payments/src/providers/paypal.ts` — no changes (PayPal's `createSubscriptionPlan` and `createSubscription` are untouched)
+- [ ] `git diff` — `parsePreApprovalEvent` and `createProrationPreference` are unchanged
+- [ ] `categoryConfigMetaSchema.ts` NOT touched — confirm with `git diff`
+- [ ] `apps/base-app/.env.example` NOT staged in this phase — confirm with `git status`
+
+**Phase review:**
+
+- [ ] All Steps and Verification checkboxes above ticked in the plan file (mark implementation-done before handing off to reviewer)
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [ ] Code-reviewer agent has verified this phase
+- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [ ] Tests for this phase written and passing (see Tests subsection above)
+- [ ] Documentation updated (payments README)
+- [ ] Orchestrator (user) has verified and approved this phase
+- [ ] Changes committed: `fix(payments): MercadoPago no-plan hosted subscription (inline auto_recurring, drop preapproval_plan_id)`
+- [ ] Phase marked complete
+
+---
+
+### Phase 5: Final Verification
 
 **This phase runs after all other phases are complete.**
 **Mode:** hil
 
 **Overall success criteria:**
 
-- Clicking "CONTINUE TO MERCADOPAGO" in a browser with `PAYMENTS_PUBLIC_BASE_URL` set to a public HTTPS URL (e.g., an ngrok tunnel) completes without a 500 error and reaches the MercadoPago checkout page.
+- Clicking "CONTINUE TO MERCADOPAGO" in a browser with `PAYMENTS_PUBLIC_BASE_URL` set to a public HTTPS URL (e.g., an ngrok tunnel) completes without a 500 or 400 error and reaches the MercadoPago hosted checkout page.
+- Server logs confirm `PreApproval.create` received `auto_recurring`, `status:"pending"`, `back_url`, and `payer_email` — and did NOT send `preapproval_plan_id` or `card_token_id`.
+- `npx turbo run test --filter=@moix197/payments` passes (green gate, including Phase 4 unit tests).
 - `npx turbo run test --filter=@moix197/helpers` passes (all 380+ tests).
 - No TypeScript errors in the payments package.
 - `WS_PORT` hunk in `.env.example` remains unstaged.
@@ -305,7 +404,8 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 - [ ] Set `PAYMENTS_PUBLIC_BASE_URL=https://<your-public-tunnel>.example.com` in local `.env.local` (app can still run on localhost).
 - [ ] Start the app (`npm run dev` or equivalent from `apps/base-app`).
 - [ ] Navigate to the subscription/payment flow and click "CONTINUE TO MERCADOPAGO".
-- [ ] Confirm: no 500 in the browser; MP checkout page loads (or a redirect to the MP URL begins). Check server logs to confirm `PreApprovalPlan.create` received a `back_url` field AND the subscriber-level `PreApproval.create` received a `payer_email` field and returned a non-empty `init_point` (no "card_token_id is required" 400).
+- [ ] Confirm: no 500 or 400 in the browser; MP checkout page loads (or redirect to MP URL begins). Check server logs to confirm the subscriber-level `PreApproval.create` sent `auto_recurring`, `status:"pending"`, `back_url`, and `payer_email`; did NOT send `preapproval_plan_id` or `card_token_id`; and returned a non-empty `init_point`.
+- [ ] Run `npx turbo run test --filter=@moix197/payments` — confirm all tests pass (including Phase 4 unit tests).
 - [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm all tests pass.
 - [ ] Run `npx turbo run build --filter=@moix197/payments` — confirm zero TypeScript errors.
 - [ ] Confirm `git status` in `apps/base-app` shows `WS_PORT` hunk as unstaged/modified (not committed).
@@ -317,7 +417,7 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 - [ ] MCP `validate_config` NOT required (no config files touched)
 - [ ] MCP meta-schema NOT required (no config top-level keys added/removed — `categoryConfigMetaSchema.ts` untouched)
 - [ ] No CLAUDE.md invariants violated (no try/catch added to route; `apiHandler` surfaces the error; `back_url` at subscriber level untouched)
-- [ ] Feature tested manually (golden path: subscription plan creates without 400; upgrade path via `createProratedPlan` also passes `back_url`; subscriber-level `PreApproval.create` receives `payer_email` and returns `init_point`; clicking "CONTINUE TO MERCADOPAGO" redirects to MP hosted checkout)
+- [ ] Feature tested manually (golden path: subscriber-level `PreApproval.create` receives inline `auto_recurring`, `status:"pending"`, `back_url`, `payer_email` — no `preapproval_plan_id`; MP returns `init_point`; clicking "CONTINUE TO MERCADOPAGO" redirects to MP hosted checkout. Upgrade/proration path: `PreApproval.create` body includes `free_trial` when `daysRemaining > 0` and omits it when `0`. PayPal golden path: unaffected.)
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
@@ -331,6 +431,7 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 | `CreateSubscriptionPlanDeps.backUrl` required; MP back_url requirement; `PAYMENTS_PUBLIC_BASE_URL` env var | `packages/payments/README.md` |
 | `PAYMENTS_PUBLIC_BASE_URL` env var declaration | `apps/base-app/.env.example` (stage only the new-var hunk) |
 | `CreateSubscriptionParams.payerEmail` required; MP hosted/pending mode (no `card_token_id`); `payer_email` triggers `init_point` | `packages/payments/README.md` |
+| MP no-plan inline `auto_recurring` + `status:"pending"` hosted flow; `createSubscriptionPlan` no-op for MP; `intervalMap`; proration `free_trial` inline logic | `packages/payments/README.md` |
 
 ---
 
@@ -342,6 +443,8 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 | Phase 2 | Integration: `createSubscriptionPlan` passes `back_url` to MP (URL-rejection path lives in Phase 1 unit tests, not here) | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` (runs via `vitest.integration.config.ts` only — not the green gate) |
 | Phase 3 | `PreApproval.create` called with `payer_email` (unconditional), without `card_token_id`/`status:"authorized"`, `init_point` returned as `approvalUrl` | `packages/payments/src/__tests__/mp-payer-email.test.ts` (GREEN GATE: `npx turbo run test --filter=@moix197/payments`) |
 | Phase 3 | Integration: `createSubscription` call sites compile with required `payerEmail`; `payer_email` present in `PreApproval.create` body | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` (correctness documentation — not the green gate) |
+| Phase 4 | `PreApproval.create` called with `auto_recurring` (all four fields), `status:"pending"`, without `preapproval_plan_id`/`card_token_id`; proration `free_trial` present/absent per `daysRemaining`; `init_point` → `approvalUrl` | `packages/payments/src/__tests__/mp-payer-email.test.ts` (GREEN GATE: `npx turbo run test --filter=@moix197/payments`) |
+| Phase 4 | Integration: four `createSubscription` call sites flipped to no-plan body (correctness documentation — runs via `vitest.integration.config.ts` only) | `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts` |
 
 ---
 
@@ -353,14 +456,17 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 - Phase 1 builds and tests the pure URL-resolution helper in `@moix197/helpers` — a safe, independently testable unit with no side effects.
 - Phase 2 wires the helper into the payments interface, both MP plan-create bodies, and the subscription route; updates docs and env example; updates integration test call sites for type correctness.
 - Phase 3 supplies the missing `payer_email` to the subscriber-level `PreApproval.create` call — without it, MP falls back to demanding `card_token_id` (card-tokenization mode) instead of returning an `init_point` for the hosted redirect. Making `payerEmail` required on the interface turns future omissions into compile errors. The existing `init_point → approvalUrl → frontend redirect` plumbing is already in place; Phase 3 simply unblocks it.
-- Phase 4 is a human-in-the-loop end-to-end check to confirm MP actually accepts the request and the hosted checkout page loads.
+- Phase 4 reveals the remaining root cause: even with `payer_email` present, `PreApproval.create` still includes `preapproval_plan_id`, which triggers MP's card-tokenization mode and forces a `card_token_id` 400. The fix drops plan binding entirely: MP's `createSubscriptionPlan` becomes a no-op (no `PreApprovalPlan.create` MP API call), and `createSubscription` builds inline `auto_recurring` + `status:"pending"` — MP then returns an `init_point` for its own hosted card-capture page. This supersedes the plan-bound premise of Phases 2–3 for MP (Phase 2's `back_url` fix on `PreApprovalPlan.create` becomes vestigial for MP but is harmless). PayPal is fully unaffected — it still uses its own `createSubscriptionPlan` path.
+- Phase 5 is a human-in-the-loop end-to-end check to confirm MP actually accepts the request and the hosted checkout page loads.
 
-**End result:** The subscription button works end-to-end. MP receives a valid `back_url` at plan-create time and a valid `payer_email` at subscriber-create time, causing MP to return an `init_point` that the frontend redirects to. Local development uses `PAYMENTS_PUBLIC_BASE_URL` to supply a public HTTPS URL while the app runs on localhost. PayPal behavior is unchanged. No CLAUDE.md invariants are violated.
+**End result:** The subscription button works end-to-end. MP receives inline `auto_recurring` + `status:"pending"` (no plan binding, no card tokenization), causing it to return an `init_point` that the frontend redirects to. `back_url` and `payer_email` are preserved. Local development uses `PAYMENTS_PUBLIC_BASE_URL` to supply a public HTTPS URL while the app runs on localhost. PayPal behavior is unchanged. No CLAUDE.md invariants are violated.
 
 **Trade-offs and decisions:**
 - `backUrl` is REQUIRED on `CreateSubscriptionPlanDeps` (not optional) to prevent silent omission at future call sites — a missing field is a compile error, not a runtime 400.
 - `payerEmail` is REQUIRED on `CreateSubscriptionParams` (same rationale) — omitting it causes a MP 400 that is otherwise invisible at compile time.
 - The URL-resolution helper is pure and lives in `@moix197/helpers` (frontend-safe) to keep it testable without any backend scaffolding.
 - `PAYMENTS_PUBLIC_BASE_URL` takes top precedence to give developers an explicit escape hatch when testing against a real MP sandbox from localhost.
-- No client SDK, no card tokenization — MP's hosted/pending mode via `init_point` is the correct approach for subscription flows where the payer completes checkout on MP's side.
+- No client SDK, no card tokenization — MP's hosted/pending mode via `init_point` (inline `auto_recurring` + `status:"pending"`) is the correct approach for subscription flows where the payer completes checkout on MP's side.
+- `createSubscriptionPlan` is kept as a no-op for MP (not removed from the route) because PayPal genuinely needs it and the route is provider-agnostic.
+- The `intervalMap` is inlined in the MP provider (not extracted to helpers) because it is MP-specific vocabulary — no other provider uses it.
 - No try/catch is added to the route — consistent with the intentional un-masking in commit 3dd1fa5.
