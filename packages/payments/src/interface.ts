@@ -87,6 +87,7 @@ export interface CreateSubscriptionPlanDeps {
     getDataFromDb: (...args: any[]) => Promise<any>;
     updateItemFromDb: (...args: any[]) => Promise<any>;
     models: any;
+    backUrl: string;
 }
 
 /**

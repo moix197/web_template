@@ -55,7 +55,7 @@ Supporting return types (all in `src/interface.ts`):
 - **`PaymentDetails`** — `{ paymentId: string; status: PaymentStatus; amount?: number; currency?: string }`.
 - **`SubscriptionDetails`** — `{ providerSubscriptionId: string; status: string; billingPlanId?: string }` (`status` is the raw provider string).
 - **`CreateSubscriptionParams`** — `{ billingPlanId; productId?; tenantId; subscriptionId; successUrl; cancelUrl; payerEmail?; plan?; proration? }`. `subscriptionId` is OUR MongoDB `_id`; `proration` is present on upgrades.
-- **`CreateSubscriptionPlanDeps`** — `{ getDataFromDb; updateItemFromDb; models }` (injected so providers cache the billing-plan id without importing the DB layer).
+- **`CreateSubscriptionPlanDeps`** — `{ getDataFromDb; updateItemFromDb; models; backUrl: string }`. `backUrl` is the absolute HTTPS URL the payment provider redirects to after the plan-level authorization step. Required for MercadoPago (`PreApprovalPlan.create` enforces it server-side); PayPal ignores the field (destructures only what it uses). Pass an absolute URL — the route derives it via `resolvePaymentBaseUrl` from `@moix197/helpers`. Set `PAYMENTS_PUBLIC_BASE_URL` (see below) when running locally against the MP sandbox.
 - **`ParseWebhookEventDeps`** — `{ systemTenantId; models; getDataFromDb }`.
 - **`ProviderFactory`** — `(deps: { merchantAccount: any; tenantId: string }) => PaymentProvider`.
 
@@ -174,6 +174,34 @@ On an upgrade (when `params.proration` is present with `daysRemaining > 0`), `cr
 2. A one-off Checkout Pro `Preference` for the prorated difference (external reference suffixed `:proration`) → `prorationChargeUrl`.
 
 The frontend sequences the redirects: **`prorationChargeUrl` first** (immediate prorated charge), then **`approvalUrl`** (recurring authorisation). For all other scenarios — and for PayPal in every case (PayPal handles proration natively via a two-cycle TRIAL+REGULAR plan) — `prorationChargeUrl` is `undefined`.
+
+### `back_url` requirement
+
+MercadoPago enforces a `back_url` at **both** the plan level (`PreApprovalPlan.create`) and the subscriber level (`PreApproval.create`). This package satisfies both:
+
+- **Plan level** — `createSubscriptionPlan` and `createProratedPlan` each include `back_url` in the `PreApprovalPlan.create` body. The value comes from `CreateSubscriptionPlanDeps.backUrl`, which the route must supply as an absolute HTTP/HTTPS URL.
+- **Subscriber level** — `createSubscription` already passes `back_url: successUrl` to `PreApproval.create`.
+
+PayPal ignores `backUrl` (it only destructures the deps it uses), so passing it is safe for all providers.
+
+### `PAYMENTS_PUBLIC_BASE_URL` environment variable
+
+| Priority | Source | Used when |
+|---|---|---|
+| 1 (highest) | `PAYMENTS_PUBLIC_BASE_URL` | Always, if set and absolute |
+| 2 | `NEXT_PUBLIC_APP_URL` | Fallback — your canonical app URL |
+| 3 | `origin` request header | Fallback — set by browsers on cross-origin requests |
+| 4 | `x-forwarded-proto` + `host` headers | Last resort — composed by proxies/load balancers |
+
+If none of these candidates is an absolute HTTP/HTTPS URL, `resolvePaymentBaseUrl` (from `@moix197/helpers`) throws and the error surfaces through `apiHandler` as a `500` with an actionable message.
+
+**When to set `PAYMENTS_PUBLIC_BASE_URL`:** MercadoPago's sandbox requires the `back_url` to be a publicly reachable HTTPS URL. When developing locally (`http://localhost:3000`), the MP API rejects the URL with a 400. Use a public HTTPS tunnel (e.g., ngrok, Cloudflare Tunnel) and set:
+
+```env
+PAYMENTS_PUBLIC_BASE_URL=https://your-public-tunnel.example.com
+```
+
+The app continues to run on localhost; only the redirect URL MP receives changes. In staging and production, `NEXT_PUBLIC_APP_URL` or the request headers supply a valid public URL, so `PAYMENTS_PUBLIC_BASE_URL` is not required.
 
 ---
 

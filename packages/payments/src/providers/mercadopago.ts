@@ -590,7 +590,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             throw new Error("MercadoPago subscriptions require ARS currency");
         }
 
-        const { updateItemFromDb, models } = deps;
+        const { updateItemFromDb, models, backUrl } = deps;
 
         // Return cached id if already created
         const existingPlanId = plan.meta?.mercadopago_billing_plan_id;
@@ -618,6 +618,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         const result = await preApprovalPlanClient.create({
             body: {
                 reason: plan.name,
+                back_url: backUrl,
                 auto_recurring: {
                     frequency: plan.intervalCount ?? 1,
                     frequency_type: frequencyType,
@@ -707,7 +708,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         let prorationChargeUrl: string | undefined;
 
         if (proration && proration.daysRemaining > 0 && plan) {
-            effectivePlanId = await this.createProratedPlan(proration, plan);
+            effectivePlanId = await this.createProratedPlan(proration, plan, successUrl);
 
             // Create a one-off Checkout Pro Preference for the prorated difference.
             prorationChargeUrl = await this.createProrationPreference({
@@ -761,7 +762,8 @@ export class MercadoPagoProvider implements PaymentProvider {
      */
     private async createProratedPlan(
         proration: NonNullable<CreateSubscriptionParams["proration"]>,
-        plan: any
+        plan: any,
+        backUrl: string
     ): Promise<string> {
         const frequencyTypeMapping: Record<string, string> = {
             month: "months",
@@ -778,6 +780,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         const result = await preApprovalPlanClient.create({
             body: {
                 reason: `${plan.name} (Prorated Upgrade)`,
+                back_url: backUrl,
                 auto_recurring: {
                     frequency: regularFrequencyCount,
                     frequency_type: regularFrequencyType,
