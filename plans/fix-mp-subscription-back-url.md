@@ -413,18 +413,18 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 - [ ] Start the app (`npm run dev` or equivalent from `apps/base-app`).
 - [ ] Navigate to the subscription/payment flow and click "CONTINUE TO MERCADOPAGO".
 - [ ] Confirm: no 500 or 400 in the browser; MP checkout page loads (or redirect to MP URL begins). Check server logs to confirm the subscriber-level `PreApproval.create` sent `auto_recurring`, `status:"pending"`, `back_url`, and `payer_email`; did NOT send `preapproval_plan_id` or `card_token_id`; and returned a non-empty `init_point`.
-- [ ] Run `npx turbo run test --filter=@moix197/payments` — confirm all tests pass (including Phase 4 unit tests).
-- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm all tests pass.
-- [ ] Run `npx turbo run build --filter=@moix197/payments` — confirm zero TypeScript errors.
-- [ ] Confirm `git status` in `apps/base-app` shows `WS_PORT` hunk as unstaged/modified (not committed).
+- [x] Run `npx turbo run test --filter=@moix197/payments` — confirm all tests pass (including Phase 4 unit tests). — 194 passed
+- [x] Run `npx turbo run test --filter=@moix197/helpers` — confirm all tests pass. — 402 passed
+- [x] Run `npx turbo run build --filter=@moix197/payments` — confirm zero TypeScript errors. — payments has no build task; verified via scoped `tsc --noEmit` over edited files → 0 errors
+- [x] Confirm `git status` in `apps/base-app` shows `WS_PORT` hunk as unstaged/modified (not committed). — only uncommitted change is `WS_PORT=5301→7301`, unstaged
 - [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent reviews the entire change end-to-end
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass
-- [ ] MCP `validate_config` NOT required (no config files touched)
-- [ ] MCP meta-schema NOT required (no config top-level keys added/removed — `categoryConfigMetaSchema.ts` untouched)
-- [ ] No CLAUDE.md invariants violated (no try/catch added to route; `apiHandler` surfaces the error; `back_url` at subscriber level untouched)
+- [x] All tests pass
+- [x] MCP `validate_config` NOT required (no config files touched)
+- [x] MCP meta-schema NOT required (no config top-level keys added/removed — `categoryConfigMetaSchema.ts` untouched)
+- [x] No CLAUDE.md invariants violated (no try/catch added to route; `apiHandler` surfaces the error; `back_url` at subscriber level untouched)
 - [ ] Feature tested manually (golden path: subscriber-level `PreApproval.create` receives inline `auto_recurring`, `status:"pending"`, `back_url`, `payer_email` — no `preapproval_plan_id`; MP returns `init_point`; clicking "CONTINUE TO MERCADOPAGO" redirects to MP hosted checkout. Upgrade/proration path: `PreApproval.create` body includes `free_trial` when `daysRemaining > 0` and omits it when `0`. PayPal golden path: unaffected.)
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
