@@ -1,17 +1,21 @@
 /**
- * Unit tests for MercadoPagoProvider.createSubscription — Phase 3.
+ * Unit tests for MercadoPagoProvider.createSubscription — Phase 4
+ * (no-plan inline auto_recurring hosted flow).
  *
- * Verifies that PreApproval.create is called with payer_email unconditionally
- * and WITHOUT card_token_id or status fields, and that init_point is returned
- * as approvalUrl.
+ * Verifies that PreApproval.create is called with an inline `auto_recurring`
+ * block (all four fields), `status: "pending"`, `back_url`, `payer_email`, and
+ * `external_reference` — and WITHOUT `preapproval_plan_id` or `card_token_id`.
+ * Also verifies the proration `free_trial` is inlined when `daysRemaining > 0`
+ * and omitted when `0`, and that `init_point` is returned as `approvalUrl`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MercadoPagoProvider } from "../providers/mercadopago";
 
 // ==================== MP SDK Mocks ====================
 
-// Shared fn reference so assertions can inspect what PreApproval.create was called with.
+// Shared fn references so assertions can inspect what the SDK was called with.
 const mockPreApprovalCreate = vi.fn();
+const mockPreferenceCreate = vi.fn();
 
 vi.mock("mercadopago", () => {
     // Use function constructors (not arrow functions) so `new` works correctly.
@@ -31,7 +35,7 @@ vi.mock("mercadopago", () => {
         this.get = vi.fn();
     }
     function MockPreference(this: any, _config: any) {
-        this.create = vi.fn();
+        this.create = mockPreferenceCreate;
     }
     return {
         MercadoPagoConfig: MockMercadoPagoConfig,
@@ -45,7 +49,7 @@ vi.mock("mercadopago", () => {
 // ==================== Constants ====================
 
 const SYSTEM_TENANT_ID = "697c1e5fd8397dab11aac601";
-const BILLING_PLAN_ID = "preapproval-plan-abc123";
+const BILLING_PLAN_ID = "mp-noop";
 const SUBSCRIPTION_MONGO_ID = "507f1f77bcf86cd799439011";
 const PREAPPROVAL_ID = "pa-preapproval-xyz789";
 const INIT_POINT = "https://mp.com/checkout/abc";
@@ -61,6 +65,19 @@ function makeProvider(): MercadoPagoProvider {
     );
 }
 
+function makePlan(overrides?: Record<string, unknown>) {
+    return {
+        _id: SUBSCRIPTION_MONGO_ID,
+        name: "Pro Plan",
+        price: 1000,
+        currency: "ARS",
+        interval: "month",
+        intervalCount: 1,
+        meta: {},
+        ...overrides,
+    };
+}
+
 function makeParams(overrides?: Record<string, unknown>) {
     return {
         billingPlanId: BILLING_PLAN_ID,
@@ -69,13 +86,14 @@ function makeParams(overrides?: Record<string, unknown>) {
         successUrl: "https://example.com/payments/success",
         cancelUrl: "https://example.com/payments/cancel",
         payerEmail: "buyer@example.com",
+        plan: makePlan(),
         ...overrides,
     };
 }
 
 // ==================== Tests ====================
 
-describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () => {
+describe("MercadoPagoProvider.createSubscription — no-plan inline auto_recurring (Phase 4)", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mockPreApprovalCreate.mockResolvedValue({
@@ -84,9 +102,14 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
             status: "pending",
             api_response: { status: 201, headers: [] },
         });
+        mockPreferenceCreate.mockResolvedValue({
+            id: "pref-proration-001",
+            init_point: "https://mp.com/checkout/proration",
+            api_response: { status: 201, headers: [] },
+        });
     });
 
-    it("happy path: calls PreApproval.create with payer_email and returns init_point as approvalUrl", async () => {
+    it("calls PreApproval.create with inline auto_recurring (all four fields), status:pending, back_url, payer_email, external_reference", async () => {
         const provider = makeProvider();
         const result = await provider.createSubscription(makeParams());
 
@@ -94,12 +117,34 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
         expect(mockPreApprovalCreate).toHaveBeenCalledWith(
             expect.objectContaining({
                 body: expect.objectContaining({
+                    auto_recurring: expect.objectContaining({
+                        frequency: 1,
+                        frequency_type: "months",
+                        transaction_amount: 1000,
+                        currency_id: "ARS",
+                    }),
+                    status: "pending",
+                    back_url: "https://example.com/payments/success",
                     payer_email: "buyer@example.com",
+                    external_reference: `${SYSTEM_TENANT_ID}:${SUBSCRIPTION_MONGO_ID}`,
                 }),
             })
         );
         expect(result.approvalUrl).toBe(INIT_POINT);
         expect(result.subscriptionId).toBe(PREAPPROVAL_ID);
+    });
+
+    it("does NOT send preapproval_plan_id in the PreApproval.create body", async () => {
+        const provider = makeProvider();
+        await provider.createSubscription(makeParams());
+
+        expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.not.objectContaining({
+                    preapproval_plan_id: expect.anything(),
+                }),
+            })
+        );
     });
 
     it("does NOT send card_token_id in the PreApproval.create body", async () => {
@@ -115,14 +160,21 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
         );
     });
 
-    it("does NOT send status field in the PreApproval.create body", async () => {
+    it("maps plan.interval to MP frequency_type (year → years)", async () => {
         const provider = makeProvider();
-        await provider.createSubscription(makeParams());
+        await provider.createSubscription(
+            makeParams({ plan: makePlan({ interval: "year", intervalCount: 2, price: 9999, currency: "ARS" }) })
+        );
 
         expect(mockPreApprovalCreate).toHaveBeenCalledWith(
             expect.objectContaining({
-                body: expect.not.objectContaining({
-                    status: expect.anything(),
+                body: expect.objectContaining({
+                    auto_recurring: expect.objectContaining({
+                        frequency: 2,
+                        frequency_type: "years",
+                        transaction_amount: 9999,
+                        currency_id: "ARS",
+                    }),
                 }),
             })
         );
@@ -131,7 +183,7 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
     it("propagates init_point from mock as approvalUrl", async () => {
         mockPreApprovalCreate.mockResolvedValueOnce({
             id: "pa-id",
-            init_point: "https://mp.com/checkout/abc",
+            init_point: "https://mp.com/checkout/xyz",
             status: "pending",
             api_response: { status: 201, headers: [] },
         });
@@ -139,7 +191,7 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
         const provider = makeProvider();
         const result = await provider.createSubscription(makeParams());
 
-        expect(result.approvalUrl).toBe("https://mp.com/checkout/abc");
+        expect(result.approvalUrl).toBe("https://mp.com/checkout/xyz");
     });
 
     it("payer_email is sent unconditionally (not wrapped in a conditional spread)", async () => {
@@ -153,5 +205,77 @@ describe("MercadoPagoProvider.createSubscription — payer_email (Phase 3)", () 
                 }),
             })
         );
+    });
+
+    describe("proration", () => {
+        it("includes auto_recurring.free_trial when daysRemaining > 0", async () => {
+            const provider = makeProvider();
+            await provider.createSubscription(
+                makeParams({
+                    proration: {
+                        proratedAmount: 50,
+                        daysRemaining: 15,
+                        totalDays: 30,
+                        dailyRate: 50 / 15,
+                    },
+                })
+            );
+
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        auto_recurring: expect.objectContaining({
+                            free_trial: {
+                                frequency: 15,
+                                frequency_type: "days",
+                            },
+                        }),
+                    }),
+                })
+            );
+        });
+
+        it("creates a one-off Preference for the prorated amount when daysRemaining > 0", async () => {
+            const provider = makeProvider();
+            const result = await provider.createSubscription(
+                makeParams({
+                    proration: {
+                        proratedAmount: 50,
+                        daysRemaining: 15,
+                        totalDays: 30,
+                        dailyRate: 50 / 15,
+                    },
+                })
+            );
+
+            expect(mockPreferenceCreate).toHaveBeenCalledOnce();
+            expect(result.prorationChargeUrl).toBe("https://mp.com/checkout/proration");
+        });
+
+        it("OMITS auto_recurring.free_trial when daysRemaining === 0", async () => {
+            const provider = makeProvider();
+            await provider.createSubscription(
+                makeParams({
+                    proration: {
+                        proratedAmount: 0,
+                        daysRemaining: 0,
+                        totalDays: 30,
+                        dailyRate: 0,
+                    },
+                })
+            );
+
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.objectContaining({
+                        auto_recurring: expect.not.objectContaining({
+                            free_trial: expect.anything(),
+                        }),
+                    }),
+                })
+            );
+            // No proration charge when there are no remaining days.
+            expect(mockPreferenceCreate).not.toHaveBeenCalled();
+        });
     });
 });

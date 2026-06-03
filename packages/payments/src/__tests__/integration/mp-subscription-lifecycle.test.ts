@@ -202,7 +202,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
     // --------------------------------------------------------------------------
 
     describe("(1) createSubscriptionPlan + createSubscription", () => {
-        it("persists mercadopago_billing_plan_id to Plan.meta and returns approvalUrl", async () => {
+        it("is a no-op for MP: returns sentinel billingPlanId, makes no PreApprovalPlan.create call, persists nothing", async () => {
             // Seed a plan WITHOUT a billing plan id cached
             const tenantId = SYSTEM_TENANT_ID_OBJ;
             const plan = await PlanModel.create({
@@ -232,12 +232,6 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 });
             }
 
-            // Mock PreApprovalPlan.create
-            mockPreApprovalPlanCreate.mockResolvedValueOnce({
-                id: MP_PREAPPROVAL_PLAN_ID,
-                api_response: { status: 201, headers: [] },
-            });
-
             const provider = makeProvider();
             const result = await provider.createSubscriptionPlan(plan.toObject(), {
                 getDataFromDb,
@@ -246,24 +240,16 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 backUrl: "https://example.com/payments/success",
             });
 
-            expect(result.billingPlanId).toBe(MP_PREAPPROVAL_PLAN_ID);
+            // No-plan hosted flow: sentinel id, no PreApprovalPlan API call, no persistence.
+            expect(result.billingPlanId).toBe("mp-noop");
             expect(result.productId).toBeUndefined();
+            expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
 
-            // Verify PreApprovalPlan.create received back_url
-            expect(mockPreApprovalPlanCreate).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    body: expect.objectContaining({
-                        back_url: "https://example.com/payments/success",
-                    }),
-                })
-            );
-
-            // Verify the billing plan id was persisted to the DB
             const updatedPlan = await PlanModel.findById(plan._id).lean();
-            expect((updatedPlan as any)?.meta?.mercadopago_billing_plan_id).toBe(MP_PREAPPROVAL_PLAN_ID);
+            expect((updatedPlan as any)?.meta?.mercadopago_billing_plan_id).toBeUndefined();
         });
 
-        it("returns cached id without calling MP API when billing plan id already exists", async () => {
+        it("no-op ignores any pre-existing plan.meta and never calls the MP API", async () => {
             const tenantId = SYSTEM_TENANT_ID_OBJ;
             const plan = await PlanModel.create({
                 tenantId,
@@ -288,7 +274,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 backUrl: "https://example.com/payments/success",
             });
 
-            expect(result.billingPlanId).toBe("existing-plan-id");
+            expect(result.billingPlanId).toBe("mp-noop");
             // No API call should have been made
             expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
         });
@@ -324,19 +310,32 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 successUrl: "https://example.com/success",
                 cancelUrl: "https://example.com/cancel",
                 payerEmail: "mp@test.com",
+                plan: { name: "MP Pro Plan", price: 1500, currency: "ARS", interval: "month", intervalCount: 1 },
             });
 
             expect(result.subscriptionId).toBe(MP_PREAPPROVAL_ID);
             expect(result.approvalUrl).toBe(MP_APPROVAL_URL);
 
-            // Verify external_reference was set correctly and payer_email is present
+            // No-plan hosted flow: inline auto_recurring + status:"pending",
+            // external_reference + payer_email present, NO preapproval_plan_id.
             expect(mockPreApprovalCreate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: expect.objectContaining({
-                        preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
+                        auto_recurring: expect.objectContaining({
+                            frequency: 1,
+                            frequency_type: "months",
+                            transaction_amount: 1500,
+                            currency_id: "ARS",
+                        }),
+                        status: "pending",
                         external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}`,
                         payer_email: "mp@test.com",
                     }),
+                })
+            );
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.not.objectContaining({ preapproval_plan_id: expect.anything() }),
                 })
             );
         });
@@ -631,7 +630,6 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             }
 
             const mongoSubId = new mongoose.Types.ObjectId().toString();
-            const DYNAMIC_PLAN_ID = "pap-dynamic-prorated-001";
             const PRORATED_PREAPPROVAL_ID = "pap-prorated-sub-001";
             const PRORATED_APPROVAL_URL = "https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=pap-prorated-sub-001";
             const PRORATION_CHECKOUT_URL = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-prorated-001";
@@ -654,20 +652,14 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             expect(proration.proratedAmount).toBe(50);
             expect(proration.daysRemaining).toBe(15);
 
-            // Mock 1: dynamic PreApprovalPlan (recurring at FULL price with free_trial)
-            mockPreApprovalPlanCreate.mockResolvedValueOnce({
-                id: DYNAMIC_PLAN_ID,
-                api_response: { status: 201, headers: [] },
-            });
-
-            // Mock 2: one-off Preference for prorated amount
+            // Mock 1: one-off Preference for prorated amount
             mockPreferenceCreate.mockResolvedValueOnce({
                 id: "pref-prorated-001",
                 init_point: PRORATION_CHECKOUT_URL,
                 api_response: { status: 201, headers: [] },
             });
 
-            // Mock 3: PreApproval linked to dynamic plan
+            // Mock 2: PreApproval (no-plan hosted flow, inline auto_recurring + free_trial)
             mockPreApprovalCreate.mockResolvedValueOnce({
                 id: PRORATED_PREAPPROVAL_ID,
                 init_point: PRORATED_APPROVAL_URL,
@@ -702,25 +694,8 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             expect(result.approvalUrl).toBe(PRORATED_APPROVAL_URL);
             expect(result.prorationChargeUrl).toBe(PRORATION_CHECKOUT_URL);
 
-            // (A) Dynamic PreApprovalPlan MUST have recurring transaction_amount = FULL plan.price (200)
-            // and free_trial for daysRemaining — NOT transaction_amount = proratedAmount (50)
-            expect(mockPreApprovalPlanCreate).toHaveBeenCalledTimes(1);
-            expect(mockPreApprovalPlanCreate).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    body: expect.objectContaining({
-                        auto_recurring: expect.objectContaining({
-                            // FULL plan price — not the prorated difference
-                            transaction_amount: 200,
-                            currency_id: "ARS",
-                            // free_trial aligns the first full recurring charge to period boundary
-                            free_trial: expect.objectContaining({
-                                frequency: 15,         // daysRemaining
-                                frequency_type: "days",
-                            }),
-                        }),
-                    }),
-                })
-            );
+            // (A) No-plan hosted flow: NO dynamic PreApprovalPlan is created.
+            expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
 
             // (B) One-off Preference MUST have been created for proratedAmount (50)
             // with the :proration suffix in external_reference
@@ -739,13 +714,27 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 })
             );
 
-            // (C) PreApproval MUST be linked to the DYNAMIC plan (not the base plan)
+            // (C) PreApproval carries inline auto_recurring at FULL plan.price (200)
+            // with free_trial for daysRemaining — NO preapproval_plan_id.
             expect(mockPreApprovalCreate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: expect.objectContaining({
-                        preapproval_plan_id: DYNAMIC_PLAN_ID,
+                        auto_recurring: expect.objectContaining({
+                            transaction_amount: 200,
+                            currency_id: "ARS",
+                            free_trial: expect.objectContaining({
+                                frequency: 15,         // daysRemaining
+                                frequency_type: "days",
+                            }),
+                        }),
+                        status: "pending",
                         external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}`,
                     }),
+                })
+            );
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.not.objectContaining({ preapproval_plan_id: expect.anything() }),
                 })
             );
 
@@ -908,7 +897,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             expect(updatedSub!.status).toBe("suspended");
         });
 
-        it("createSubscription WITHOUT proration uses the standard billing plan (no dynamic plan created)", async () => {
+        it("createSubscription WITHOUT proration uses inline auto_recurring (no plan binding, no free_trial)", async () => {
             const mongoSubId = new mongoose.Types.ObjectId().toString();
 
             mockPreApprovalCreate.mockResolvedValueOnce({
@@ -927,26 +916,38 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 successUrl: "https://example.com/success",
                 cancelUrl: "https://example.com/cancel",
                 payerEmail: "test@example.com",
+                plan: { name: "Pro", price: 200, currency: "ARS", interval: "month", intervalCount: 1 },
                 // No proration — standard new subscription
             });
 
             expect(result.subscriptionId).toBe(MP_PREAPPROVAL_ID);
 
-            // No dynamic plan should have been created
+            // No PreApprovalPlan should have been created (no-plan hosted flow)
             expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
 
-            // PreApproval linked to the standard base plan
+            // PreApproval carries inline auto_recurring, NO preapproval_plan_id, NO free_trial
             expect(mockPreApprovalCreate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: expect.objectContaining({
-                        preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
+                        auto_recurring: expect.objectContaining({
+                            frequency: 1,
+                            frequency_type: "months",
+                            transaction_amount: 200,
+                            currency_id: "ARS",
+                        }),
+                        status: "pending",
                     }),
+                })
+            );
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.not.objectContaining({ preapproval_plan_id: expect.anything() }),
                 })
             );
         });
 
-        it("createSubscription with proration and daysRemaining=0 skips dynamic plan (uses base plan)", async () => {
-            // When daysRemaining=0, no proration charge is needed — use the base plan
+        it("createSubscription with proration and daysRemaining=0 omits free_trial (no plan binding)", async () => {
+            // When daysRemaining=0, no proration charge is needed and no free_trial is sent
             const mongoSubId = new mongoose.Types.ObjectId().toString();
 
             mockPreApprovalCreate.mockResolvedValueOnce({
@@ -975,13 +976,19 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 proration: zeroDayProration,
             });
 
-            // daysRemaining=0 → skip dynamic plan, use base plan
+            // daysRemaining=0 → no PreApprovalPlan, inline auto_recurring WITHOUT free_trial
             expect(mockPreApprovalPlanCreate).not.toHaveBeenCalled();
             expect(mockPreApprovalCreate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: expect.objectContaining({
-                        preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
+                        auto_recurring: expect.not.objectContaining({ free_trial: expect.anything() }),
+                        status: "pending",
                     }),
+                })
+            );
+            expect(mockPreApprovalCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    body: expect.not.objectContaining({ preapproval_plan_id: expect.anything() }),
                 })
             );
         });

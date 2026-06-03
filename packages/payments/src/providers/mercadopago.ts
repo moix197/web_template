@@ -10,7 +10,7 @@
 // methods only; this file is reachable ONLY via `server.ts` (server-only),
 // never via the client-safe `index.ts`.
 import crypto from "crypto";
-import { MercadoPagoConfig, PreApproval, PreApprovalPlan, Payment, Preference, User } from "mercadopago";
+import { MercadoPagoConfig, PreApproval, Payment, Preference, User } from "mercadopago";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -566,91 +566,33 @@ export class MercadoPagoProvider implements PaymentProvider {
     }
 
     // =========================================================================
-    // Subscription plan — idempotent PreApprovalPlan creation (Phase 5)
+    // Subscription plan — no-op for MP no-plan hosted flow
     // =========================================================================
 
     /**
-     * Idempotently create or retrieve the MercadoPago PreApprovalPlan for a Plan.
+     * No-op for MercadoPago.
      *
-     * Caches the PreApprovalPlan id in `plan.meta.mercadopago_billing_plan_id`.
+     * MP uses the no-plan hosted subscription flow: `createSubscription` builds an
+     * inline `auto_recurring` body and sends `status: "pending"`, so MP returns its
+     * own hosted card-capture `init_point`. A bound `PreApprovalPlan` is no longer
+     * needed, so this method makes NO `PreApprovalPlan.create` API call and returns
+     * a sentinel id. PayPal still implements a real `createSubscriptionPlan`.
      *
-     * ARS-only guard: MP subscriptions require ARS currency. Throws immediately
-     * for any other currency.
-     *
-     * ROLLBACK NOTE: if PreApproval.create() throws AFTER a fresh PreApprovalPlan
-     * was created, the plan id has already been written to plan.meta. Do NOT attempt
-     * to delete it — the next call reuses the cached id idempotently. No rollback needed.
+     * ARS-only guard is retained here (the route always calls this before
+     * `createSubscription`): MP subscriptions require ARS currency, so reject any
+     * other currency before a subscription is ever created.
      */
     async createSubscriptionPlan(
         plan: any,
-        deps: CreateSubscriptionPlanDeps
+        _deps: CreateSubscriptionPlanDeps
     ): Promise<{ billingPlanId: string; productId?: string }> {
         // ARS-only guard — MP subscriptions require ARS currency.
         if (plan.currency !== "ARS") {
             throw new Error("MercadoPago subscriptions require ARS currency");
         }
 
-        const { updateItemFromDb, models, backUrl } = deps;
-
-        // Return cached id if already created
-        const existingPlanId = plan.meta?.mercadopago_billing_plan_id;
-        if (existingPlanId) {
-            return { billingPlanId: existingPlanId, productId: undefined };
-        }
-
-        // Map plan interval to MP frequency_type
-        const frequencyTypeMapping: Record<string, string> = {
-            month: "months",
-            year: "years",
-            week: "weeks",
-            day: "days",
-        };
-        const frequencyType = frequencyTypeMapping[plan.interval] ?? "months";
-
-        // Use today's day-of-month for billing_day.
-        // Using new Date() is acceptable in runtime code — tests that need
-        // deterministic billing_day should mock the MP SDK call directly.
-        const billingDay = new Date().getDate();
-
-        const config = this.buildConfig();
-        const preApprovalPlanClient = new PreApprovalPlan(config);
-
-        const result = await preApprovalPlanClient.create({
-            body: {
-                reason: plan.name,
-                back_url: backUrl,
-                auto_recurring: {
-                    frequency: plan.intervalCount ?? 1,
-                    frequency_type: frequencyType,
-                    transaction_amount: plan.price,
-                    currency_id: "ARS",
-                    billing_day: billingDay,
-                    billing_day_proportional: true,
-                },
-            },
-        });
-
-        const billingPlanId = result.id;
-        if (!billingPlanId) {
-            throw new Error("MercadoPago: PreApprovalPlan.create() returned no id");
-        }
-
-        // Persist the billing plan id to plan.meta so subsequent calls reuse it.
-        // Following the same pattern as PayPalProvider.createSubscriptionPlan —
-        // direct meta update without validateValuesFromDataModelAndReturnOnlyValidOnes,
-        // consistent with existing plan meta update patterns in this package.
-        const updatedMeta = {
-            ...plan.meta,
-            mercadopago_billing_plan_id: billingPlanId,
-        };
-        await updateItemFromDb({
-            category: "plans",
-            id: plan._id.toString(),
-            data: { meta: updatedMeta },
-            models,
-        });
-
-        return { billingPlanId, productId: undefined };
+        // No PreApprovalPlan needed — createSubscription builds inline auto_recurring.
+        return { billingPlanId: "mp-noop", productId: undefined };
     }
 
     // =========================================================================
@@ -658,18 +600,22 @@ export class MercadoPagoProvider implements PaymentProvider {
     // =========================================================================
 
     /**
-     * Create a MercadoPago PreApproval (per-subscriber subscription record).
+     * Create a MercadoPago PreApproval (per-subscriber subscription record) using
+     * the NO-PLAN hosted flow.
+     *
+     * The body carries an inline `auto_recurring` block plus `status: "pending"`
+     * (NO `preapproval_plan_id`, NO `card_token_id`). This tells MP to return its
+     * own hosted card-capture page via `init_point`, which becomes `approvalUrl`.
      *
      * Sets external_reference to `"${systemTenantId}:${subscriptionId}"` so the
      * webhook parser can resolve our MongoDB subscription _id from the event.
      *
-     * PRORATION — Option B (Phase 6): when `params.proration` is present and
-     * `daysRemaining > 0`, TWO things are created:
+     * PRORATION — Option B: when `params.proration` is present and
+     * `daysRemaining > 0`, TWO things happen:
      *
-     *   1. A recurring `PreApprovalPlan` + `PreApproval` at the FULL new plan
-     *      price (`plan.price`), with `free_trial = { frequency: daysRemaining,
-     *      frequency_type: "days" }` so the first FULL recurring charge lands at
-     *      the next period boundary. The `free_trial` period is NOT a free ride —
+     *   1. `free_trial = { frequency: daysRemaining, frequency_type: "days" }` is
+     *      inlined into `auto_recurring`, so the first FULL recurring charge lands
+     *      at the next period boundary. The `free_trial` period is NOT a free ride —
      *      the customer pays the prorated difference via (2) below.
      *
      *   2. A one-off Checkout Pro `Preference` for `proration.proratedAmount`.
@@ -681,8 +627,8 @@ export class MercadoPagoProvider implements PaymentProvider {
      * pays the immediate prorated charge), then approvalUrl (customer authorises
      * the recurring PreApproval).
      *
-     * When `params.proration` is absent, the standard (non-prorated) plan is used
-     * and `prorationChargeUrl` is `undefined`.
+     * When `params.proration` is absent, no `free_trial` is sent and
+     * `prorationChargeUrl` is `undefined`.
      *
      * Returns:
      *   { subscriptionId: preApproval.id, approvalUrl, prorationChargeUrl? }
@@ -691,7 +637,6 @@ export class MercadoPagoProvider implements PaymentProvider {
         params: CreateSubscriptionParams
     ): Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }> {
         const {
-            billingPlanId,
             tenantId,
             subscriptionId,
             successUrl,
@@ -701,20 +646,23 @@ export class MercadoPagoProvider implements PaymentProvider {
             plan,
         } = params;
 
-        // Determine the effective plan id.
-        // For prorated upgrades, create a dynamic PreApprovalPlan at the FULL price
-        // with a free_trial for the remaining days (first full charge lands at period boundary).
-        let effectivePlanId = billingPlanId;
+        // MP-specific interval vocabulary (plan.interval → MP frequency_type).
+        const intervalMap: Record<string, string> = {
+            month: "months",
+            year: "years",
+            week: "weeks",
+            day: "days",
+        };
+
+        const isProrated = !!(proration && proration.daysRemaining > 0 && plan);
         let prorationChargeUrl: string | undefined;
 
-        if (proration && proration.daysRemaining > 0 && plan) {
-            effectivePlanId = await this.createProratedPlan(proration, plan, successUrl);
-
+        if (isProrated) {
             // Create a one-off Checkout Pro Preference for the prorated difference.
             prorationChargeUrl = await this.createProrationPreference({
                 tenantId,
                 subscriptionId,
-                proratedAmount: proration.proratedAmount,
+                proratedAmount: proration!.proratedAmount,
                 currency: (plan.currency ?? "ARS") as string,
                 planName: plan.name as string,
                 successUrl,
@@ -727,7 +675,24 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         const result = await preApprovalClient.create({
             body: {
-                preapproval_plan_id: effectivePlanId,
+                // Inline auto_recurring (no bound plan). When prorated, defer the
+                // first FULL recurring charge by daysRemaining via free_trial;
+                // when not prorated, the free_trial key is omitted entirely.
+                auto_recurring: {
+                    frequency: plan?.intervalCount ?? 1,
+                    frequency_type: intervalMap[plan?.interval] ?? "months",
+                    transaction_amount: plan?.price,
+                    currency_id: plan?.currency,
+                    ...(isProrated
+                        ? {
+                              free_trial: {
+                                  frequency: proration!.daysRemaining,
+                                  frequency_type: "days",
+                              },
+                          }
+                        : {}),
+                },
+                status: "pending",
                 external_reference: `${tenantId}:${subscriptionId}`,
                 back_url: successUrl,
                 payer_email: payerEmail,
@@ -746,73 +711,6 @@ export class MercadoPagoProvider implements PaymentProvider {
             approvalUrl: result.init_point,
             prorationChargeUrl,
         };
-    }
-
-    /**
-     * Create a dynamic PreApprovalPlan for a prorated upgrade (Option B).
-     *
-     * Recurring `auto_recurring.transaction_amount = plan.price` (FULL new price).
-     * `free_trial = { frequency: daysRemaining, frequency_type: "days" }` ensures
-     * the first FULL recurring charge lands at the next period boundary.
-     * The customer pays the prorated difference separately via a one-off Preference.
-     *
-     * NOTE: this plan is NOT cached in plan.meta (it is per-subscription and
-     * disposable). The base plan id in plan.meta continues to be used for
-     * non-prorated subscriptions on the same plan.
-     */
-    private async createProratedPlan(
-        proration: NonNullable<CreateSubscriptionParams["proration"]>,
-        plan: any,
-        backUrl: string
-    ): Promise<string> {
-        const frequencyTypeMapping: Record<string, string> = {
-            month: "months",
-            year: "years",
-            week: "weeks",
-            day: "days",
-        };
-        const regularFrequencyType = frequencyTypeMapping[plan.interval] ?? "months";
-        const regularFrequencyCount = plan.intervalCount ?? 1;
-
-        const config = this.buildConfig();
-        const preApprovalPlanClient = new PreApprovalPlan(config);
-
-        const result = await preApprovalPlanClient.create({
-            body: {
-                reason: `${plan.name} (Prorated Upgrade)`,
-                back_url: backUrl,
-                auto_recurring: {
-                    frequency: regularFrequencyCount,
-                    frequency_type: regularFrequencyType,
-                    // FULL new plan price — NOT the prorated difference.
-                    // The recurring subscription charges the customer the full amount
-                    // from the first recurring invoice (after the free_trial period ends).
-                    transaction_amount: plan.price,
-                    currency_id: (plan.currency ?? "ARS") as string,
-                    billing_day: new Date().getDate(),
-                    billing_day_proportional: true,
-                    // free_trial defers the first FULL charge by daysRemaining days,
-                    // aligning it to the next period boundary. The customer pays the
-                    // prorated difference up front via the one-off Preference (NOT free).
-                    //
-                    // SDK type: AutoRecurring.free_trial: { frequency, frequency_type }
-                    // Ref: mercadopago/dist/clients/preApprovalPlan/commonTypes.d.ts
-                    free_trial: {
-                        frequency: proration.daysRemaining,
-                        frequency_type: "days",
-                    },
-                },
-            },
-        });
-
-        const dynamicPlanId = result.id;
-        if (!dynamicPlanId) {
-            throw new Error(
-                "MercadoPago: PreApprovalPlan.create() returned no id for prorated plan"
-            );
-        }
-
-        return dynamicPlanId;
     }
 
     /**
