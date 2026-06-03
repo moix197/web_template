@@ -53,7 +53,7 @@ Worktree already exists at `C:/proyectos/web_template--feature--payment-connecto
 
 **Steps:**
 
-- [ ] Create `packages/helpers/src/paymentRedirectUrl.ts`:
+- [x] Create `packages/helpers/src/paymentRedirectUrl.ts`:
   - `isAbsoluteHttpUrl(url: string): boolean` — parse with `new URL(url)` inside try/catch; return `true` only if `protocol` is `"http:"` or `"https:"`.
   - `resolvePaymentBaseUrl(sources: { override?: string; envUrl?: string; origin?: string; forwardedProto?: string; host?: string }): string` — iterate candidates in order: `override`, `envUrl`, `origin`, `` `${forwardedProto}://${host}` `` (only built when BOTH fields are truthy and non-empty); return first that passes `isAbsoluteHttpUrl` with trailing slash stripped (`url.replace(/\/$/, "")`); if none qualify, throw `new Error("Cannot resolve an absolute base URL for payment redirect (back_url). Set PAYMENTS_PUBLIC_BASE_URL to an absolute https URL.")`.
   - IMPORTANT: an empty string (`""`) for `override` or `envUrl` must NOT be selected — `isAbsoluteHttpUrl("")` must return `false` so an empty env var falls through to the next candidate. The `new URL("")` call throws, which the try/catch in `isAbsoluteHttpUrl` catches; return `false`.
@@ -61,8 +61,8 @@ Worktree already exists at `C:/proyectos/web_template--feature--payment-connecto
   - A relative or garbage `override` (e.g., `"/payments/success"`) must also be rejected by `isAbsoluteHttpUrl` and fall through, not throw silently or produce a bad URL.
   - If `override` is an absolute URL that uses an unrecognised scheme (e.g., `"ftp://example.com"`), `isAbsoluteHttpUrl` must return `false` — only `http:` and `https:` are valid.
   - No imports of Node built-ins, mongoose, or any `@moix197/*` package — pure TS using only `URL`.
-- [ ] Add barrel export to `packages/helpers/index.ts`: `export * from "./src/paymentRedirectUrl";`
-- [ ] Write `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` covering:
+- [x] Add barrel export to `packages/helpers/index.ts`: `export * from "./src/paymentRedirectUrl";`
+- [x] Write `packages/helpers/src/__tests__/paymentRedirectUrl.test.ts` covering:
   - `isAbsoluteHttpUrl`: `true` for `https://example.com`, `http://localhost:3000`; `false` for relative paths, empty string `""`, whitespace-only strings, garbage (`"not-a-url"`), `ftp://example.com`.
   - `resolvePaymentBaseUrl` precedence: `override` wins over `envUrl` wins over `origin` wins over proto+host composite.
   - Trailing slash stripped from winning candidate (test with and without trailing slash on input).
@@ -74,8 +74,8 @@ Worktree already exists at `C:/proyectos/web_template--feature--payment-connecto
   - `origin` absent AND `host`+`forwardedProto` absent → falls through to throw.
   - All slots undefined → throws with the exact documented error message (assert the message string).
   - Only one slot valid (all others relative/empty) → returns that one.
-- [ ] Run `npx turbo run test --filter=@moix197/helpers` and confirm all tests pass (new + existing 379).
-- [ ] Update `packages/helpers/README.md` API section: list `isAbsoluteHttpUrl(url): boolean` and `resolvePaymentBaseUrl(sources): string` with parameter table and throw condition.
+- [x] Run `npx turbo run test --filter=@moix197/helpers` and confirm all tests pass (new + existing 379).
+- [x] Update `packages/helpers/README.md` API section: list `isAbsoluteHttpUrl(url): boolean` and `resolvePaymentBaseUrl(sources): string` with parameter table and throw condition.
 
 **Tests:**
 
@@ -85,22 +85,22 @@ Worktree already exists at `C:/proyectos/web_template--feature--payment-connecto
 
 **Verification:**
 
-- [ ] `npx turbo run test --filter=@moix197/helpers` — all tests pass (green gate)
-- [ ] `isAbsoluteHttpUrl` and `resolvePaymentBaseUrl` are importable: confirm barrel export present in `packages/helpers/index.ts`
-- [ ] `categoryConfigMetaSchema.ts` NOT touched (no config key added — confirm with `git diff`)
+- [x] `npx turbo run test --filter=@moix197/helpers` — all tests pass (green gate)
+- [x] `isAbsoluteHttpUrl` and `resolvePaymentBaseUrl` are importable: confirm barrel export present in `packages/helpers/index.ts`
+- [x] `categoryConfigMetaSchema.ts` NOT touched (no config key added — confirm with `git diff`)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (helpers README)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (helpers README)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(helpers): add resolvePaymentBaseUrl pure helper`
-- [ ] Phase marked complete
+- [x] Changes committed: `feat(helpers): add resolvePaymentBaseUrl pure helper`
+- [x] Phase marked complete
 
 ---
 
