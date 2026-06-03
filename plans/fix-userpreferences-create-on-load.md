@@ -109,7 +109,7 @@ Use the `git-wt` skill to create a worktree for this plan's branch.
 - [x] Tests for this phase written and passing
 - [x] Documentation updated (helpers README)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [x] Changes committed: `fix(helpers): extend buildBoxPatch for unset + applyDotPath deletion for sparse userPreferences boxes` (c7eaed5)
+- [x] Changes committed: `fix(helpers): extend buildBoxPatch for unset + applyDotPath deletion for sparse userPreferences boxes` (eb4e0be; nit fix amended in — `BoxPatch` tightened to mutually-exclusive variants)
 - [x] Phase marked complete
 
 ---
