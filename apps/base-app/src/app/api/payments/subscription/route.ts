@@ -409,6 +409,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 subscriptionId: subscription._id.toString(),
                 successUrl: `${baseUrl}/payments/success`,
                 cancelUrl: `${baseUrl}/payments/cancel`,
+                payerEmail: userToken.email,
                 plan,
                 proration,
             });
@@ -434,6 +435,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
                 subscriptionId: subscription._id.toString(),
                 successUrl: `${baseUrl}/payments/success`,
                 cancelUrl: `${baseUrl}/payments/cancel`,
+                payerEmail: userToken.email,
             });
         }
 
