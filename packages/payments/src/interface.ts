@@ -121,7 +121,7 @@ export interface CreateSubscriptionParams {
     subscriptionId: string;
     successUrl: string;
     cancelUrl: string;
-    payerEmail?: string;
+    payerEmail: string;
     /** Plan metadata needed by providers that create dynamic plans for proration. */
     plan?: any;
     /** Proration details — when present, provider creates a two-cycle prorated plan. */

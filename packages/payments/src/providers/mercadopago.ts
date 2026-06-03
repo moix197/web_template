@@ -730,7 +730,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 preapproval_plan_id: effectivePlanId,
                 external_reference: `${tenantId}:${subscriptionId}`,
                 back_url: successUrl,
-                ...(payerEmail ? { payer_email: payerEmail } : {}),
+                payer_email: payerEmail,
             },
         });
 

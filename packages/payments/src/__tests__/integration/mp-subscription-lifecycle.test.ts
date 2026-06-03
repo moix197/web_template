@@ -329,12 +329,13 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
             expect(result.subscriptionId).toBe(MP_PREAPPROVAL_ID);
             expect(result.approvalUrl).toBe(MP_APPROVAL_URL);
 
-            // Verify external_reference was set correctly
+            // Verify external_reference was set correctly and payer_email is present
             expect(mockPreApprovalCreate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     body: expect.objectContaining({
                         preapproval_plan_id: MP_PREAPPROVAL_PLAN_ID,
                         external_reference: `${SYSTEM_TENANT_ID}:${mongoSubId}`,
+                        payer_email: "mp@test.com",
                     }),
                 })
             );
@@ -691,6 +692,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 subscriptionId: mongoSubId,
                 successUrl: "https://example.com/success",
                 cancelUrl: "https://example.com/cancel",
+                payerEmail: "test@example.com",
                 plan,
                 proration,
             });
@@ -924,6 +926,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 subscriptionId: mongoSubId,
                 successUrl: "https://example.com/success",
                 cancelUrl: "https://example.com/cancel",
+                payerEmail: "test@example.com",
                 // No proration — standard new subscription
             });
 
@@ -967,6 +970,7 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 subscriptionId: mongoSubId,
                 successUrl: "https://example.com/success",
                 cancelUrl: "https://example.com/cancel",
+                payerEmail: "test@example.com",
                 plan: { name: "Pro", price: 200, currency: "ARS", interval: "month", intervalCount: 1 },
                 proration: zeroDayProration,
             });
