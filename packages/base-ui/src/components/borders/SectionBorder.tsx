@@ -137,9 +137,11 @@ function SectionBorder({
   const [isExpanded, setIsExpanded] = useState(getInitialState);
   const hasMounted = useRef(false);
 
-  // Persist state when it changes — controlled mode uses the callback;
-  // uncontrolled mode falls back to localStorage. Skips the first render
-  // to avoid a spurious write-back of the initial value on mount.
+  // Persist state when it changes — uncontrolled mode falls back to
+  // localStorage. Skips the first render to avoid a spurious write-back of
+  // the initial value on mount.
+  // Controlled mode: onPersistState is called inside handleOpenChange (event-
+  // driven) so it never fires on mount or on effect re-runs.
   useEffect(() => {
     if (!collapsible) return;
     if (!hasMounted.current) {
@@ -148,19 +150,25 @@ function SectionBorder({
     }
 
     if (isControlledPersistence) {
-      onPersistState!(sectionId!, isExpanded);
+      // Controlled path is handled in handleOpenChange — nothing to do here.
       return;
     }
 
     if (persistState && storageKey) {
       setLocalStorage(storageKey, isExpanded);
     }
-  }, [isExpanded, collapsible, persistState, storageKey, isControlledPersistence, onPersistState, sectionId]);
+  }, [isExpanded, collapsible, persistState, storageKey, isControlledPersistence]);
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!collapsible || required) return;
       setIsExpanded(open);
+
+      // Controlled persistence: fire the callback on user interaction only —
+      // never on mount or effect re-runs.
+      if (sectionId && onPersistState && persistState) {
+        onPersistState(sectionId, open);
+      }
 
       // Announce to screen readers
       setAnnouncement(
@@ -173,7 +181,7 @@ function SectionBorder({
         buttonRef.current.focus();
       }
     },
-    [collapsible, required, title],
+    [collapsible, required, sectionId, onPersistState, persistState, title],
   );
 
   // Non-collapsible or no title: render simple border

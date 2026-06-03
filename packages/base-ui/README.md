@@ -4,6 +4,54 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## SectionBorder
+
+Collapsible section wrapper with controlled and uncontrolled persistence modes.
+
+### Props (`SectionBorderProps`)
+
+| Prop | Type | Required | Description |
+|------|------|----------|-------------|
+| `children` | `React.ReactNode` | Yes | Section body content |
+| `title` | `string` | No | Section heading; required to enable the collapsible header |
+| `collapsible` | `boolean` | No | Enables expand/collapse behavior (default: `false`) |
+| `defaultExpanded` | `boolean` | No | Initial open state when no persisted value exists (default: `true`) |
+| `sectionId` | `string` | No | Unique key for this section; required for persistence |
+| `pageKey` | `string` | No | Category prefix for the localStorage key (e.g. `"projects"`) |
+| `persistState` | `boolean` | No | Enable state persistence (default: `true`) |
+| `getPersistedState` | `(sectionId: string) => boolean` | No | Controlled mode: called once on mount to seed the initial open state |
+| `onPersistState` | `(sectionId: string, isOpen: boolean) => void` | No | Controlled mode: called on every user toggle with the new open state |
+| `badge` | `BadgeConfig` | No | Optional badge in the header |
+| `required` | `boolean` | No | Prevents collapsing (default: `false`) |
+| `headerActions` | `HeaderAction[]` | No | Action buttons rendered in the section header |
+| `headerContent` | `React.ReactNode` | No | Custom components inserted in the header |
+| `className` | `string` | No | Additional CSS classes on the wrapper |
+
+### Controlled vs uncontrolled persistence
+
+**Controlled mode** — active when both `getPersistedState` AND `onPersistState` are provided together with `sectionId` and `persistState={true}`:
+
+- `getPersistedState(sectionId)` is called once on mount to set the initial open/closed state. It must return `boolean`.
+- `onPersistState(sectionId, isOpen)` is called **on user interaction only** — specifically inside the `handleOpenChange` event handler immediately after the local state is updated. It is **never** called on mount, on effect re-runs, or when the callback identity changes due to a re-render. This makes it safe under React StrictMode's double-invocation of effects.
+- localStorage is NOT written in controlled mode.
+
+**Uncontrolled mode** — active when either callback is absent (or both are absent):
+
+- The component reads its initial state from `localStorage` via `getLocalStorage` from `@moix197/helpers`.
+- On every user toggle, the new state is persisted to `localStorage` via `setLocalStorage` from `@moix197/helpers`. The write is skipped on the first render (guarded by an internal `hasMounted` ref) to avoid writing back the seeded value on mount.
+- The storage key is derived from `pageKey` and/or `sectionId`.
+
+### Persistence fire contract
+
+```
+mount          →  onPersistState: NEVER called
+callback swap  →  onPersistState: NEVER called
+user toggle    →  onPersistState: called exactly once with (sectionId, newOpenState)
+StrictMode     →  onPersistState: 0 calls on mount; 1 call per user toggle
+```
+
+---
+
 ## SideNav
 
 The `SideNav` component renders the dashboard sidebar. It is config-driven: nav items are built from category configs in `apps/base-app/src/data/config/` and passed down through the dashboard layout.

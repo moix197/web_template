@@ -5,7 +5,7 @@
     "description": "Base UI package for different projects",
     "main": "index.ts",
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "test": "vitest run"
     },
     "author": "",
     "publishConfig": {
