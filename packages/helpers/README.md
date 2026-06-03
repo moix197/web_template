@@ -716,3 +716,55 @@ getLocalStorage<string>("view", "all"); // stored '"list"' → "list"
 // Legacy raw value falls back silently (no console error):
 getLocalStorage<string>("view", "all"); // stored 'all' (no quotes) → "all"
 ```
+
+### `paymentRedirectUrl.ts` — `isAbsoluteHttpUrl` / `resolvePaymentBaseUrl`
+
+Pure, **frontend-safe** helpers for resolving the absolute base URL used to build payment redirect (`back_url`) targets. They import nothing from Node built-ins, mongoose, or any `@moix197/*` package — only the standard `URL` constructor — so they are safe in both browser and server contexts. The helpers never read `process.env`; the caller reads env vars/request headers and passes candidate strings in.
+
+#### Signature
+
+```ts
+export function isAbsoluteHttpUrl(url: string): boolean;
+
+export interface ResolvePaymentBaseUrlSources {
+    override?: string;
+    envUrl?: string;
+    origin?: string;
+    forwardedProto?: string;
+    host?: string;
+}
+
+export function resolvePaymentBaseUrl(sources: ResolvePaymentBaseUrlSources): string;
+```
+
+#### `isAbsoluteHttpUrl` behavior
+
+Returns `true` only when `url` parses via `new URL(url)` AND its protocol is `http:` or `https:`. Empty strings, whitespace-only strings, relative paths, garbage, and non-http(s) schemes (e.g. `ftp://example.com`) all return `false` (parse errors are caught internally).
+
+#### `resolvePaymentBaseUrl` parameters
+
+| Field | Purpose | Precedence |
+|---|---|---|
+| `override` | Explicit override (e.g. `PAYMENTS_PUBLIC_BASE_URL`) | 1 (highest) |
+| `envUrl` | Configured app URL (e.g. `NEXT_PUBLIC_APP_URL`) | 2 |
+| `origin` | Request `origin` header | 3 |
+| `forwardedProto` + `host` | `` `${forwardedProto}://${host}` `` composite — only built when BOTH are truthy and non-empty | 4 (lowest) |
+
+Returns the first candidate that passes `isAbsoluteHttpUrl`, with the trailing slash stripped. Candidates that fail (empty strings, relative paths, unrecognised schemes) fall through to the next. A bare `host` without `forwardedProto` (or vice versa) skips the composite entirely — protocol defaulting is the caller's concern.
+
+**Throws** `Error("Cannot resolve an absolute base URL for payment redirect (back_url). Set PAYMENTS_PUBLIC_BASE_URL to an absolute https URL.")` when no candidate qualifies.
+
+#### Example
+
+```ts
+import { resolvePaymentBaseUrl } from "@moix197/helpers";
+
+const baseUrl = resolvePaymentBaseUrl({
+    override: process.env.PAYMENTS_PUBLIC_BASE_URL ?? undefined,
+    envUrl: process.env.NEXT_PUBLIC_APP_URL ?? undefined,
+    origin: req.headers.get("origin") ?? undefined,
+    forwardedProto: req.headers.get("x-forwarded-proto") ?? undefined,
+    host: req.headers.get("host") ?? undefined,
+});
+// → "https://example.com" (trailing slash stripped)
+```
