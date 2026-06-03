@@ -225,8 +225,8 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
 
 **Steps:**
 
-- [ ] Open `packages/payments/src/interface.ts`. Change `payerEmail?: string` to `payerEmail: string` on `CreateSubscriptionParams` (~L124). Confirm no other interface in the file declares `payerEmail` as optional.
-- [ ] Open `packages/payments/src/providers/mercadopago.ts`. In `createSubscription` (~L728-735), locate the `PreApproval.create` body. Replace:
+- [x] Open `packages/payments/src/interface.ts`. Change `payerEmail?: string` to `payerEmail: string` on `CreateSubscriptionParams` (~L124). Confirm no other interface in the file declares `payerEmail` as optional.
+- [x] Open `packages/payments/src/providers/mercadopago.ts`. In `createSubscription` (~L728-735), locate the `PreApproval.create` body. Replace:
   ```ts
   ...(payerEmail ? { payer_email: payerEmail } : {}),
   ```
@@ -235,21 +235,21 @@ Note: integration tests run only via `vitest.integration.config.ts` (excluded fr
   payer_email: payerEmail,
   ```
   Do NOT add `card_token_id`. Do NOT add `status: "authorized"`. Leave all other fields in the body untouched.
-- [ ] Open `apps/base-app/src/app/api/payments/subscription/route.ts`. Locate BOTH `provider.createSubscription({...})` call sites:
+- [x] Open `apps/base-app/src/app/api/payments/subscription/route.ts`. Locate BOTH `provider.createSubscription({...})` call sites:
   - Upgrade/proration path (~L405): add `payerEmail: userToken.email` to the params object.
   - New-subscription path (~L431): add `payerEmail: userToken.email` to the params object.
   - Confirm: `userToken.email` is already used at L203 and L342 without null guards — it is guaranteed non-null by `requireUserWithRole` JWT extraction. No guard needed.
   - Do NOT add try/catch. Errors propagate to `apiHandler`.
-- [ ] Open `packages/payments/src/providers/paypal.ts`. Verify `createSubscription` compiles cleanly with `payerEmail: string` now required in `CreateSubscriptionParams`. PayPal destructures only what it uses; no behavior change expected. Run `npx turbo run build --filter=@moix197/payments` to confirm zero TypeScript errors.
-- [ ] Create `packages/payments/src/__tests__/mp-payer-email.test.ts`. Mirror the MP SDK mock pattern from `mp-event-parsing.test.ts` (function constructors, `vi.mock("mercadopago", ...)`, shared `mockPreApprovalCreate` fn ref). Test cases:
+- [x] Open `packages/payments/src/providers/paypal.ts`. Verify `createSubscription` compiles cleanly with `payerEmail: string` now required in `CreateSubscriptionParams`. PayPal destructures only what it uses; no behavior change expected. Run `npx turbo run build --filter=@moix197/payments` to confirm zero TypeScript errors.
+- [x] Create `packages/payments/src/__tests__/mp-payer-email.test.ts`. Mirror the MP SDK mock pattern from `mp-event-parsing.test.ts` (function constructors, `vi.mock("mercadopago", ...)`, shared `mockPreApprovalCreate` fn ref). Test cases:
   - Happy path: `createSubscription` with `payerEmail: "buyer@example.com"` → `PreApproval.create` called with body containing `payer_email: "buyer@example.com"` and NOT containing `card_token_id` or `status`; return value has `approvalUrl` equal to `init_point` from mock.
   - Verify no `card_token_id` field: use `expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ body: expect.not.objectContaining({ card_token_id: expect.anything() }) }))`.
   - Verify no `status` field (i.e., `status: "authorized"` not sent): same pattern with `status`.
   - `init_point` propagated: mock returns `{ id: "pa-id", init_point: "https://mp.com/checkout/abc" }`; assert `approvalUrl === "https://mp.com/checkout/abc"`.
-- [ ] Update `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts`. Add `payerEmail: "test@example.com"` to both `createSubscription` call sites that now require it (search for existing call sites — these run via `vitest.integration.config.ts` only; updating them is correctness documentation, NOT the green gate).
-- [ ] Run `npx turbo run test --filter=@moix197/payments` — confirm new unit tests pass (green gate).
-- [ ] Run `npx turbo run test --filter=@moix197/helpers` — confirm helpers suite still passes (regression guard).
-- [ ] Update `packages/payments/README.md`: add note that `CreateSubscriptionParams.payerEmail` is required; that MP uses hosted/pending mode (init_point redirect, no card_token_id); that omitting `payer_email` causes MP to demand `card_token_id` and 400.
+- [x] Update `packages/payments/src/__tests__/integration/mp-subscription-lifecycle.test.ts`. Add `payerEmail: "test@example.com"` to all four `createSubscription` call sites that now require it (one already supplied it; the other three were added during code-review remediation — the file has four call sites total, not two; search for existing call sites — these run via `vitest.integration.config.ts` only; updating them is correctness documentation, NOT the green gate).
+- [x] Run `npx turbo run test --filter=@moix197/payments` — confirm new unit tests pass (green gate).
+- [x] Run `npx turbo run test --filter=@moix197/helpers` — confirm helpers suite still passes (regression guard).
+- [x] Update `packages/payments/README.md`: add note that `CreateSubscriptionParams.payerEmail` is required; that MP uses hosted/pending mode (init_point redirect, no card_token_id); that omitting `payer_email` causes MP to demand `card_token_id` and 400.
 
 **Tests:**
 
@@ -262,27 +262,27 @@ Note: There is no pure helper to extract here — the fix is "always pass payer_
 
 **Verification:**
 
-- [ ] `npx turbo run test --filter=@moix197/payments` — new unit tests in `mp-payer-email.test.ts` pass (GREEN GATE)
-- [ ] `npx turbo run test --filter=@moix197/helpers` — helpers suite still passes (regression guard)
-- [ ] `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors across payments package and PayPal provider
-- [ ] `categoryConfigMetaSchema.ts` NOT touched — confirm with `git diff` (no config key added)
-- [ ] In `mercadopago.ts`, `PreApproval.create` body does NOT contain `card_token_id` or `status: "authorized"` — confirm with `git diff`
-- [ ] In `mercadopago.ts`, `payer_email: payerEmail` is unconditional (no ternary spread) — confirm with `git diff`
-- [ ] BOTH `provider.createSubscription({...})` call sites in `route.ts` include `payerEmail: userToken.email` — confirm with `git diff`
-- [ ] No try/catch block added to `route.ts` — confirm with `git diff`
-- [ ] PayPal provider behavior unchanged — `git diff packages/payments/src/providers/paypal.ts` shows no logic change
+- [x] `npx turbo run test --filter=@moix197/payments` — new unit tests in `mp-payer-email.test.ts` pass (GREEN GATE)
+- [x] `npx turbo run test --filter=@moix197/helpers` — helpers suite still passes (regression guard)
+- [x] `npx turbo run build --filter=@moix197/payments` (or `tsc --noEmit`) — zero TypeScript errors across payments package and PayPal provider
+- [x] `categoryConfigMetaSchema.ts` NOT touched — confirm with `git diff` (no config key added)
+- [x] In `mercadopago.ts`, `PreApproval.create` body does NOT contain `card_token_id` or `status: "authorized"` — confirm with `git diff`
+- [x] In `mercadopago.ts`, `payer_email: payerEmail` is unconditional (no ternary spread) — confirm with `git diff`
+- [x] BOTH `provider.createSubscription({...})` call sites in `route.ts` include `payerEmail: userToken.email` — confirm with `git diff`
+- [x] No try/catch block added to `route.ts` — confirm with `git diff`
+- [x] PayPal provider behavior unchanged — `git diff packages/payments/src/providers/paypal.ts` shows no logic change
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (see Tests subsection above)
-- [ ] Documentation updated (payments README)
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
+- [x] Tests for this phase written and passing (see Tests subsection above)
+- [x] Documentation updated (payments README)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(payments): pass payer_email to MercadoPago PreApproval.create (hosted subscription flow)`
+- [x] Changes committed: `fix(payments): pass payer_email to MercadoPago PreApproval.create (hosted subscription flow)`
 - [ ] Phase marked complete
 
 ---
