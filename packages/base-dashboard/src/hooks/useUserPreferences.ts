@@ -6,6 +6,7 @@ import { DashboardDataContext } from "../providers/dashboardDataContext";
 import {
     DEFAULT_PREFERENCES,
     type UserPreferences,
+    type BoxPatch,
 } from "@moix197/helpers";
 import { postCall } from "@moix197/base-ui";
 
@@ -25,17 +26,21 @@ export interface UseUserPreferencesReturn {
     /** True while the initial fetch is in flight (doc array is null). */
     isLoading: boolean;
     /**
-     * Update a single preference field by dot-notation path.
+     * Update a single preference field using a sparse {@link BoxPatch}.
      *
-     * - If no document exists yet, calls `/api/create` with the full defaults
-     *   merged with the new value, then invalidates the cache.
-     * - If a document already exists, calls `/api/update` with a `$set` patch
-     *   on the nested path, then invalidates the cache.
+     * - Returns immediately (no-op) while the initial fetch is still in flight
+     *   (`isLoading === true`). Calls during the loading window are silently
+     *   dropped — they are NOT queued.
+     * - If no document exists yet and the patch is a set-variant (`value: false`),
+     *   calls `/api/create` with the closed box stored; open = key absent = no
+     *   API call (unset on a nonexistent key is a no-op).
+     * - If a document already exists, calls `/api/update` via `optimisticUpdate`.
+     *   A set-patch writes `false` at the key; an unset-patch removes the key.
      *
-     * @param path  Dot-notation path into the preferences object (e.g. `"theme"`, `"boxes.statsPanel"`)
-     * @param value New value for that field.
+     * @param patch  A {@link BoxPatch} — either `{ path, value: false }` (close)
+     *               or `{ path, unset: true }` (reopen / remove key).
      */
-    updatePreference: (path: string, value: unknown) => Promise<void>;
+    updatePreference: (patch: BoxPatch) => Promise<void>;
 }
 
 /**
@@ -73,21 +78,32 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     optimisticUpdateRef.current = optimisticUpdate;
 
     const updatePreference = useCallback(
-        async (path: string, value: unknown) => {
+        async (patch: BoxPatch) => {
+            // Guard: drop calls that arrive while the initial fetch is still
+            // in flight. These are NOT queued — callers must wait for
+            // isLoading to clear before the call has any effect.
+            if (isLoading) return;
+
             if (isUpdatingRef.current) return;
             isUpdatingRef.current = true;
+
+            const { path } = patch;
+            const isUnset = "unset" in patch && patch.unset === true;
 
             try {
                 const activeTenant = ctxRef.current?.activeTenantId
                     ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
-                if (!hasDoc) {
-                    // No existing document — must create first; no id to patch optimistically.
+                if (!isLoading && data!.length === 0) {
+                    // No existing document.
+                    // Open = key absent = sparse no-op — only create on a close patch.
+                    if (isUnset) return;
+
                     const merged = applyDotPath(
                         { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
                         path,
-                        value,
+                        patch.value,
                     );
                     const result = await postCall("/api/create", {
                         category: "userPreferences",
@@ -105,11 +121,12 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                         ctxRef.current.clearCategoryCache("userPreferences");
                     }
                 } else {
-                    // Document exists — apply optimistic update immediately; debounce API call.
+                    // Document exists — apply optimistic update immediately.
                     const merged = applyDotPath(
                         { ...preferencesRef.current } as Record<string, unknown>,
                         path,
-                        value,
+                        isUnset ? undefined : patch.value,
+                        isUnset,
                     );
                     optimisticUpdateRef.current(
                         "userPreferences",
@@ -130,7 +147,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 isUpdatingRef.current = false;
             }
         },
-        [hasDoc, docId],
+        [isLoading, data, docId],
     );
 
     return { preferences, isLoading, updatePreference };

@@ -5,7 +5,7 @@ import { RecentItemsWidget } from "./widgets/RecentItemsWidget";
 import { StatsWidget } from "./widgets/StatsWidget";
 import { UpcomingItemsWidget } from "./widgets/UpcomingItemsWidget";
 import { useUserPreferences } from "../hooks/useUserPreferences";
-import { getBoxState, buildBoxPatch } from "@moix197/helpers";
+import { getBoxState, buildBoxPatch, type BoxPatch } from "@moix197/helpers";
 
 interface DashboardWidgetsProps {
     widgets: Array<{
@@ -36,8 +36,11 @@ export function DashboardWidgets({
 
     const onPersistState = useCallback(
         (sectionId: string, isOpen: boolean) => {
-            const { path, value } = buildBoxPatch(sectionId, isOpen);
-            updatePreference(path, value);
+            // isOpen is the new expanded state from handleOpenChange.
+            // closed = !isOpen → buildBoxPatch(sectionId, !isOpen) produces
+            // the correct sparse patch: close → { value: false }, open → { unset: true }.
+            const patch: BoxPatch = buildBoxPatch(sectionId, !isOpen);
+            updatePreference(patch);
         },
         [updatePreference],
     );
