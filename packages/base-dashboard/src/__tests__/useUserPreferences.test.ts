@@ -26,6 +26,7 @@ import { postCall } from "@moix197/base-ui";
 import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import type { DashboardContextValue } from "../types/dashboard.types";
+import type { BoxPatch } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -80,8 +81,18 @@ function makeWrapper(ctx: DashboardContextValue) {
     };
 }
 
+/** Fixture doc with required tenantId + userTenantId for all existing-doc tests. */
+function makeDoc(preferences: Record<string, unknown> = {}) {
+    return {
+        _id: "doc1",
+        tenantId: "tenant-abc",
+        userTenantId: "ut-123",
+        preferences: { ...DEFAULT_PREFS, ...preferences },
+    };
+}
+
 // ---------------------------------------------------------------------------
-// Tests
+// Tests — hook behaviour
 // ---------------------------------------------------------------------------
 
 describe("useUserPreferences", () => {
@@ -113,7 +124,7 @@ describe("useUserPreferences", () => {
             activeFilterPresets: {},
         };
         const ctx = makeCtx([
-            { _id: "doc1", preferences: storedPrefs },
+            { _id: "doc1", tenantId: "tenant-abc", userTenantId: "ut-123", preferences: storedPrefs },
         ]);
 
         const { result } = renderHook(() => useUserPreferences(), {
@@ -127,7 +138,7 @@ describe("useUserPreferences", () => {
         expect(result.current.preferences.boxes).toEqual({ statsPanel: false });
     });
 
-    it("calls /api/create when no document exists", async () => {
+    it("calls /api/create when no document exists (close-patch)", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: false });
 
@@ -138,8 +149,9 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
         await act(async () => {
-            await result.current.updatePreference("theme", "dark");
+            await result.current.updatePreference(patch);
         });
 
         expect(mockedPostCall).toHaveBeenCalledWith(
@@ -148,7 +160,9 @@ describe("useUserPreferences", () => {
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
                 data: expect.objectContaining({
-                    preferences: expect.objectContaining({ theme: "dark" }),
+                    preferences: expect.objectContaining({
+                        boxes: { statsPanel: false },
+                    }),
                 }),
             }),
         );
@@ -162,7 +176,7 @@ describe("useUserPreferences", () => {
     it("calls optimisticUpdate (not postCall) when a document already exists", async () => {
         const optimisticUpdate = vi.fn();
         const ctx = makeCtx(
-            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS, theme: "system" } }],
+            [makeDoc()],
             { optimisticUpdate },
         );
         const { result } = renderHook(() => useUserPreferences(), {
@@ -171,22 +185,27 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
         await act(async () => {
-            await result.current.updatePreference("theme", "dark");
+            await result.current.updatePreference(patch);
         });
 
         expect(optimisticUpdate).toHaveBeenCalledWith(
             "userPreferences",
             "doc1",
             expect.objectContaining({
-                preferences: expect.objectContaining({ theme: "dark" }),
+                preferences: expect.objectContaining({
+                    boxes: { statsPanel: false },
+                }),
             }),
             expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
                 id: "doc1",
                 data: {
-                    preferences: expect.objectContaining({ theme: "dark" }),
+                    preferences: expect.objectContaining({
+                        boxes: { statsPanel: false },
+                    }),
                 },
             }),
             "/api/update",
@@ -198,7 +217,7 @@ describe("useUserPreferences", () => {
     it("passes the full merged preferences for nested updates (boxes.statsPanel) via optimisticUpdate", async () => {
         const optimisticUpdate = vi.fn();
         const ctx = makeCtx(
-            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            [makeDoc()],
             { optimisticUpdate },
         );
         const { result } = renderHook(() => useUserPreferences(), {
@@ -207,8 +226,9 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
         await act(async () => {
-            await result.current.updatePreference("boxes.statsPanel", false);
+            await result.current.updatePreference(patch);
         });
 
         expect(optimisticUpdate).toHaveBeenCalledWith(
@@ -249,8 +269,9 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
         await act(async () => {
-            await result.current.updatePreference("theme", "light");
+            await result.current.updatePreference(patch);
         });
 
         expect(clearCategoryCache).toHaveBeenCalledWith("userPreferences");
@@ -271,16 +292,17 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
         await act(async () => {
             await expect(
-                result.current.updatePreference("theme", "dark"),
+                result.current.updatePreference(patch),
             ).rejects.toThrow("Server error");
         });
 
         expect(clearCategoryCache).not.toHaveBeenCalled();
     });
 
-    it("builds correct create payload for nested path when no doc exists", async () => {
+    it("builds correct create payload for nested close-patch when no doc exists", async () => {
         const mockedPostCall = vi.mocked(postCall);
         mockedPostCall.mockResolvedValueOnce({ err: false });
 
@@ -291,8 +313,9 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.dashboard", value: false };
         await act(async () => {
-            await result.current.updatePreference("boxes.dashboard", true);
+            await result.current.updatePreference(patch);
         });
 
         expect(mockedPostCall).toHaveBeenCalledWith(
@@ -301,17 +324,17 @@ describe("useUserPreferences", () => {
                 category: "userPreferences",
                 data: {
                     preferences: expect.objectContaining({
-                        boxes: { dashboard: true },
+                        boxes: { dashboard: false },
                     }),
                 },
             }),
         );
     });
 
-    it("passes correct patch payload for updatePreference('locale', 'es') via optimisticUpdate", async () => {
+    it("passes correct patch payload for unset (reopen) via optimisticUpdate", async () => {
         const optimisticUpdate = vi.fn();
         const ctx = makeCtx(
-            [{ _id: "doc1", preferences: { ...DEFAULT_PREFS } }],
+            [makeDoc({ boxes: { statsPanel: false } })],
             { optimisticUpdate },
         );
         const { result } = renderHook(() => useUserPreferences(), {
@@ -320,26 +343,232 @@ describe("useUserPreferences", () => {
 
         await act(async () => {});
 
+        const patch: BoxPatch = { path: "boxes.statsPanel", unset: true };
         await act(async () => {
-            await result.current.updatePreference("locale", "es");
+            await result.current.updatePreference(patch);
         });
 
         expect(optimisticUpdate).toHaveBeenCalledWith(
             "userPreferences",
             "doc1",
             expect.objectContaining({
-                preferences: expect.objectContaining({ locale: "es" }),
+                preferences: expect.objectContaining({ boxes: {} }),
             }),
             expect.objectContaining({
                 category: "userPreferences",
                 activeTenant: { _id: "t1" },
                 id: "doc1",
                 data: {
-                    preferences: expect.objectContaining({ locale: "es" }),
+                    preferences: expect.objectContaining({ boxes: {} }),
                 },
             }),
             "/api/update",
         );
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3 — guard + sparse behaviour
+// ---------------------------------------------------------------------------
+
+describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("drops call and makes zero API calls when data is null (isLoading = true)", async () => {
+        // Simulate loading state: ctx.userPreferences is null/undefined so the
+        // synchronous slice path in useDashboardData does not apply data, and
+        // getAllItems is never called (returning null keeps data === null).
+        const ctx: DashboardContextValue = {
+            ...makeCtx([]),
+            userPreferences: undefined as any,
+            getCachedData: vi.fn().mockReturnValue(null),
+            getAllItems: vi.fn().mockResolvedValue({ data: null, metadata: { allowed: true } }),
+        } as unknown as DashboardContextValue;
+
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        // data is still null → isLoading = true (no ctx[category] slice to apply).
+        expect(result.current.isLoading).toBe(true);
+
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
+        await act(async () => {
+            await result.current.updatePreference(patch);
+        });
+
+        // Zero API calls — silently dropped during loading window.
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
+    });
+
+    it("new user opens a box (unset-patch, no doc) — zero API calls (open = absent = no-op)", async () => {
+        // Fixture: new user — no doc yet.
+        // tenantId + userTenantId included per CLAUDE.md invariant.
+        const ctx = makeCtx([]);
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        // Flush so data = [] (resolved, no doc).
+        await act(async () => {});
+
+        expect(result.current.isLoading).toBe(false);
+
+        // Opening a box → unset-patch; absent key is a no-op → no create.
+        const patch: BoxPatch = { path: "boxes.statsPanel", unset: true };
+        await act(async () => {
+            await result.current.updatePreference(patch);
+        });
+
+        // No API call — unset on a key that doesn't exist yet is a no-op.
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
+    });
+
+    it("new user closes first box — exactly one POST /api/create; doc has boxes.<id>=false and no extra keys", async () => {
+        const mockedPostCall = vi.mocked(postCall);
+        mockedPostCall.mockResolvedValueOnce({ err: false });
+
+        // Fixture: new user — no doc; tenantId + userTenantId per CLAUDE.md.
+        const ctx = makeCtx([], {
+            activeTenantId: "tenant-abc",
+        });
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        expect(result.current.isLoading).toBe(false);
+
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
+        await act(async () => {
+            await result.current.updatePreference(patch);
+        });
+
+        // Exactly one POST to /api/create.
+        expect(mockedPostCall).toHaveBeenCalledTimes(1);
+        expect(mockedPostCall).toHaveBeenCalledWith(
+            "/api/create",
+            expect.objectContaining({
+                category: "userPreferences",
+                activeTenant: { _id: "tenant-abc" },
+                data: {
+                    preferences: expect.objectContaining({
+                        boxes: { statsPanel: false },
+                    }),
+                },
+            }),
+        );
+
+        // The created doc must NOT contain extra truthy box entries.
+        const callArgs = mockedPostCall.mock.calls[0][1] as any;
+        const createdBoxes = callArgs.data.preferences.boxes;
+        expect(Object.keys(createdBoxes)).toEqual(["statsPanel"]);
+        expect(createdBoxes.statsPanel).toBe(false);
+    });
+
+    it("existing doc + close-patch → PATCH /api/update (not create); fixture includes tenantId + userTenantId", async () => {
+        const optimisticUpdate = vi.fn();
+        // Fixture with required tenantId + userTenantId.
+        const ctx = makeCtx(
+            [makeDoc()],
+            { optimisticUpdate },
+        );
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        const patch: BoxPatch = { path: "boxes.statsPanel", value: false };
+        await act(async () => {
+            await result.current.updatePreference(patch);
+        });
+
+        // Should call optimisticUpdate (→ PATCH), not postCall (→ POST create).
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.any(Object),
+            expect.objectContaining({
+                category: "userPreferences",
+            }),
+            "/api/update",
+        );
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
+    });
+
+    it("existing doc + unset-patch → PATCH /api/update; resulting boxes has the key removed; siblings untouched", async () => {
+        const optimisticUpdate = vi.fn();
+        // Doc has two closed boxes — unset should only remove the target.
+        // Fixture includes tenantId + userTenantId per CLAUDE.md.
+        const ctx = makeCtx(
+            [makeDoc({ boxes: { statsPanel: false, recentItems: false } })],
+            { optimisticUpdate },
+        );
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        const patch: BoxPatch = { path: "boxes.statsPanel", unset: true };
+        await act(async () => {
+            await result.current.updatePreference(patch);
+        });
+
+        // PATCH must be called (not create).
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.any(Object),
+            expect.objectContaining({ category: "userPreferences" }),
+            "/api/update",
+        );
+
+        // Resulting preferences: statsPanel removed, recentItems sibling preserved.
+        const callArgs = optimisticUpdate.mock.calls[0];
+        const writtenPrefs = callArgs[2].preferences;
+        expect(writtenPrefs.boxes).toEqual({ recentItems: false });
+        expect(writtenPrefs.boxes.statsPanel).toBeUndefined();
+        expect(writtenPrefs.boxes.recentItems).toBe(false);
+
+        // No POST create.
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
+    });
+
+    it("idempotency: two sequential close-patches on existing doc → exactly two PATCH calls, zero POST create", async () => {
+        const optimisticUpdate = vi.fn();
+        // Fixture includes tenantId + userTenantId per CLAUDE.md.
+        const ctx = makeCtx(
+            [makeDoc()],
+            { optimisticUpdate },
+        );
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        const patch1: BoxPatch = { path: "boxes.statsPanel", value: false };
+        const patch2: BoxPatch = { path: "boxes.recentItems", value: false };
+
+        await act(async () => {
+            await result.current.updatePreference(patch1);
+        });
+        await act(async () => {
+            await result.current.updatePreference(patch2);
+        });
+
+        // Exactly two optimisticUpdate (PATCH) calls, zero POST creates.
+        expect(optimisticUpdate).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
+
+        // Both calls target /api/update.
+        expect(optimisticUpdate.mock.calls[0][4]).toBe("/api/update");
+        expect(optimisticUpdate.mock.calls[1][4]).toBe("/api/update");
     });
 });
 

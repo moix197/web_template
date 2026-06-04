@@ -592,6 +592,77 @@ Phase 8 adds the first full-provider integration test (`src/__tests__/DashboardD
 
 `packages/base-dashboard/vitest.config.ts` sets `esbuild: { jsx: "automatic" }` so JSX in the provider compiles under vitest without an explicit `import React` (the Next.js build uses the automatic runtime, and the provider source intentionally does not import React).
 
+### `useUserPreferences` — sparse server-side box state (Phase 3 fix)
+
+**Use when:** reading or writing the user's per-box collapsed/expanded state from the server document. Consumed directly by `DashboardWidgets` — do not call this hook from individual widget components.
+
+**Signature:**
+
+```typescript
+function useUserPreferences(): {
+    preferences: UserPreferences;
+    isLoading: boolean;
+    updatePreference: (patch: BoxPatch) => Promise<void>;
+}
+```
+
+**`isLoading`:** `true` while the initial fetch is still in flight (`data === null`). Once resolved, `isLoading` is always `false`.
+
+**`updatePreference(patch: BoxPatch)`:**
+
+Accepts a `BoxPatch` discriminated union from `@moix197/helpers`:
+
+```typescript
+type BoxPatch =
+    | { path: string; value: false; unset?: never }   // close → store false
+    | { path: string; unset: true;  value?: never }   // open  → remove key
+```
+
+Build with `buildBoxPatch(sectionId, closed)`:
+
+```typescript
+import { buildBoxPatch } from "@moix197/helpers";
+
+// User closes a box:
+const patch = buildBoxPatch(sectionId, true);   // { path: "boxes.<id>", value: false }
+
+// User opens a box:
+const patch = buildBoxPatch(sectionId, false);  // { path: "boxes.<id>", unset: true }
+```
+
+**Behavior rules:**
+
+| Condition | Result |
+|---|---|
+| `isLoading === true` | Call is silently dropped. Not queued. |
+| `data.length === 0` + unset-patch | No-op — open is the implicit default, no document created. |
+| `data.length === 0` + set-patch (`value: false`) | One POST `/api/create` with `boxes: { <id>: false }` and no extra keys. |
+| `data.length > 0` + set-patch | `optimisticUpdate` → PATCH `/api/update`; key set to `false`. |
+| `data.length > 0` + unset-patch | `optimisticUpdate` → PATCH `/api/update`; key removed from `boxes`. |
+
+**Sparse storage contract:**
+
+- Only **closed** boxes are ever stored. The value is always `false`; `true` is never written.
+- **Open** state is implicit: a missing key = open. `getBoxState(preferences, boxId)` returns `true` (open) when the key is absent.
+- Re-opening a box removes the key rather than writing `true`, keeping the document minimal.
+- A new user opening boxes produces **zero API calls** — no document is created until the first close.
+
+**DashboardWidgets wiring:**
+
+```typescript
+const onPersistState = useCallback(
+    (sectionId: string, isOpen: boolean) => {
+        // isOpen = new expanded state from SectionBorder's handleOpenChange.
+        // closed = !isOpen → buildBoxPatch(sectionId, !isOpen).
+        const patch: BoxPatch = buildBoxPatch(sectionId, !isOpen);
+        updatePreference(patch);
+    },
+    [updatePreference],
+);
+```
+
+---
+
 ### Utilities
 
 - `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
