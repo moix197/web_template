@@ -19,7 +19,7 @@ Collapsible section wrapper with controlled and uncontrolled persistence modes.
 | `sectionId` | `string` | No | Unique key for this section; required for persistence |
 | `pageKey` | `string` | No | Category prefix for the localStorage key (e.g. `"projects"`) |
 | `persistState` | `boolean` | No | Enable state persistence (default: `true`) |
-| `getPersistedState` | `(sectionId: string) => boolean` | No | Controlled mode: called once on mount to seed the initial open state |
+| `getPersistedState` | `(sectionId: string) => boolean` | No | Controlled mode: read on every render to seed and re-sync the open state |
 | `onPersistState` | `(sectionId: string, isOpen: boolean) => void` | No | Controlled mode: called on every user toggle with the new open state |
 | `badge` | `BadgeConfig` | No | Optional badge in the header |
 | `required` | `boolean` | No | Prevents collapsing (default: `false`) |
@@ -31,7 +31,7 @@ Collapsible section wrapper with controlled and uncontrolled persistence modes.
 
 **Controlled mode** — active when both `getPersistedState` AND `onPersistState` are provided together with `sectionId` and `persistState={true}`:
 
-- `getPersistedState(sectionId)` is called once on mount to set the initial open/closed state. It must return `boolean`.
+- `getPersistedState(sectionId)` seeds the initial open/closed state on mount and is re-read on every render to re-sync (see "Load-time re-sync" below). It must return `boolean`.
 - `onPersistState(sectionId, isOpen)` is called **on user interaction only** — specifically inside the `handleOpenChange` event handler immediately after the local state is updated. It is **never** called on mount, on effect re-runs, or when the callback identity changes due to a re-render. This makes it safe under React StrictMode's double-invocation of effects.
 - localStorage is NOT written in controlled mode.
 
@@ -49,6 +49,28 @@ callback swap  →  onPersistState: NEVER called
 user toggle    →  onPersistState: called exactly once with (sectionId, newOpenState)
 StrictMode     →  onPersistState: 0 calls on mount; 1 call per user toggle
 ```
+
+### Load-time re-sync (controlled mode)
+
+When the persisted state lives in an async-loaded source (e.g. a DB-backed
+preferences document), `getPersistedState` returns the default-open value at
+mount because the document has not resolved yet. A box that is CLOSED in the
+store would therefore render OPEN and never self-correct.
+
+To fix this, `SectionBorder` re-reads `getPersistedState(sectionId)` on every
+render and runs a `useEffect` keyed on the returned **boolean value** (not the
+callback identity):
+
+- On mount the value equals the seeded state → no change.
+- When the document resolves and the value transitions (e.g. `true → false`),
+  the effect fires once and corrects `isExpanded`.
+- The effect is value-keyed, so it **never re-runs while the value is
+  unchanged** — an in-flight user toggle is never clobbered by a re-render that
+  produces a new callback identity but the same value.
+- In **uncontrolled mode** the derived value is `null`, so the effect
+  early-returns on every render and the localStorage path is entirely
+  unaffected.
+- StrictMode double-invocation passes the same value twice → idempotent.
 
 ---
 

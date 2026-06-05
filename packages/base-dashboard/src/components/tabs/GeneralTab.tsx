@@ -3,6 +3,7 @@ import { SimpleToggle } from "@moix197/forms";
 import { BasicForm } from "@moix197/forms";
 import { SectionBorder } from "@moix197/base-ui";
 import { ArrayList } from "../lists/ArrayList";
+import { PersistentSection } from "../PersistentSection";
 import type { UpdateCbOptions, UpdateCbFn } from "../../types/updateCb";
 
 interface GeneralTabProps {
@@ -75,10 +76,10 @@ function GeneralTab({
 
             {formValues?.length > 0 &&
                 !config?.[category]?.forms?.update?.hideForm && (
-                    <SectionBorder
+                    <PersistentSection
                         className="flex-auto"
                         collapsible={isCollapsible}
-                        pageKey={`${parentCategory}_${category}`}
+                        sectionId={`${parentCategory}_${category}`}
                         title={`${
                             config
                                 ? config[category]?.data?.singularName
@@ -103,7 +104,7 @@ function GeneralTab({
                                 }}
                             ></BasicForm>
                         }
-                    </SectionBorder>
+                    </PersistentSection>
                 )}
 
             {/* Render fieldList ArrayList components inline */}

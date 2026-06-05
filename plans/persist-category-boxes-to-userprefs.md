@@ -66,11 +66,11 @@ it); orphaned keys are harmless.
 
 **Steps:**
 
-- [ ] Verify the worktree already exists at
+- [x] Verify the worktree already exists at
       `C:\proyectos\web_template--fix--userpreferences-create-on-load` on branch
       `fix/userpreferences-create-on-load`. (The worktree was created before this
       plan was written — no `git-wt create` needed.)
-- [ ] Confirm the branch is clean and at the correct base commit.
+- [x] Confirm the branch is clean and at the correct base commit. (clean, at `8cc50bb`)
 
 ---
 
@@ -100,7 +100,7 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
 
 **Steps:**
 
-- [ ] **SectionBorder re-sync fix** (`packages/base-ui/src/components/borders/SectionBorder.tsx`):
+- [x] **SectionBorder re-sync fix** (`packages/base-ui/src/components/borders/SectionBorder.tsx`):
   - Derive persisted boolean during render (after the `isControlledPersistence`
     declaration):
     ```ts
@@ -140,10 +140,10 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
     without `persistState`/`getPersistedState`/`onPersistState` props behaves
     identically to today.
 
-- [ ] **base-ui barrel type exports** (`packages/base-ui/index.ts`):
+- [x] **base-ui barrel type exports** (`packages/base-ui/index.ts`):
   - Add: `export type { SectionBorderProps, BadgeConfig, HeaderAction } from "./src/components/borders/SectionBorder";`
 
-- [ ] **Create PersistentSection** (`packages/base-dashboard/src/components/PersistentSection.tsx`):
+- [x] **Create PersistentSection** (`packages/base-dashboard/src/components/PersistentSection.tsx`):
   - Import `useUserPreferences` from the local hooks path.
   - Import `SectionBorder`, `SectionBorderProps` from `@moix197/base-ui`.
   - Import `getBoxState`, `buildBoxPatch` from `@moix197/helpers`.
@@ -154,11 +154,11 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
     - Build `onPersistState = (id: string, isOpen: boolean) => { if (isLoading) return; updatePreference(buildBoxPatch(id, !isOpen)); }`.
     - Render `<SectionBorder persistState sectionId={sectionId} getPersistedState={getPersistedState} onPersistState={onPersistState} {...rest} />`.
 
-- [ ] **base-dashboard barrel export** (`packages/base-dashboard/index.ts`):
+- [x] **base-dashboard barrel export** (`packages/base-dashboard/index.ts`):
   - Add: `export { PersistentSection } from "./src/components/PersistentSection";`
   - Add: `export type { PersistentSectionProps } from "./src/components/PersistentSection";`
 
-- [ ] **Wire GeneralTab data box** (`packages/base-dashboard/src/components/tabs/GeneralTab.tsx`):
+- [x] **Wire GeneralTab data box** (`packages/base-dashboard/src/components/tabs/GeneralTab.tsx`):
   - Import `PersistentSection` from `@moix197/dashboard` (or relative path within the package).
   - Replace the `<SectionBorder>` at ~L78 (the `formValues?.length > 0 && !hideForm` collapsible box):
     - Remove `pageKey` prop.
@@ -167,7 +167,7 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
     - Keep all other props (`className`, `collapsible`, `title`) unchanged.
   - Leave the three non-collapsible `<SectionBorder>` usages in this file untouched.
 
-- [ ] **Write SectionBorder re-sync tests** (`packages/base-ui/src/__tests__/SectionBorder.resync.test.tsx`):
+- [x] **Write SectionBorder re-sync tests** (`packages/base-ui/src/__tests__/SectionBorder.resync.test.tsx`):
   - **(a) Re-sync flips box to persisted-closed after mount:** render in controlled
     mode with `getPersistedState` initially returning `true` (doc not yet loaded),
     then rerender with `getPersistedState` returning `false` (doc loaded, box was
@@ -186,7 +186,7 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
     expand state equals `persistedValue` and no duplicate side-effects from the
     double-invoke.
 
-- [ ] **Write PersistentSection tests** (`packages/base-dashboard/src/__tests__/PersistentSection.test.tsx`):
+- [x] **Write PersistentSection tests** (`packages/base-dashboard/src/__tests__/PersistentSection.test.tsx`):
   - Mock `@moix197/base-ui` SectionBorder to capture props. Include `tenantId`
     and `userTenantId` in the mock `useUserPreferences` return value (CLAUDE.md
     DI-mock requirement).
@@ -206,11 +206,11 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
     called 0 times on mount, exactly 1 time after one explicit `onPersistState`
     call — confirming StrictMode double-invoke does not produce phantom writes.
 
-- [ ] **Update base-ui README** (`packages/base-ui/README.md`):
+- [x] **Update base-ui README** (`packages/base-ui/README.md`):
   - Add section: "SectionBorder — controlled-mode load-time re-sync". Explain:
     preferences may not be loaded at mount time; `SectionBorder` corrects `isExpanded` once `getPersistedState`'s return value transitions; the effect never fires when the value is unchanged (no in-flight-toggle clobbering); uncontrolled (localStorage) path is unaffected.
 
-- [ ] **Update base-dashboard README** (`packages/base-dashboard/README.md`):
+- [x] **Update base-dashboard README** (`packages/base-dashboard/README.md`):
   - Add section: "`PersistentSection`". Cover: purpose (DB-backed collapsible section, avoids localStorage); required globally-unique `sectionId` (flat DB map per user+tenant — collisions cause boxes to share state); no-provider rationale (useDashboardData inflight-dedup means one GET per tenant regardless of box count); sparse/default-open behaviour (only closed boxes stored; absent key = open); accepted trade-off on terminal-status group boxes defaulting open.
 
 **Tests:**
@@ -222,9 +222,9 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`
-- [ ] No config top-level key added → no `categoryConfigMetaSchema.ts` change needed
-- [ ] **Vertical-slice acid test (Phase 1 alone is fully exercisable end-to-end):**
+- [x] Automated tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard` (base-ui 42, base-dashboard incl. PersistentSection 7 — all green)
+- [x] No config top-level key added → no `categoryConfigMetaSchema.ts` change needed
+- [ ] **Vertical-slice acid test (Phase 1 alone is fully exercisable end-to-end):** (manual — deferred to Phase 3 / user)
   - [ ] Open any category detail page (e.g., `/tenants/[id]/categories/[cat]/[itemId]`).
   - [ ] Collapse the "… data" form box → reload → box stays collapsed (DB write confirmed in Network tab as PATCH/PUT to userPreferences; no localStorage key written in Application tab).
   - [ ] Expand it again → reload → stays expanded.
@@ -233,15 +233,15 @@ and reload — it stays open. DashboardWidgets boxes are unaffected.
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
 - [ ] Code-reviewer agent has verified this phase
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing
-- [ ] Documentation updated (base-ui README + base-dashboard README)
+- [x] Tests for this phase written and passing
+- [x] Documentation updated (base-ui README + base-dashboard README)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(base-ui): re-sync SectionBorder on preferences load; add PersistentSection; wire GeneralTab data box`
+- [x] Changes committed: `fix(base-ui): re-sync SectionBorder on preferences load; add PersistentSection; wire GeneralTab data box`
 - [ ] Phase marked complete
 
 ---

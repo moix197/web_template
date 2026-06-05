@@ -663,6 +663,51 @@ const onPersistState = useCallback(
 
 ---
 
+### `PersistentSection` — DB-backed collapsible section
+
+**Use when:** rendering a collapsible category-page box whose collapse state
+should persist to the server `userPreferences` document (cross-device) instead
+of localStorage. A thin wrapper over `SectionBorder` that owns the controlled-
+persistence plumbing.
+
+**Signature:**
+
+```typescript
+type PersistentSectionProps =
+    Omit<SectionBorderProps, "getPersistedState" | "onPersistState" | "persistState">
+    & { sectionId: string };   // required
+
+function PersistentSection(props: PersistentSectionProps): JSX.Element
+```
+
+**Why no provider:** `PersistentSection` calls `useUserPreferences` directly.
+That hook is backed by `useDashboardData`, whose in-flight dedup means a single
+GET per tenant per session regardless of how many `PersistentSection`s render on
+a page. No new context/provider is introduced.
+
+**Globally-unique `sectionId` (required):** box state is stored in a **flat**
+`boxes` map keyed by `sectionId` per user+tenant. Two `PersistentSection`s that
+share a `sectionId` will share collapse state. Call sites must build a
+collision-free composite key, e.g.:
+
+- GeneralTab data box: `` `${parentCategory}_${category}` ``
+- ArrayList outer box: `` `${parentCategory}_${category}_${sectionTitle.replace(/ /g, "_")}` ``
+- ArrayList group box: `` `${parentCategory}_${category}_${sectionTitle.replace(/ /g, "_")}_${group.groupKey}` ``
+
+**Sparse / default-open behaviour:** only closed boxes are stored
+(`{ boxes.<id>: false }`); an absent key means open. Boxes therefore **default
+open** — the sparse model cannot encode "default-closed and never toggled". A
+consequence: terminal-status group boxes that previously auto-collapsed via
+`defaultExpanded={!isTerminalStatus(...)}` now render open by default
+(`defaultExpanded` is inert in controlled mode). Accepted trade-off.
+
+**Loading guard:** writes are dropped while `useUserPreferences` reports
+`isLoading` (the preferences doc has not resolved), preventing phantom creates
+before any user interaction. The re-sync effect in `SectionBorder` corrects any
+load-time default-open flicker once the doc arrives.
+
+---
+
 ### Utilities
 
 - `buildCacheKey(category, tenantId, filters, variant?)` (`src/utils/cacheKeys.ts`) — deterministic, sort-stable cache key. Filters with the same keys in any property order produce the same key, so semantically-equivalent requests share a dedup slot. The optional `variant` segment (e.g. `"assigned"`) partitions keys for endpoints that return a different shape for the same category/filters.
