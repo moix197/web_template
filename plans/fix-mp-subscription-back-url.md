@@ -1,4 +1,4 @@
-# Plan: Fix MercadoPago Subscription Plan Missing back_url
+# Plan: Fix MercadoPago Subscription Plan Missing back_url — DONE
 
 **Created:** 2026-06-02
 **Branch:** feature/payment-connector-layer
