@@ -116,6 +116,13 @@ function SectionBorder({
     getPersistedState !== undefined &&
     onPersistState !== undefined;
 
+  // Persisted boolean for the current render. `null` in uncontrolled mode so
+  // the re-sync effect below can early-return and leave the localStorage path
+  // untouched.
+  const persistedValue = isControlledPersistence
+    ? getPersistedState!(sectionId!)
+    : null;
+
   // Get initial state from the appropriate persistence source on mount.
   const getInitialState = (): boolean => {
     if (!collapsible) return true;
@@ -136,6 +143,18 @@ function SectionBorder({
 
   const [isExpanded, setIsExpanded] = useState(getInitialState);
   const hasMounted = useRef(false);
+
+  // Load-time re-sync (controlled mode only). The preferences doc may not be
+  // loaded at mount, so `getInitialState` seeds the default-open value; once
+  // the fetch resolves, `persistedValue` transitions and this effect corrects
+  // `isExpanded`. Keyed on the boolean value (not the callback identity), so it
+  // never re-runs while the value is unchanged — an in-flight user toggle is
+  // never clobbered. Early-returns for uncontrolled usages (`persistedValue`
+  // stays `null`), leaving the localStorage path entirely unaffected.
+  useEffect(() => {
+    if (persistedValue === null) return;
+    setIsExpanded(persistedValue);
+  }, [persistedValue]);
 
   // Persist state when it changes — uncontrolled mode falls back to
   // localStorage. Skips the first render to avoid a spurious write-back of

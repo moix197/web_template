@@ -5,6 +5,11 @@ export { Button } from "./src/components/buttons/Button";
 export * from "./src/components/buttons/GeneralButtons";
 export * from "./src/components/titles/Titles";
 export { SectionBorder } from "./src/components/borders/SectionBorder";
+export type {
+    SectionBorderProps,
+    BadgeConfig,
+    HeaderAction,
+} from "./src/components/borders/SectionBorder";
 export { TableHover } from "./src/components/tables/TableHover";
 export { StackedList } from "./src/components/tables/StackedList";
 export { TimelineList } from "./src/components/tables/TimelineList";
