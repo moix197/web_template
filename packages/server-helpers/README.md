@@ -422,6 +422,19 @@ The bulk-create API route in `apps/base-app/src/app/api/bulkCreate/route.ts` reu
 | `resolveTenantId(userTenant)` | Extract `tenantId` from a userTenant (handles both populated and unpopulated). |
 | `buildUserContext(userTenant)` | Build a standard user context object for hook execution. |
 | `broadcastItemEvent(opts)` | Emit a WebSocket event for real-time UI updates. |
+| `shouldBroadcast(cfg)` | Pure predicate — returns `false` only when `cfg.broadcastOnUpdate === false`; all other inputs (absent, `true`, `undefined`) return `true`. |
+
+#### `broadcastOnUpdate` config flag
+
+Set `broadcastOnUpdate: false` on any category config to suppress all `category:itemCreated`, `category:itemUpdated`, and `category:itemDeleted` WebSocket broadcasts for that category.
+
+**Default behaviour:** the flag is absent on almost all configs → broadcasts fire as normal. Only set `false` when broadcasts are actively harmful.
+
+**When to use:** private, per-user categories where a write by the owning client should not emit a tenant-wide (or even user-scoped) realtime event. The canonical case is `userPreferences`: every box-collapse triggers a PATCH, and the resulting `category:itemChanged` echo would clear the client's cache and refetch, causing a visible box flash.
+
+**What NOT to use it for:** shared categories where partial-field updates need to notify other connected clients (e.g., status changes on tasks or projects). The flag is a blunt per-category opt-out — it suppresses all broadcasts for every event type on that category.
+
+**Predicate location:** `shouldBroadcast` is exported from `routeHelpers.ts` as a named export for unit testing in isolation. The guard in `broadcastItemEvent` calls it immediately after destructuring `cfgForCat`, before the `scopeField` branch — so a `false` flag produces an early return with no socket call at all.
 
 ---
 

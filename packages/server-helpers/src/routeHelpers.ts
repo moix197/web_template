@@ -2,6 +2,14 @@ import { broadcastRealtimeEvent } from "@moix197/helpers";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 
 /**
+ * Returns false only when the config explicitly sets broadcastOnUpdate: false.
+ * Absent, undefined, or true all preserve the default broadcast behaviour.
+ */
+export function shouldBroadcast(cfg: unknown): boolean {
+    return (cfg as any)?.broadcastOnUpdate !== false;
+}
+
+/**
  * Resolves the active tenantId from request body and userTenant fallbacks.
  * Handles all 3 fallback shapes (ObjectId, populated object, string).
  * Throws if all sources are undefined and no fallback is provided.
@@ -65,6 +73,9 @@ export async function broadcastItemEvent(opts: {
     patch?: any;
 }): Promise<void> {
     const { event, category, itemId, tenantId, cfgForCat, item, patch } = opts;
+
+    if (!shouldBroadcast(cfgForCat)) return;
+
     const scopeField = cfgForCat?.data?.scopeField;
 
     if (scopeField && item?.[scopeField]) {
