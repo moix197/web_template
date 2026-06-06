@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-03
 **Branch:** fix/userpreferences-create-on-load
-**Status:** not started
+**Status:** DONE — code merged to develop (Phases 1–3); Phase 4 manual HIL smoke-test sign-off pending (marked 2026-06-06)
 
 ## Context
 
