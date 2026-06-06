@@ -1,12 +1,12 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import {
     LoadingCont,
-    SectionBorder,
     SolidButton,
     DropdownButton,
     HoverTooltip,
 } from "@moix197/base-ui";
 import type { DropdownAction } from "@moix197/base-ui";
+import { PersistentSection } from "../PersistentSection";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaThList } from "@react-icons/all-files/fa/FaThList";
 import { FaTable } from "@react-icons/all-files/fa/FaTable";
@@ -347,12 +347,12 @@ function ArrayList({
 
     return (
         <div className="w-full">
-            <SectionBorder
+            <PersistentSection
                 title={sectionTitle}
                 collapsible={true}
                 headerContent={formAndButton}
-                pageKey={`${parentCategory}_${category}_${sectionTitle.replace(
-                    " ",
+                sectionId={`${parentCategory}_${category}_${sectionTitle.replace(
+                    / /g,
                     "_",
                 )}`}
             >
@@ -361,15 +361,14 @@ function ArrayList({
                         {groupedData
                             .filter((g) => !g.isEmpty)
                             .map((group) => (
-                                <SectionBorder
+                                <PersistentSection
                                     key={group.groupKey}
                                     title={group.groupKey}
                                     collapsible={true}
                                     defaultExpanded={
                                         !isTerminalStatus(group.groupKey)
                                     }
-                                    pageKey={`${parentCategory}_${category}_${sectionTitle.replace(" ", "_")}`}
-                                    sectionId={group.groupKey}
+                                    sectionId={`${parentCategory}_${category}_${sectionTitle.replace(/ /g, "_")}_${group.groupKey}`}
                                     badge={{ count: group.items.length }}
                                     className="!mb-0 !border-gray-800 !bg-transparent"
                                 >
@@ -516,7 +515,7 @@ function ArrayList({
                                             indexOffset={group.startIndex}
                                         />
                                     )}
-                                </SectionBorder>
+                                </PersistentSection>
                             ))}
                     </div>
                 ) : activeDisplayMode === "list" ? (
@@ -630,7 +629,7 @@ function ArrayList({
                         }}
                     ></FormDrawer>
                 )}
-            </SectionBorder>
+            </PersistentSection>
         </div>
     );
 }
