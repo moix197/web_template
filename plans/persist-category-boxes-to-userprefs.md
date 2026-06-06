@@ -643,19 +643,19 @@ are unique per group).
 
 **Steps:**
 
-- [ ] **Import PersistentSection** in `ArrayList.tsx`:
+- [x] **Import PersistentSection** in `ArrayList.tsx`:
   - Add `PersistentSection` to the import from `@moix197/dashboard` (or use
     relative path within the package).
   - Keep the existing `SectionBorder` import for any non-converted usages.
 
-- [ ] **Wire outer ArrayList box** (~L350):
+- [x] **Wire outer ArrayList box** (~L350):
   - Replace `<SectionBorder` with `<PersistentSection`.
   - Remove `pageKey` prop.
   - Add `sectionId={`${parentCategory}_${category}_${sectionTitle.replace(/ /g, "_")}`}`.
     (Use `/g` regex — `.replace(" ", "_")` only replaces the first space.)
   - Keep all other props (`title`, `collapsible`, `headerContent`) unchanged.
 
-- [ ] **Wire inner group box** (~L364):
+- [x] **Wire inner group box** (~L364):
   - Replace `<SectionBorder` with `<PersistentSection`.
   - Remove `pageKey` prop.
   - Remove `sectionId={group.groupKey}` (replaced by composite).
@@ -670,7 +670,7 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 
 **Verification:**
 
-- [ ] Automated tests still pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`
+- [x] Automated tests still pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`  (DONE — base-ui 42/42, dashboard 363/363; ArrayList typecheck clean, no new TS errors)
 - [ ] Manual: open a list page that uses ArrayList with groups; collapse an outer section box → persists on reload; collapse a group box → persists on reload; different groups collapse/expand independently.
 - [ ] Manual: terminal-status group boxes render open by default (not auto-collapsed).
 
@@ -679,11 +679,11 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 - [ ] All Steps and Verification checkboxes above ticked in the plan file
 - [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
-- [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (justified: no new testable logic; covered by Phase 1 unit tests)
+- [x] Code-reviewer agent has verified this phase
+- [x] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file  (reviewer found NO blockers/should-fix — only an out-of-scope informational nit; nothing to change. Tick this.)
+- [x] Tests for this phase written and passing (justified: no new testable logic; covered by Phase 1 unit tests)
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `fix(base-dashboard): persist ArrayList outer and group SectionBorders to userPreferences`
+- [x] Changes committed: `fix(base-dashboard): persist ArrayList outer and group SectionBorders to userPreferences`
 - [ ] Phase marked complete
 
 ---
