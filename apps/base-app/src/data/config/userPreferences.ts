@@ -47,6 +47,27 @@ const userPreferences = {
                     type: "hidden",
                     validation: "object",
                 },
+                {
+                    name: "preferences.theme",
+                    label: { en: "Theme", es: "Tema" },
+                    type: "select",
+                    validation: "select",
+                    options: [
+                        { value: "light", name: { en: "Light", es: "Claro" } },
+                        { value: "dark", name: { en: "Dark", es: "Oscuro" } },
+                        { value: "system", name: { en: "System", es: "Sistema" } },
+                    ],
+                },
+                {
+                    name: "preferences.locale",
+                    label: { en: "Locale", es: "Idioma" },
+                    type: "select",
+                    validation: "select",
+                    options: [
+                        { value: "en", name: { en: "English", es: "English" } },
+                        { value: "es", name: { en: "Español", es: "Español" } },
+                    ],
+                },
             ],
         },
         update: {
@@ -56,6 +77,27 @@ const userPreferences = {
                     label: { en: "Preferences", es: "Preferencias" },
                     type: "hidden",
                     validation: "object",
+                },
+                {
+                    name: "preferences.theme",
+                    label: { en: "Theme", es: "Tema" },
+                    type: "select",
+                    validation: "select",
+                    options: [
+                        { value: "light", name: { en: "Light", es: "Claro" } },
+                        { value: "dark", name: { en: "Dark", es: "Oscuro" } },
+                        { value: "system", name: { en: "System", es: "Sistema" } },
+                    ],
+                },
+                {
+                    name: "preferences.locale",
+                    label: { en: "Locale", es: "Idioma" },
+                    type: "select",
+                    validation: "select",
+                    options: [
+                        { value: "en", name: { en: "English", es: "English" } },
+                        { value: "es", name: { en: "Español", es: "Español" } },
+                    ],
                 },
             ],
         },

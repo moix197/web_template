@@ -1,13 +1,16 @@
 "use client";
 
-import { useUserPreferences } from "@moix197/dashboard";
+import { useContext } from "react";
+import { useUserPreferences, DashboardDataContext } from "@moix197/dashboard";
 import { CategoryPageHeader } from "@moix197/base-ui";
+import { BasicForm } from "@moix197/forms";
+import { buildPreferencePatchFromFormData } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
-import { UserPreferencesSettingsPanel } from "@/components/settings/UserPreferencesSettingsPanel";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 export default function UserPreferencesPage() {
     const { preferences, isLoading, updatePreference } = useUserPreferences();
+    const { config } = useContext(DashboardDataContext);
     const { locale } = useLocale();
 
     if (isLoading) {
@@ -24,6 +27,8 @@ export default function UserPreferencesPage() {
         );
     }
 
+    const formValues = config?.userPreferences?.forms?.update?.values ?? [];
+
     return (
         <main className="flex-1 py-6 p-0 md:px-0 md:py-0">
             <CategoryPageHeader
@@ -31,9 +36,26 @@ export default function UserPreferencesPage() {
                 title={uiStrings.preferences.userPreferences[locale]}
             />
             <div className="max-w-2xl">
-                <UserPreferencesSettingsPanel
-                    preferences={preferences}
-                    onUpdate={updatePreference}
+                <BasicForm
+                    formValues={formValues}
+                    operationType="update"
+                    existingValues={{ preferences }}
+                    cb={async (item: Record<string, unknown>) => {
+                        const patch = buildPreferencePatchFromFormData(item);
+                        if (!patch) return { err: false };
+                        try {
+                            await updatePreference(patch);
+                            return { err: false };
+                        } catch (e) {
+                            return {
+                                err: true,
+                                message:
+                                    e instanceof Error
+                                        ? e.message
+                                        : "Failed to save preference",
+                            };
+                        }
+                    }}
                 />
             </div>
         </main>

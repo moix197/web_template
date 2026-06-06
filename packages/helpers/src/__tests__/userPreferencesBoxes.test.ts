@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { getBoxState, buildBoxPatch, buildScalarPatch } from "../userPreferencesBoxes";
+import {
+    getBoxState,
+    buildBoxPatch,
+    buildScalarPatch,
+    buildPreferencePatchFromFormData,
+} from "../userPreferencesBoxes";
 import {
     DEFAULT_PREFERENCES,
     type UserPreferences,
@@ -121,5 +126,71 @@ describe("getBoxState (sparse contract)", () => {
 
     it("returns true for a sibling key that is absent (open)", () => {
         expect(getBoxState(makePreferences({ main: false }), "other")).toBe(true);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// buildPreferencePatchFromFormData — adapts a BasicForm per-field partial
+// into a sparse PreferencePatch relative to the inner preferences object
+// ---------------------------------------------------------------------------
+
+describe("buildPreferencePatchFromFormData", () => {
+    it("flattens a FLAT select theme key to a relative patch", () => {
+        expect(
+            buildPreferencePatchFromFormData({ "preferences.theme": "dark" }),
+        ).toEqual({ path: "theme", value: "dark" });
+    });
+
+    it("flattens a FLAT select locale key to a relative patch", () => {
+        expect(
+            buildPreferencePatchFromFormData({ "preferences.locale": "es" }),
+        ).toEqual({ path: "locale", value: "es" });
+    });
+
+    it("flattens a NESTED text-input theme leaf to a relative patch", () => {
+        expect(
+            buildPreferencePatchFromFormData({ preferences: { theme: "dark" } }),
+        ).toEqual({ path: "theme", value: "dark" });
+    });
+
+    it("ignores top-level tenant-scoping keys (flat shape)", () => {
+        expect(
+            buildPreferencePatchFromFormData({
+                tenantId: "tenant-1",
+                userTenantId: "ut-1",
+                "preferences.theme": "light",
+            }),
+        ).toEqual({ path: "theme", value: "light" });
+    });
+
+    it("flattens deeper NESTED nesting to a dot-path", () => {
+        expect(
+            buildPreferencePatchFromFormData({
+                preferences: { boxes: { statsPanel: false } },
+            }),
+        ).toEqual({ path: "boxes.statsPanel", value: false });
+    });
+
+    it("flattens a deep FLAT key to a dot-path", () => {
+        expect(
+            buildPreferencePatchFromFormData({
+                "preferences.boxes.statsPanel": false,
+            }),
+        ).toEqual({ path: "boxes.statsPanel", value: false });
+    });
+
+    it("returns null for an empty object", () => {
+        expect(buildPreferencePatchFromFormData({})).toBeNull();
+    });
+
+    it("returns null when there is no preferences key", () => {
+        expect(
+            buildPreferencePatchFromFormData({ tenantId: "tenant-1", somethingElse: 1 }),
+        ).toBeNull();
+    });
+
+    it("returns null for a bare preferences key with no nested leaf", () => {
+        expect(buildPreferencePatchFromFormData({ preferences: "x" })).toBeNull();
+        expect(buildPreferencePatchFromFormData({ preferences: null })).toBeNull();
     });
 });
