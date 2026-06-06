@@ -67,6 +67,8 @@ const userPreferences = {
         debounceMs: 300,
     },
 
+    broadcastOnUpdate: false,
+
     itemsTable: {
         values: [
             { key: "User", label: { en: "User", es: "Usuario" }, value: "userTenantId" },

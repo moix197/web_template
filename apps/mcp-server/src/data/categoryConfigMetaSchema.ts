@@ -274,6 +274,16 @@ const uiExtensionKeys: MetaSchemaKey[] = [
             { name: "debounceMs", type: "number", required: true, description: "Milliseconds to debounce before dispatching the API call (e.g. 300)", usedByCount: 2 },
         ],
     },
+    {
+        name: "broadcastOnUpdate",
+        type: "boolean",
+        tier: "ui-extensions",
+        required: false,
+        description:
+            "When false, suppresses websocket broadcasts on create/update/delete — for private per-user categories like userPreferences.",
+        usedByCount: 1,
+        exampleConfigs: ["userPreferences"],
+    },
 ];
 
 const accessControlKeys: MetaSchemaKey[] = [
