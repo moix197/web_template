@@ -1,0 +1,15 @@
+{
+  "_comment": "Crafted MP payment webhook body with status 'refunded'. Sent when MercadoPago processes a refund on a previously approved payment. data.id points to the original payment that will be fetched via GET /payments/{id} — which will return status 'refunded'. Shape matches MP v2 webhook notification format. VALIDATE against real MP sandbox response in Phase 8.",
+  "id": "9876543210001",
+  "live_mode": false,
+  "type": "payment",
+  "date_created": "2026-05-29T10:00:00.000Z",
+  "application_id": "123456789",
+  "user_id": "987654321",
+  "version": 1,
+  "api_version": "v1",
+  "action": "payment.updated",
+  "data": {
+    "id": "2222333344445555"
+  }
+}

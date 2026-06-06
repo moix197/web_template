@@ -9,9 +9,20 @@ import { GenericModal } from "../modals/GenericModal";
 import { ExpiryAlert } from "../alerts/ExpiryAlert";
 import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
-import { getByPath } from "@moix197/helpers";
+import { getByPath, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
 import { computeItemState } from "./utils/computeItemState";
 import type { SelectionGridItemUIState } from "./types/selectionGridTypes";
+import { useLocale } from "@moix197/i18n";
+import { interpolate } from "@moix197/i18n";
+
+/** Bilingual strings for the payment empty-state. Defined locally because this
+ *  is the only business-context string in base-ui's payment modal. */
+const PAYMENT_STRINGS = {
+    noPaymentMethodForCurrency: {
+        en: "No payment method available for this plan's currency. Connect a provider that supports {{currency}}.",
+        es: "No hay método de pago disponible para la moneda de este plan. Conecta un proveedor que soporte {{currency}}.",
+    },
+} as const;
 
 export interface SelectionGridProps {
     // Data (generic)
@@ -59,6 +70,10 @@ export interface SelectionGridProps {
 
     // Extra data (for requiresExtraSelection)
     extraData?: any[];
+
+    // Payment provider gating — pre-filtered by the wrapper via getEligibleMerchantAccounts
+    eligibleAccounts?: any[];
+    activeCurrency?: string;
 }
 
 export function SelectionGrid({
@@ -73,6 +88,8 @@ export function SelectionGrid({
     actionConfig,
     showCurrentBadge = true,
     extraData,
+    eligibleAccounts,
+    activeCurrency,
 }: SelectionGridProps) {
     const { showNotification } = useNotificationActions();
     const [isLoading, setIsLoading] = useState(false);
@@ -221,6 +238,36 @@ export function SelectionGrid({
                 return;
             }
 
+            // Two-redirect sequencing for MercadoPago prorated upgrades (Option B).
+            // When the backend returns prorationChargeUrl, the customer must pay the
+            // prorated difference first, then approve the recurring PreApproval.
+            // We persist approvalUrl + timestamp in sessionStorage so the success
+            // return page can resume to it after the proration Preference checkout
+            // completes. The timestamp lets the consumer detect stale entries.
+            // NOTE: The full round-trip needs MP sandbox validation in Phase 8.
+            if (result.data?.prorationChargeUrl) {
+                if (result.data?.approvalUrl) {
+                    const entry: MpPendingApprovalEntry = {
+                        url: result.data.approvalUrl,
+                        ts: Date.now(),
+                    };
+                    sessionStorage.setItem(
+                        MP_PENDING_APPROVAL_KEY,
+                        JSON.stringify(entry)
+                    );
+                }
+                window.location.href = result.data.prorationChargeUrl;
+                // Do not call setProcessing(false) — page is navigating away.
+                return;
+            }
+
+            // Non-prorated flow: if an approvalUrl is returned (MP new subscription
+            // or PayPal fallback), redirect to it directly.
+            if (result.data?.approvalUrl) {
+                window.location.href = result.data.approvalUrl;
+                return;
+            }
+
             if (actionConfig.onSuccess) {
                 actionConfig.onSuccess(result);
             }
@@ -328,6 +375,8 @@ export function SelectionGrid({
                     activeTenant={activeTenant}
                     processSelection={processSelection}
                     showNotification={showNotification}
+                    eligibleAccounts={eligibleAccounts}
+                    activeCurrency={activeCurrency}
                 />
             )}
         </div>
@@ -485,6 +534,8 @@ interface ExtraSelectionModalProps {
     activeTenant?: any;
     processSelection: (item: any, extra: any) => Promise<void>;
     showNotification: (notification: any) => void;
+    eligibleAccounts?: any[];
+    activeCurrency?: string;
 }
 
 function ExtraSelectionModal({
@@ -497,87 +548,133 @@ function ExtraSelectionModal({
     activeTenant,
     processSelection,
     showNotification,
+    eligibleAccounts,
+    activeCurrency,
 }: ExtraSelectionModalProps) {
+    const { locale } = useLocale();
+
+    // When eligibleAccounts is provided (payment-gated mode), filter extraData
+    // to only the eligible providers. When not provided, render all (backward compat).
+    const eligibleIds = eligibleAccounts
+        ? new Set(eligibleAccounts.map((a: any) => a._id?.toString()))
+        : null;
+
+    const gatewayData = eligibleIds
+        ? (extraData ?? []).filter((extra: any) => eligibleIds.has(extra._id?.toString()))
+        : extraData;
+
     return (
         <GenericModal isOpen={isOpen} onClose={onClose} title={title} size="md">
             {actionConfig.usePayPalButton ? (
                 <div className="space-y-4">
-                    {extraData?.map((extra) => {
-                        const providerName = getByPath(
-                            extra,
-                            actionConfig.requiresExtraSelection!.displayField
-                        );
-
-                        if (extra.provider?.toLowerCase() !== "paypal") {
-                            return (
-                                <div
-                                    key={extra._id}
-                                    className="text-center text-gray-500"
-                                >
-                                    {providerName} is not supported yet
-                                </div>
+                    {eligibleIds !== null && gatewayData?.length === 0 ? (
+                        <div className="text-center text-gray-500 py-4">
+                            {interpolate(
+                                PAYMENT_STRINGS.noPaymentMethodForCurrency[locale],
+                                { currency: activeCurrency ?? "" },
+                            )}
+                        </div>
+                    ) : (
+                        gatewayData?.map((extra: any) => {
+                            const providerName = getByPath(
+                                extra,
+                                actionConfig.requiresExtraSelection!.displayField
                             );
-                        }
 
-                        if (!extra.credentials?.pp_client_id) {
+                            // MercadoPago subscriptions redirect via processSelection
+                            // (prorated upgrades use the two-redirect Option B sequencing).
+                            if (extra.provider?.toLowerCase() === "mercadopago") {
+                                return (
+                                    <div key={extra._id} className="space-y-2">
+                                        <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                                            Pay with {providerName}
+                                        </div>
+                                        <SolidButton
+                                            className="w-full"
+                                            onClick={() =>
+                                                processSelection(
+                                                    selectedItem,
+                                                    extra
+                                                )
+                                            }
+                                        >
+                                            Continue to MercadoPago
+                                        </SolidButton>
+                                    </div>
+                                );
+                            }
+
+                            if (extra.provider?.toLowerCase() !== "paypal") {
+                                return (
+                                    <div
+                                        key={extra._id}
+                                        className="text-center text-gray-500"
+                                    >
+                                        {providerName} is not supported yet
+                                    </div>
+                                );
+                            }
+
+                            if (!extra.credentials?.pp_client_id) {
+                                return (
+                                    <div
+                                        key={extra._id}
+                                        className="text-center text-red-500"
+                                    >
+                                        PayPal client ID is missing. Please
+                                        configure your merchant account.
+                                    </div>
+                                );
+                            }
+
                             return (
-                                <div
-                                    key={extra._id}
-                                    className="text-center text-red-500"
-                                >
-                                    PayPal client ID is missing. Please
-                                    configure your merchant account.
-                                </div>
-                            );
-                        }
-
-                        return (
-                            <div key={extra._id} className="space-y-2">
-                                <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                    Pay with {providerName}
-                                </div>
-                                <PayPalButton
-                                    planId={selectedItem?._id}
-                                    merchantAccountId={extra._id}
-                                    activeTenant={activeTenant}
-                                    mode={
-                                        actionConfig.paypalButtonMode ||
-                                        "one-time"
-                                    }
-                                    onSuccess={(id) => {
-                                        showNotification({
-                                            err: false,
-                                            message:
-                                                actionConfig.paypalButtonMode ===
-                                                "subscription"
-                                                    ? "Subscription approved! Please wait for activation."
-                                                    : "Payment successful!",
-                                        });
-                                        onClose();
-                                        if (actionConfig.onSuccess) {
-                                            actionConfig.onSuccess({
-                                                data: { id },
-                                            });
+                                <div key={extra._id} className="space-y-2">
+                                    <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                                        Pay with {providerName}
+                                    </div>
+                                    <PayPalButton
+                                        planId={selectedItem?._id}
+                                        merchantAccountId={extra._id}
+                                        activeTenant={activeTenant}
+                                        mode={
+                                            actionConfig.paypalButtonMode ||
+                                            "one-time"
                                         }
-                                    }}
-                                    onError={(error) => {
-                                        showNotification({
-                                            err: true,
-                                            message:
-                                                error.message ||
-                                                "Payment failed",
-                                        });
-                                    }}
-                                    onCancel={() => {
-                                        showNotification({
-                                            err: false,
-                                            message: "Payment cancelled",
-                                        });
-                                    }}
-                                />
-                            </div>
-                        );
-                    })}
+                                        onSuccess={(id) => {
+                                            showNotification({
+                                                err: false,
+                                                message:
+                                                    actionConfig.paypalButtonMode ===
+                                                    "subscription"
+                                                        ? "Subscription approved! Please wait for activation."
+                                                        : "Payment successful!",
+                                            });
+                                            onClose();
+                                            if (actionConfig.onSuccess) {
+                                                actionConfig.onSuccess({
+                                                    data: { id },
+                                                });
+                                            }
+                                        }}
+                                        onError={(error) => {
+                                            showNotification({
+                                                err: true,
+                                                message:
+                                                    error.message ||
+                                                    "Payment failed",
+                                            });
+                                        }}
+                                        onCancel={() => {
+                                            showNotification({
+                                                err: false,
+                                                message: "Payment cancelled",
+                                            });
+                                        }}
+                                    />
+                                </div>
+                            );
+                        })
+                    )}
                 </div>
             ) : (
                 <div className="space-y-3">

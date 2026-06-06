@@ -1,542 +1,229 @@
-# Payments Package — PayPal Integration
+# Payment Connector Layer
 
-## Overview
+`@moix197/payments` — the provider-agnostic payment layer for the platform.
 
-This package handles all payment processing: one-time purchases and recurring subscriptions via PayPal (with MercadoPago planned). The integration spans API routes in the app and shared helpers in this package.
-
----
-
-## One-Time Payment Flow
-
-Three phases: **Create Order → Capture → Webhook confirmation**.
-
-### Phase A: Create Order
-
-**Route:** `apps/base-app/src/app/api/payments/paypal/create-order/route.ts`
-
-```
-Frontend (PayPal Smart Button clicked)
-  │
-  ▼
-POST /api/payments/paypal/create-order
-  │
-  ├─ 1. Auth: requireUserWithRole() — owner/user, permission: checkoutSessions:create
-  │
-  ├─ 2. Fetch Plan from DB
-  │     (authoritative pricing — frontend price is IGNORED)
-  │
-  ├─ 3. Fetch + validate Merchant Account
-  │     (must be provider: "paypal", status: "connected")
-  │
-  ├─ 4. Find or create Contact
-  │     Helper: packages/payments/src/helpers/contact.ts
-  │     - B2C: auto-create from userTenant if no contactId provided
-  │     - B2B: use provided contactId
-  │
-  ├─ 5. Deduplication check
-  │     Helper: packages/payments/src/helpers/deduplication.ts
-  │     - Find pending invoices matching (tenantId, contactId, planId, amount)
-  │     - Find pending checkout sessions linked to that invoice
-  │     - If session exists and NOT expired (30 min TTL): return existing order
-  │     - If session expired: mark as "expired", reuse invoice for new order
-  │
-  ├─ 6. Find or create Invoice
-  │     Helper: packages/payments/src/helpers/invoice.ts
-  │     - Collection: invoices
-  │     - kind: "one_time", status: "pending"
-  │
-  ├─ 7. Call PayPal Orders API
-  │     Provider: packages/payments/src/providers/paypal.ts → createOneTimeOrder()
-  │     - custom_id format: "tenantId:invoiceId" (used by webhooks to identify tenant)
-  │     - Returns: { sessionId, providerSessionId, approvalUrl }
-  │
-  ├─ 8. Create CheckoutSession record
-  │     - Collection: checkoutSessions
-  │     - status: "pending", expiresAt: now + 30 minutes
-  │     - Links to: Invoice (targetModel: "Invoice", targetId: invoice._id)
-  │
-  └─ 9. Return approvalUrl to frontend
-        Frontend redirects user to PayPal for approval
-```
-
-**DB records created:** Contact (if new), Invoice, CheckoutSession
-
-### Phase B: Capture Payment
-
-**Route:** `apps/base-app/src/app/api/payments/paypal/capture/route.ts`
-
-```
-Frontend (user approved on PayPal, redirected back)
-  │
-  ▼
-POST /api/payments/paypal/capture  { orderId }
-  │
-  ├─ 1. Fetch CheckoutSession by providerSessionId (orderId)
-  │
-  ├─ 2. Fetch linked Invoice
-  │
-  ├─ 3. Fetch Merchant Account (for PayPal credentials)
-  │
-  ├─ 4. ★ Call PayPal Capture API ★
-  │     THIS IS WHERE MONEY MOVES
-  │     Provider: paypal.ts → captureOrder(orderId)
-  │     Returns: { captureId, status, amount }
-  │
-  ├─ 5. Idempotency check: does Transaction with this captureId already exist?
-  │     Query: { tenantId, transactionId: captureId }
-  │     - If YES: update existing transaction (webhook may have arrived first)
-  │     - If NO: create new Transaction record
-  │
-  ├─ 6. Determine invoice status
-  │     - Transaction "paid" → invoice "paid"
-  │     - Transaction "failed" + no other paid/pending transactions → invoice "void"
-  │     - Transaction "failed" + other transactions exist → invoice "pending"
-  │     - Anything else → invoice "pending"
-  │
-  ├─ 7. Update Invoice (status + append transaction ID to transactions[])
-  │
-  └─ 8. If paid: update CheckoutSession → status: "approved"
-```
-
-**DB records created:** Transaction
-**DB records updated:** Invoice, CheckoutSession
-
-### Phase C: Webhook Confirmation
-
-**Route:** `apps/base-app/src/app/api/webhooks/paypal/route.ts`
-
-```
-PayPal sends webhook asynchronously
-  │
-  ▼
-POST /api/webhooks/paypal
-  │
-  ├─ 1. Verify webhook signature (SECURITY — reject if invalid)
-  │     Provider: paypal.ts → verifyWebhookSignature()
-  │
-  ├─ 2. Extract tenantId:invoiceId from custom_id
-  │     Helper: webhook.ts → parsePaymentReference()
-  │
-  ├─ 3. For PAYMENT.CAPTURE.COMPLETED / PAYMENT.CAPTURE.DENIED:
-  │     Process via shared helper:
-  │     Helper: webhook.ts → processPaymentWebhook()
-  │     (Same logic as capture route steps 5-8)
-  │
-  └─ 4. Return { status: "processed" } to PayPal
-```
-
-**Events handled:** `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.DENIED`
+A single normalized contract (`PaymentProvider`) lets the rest of the platform drive one-time checkouts, subscription billing, and webhook processing **without knowing which provider is behind a given merchant account**. PayPal and MercadoPago are the two built-in providers; adding a third is a two-step operation with no other code changes (see [Adding a New Provider](#adding-a-new-provider)).
 
 ---
 
-## Subscription Flow
+## Architecture Overview
 
-Three scenarios detected automatically based on pricing comparison.
+The connector pattern has four moving parts:
 
-### Scenario Detection
+1. **Normalized provider interface (`PaymentProvider`)** — every provider implements the same async method surface. Callers never branch on provider type. A provider that does not support a capability (e.g. MercadoPago one-time payments) **throws** from the corresponding method rather than silently no-op'ing.
 
-```
-Route: apps/base-app/src/app/api/payments/upgrade-subscription/route.ts
+2. **Provider registry (`providerRegistry`)** — a process-wide singleton mapping provider names (`"paypal"`, `"mercadopago"`) to factories. Routes resolve a provider by name at runtime; nothing is hardwired.
 
-if (!currentSubscription || currentSubscription.price === 0)
-  → NEW SUBSCRIPTION (free → paid)
+3. **Canonical webhook events (`CanonicalPaymentEvent`)** — each provider's `parseWebhookEvent` translates its native event vocabulary into one normalized event shape. No provider-specific DB logic leaks past parsing.
 
-if (newPlan.price > currentSubscription.price)
-  → UPGRADE (prorated charge)
+4. **Shared provider-agnostic dispatcher (`dispatchWebhookEvent`)** — consumes a `CanonicalPaymentEvent` and performs all DB-writing business logic (subscription state transitions, invoice/transaction creation, tenant status updates, event dedup). It contains no PayPal- or MercadoPago-specific knowledge.
 
-if (newPlan.price < currentSubscription.price)
-  → DOWNGRADE (scheduled for end of period)
-```
+### Client-safe vs server-only split
 
-### New Subscription / Upgrade
+The package has two entrypoints. Importing the wrong one in the browser pulls payment SDKs (PayPal/MercadoPago) into the client bundle.
 
-```
-Frontend (user selects plan)
-  │
-  ▼
-POST /api/payments/upgrade-subscription
-  │
-  ├─ 1. Auth: requireUserWithRole() — owner only, permission: subscriptions:update
-  │
-  ├─ 2. Fetch current active subscription for tenant (if any)
-  │     Query: { tenantId: SYSTEM, parent_id: userTenantId, status: "active" }
-  │
-  ├─ 3. Validate system merchant account
-  │     (Platform's PayPal account, not tenant's)
-  │
-  ├─ 4. Deduplication check
-  │     Helper: deduplication.ts → findOrReturnExistingPaymentSession()
-  │     Checks for subscriptions with status: "payment_session_pending" or "pending_activation"
-  │
-  ├─ 5. Create Subscription record
-  │     Collection: subscriptions (in SYSTEM tenant)
-  │     status: "payment_session_pending"
-  │     parent_id: userTenantId (bill the TENANT, not the user)
-  │
-  ├─ 6. Get or create PayPal billing plan
-  │     Helper: subscription.ts → getOrCreateBillingPlan()
-  │     - Checks Plan.meta for cached paypal_billing_plan_id
-  │     - If not cached: create Product → create Billing Plan → cache both IDs in Plan.meta
-  │
-  ├─ 7. [Upgrade only] Calculate proration
-  │     Helper: proration.ts → calculateProratedCharge()
-  │     Formula: (newPrice - oldPrice) × (daysRemaining / totalDays)
-  │     Then create dynamic billing plan with 2 cycles:
-  │       - Cycle 1 (TRIAL): prorated amount for remaining days
-  │       - Cycle 2 (REGULAR): full price, infinite
-  │
-  ├─ 8. Create PayPal subscription (external API)
-  │     Provider: paypal.ts → createSubscription() or createSubscriptionWithCycles()
-  │     custom_id format: "systemTenantId:subscriptionId"
-  │     Returns: { subscriptionId, approvalUrl }
-  │
-  ├─ 9. Create CheckoutSession record
-  │     kind: "recurring", targetModel: "Subscription"
-  │     Links PayPal subscription ID to our Subscription record
-  │
-  └─ 10. Error handling: if any step fails after step 5,
-         delete the subscription record (manual rollback)
-```
-
-**DB records created:** Subscription, CheckoutSession (+ Plan.meta updated on first use)
-
-### Downgrade
-
-```
-POST /api/payments/upgrade-subscription (detected as downgrade)
-  │
-  ├─ 1. Reject if any pending subscriptions exist (must complete/cancel first)
-  │
-  ├─ 2. Update current subscription: set cancelAt = currentPeriodEnd
-  │     (User keeps full access until period ends)
-  │
-  ├─ 3. Create new subscription with status: "scheduled"
-  │     scheduledActivationDate = currentPeriodEnd
-  │
-  └─ 4. No payment needed — downgrade activates at period end via BullMQ
-```
-
-**DB records created:** Subscription (scheduled)
-**DB records updated:** Current subscription (cancelAt set)
-
-### Subscription Webhook Events
-
-```
-POST /api/webhooks/paypal
-  │
-  ├─ BILLING.SUBSCRIPTION.ACTIVATED
-  │   ├─ Set subscription status → "active"
-  │   ├─ Update CheckoutSession → "approved"
-  │   ├─ Update tenant status → "active" (if paid plan)
-  │   └─ Cancel ALL other active subscriptions for this tenant
-  │
-  ├─ BILLING.SUBSCRIPTION.CANCELLED
-  │   └─ Set cancelAt = currentPeriodEnd (keep access, no refund)
-  │
-  ├─ BILLING.SUBSCRIPTION.SUSPENDED
-  │   └─ Set subscription status → "suspended"
-  │
-  └─ PAYMENT.SALE.COMPLETED (recurring billing)
-      ├─ Create Invoice (kind: "recurring", status: "paid")
-      ├─ Create Transaction (idempotent via transactionId)
-      ├─ Link transaction to invoice
-      └─ Advance billing period (currentPeriodStart/End)
-```
-
----
-
-## Subscription State Machine
-
-```
-                ┌──────────────────────────────────────────────┐
-                │           payment_session_pending             │
-                │  (subscription created, PayPal session open)  │
-                └──────────────┬───────────────────────────────┘
-                               │ PAYMENT.SALE.COMPLETED (first payment)
-                               ▼
-                ┌──────────────────────────────────────────────┐
-                │            pending_activation                 │
-                │  (first payment received, waiting for         │
-                │   BILLING.SUBSCRIPTION.ACTIVATED webhook)     │
-                └──────────────┬───────────────────────────────┘
-                               │ BILLING.SUBSCRIPTION.ACTIVATED
-                               ▼
-                ┌──────────────────────────────────────────────┐
-          ┌─────│                 active                        │─────┐
-          │     │  (subscription active, billing recurring)     │     │
-          │     └──────────────────────────────────────────────┘     │
-          │                                                          │
-          │ BILLING.SUBSCRIPTION.CANCELLED              BILLING.SUBSCRIPTION.SUSPENDED
-          │ (or user initiates downgrade)                (payment failure)
-          ▼                                                          ▼
-  ┌───────────────────┐                               ┌──────────────────┐
-  │ active             │                               │   suspended      │
-  │ (cancelAt set,     │                               │   (temporary)    │
-  │  access continues) │                               └──────────────────┘
-  └────────┬──────────┘
-           │ BullMQ job at cancelAt
-           ▼
-  ┌───────────────────┐
-  │    cancelled       │
-  └───────────────────┘
-
-
-  [Downgrade path - separate subscription]
-
-  ┌───────────────────┐
-  │    scheduled       │
-  │  (waiting for      │
-  │   activation date) │
-  └────────┬──────────┘
-           │ BullMQ job at scheduledActivationDate
-           ▼
-  ┌───────────────────┐
-  │      active        │
-  └───────────────────┘
-```
-
----
-
-## Database Safety Audit
-
-### Protected by Unique Indexes
-
-| Collection | Index | Unique | Protection |
-|---|---|---|---|
-| `transactions` | `{ tenantId, transactionId }` | YES | Prevents duplicate payment records. `transactionId` = PayPal's captureId or saleId. |
-| `invoices` (recurring) | `{ tenantId, kind, subscriptionId, periodStart }` | YES | Prevents duplicate billing-cycle invoices. |
-
-### NOT Protected (Missing Uniqueness)
-
-| Collection | Index | Unique | Risk |
-|---|---|---|---|
-| `invoices` (one_time) | `{ tenantId, kind, parentModel, parent_id }` | **NO** | Index exists at `Invoice.model.ts:87-90` but is missing `unique: true`. Two simultaneous requests can create duplicate one-time invoices. |
-| `subscriptions` | `{ tenantId, parentModel, parent_id }` | **NO** | Index at `Subscription.model.ts:109` is non-unique. Nothing at DB level prevents 2 active subscriptions for the same tenant. |
-
----
-
-## Race Conditions
-
-### HIGH: Capture Route vs Webhook — Invoice Array Race
-
-**Where:** `capture/route.ts` + `webhook.ts` (via `processPaymentWebhook()`)
-
-**What happens:** After PayPal captures a payment, BOTH the capture route (called by frontend) and the webhook (sent by PayPal) try to process the same payment simultaneously.
-
-```
-Capture route:                    Webhook handler:
-  read invoice.transactions = []    read invoice.transactions = []
-  create transaction (txn1)         find txn1 already exists (unique index)
-  append txn1 → [txn1]             update txn1
-  update invoice                    append txn1 → [txn1]  (reads stale [])
-    transactions: [txn1] ✅         update invoice
-                                      transactions: [txn1] ✅ (ok in this case)
-```
-
-In the simpler case above, both write `[txn1]` so it's fine. But if the timing differs:
-
-```
-Capture route:                    Webhook handler:
-  read invoice.transactions = []    (waiting)
-  create txn1                       (waiting)
-  update invoice: [txn1]            read invoice.transactions = [txn1]
-                                    txn1 already in array, skip append ✅
-```
-
-**Actual risk:** The `isNewTransaction` check (line 131-135 in webhook.ts) handles the array dedup correctly — it checks if the transaction ID is already present before appending. So the array race is **mitigated by the code logic**, though NOT by an atomic MongoDB operation like `$addToSet`.
-
-**Impact:** Low in practice due to the in-code dedup check, but the non-atomic read-check-write pattern could theoretically lose data under extreme concurrency.
-
-**Recommendation:** Replace the array append with MongoDB `$addToSet` for atomic dedup.
-
-### HIGH: Multiple Active Subscriptions
-
-**Where:** `webhooks/paypal/route.ts` — `BILLING.SUBSCRIPTION.ACTIVATED` handler
-
-**What happens:** When a subscription activates, the webhook cancels all OTHER active subscriptions for the same tenant. If two activation webhooks arrive simultaneously:
-
-```
-Webhook A (Plan X activates):        Webhook B (Plan Y activates):
-  query active subs → finds [Y]        query active subs → finds [X]
-  cancel Y                              cancel X
-  result: X active ✅                   result: Y active ✅
-  ... but X was also cancelled!         ... but Y was also cancelled!
-```
-
-Both could end up cancelled, or both could end up active.
-
-**Current mitigation:** `cleanupDuplicateActiveSubscriptions()` BullMQ job in `subscriptionLifecycle.ts` runs on a schedule and deduplicates. But there's a gap between the race and the cleanup.
-
-**Recommendation:** Add a unique partial index on subscriptions: `{ tenantId: 1, parentModel: 1, parent_id: 1, status: 1 }` with `partialFilterExpression: { status: "active" }` — this would make MongoDB reject a second "active" subscription for the same tenant.
-
-### MEDIUM: One-Time Invoice Duplication
-
-**Where:** `create-order/route.ts` — invoice creation
-
-**What happens:** Two rapid button clicks both pass the deduplication check (which queries for existing pending invoices), then both create a new invoice.
-
-**Root cause:** Index at `Invoice.model.ts:87-90` has `partialFilterExpression: { kind: "one_time" }` but is **missing `unique: true`**.
-
-**Recommendation:** Add `unique: true` to the existing index.
-
-### MEDIUM: Non-Atomic Multi-Step Operations
-
-**Where:** `capture/route.ts` and `webhook.ts`
-
-**What happens:** The payment capture flow performs multiple sequential DB operations without a MongoDB transaction:
-
-```
-1. Create/update Transaction  ← succeeds
-2. Determine invoice status   ← succeeds
-3. Update Invoice             ← FAILS HERE
-4. Update CheckoutSession     ← never reached
-```
-
-If step 3 fails: the payment was captured by PayPal, the Transaction exists in DB, but the Invoice still shows "pending" and the CheckoutSession still shows "pending".
-
-**Impact:** Orphaned transaction — user paid but UI shows unpaid.
-
-**Recommendation:** Wrap steps 1-4 in a MongoDB multi-document transaction using `session.withTransaction()`.
-
-### MEDIUM: Subscription Rollback Failure
-
-**Where:** `upgrade-subscription/route.ts` error handler
-
-**What happens:** If PayPal API fails after the Subscription record is created, the code tries to delete the subscription as rollback. If that delete also fails (e.g., DB connection issue), an orphaned "payment_session_pending" subscription remains.
-
-**Current mitigation:** Deduplication check finds these on the next attempt and the expired session logic marks them as "expired" eventually.
-
-### LOW: Proration Timing Drift
-
-**Where:** `proration.ts` — `calculateProratedCharge()` uses `new Date()`
-
-**What happens:** ~100ms passes between the proration calculation and the PayPal API call that creates the subscription. The prorated amount is based on a slightly stale timestamp.
-
-**Impact:** Cents at most. Not worth fixing.
-
----
-
-## Idempotency Mechanisms
-
-| Mechanism | Where | How |
+| Entry | Import | Contains |
 |---|---|---|
-| Transaction dedup | `transactions` unique index on `(tenantId, transactionId)` | PayPal's captureId / saleId used as idempotency key. Second insert fails with duplicate key error. |
-| Checkout session dedup | `deduplication.ts` → `findOrReturnExistingPaymentSession()` | Queries for pending sessions before creating new ones. Returns existing if valid. |
-| Recurring invoice dedup | `invoices` unique index on `(tenantId, kind, subscriptionId, periodStart)` | Prevents duplicate billing-cycle invoices from duplicate webhook deliveries. |
-| Webhook signature | `paypal.ts` → `verifyWebhookSignature()` | PayPal signs webhooks; verification rejects forged events. |
-| Subscription dedup | `deduplication.ts` | Queries for `payment_session_pending` / `pending_activation` subscriptions before creating new ones. |
+| **Client-safe** | `@moix197/payments` (`index.ts`) | Compile-time types only (`PaymentProvider`, `CanonicalPaymentEvent`, the result types) plus the `ProviderRegistry` class and `providerRegistry` singleton (no server-only deps). |
+| **Server-only** | `@moix197/payments/server` (`server.ts`) | Everything above **plus** the concrete providers (`PayPalProvider`, `MercadoPagoProvider`), the helpers (`initializePaymentProvider`, `dispatchWebhookEvent`, …), the subscription workers, and a **side-effect import of `src/providers/register.ts`** that registers the built-in provider factories against `providerRegistry` at import time. |
+
+`register.ts` is deliberately a separate side-effect module (not part of `registry.ts`): `registry.ts` is re-exported from the client-safe `index.ts`, so registering providers there would drag server-only SDKs into client bundles.
 
 ---
 
-## Key Files
+## API / Available Methods & Components
 
-| File | Role |
+### `PaymentProvider` interface
+
+The contract every provider implements (`src/interface.ts`). All methods are async.
+
+| Method | Signature | Purpose |
+|---|---|---|
+| `createOneTimePayment` | `(params: CreateCheckoutSessionParams) => Promise<CheckoutSessionResponse>` | Create a one-time checkout session and return its approval URL. |
+| `capturePayment` | `(orderId: string) => Promise<CaptureResponse>` | Capture a previously authorized one-time payment. |
+| `getPaymentDetails` | `(paymentId: string) => Promise<PaymentDetails>` | Fetch the current status of a one-time payment. |
+| `createSubscriptionPlan` | `(plan: any, deps: CreateSubscriptionPlanDeps) => Promise<{ billingPlanId: string; productId?: string }>` | Idempotently create or retrieve the provider-side billing plan for a `Plan`, caching its id in `Plan.meta`. |
+| `createSubscription` | `(params: CreateSubscriptionParams) => Promise<{ subscriptionId: string; approvalUrl: string; prorationChargeUrl?: string }>` | Create a per-subscriber subscription and return its approval URL. `prorationChargeUrl` is populated only for MercadoPago prorated upgrades. |
+| `getSubscriptionDetails` | `(providerSubscriptionId: string) => Promise<SubscriptionDetails>` | Fetch normalized details for a provider subscription. |
+| `cancelSubscription` | `(providerSubscriptionId: string, reason?: string) => Promise<void>` | Cancel a provider subscription. |
+| `verifyWebhookSignature` | `(headers: any, body: any) => Promise<boolean>` | Verify inbound webhook authenticity. **MUST return `false` when the signing secret is absent** — never silently accept unsigned webhooks. |
+| `parseWebhookEvent` | `(headers: any, body: any, deps: ParseWebhookEventDeps) => Promise<CanonicalPaymentEvent>` | Translate a verified provider webhook into a `CanonicalPaymentEvent`. Throws on a failed provider API call so the route returns non-2xx and the provider retries. |
+
+Supporting return types (all in `src/interface.ts`):
+
+- **`CaptureResponse`** — `{ captureId: string; status: PaymentStatus; amount: number; currency: string }`.
+- **`PaymentDetails`** — `{ paymentId: string; status: PaymentStatus; amount?: number; currency?: string }`.
+- **`SubscriptionDetails`** — `{ providerSubscriptionId: string; status: string; billingPlanId?: string }` (`status` is the raw provider string).
+- **`CreateSubscriptionParams`** — `{ billingPlanId; productId?; tenantId; subscriptionId; successUrl; cancelUrl; payerEmail: string; plan?; proration? }`. `subscriptionId` is OUR MongoDB `_id`; `proration` is present on upgrades. **`payerEmail` is required** — for MercadoPago, omitting it causes MP to fall back to card-tokenization mode and return a 400 "card_token_id is required"; supplying it enables hosted/pending subscription mode where MP returns an `init_point` URL for the payer to complete checkout on MP's side. PayPal accepts the field but ignores it (destructures only what it uses).
+- **`CreateSubscriptionPlanDeps`** — `{ getDataFromDb; updateItemFromDb; models; backUrl: string }`. `backUrl` is the absolute HTTPS URL the payment provider redirects to after the plan-level authorization step. Required for MercadoPago (`PreApprovalPlan.create` enforces it server-side); PayPal ignores the field (destructures only what it uses). Pass an absolute URL — the route derives it via `resolvePaymentBaseUrl` from `@moix197/helpers`. Set `PAYMENTS_PUBLIC_BASE_URL` (see below) when running locally against the MP sandbox.
+- **`ParseWebhookEventDeps`** — `{ systemTenantId; models; getDataFromDb }`.
+- **`ProviderFactory`** — `(deps: { merchantAccount: any; tenantId: string }) => PaymentProvider`.
+
+### `CanonicalPaymentEvent` type
+
+The normalized, provider-agnostic webhook event the dispatcher acts on. Its `type` field is one of:
+
+```
+"payment.completed" | "payment.failed" | "payment.refunded" | "payment.reversed"
+| "subscription.activated" | "subscription.cancelled" | "subscription.expired"
+| "subscription.suspended" | "subscription.payment_completed"
+| "subscription.payment_failed" | "ignored"
+```
+
+Other fields: `tenantId` (required), `providerEventId` (required, used for the dedup unique index), `providerSubscriptionId?`, `invoiceId?`, `subscriptionId?` (OUR MongoDB `_id`), `amount?`, `currency?`, `captureId?`, and `raw: unknown` (the untouched provider payload for auditing).
+
+### `providerRegistry` / `ProviderRegistry`
+
+`src/registry.ts` exports the `ProviderRegistry` class and a process-wide `providerRegistry` singleton.
+
+| Method | Signature | Notes |
+|---|---|---|
+| `register` | `(name: string, factory: ProviderFactory) => void` | Re-registering a name overwrites the previous factory (intentional — lets tests register stubs). |
+| `resolve` | `(name: string) => ProviderFactory` | Throws `Unknown payment provider: <name>` if not registered. |
+| `list` | `() => string[]` | Names of all registered providers. |
+
+### `initializePaymentProvider`
+
+`src/helpers/provider.ts`:
+
+```ts
+initializePaymentProvider(params: {
+  provider: string;
+  merchantAccount: any;   // from DB, credentials auto-decrypted
+  tenantId: string;
+}): PaymentProvider
+```
+
+Resolves the factory from `providerRegistry` and constructs a `PaymentProvider`. Throws if the provider name is not registered. Provider-specific credential validation lives inside each factory.
+
+### `dispatchWebhookEvent`
+
+`src/helpers/webhookDispatcher.ts` — the canonical entry-point for all provider webhook processing:
+
+```ts
+dispatchWebhookEvent(
+  event: CanonicalPaymentEvent,
+  deps: WebhookDispatchDeps,
+  providerName?: string,   // default "unknown"; e.g. "paypal" / "mercadopago"
+): Promise<WebhookDispatchResult>
+```
+
+It first performs **event-level dedup**: inserting a `WebhookEvent` record keyed on `(tenantId, provider, providerEventId)`. A duplicate-key error (Mongo code `11000`) short-circuits with `{ status: "already_processed" }`. The caller (the webhook route) is responsible for signature verification and parsing before calling this.
+
+- **`WebhookDispatchDeps`** — `{ getDataFromDb; addItemToDb; updateItemFromDb; secureBroadcast; mapPaymentStatus?; models }`. `mapPaymentStatus` maps a raw provider status string to a `PaymentStatus`; when omitted it defaults to treating unknown strings as `"pending"`.
+- **`WebhookDispatchResult`** — `{ status: "processed" | "already_processed" | "ignored" | "error"; transactionId?; invoiceStatus?; message? }`.
+
+---
+
+## Canonical event types
+
+What the dispatcher does with each `CanonicalPaymentEvent.type`:
+
+| `type` | Dispatcher action |
 |---|---|
-| `apps/base-app/src/app/api/payments/paypal/create-order/route.ts` | Creates PayPal order for one-time payment |
-| `apps/base-app/src/app/api/payments/paypal/capture/route.ts` | Captures payment after user approval |
-| `apps/base-app/src/app/api/payments/upgrade-subscription/route.ts` | Creates / upgrades / downgrades subscriptions |
-| `apps/base-app/src/app/api/webhooks/paypal/route.ts` | Processes all PayPal webhook events |
-| `packages/payments/src/providers/paypal.ts` | PayPal API client (orders, subscriptions, plans, webhooks) |
-| `packages/payments/src/helpers/webhook.ts` | Shared webhook processing (processPaymentWebhook, updateSubscriptionFromWebhook, createRecurringInvoiceAndTransaction, parsePaymentReference, determineInvoiceStatus) |
-| `packages/payments/src/helpers/subscription.ts` | Billing plan management (getOrCreateBillingPlan, cancelPayPalSubscription, mapIntervalToProvider) |
-| `packages/payments/src/helpers/subscriptionLifecycle.ts` | BullMQ jobs: cancel expired, activate scheduled, cleanup duplicates, expire trials |
-| `packages/payments/src/helpers/deduplication.ts` | Prevents duplicate orders and subscriptions |
-| `packages/payments/src/helpers/proration.ts` | Proration calculations (calculateProratedCharge, shouldProrate) |
-| `packages/payments/src/helpers/periods.ts` | Billing period math (calculatePeriodEnd, calculateDaysBetween, calculateDaysInInterval) |
-| `packages/payments/src/helpers/contact.ts` | Find or create payment contacts |
-| `packages/payments/src/helpers/invoice.ts` | Find or create invoices |
-| `packages/payments/src/helpers/provider.ts` | Payment provider initialization (initializePaymentProvider) |
-| `apps/base-app/src/data/models/Transactions.model.ts` | Transaction schema + unique index on (tenantId, transactionId) |
-| `apps/base-app/src/data/models/Invoice.model.ts` | Invoice schema + indexes |
-| `apps/base-app/src/data/models/Subscription.model.ts` | Subscription schema + non-unique index |
+| `subscription.activated` | Cancel any other active subs for the tenant, **activate** this subscription, clear any mid-trial flag, and sync tenant status from the plan. |
+| `subscription.cancelled` | Set `cancelAt` to the current period end — subscription **remains active until end of billing period**. |
+| `subscription.expired` | Set subscription status to `expired` with `cancelAt = now`. |
+| `subscription.suspended` | **Suspend** the subscription. Supports lookup by `providerSubscriptionId` OR directly by our `subscriptionId` (used for MercadoPago proration payment_failed events). |
+| `subscription.payment_failed` | Same suspend path as `subscription.suspended` (a failed recurring charge suspends the subscription). |
+| `subscription.payment_completed` | Move a `payment_session_pending` subscription to `pending_activation` (first payment), then create a recurring invoice + transaction. |
+| `payment.completed` | Resolve the invoice from the raw payload `custom_id`, then record a **one-time payment** transaction via `processPaymentWebhook`. |
+| `payment.failed` | Same one-time-payment path, recording a failed/denied transaction. |
+| `payment.refunded` | Look up the original transaction by `captureId`, mark it **and** its invoice `refunded` (idempotent — already-refunded short-circuits). |
+| `payment.reversed` | Mark the transaction `failed` (chargeback); the invoice is intentionally left untouched. |
+| `ignored` | No-op — returns `{ status: "ignored" }`. (Unknown types also fall through to `ignored`.) |
+
+---
+
+## Generic routes
+
+All routes live under `apps/base-app/src/app/api/`. The payment routes resolve the provider **from the merchant account / checkout session**, never hardwiring PayPal.
+
+| Route | Method | Purpose | Auth model |
+|---|---|---|---|
+| `/api/payments/checkout` | POST | Create a one-time checkout session (`createOneTimePayment`). | `customApiHandler` auth — `checkoutSessions:create`, system roles `owner`/`user`. (`requireUserWithRole` category is always `"userTenants"`.) |
+| `/api/payments/capture` | POST | Capture an authorized one-time payment (`capturePayment`); writes transaction + invoice status idempotently. | `customApiHandler` auth — `checkoutSessions:read`. |
+| `/api/payments/subscription` | POST | Create / upgrade / downgrade a platform subscription. Proration is computed once and passed to `createSubscription`; downgrades are fully provider-agnostic (schedule a future subscription, no provider API call). | `customApiHandler` auth — `subscriptions:update`, system role `owner`. SYSTEM-tenant scoped. |
+| `/api/webhooks/[provider]` | POST | Provider-to-server webhook: resolve provider from the `[provider]` path segment → fetch connected merchant account → `verifyWebhookSignature` → `parseWebhookEvent` → `dispatchWebhookEvent`. | **NO user auth.** `verifyWebhookSignature` is the sole gate — an unregistered provider, a missing merchant account, or a failed signature check all reject before any DB write. |
+
+---
+
+## MercadoPago
+
+`src/providers/mercadopago.ts`. **Scope in v1: PLATFORM subscription billing only** (SYSTEM-tenant, ARS).
+
+- **One-time payments are unsupported.** `createOneTimePayment`, `capturePayment`, and `getPaymentDetails` all `throw new Error("MercadoPago: one-time payments not supported in v1")`.
+- **ARS-only.** `createSubscriptionPlan` retains the ARS guard and throws `MercadoPago subscriptions require ARS currency` immediately for any non-ARS plan currency.
+
+### No-plan hosted subscription flow
+
+MercadoPago subscriptions use the **no-plan hosted flow** — no bound `PreApprovalPlan` is created:
+
+- **`createSubscriptionPlan` is a no-op for MP.** It enforces the ARS guard and returns a sentinel `{ billingPlanId: "mp-noop", productId: undefined }` **without** calling `PreApprovalPlan.create` and **without** persisting anything to `Plan.meta`. (PayPal still implements a real `createSubscriptionPlan`.)
+- **`createSubscription` builds an inline `auto_recurring` block** (`frequency`, `frequency_type`, `transaction_amount`, `currency_id`) from the `plan`, plus `reason: plan.name` and `status: "pending"`. (MP requires `reason` directly on the `PreApproval` in the no-plan flow — it previously lived on the `PreApprovalPlan`.) It sends **no** `preapproval_plan_id` and **no** `card_token_id`. This tells MP to return its own hosted card-capture page via `init_point`, which becomes `approvalUrl`.
+- The route therefore passes `plan` to `createSubscription` on **every** path — new subscription *and* upgrade — because MP needs the plan's interval/price/currency to build `auto_recurring`. PayPal ignores `plan` on the non-proration path.
+- `plan.interval` maps to the MP `frequency_type` vocabulary: `month→months`, `year→years`, `week→weeks`, `day→days`.
+
+### Webhook authenticity — HMAC-SHA256 `x-signature`
+
+`verifyWebhookSignature` performs real HMAC-SHA256 verification using the `mp_webhook_secret` credential field:
+
+1. **Missing-secret guard** — if `mp_webhook_secret` is absent or empty, return `false`. Unsigned webhooks are **never** silently accepted.
+2. Parse `x-signature` (`ts=<epoch>,v1=<hex>`).
+3. Build the manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`.
+4. Compute HMAC-SHA256(manifest, secret) and compare to `v1` with `crypto.timingSafeEqual` (never `===`). Length mismatch or any missing field → `false`.
+
+The secret is never logged or returned.
+
+### Two-redirect prorated-upgrade flow (Option B)
+
+On an upgrade (when `params.proration` is present with `daysRemaining > 0`), `createSubscription` returns **both** URLs:
+
+1. A single `PreApproval` whose inline `auto_recurring` carries `free_trial: { frequency: daysRemaining, frequency_type: "days" }` at the **full** new plan price, so the first full recurring charge lands at the next period boundary → `approvalUrl`. **No dynamic `PreApprovalPlan` is created** (no-plan hosted flow).
+2. A one-off Checkout Pro `Preference` for the prorated difference (external reference suffixed `:proration`) → `prorationChargeUrl`.
+
+When `daysRemaining === 0`, the `free_trial` key is **omitted entirely** and no `Preference` is created. The frontend sequences the redirects: **`prorationChargeUrl` first** (immediate prorated charge), then **`approvalUrl`** (recurring authorisation). For all other scenarios — and for PayPal in every case (PayPal handles proration natively via a two-cycle TRIAL+REGULAR plan) — `prorationChargeUrl` is `undefined`.
+
+### `back_url` requirement
+
+MercadoPago enforces a `back_url` on `PreApproval.create` (subscriber level). `createSubscription` passes `back_url: successUrl`. Because MP no longer creates a `PreApprovalPlan` (the no-op `createSubscriptionPlan`), there is **no plan-level `back_url` for MP** — `CreateSubscriptionPlanDeps.backUrl` is consumed only by PayPal's `createSubscriptionPlan`. PayPal ignores fields it does not use, so supplying `backUrl` is safe for all providers.
+
+### `PAYMENTS_PUBLIC_BASE_URL` environment variable
+
+| Priority | Source | Used when |
+|---|---|---|
+| 1 (highest) | `PAYMENTS_PUBLIC_BASE_URL` | Always, if set and absolute |
+| 2 | `NEXT_PUBLIC_APP_URL` | Fallback — your canonical app URL |
+| 3 | `origin` request header | Fallback — set by browsers on cross-origin requests |
+| 4 | `x-forwarded-proto` + `host` headers | Last resort — composed by proxies/load balancers |
+
+If none of these candidates is an absolute HTTP/HTTPS URL, `resolvePaymentBaseUrl` (from `@moix197/helpers`) throws and the error surfaces through `apiHandler` as a `500` with an actionable message.
+
+**When to set `PAYMENTS_PUBLIC_BASE_URL`:** MercadoPago's sandbox requires the `back_url` to be a publicly reachable HTTPS URL. When developing locally (`http://localhost:3000`), the MP API rejects the URL with a 400. Use a public HTTPS tunnel (e.g., ngrok, Cloudflare Tunnel) and set:
+
+```env
+PAYMENTS_PUBLIC_BASE_URL=https://your-public-tunnel.example.com
+```
+
+The app continues to run on localhost; only the redirect URL MP receives changes. In staging and production, `NEXT_PUBLIC_APP_URL` or the request headers supply a valid public URL, so `PAYMENTS_PUBLIC_BASE_URL` is not required.
+
+---
+
+## Adding a New Provider
+
+Two steps, no other code changes:
+
+1. **Implement the `PaymentProvider` interface.** Create a class in `src/providers/<name>.ts` that `implements PaymentProvider`. Methods your provider cannot support should `throw new Error("…not supported")` (mirror `MercadoPagoProvider`'s one-time-payment stubs). `verifyWebhookSignature` must return `false` when its signing secret is absent. `parseWebhookEvent` must map native events into `CanonicalPaymentEvent` — reuse the existing canonical `type` values so the shared dispatcher needs no changes.
+
+2. **Register the factory.** Add a `providerRegistry.register("<name>", ({ merchantAccount, tenantId }) => new YourProvider(...))` call in `src/providers/register.ts` (the server-only side-effect module). Once registered, `initializePaymentProvider`, the generic payment routes, and `/api/webhooks/<name>` resolve it automatically.
+
+No route, dispatcher, or registry changes are required beyond these two steps.
 
 ---
 
 ## Testing
 
-Two tiers of tests live in this package:
+- **Unit:** `npm run test --workspace=packages/payments` (Vitest, DI-mocked DB).
+- **Integration:** `npm run test:integration --workspace=packages/payments` (real test DB).
 
-| Tier | Location | Runner | Purpose |
-|---|---|---|---|
-| **Unit** | `src/__tests__/*.test.ts` | `npm test` | Pure helpers + DI-mocked handler logic (periods, proration, subscription math, `paypalWebhookHandler` with mocked DB). |
-| **Integration** | `src/__tests__/integration/*.test.ts` | `npm run test:integration` | Full stack against `mongodb-memory-server` — real models, real lifecycle hooks, real compound indexes, real `@moix197/db` CRUD. |
-
-Integration tests use a separate Vitest config (`vitest.integration.config.ts`) so the default `npm test` stays fast. The in-memory Mongo binary downloads once on first run (~600 MB); the config sets a 60s `hookTimeout` to absorb it.
-
-### Integration harness
-
-Each integration test file calls `useIntegrationDb()` from `src/__tests__/integration/setup.ts`. That helper wires `beforeAll` / `afterAll` / `beforeEach` hooks that:
-
-1. Boot `mongodb-memory-server` and connect mongoose (once per file).
-2. Point `@moix197/db` at the in-memory instance via `setDatabaseConfig("test")` + `DB_CONN_STRING`.
-3. Clear every collection between tests (no server restart — fast).
-4. Restore real timers in teardown (fake timers leak the Mongo child process — see `@moix197/test-utils` README, "Timer cleanup order").
-
-Models used by the tests are re-declared in `src/__tests__/integration/models.ts` with the **minimum shape and indexes** the production models have. This avoids a cross-package dependency on `apps/base-app/src/data/models/` while still exercising the compound-index and lifecycle contracts that matter.
-
-### What's covered
-
-| Test file | Flow |
-|---|---|
-| `smoke.test.ts` | Harness sanity — connect, insert, clear, compound-index verification. |
-| `checkout-capture.test.ts` | Pending invoice → `PAYMENT.CAPTURE.COMPLETED` webhook → invoice paid + transaction created + checkout session approved. Idempotency on replay. Tenant isolation. |
-| `subscription-lifecycle.test.ts` | `BILLING.SUBSCRIPTION.ACTIVATED` → `PAYMENT.SALE.COMPLETED` renewal → cancel/suspend. Verifies unique partial index on `{tenantId, parentModel, parent_id}` where `status: "active"`. One test is `it.skip` with a TODO — see **Known integration-test findings** below. |
-| `edge-cases.test.ts` | Malformed `custom_id`, missing invoice, unhandled event types return `{ status: "ignored" }` with no DB writes. |
-
-### Running
-
-```bash
-# From repo root or packages/payments
-npm run test:integration -w @moix197/payments        # full integration suite
-npm run test:integration -- smoke                    # single file
-npm test -w @moix197/payments                        # unit tests only (fast)
-```
-
-### Writing a new integration test
-
-Copy the closest existing file (`checkout-capture.test.ts` for webhook-driven flows, `subscription-lifecycle.test.ts` for multi-step state transitions, `edge-cases.test.ts` for rejection paths). Every new test **must**:
-
-- Call `useIntegrationDb()` at the top of the `describe` block.
-- Seed data through the scenario builders in `@moix197/payments/testing` (`seedTenantWithActivePlan`, `seedTenantWithPendingInvoice`). Don't hand-roll IDs — factories wire `tenantId` / `planId` / `parent_id` consistently.
-- Include a **tenant isolation** assertion: seed two tenants via `seedTwoIsolatedTenants` from `@moix197/test-utils/fixtures`, dispatch a webhook for tenant A, assert tenant B's collections are unchanged.
-- Include an **idempotency** assertion for any write: replay the same webhook payload and assert the second run makes no additional writes.
-- Use status strings from `@moix197/helpers/statusTypes` — never invent strings like `"complete"` or `"succeeded"`.
-
-### Known integration-test findings
-
-These were discovered by the integration suite and are the reason the suite exists:
-
-- **Subscription handler ordering bug** — `paypalWebhookHandler.ts` activates the new subscription **before** cancelling the previously-active one, momentarily violating the unique partial index `{tenantId, parentModel, parent_id}` where `status: "active"`. The "cancels previously-active subscriptions" test is marked `it.skip` with a TODO. Re-enable after reordering (cancel old → activate new).
-- **Refund events are unrouted** — `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`, `PAYMENT.REFUND.COMPLETED` all fall through to the "only process capture events" branch and return `{ status: "ignored" }`. `edge-cases.test.ts` freezes that behaviour so we notice when someone starts routing them. No refund integration test will exist until the handler actually writes something.
-- **Missing compound indexes** — tracked separately in `packages/payments/MISSING_INDEXES_PLAN.md`. `verifyCompoundIndex` from `@moix197/test-utils/db` is the primitive used to catch regressions once the indexes are added.
-
-### `@moix197/payments/testing` — test-only subpath
-
-This subpath is **devDependency-only** and reads fixtures from disk, so it must never be imported from production code.
-
-| Export | Kind | Purpose |
-|---|---|---|
-| `loadPaypalFixture(name)` | function | Load a PayPal webhook fixture by filename (with or without `.json`). |
-| `listPaypalFixtures()` | function | List every fixture name under `src/__tests__/paypal-fixtures/`. |
-| `makePlan(overrides?)` | factory | Minimal `TestPlan` with deterministic seqId, fresh ObjectId. |
-| `makeInvoice(overrides?)` | factory | Minimal `TestInvoice` (`kind: "one_time"`, `status: "pending"` by default). |
-| `makeTransaction(overrides?)` | factory | Minimal `TestTransaction`. |
-| `makeSubscription(overrides?)` | factory | Minimal `TestSubscription` (`status: "active"`, `parentModel: "Tenant"` by default). |
-| `seedTenantWithActivePlan(overrides?)` | scenario | Returns `{ tenant, userTenant, plan, subscription }` with all IDs wired. |
-| `seedTenantWithPendingInvoice(overrides?)` | scenario | Returns `{ tenant, userTenant, invoice }` with `invoice.tenantId === tenant._id`. |
-| `__resetPaymentCounters()` | test helper | Resets `seqId` counters when a test needs deterministic codes. |
-
-Type exports: `TestPlan`, `TestInvoice`, `TestTransaction`, `TestSubscription`, `TenantWithActivePlan`, `TenantWithPendingInvoice`.
-
-Generic cross-cutting primitives (`setupTestDb`, `clearCollections`, `verifyCompoundIndex`, `makeTenant`, `makeUserTenant`, `seedTwoIsolatedTenants`, `loadJsonFixture`) live in `@moix197/test-utils` — see that package's README for the full contract and the agnosticism rule that keeps payment-specific helpers out of it.
-
----
-
-## Security Principles
-
-1. **Frontend sends ONLY IDs** — planId, merchantAccountId. Never amounts or prices.
-2. **Backend fetches authoritative pricing** from database. Frontend values are ignored.
-3. **Webhook signature verification** before processing any PayPal event.
-4. **MerchantAccount credentials auto-encrypted** at rest (AES-256-GCM with tenant-scoped keys).
-5. **requireUserWithRole()** on every route with full parameter set (see CLAUDE.md for pattern).
-6. **Tenant isolation** — all queries include `tenantId`. Subscriptions use SYSTEM tenant for platform billing.
+Provider methods are unit-testable in isolation because DB access is dependency-injected (`CreateSubscriptionPlanDeps`, `ParseWebhookEventDeps`, `WebhookDispatchDeps`) rather than imported directly.

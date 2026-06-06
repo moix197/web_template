@@ -8,58 +8,31 @@
  * @package @moix197/payments
  */
 
-import { PayPalProvider } from "../providers/paypal";
-import { MercadoPagoProvider } from "../providers/mercadopago";
-import {
-    validatePayPalCredentials,
-    validateMercadoPagoCredentials,
-} from "../helpers";
+import type { PaymentProvider } from "../interface";
+import { providerRegistry } from "../registry";
 
 export interface InitializeProviderParams {
-    provider: "paypal" | "mercadopago";
+    provider: string;
     merchantAccount: any; // From DB (credentials auto-decrypted)
     tenantId: string;
 }
 
 /**
- * Initialize the appropriate payment provider
+ * Initialize the appropriate payment provider.
  *
- * Flow:
- * 1. Validate provider-specific credentials
- * 2. Initialize PayPalProvider or MercadoPagoProvider
- * 3. Return typed provider instance
+ * Resolves the provider factory from {@link providerRegistry} and constructs a
+ * normalized {@link PaymentProvider}. Provider-specific credential validation
+ * lives inside each factory (registered in later phases), so callers stay
+ * provider-agnostic.
+ *
+ * @throws Error if the provider name is not registered.
  */
 export function initializePaymentProvider(
     params: InitializeProviderParams
-): PayPalProvider | MercadoPagoProvider {
+): PaymentProvider {
     const { provider, merchantAccount, tenantId } = params;
 
-    if (provider === "paypal") {
-        // Validate PayPal credentials
-        if (!validatePayPalCredentials(merchantAccount.credentials)) {
-            throw new Error("Invalid PayPal credentials in merchant account");
-        }
+    const factory = providerRegistry.resolve(provider);
 
-        // Initialize PayPal provider
-        return new PayPalProvider(
-            merchantAccount.credentials,
-            tenantId,
-            merchantAccount.mode || "sandbox"
-        );
-    } else if (provider === "mercadopago") {
-        // Validate MercadoPago credentials
-        if (!validateMercadoPagoCredentials(merchantAccount.credentials)) {
-            throw new Error(
-                "Invalid MercadoPago credentials in merchant account"
-            );
-        }
-
-        // Initialize MercadoPago provider
-        return new MercadoPagoProvider(
-            merchantAccount.credentials,
-            tenantId
-        );
-    }
-
-    throw new Error(`Unsupported payment provider: ${provider}`);
+    return factory({ merchantAccount, tenantId });
 }

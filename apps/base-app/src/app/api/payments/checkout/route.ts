@@ -1,46 +1,55 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { addItemToDb, getDataFromDb } from "@moix197/db/server";
+import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import {
-    MercadoPagoProvider,
-    validateMercadoPagoCredentials,
+    providerRegistry,
+    findOrCreatePaymentContact,
+    findOrCreatePaymentInvoice,
 } from "@moix197/payments/server";
 
-interface CheckoutRequestBody {
+interface CheckoutRequest {
     planId: string;
     merchantAccountId: string;
-    invoiceId?: string;
-    subscriptionId?: string;
-    kind?: string;
-    provider?: string;
+    invoiceId?: string; // Optional: use existing invoice
+    contactId?: string; // Optional: for B2B admin flow
+    parentModel?: string; // Optional: defaults to "Plan"
+    parentId?: string; // Optional: defaults to planId
+    activeTenant?: { _id?: string };
 }
 
 interface CheckoutResponse {
     err?: boolean;
     message: string;
     data?: {
-        sessionId: string;
+        orderId: string;
         approvalUrl: string;
+        checkoutSessionId?: string;
     };
 }
 
-async function createCheckoutSession(): Promise<CheckoutResponse> {
+/**
+ * Generic, provider-agnostic one-time checkout route.
+ *
+ * Resolves the provider from the merchant account (no PayPal hardwiring),
+ * then drives the normalized `PaymentProvider.createOneTimePayment` contract.
+ */
+async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const ctx = getRequestContext();
-    const body = ctx.body as CheckoutRequestBody;
+    const body = ctx.body as CheckoutRequest;
     const userToken = ctx.userToken as any;
     const { userTenant } = ctx;
 
     const tenantId = userTenant.tenantId._id.toString();
 
-    // Get tenant-specific configs for validation
+    // Get tenant-specific configs
     const activeTenantConfigs = getConfigByCategory(
         userTenant?.tenantId?.industry || null
     );
 
-    // Validate user input against config (SECURITY: only allow configured fields)
+    // Validate input using config system
     const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
         configs: activeTenantConfigs,
         category: "checkoutSessions",
@@ -48,13 +57,34 @@ async function createCheckoutSession(): Promise<CheckoutResponse> {
         validFields: activeTenantConfigs["checkoutSessions"]?.forms?.["new"],
     });
 
-    // SECURITY: Get authoritative data from database, not frontend
+    // SECURITY: Fetch plan from database to get authoritative pricing
     const plans = await getDataFromDb({
         category: "plans",
         data: { _id: validatedValues.planId, tenantId: tenantId },
         models: basicModels,
     });
 
+    if (!plans || plans.length === 0) {
+        return { err: true, message: "Plan not found or not accessible" };
+    }
+
+    const plan = plans[0];
+
+    // Validate plan is for one-time payments
+    if (
+        plan.interval !== "one_time" &&
+        plan.interval !== "per_unit" &&
+        plan.interval !== "per_hour"
+    ) {
+        return {
+            err: true,
+            message:
+                "This plan is for recurring payments. Use the subscription endpoint instead.",
+        };
+    }
+
+    // SECURITY: Fetch merchant account and validate ownership.
+    // Provider is resolved FROM the merchant account, not hardwired.
     const merchantAccounts = await getDataFromDb({
         category: "merchantAccounts",
         data: {
@@ -65,103 +95,181 @@ async function createCheckoutSession(): Promise<CheckoutResponse> {
         models: basicModels,
     });
 
-    if (!plans.length) {
-        return { err: true, message: "Plan not found or not accessible" };
-    }
-
-    if (!merchantAccounts.length) {
+    if (!merchantAccounts || merchantAccounts.length === 0) {
         return {
             err: true,
             message: "Payment provider not found or not connected",
         };
     }
 
-    const plan = plans[0];
     const merchantAccount = merchantAccounts[0];
+    const providerName = merchantAccount.provider;
 
-    // Validate credentials
-    if (!validateMercadoPagoCredentials(merchantAccount.credentials)) {
-        return { err: true, message: "Invalid merchant account credentials" };
-    }
+    // HELPER: Find or create Contact for this payment
+    const contact = await findOrCreatePaymentContact({
+        tenantId,
+        userTenant,
+        userToken,
+        contactId: validatedValues.contactId,
+        models: basicModels,
+    });
 
-    // Validate invoice/subscription if provided
-    if (validatedValues.invoiceId) {
-        const invoices = await getDataFromDb({
+    // DEDUPLICATION: Check for existing pending Invoice to prevent duplicate orders
+    let invoiceIdToUse = validatedValues.invoiceId;
+    const parentModelToCheck = validatedValues.parentModel || "Plan";
+    const parentIdToCheck = validatedValues.parentId || plan._id;
+    const amountToCheck = plan.totalPrice || plan.price;
+
+    if (!invoiceIdToUse) {
+        const existingInvoices = await getDataFromDb({
             category: "invoices",
-            data: { _id: validatedValues.invoiceId, tenantId: tenantId },
+            data: {
+                tenantId: tenantId,
+                payerCustomerId: contact._id.toString(),
+                parentModel: parentModelToCheck,
+                parent_id: parentIdToCheck,
+                amountDue: amountToCheck,
+                provider: providerName,
+                status: "pending",
+            },
             models: basicModels,
         });
-        if (!invoices.length) {
-            return { err: true, message: "Invoice not found" };
+
+        if (existingInvoices && existingInvoices.length > 0) {
+            const existingInvoice = existingInvoices[0];
+
+            const existingCheckoutSessions = await getDataFromDb({
+                category: "checkoutSessions",
+                data: {
+                    tenantId: tenantId,
+                    targetId: existingInvoice._id,
+                    targetModel: "Invoice",
+                    provider: providerName,
+                    status: "pending",
+                },
+                models: basicModels,
+            });
+
+            if (
+                existingCheckoutSessions &&
+                existingCheckoutSessions.length > 0
+            ) {
+                for (const session of existingCheckoutSessions) {
+                    const isExpired =
+                        !session.expiresAt ||
+                        new Date(session.expiresAt) <= new Date();
+
+                    if (isExpired && session.status === "pending") {
+                        await updateItemFromDb({
+                            category: "checkoutSessions",
+                            id: session._id.toString(),
+                            data: { status: "expired" },
+                            models: basicModels,
+                        });
+                    } else if (!isExpired && session.status === "pending") {
+                        // Found valid non-expired session - reuse it!
+                        return {
+                            message: "Using existing order",
+                            data: {
+                                orderId: session.providerSessionId,
+                                approvalUrl: session.approvalUrl,
+                                checkoutSessionId: session._id?.toString(),
+                            },
+                        };
+                    }
+                }
+
+                // All sessions were expired/invalid - reuse invoice for new order
+                invoiceIdToUse = existingInvoice._id.toString();
+            }
         }
     }
 
-    // Create provider instance
-    const provider = new MercadoPagoProvider(
-        merchantAccount.credentials,
-        tenantId
-    );
-
-    // Use authoritative data from plan and system settings
-    const checkoutData = await provider.createCheckoutSession({
+    // HELPER: Find or create Invoice for this payment
+    const invoice = await findOrCreatePaymentInvoice({
         tenantId,
-        amount: plan.price, // ✅ From database
-        currency: plan.currency, // ✅ From database
-        invoiceId: validatedValues.invoiceId,
-        subscriptionId: validatedValues.subscriptionId,
-        kind: plan.interval ? "recurring" : "one_time", // ✅ Derived from plan
-        successUrl: `${process.env.NEXT_PUBLIC_APP_URL}/payments/success`, // ✅ System config
-        cancelUrl: `${process.env.NEXT_PUBLIC_APP_URL}/payments/cancel`, // ✅ System config
-        description: plan.name, // ✅ From database
-        customerEmail: userToken.email, // ✅ From auth
+        invoiceId: invoiceIdToUse,
+        contactId: contact._id.toString(),
+        plan,
+        parentModel: validatedValues.parentModel,
+        parentId: validatedValues.parentId,
+        provider: providerName,
+        models: basicModels,
     });
 
-    // This would normally be handled by the standard /api/create route
-    // But for payments we need the approval URL immediately
-    // So we create the session here but follow the same security pattern
+    // Resolve provider from the registry (provider-agnostic)
+    const provider = providerRegistry.resolve(providerName)({
+        merchantAccount,
+        tenantId,
+    });
 
+    // Build base URL from request or environment
+    const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        req.headers.get("origin") ||
+        `${req.headers.get("x-forwarded-proto") || "http"}://${req.headers.get(
+            "host"
+        )}`;
+
+    // Create order using authoritative data from database
+    const orderData = await provider.createOneTimePayment({
+        tenantId,
+        amount: plan.totalPrice || plan.price,
+        currency: plan.currency || "USD",
+        invoiceId: invoice._id.toString(),
+        kind: "one_time",
+        successUrl: `${baseUrl}/payments/success`,
+        cancelUrl: `${baseUrl}/payments/cancel`,
+        description: plan.name,
+        customerEmail: contact.email,
+    });
+
+    // Create CheckoutSession record in DB (following existing checkout pattern)
     const checkoutSession = await addItemToDb({
         category: "checkoutSessions",
         data: {
             tenantId: tenantId,
-            kind: body.kind,
-            invoiceId: body.invoiceId || null,
-            subscriptionId: body.subscriptionId || null,
-            provider: body.provider,
+            kind: "one_time",
+            targetModel: "Invoice",
+            targetId: invoice._id,
+            provider: providerName,
             merchantAccountId: merchantAccount._id,
-            amount: plan.price,
-            currency: plan.currency,
-            providerSessionId: checkoutData.providerSessionId,
-            approvalUrl: checkoutData.approvalUrl,
+            amount: plan.totalPrice || plan.price,
+            currency: plan.currency || "USD",
+            providerSessionId: orderData.providerSessionId,
+            approvalUrl: orderData.approvalUrl,
             status: "pending",
             expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 minutes
+            billToModel: "contacts",
+            billToId: contact._id,
         },
         models: basicModels,
     });
 
     return {
-        message: "Checkout session created successfully",
+        message: "Order created successfully",
         data: {
-            sessionId: "temp", // Would be created in database
-            approvalUrl: checkoutData.approvalUrl,
+            orderId: orderData.sessionId,
+            approvalUrl: orderData.approvalUrl,
+            checkoutSessionId: checkoutSession._id?.toString(),
         },
     };
 }
 
 export const POST = apiHandler(
-    { POST: createCheckoutSession },
+    { POST: createCheckout },
     {
         auth: {
             action: "create",
             systemRoles: ["owner", "user"],
             requiredPermissions: ["checkoutSessions:create"],
+            tenantIdFrom: (ctx) =>
+                (ctx.body as CheckoutRequest | null)?.activeTenant?._id,
         },
         rateLimit: {
-            strategy: "token-bucket",
+            strategy: "fixed-window",
             limit: 20,
-            windowMs: 0,
-            burst: 20,
-            rate: 1,
+            windowMs: 60_000,
             keyBy: ["userTenantId"],
         },
     },

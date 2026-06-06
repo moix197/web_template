@@ -7,8 +7,8 @@ import type { MercadoPagoCredentials, PayPalCredentials } from "./types";
 export function validateMercadoPagoCredentials(credentials: any): credentials is MercadoPagoCredentials {
     return (
         credentials &&
-        typeof credentials.access_token === "string" &&
-        credentials.access_token.trim().length > 0
+        typeof credentials.mp_access_token === "string" &&
+        credentials.mp_access_token.trim().length > 0
     );
 }
 
@@ -51,11 +51,12 @@ export function parseExternalReference(externalRef: string): { tenantId: string;
 }
 
 /**
- * Generate webhook URL for environment
+ * Generate the provider-agnostic webhook URL for an environment.
+ * Routes resolve through the dynamic `/api/webhooks/[provider]` handler.
  */
-export function generateWebhookUrl(baseUrl?: string): string {
+export function generateWebhookUrl(provider: string, baseUrl?: string): string {
     const base = baseUrl || process.env.WEBHOOK_BASE_URL || "http://localhost:3000";
-    return `${base}/api/webhooks/mercadopago`;
+    return `${base}/api/webhooks/${provider}`;
 }
 
 /**
@@ -87,6 +88,8 @@ export {
 export {
     getOrCreateBillingPlan,
     mapIntervalToProvider,
+    cancelProviderSubscription,
+    cancelPayPalSubscription,
 } from "./helpers/subscription";
 
 // Export period calculation helpers (provider-agnostic)
