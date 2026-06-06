@@ -1,7 +1,6 @@
 "use client";
 
 import { NotificationCenter } from "@moix197/notifications";
-import { ThemeToggle } from "../buttons/ThemeToggle";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { UserMenu } from "./UserMenu";
 import { FaCompass } from "@react-icons/all-files/fa/FaCompass";
@@ -55,8 +54,6 @@ export function TopBar({
 
             {/* Right side - Theme Toggle, Command Palette, Notifications & User Menu */}
             <div className="flex w-full justify-end items-center gap-3">
-                <ThemeToggle />
-
                 {/* Command Palette Button (Desktop only) */}
                 {onCommandPaletteOpen && (
                     <SolidButton
