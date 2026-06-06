@@ -199,13 +199,6 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Workspace and multi-tenant UI components and context providers.",
     },
     {
-        name: "@moix197/data-importer",
-        shortName: "data-importer",
-        barrelPath: barrel("data-importer"),
-        category: "ui",
-        description: "Data import UI components — CSV and bulk import flows.",
-    },
-    {
         name: "@moix197/filex-explorer",
         shortName: "filex_explorer",
         barrelPath: barrel("filex_explorer"),
