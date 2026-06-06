@@ -15,6 +15,20 @@ export type BoxPatch =
     | { path: string; unset: true; value?: never };
 
 /**
+ * Generalised preference patch — a superset of {@link BoxPatch}.
+ *
+ * Unlike `BoxPatch` (which can only store `false` at a `boxes.<id>` path),
+ * a `PreferencePatch` can set an arbitrary scalar value at any dot-notation
+ * path (e.g. `{ path: "theme", value: "dark" }`) or unset a key.
+ *
+ * - `{ path, value }`      → set the value at the path.
+ * - `{ path, unset: true }` → remove the key entirely.
+ */
+export type PreferencePatch =
+    | { path: string; value: unknown; unset?: never }
+    | { path: string; unset: true; value?: never };
+
+/**
  * Returns the persisted open/closed state for a given box.
  *
  * Defaults to `true` (open) when the key is absent — consistent with
@@ -46,4 +60,19 @@ export function buildBoxPatch(sectionId: string, closed: boolean): BoxPatch {
     return closed
         ? { path, value: false as const }
         : { path, unset: true as const };
+}
+
+/**
+ * Builds a {@link PreferencePatch} that sets a scalar value at a dot-notation
+ * path. Used for scalar preferences such as `theme` and `locale`.
+ *
+ * @example
+ * buildScalarPatch("theme", "dark")  // → { path: "theme", value: "dark" }
+ * buildScalarPatch("locale", "es")   // → { path: "locale", value: "es" }
+ *
+ * @param path   The dot-notation path to set (e.g. `"theme"`, `"locale"`).
+ * @param value  The value to store at the path.
+ */
+export function buildScalarPatch(path: string, value: unknown): PreferencePatch {
+    return { path, value };
 }

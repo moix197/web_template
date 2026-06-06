@@ -6,7 +6,7 @@ import { DashboardDataContext } from "../providers/dashboardDataContext";
 import {
     DEFAULT_PREFERENCES,
     type UserPreferences,
-    type BoxPatch,
+    type PreferencePatch,
 } from "@moix197/helpers";
 import { postCall } from "@moix197/base-ui";
 
@@ -26,21 +26,25 @@ export interface UseUserPreferencesReturn {
     /** True while the initial fetch is in flight (doc array is null). */
     isLoading: boolean;
     /**
-     * Update a single preference field using a sparse {@link BoxPatch}.
+     * Update a single preference field using a sparse {@link PreferencePatch}.
+     *
+     * Accepts both box patches (`{ path: "boxes.<id>", value: false }`) and
+     * scalar patches (`{ path: "theme", value: "dark" }`) — see
+     * `buildBoxPatch` / `buildScalarPatch`.
      *
      * - Returns immediately (no-op) while the initial fetch is still in flight
      *   (`isLoading === true`). Calls during the loading window are silently
      *   dropped — they are NOT queued.
-     * - If no document exists yet and the patch is a set-variant (`value: false`),
-     *   calls `/api/create` with the closed box stored; open = key absent = no
-     *   API call (unset on a nonexistent key is a no-op).
+     * - If no document exists yet and the patch is a set-variant (`value` present),
+     *   calls `/api/create` with the value stored; an unset-patch on a nonexistent
+     *   key is a no-op (no API call).
      * - If a document already exists, calls `/api/update` via `optimisticUpdate`.
-     *   A set-patch writes `false` at the key; an unset-patch removes the key.
+     *   A set-patch writes the value at the key; an unset-patch removes the key.
      *
-     * @param patch  A {@link BoxPatch} — either `{ path, value: false }` (close)
+     * @param patch  A {@link PreferencePatch} — either `{ path, value }` (set)
      *               or `{ path, unset: true }` (reopen / remove key).
      */
-    updatePreference: (patch: BoxPatch) => Promise<void>;
+    updatePreference: (patch: PreferencePatch) => Promise<void>;
 }
 
 /**
@@ -78,7 +82,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     optimisticUpdateRef.current = optimisticUpdate;
 
     const updatePreference = useCallback(
-        async (patch: BoxPatch) => {
+        async (patch: PreferencePatch) => {
             // Guard: drop calls that arrive while the initial fetch is still
             // in flight. These are NOT queued — callers must wait for
             // isLoading to clear before the call has any effect.

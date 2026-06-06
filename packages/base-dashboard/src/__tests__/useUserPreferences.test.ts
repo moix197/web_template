@@ -20,6 +20,7 @@ vi.mock("@moix197/helpers", () => ({
         activeFilterPresets: {},
     },
     hasActiveFilters: (f: any) => f && Object.keys(f).length > 0,
+    buildScalarPatch: (path: string, value: unknown) => ({ path, value }),
 }));
 
 import { postCall } from "@moix197/base-ui";
@@ -27,6 +28,7 @@ import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import type { DashboardContextValue } from "../types/dashboard.types";
 import type { BoxPatch } from "@moix197/helpers";
+import { buildScalarPatch } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -569,6 +571,78 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         // Both calls target /api/update.
         expect(optimisticUpdate.mock.calls[0][4]).toBe("/api/update");
         expect(optimisticUpdate.mock.calls[1][4]).toBe("/api/update");
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 3 — scalar preference patches (theme / locale)
+// ---------------------------------------------------------------------------
+
+describe("useUserPreferences — scalar patches (theme / locale)", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("no-doc (create): scalar theme set-patch → POST /api/create with preferences.theme=dark; no optimisticUpdate", async () => {
+        const mockedPostCall = vi.mocked(postCall);
+        mockedPostCall.mockResolvedValueOnce({ err: false });
+
+        const optimisticUpdate = vi.fn();
+        // New user — no doc. tenantId + userTenantId not applicable (no doc),
+        // but ctx carries the active tenant.
+        const ctx = makeCtx([], { optimisticUpdate });
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        await act(async () => {
+            await result.current.updatePreference(buildScalarPatch("theme", "dark"));
+        });
+
+        expect(mockedPostCall).toHaveBeenCalledWith(
+            "/api/create",
+            expect.objectContaining({
+                category: "userPreferences",
+                data: expect.objectContaining({
+                    preferences: expect.objectContaining({ theme: "dark" }),
+                }),
+            }),
+        );
+        expect(optimisticUpdate).not.toHaveBeenCalled();
+    });
+
+    it("existing-doc (update): scalar locale set-patch → optimisticUpdate /api/update with merged locale=es; no postCall", async () => {
+        const optimisticUpdate = vi.fn();
+        // Existing doc — fixture includes tenantId + userTenantId per CLAUDE.md.
+        const ctx = makeCtx([makeDoc()], { optimisticUpdate });
+        const { result } = renderHook(() => useUserPreferences(), {
+            wrapper: makeWrapper(ctx),
+        });
+
+        await act(async () => {});
+
+        await act(async () => {
+            await result.current.updatePreference(buildScalarPatch("locale", "es"));
+        });
+
+        expect(optimisticUpdate).toHaveBeenCalledWith(
+            "userPreferences",
+            "doc1",
+            expect.objectContaining({
+                preferences: expect.objectContaining({ locale: "es" }),
+            }),
+            expect.objectContaining({
+                category: "userPreferences",
+                id: "doc1",
+                data: expect.objectContaining({
+                    preferences: expect.objectContaining({ locale: "es" }),
+                }),
+            }),
+            "/api/update",
+        );
+        expect(vi.mocked(postCall)).not.toHaveBeenCalled();
     });
 });
 

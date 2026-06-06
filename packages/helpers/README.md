@@ -541,6 +541,21 @@ type BoxPatch =
     | { path: string; unset: true; value?: never };  // reopen: remove boxes.<id>
 ```
 
+#### `PreferencePatch` type
+
+A superset of `BoxPatch` that accepts an arbitrary scalar `value` at any
+dot-notation `path` (not just `boxes.<id>` closed-state). Used for scalar
+preferences such as `theme` and `locale`:
+
+```ts
+type PreferencePatch =
+    | { path: string; value: unknown; unset?: never } // set: store value at path
+    | { path: string; unset: true; value?: never };   // remove the key
+```
+
+`BoxPatch` remains the narrow box-only type; `PreferencePatch` is what
+`updatePreference` now accepts (a box patch is a valid `PreferencePatch`).
+
 #### `getBoxState(preferences, boxId)`
 
 Returns the persisted state for a box. Absent key → `true` (open); stored
@@ -561,4 +576,16 @@ buildBoxPatch("statsPanel", false); // { path: "boxes.statsPanel", unset: true }
 
 getBoxState({ ...prefs, boxes: {} }, "statsPanel");            // true  (open)
 getBoxState({ ...prefs, boxes: { statsPanel: false } }, "x");  // true  (sibling absent)
+```
+
+#### `buildScalarPatch(path, value)`
+
+Builds a `PreferencePatch` that sets a scalar value at a dot-notation path —
+used for scalar preferences such as `theme` and `locale`:
+
+```ts
+import { buildScalarPatch } from "@moix197/helpers";
+
+buildScalarPatch("theme", "dark");  // { path: "theme", value: "dark" }
+buildScalarPatch("locale", "es");   // { path: "locale", value: "es" }
 ```
