@@ -20,7 +20,6 @@ import {
 } from "@moix197/auth";
 import { LocaleProvider, uiStrings, useLocale } from "@moix197/i18n";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
-import { FaFileImport } from "@react-icons/all-files/fa/FaFileImport";
 import { FaServer } from "@react-icons/all-files/fa/FaServer";
 import { useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
@@ -244,18 +243,6 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
           routeCategory: key,
         };
       }),
-    ...(session?.user?.role === "owner"
-      ? [
-          {
-            href: `/dashboard/${activeTenant?.slug}/import`,
-            label: uiStrings.nav.import[locale],
-            menuPosition: 999,
-            icon: FaFileImport,
-            categoryKey: "import",
-            routeCategory: "import",
-          },
-        ]
-      : []),
     // System admin sub-block: shown only when the active tenant is the system
     // tenant (slug matches NEXT_PUBLIC_SYSTEM_TENANT_SLUG) AND the user is an
     // owner. queue-history and user-activity are now config-driven via

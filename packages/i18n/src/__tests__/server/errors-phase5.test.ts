@@ -28,7 +28,6 @@ const PHASE_5_PLAIN_KEYS = [
     "errors.pdfInvalidMimeType",
     "errors.pdfDownloadFailed",
     "errors.subscriptionNotFound",
-    "errors.importRecordsRequired",
     "errors.pwaBridgeSessionExpired",
     "errors.bulkRequestsMustBeArray",
     "errors.bulkRequestsRequired",
@@ -79,9 +78,6 @@ describe("Phase 5 errors — EN strings match uiStrings", () => {
     });
     it("errors.subscriptionNotFound EN", () => {
         expect(serverT("errors.subscriptionNotFound", {}, "en")).toBe(uiStrings.errors.subscriptionNotFound.en);
-    });
-    it("errors.importRecordsRequired EN", () => {
-        expect(serverT("errors.importRecordsRequired", {}, "en")).toBe(uiStrings.errors.importRecordsRequired.en);
     });
     it("errors.pwaBridgeSessionExpired EN", () => {
         expect(serverT("errors.pwaBridgeSessionExpired", {}, "en")).toBe(uiStrings.errors.pwaBridgeSessionExpired.en);
@@ -166,18 +162,6 @@ describe("Phase 5 interpolated error keys — tokens are substituted", () => {
         expect(result).not.toContain("{{hours}}");
     });
 
-    it("errors.importConfigNotFound EN interpolates {{key}}", () => {
-        const result = serverT("errors.importConfigNotFound", { key: "wedding_videography" }, "en");
-        expect(result).toContain("wedding_videography");
-        expect(result).not.toContain("{{key}}");
-    });
-
-    it("errors.importConfigNotFound ES interpolates {{key}}", () => {
-        const result = serverT("errors.importConfigNotFound", { key: "wedding_videography" }, "es");
-        expect(result).toContain("wedding_videography");
-        expect(result).not.toContain("{{key}}");
-    });
-
     it("errors.bulkRequestsTooMany EN interpolates {{max}}", () => {
         const result = serverT("errors.bulkRequestsTooMany", { max: 20 }, "en");
         expect(result).toContain("20");
@@ -226,7 +210,6 @@ describe("Phase 5 errors — no undefined values in uiStrings", () => {
         "errors.pdfFileNotFound",
         "errors.subscriptionCannotCancelStatus",
         "errors.subscriptionCancelWindowExpired",
-        "errors.importConfigNotFound",
         "errors.bulkRequestsTooMany",
         "errors.modelNotFoundForCategory",
         "errors.bulkCreateNotEnabled",

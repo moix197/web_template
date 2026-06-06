@@ -15,7 +15,6 @@
         "@moix197/base-ui": "*",
         "@moix197/book": "*",
         "@moix197/dashboard": "*",
-        "@moix197/data-importer": "*",
         "@moix197/db": "*",
         "@moix197/email-integrations": "*",
         "@moix197/file_explorer": "*",

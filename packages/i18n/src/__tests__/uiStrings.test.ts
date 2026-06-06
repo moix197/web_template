@@ -148,18 +148,6 @@ describe("uiStrings namespace-path access", () => {
         expect(typeof uiStrings.auth.signInWithGoogle.es).toBe("string");
     });
 
-    it("uiStrings.import.dryRunComplete has {{count}} token in en and es", () => {
-        expect(uiStrings.import.dryRunComplete.en).toContain("{{count}}");
-        expect(uiStrings.import.dryRunComplete.es).toContain("{{count}}");
-    });
-
-    it("uiStrings.import.importComplete has {{succeeded}} and {{failed}} tokens", () => {
-        expect(uiStrings.import.importComplete.en).toContain("{{succeeded}}");
-        expect(uiStrings.import.importComplete.en).toContain("{{failed}}");
-        expect(uiStrings.import.importComplete.es).toContain("{{succeeded}}");
-        expect(uiStrings.import.importComplete.es).toContain("{{failed}}");
-    });
-
     it("uiStrings.notifications.notifications has en and es values", () => {
         expect(typeof uiStrings.notifications.notifications.en).toBe("string");
         expect(typeof uiStrings.notifications.notifications.es).toBe("string");

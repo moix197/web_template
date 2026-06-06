@@ -207,7 +207,6 @@ const nav = {
     createWorkspaceConfirm:  { en: "Yes, I want my own workspace", es: "Sí, quiero mi propio espacio de trabajo" },
     dashboard:               { en: "Dashboard",                es: "Panel de control" },
     home:                    { en: "Home",                     es: "Inicio" },
-    import:                  { en: "Import",                   es: "Importar" },
     inviteModalTitle:        { en: "You have been invited to a new workspace, feel like joining?", es: "Has sido invitado a un nuevo espacio de trabajo, ¿te gustaría unirte?" },
     jumpTo:                  { en: "Jump to...",               es: "Saltar a..." },
     jumpToSection:           { en: "Jump to Section",          es: "Saltar a sección" },
@@ -419,38 +418,6 @@ const pwa = {
     installDescIos:     { en: "To install Timioo, tap the Share icon and choose 'Add to Home Screen'.",                 es: "Para instalar Timioo, toca el ícono de Compartir y elige 'Agregar a pantalla de inicio'." },
     installedSuccess:   { en: "Timioo installed!",                                                                      es: "¡Timioo instalado!" },
     installCancelled:   { en: "Installation cancelled.",                                                                es: "Instalación cancelada." },
-};
-
-// ---------------------------------------------------------------------------
-// Namespace: import — data import page strings
-// ---------------------------------------------------------------------------
-const importNs = {
-    dataImport:         { en: "Data Import",                    es: "Importación de datos" },
-    pasteOrUpload:      { en: "Paste a JSON array or upload a .json file. System owners only.", es: "Pega un array JSON o sube un archivo .json. Solo para propietarios del sistema." },
-    configKey:          { en: "Config key",                     es: "Clave de configuración" },
-    configKeyHelper:    { en: "leave blank to use tenant industry", es: "dejar en blanco para usar la industria del tenant" },
-    jsonRecords:        { en: "JSON records",                   es: "Registros JSON" },
-    orUploadFile:       { en: "Or upload a .json file",         es: "O sube un archivo .json" },
-    dryRun:             { en: "Dry run",                        es: "Ejecución de prueba" },
-    dryRunDesc:         { en: "validate without writing to the database", es: "validar sin escribir en la base de datos" },
-    continueOnError:    { en: "Continue on error",              es: "Continuar en caso de error" },
-    continueOnErrorDesc: { en: "don't stop when a record fails", es: "no parar cuando un registro falla" },
-    runDryRun:          { en: "Run dry run",                    es: "Ejecutar prueba" },
-    importData:         { en: "Import data",                    es: "Importar datos" },
-    /**
-     * Used with interpolate(): "Dry run complete — {{count}} records validated"
-     */
-    dryRunComplete:     { en: "Dry run complete — {{count}} records validated",               es: "Prueba completa — {{count}} registros validados" },
-    /**
-     * Used with interpolate(): "Import complete — {{succeeded}} succeeded, {{failed}} failed"
-     */
-    importComplete:     { en: "Import complete — {{succeeded}} succeeded, {{failed}} failed", es: "Importación completa — {{succeeded}} exitosos, {{failed}} fallidos" },
-    noActiveTenant:     { en: "No active tenant selected",      es: "No hay espacio activo seleccionado" },
-    invalidJson:        { en: "Invalid JSON",                   es: "JSON inválido" },
-    /**
-     * Used with interpolate(): "Invalid JSON: {{message}}"
-     */
-    invalidJsonMessage: { en: "Invalid JSON: {{message}}",      es: "JSON inválido: {{message}}" },
 };
 
 // ---------------------------------------------------------------------------
@@ -719,16 +686,6 @@ const errors = {
      */
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
-    // --- Phase 5: Category B — import ---
-
-    /**
-     * Thrown when no import config is found for the given key/industry.
-     * Uses interpolate(): "No import config found for key/industry: {{key}}"
-     */
-    importConfigNotFound:   { en: "No import config found for key/industry: {{key}}",            es: "No se encontró configuración de importación para la clave/industria: {{key}}" },
-    /** Thrown when the records field is missing or is an empty array */
-    importRecordsRequired:  { en: "records must be a non-empty array",                           es: "records debe ser un arreglo no vacío" },
-
     // --- Phase 5: Category B — pwa-bridge/poll ---
 
     /** Returned when the PWA bridge session is not found or has expired */
@@ -835,7 +792,6 @@ type UiStrings = {
     auth: typeof auth;
     preferences: typeof preferences;
     pwa: typeof pwa;
-    import: typeof importNs;
     /** Queue management dashboard strings */
     queue: typeof queueNs;
     workspace: typeof workspace;
@@ -895,7 +851,6 @@ export const uiStrings: UiStrings = {
     auth,
     preferences,
     pwa,
-    import: importNs,
     queue: queueNs,
     workspace,
     quickMenu,
