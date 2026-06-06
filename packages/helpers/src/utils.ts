@@ -89,7 +89,7 @@ function setNestedValue(obj: any, path: string, value: any): void {
     // Navigate to the parent object, creating nested objects as needed
     let current = obj;
     for (const key of keys) {
-        if (current[key] === null || current[key] === undefined) {
+        if (current[key] === null || typeof current[key] !== "object") {
             current[key] = {};
         }
         current = current[key];
