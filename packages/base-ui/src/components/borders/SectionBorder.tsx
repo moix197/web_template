@@ -232,7 +232,7 @@ function SectionBorder({
     disabled?: boolean,
   ) => {
     const baseClasses =
-      "inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800";
+      "inline-flex items-center gap-1.5 px-2 py-2 rounded-md text-xs font-medium transition-colors h-[auto] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800";
 
     if (disabled) {
       return `${baseClasses} opacity-50 cursor-not-allowed`;
@@ -340,16 +340,15 @@ function SectionBorder({
               <CollapsibleTrigger asChild>
                 <SolidButton
                   ref={buttonRef}
-                  className="cursor-pointer bg-transparent p-2"
+                  className="cursor-pointer bg-transparent dark:bg-transparent hover:bg-transparent dark:hover:bg-transparent p-1"
                   aria-label={`${
                     isExpanded ? "Collapse" : "Expand"
                   } ${title} section`}
                 >
                   <HiChevronDown
-                    className={`text-secondary transition-transform duration-200 ${
+                    className={`!w-7 !h-7 text-secondary transition-transform duration-200 ${
                       isExpanded ? "rotate-180" : "rotate-0"
                     }`}
-                    size={30}
                     aria-hidden="true"
                   />
                 </SolidButton>
@@ -409,13 +408,13 @@ function SectionBorder({
                   <button
                     ref={buttonRef}
                     type="button"
-                    className="p-2 rounded-lg hover:bg-gray-700/50 transition-colors min-w-[44px] min-h-[44px]"
+                    className="flex items-center justify-center p-1 bg-transparent hover:bg-transparent transition-colors min-w-[44px] min-h-[44px]"
                     aria-label={`${
                       isExpanded ? "Collapse" : "Expand"
                     } ${title} section`}
                   >
                     <HiChevronDown
-                      className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${
+                      className={`!w-7 !h-7 text-secondary transition-transform duration-200 ${
                         isExpanded ? "rotate-180" : "rotate-0"
                       }`}
                       aria-hidden="true"

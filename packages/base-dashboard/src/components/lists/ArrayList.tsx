@@ -322,7 +322,8 @@ function ArrayList({
                     ></FormModal>
                 ) : (
                     <SolidButton
-                        className="self-end !bg-secondary text-secondary"
+                        size="sm"
+                        className="self-end !bg-secondary text-secondary !h-7 px-2 py-0.5 text-[11px]"
                         isLoading={isLoading}
                         onClick={async () => {
                             newItemCb
@@ -337,8 +338,8 @@ function ArrayList({
                         }}
                     >
                         <span className="flex justify-center items-center">
-                            <span className="mr-2">Add New</span>{" "}
-                            <FaPlus className="w-4 h-4"></FaPlus>
+                            <span className="mr-1">Add New</span>{" "}
+                            <FaPlus className="w-3 h-3"></FaPlus>
                         </span>
                     </SolidButton>
                 ))}
