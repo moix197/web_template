@@ -277,7 +277,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <RadioButton
-                  value={state[item.name]}
+                  value={getNestedValue(state, item.name)}
                   setValue={setters[item.name]}
                   label={item.label}
                   name={item.name}
@@ -311,7 +311,7 @@ function BasicForm({
             return (
               <SingleInputParent key={item.name}>
                 <InputSelect
-                  value={state[item.name]}
+                  value={getNestedValue(state, item.name)}
                   setValue={setters[item.name]}
                   name={item.name}
                   label={item.label}
