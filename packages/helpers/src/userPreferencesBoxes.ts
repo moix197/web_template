@@ -63,21 +63,6 @@ export function buildBoxPatch(sectionId: string, closed: boolean): BoxPatch {
 }
 
 /**
- * Builds a {@link PreferencePatch} that sets a scalar value at a dot-notation
- * path. Used for scalar preferences such as `theme` and `locale`.
- *
- * @example
- * buildScalarPatch("theme", "dark")  // → { path: "theme", value: "dark" }
- * buildScalarPatch("locale", "es")   // → { path: "locale", value: "es" }
- *
- * @param path   The dot-notation path to set (e.g. `"theme"`, `"locale"`).
- * @param value  The value to store at the path.
- */
-export function buildScalarPatch(path: string, value: unknown): PreferencePatch {
-    return { path, value };
-}
-
-/**
  * Translates a BasicForm per-field partial object (update mode) into a sparse
  * {@link PreferencePatch} relative to the stored preferences object.
  *

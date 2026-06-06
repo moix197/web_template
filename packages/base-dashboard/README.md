@@ -618,10 +618,12 @@ type PreferencePatch =
     | { path: string; unset: true;  value?: never }    // unset → remove key
 ```
 
-Build box patches with `buildBoxPatch(sectionId, closed)` and scalar patches with `buildScalarPatch(path, value)`:
+Build box patches with `buildBoxPatch(sectionId, closed)`. Scalar
+preference patches (theme / locale) come from the config-driven settings form
+via `buildPreferencePatchFromFormData` — see the settings-page section below:
 
 ```typescript
-import { buildBoxPatch, buildScalarPatch } from "@moix197/helpers";
+import { buildBoxPatch } from "@moix197/helpers";
 
 // User closes a box:
 const patch = buildBoxPatch(sectionId, true);   // { path: "boxes.<id>", value: false }
@@ -629,8 +631,8 @@ const patch = buildBoxPatch(sectionId, true);   // { path: "boxes.<id>", value: 
 // User opens a box:
 const patch = buildBoxPatch(sectionId, false);  // { path: "boxes.<id>", unset: true }
 
-// User changes a scalar preference (theme / locale):
-const themePatch = buildScalarPatch("theme", "dark");  // { path: "theme", value: "dark" }
+// Scalar preference (theme / locale): { path: "theme", value: "dark" }
+// produced by buildPreferencePatchFromFormData from the BasicForm cb.
 ```
 
 **Behavior rules:**
@@ -663,6 +665,48 @@ const onPersistState = useCallback(
     [updatePreference],
 );
 ```
+
+---
+
+### User Preferences settings page (config-driven)
+
+**Page:** `apps/base-app/src/app/dashboard/[tenantSlug]/settings/preferences/page.tsx`.
+
+The preferences settings page is **config-driven**. It renders `BasicForm`
+(from `@moix197/forms`) with `operationType="update"`, sourcing its field
+definitions from the locale-resolved `userPreferences` config
+(`config.userPreferences.forms.update.values`, read from
+`DashboardDataContext`). Theme and Locale are declared as nested `select`
+fields (`preferences.theme`, `preferences.locale`) whose options live inline in
+the config — the config is the single source of truth, so there are no
+hardcoded `THEME_OPTIONS` / `LOCALE_OPTIONS` constants in the page.
+
+**Per-field write path:** the form `cb` routes each per-field change through
+`useUserPreferences().updatePreference`, using the
+`buildPreferencePatchFromFormData` adapter (from `@moix197/helpers`) to
+translate `BasicForm`'s per-field partial — a flat dot-path key for select
+inputs, e.g. `{ "preferences.theme": "dark" }` — into a preferences-relative
+`PreferencePatch` (`{ path: "theme", value: "dark" }`). Because the write
+flows through the same `useDashboardData("userPreferences")` cache that
+`ThemeSyncer` reads, theme/locale changes apply **live** (no reload).
+
+```typescript
+import { buildPreferencePatchFromFormData } from "@moix197/helpers";
+
+// BasicForm cb receives a per-field partial keyed by the field's dot-path:
+const cb = (formData: Record<string, unknown>) => {
+    const patch = buildPreferencePatchFromFormData(formData);
+    // { "preferences.theme": "dark" } → { path: "theme", value: "dark" }
+    if (patch) updatePreference(patch);
+};
+```
+
+**Caveat — nested `select` server-side validation is NOT enforced.** The
+validation engine skips nested dot-path fields (a known platform gap), so
+out-of-set values from a hand-crafted (non-UI) PATCH are not rejected. The UI
+dropdown constrains input client-side, so the gap is not reachable through the
+page itself. The engine fix is tracked as a follow-up plan (nested dot-path
+config field validation).
 
 ---
 

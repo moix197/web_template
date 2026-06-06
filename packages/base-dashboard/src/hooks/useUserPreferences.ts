@@ -28,9 +28,9 @@ export interface UseUserPreferencesReturn {
     /**
      * Update a single preference field using a sparse {@link PreferencePatch}.
      *
-     * Accepts both box patches (`{ path: "boxes.<id>", value: false }`) and
-     * scalar patches (`{ path: "theme", value: "dark" }`) — see
-     * `buildBoxPatch` / `buildScalarPatch`.
+     * Accepts both box patches (`{ path: "boxes.<id>", value: false }`, via
+     * `buildBoxPatch`) and scalar patches (`{ path: "theme", value: "dark" }`,
+     * produced by `buildPreferencePatchFromFormData` from the config form `cb`).
      *
      * - Returns immediately (no-op) while the initial fetch is still in flight
      *   (`isLoading === true`). Calls during the loading window are silently
