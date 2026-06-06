@@ -500,6 +500,8 @@ hand-crafted PATCH (same as today).
 - [x] Changes committed: `feat(user-preferences): render settings via config-driven form with theme/locale select fields` (`da4fb82`)
 - [x] Phase marked complete _(code committed; validate_config + README + code-review folded into Phase 4 per orchestrator directive)_
 
+**Follow-up fix (post-Phase-4, 2026-06-06):** Changed `preferences.theme`/`preferences.locale` `validation: "select"` → `"text"` in `userPreferences.ts` (4 occurrences, create+update forms). Rationale: select option-whitelisting dispatches off field `type` ("select") + static `options` via `createSelectValidator`, NOT off the `validation` string; `validation:"select"` is a no-op string (no `validationsPerField` entry) that diverges from all 96 existing select fields ("text") and would hit the "missing validation rules" error path if ever routed through the fallback branch. Does not weaken Phase 7's deferred nested-validation work. Also added a clarifying comment on the page `cb`'s null-patch no-op. Committed separately as a small follow-up.
+
 ---
 
 ### Phase 4: Remove bespoke panel; reconcile scalar-patch plumbing
