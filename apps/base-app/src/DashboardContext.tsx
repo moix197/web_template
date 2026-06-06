@@ -192,7 +192,25 @@ function DashboardContext({ children }: { children: React.ReactNode }) {
                 const response = await getCall("/api/getData", {
                     category: "tenants",
                 });
-                const tenants = response?.result?.value || [];
+
+                // Detect a genuine error response BEFORE coercing tenants.
+                // A 500 / transient backend error returns { err: true, message }
+                // (or lacks the expected result.value array). Treating that as
+                // an empty tenant list would wrongly redirect the user off their
+                // tenant URL as a "new user". Do NOT redirect on error.
+                if (response?.err || !Array.isArray(response?.result?.value)) {
+                    console.error("Failed to fetch workspaces:", response);
+                    setTenantState({
+                        status: "error",
+                        message:
+                            response?.message ||
+                            response?.error ||
+                            "Failed to load workspaces",
+                    });
+                    return;
+                }
+
+                const tenants = response.result.value;
 
                 // Store tenants as single source of truth
                 setAvailableTenants(tenants);
