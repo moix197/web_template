@@ -698,7 +698,7 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
 - [ ] All tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`
 - [ ] Meta-schema tests pass (Phase 2 added `broadcastOnUpdate`): `npx turbo run test --filter=mcp-server`
-- [ ] `validate_config` called on `userPreferences` config (Phase 4 edits)
+- [ ] `validate_config` called on `userPreferences` config (Phase 3 select-field edits)
 - [ ] No CLAUDE.md invariants violated (callbacks-only on generic UI; no raw fetch; SolidButton used; DI-mock tests with tenantId+userTenantId fixtures; READMEs updated)
 - [ ] Feature tested manually — golden path:
   - [ ] Collapse GeneralTab data box → reload → stays collapsed
@@ -711,11 +711,12 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
   - [ ] Confirm non-collapsible SectionBorders throughout unaffected
   - [ ] Confirm NO `category:itemChanged` websocket event for userPreferences on box toggle (Phase 2 — check WS inspector)
   - [ ] Confirm box stays closed after save with no flash (Phase 2)
-  - [ ] Open settings → change Theme → persists + ThemeSyncer reflects (Phase 3)
-  - [ ] Change Locale → persists + reflected (Phase 3)
-  - [ ] Simulate junk theme write → stored value is the configured default (Phase 4)
-  - [ ] Valid dropdown selection persists unchanged (Phase 4)
-  - [ ] Settings panel options match config (Phase 4)
+  - [ ] Open settings → settings render via config-driven form (BasicForm), theme/locale dropdowns sourced from config select `options` — no hardcoded constants (Phase 3)
+  - [ ] Change Theme dropdown → persists + ThemeSyncer reflects instantly (cb routed through useUserPreferences cache) (Phase 3)
+  - [ ] Change Locale dropdown → persists + reflected (Phase 3)
+  - [ ] Valid dropdown selection persists unchanged (Phase 3)
+  - [ ] Bespoke `UserPreferencesSettingsPanel` removed; no behavioral regression (Phase 4)
+  - [ ] NOTE: server-side rejection of a hand-crafted junk theme/locale PATCH is NOT expected here — nested-field validation is deferred to the Phase 7 follow-up plan (the UI dropdown cannot emit junk)
 - [ ] Overall success criteria met
 - [ ] All phase checkboxes above are ticked
 
