@@ -51,7 +51,7 @@ const userPreferences = {
                     name: "preferences.theme",
                     label: { en: "Theme", es: "Tema" },
                     type: "select",
-                    validation: "select",
+                    validation: "text",
                     options: [
                         { value: "light", name: { en: "Light", es: "Claro" } },
                         { value: "dark", name: { en: "Dark", es: "Oscuro" } },
@@ -62,7 +62,7 @@ const userPreferences = {
                     name: "preferences.locale",
                     label: { en: "Locale", es: "Idioma" },
                     type: "select",
-                    validation: "select",
+                    validation: "text",
                     options: [
                         { value: "en", name: { en: "English", es: "English" } },
                         { value: "es", name: { en: "Español", es: "Español" } },
@@ -82,7 +82,7 @@ const userPreferences = {
                     name: "preferences.theme",
                     label: { en: "Theme", es: "Tema" },
                     type: "select",
-                    validation: "select",
+                    validation: "text",
                     options: [
                         { value: "light", name: { en: "Light", es: "Claro" } },
                         { value: "dark", name: { en: "Dark", es: "Oscuro" } },
@@ -93,7 +93,7 @@ const userPreferences = {
                     name: "preferences.locale",
                     label: { en: "Locale", es: "Idioma" },
                     type: "select",
-                    validation: "select",
+                    validation: "text",
                     options: [
                         { value: "en", name: { en: "English", es: "English" } },
                         { value: "es", name: { en: "Español", es: "Español" } },

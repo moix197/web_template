@@ -42,6 +42,10 @@ export default function UserPreferencesPage() {
                     existingValues={{ preferences }}
                     cb={async (item: Record<string, unknown>) => {
                         const patch = buildPreferencePatchFromFormData(item);
+                        // A null patch means the partial carried no
+                        // preferences.* leaf (empty or a foreign field) —
+                        // nothing to persist. The form's fields are all
+                        // preferences.* selects, so this is a benign no-op.
                         if (!patch) return { err: false };
                         try {
                             await updatePreference(patch);
