@@ -1,14 +1,18 @@
 "use client";
 
-import type { UserPreferences } from "@moix197/helpers";
+import {
+    type UserPreferences,
+    type PreferencePatch,
+    buildScalarPatch,
+} from "@moix197/helpers";
 import { SolidButton, SectionBorder } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 interface UserPreferencesSettingsPanelProps {
     /** Current resolved preferences object (falls back to defaults when no doc exists). */
     preferences: UserPreferences;
-    /** Callback to persist a preference change. Path uses dot-notation. */
-    onUpdate: (path: string, value: unknown) => Promise<void>;
+    /** Callback to persist a preference change via a {@link PreferencePatch}. */
+    onUpdate: (patch: PreferencePatch) => Promise<void>;
 }
 
 type ThemeOption = "light" | "dark" | "system";
@@ -56,7 +60,7 @@ export function UserPreferencesSettingsPanel({
                         {THEME_OPTIONS.map(({ value, label }) => (
                             <SolidButton
                                 key={value}
-                                onClick={() => onUpdate("theme", value)}
+                                onClick={() => onUpdate(buildScalarPatch("theme", value))}
                                 className={
                                     activeTheme === value
                                         ? "ring-2 ring-offset-1 ring-third-dark"
@@ -80,7 +84,7 @@ export function UserPreferencesSettingsPanel({
                         {LOCALE_OPTIONS.map(({ value, label }) => (
                             <SolidButton
                                 key={value}
-                                onClick={() => onUpdate("locale", value)}
+                                onClick={() => onUpdate(buildScalarPatch("locale", value))}
                                 className={
                                     activeLocale === value
                                         ? "ring-2 ring-offset-1 ring-third-dark"

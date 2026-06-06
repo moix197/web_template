@@ -602,32 +602,35 @@ Phase 8 adds the first full-provider integration test (`src/__tests__/DashboardD
 function useUserPreferences(): {
     preferences: UserPreferences;
     isLoading: boolean;
-    updatePreference: (patch: BoxPatch) => Promise<void>;
+    updatePreference: (patch: PreferencePatch) => Promise<void>;
 }
 ```
 
 **`isLoading`:** `true` while the initial fetch is still in flight (`data === null`). Once resolved, `isLoading` is always `false`.
 
-**`updatePreference(patch: BoxPatch)`:**
+**`updatePreference(patch: PreferencePatch)`:**
 
-Accepts a `BoxPatch` discriminated union from `@moix197/helpers`:
+Accepts a `PreferencePatch` from `@moix197/helpers` — a superset of `BoxPatch` that handles both box-state toggles and scalar preferences (`theme`, `locale`):
 
 ```typescript
-type BoxPatch =
-    | { path: string; value: false; unset?: never }   // close → store false
-    | { path: string; unset: true;  value?: never }   // open  → remove key
+type PreferencePatch =
+    | { path: string; value: unknown; unset?: never }  // set → store value at path
+    | { path: string; unset: true;  value?: never }    // unset → remove key
 ```
 
-Build with `buildBoxPatch(sectionId, closed)`:
+Build box patches with `buildBoxPatch(sectionId, closed)` and scalar patches with `buildScalarPatch(path, value)`:
 
 ```typescript
-import { buildBoxPatch } from "@moix197/helpers";
+import { buildBoxPatch, buildScalarPatch } from "@moix197/helpers";
 
 // User closes a box:
 const patch = buildBoxPatch(sectionId, true);   // { path: "boxes.<id>", value: false }
 
 // User opens a box:
 const patch = buildBoxPatch(sectionId, false);  // { path: "boxes.<id>", unset: true }
+
+// User changes a scalar preference (theme / locale):
+const themePatch = buildScalarPatch("theme", "dark");  // { path: "theme", value: "dark" }
 ```
 
 **Behavior rules:**
