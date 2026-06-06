@@ -124,12 +124,12 @@ function FormModal({
                         {sectionTitle}{" "}
                     </h4> */}
                     <SolidButton
-                        className="md:w-auto group bg-third-dark hover:bg-third"
+                        className="md:w-auto group bg-third-dark hover:bg-third h-9 px-2"
                         onClick={handleOpen}
                         popoverText={`${uiStrings.common.add[locale]} ${itemName}`}
                     >
                         <span className="flex justify-center items-center">
-                            <FaPlus className="w-4 h-4 inline-block group-hover:animate-wiggle" />
+                            <FaPlus className="w-5 h-5 inline-block group-hover:animate-wiggle" />
                         </span>
                     </SolidButton>
                 </div>
