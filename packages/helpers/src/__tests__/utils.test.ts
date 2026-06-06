@@ -91,6 +91,30 @@ describe("setNestedValue", () => {
         expect(obj.a.b).toBe(5);
     });
 
+    it("descends through an empty-string intermediate", () => {
+        const obj: any = { preferences: "" };
+        setNestedValue(obj, "preferences.theme", "dark");
+        expect(obj).toEqual({ preferences: { theme: "dark" } });
+    });
+
+    it("descends through a number intermediate", () => {
+        const obj: any = { a: 5 };
+        setNestedValue(obj, "a.b", "x");
+        expect(obj).toEqual({ a: { b: "x" } });
+    });
+
+    it("descends deeply through an empty-string intermediate", () => {
+        const obj: any = { a: "" };
+        setNestedValue(obj, "a.b.c", 1);
+        expect(obj).toEqual({ a: { b: { c: 1 } } });
+    });
+
+    it("preserves existing object intermediates without clobbering siblings", () => {
+        const obj: any = { a: { x: 1 } };
+        setNestedValue(obj, "a.y", 2);
+        expect(obj).toEqual({ a: { x: 1, y: 2 } });
+    });
+
     it("does nothing for null/undefined obj", () => {
         expect(() => setNestedValue(null, "a.b", 1)).not.toThrow();
         expect(() => setNestedValue(undefined, "a.b", 1)).not.toThrow();

@@ -693,6 +693,8 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 **This phase runs after all other phases are complete.**
 **Mode:** hil
 
+**Manual-verification finding (2026-06-06) — preferences page crash, FIXED:** Opening the preferences settings page (avatar → Account Settings → `/dashboard/{slug}/settings/preferences`) threw `Cannot create property 'theme' on string ''`. Root cause: `setNestedValue` (`packages/helpers/src/utils.ts`) only coerced `null`/`undefined` intermediates to `{}`, not primitives. `BasicForm`'s `useState` initializer defaults the hidden whole-object `preferences` field to `""`, then descending into that string to set `preferences.theme` threw. Fix (root cause): `setNestedValue` now coerces ANY non-object intermediate to `{}` (`typeof current[key] !== "object"`; arrays preserved). The whole-object `preferences` field was confirmed load-bearing (write-validation `pickAllowed` needs it so box-state `boxes` survives `/api/update`), so it was NOT removed. Helpers + dashboard + base-ui suites green (helpers utils.test.ts +4 regression cases). Committed separately as a helpers fix.
+
 **Overall success criteria:**
 
 - All category-page collapsible boxes (GeneralTab data box, ArrayList section
