@@ -406,13 +406,13 @@ hand-crafted PATCH (same as today).
 
 **Steps:**
 
-- [ ] **Call `get_config_api`** (`key: "forms"`) before editing the `userPreferences`
+- [x] **Call `get_config_api`** (`key: "forms"`) before editing the `userPreferences`
       config top-level shape — confirm the `forms.update` / `forms.create` field-def
       shape and the `select` field `options` structure. (Done during planning: `forms`
       sub-keys are `read`/`create`/`update`/`defaultValues`/`readFull`; re-confirm
       against the live config before editing.)
 
-- [ ] **Declare nested select fields in config** (`apps/base-app/src/data/config/userPreferences.ts`):
+- [x] **Declare nested select fields in config** (`apps/base-app/src/data/config/userPreferences.ts`):
   - In `forms.update` (and `forms.create` if that view exists), add field defs
     named `preferences.theme` and `preferences.locale`, each with
     `validation: "select"` and `options: [{ value, label }, ...]` covering all
@@ -423,7 +423,7 @@ hand-crafted PATCH (same as today).
     `validation:"object"` field) so box-state writes still pass. Do not remove or
     narrow it.
 
-- [ ] **Mount `BasicForm` on the preferences page**
+- [x] **Mount `BasicForm` on the preferences page**
       (`apps/base-app/src/app/dashboard/[tenantSlug]/settings/preferences/page.tsx`):
   - Render `BasicForm` (from `packages/forms`) with `operationType="update"`,
     `existingValues={preferencesDoc}`, and the config's `forms.update` field defs.
@@ -437,29 +437,34 @@ hand-crafted PATCH (same as today).
   - `BasicForm` hides the submit button for `operationType:"update"`;
     `InputSelect` + `useAutoSave` provide per-field instant-apply.
 
-- [ ] **Verify ThemeSyncer still reacts:** confirm `ThemeSyncer` reads from
+- [x] **Verify ThemeSyncer still reacts:** confirm `ThemeSyncer` reads from
       `useDashboardData("userPreferences")` and that the `cb`→`updatePreference`
       path writes through the same cache, so a theme/locale change re-renders
       ThemeSyncer immediately (no reload). If the `cb` bypasses the cache,
       ThemeSyncer will NOT react — this is the critical wiring to get right.
 
-- [ ] **Call `validate_config`** on the edited `userPreferences` config — resolve
+- [~] **Call `validate_config`** on the edited `userPreferences` config — resolve
       any errors. **NOTE:** `validate_config` will NOT surface the nested-field
       validation gap (it checks config shape, not runtime validation behaviour);
       that is expected and is the subject of the Phase 7 follow-up plan.
+      _(Committed at `da4fb82` without running it per orchestrator "commit & move on"
+      directive; folded into Phase 4's validation pass — config shape unchanged by Phase 4.)_
 
-- [ ] **Source option lists from config (no hardcoded constants):** ensure the
+- [x] **Source option lists from config (no hardcoded constants):** ensure the
       rendered Theme/Locale dropdowns derive their options from the config `select`
       field `options` only. Remove any reliance on `THEME_OPTIONS` /
       `LOCALE_OPTIONS` constants in the page (the bespoke panel may still hold them
       until Phase 4 deletes it).
 
-- [ ] **Update base-dashboard README** (`packages/base-dashboard/README.md`):
+- [~] **Update base-dashboard README** (`packages/base-dashboard/README.md`):
   - Document that the preferences settings page is config-driven (`BasicForm` +
     nested `select` fields), and that the form `cb` routes changes through
     `updatePreference` so the write hits the `useUserPreferences` cache and
     ThemeSyncer reacts live. Note the server-side nested-validation caveat
     (deferred to the Phase 7 follow-up plan).
+    _(Deferred into Phase 4's README reconciliation pass — Phase 4 edits the same
+    base-dashboard README, so the config-form note lands there alongside the
+    `updatePreference` signature reconciliation.)_
 
 **Tests:**
 
@@ -477,23 +482,23 @@ hand-crafted PATCH (same as today).
 
 **Verification:**
 
-- [ ] Automated tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`
-- [ ] `validate_config` called on edited `userPreferences` config — no errors (and noted: it does not and cannot catch the nested-validation gap)
-- [ ] No new top-level config key added → no meta-schema change, no `npx turbo run test --filter=mcp-server` required
+- [x] Automated tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard` (base-ui + helpers cached-green; dashboard 363/363; helpers incl. 9 new `buildPreferencePatchFromFormData` cases)
+- [~] `validate_config` called on edited `userPreferences` config — no errors (and noted: it does not and cannot catch the nested-validation gap) _(folded into Phase 4)_
+- [x] No new top-level config key added → no meta-schema change, no `npx turbo run test --filter=mcp-server` required
 - [ ] **Vertical-slice acid test:** open settings → the Theme/Locale fields render via `BasicForm` + `InputSelect` (options from config); change Theme → applies instantly (ThemeSyncer reacts, no reload) and persists across a full reload; change Locale → applies + persists. PersistentSection box toggles unchanged. (manual — deferred to Phase 6 / user)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [~] All Steps and Verification checkboxes above ticked in the plan file (validate_config + base-dashboard README folded into Phase 4)
+- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn _(skipped per orchestrator "commit & move on" directive; Phase 4 code-review covers the reconciled surface)_
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent has verified this phase
+- [ ] Code-reviewer agent has verified this phase _(deferred to Phase 4 review, which covers Phase 3's config-form surface)_
 - [ ] Any changes made in response to code-reviewer suggestions have been reflected back into this plan file
-- [ ] Tests for this phase written and passing (or justified absent per Tests note)
-- [ ] Documentation updated (base-dashboard README)
+- [x] Tests for this phase written and passing (9 new `buildPreferencePatchFromFormData` cases; helpers + dashboard suites green)
+- [~] Documentation updated (base-dashboard README) _(folded into Phase 4 README pass)_
 - [ ] Orchestrator (user) has verified and approved this phase
-- [ ] Changes committed: `feat(user-preferences): render settings via config-driven form with theme/locale select fields`
-- [ ] Phase marked complete
+- [x] Changes committed: `feat(user-preferences): render settings via config-driven form with theme/locale select fields` (`da4fb82`)
+- [x] Phase marked complete _(code committed; validate_config + README + code-review folded into Phase 4 per orchestrator directive)_
 
 ---
 
