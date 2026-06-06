@@ -3,6 +3,7 @@
 
 ## Important notes and rules 
 - **When reporting information to me, be extremely concise and sacrifice grammar for sake of concision.**
+- **Always orchestrate — the main context is the orchestrator only, never the worker.** ALL work (research, searching, reading files, writing/editing code, running tests, debugging, planning research, etc.) MUST be delegated to subagents (`Agent` tool). The orchestrator decomposes the task, dispatches subagents, collects their results, and decides next steps — it does not search, read, or edit files itself. Spawn multiple subagents in parallel for independent units of work. This keeps the main context lean and the work coordinated. (MCP tool calls per the rules below are still made directly; the subagent rule applies to file/code work.)
 - **Routes and Pages should remain thin**. Business logic lives in configs, hooks, shared packages, or services.
 - **Shared packages are the primary abstraction layer of the platform** Prefer shared packages before implementing new logic inside apps/ and avoid duplicating logic already implemented in packages/..
 - **Every mongo model change has side effects** never add fields to Mongo models without updating the corresponding config and validation.
