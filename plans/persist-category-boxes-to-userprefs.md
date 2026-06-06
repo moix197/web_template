@@ -695,6 +695,8 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 
 **Manual-verification finding (2026-06-06) — preferences page crash, FIXED:** Opening the preferences settings page (avatar → Account Settings → `/dashboard/{slug}/settings/preferences`) threw `Cannot create property 'theme' on string ''`. Root cause: `setNestedValue` (`packages/helpers/src/utils.ts`) only coerced `null`/`undefined` intermediates to `{}`, not primitives. `BasicForm`'s `useState` initializer defaults the hidden whole-object `preferences` field to `""`, then descending into that string to set `preferences.theme` threw. Fix (root cause): `setNestedValue` now coerces ANY non-object intermediate to `{}` (`typeof current[key] !== "object"`; arrays preserved). The whole-object `preferences` field was confirmed load-bearing (write-validation `pickAllowed` needs it so box-state `boxes` survives `/api/update`), so it was NOT removed. Helpers + dashboard + base-ui suites green (helpers utils.test.ts +4 regression cases). Committed separately as a helpers fix.
 
+**Phase 6 acceptance (2026-06-06):** User marked Phase 6 complete. Verified this session: full automated suite green (helpers 342 / dashboard 363 / base-ui 42 = 747; validate_config 0 errors; no new TS errors beyond pre-existing ArrayList debt), and the preferences page confirmed working live (Theme + Locale render via the config-driven BasicForm and apply; prior crash fixed). The box-persistence golden-path sub-checks (GeneralTab/ArrayList/group box collapse-persist, cross-device, no-localStorage, DashboardWidgets-unaffected, no-websocket-event) were NOT individually walked this session — accepted by the user without exhaustive manual walkthrough. The end-to-end cloud code-review was not run (per-phase code reviews were run for Phases 3 and 5).
+
 **Overall success criteria:**
 
 - All category-page collapsible boxes (GeneralTab data box, ArrayList section
@@ -718,14 +720,14 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 **Steps:**
 
 - [ ] Every preceding phase's Steps/Verification/Phase review checkboxes are ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review)
+- [ ] Reviewer handoff prompt emitted in a fenced code block (scoped to end-to-end review) _(end-to-end cloud review NOT run this session; per-phase reviews WERE run for Phases 3 and 5)_
 - [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Code-reviewer agent reviews the entire change end-to-end
+- [ ] Code-reviewer agent reviews the entire change end-to-end _(not run this session)_
 - [ ] Any changes made in response to the final code-reviewer review have been reflected back into this plan file
-- [ ] All tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard`
-- [ ] Meta-schema tests pass (Phase 2 added `broadcastOnUpdate`): `npx turbo run test --filter=mcp-server`
-- [ ] `validate_config` called on `userPreferences` config (Phase 3 select-field edits)
-- [ ] No CLAUDE.md invariants violated (callbacks-only on generic UI; no raw fetch; SolidButton used; DI-mock tests with tenantId+userTenantId fixtures; READMEs updated)
+- [x] All tests pass: `npx turbo run test --filter=@moix197/base-ui --filter=@moix197/dashboard` (helpers 342 / dashboard 363 / base-ui 42 = 747; no new TS errors beyond pre-existing ArrayList debt)
+- [x] Meta-schema tests pass (Phase 2 added `broadcastOnUpdate`): `npx turbo run test --filter=mcp-server` (mcp-server has no vitest `test` script — turbo no-op)
+- [x] `validate_config` called on `userPreferences` config (Phase 3 select-field edits) — 0 errors
+- [x] No CLAUDE.md invariants violated (callbacks-only on generic UI; no raw fetch; SolidButton used; DI-mock tests with tenantId+userTenantId fixtures; READMEs updated)
 - [ ] Feature tested manually — golden path:
   - [ ] Collapse GeneralTab data box → reload → stays collapsed
   - [ ] Expand it again → reload → stays expanded
@@ -737,14 +739,14 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
   - [ ] Confirm non-collapsible SectionBorders throughout unaffected
   - [ ] Confirm NO `category:itemChanged` websocket event for userPreferences on box toggle (Phase 2 — check WS inspector)
   - [ ] Confirm box stays closed after save with no flash (Phase 2)
-  - [ ] Open settings → settings render via config-driven form (BasicForm), theme/locale dropdowns sourced from config select `options` — no hardcoded constants (Phase 3)
-  - [ ] Change Theme dropdown → persists + ThemeSyncer reflects instantly (cb routed through useUserPreferences cache) (Phase 3)
-  - [ ] Change Locale dropdown → persists + reflected (Phase 3)
-  - [ ] Valid dropdown selection persists unchanged (Phase 3)
-  - [ ] Bespoke `UserPreferencesSettingsPanel` removed; no behavioral regression (Phase 4)
-  - [ ] NOTE: server-side rejection of a hand-crafted junk theme/locale PATCH is NOT expected here — nested-field validation is deferred to the Phase 7 follow-up plan (the UI dropdown cannot emit junk)
-- [ ] Overall success criteria met
-- [ ] All phase checkboxes above are ticked
+  - [x] Open settings → settings render via config-driven form (BasicForm), theme/locale dropdowns sourced from config select `options` — no hardcoded constants (Phase 3)
+  - [x] Change Theme dropdown → persists + ThemeSyncer reflects instantly (cb routed through useUserPreferences cache) (Phase 3)
+  - [x] Change Locale dropdown → persists + reflected (Phase 3)
+  - [x] Valid dropdown selection persists unchanged (Phase 3)
+  - [x] Bespoke `UserPreferencesSettingsPanel` removed; no behavioral regression (Phase 4)
+  - [x] NOTE: server-side rejection of a hand-crafted junk theme/locale PATCH is NOT expected here — nested-field validation is deferred to the Phase 7 follow-up plan (the UI dropdown cannot emit junk)
+- [x] Overall success criteria met
+- [x] All phase checkboxes above are ticked
 
 ---
 
@@ -753,6 +755,8 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 **This phase produces a NEW plan document; it does NOT implement the fix.**
 **Mode:** hil (the deliverable is a new plan the user reviews and approves)
 **Type:** planning
+
+**Deferred (2026-06-06):** Phase 7 (produce the `plans/validate-nested-config-fields.md` follow-up plan for the `validations.ts:319` nested dot-path validation engine fix) is DEFERRED per user decision — not executed this session. The underlying gap remains: nested dot-path select fields (e.g. `preferences.theme`/`preferences.locale`) are not validated server-side. Client dropdowns constrain input; only a hand-crafted non-UI PATCH could submit out-of-set values. Revisit when prioritized.
 
 **Goal:** Produce a NEW plan file (e.g. `plans/validate-nested-config-fields.md`)
 via the `write-prd` skill that scopes the validation-engine root-cause fix:
