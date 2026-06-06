@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
     getBoxState,
     buildBoxPatch,
-    buildScalarPatch,
     buildPreferencePatchFromFormData,
 } from "../userPreferencesBoxes";
 import {
@@ -88,26 +87,6 @@ describe("buildBoxPatch", () => {
     it("path is always namespaced under boxes.", () => {
         expect(buildBoxPatch("myWidget", true).path).toBe("boxes.myWidget");
         expect(buildBoxPatch("myWidget", false).path).toBe("boxes.myWidget");
-    });
-});
-
-// ---------------------------------------------------------------------------
-// buildScalarPatch — sets an arbitrary scalar value at a dot-notation path
-// ---------------------------------------------------------------------------
-
-describe("buildScalarPatch", () => {
-    it("builds a set-patch for the theme scalar", () => {
-        expect(buildScalarPatch("theme", "dark")).toEqual({
-            path: "theme",
-            value: "dark",
-        });
-    });
-
-    it("builds a set-patch for the locale scalar", () => {
-        expect(buildScalarPatch("locale", "es")).toEqual({
-            path: "locale",
-            value: "es",
-        });
     });
 });
 

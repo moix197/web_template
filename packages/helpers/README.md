@@ -553,8 +553,10 @@ type PreferencePatch =
     | { path: string; unset: true; value?: never };   // remove the key
 ```
 
-`BoxPatch` remains the narrow box-only type; `PreferencePatch` is what
-`updatePreference` now accepts (a box patch is a valid `PreferencePatch`).
+`BoxPatch` remains the narrow box-only type; `PreferencePatch` is the type
+`updatePreference` accepts (a box patch is a valid `PreferencePatch`). It is
+RETAINED: produced by `buildPreferencePatchFromFormData` from the config-driven
+preferences form `cb`, and consumed by `useUserPreferences().updatePreference`.
 
 #### `getBoxState(preferences, boxId)`
 
@@ -578,14 +580,26 @@ getBoxState({ ...prefs, boxes: {} }, "statsPanel");            // true  (open)
 getBoxState({ ...prefs, boxes: { statsPanel: false } }, "x");  // true  (sibling absent)
 ```
 
-#### `buildScalarPatch(path, value)`
+#### `buildPreferencePatchFromFormData(formData)`
 
-Builds a `PreferencePatch` that sets a scalar value at a dot-notation path —
-used for scalar preferences such as `theme` and `locale`:
+Adapts a `BasicForm` per-field partial (update mode) into a sparse
+`PreferencePatch` relative to the inner `preferences` object. The config form's
+`cb` invokes this once per changed field. Handles both the FLAT dot-path shape
+emitted by `InputSelect` (`{ "preferences.theme": "dark" }`) and the NESTED
+shape from text/date inputs (`{ preferences: { theme: "dark" } }`), flattening
+either to its leaf, stripping the leading `preferences.`, so the result is
+relative to the stored preferences object. Returns `null` when no
+`preferences.<leaf>` value is present (the caller then skips the write):
 
 ```ts
-import { buildScalarPatch } from "@moix197/helpers";
+import { buildPreferencePatchFromFormData } from "@moix197/helpers";
 
-buildScalarPatch("theme", "dark");  // { path: "theme", value: "dark" }
-buildScalarPatch("locale", "es");   // { path: "locale", value: "es" }
+buildPreferencePatchFromFormData({ "preferences.theme": "dark" }); // { path: "theme", value: "dark" }
+buildPreferencePatchFromFormData({ preferences: { locale: "es" } }); // { path: "locale", value: "es" }
+buildPreferencePatchFromFormData({});                              // null
 ```
+
+> The previous `buildScalarPatch(path, value)` helper was removed in Phase 4 of
+> the category-boxes plan — the bespoke settings panel that called it directly
+> is deleted; the config form routes scalar writes through
+> `buildPreferencePatchFromFormData` instead.

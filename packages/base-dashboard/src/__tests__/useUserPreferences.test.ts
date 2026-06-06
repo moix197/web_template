@@ -20,7 +20,6 @@ vi.mock("@moix197/helpers", () => ({
         activeFilterPresets: {},
     },
     hasActiveFilters: (f: any) => f && Object.keys(f).length > 0,
-    buildScalarPatch: (path: string, value: unknown) => ({ path, value }),
 }));
 
 import { postCall } from "@moix197/base-ui";
@@ -28,7 +27,6 @@ import { useUserPreferences, applyDotPath } from "../hooks/useUserPreferences";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import type { DashboardContextValue } from "../types/dashboard.types";
 import type { BoxPatch } from "@moix197/helpers";
-import { buildScalarPatch } from "@moix197/helpers";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -598,7 +596,9 @@ describe("useUserPreferences — scalar patches (theme / locale)", () => {
         await act(async () => {});
 
         await act(async () => {
-            await result.current.updatePreference(buildScalarPatch("theme", "dark"));
+            // Scalar patch shape produced by buildPreferencePatchFromFormData
+            // from the config form `cb` (theme/locale relative to preferences).
+            await result.current.updatePreference({ path: "theme", value: "dark" });
         });
 
         expect(mockedPostCall).toHaveBeenCalledWith(
@@ -624,7 +624,7 @@ describe("useUserPreferences — scalar patches (theme / locale)", () => {
         await act(async () => {});
 
         await act(async () => {
-            await result.current.updatePreference(buildScalarPatch("locale", "es"));
+            await result.current.updatePreference({ path: "locale", value: "es" });
         });
 
         expect(optimisticUpdate).toHaveBeenCalledWith(
