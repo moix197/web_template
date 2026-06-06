@@ -76,3 +76,60 @@ export function buildBoxPatch(sectionId: string, closed: boolean): BoxPatch {
 export function buildScalarPatch(path: string, value: unknown): PreferencePatch {
     return { path, value };
 }
+
+/**
+ * Translates a BasicForm per-field partial object (update mode) into a sparse
+ * {@link PreferencePatch} relative to the stored preferences object.
+ *
+ * BasicForm in `operationType="update"` invokes its `cb` once per changed
+ * field with a partial keyed by the field's dot-path name. The exact shape
+ * depends on the input component:
+ *   - `InputSelect` emits a FLAT dot-path key — `{ "preferences.theme": "dark" }`.
+ *   - text/date inputs (via `setNestedValue`) emit a NESTED object —
+ *     `{ preferences: { theme: "dark" } }`.
+ * Both encode the same logical path. This adapter flattens either shape to its
+ * leaf dot-path, finds the leaf under the `preferences` namespace, and strips
+ * the leading `preferences.` so the result is relative to the inner
+ * preferences object (what `updatePreference` expects):
+ * `{ path: "theme", value: "dark" }`. Top-level keys outside `preferences`
+ * (e.g. tenant-scoping fields) are ignored.
+ *
+ * Returns `null` when the partial carries no `preferences.<leaf>` value
+ * (defensive — the caller skips the write).
+ *
+ * @param formData  The per-field partial object passed to the BasicForm `cb`.
+ */
+export function buildPreferencePatchFromFormData(
+    formData: Record<string, unknown>,
+): PreferencePatch | null {
+    const prefix = "preferences.";
+    for (const [path, value] of flattenToLeaves(formData, "")) {
+        if (path.startsWith(prefix)) {
+            return { path: path.slice(prefix.length), value };
+        }
+    }
+    return null;
+}
+
+/**
+ * Flattens an object to `[dotPath, value]` leaf tuples. Recurses into plain
+ * nested objects; keys that already contain dots are kept verbatim as path
+ * segments. So both `{ "preferences.theme": "dark" }` (flat — InputSelect) and
+ * `{ preferences: { theme: "dark" } }` (nested — text inputs) flatten to the
+ * same `["preferences.theme", "dark"]`.
+ */
+function flattenToLeaves(
+    obj: Record<string, unknown>,
+    prefix: string,
+): [string, unknown][] {
+    const out: [string, unknown][] = [];
+    for (const [key, value] of Object.entries(obj)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+            out.push(...flattenToLeaves(value as Record<string, unknown>, path));
+        } else {
+            out.push([path, value]);
+        }
+    }
+    return out;
+}
