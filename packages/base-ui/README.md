@@ -423,6 +423,25 @@ This pattern also works for `PopoverTrigger`, `TooltipTrigger`, `DialogTrigger`,
 
 ---
 
+## SelectionGridRelatedWrapper
+
+`SelectionGridRelatedWrapper` (`src/components/generic/SelectionGridRelatedWrapper.tsx`) fetches plan options via `useDashboardData` and renders a `SelectionGrid` for subscription plan selection. It is used on the Subscriptions screen of tenant dashboards.
+
+### Currency tab bar
+
+When the parent config opts in via `displayConfig.currencyField` **and** the fetched plans contain two or more distinct currencies, the wrapper renders a currency tab bar (shadcn `Tabs`) above the plan grid.
+
+- USD is pre-selected by default; if USD is not present the first currency in the list is selected.
+- Switching tabs is instant — grouping is memoized with `useMemo` and no refetch occurs.
+- The free plan (`price === 0`) always appears in every tab regardless of its own `currency` field.
+- When only one currency is present, or when `displayConfig.currencyField` is absent, the tab bar is not rendered and all plans are shown as before (full backward compatibility).
+
+### Backward compatibility
+
+All existing consumers of `SelectionGridRelatedWrapper` that do not set `displayConfig.currencyField` continue to render exactly as before — the currency switcher is an opt-in display enhancement.
+
+---
+
 ## i18n / Localization
 
 `@moix197/base-ui` depends on `@moix197/i18n`. Client Components that render user-visible chrome strings use the `useLocale()` hook to obtain the current locale and look up strings via `uiStrings`:

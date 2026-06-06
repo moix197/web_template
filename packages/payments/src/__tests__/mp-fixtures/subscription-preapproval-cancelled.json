@@ -1,0 +1,15 @@
+{
+  "_comment": "Crafted MP subscription_preapproval webhook body with status 'cancelled' (→ subscription.cancelled). Shape matches MP v2 webhook notification format. VALIDATE against a real MP sandbox response in Phase 8 before marking done.",
+  "id": "1234567891",
+  "live_mode": false,
+  "type": "subscription_preapproval",
+  "date_created": "2026-05-28T14:00:00.000Z",
+  "application_id": "123456789",
+  "user_id": "987654321",
+  "version": 1,
+  "api_version": "v1",
+  "action": "updated",
+  "data": {
+    "id": "2c938084726fca480172750000000002"
+  }
+}

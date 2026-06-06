@@ -289,7 +289,7 @@ const tenants = {
                         },
                         // Action configuration
                         actionConfig: {
-                            endpoint: "/api/payments/upgrade-subscription",
+                            endpoint: "/api/payments/subscription",
                             actionLabel: { en: "Upgrade to this plan", es: "Actualizar a este plan" },
                             currentLabel: { en: "Current Plan", es: "Plan Actual" },
                             requiresExtraSelection: {

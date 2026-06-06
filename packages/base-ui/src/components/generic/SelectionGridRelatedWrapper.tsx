@@ -9,7 +9,13 @@ import {
     useCategoryStatus,
 } from "@moix197/dashboard";
 import type { BulkFetchRequest } from "@moix197/dashboard";
-import { getByPath } from "@moix197/helpers";
+import {
+    getByPath,
+    groupPlansByCurrency,
+    resolveDefaultPlanCurrency,
+    getEligibleMerchantAccounts,
+} from "@moix197/helpers";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
 import { SectionBorder } from "../borders/SectionBorder";
 import { Alert, AlertDescription } from "../ui/alert";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
@@ -76,9 +82,6 @@ export function SelectionGridRelatedWrapper({
     const activeSubscription = useMemo(() => {
         return relatedItemData?.find((sub) => sub.status === "active") || null;
     }, [relatedItemData]);
-
-    const paypalClientId =
-        systemMerchantAccounts?.[0]?.credentials?.pp_client_id;
 
     // Pre-warm all four sibling fetches in a single POST. Individual
     // useDashboardData calls below read from the same cache slots and hit the
@@ -186,6 +189,49 @@ export function SelectionGridRelatedWrapper({
         billToId: activeTenantId,
     });
 
+    // The price field name for plans — confirmed from plans config.
+    const priceField: string =
+        componentProps.displayConfig?.priceField ?? "price";
+
+    // Memoize grouping so tab switches (pure activeCurrency state changes)
+    // never recompute and never trigger a refetch.
+    const currencyGroups = useMemo(
+        () => groupPlansByCurrency(options ?? [], priceField),
+        [options, priceField],
+    );
+
+    // Pre-select USD when available; otherwise first present currency.
+    // Initialized once from currencyGroups on first non-null options load.
+    const [activeCurrency, setActiveCurrency] = useState<string>(() =>
+        resolveDefaultPlanCurrency(Object.keys(currencyGroups)),
+    );
+
+    // Sync activeCurrency when options first arrive (currencyGroups goes from
+    // {} to a populated map). Only updates when activeCurrency is still the
+    // empty-string sentinel (i.e. options hadn't loaded at mount time).
+    const currencyKeys = Object.keys(currencyGroups);
+    useEffect(() => {
+        if (activeCurrency === "" && currencyKeys.length > 0) {
+            setActiveCurrency(resolveDefaultPlanCurrency(currencyKeys));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currencyKeys.join(",")]);
+
+    // Derive eligible accounts for the active currency tab.
+    // activeCurrency is safe to use here: plans are grouped by currency tab and
+    // each TabsContent only renders plans for that tab, so a user cannot select
+    // a plan from a different currency while activeCurrency shows another value.
+    const eligibleAccounts = useMemo(
+        () => getEligibleMerchantAccounts(systemMerchantAccounts ?? [], activeCurrency),
+        [systemMerchantAccounts, activeCurrency],
+    );
+
+    // Derive PayPal client ID from the eligible connected PayPal account only.
+    const eligiblePaypalAccount: any = eligibleAccounts.find(
+        (a: any) => a.provider?.toLowerCase() === "paypal" && a.credentials?.pp_client_id,
+    );
+    const paypalClientId: string | undefined = eligiblePaypalAccount?.credentials?.pp_client_id;
+
     // Generic current item ID extraction using getByPath helper
     const currentItemId = componentProps.currentItemField
         ? getByPath(relatedItemData?.[0], componentProps.currentItemField)
@@ -238,40 +284,90 @@ export function SelectionGridRelatedWrapper({
         };
     };
 
+    // Shared SelectionGrid props — reused in both the currency-tab and
+    // single-currency render paths to avoid duplication.
+    const sharedGridProps = {
+        currentItemId,
+        currentItem: activeSubscription,
+        activeTenant: { _id: activeTenantId },
+        activeSubscription,
+        scheduledSubscription,
+        pendingSubscriptions,
+        displayConfig: componentProps.displayConfig || {},
+        actionConfig: {
+            ...componentProps.actionConfig,
+            payload: componentProps.buildPayload || defaultPayloadBuilder,
+            onSuccess: () => {
+                if (reloadData) {
+                    reloadData();
+                }
+            },
+        },
+        extraData: extraData || [],
+        eligibleAccounts,
+        activeCurrency,
+    };
+
+    // Gate: render currency tab bar only when the config opts in via
+    // `currencyField` AND at least 2 distinct currencies are present.
+    const showCurrencyTabs =
+        Boolean(componentProps.displayConfig?.currencyField) &&
+        currencyKeys.length >= 2;
+
+    // Polished currency switcher — shared between both render branches so the
+    // PayPal and non-PayPal paths are visually identical. Factored out here to
+    // keep both return statements below the 30-line guideline.
+    function CurrencyTabs() {
+        return (
+            <Tabs value={activeCurrency} onValueChange={setActiveCurrency}>
+                <div className="flex flex-col items-center gap-1 mb-6">
+                    <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                        Currency
+                    </span>
+                    <TabsList className="h-auto bg-muted/60 border border-border p-1 gap-1 rounded-full">
+                        {currencyKeys.map((currency) => (
+                            <TabsTrigger
+                                key={currency}
+                                value={currency}
+                                className="cursor-pointer px-5 py-2 text-sm font-semibold tracking-wide rounded-full border border-transparent text-muted-foreground hover:bg-third-dark hover:text-accent-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-sm transition-colors"
+                            >
+                                {currency}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+                </div>
+                {currencyKeys.map((currency) => (
+                    <TabsContent key={currency} value={currency}>
+                        <SelectionGrid
+                            items={currencyGroups[currency] ?? []}
+                            {...sharedGridProps}
+                        />
+                    </TabsContent>
+                ))}
+            </Tabs>
+        );
+    }
+
     if (paypalClientId) {
         return (
             <SectionBorder className="w-full">
                 <PayPalScriptProvider
                     options={{
                         clientId: paypalClientId,
-                        currency: "USD",
+                        currency: activeCurrency || "USD",
                         vault: true,
                         components: "buttons",
                         intent: "subscription",
                     }}
                 >
-                    <SelectionGrid
-                        items={options ?? []}
-                        currentItemId={currentItemId}
-                        currentItem={activeSubscription}
-                        activeTenant={{ _id: activeTenantId }}
-                        activeSubscription={activeSubscription}
-                        scheduledSubscription={scheduledSubscription}
-                        pendingSubscriptions={pendingSubscriptions}
-                        displayConfig={componentProps.displayConfig || {}}
-                        actionConfig={{
-                            ...componentProps.actionConfig,
-                            payload:
-                                componentProps.buildPayload ||
-                                defaultPayloadBuilder,
-                            onSuccess: () => {
-                                if (reloadData) {
-                                    reloadData();
-                                }
-                            },
-                        }}
-                        extraData={extraData || []}
-                    />
+                    {showCurrencyTabs ? (
+                        <CurrencyTabs />
+                    ) : (
+                        <SelectionGrid
+                            items={options ?? []}
+                            {...sharedGridProps}
+                        />
+                    )}
                 </PayPalScriptProvider>
             </SectionBorder>
         );
@@ -279,27 +375,11 @@ export function SelectionGridRelatedWrapper({
 
     return (
         <SectionBorder className="w-full">
-            <SelectionGrid
-                items={options ?? []}
-                currentItemId={currentItemId}
-                currentItem={activeSubscription}
-                activeTenant={{ _id: activeTenantId }}
-                activeSubscription={activeSubscription}
-                scheduledSubscription={scheduledSubscription}
-                pendingSubscriptions={pendingSubscriptions}
-                displayConfig={componentProps.displayConfig || {}}
-                actionConfig={{
-                    ...componentProps.actionConfig,
-                    payload:
-                        componentProps.buildPayload || defaultPayloadBuilder,
-                    onSuccess: () => {
-                        if (reloadData) {
-                            reloadData();
-                        }
-                    },
-                }}
-                extraData={extraData || []}
-            />
+            {showCurrencyTabs ? (
+                <CurrencyTabs />
+            ) : (
+                <SelectionGrid items={options ?? []} {...sharedGridProps} />
+            )}
         </SectionBorder>
     );
 }

@@ -146,6 +146,7 @@ const PlanSchema = new Schema(
         targetType: { type: String, enum: ["tenant", "user", "customer"], default: "tenant" },
         entitlements: [{ type: String }],
         limits: { type: Schema.Types.Mixed, default: () => ({}) },
+        meta: { type: Schema.Types.Mixed, default: () => ({}) },
     },
     { timestamps: true },
 );
@@ -196,6 +197,7 @@ const SubscriptionSchema = new Schema(
                 "payment_session_pending",
                 "pending_activation",
                 "paused",
+                "suspended",
                 "cancelled",
                 "scheduled",
                 "expired",
@@ -205,6 +207,7 @@ const SubscriptionSchema = new Schema(
         },
         startAt: { type: Date, default: Date.now },
         cancelAt: { type: Date, default: null },
+        scheduledActivationDate: { type: Date, default: null },
         lastBilledAt: { type: Date, default: null },
         currentPeriodStart: { type: Date, default: Date.now },
         currentPeriodEnd: { type: Date },

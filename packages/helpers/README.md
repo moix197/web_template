@@ -493,6 +493,196 @@ export function shouldShowDashboardSkeleton(input: {
 
 ---
 
+### `planCurrencyHelpers.ts` — Plan Currency Grouping
+
+Pure, frontend-safe helpers for grouping a flat list of plan documents into per-currency buckets for the currency tab bar in `SelectionGridRelatedWrapper`. No backend dependencies.
+
+#### `groupPlansByCurrency(plans, priceField)`
+
+```ts
+export function groupPlansByCurrency(
+    plans: PlanRecord[],
+    priceField: string,
+): Record<string, PlanRecord[]>;
+```
+
+Groups plans by their normalized (uppercase) currency code. Free plans (`plan[priceField] === 0`) appear in every currency group so they remain visible on all tabs. Plans with `null`/`undefined` currency are excluded from the key list; if they are also free they still appear in every group.
+
+| Input | Behavior |
+|---|---|
+| Empty `plans` array | Returns `{}` |
+| Plan with `currency: "usd"` | Normalized to `"USD"` (casing guard) |
+| Free plan (`price === 0`) | Included in every currency group |
+| Plan with `null`/`undefined` currency | Skipped; produces no extra key |
+| Single currency present | Returns one key |
+| 2+ currencies | Returns one key per unique currency |
+
+#### `resolveDefaultPlanCurrency(currencies)`
+
+```ts
+export function resolveDefaultPlanCurrency(currencies: string[]): string;
+```
+
+Resolves which currency tab to pre-select. Returns `"USD"` if present in the array; otherwise the first element; `""` for an empty array (no-tab case).
+
+| Input | Returns |
+|---|---|
+| `["EUR", "USD", "ARS"]` | `"USD"` |
+| `["EUR", "ARS"]` | `"EUR"` |
+| `[]` | `""` |
+
+#### Example
+
+```ts
+import { groupPlansByCurrency, resolveDefaultPlanCurrency } from "@moix197/helpers";
+
+const groups = groupPlansByCurrency(plans, "price");
+// groups: { USD: [...], EUR: [...] }
+
+const defaultTab = resolveDefaultPlanCurrency(Object.keys(groups));
+// "USD" (if present), else first key, else ""
+```
+
+---
+
+### `providerCurrencyHelpers.ts` — Provider / Currency Compatibility
+
+Pure, frontend-safe helpers that describe which payment providers support which currencies, and which connected merchant accounts are eligible for a given plan currency. No backend dependencies — safe in both `base-ui` and API routes. MercadoPago only processes ARS; PayPal processes the major non-ARS currencies. An account may override the provider default via its own `supportedCurrencies` array.
+
+#### `PROVIDER_CURRENCY_DEFAULTS`
+
+```ts
+export const PROVIDER_CURRENCY_DEFAULTS: Record<string, string[]>;
+// { mercadopago: ["ARS"], paypal: ["USD","EUR","GBP","CAD","AUD","MXN","BRL"] }
+```
+
+Fallback currency support per provider, used when an account does not declare its own `supportedCurrencies`. Not exhaustive for PayPal (covers major currencies). Unknown providers fall back to `[]` (no eligibility — safe default).
+
+#### `MerchantAccountForGating`
+
+```ts
+export interface MerchantAccountForGating {
+    _id: string;
+    provider: string;
+    status: string;
+    supportedCurrencies?: string[];
+}
+```
+
+#### `getProviderSupportedCurrencies(provider, account?)`
+
+```ts
+export function getProviderSupportedCurrencies(
+    provider: string,
+    account?: { supportedCurrencies?: string[] },
+): string[];
+```
+
+Returns `account.supportedCurrencies` when it is a non-empty array (explicit tenant override); otherwise falls back to `PROVIDER_CURRENCY_DEFAULTS[provider]`, or `[]` for an unknown provider.
+
+| Input | Returns |
+|---|---|
+| `("mercadopago")` | `["ARS"]` |
+| `("paypal")` | `["USD","EUR","GBP","CAD","AUD","MXN","BRL"]` |
+| `("stripe")` (unknown) | `[]` |
+| `("mercadopago", { supportedCurrencies: ["EUR"] })` | `["EUR"]` |
+| `("mercadopago", { supportedCurrencies: [] })` | `["ARS"]` (empty override ignored) |
+
+#### `isCurrencySupportedByAccount(account, currency)`
+
+```ts
+export function isCurrencySupportedByAccount(
+    account: { provider: string; supportedCurrencies?: string[] },
+    currency: string,
+): boolean;
+```
+
+Returns true when `currency` is supported by the account's provider (or its explicit `supportedCurrencies` override). Comparison is case-insensitive.
+
+| Input | Returns |
+|---|---|
+| `({ provider: "mercadopago" }, "ARS")` | `true` |
+| `({ provider: "mercadopago" }, "USD")` | `false` |
+| `({ provider: "paypal" }, "USD")` | `true` |
+| `({ provider: "paypal" }, "ARS")` | `false` |
+| `({ provider: "mercadopago", supportedCurrencies: ["EUR"] }, "EUR")` | `true` |
+| `({ provider: "mercadopago" }, "ars")` | `true` (case-insensitive) |
+
+#### `getEligibleMerchantAccounts(accounts, planCurrency)`
+
+```ts
+export function getEligibleMerchantAccounts<
+    T extends { provider: string; status: string; supportedCurrencies?: string[] },
+>(accounts: T[], planCurrency: string): T[];
+```
+
+Filters merchant accounts to those that are both `status === "connected"` AND support the given plan currency. Generic over the account shape. Returns `[]` for empty input or when none are eligible.
+
+#### Example
+
+```ts
+import {
+    getEligibleMerchantAccounts,
+    isCurrencySupportedByAccount,
+} from "@moix197/helpers";
+
+// UI gate: only render buttons for eligible+connected providers
+const eligible = getEligibleMerchantAccounts(merchantAccounts, "ARS");
+
+// Route guard: reject mismatched provider before any DB write
+if (!isCurrencySupportedByAccount(merchantAccount, plan.currency)) {
+    throw new Error("Provider does not support the plan's currency.");
+}
+```
+
+---
+
+### `merchantAccountStateMachine.ts` — Merchant Account Connection State Machine
+
+Pure, **frontend-safe** helpers for merchant account connect/disconnect status transitions. All comparisons use `ConnectionStatusValues` constants from `statusTypes.ts` — never raw strings. No side effects, no mutation of inputs.
+
+#### Exports
+
+```ts
+export function canConnect(currentStatus: string): boolean;
+export function canDisconnect(currentStatus: string): boolean;
+export function applyConnectionResult(
+    currentStatus: string,
+    result: { ok: boolean; error?: string }
+): { nextStatus: string; error?: string };
+```
+
+#### Behavior
+
+| Function | Input | Returns |
+|---|---|---|
+| `canConnect` | `"disconnected"` | `true` |
+| `canConnect` | `"connected"` or unknown | `false` |
+| `canDisconnect` | `"connected"` | `true` |
+| `canDisconnect` | `"disconnected"` or unknown | `false` |
+| `applyConnectionResult` | any status + `{ ok: true }` | `{ nextStatus: "connected" }` |
+| `applyConnectionResult` | any status + `{ ok: false, error }` | `{ nextStatus: currentStatus, error }` |
+| `applyConnectionResult` | any status + `{ ok: false }` (no error) | `{ nextStatus: currentStatus, error: "Unknown provider error" }` |
+
+- **Idempotent**: calling with `connected` + `result.ok = true` returns `"connected"` (no regression).
+- **Failure-safe**: validation failure never forcibly changes the current status — `nextStatus` stays at `currentStatus`.
+
+#### Example
+
+```ts
+import { canConnect, canDisconnect, applyConnectionResult } from "@moix197/helpers";
+
+// Gate connect button visibility
+if (canConnect(account.status)) { /* show Connect button */ }
+
+// Apply provider validation result
+const { nextStatus, error } = applyConnectionResult(account.status, validationResult);
+if (error) throw new Error(error);
+// nextStatus is "connected" on success
+```
+
+---
+
 ### `utils.ts` — `getLocalStorage` / `setLocalStorage`
 
 Safe localStorage accessors. All writes are JSON-encoded (`setLocalStorage` always `JSON.stringify`s the value). `getLocalStorage` `JSON.parse`s on read.
@@ -603,3 +793,57 @@ buildPreferencePatchFromFormData({});                              // null
 > the category-boxes plan — the bespoke settings panel that called it directly
 > is deleted; the config form routes scalar writes through
 > `buildPreferencePatchFromFormData` instead.
+
+---
+
+### `paymentRedirectUrl.ts` — `isAbsoluteHttpUrl` / `resolvePaymentBaseUrl`
+
+Pure, **frontend-safe** helpers for resolving the absolute base URL used to build payment redirect (`back_url`) targets. They import nothing from Node built-ins, mongoose, or any `@moix197/*` package — only the standard `URL` constructor — so they are safe in both browser and server contexts. The helpers never read `process.env`; the caller reads env vars/request headers and passes candidate strings in.
+
+#### Signature
+
+```ts
+export function isAbsoluteHttpUrl(url: string): boolean;
+
+export interface ResolvePaymentBaseUrlSources {
+    override?: string;
+    envUrl?: string;
+    origin?: string;
+    forwardedProto?: string;
+    host?: string;
+}
+
+export function resolvePaymentBaseUrl(sources: ResolvePaymentBaseUrlSources): string;
+```
+
+#### `isAbsoluteHttpUrl` behavior
+
+Returns `true` only when `url` parses via `new URL(url)` AND its protocol is `http:` or `https:`. Empty strings, whitespace-only strings, relative paths, garbage, and non-http(s) schemes (e.g. `ftp://example.com`) all return `false` (parse errors are caught internally).
+
+#### `resolvePaymentBaseUrl` parameters
+
+| Field | Purpose | Precedence |
+|---|---|---|
+| `override` | Explicit override (e.g. `PAYMENTS_PUBLIC_BASE_URL`) | 1 (highest) |
+| `envUrl` | Configured app URL (e.g. `NEXT_PUBLIC_APP_URL`) | 2 |
+| `origin` | Request `origin` header | 3 |
+| `forwardedProto` + `host` | `` `${forwardedProto}://${host}` `` composite — only built when BOTH are truthy and non-empty | 4 (lowest) |
+
+Returns the first candidate that passes `isAbsoluteHttpUrl`, with the trailing slash stripped. Candidates that fail (empty strings, relative paths, unrecognised schemes) fall through to the next. A bare `host` without `forwardedProto` (or vice versa) skips the composite entirely — protocol defaulting is the caller's concern.
+
+**Throws** `Error("Cannot resolve an absolute base URL for payment redirect (back_url). Set PAYMENTS_PUBLIC_BASE_URL to an absolute https URL.")` when no candidate qualifies.
+
+#### Example
+
+```ts
+import { resolvePaymentBaseUrl } from "@moix197/helpers";
+
+const baseUrl = resolvePaymentBaseUrl({
+    override: process.env.PAYMENTS_PUBLIC_BASE_URL ?? undefined,
+    envUrl: process.env.NEXT_PUBLIC_APP_URL ?? undefined,
+    origin: req.headers.get("origin") ?? undefined,
+    forwardedProto: req.headers.get("x-forwarded-proto") ?? undefined,
+    host: req.headers.get("host") ?? undefined,
+});
+// → "https://example.com" (trailing slash stripped)
+```

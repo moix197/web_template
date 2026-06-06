@@ -22,7 +22,12 @@ const MerchantAccountSchema = new Schema(
             index: true,
         },
         mode: { type: String, enum: ["live", "sandbox"], default: "sandbox" },
-        // Store encrypted at rest - will be automatically encrypted/decrypted
+        // Store encrypted at rest - will be automatically encrypted/decrypted.
+        // `credentials` is intentionally an opaque Mixed object: every key is
+        // encrypted as a unit by the hooks below, so adding a credential key
+        // (e.g. MercadoPago: `mp_user_id`, `mp_access_token`, `mp_webhook_secret`;
+        // PayPal: `pp_client_id`, `pp_client_secret`, `pp_merchant_id`) requires
+        // NO schema change here — only the config form is updated.
         credentials: { type: Schema.Types.Mixed, default: {} },
 
         supportedCurrencies: [{ type: String }],
