@@ -2,7 +2,7 @@
 
 **Created:** 2026-05-28
 **Branch:** feature/payment-connector-layer
-**Status:** not started
+**Status:** DONE (marked DONE 2026-06-06 — code verified merged to develop)
 
 ## Context
 
