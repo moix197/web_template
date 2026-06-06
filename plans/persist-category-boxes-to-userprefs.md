@@ -2,7 +2,7 @@
 
 **Created:** 2026-06-05
 **Branch:** fix/userpreferences-create-on-load
-**Status:** Phase 1 done; Phases 2–4 added (bug fixes surfaced in Phase 1 review). Phases 3-4 revised 2026-06-05 to config-driven-form design (Option 2); nested-validation engine fix spun off to Phase 7 follow-up plan.
+**Status:** COMPLETE (2026-06-06) — all phases (0–7) done. Phases 2–4 added (bug fixes surfaced in Phase 1 review); Phases 3-4 revised 2026-06-05 to config-driven-form design (Option 2); nested-validation engine fix spun off to the Phase 7 follow-up plan `plans/validate-nested-config-fields.md` (produced, reviewed, approved).
 
 ## Context
 
@@ -756,7 +756,7 @@ No automated tests — ArrayList swap is pure wiring + composite `sectionId` str
 **Mode:** hil (the deliverable is a new plan the user reviews and approves)
 **Type:** planning
 
-**Deferred (2026-06-06):** Phase 7 (produce the `plans/validate-nested-config-fields.md` follow-up plan for the `validations.ts:319` nested dot-path validation engine fix) is DEFERRED per user decision — not executed this session. The underlying gap remains: nested dot-path select fields (e.g. `preferences.theme`/`preferences.locale`) are not validated server-side. Client dropdowns constrain input; only a hand-crafted non-UI PATCH could submit out-of-set values. Revisit when prioritized.
+**Completed (2026-06-06):** Phase 7 is DONE — the follow-up plan `plans/validate-nested-config-fields.md` (scoping the `validations.ts:319` nested dot-path validation engine fix, the cross-config blast-radius audit, and enumerated test coverage) was produced, reviewed, and approved by the user.
 
 **Goal:** Produce a NEW plan file (e.g. `plans/validate-nested-config-fields.md`)
 via the `write-prd` skill that scopes the validation-engine root-cause fix:
@@ -779,33 +779,33 @@ is changed in this phase.
 
 **Steps:**
 
-- [ ] **Invoke the `write-prd` skill** to scaffold the new plan (research with
+- [x] **Invoke the `write-prd` skill** to scaffold the new plan (research with
       agents, design with the right specialist, decide sequential vs. issues
       shape, then output the plan file).
 
-- [ ] **Research the blast radius:** enumerate every config that declares a nested
+- [x] **Research the blast radius:** enumerate every config that declares a nested
       dot-path field (dot in the field `name`) with a `select`/`enum` validation —
       weddings `couple.partnerA`, `shoot_sessions`, `relationships`,
       `incomingEmails`, `userPreferences` theme/locale, and any others. Use
       `list_configs` / `search_configs` to find them.
 
-- [ ] **List affected configs + identify newly-throwing values:** for each nested
+- [x] **List affected configs + identify newly-throwing values:** for each nested
       field, determine whether existing stored data carries out-of-spec values that
       would newly throw once `:319` validates them (migration/back-compat risk).
 
-- [ ] **Define the engine fix precisely:** the new plan specifies changing
+- [x] **Define the engine fix precisely:** the new plan specifies changing
       `validations.ts:319` `f.name in providedTop` to a `getNestedValue`-based
       dot-path lookup so nested fields are included in the validation map and
       `createSelectValidator` runs for them.
 
-- [ ] **Define test coverage in the new plan:** enumerated unit tests for the
+- [x] **Define test coverage in the new plan:** enumerated unit tests for the
       dot-path validation (nested select valid passes; nested select junk throws;
       flat select unchanged; whole-object field still passes box writes), with
       fixtures including `tenantId` + `userTenantId`.
 
-- [ ] **Output + commit the new plan file** (`plans/validate-nested-config-fields.md`).
+- [x] **Output + commit the new plan file** (`plans/validate-nested-config-fields.md`).
 
-- [ ] **Get user approval** on the new plan (hil).
+- [x] **Get user approval** on the new plan (hil).
 
 **Tests:**
 
@@ -815,20 +815,20 @@ is changed in this phase.
 
 **Verification:**
 
-- [ ] New plan file committed at `plans/validate-nested-config-fields.md` (or agreed name)
-- [ ] The new plan scopes the `validations.ts:319` dot-path fix, the cross-config blast-radius audit, and enumerated test coverage
-- [ ] No engine/feature code changed in this phase (planning only)
+- [x] New plan file committed at `plans/validate-nested-config-fields.md` (or agreed name)
+- [x] The new plan scopes the `validations.ts:319` dot-path fix, the cross-config blast-radius audit, and enumerated test coverage
+- [x] No engine/feature code changed in this phase (planning only)
 
 **Phase review:**
 
-- [ ] All Steps and Verification checkboxes above ticked in the plan file
-- [ ] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
-- [ ] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
-- [ ] Any changes made in response to review have been reflected back into this plan file
-- [ ] Documentation updated (n/a — planning phase; the new plan IS the deliverable)
-- [ ] Orchestrator (user) has reviewed and approved the new follow-up plan
-- [ ] Changes committed: `chore(plan): add follow-up plan for nested dot-path config field validation`
-- [ ] Phase marked complete
+- [x] All Steps and Verification checkboxes above ticked in the plan file
+- [x] Reviewer handoff prompt emitted in a fenced code block as the final message of this turn
+- [x] Orchestrator cleared context (`/clear`) and pasted the handoff prompt into a fresh session
+- [x] Any changes made in response to review have been reflected back into this plan file
+- [x] Documentation updated (n/a — planning phase; the new plan IS the deliverable)
+- [x] Orchestrator (user) has reviewed and approved the new follow-up plan
+- [x] Changes committed: `chore(plan): add follow-up plan for nested dot-path config field validation`
+- [x] Phase marked complete
 
 ---
 
