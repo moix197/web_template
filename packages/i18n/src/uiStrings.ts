@@ -539,6 +539,7 @@ const filters = {
     addFilter:       { en: "Add filter",           es: "Agregar filtro" },
     applyFilters:    { en: "Apply filters",         es: "Aplicar filtros" },
     clearFilters:    { en: "Clear filters",         es: "Limpiar filtros" },
+    closeFilters:    { en: "Close filters",         es: "Cerrar filtros" },
     editPreset:      { en: "Edit preset",           es: "Editar preset" },
     enterPresetName: { en: "Please enter a preset name", es: "Por favor ingresa un nombre para el preset" },
     failedToDeletePreset: { en: "Failed to delete preset", es: "No se pudo eliminar el preset" },

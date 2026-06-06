@@ -116,8 +116,16 @@ function DataFilter({
                         onClick={toggleExpanded}
                         className="flex items-center gap-2 "
                     >
-                        <FaFilter className="w-4 h-4" />
-                        <span>{uiStrings.filters.filters[locale]}</span>
+                        {isExpanded ? (
+                            <FaTimesAlt className="w-4 h-4" />
+                        ) : (
+                            <FaFilter className="w-4 h-4" />
+                        )}
+                        <span>
+                            {isExpanded
+                                ? uiStrings.filters.closeFilters[locale]
+                                : uiStrings.filters.filters[locale]}
+                        </span>
                         {hasActiveFilters && (
                             <span className="bg-blue-500 text-secondary rounded-full w-5 h-5 flex items-center justify-center text-xs">
                                 {
