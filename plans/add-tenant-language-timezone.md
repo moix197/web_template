@@ -353,6 +353,11 @@ No automated tests — justified because: this phase performs only planning skil
 - [x] Changes committed: `fix(tenants): resolve code-review findings — UTC timezone validator, SSR-safe detection, single-sourced locale/timezone lists` — commit `4bcf7bd` (amended)
 - [ ] Phase marked complete
 
+**Independent orchestrator review (post-Fable, 2026-06-09):** `/execute-prd` ran an independent `code-reviewer` pass over the three Fable-authored commits (`4bcf7bd`, `942d13b` db `getTenantsForUser` projection, `2014cd7` plan). Verdict **green**, no blocking findings. Orchestrator re-ran `validate_config` on `tenants` → clean (0/0, high confidence). A-strict scope grep → clean (zero resolver call-sites in feature code). Two nits remediated in commit **`a037e0b`** (re-reviewed green):
+1. `Tenants.model.ts` imported `SUPPORTED_LOCALES` from the `@moix197/i18n` root barrel (re-exports `"use client"` modules) → switched to a new server-safe `@moix197/i18n/supportedLocales` subpath export (added to `packages/i18n/package.json`).
+2. `getTenantsForUser` projection (942d13b) was untested → added `packages/db/src/__tests__/getTenantsForUser.test.ts` (6 tests, via `joinDocuments` DI seam). Tests: db 18 / helpers 456 / i18n 1161 — all green.
+Outstanding watch items for Phase 5: `runValidators: true` is global to all categories (legacy-doc update risk); `server-only` import still deferred (package not installed).
+
 ---
 
 ### Phase 5: Final Verification
