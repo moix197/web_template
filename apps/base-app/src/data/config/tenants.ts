@@ -172,6 +172,17 @@ const tenants = {
                         { value: "gyms", name: { en: "Gyms", es: "Gimnasios" } },
                     ],
                 },
+                {
+                    name: "language",
+                    label: { en: "Language", es: "Idioma" },
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "en",
+                    options: [
+                        { value: "en", name: { en: "English", es: "Inglés" } },
+                        { value: "es", name: { en: "Spanish", es: "Español" } },
+                    ],
+                },
             ],
         },
         update: {
@@ -345,6 +356,17 @@ const tenants = {
                     statusLabels: ["active", "inactive"],
                     type: "updateToggle",
                     validation: "boolean",
+                },
+                {
+                    name: "language",
+                    label: { en: "Language", es: "Idioma" },
+                    type: "select",
+                    validation: "text",
+                    defaultValue: "en",
+                    options: [
+                        { value: "en", name: { en: "English", es: "Inglés" } },
+                        { value: "es", name: { en: "Spanish", es: "Español" } },
+                    ],
                 },
                 /*{
 					name: "plan",
