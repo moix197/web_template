@@ -18,3 +18,30 @@ export function detectBrowserLocale(): string {
     }
     return navigator.language.split("-")[0] || "en";
 }
+
+/**
+ * Pure helper: given the browser's `navigator.languages` array and a list of
+ * supported locale codes, returns the first language from `navigatorLanguages`
+ * that (after stripping the region subtag) appears in `supportedLocales`.
+ * Falls back to "en" when no match is found or inputs are empty.
+ *
+ * No side effects — never reads `navigator`, `window`, or `Intl` directly.
+ * Callers are responsible for passing `navigator.languages` (client-side only).
+ *
+ * @example
+ * detectBrowserLanguage(["es-MX", "en"], ["en", "es"]) // → "es"
+ * detectBrowserLanguage(["fr", "de"], ["en", "es"])     // → "en"
+ * detectBrowserLanguage([], ["en", "es"])               // → "en"
+ */
+export function detectBrowserLanguage(
+    navigatorLanguages: readonly string[],
+    supportedLocales: string[],
+): string {
+    for (const lang of navigatorLanguages) {
+        const primary = lang.split("-")[0];
+        if (primary && supportedLocales.includes(primary)) {
+            return primary;
+        }
+    }
+    return "en";
+}
